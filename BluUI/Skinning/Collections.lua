@@ -5,7 +5,6 @@ local ipairs = ipairs
 local Skin = BUI.Skinning
 local SELECTED, LABEL_TEXT, BODY_TEXT = Skin.SELECTED_COLOR, Skin.MUTED_COLOR, Skin.BODY_COLOR
 
-local TAB_COUNT = 6
 local MOUNT_INSET_KEYS = { 'LeftInset', 'BottomLeftInset', 'RightInset', 'MountCount' }
 local MOUNT_DISPLAY_ART = { 'YesMountsTex', 'NoMountsTex' }
 local PET_INSET_KEYS = { 'LeftInset', 'PetCardInset', 'RightInset', 'PetCount', 'loadoutBorder' }
@@ -161,7 +160,7 @@ local function SkinPets(journal)
 end
 
 local function SkinToys(toyBox)
-	SkinProgressBar(toyBox.progressBar)
+	SkinProgressBar(toyBox.ProgressTracker)
 	EditBox(toyBox.searchBox)
 	Dropdown(toyBox.FilterDropdown)
 	SkinBackgroundFrame(toyBox.iconsFrame)
@@ -210,9 +209,8 @@ end
 
 local function SkinMainFrame(frame)
 	context.Chrome(frame)
-	local tabs = {}
-	for tabIndex = 1, TAB_COUNT do tabs[tabIndex] = _G['CollectionsJournalTab' .. tabIndex] end
-	Skin.RegisterTabStrip(frame, tabs, context)
+	local tabs = frame.TabContainer
+	Skin.RegisterTabStrip(tabs, tabs.Tabs, context, frame)
 	SkinMounts(_G.MountJournal)
 	SkinPets(_G.PetJournal)
 	SkinToys(_G.ToyBox)
@@ -230,7 +228,7 @@ local function OnWardrobeItems(collection)
 end
 
 local function ShowJournal(frame)
-	Skin.RefreshTabStrip(frame)
+	Skin.RefreshTabStrip(frame.TabContainer)
 	RefreshWardrobeTabs(_G.WardrobeCollectionFrame)
 end
 

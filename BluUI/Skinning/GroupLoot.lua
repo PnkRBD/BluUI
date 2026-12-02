@@ -69,8 +69,9 @@ local function LayoutFrame(frame)
 	iconFrame:ClearAllPoints()
 	iconFrame:SetPoint('LEFT', frame, 'LEFT', ROLL_INSET, CONTENT_LIFT)
 	iconFrame.Icon:SetAllPoints(iconFrame)
-	for _, button in ipairs(frame.LootButtons) do button:SetSize(BUTTON_SIZE, BUTTON_SIZE) end
-	local pass, greed, need = frame.PassButton, frame.GreedButton, frame.NeedButton
+	local buttons = frame.LootButtonContainer
+	for _, button in ipairs(buttons.LootButtons) do button:SetSize(BUTTON_SIZE, BUTTON_SIZE) end
+	local pass, greed, need = buttons.PassButton, buttons.GreedButton, buttons.NeedButton
 	pass:ClearAllPoints()
 	pass:SetPoint('RIGHT', frame, 'RIGHT', -ROLL_INSET, CONTENT_LIFT)
 	greed:ClearAllPoints()
@@ -133,22 +134,23 @@ local function SetRollButton(button, enabled)
 end
 
 local function BuildExample(parent, spec)
-	local frame = CreateFrame('Frame', nil, parent, 'GroupLootFrameTemplate')
+	local frame = CreateFrame('Frame', nil, parent, 'MKBGroupLootFrameTemplate')
 	frame:SetParent(parent)
 	EventRegistry:UnregisterFrameEventAndCallback('OPEN_MASTER_LOOT_LIST', frame)
 	frame:UnregisterAllEvents()
 	for _, script in ipairs(EXAMPLE_SCRIPTS) do frame:SetScript(script, nil) end
 	frame.IconFrame:EnableMouse(false)
-	for _, button in ipairs(frame.LootButtons) do button:EnableMouse(false) end
+	local buttons = frame.LootButtonContainer
+	for _, button in ipairs(buttons.LootButtons) do button:EnableMouse(false) end
 	SkinFrame(frame)
 	local color = ITEM_QUALITY_COLORS[spec.quality]
 	frame.IconFrame.Icon:SetTexture(spec.icon)
 	Skin.SetIconEdgeColor(frame.IconFrame.Icon, color.r, color.g, color.b)
 	frame.Name:SetText(spec.name)
 	frame.Name:SetVertexColor(color.r, color.g, color.b)
-	SetRollButton(frame.NeedButton, spec.need)
-	frame.TransmogButton:SetShown(spec.transmog == true)
-	frame.GreedButton:SetShown(not spec.transmog)
+	SetRollButton(buttons.NeedButton, spec.need)
+	buttons.TransmogButton:SetShown(spec.transmog == true)
+	buttons.GreedButton:SetShown(not spec.transmog)
 	frame.Timer:SetStatusBarColor(SELECTED_COLOR[1], SELECTED_COLOR[2], SELECTED_COLOR[3], 1)
 	frame.Timer:SetMinMaxValues(0, 1)
 	frame.Timer:SetValue(spec.timeLeft)

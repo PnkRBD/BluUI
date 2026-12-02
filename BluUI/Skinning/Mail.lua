@@ -86,7 +86,8 @@ end
 
 local function RefreshInbox()
 	for rowIndex = 1, INBOX_ROW_COUNT do RefreshInboxRow(rowIndex) end
-	Skin.RefreshPageButtons(_G.InboxPrevPageButton, _G.InboxNextPageButton)
+	local inbox = _G.InboxFrame
+	Skin.RefreshPageButtons(inbox.PrevPageButton, inbox.NextPageButton)
 end
 
 local function SkinAttachment(button)
@@ -192,8 +193,9 @@ local function SkinMailFrame(frame)
 	Fade(_G.InboxFrameBg)
 	Body(_G.InboxCurrentPage)
 	Body(_G.InboxTooMuchMailText)
-	PageButton(_G.InboxPrevPageButton, 'previous')
-	PageButton(_G.InboxNextPageButton, 'next')
+	local inbox = _G.InboxFrame
+	PageButton(inbox.PrevPageButton, 'previous')
+	PageButton(inbox.NextPageButton, 'next')
 	Button(_G.OpenAllMail)
 	for rowIndex = 1, INBOX_ROW_COUNT do SkinInboxRow(rowIndex) end
 	local tabs = {}
@@ -209,8 +211,8 @@ local function RefreshMailFrame(frame)
 end
 
 local function InstallMailFrame()
-	Hook('InboxFrame_Update', RefreshInbox)
-	Hook('OpenMail_Update', RefreshOpenMail)
+	Hook(_G.InboxFrame, 'Update', RefreshInbox)
+	Hook(_G.OpenMailFrame, 'Update', RefreshOpenMail)
 	Hook('SendMailFrame_Update', RefreshSendMail)
 end
 
