@@ -12,7 +12,6 @@ local RECIPE_LIST_ART = { 'Background', 'BackgroundNineSlice' }
 local SCHEMATIC_ART = { 'Background', 'MinimalBackground', 'NineSlice' }
 local QUALITY_PANE_ART = { 'BackgroundTop', 'BackgroundMiddle', 'BackgroundBottom', 'BackgroundMinimized' }
 local RANK_BAR_ART = { 'Background', 'Border' }
-local CATEGORY_ART = { 'LeftPiece', 'RightPiece', 'CenterPiece' }
 local PANEL_BUTTON_ART = { 'Left', 'Middle', 'Right' }
 local STRETCH_BUTTON_ART = { 'TopLeft', 'TopRight', 'BottomLeft', 'BottomRight', 'TopMiddle', 'MiddleLeft', 'MiddleRight', 'BottomMiddle', 'MiddleMiddle' }
 local REAGENT_CONTAINER_KEYS = { 'Reagents', 'OptionalReagents', 'FinishingReagents' }
@@ -26,8 +25,8 @@ local ORDER_INFO_BUTTON_KEYS = { 'BackButton', 'StartOrderButton', 'DeclineOrder
 local ORDER_VIEW_BUTTON_KEYS = { 'CreateButton', 'CompleteOrderButton', 'StartRecraftButton', 'StopRecraftButton' }
 local PAYMENT_LABEL_KEYS = { 'Tip', 'Duration', 'TimeRemaining', 'PostingFee', 'TotalPrice' }
 local FORM_PANEL_KEYS = { 'LeftPanelBackground', 'RightPanelBackground' }
-local BOOK_ROW_NAMES = { 'PrimaryProfession1', 'PrimaryProfession2', 'SecondaryProfession1', 'SecondaryProfession2', 'SecondaryProfession3' }
-local BOOK_BAR_ART = { 'Left', 'Right', 'BGLeft', 'BGRight', 'BGMiddle' }
+local BOOK_ROW_KEYS = { 'PrimaryProfession1', 'PrimaryProfession2', 'SecondaryProfession1', 'SecondaryProfession2', 'SecondaryProfession3' }
+local BOOK_BAR_ART = { 'capLeft', 'capRight', 'BGLeft', 'BGRight', 'BGMiddle' }
 local BOOK_PAGE_NAMES = { 'ProfessionsBookPage1', 'ProfessionsBookPage2' }
 local NOTE_FONT, NOTE_HINT_FONT = 'BUI_ProfessionsNoteFont', 'BUI_ProfessionsNoteHintFont'
 local CATEGORY_FILL_ALPHA = 0.04
@@ -128,13 +127,14 @@ local function DividerLine(frame, vertical)
 end
 
 local function CategoryLabel(category)
-	Skin.TipFace(category.Label, 'title')
+	Skin.TipFace(category:GetTitleRegion(), 'title')
 end
 
 local function OnCategoryInit(category)
 	if not category._buiCategory then
 		category._buiCategory = true
-		FadeKeys(category, CATEGORY_ART)
+		Fade(category:GetNormalTexture())
+		Fade(category:GetHighlightTexture())
 		local fill = Own(category:CreateTexture(nil, 'BACKGROUND'))
 		fill:SetAllPoints(category)
 		FlatTexture(fill, 1, 1, 1, CATEGORY_FILL_ALPHA)
@@ -578,8 +578,6 @@ local function RecolorSpellButton(button)
 end
 
 local function SkinBookSpellButton(button)
-	local name = button:GetName()
-	Fade(_G[name .. 'NameFrame'])
 	Skin.SquareIcon(button, button.IconTexture)
 	Skin.TipFont(button.subSpellString, 'label')
 	RecolorSpellButton(button)
@@ -589,8 +587,7 @@ local function SkinBookSpellButton(button)
 end
 
 local function SkinBookBar(bar)
-	local name = bar:GetName()
-	for _, key in ipairs(BOOK_BAR_ART) do Fade(_G[name .. key]) end
+	FadeKeys(bar, BOOK_BAR_ART)
 	bar:SetStatusBarTexture(BUI.GetGlobalTexture())
 	bar:SetStatusBarColor(SELECTED[1], SELECTED[2], SELECTED[3], 1)
 	Shell(bar)
@@ -606,7 +603,7 @@ local function LayoutSpellButton(button, relativeTo, relativePoint, x)
 end
 
 local function LayoutBookCard(row)
-	local name, rank, header, bar = row.professionName, row.rank, row.missingHeader, row.statusBar
+	local name, rank, header, bar = row.ProfessionName, row.Rank, row.missingHeader, row.StatusBar
 	name:ClearAllPoints()
 	name:SetPoint('TOPLEFT', row, 'TOPLEFT', BOOK.PAD, -BOOK.PAD)
 	rank:ClearAllPoints()
@@ -634,8 +631,9 @@ end
 local function LayoutBookCards(frame)
 	if bookLaidOut or not Enabled() then return end
 	local previous
-	for _, name in ipairs(BOOK_ROW_NAMES) do
-		local row = _G[name]
+	local content = frame.ProfessionsContentFrame
+	for _, key in ipairs(BOOK_ROW_KEYS) do
+		local row = content[key]
 		row:SetSize(BOOK.CARD_WIDTH, BOOK.CARD_HEIGHT)
 		row:ClearAllPoints()
 		if previous then
@@ -646,7 +644,7 @@ local function LayoutBookCards(frame)
 		LayoutBookCard(row)
 		previous = row
 	end
-	local count = #BOOK_ROW_NAMES
+	local count = #BOOK_ROW_KEYS
 	frame:SetHeight(BOOK.MARGIN - BOOK.TOP + count * BOOK.CARD_HEIGHT + (count - 1) * BOOK.GAP)
 	bookLaidOut = true
 end
@@ -654,22 +652,23 @@ end
 local function SkinBookRow(row)
 	if row.icon then
 		Fade(row.icon)
-		Fade(_G[row:GetName() .. 'IconBorder'])
+		Fade(row.IconBorder)
 	end
 	Card(row)
-	Skin.TipFont(row.professionName, 'title', BOOK.NAME_SCALE)
-	Skin.TipFont(row.rank, 'label')
+	Skin.TipFont(row.ProfessionName, 'title', BOOK.NAME_SCALE)
+	Skin.TipFont(row.Rank, 'label')
 	Skin.TipFont(row.missingHeader, 'title', BOOK.NAME_SCALE)
 	Body(row.missingText)
 	SkinBookSpellButton(row.SpellButton1)
 	SkinBookSpellButton(row.SpellButton2)
-	SkinBookBar(row.statusBar)
+	SkinBookBar(row.StatusBar)
 end
 
 local function SkinBook(frame)
 	Chrome(frame)
 	for _, name in ipairs(BOOK_PAGE_NAMES) do Fade(_G[name]) end
-	for _, name in ipairs(BOOK_ROW_NAMES) do SkinBookRow(_G[name]) end
+	local content = frame.ProfessionsContentFrame
+	for _, key in ipairs(BOOK_ROW_KEYS) do SkinBookRow(content[key]) end
 	BUI.Events:AfterCombat(function() context.Safely(LayoutBookCards, frame) end, 'Skin.ProfessionsBookLayout')
 end
 

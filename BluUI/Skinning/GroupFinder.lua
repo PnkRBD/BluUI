@@ -488,6 +488,7 @@ local function SkinEntryCreation(creation)
 		local option = creation[key]
 		CheckBox(option.CheckButton)
 		EditBox(option.EditBox)
+		Dropdown(option.Dropdown)
 	end
 	Button(creation.ListGroupButton)
 	Button(creation.CancelButton)

@@ -485,13 +485,13 @@ function Skin.LayoutTabStrip(frame, tabs, relativePoint, offsetX, offsetY)
 	end
 end
 
-function Skin.RefreshTabStrip(frame, tabs)
+function Skin.RefreshTabStrip(frame, tabs, anchor)
 	local selected = frame.selectedTab
 	for tabIndex = 1, #tabs do
 		local tab = tabs[tabIndex]
 		if tab._buiTab then Skin.SetTabSelected(tab, TabID(tab, tabIndex) == selected) end
 	end
-	Skin.LayoutTabStrip(frame, tabs)
+	Skin.LayoutTabStrip(anchor or frame, tabs)
 end
 
 local COUNTDOWN_WARN_SECONDS = 10

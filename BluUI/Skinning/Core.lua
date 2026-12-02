@@ -1645,7 +1645,7 @@ local tabHooksInstalled = false
 function Skin.RefreshTabStrip(frame)
 	local strip = tabStrips[frame]
 	if not strip or not strip.context.enabled() then return end
-	BUILib.Skin.RefreshTabStrip(frame, strip.tabs)
+	BUILib.Skin.RefreshTabStrip(frame, strip.tabs, strip.anchor)
 end
 
 local function OnTabsChanged(frame)
@@ -1666,9 +1666,9 @@ local function InstallTabHooks()
 	BUI.Hook('Core.OnTabResized', 'PanelTemplates_TabResize', OnTabResized)
 end
 
-function Skin.RegisterTabStrip(frame, tabs, context)
+function Skin.RegisterTabStrip(frame, tabs, context, anchor)
 	InstallTabHooks()
-	tabStrips[frame] = { frame = frame, tabs = tabs, context = context }
+	tabStrips[frame] = { frame = frame, tabs = tabs, context = context, anchor = anchor }
 	for tabIndex = 1, #tabs do context.Tab(tabs[tabIndex], true) end
 	Skin.RefreshTabStrip(frame)
 end
