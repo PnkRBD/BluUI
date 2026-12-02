@@ -1,3 +1,41 @@
+# 5.20.0
+
+Ready for patch 12.1.7, a settings window that shrinks to a card, and party and raid frames you drag into place.
+
+**Patch 12.1.7**
+
+Blizzard rebuilt several windows in this patch. The mailbox, loot roll popups, professions book and recipe list, collections tabs and toy box, the minimap and the group listing form are skinned again without errors. The new voice chat choice when you list a group is skinned too.
+
+**Settings window**
+
+The settings window has a minimize button. Minimized, it turns into a small card you can drag anywhere, with shortcuts to the pages you pick. The minimize and close buttons have bigger hover boxes.
+
+**Party and raid frames**
+
+The eye on the Party frames and Raid frames pages now unlocks the frames. Drag them into place, then right-click to lock.
+
+Raid health does less work per update. Heal prediction sizing is skipped when no prediction bars are shown, and dead or offline state is only reapplied when it changes.
+
+**Chat**
+
+Chat lines stay off the right edge of the frame. Copied chat no longer keeps a stray space where an icon was.
+
+**Fixes**
+
+Buff bars resize when the row they are anchored to changes width.
+
+The cache toast background stays hidden every time the toast shows.
+
+The minimap menu drops the tracking count, and the zone line stays inside its box.
+
+The add datatext dropdown no longer starts on a Pick one placeholder.
+
+**Under the hood**
+
+Pixel snapping is switched off on every widget type. The perf report covers more of the party and raid frames.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
+
 # 5.19.3
 
 A lighter cooldown manager in combat, and two fixes for where its icons sit and when they show.
