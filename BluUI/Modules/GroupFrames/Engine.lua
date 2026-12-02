@@ -16,6 +16,14 @@ function GroupFrames.ConfigSnippet(width, height)
 	]]):format(BUI.Pixel.Scale(width), BUI.Pixel.Scale(height))
 end
 
+local function ParkChild(child)
+	if child._bluAurasBuilt then GroupFrames.RebindAuraUnit(child, nil) end
+end
+
+local function WakeChild(child)
+	if child._bluAurasBuilt then GroupFrames.RebindAuraUnit(child, child.unit) end
+end
+
 function GroupFrames.SpawnHeader(name, ...)
 	local holder = CreateFrame("Frame", name .. "Holder", UIParent, "SecureFrameTemplate")
 	holder:SetAllPoints()
@@ -26,6 +34,8 @@ function GroupFrames.SpawnHeader(name, ...)
 	header:SetFrameLevel(level)
 	header:Show()
 	header._bluHolder = holder
+	holder:HookScript("OnHide", function() GroupFrames.ForEachHeaderChild(header, ParkChild) end)
+	holder:HookScript("OnShow", function() GroupFrames.ForEachHeaderChild(header, WakeChild) end)
 	return header
 end
 

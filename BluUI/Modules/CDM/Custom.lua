@@ -783,6 +783,23 @@ local function CleanupManualBuff(icon, frameData)
     if wasShown and frameData.viewerKey then CDM.MarkDirty(frameData.viewerKey) end
 end
 
+local function SyncTrackedBuff(icon, frameData)
+    local trackedAura, trackedBlocked = SafeGetPlayerAura(frameData.trackedBuff)
+    if frameData.viewerKey ~= "buffs" then
+        local newInstanceID = trackedAura and Tools.SafeNum(trackedAura.auraInstanceID)
+        if newInstanceID ~= frameData._auraInstanceID then
+            if frameData._auraInstanceID then
+                buffInstanceToIcon[frameData._auraInstanceID] = nil
+            end
+            frameData._auraInstanceID = newInstanceID
+            if newInstanceID then buffInstanceToIcon[newInstanceID] = icon end
+        end
+    end
+    local applications = trackedAura and trackedAura.applications
+    ShowStacks(icon._chargeText, trackedAura and Tools.CountText(applications), applications)
+    return trackedAura, trackedBlocked
+end
+
 local function UpdateIcon(icon)
     local frameData = FrameData[icon]
     if not frameData.customSpellID then return end
@@ -815,21 +832,7 @@ local function UpdateIcon(icon)
     end
 
     local trackedAura, trackedBlocked
-    if frameData.trackedBuff then
-        trackedAura, trackedBlocked = SafeGetPlayerAura(frameData.trackedBuff)
-        if frameData.viewerKey ~= "buffs" then
-            local newInstanceID = trackedAura and Tools.SafeNum(trackedAura.auraInstanceID)
-            if newInstanceID ~= frameData._auraInstanceID then
-                if frameData._auraInstanceID then
-                    buffInstanceToIcon[frameData._auraInstanceID] = nil
-                end
-                frameData._auraInstanceID = newInstanceID
-                if newInstanceID then buffInstanceToIcon[newInstanceID] = icon end
-            end
-        end
-        local applications = trackedAura and trackedAura.applications
-        ShowStacks(icon._chargeText, trackedAura and Tools.CountText(applications), applications)
-    end
+    if frameData.trackedBuff then trackedAura, trackedBlocked = SyncTrackedBuff(icon, frameData) end
 
     if frameData.viewerKey == "buffs" then
         local config = db.cdm.buffs
@@ -1362,12 +1365,12 @@ end
 
 local function UpdateTrackedBuffIcon(icon, auraBlocked)
     local frameData = FrameData[icon]
-    if frameData.viewerKey == "buffs" then
-        if frameData.hidden then return end
-        if auraBlocked and frameData._manualBuff == false and frameData.trackedBuff == false then return end
-    elseif not frameData.trackedBuff then
+    if frameData.viewerKey ~= "buffs" then
+        if frameData.trackedBuff and frameData.customSpellID then SyncTrackedBuff(icon, frameData) end
         return
     end
+    if frameData.hidden then return end
+    if auraBlocked and frameData._manualBuff == false and frameData.trackedBuff == false then return end
     UpdateIcon(icon)
 end
 
@@ -1384,8 +1387,7 @@ local function UpdateTrackedBuffOtherViewers()
     for viewerKey, viewerIcons in pairs(icons) do
         if viewerKey ~= "buffs" then
             for versionIndex = 1, iconCounts[viewerKey] do
-                local icon = viewerIcons[versionIndex]
-                if FrameData[icon].trackedBuff then UpdateIcon(icon) end
+                UpdateTrackedBuffIcon(viewerIcons[versionIndex])
             end
         end
     end
@@ -1669,6 +1671,7 @@ local function RegisterHotEvents()
         QueueDispatch()
     end)
     BUI.Events:RegisterUnit("UNIT_AURA", "player", "CDM.Custom.Aura", function(_, _, updateInfo)
+        if iconCounts.buffs == 0 and not next(buffSpellToIcons) then return end
         auraPending = true
         local fullUpdate, addedSpellIDs, changedInstanceIDs = Tools.ReadAuraUpdate(updateInfo)
         if fullUpdate then

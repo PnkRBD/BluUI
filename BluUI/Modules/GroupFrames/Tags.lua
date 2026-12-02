@@ -136,10 +136,8 @@ function GroupFrames.IsDirectHpFormat(format)
 	return DIRECT_HP_FORMATS[format] == true
 end
 
-local function DirectHpUpdate(self, event, unit)
-	if not unit or self.__unit ~= unit then return end
-	local element = self.HpTextDirect
-	if not UnitIsConnected(unit) or UnitIsDeadOrGhost(unit) then
+local function PaintHpPercent(element, unit, blank)
+	if blank then
 		element:SetText("")
 		return
 	end
@@ -149,6 +147,18 @@ local function DirectHpUpdate(self, event, unit)
 		return
 	end
 	element:SetFormattedText("%.0f%%", percent)
+end
+
+local function DirectHpUpdate(self, _, unit)
+	if not unit or self.__unit ~= unit then return end
+	PaintHpPercent(self.HpTextDirect, unit, not UnitIsConnected(unit) or UnitIsDeadOrGhost(unit))
+end
+
+function GroupFrames.PaintDirectHp(frame, unit)
+	local element = frame.HpTextDirect
+	if not element._bluLive then return end
+	local health = frame.Health
+	PaintHpPercent(element, unit, health._inOffline or health._inDead)
 end
 
 local function DirectHpPath(self, ...)
@@ -166,17 +176,14 @@ local function DirectHpEnable(self)
 	if not settings.showHpText or not GroupFrames.IsDirectHpFormat(settings.hpText.format) then return end
 	element.__owner = self
 	element.ForceUpdate = DirectHpForceUpdate
-	self:RegisterEvent("UNIT_HEALTH", DirectHpPath)
-	self:RegisterEvent("UNIT_MAXHEALTH", DirectHpPath)
-	self:RegisterEvent("UNIT_CONNECTION", DirectHpPath)
+	element._bluLive = true
 	return true
 end
 
 local function DirectHpDisable(self)
-	if not self.HpTextDirect then return end
-	self:UnregisterEvent("UNIT_HEALTH", DirectHpPath)
-	self:UnregisterEvent("UNIT_MAXHEALTH", DirectHpPath)
-	self:UnregisterEvent("UNIT_CONNECTION", DirectHpPath)
+	local element = self.HpTextDirect
+	if not element then return end
+	element._bluLive = nil
 end
 
 oUF:AddElement("BluHpTextDirect", DirectHpPath, DirectHpEnable, DirectHpDisable)

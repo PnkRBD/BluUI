@@ -86,6 +86,7 @@ local function ApplySettings(frame, unitType, index)
 	if predict then
 		local predictionColor = unitSettings.powerPredictionColor
 		BUI.PowerPrediction.Restyle(predict, texture, predictionColor[1], predictionColor[2], predictionColor[3], predictionColor[4])
+		BUI.PowerPrediction.SetActive(predict, unitSettings.powerPrediction == true)
 	end
 
 	if unitType == 'boss' then

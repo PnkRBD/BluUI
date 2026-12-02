@@ -6,6 +6,8 @@ local Util  = GroupFrames.Util
 local Pixel = BUI.Pixel
 
 local CreateFrame              = CreateFrame
+local UnitHealth               = UnitHealth
+local UnitHealthMax            = UnitHealthMax
 local UnitIsConnected          = UnitIsConnected
 local UnitIsDeadOrGhost        = UnitIsDeadOrGhost
 local UnitIsUnit               = UnitIsUnit
@@ -129,6 +131,14 @@ local function UpdateHealthColor(frame, event, unit)
 	else
 		PostUpdateHealthColor(health, unit)
 	end
+	GroupFrames.PaintDirectHp(frame, unit)
+end
+
+local function UpdateHealthValue(frame, event, unit)
+	if not unit or frame.__unit ~= unit then return end
+	local health = frame.Health
+	if event ~= "UNIT_HEALTH" then health:SetMinMaxValues(0, UnitHealthMax(unit)) end
+	health:SetValue(UnitHealth(unit), health.smoothing)
 end
 
 local function FillSpec(settings)
@@ -173,6 +183,7 @@ local function BuildHealth(frame, unit)
 
 	healthBar.PostUpdateColor = PostUpdateHealthColor
 	healthBar.UpdateColor = UpdateHealthColor
+	healthBar.Override = UpdateHealthValue
 
 	frame.Health = healthBar
 	frame:RegisterEvent("UNIT_FLAGS", CatchUpHealth)
@@ -490,8 +501,10 @@ local function UpdateAggro(frame, _, unit)
 	if unit and unit ~= frame.unit then return end
 	local outline = frame.ThreatIndicator
 	if outline.wanted and frame.unit then
+		outline._bluEmpty = false
 		outline:TrackThreat(frame.unit)
-	else
+	elseif not outline._bluEmpty then
+		outline._bluEmpty = true
 		outline:Empty()
 	end
 end

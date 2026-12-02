@@ -429,6 +429,36 @@ BUI.Events:Register('PLAYER_TARGET_CHANGED', 'UF.BossTarget', function()
 end)
 
 do
+	local function BossUnitChanged(frame, unit)
+		local guid = UnitGUID(unit)
+		if guid == nil or IsSecret(guid) then
+			frame._bossGUID = nil
+			return true
+		end
+		if guid == frame._bossGUID then return false end
+		frame._bossGUID = guid
+		return true
+	end
+
+	local RefreshEngagedBosses = BUI.Dispatcher.New(function()
+		for bossIndex = 1, 5 do
+			local frame = UnitFrames['boss' .. bossIndex]
+			local unit = frame and frame.unit
+			if unit and frame:IsEnabled() then
+				if not UnitExists(unit) then
+					frame._bossGUID = nil
+				elseif BossUnitChanged(frame, unit) then
+					UnitFrames.RebindAuras(frame)
+					if frame:IsVisible() then frame:UpdateAllElements('INSTANCE_ENCOUNTER_ENGAGE_UNIT') end
+				end
+			end
+		end
+	end)
+
+	BUI.Events:Register('INSTANCE_ENCOUNTER_ENGAGE_UNIT', 'UF.BossEngage', RefreshEngagedBosses)
+end
+
+do
 	local Engine = BUI.AuraEngine
 
 	local _, playerClass = UnitClass('player')
@@ -1034,9 +1064,11 @@ do
 
 	local function OnCombatBorderEvent(event)
 		if event == 'UNIT_THREAT_SITUATION_UPDATE' then
-			if not InCombatLockdown() then return end
 			local playerFrame = UnitFrames.player
-			if playerFrame then UpdateCombatBorder(playerFrame, 'player', true) end
+			local outline = playerFrame and playerFrame.AggroOutline
+			if outline and InCombatLockdown() and UnitFrames.GetUnitSettings('player').aggroBorder then
+				outline:TrackThreat('player')
+			end
 			return
 		end
 		pendingCombatEdge = event

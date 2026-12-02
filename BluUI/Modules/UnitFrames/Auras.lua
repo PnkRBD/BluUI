@@ -33,6 +33,10 @@ end
 
 local DEBUFF_FILTER = 'HARMFUL|INCLUDE_NAME_PLATE_ONLY'
 local BUFF_FILTER = 'HELPFUL'
+local TARGET_CHANGE_TYPES = { target = true, targettarget = true }
+local FOCUS_TYPES = { focus = true }
+local TARGET_TARGET_TYPES = { targettarget = true }
+local REACTION_TYPES = { target = true, focus = true }
 
 local function UnitRules(unitType, isDebuff)
 	local unitSettings = UnitFrames.GetUnitSettings(unitType)
@@ -203,7 +207,6 @@ local function BindUnit(frame, rebind)
 	end
 end
 
-local EnsureEventlessTicker
 local targetTargetFrames = {}
 
 local function CreateAuraElements(frame, unitType)
@@ -217,7 +220,6 @@ end
 
 local TargetTargetShown = function(shownFrame)
 	BindUnit(shownFrame, true)
-	EnsureEventlessTicker()
 end
 BUI.Perf.Track('UnitFrames.TargetTargetShown', TargetTargetShown)
 
@@ -295,47 +297,19 @@ local function RefreshEventless(frame)
 	end
 end
 
-local eventlessTicker
-local PollEventlessUnits = function()
-	local active = false
-	for _, entry in ipairs(auraFrames) do
-		if entry.unitType == 'targettarget' and entry.frame:IsVisible() then
-			active = true
-			RefreshEventless(entry.frame)
-		end
-	end
-	if not active and eventlessTicker then
-		eventlessTicker:Cancel()
-		eventlessTicker = nil
-	end
-end
-BUI.Perf.Track('UnitFrames.PollEventlessUnits', PollEventlessUnits)
-function EnsureEventlessTicker()
-	if eventlessTicker then return end
-	for _, entry in ipairs(auraFrames) do
-		if entry.unitType == 'targettarget' and entry.frame:IsVisible() then
-			eventlessTicker = C_Timer.NewTicker(0.5, PollEventlessUnits)
-			return
-		end
-	end
-end
-
 BUI.Events:Register('PLAYER_TARGET_CHANGED', 'UFAuras.Target', function()
-	PokeFrames({ target = true, targettarget = true }, true)
-	EnsureEventlessTicker()
+	PokeFrames(TARGET_CHANGE_TYPES, true)
 end)
 BUI.Events:Register('PLAYER_FOCUS_CHANGED', 'UFAuras.Focus', function()
-	PokeFrames({ focus = true }, true)
+	PokeFrames(FOCUS_TYPES, true)
 end)
 BUI.Events:RegisterUnit('UNIT_TARGET', 'target', 'UFAuras.TargetOfTarget', function()
-	PokeFrames({ targettarget = true }, true)
+	PokeFrames(TARGET_TARGET_TYPES, true)
 end)
 BUI.Events:RegisterUnit('UNIT_FACTION', { 'target', 'focus' }, 'UFAuras.Reaction', function()
-	PokeFrames({ target = true, focus = true })
+	PokeFrames(REACTION_TYPES)
 end)
-BUI.Events:Register('INSTANCE_ENCOUNTER_ENGAGE_UNIT', 'UFAuras.Boss', function()
-	PokeFrames({ boss = true }, true)
-end)
-
 UnitFrames.CreateAuraElements = CreateAuraElements
+UnitFrames.RebindAuras = function(frame) BindUnit(frame, true) end
+UnitFrames.RefreshEventlessAuras = RefreshEventless
 UnitFrames.RefreshAuraLayout = ApplyAuraPositions

@@ -7,6 +7,8 @@ local CACHE_DURATION = 0.1
 local ATTACK_RANGE = 40
 local COLOR_IN_RANGE, COLOR_EDGE, COLOR_OUT_OF_RANGE = '|cff2bff62', '|cffffd100', '|cffff4040'
 
+Range.POLL_SECONDS = 1
+
 local rangeCheck = LibStub('LibRangeCheck-3.0')
 
 function Range.SpellBracket(unit)

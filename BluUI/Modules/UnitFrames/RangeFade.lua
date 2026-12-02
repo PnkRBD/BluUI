@@ -5,7 +5,6 @@ local Scheduler = BUI.Scheduler
 local Range = BUI.Range
 
 local TICK_KEY = 'UnitFrames.RangeFade'
-local TICK_SECONDS = 0.25
 local FRAME_KEYS = { 'target', 'focus', 'boss1', 'boss2', 'boss3', 'boss4', 'boss5' }
 local FRAME_TYPES = { 'target', 'focus', 'boss', 'boss', 'boss', 'boss', 'boss' }
 local UNIT_TYPES = { 'target', 'focus', 'boss' }
@@ -30,10 +29,10 @@ local function Tick()
 	local active = false
 	for index = 1, #FRAME_KEYS do
 		local frame = UnitFrames[FRAME_KEYS[index]]
-		if frame and frame:IsShown() then
-			local unit = frame.unit
+		local unit = frame and frame.unit
+		if unit and UnitExists(unit) then
 			local settings = UnitFrames.GetUnitSettings(FRAME_TYPES[index])
-			if unit and settings.rangeFade then
+			if settings.rangeFade then
 				active = true
 				local factor = Range.InAttackRange(unit) and settings.rangeInsideAlpha or settings.rangeOutsideAlpha
 				if frame._ufRangeAlpha ~= factor then
@@ -50,7 +49,9 @@ local function Tick()
 end
 
 local function Wake()
-	if AnyFadeEnabled() then Scheduler.SetUpdateEnabled(TICK_KEY, true) end
+	local enabled = AnyFadeEnabled()
+	Scheduler.SetUpdateEnabled(TICK_KEY, enabled)
+	if enabled then Tick() end
 end
 
 function UnitFrames.RefreshRangeFade()
@@ -64,7 +65,7 @@ function UnitFrames.RefreshRangeFade()
 	Wake()
 end
 
-Scheduler.RegisterUpdate(TICK_KEY, Tick, TICK_SECONDS, false)
+Scheduler.RegisterUpdate(TICK_KEY, Tick, Range.POLL_SECONDS, false)
 BUI.Events:Register('PLAYER_TARGET_CHANGED', 'UF.RangeFade', Wake)
 BUI.Events:Register('PLAYER_FOCUS_CHANGED', 'UF.RangeFade', Wake)
 BUI.Events:Register('INSTANCE_ENCOUNTER_ENGAGE_UNIT', 'UF.RangeFade', Wake)

@@ -62,6 +62,8 @@ local ScaleTo100 = CurveConstants.ScaleTo100
 local PowerTypeMana = Enum.PowerType.Mana
 local GLOBAL_OPTION = BUI.C.GLOBAL_OPTION
 local COMBAT_ICON = '|TInterface\\AddOns\\BluUI\\Media\\Textures\\combat:14:14|t'
+local RANGE_TAG, RANGE_PATTERN = '[bui:range]', '%[bui:range%]'
+local MIXED_RANGE_SECONDS = 0.25
 
 local RESTING_STEPS = {
 	{1.0, 0.5, 0.3},  {0.8, 0.7, 0.3},  {0.55, 1.0, 0.37},
@@ -143,8 +145,7 @@ local TagEvents = {
 	['classname']      = 'UNIT_NAME_UPDATE',
 	['race']           = 'UNIT_NAME_UPDATE',
 	['classification'] = 'UNIT_CLASSIFICATION_CHANGED',
-	['status']         = 'UNIT_HEALTH UNIT_CONNECTION',
-	['dead']           = 'UNIT_HEALTH',
+	['status']         = 'UNIT_CONNECTION',
 	['offline']        = 'UNIT_CONNECTION',
 	['afk']            = 'PLAYER_FLAGS_CHANGED',
 	['dnd']            = 'PLAYER_FLAGS_CHANGED',
@@ -643,11 +644,18 @@ function UnitFrames.ResolveTextFormat(unitSettings, settings, key)
 	return FALLBACK_FORMATS[key] or value
 end
 
+local function RangeInterval(converted)
+	if not converted:find(RANGE_TAG, 1, true) then return nil end
+	local rest = converted:gsub(RANGE_PATTERN, '')
+	if rest:find('[', 1, true) then return MIXED_RANGE_SECONDS end
+	return Range.POLL_SECONDS
+end
+
 local function ApplyTag(frame, fontString, formatString)
 	local converted = UnitFrames.ConvertTagFormat(formatString)
 	fontString._tagString = converted
 	taggedStrings[fontString] = frame
-	fontString.frequentUpdates = converted:find('[bui:range]', 1, true) and 0.25 or nil
+	fontString.frequentUpdates = RangeInterval(converted)
 	frame:Tag(fontString, converted)
 end
 

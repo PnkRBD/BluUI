@@ -6,6 +6,8 @@ BUI.CustomBars = CustomBars
 local Pixel = BUI.Pixel
 local IconEngine = BUI.IconEngine
 local AggregateCountPrio = BUI.CDM.Custom.AggregateCountPrio
+local IsSecret = BUI.Tools.IsSecretValue
+local GLOBAL_RECOVERY_CATEGORY = Constants.SpellCooldownConsts.GLOBAL_RECOVERY_CATEGORY
 
 local TRINKET_SLOTS = { 13, 14 }
 local CORNER_OFFSETS = {
@@ -666,7 +668,7 @@ local function RefreshItemCount(icon)
     return true
 end
 
-RefreshCooldowns = function(index, spells, items, counts)
+RefreshCooldowns = function(index, spells, items, counts, onlySpells)
     local bar = bars[index]
     if not (bar and bar.frame:IsShown()) then return end
 
@@ -677,9 +679,9 @@ RefreshCooldowns = function(index, spells, items, counts)
         local icon = icons[iconIndex]
         local iconType = icon.iconType
         if iconType == "spell" then
-            if spells then RefreshSpellIcon(icon, expiryCallback, hideGCD) end
+            if spells and (not onlySpells or onlySpells[icon.itemID]) then RefreshSpellIcon(icon, expiryCallback, hideGCD) end
         elseif iconType == "trinket" then
-            IconEngine.ApplyTrinketVisual(icon.tex, icon.cd, icon.itemID, IconEngine.GetItemSpellID(icon.itemID), expiryCallback, icon.stack)
+            if items then IconEngine.ApplyTrinketVisual(icon.tex, icon.cd, icon.itemID, IconEngine.GetItemSpellID(icon.itemID), expiryCallback, icon.stack) end
         else
             local countChanged = counts and RefreshItemCount(icon)
             if items or countChanged then
@@ -894,19 +896,31 @@ function CustomBars.GetBarCount()
 end
 
 local spellCooldownsPending, itemCooldownsPending, itemCountsPending = false, false, false
+local allSpellsChanged = false
+local changedSpells = {}
 
 local function FlushCooldownDispatch()
     local spells, items, counts = spellCooldownsPending, itemCooldownsPending, itemCountsPending
     spellCooldownsPending, itemCooldownsPending, itemCountsPending = false, false, false
+    local onlySpells = not allSpellsChanged and changedSpells or nil
+    allSpellsChanged = false
     local settings = GetSettings()
     for barIndex = 1, #settings do
-        if settings[barIndex].enabled then RefreshCooldowns(barIndex, spells, items, counts) end
+        if settings[barIndex].enabled then RefreshCooldowns(barIndex, spells, items, counts, onlySpells) end
     end
+    wipe(changedSpells)
 end
 
 local QueueCooldownFlush = BUI.Dispatcher.New(FlushCooldownDispatch)
 
-local function OnSpellCooldownEvent()
+local function OnSpellCooldownEvent(_, spellID, baseSpellID, _, startRecoveryCategory)
+    if IsSecret(spellID) or IsSecret(baseSpellID) or IsSecret(startRecoveryCategory)
+        or spellID == nil or startRecoveryCategory == GLOBAL_RECOVERY_CATEGORY then
+        allSpellsChanged = true
+    else
+        changedSpells[spellID] = true
+        if baseSpellID then changedSpells[baseSpellID] = true end
+    end
     spellCooldownsPending = true
     QueueCooldownFlush()
 end
@@ -924,6 +938,7 @@ end
 
 local function OnChargesEvent()
     spellCooldownsPending = true
+    allSpellsChanged = true
     itemCountsPending = true
     QueueCooldownFlush()
 end

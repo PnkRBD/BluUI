@@ -5,7 +5,8 @@ local UnitFrames = BUI.UnitFrames
 local UnitGetDetailedHealPrediction = UnitGetDetailedHealPrediction
 local CreateUnitHealPredictionCalculator = CreateUnitHealPredictionCalculator
 
-local SHIELD_EVENTS = { 'UNIT_ABSORB_AMOUNT_CHANGED', 'UNIT_HEAL_ABSORB_AMOUNT_CHANGED', 'UNIT_MAXHEALTH' }
+local DAMAGE, HEAL, BOTH = 1, 2, 3
+local SHIELD_EVENTS = { UNIT_ABSORB_AMOUNT_CHANGED = DAMAGE, UNIT_HEAL_ABSORB_AMOUNT_CHANGED = HEAL, UNIT_MAXHEALTH = BOTH }
 local DAMAGE_CLAMP = Enum.UnitDamageAbsorbClampMode
 
 function UnitFrames.SetAbsorbOverflow(frame, shown)
@@ -48,40 +49,43 @@ local function Fill(bar, maxHealth, amount)
 end
 UnitFrames.FillAbsorb = Fill
 
-local function Update(self, _, unit)
-	if self.__unit ~= unit then return end
+local function Update(self, unit, part)
 	local bars = self.AbsorbBars
 	local damage, heal = bars.Damage, bars.Heal
-	if not damage:IsShown() and not heal:IsShown() then return end
+	local fillDamage = part ~= HEAL and damage:IsShown()
+	local fillHeal = part ~= DAMAGE and heal:IsShown()
+	if not fillDamage and not fillHeal then return end
 	local values = bars.values
 	UnitGetDetailedHealPrediction(unit, 'player', values)
 	local maxHealth = values:GetMaximumHealth()
-	if damage:IsShown() then
+	if fillDamage then
 		local amount, overflow = values:GetDamageAbsorbs()
 		Fill(damage, maxHealth, amount)
 		if bars.Overflow then bars.Overflow:SetAlphaFromBoolean(overflow, 1, 0) end
 	end
-	if heal:IsShown() then Fill(heal, maxHealth, (values:GetHealAbsorbs())) end
+	if fillHeal then Fill(heal, maxHealth, (values:GetHealAbsorbs())) end
 end
 
 local pending = {}
 
 local FlushPending = BUI.Dispatcher.New(function()
-	for frame in pairs(pending) do
+	for frame, part in pairs(pending) do
 		pending[frame] = nil
-		Update(frame, nil, frame.__unit)
+		Update(frame, frame.__unit, part)
 	end
 end)
 
-local function Queue(self, _, unit)
+local function Queue(self, event, unit)
 	if self.__unit ~= unit then return end
-	pending[self] = true
+	local part = SHIELD_EVENTS[event]
+	local queued = pending[self]
+	pending[self] = queued and queued ~= part and BOTH or part
 	FlushPending()
 end
 
 local function Refresh(self, event, unit)
-	Fit(self.AbsorbBars)
-	Update(self, event, unit)
+	if event ~= 'OnUpdate' then Fit(self.AbsorbBars) end
+	if self.__unit == unit then Update(self, unit, BOTH) end
 end
 
 local function ForceUpdate(bars)
@@ -99,13 +103,13 @@ local function Enable(self)
 		bars.values:SetHealAbsorbClampMode(Enum.UnitHealAbsorbClampMode.MaximumHealth)
 		self.Health:HookScript('OnSizeChanged', function() Fit(bars) end)
 	end
-	for _, event in ipairs(SHIELD_EVENTS) do self:RegisterEvent(event, Queue) end
+	for event in pairs(SHIELD_EVENTS) do self:RegisterEvent(event, Queue) end
 	return true
 end
 
 local function Disable(self)
 	if not self.AbsorbBars then return end
-	for _, event in ipairs(SHIELD_EVENTS) do self:UnregisterEvent(event, Queue) end
+	for event in pairs(SHIELD_EVENTS) do self:UnregisterEvent(event, Queue) end
 end
 
 oUF:AddElement('AbsorbBars', Refresh, Enable, Disable)

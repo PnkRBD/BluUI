@@ -174,6 +174,7 @@ function SmartMisdirect.Create()
 		isActive      = Display.AlwaysActive,
 		maxStacks     = 1,
 		textOnly      = true,
+		selfDriven    = true,
 	})
 	return alertTracker
 end

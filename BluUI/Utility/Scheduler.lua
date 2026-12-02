@@ -1,6 +1,6 @@
 local _, BUI = ...
 local GetTime = GetTime
-local C_Timer_After = C_Timer.After
+local C_Timer_NewTimer = C_Timer.NewTimer
 local huge = math.huge
 
 BUI.Scheduler = {}
@@ -11,7 +11,8 @@ local entries = {}
 local activeCount = 0
 local nextDue = huge
 local dirty = false
-local wakeScheduled = false
+local wakeTimer
+local wakeAt = huge
 
 local frame = CreateFrame('Frame', 'BUI_SchedulerPump')
 frame:Hide()
@@ -55,16 +56,18 @@ local function RecalcNextDue()
 end
 
 local function OnWake()
-    wakeScheduled = false
+    wakeTimer = nil
+    wakeAt = huge
     if activeCount > 0 and not loading then frame:Show() end
 end
 
 local function ScheduleWake()
-    if wakeScheduled or activeCount <= 0 then return end
+    if activeCount <= 0 or nextDue >= wakeAt then return end
+    if wakeTimer then wakeTimer:Cancel() end
     local delay = nextDue - GetTime()
     if delay < 0 then delay = 0 end
-    wakeScheduled = true
-    C_Timer_After(delay, OnWake)
+    wakeAt = nextDue
+    wakeTimer = C_Timer_NewTimer(delay, OnWake)
 end
 
 local function Refresh()
