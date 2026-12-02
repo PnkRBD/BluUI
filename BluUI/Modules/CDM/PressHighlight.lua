@@ -61,6 +61,7 @@ local overlayStyle = 'tint'
 local isAnimatedStyle = false
 local tintColor = { 1, 1, 1, 0.3 }
 local borderColor = { 1, 1, 1, 1 }
+local styleStamp = 0
 
 local bindingsByKey = {}
 local keyModMasks = {}
@@ -659,13 +660,19 @@ local function HighlightIcon(icon)
             StartAnimatedGlow(icon)
         else
             local overlay = GetOverlay(icon)
-            ConfigureOverlay(overlay, icon)
+            if overlay._buiStyle ~= styleStamp then
+                overlay._buiStyle = styleStamp
+                ConfigureOverlay(overlay, icon)
+            end
             overlay:Show()
         end
     end
     if showBorder then
         local ring = GetBorderRing(icon)
-        ring:SetBackdropBorderColor(borderColor[1], borderColor[2], borderColor[3], borderColor[4])
+        if ring._buiStyle ~= styleStamp then
+            ring._buiStyle = styleStamp
+            ring:SetBackdropBorderColor(borderColor[1], borderColor[2], borderColor[3], borderColor[4])
+        end
         ring:Show()
     end
 end
@@ -875,6 +882,7 @@ local function SyncConfig()
 
     tintColor[1], tintColor[2], tintColor[3], tintColor[4] = config.tintColor[1], config.tintColor[2], config.tintColor[3], config.tintColor[4]
     borderColor[1], borderColor[2], borderColor[3], borderColor[4] = config.borderColor[1], config.borderColor[2], config.borderColor[3], config.borderColor[4]
+    styleStamp = styleStamp + 1
 
     if config.enabled and not running then
         running = true

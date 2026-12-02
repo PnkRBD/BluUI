@@ -6,6 +6,8 @@ local Pixel = BUI.Pixel
 
 local CreateFrame = CreateFrame
 local UnitExists = UnitExists
+local UnitHealth = UnitHealth
+local UnitHealthMax = UnitHealthMax
 local UnitIsConnected = UnitIsConnected
 local UnitIsDead = UnitIsDead
 local UnitIsDeadOrGhost = UnitIsDeadOrGhost
@@ -116,6 +118,7 @@ local function UpdateLifeState(self, unit)
 	if state == self._statusState then return false end
 	self._statusState = state
 	ApplyLifeVisuals(self)
+	self:UpdateTags()
 	return true
 end
 
@@ -124,9 +127,25 @@ local function HealthPostUpdate(element, unit)
 	if deadOrGhost then
 		element:SetMinMaxValues(0, 1)
 		element:SetValue(0)
+		element._lifeClamped = true
 	end
 	local frame = element.__owner
 	if deadOrGhost or frame._statusState then UpdateLifeState(frame, unit) end
+end
+
+local function HealthUpdateValue(self, event, unit)
+	if not unit or self.__unit ~= unit then return end
+	local element = self.Health
+	if event ~= 'UNIT_HEALTH' or element._lifeClamped then
+		element._lifeClamped = nil
+		element:SetMinMaxValues(0, UnitHealthMax(unit))
+	end
+	if UnitIsConnected(unit) then
+		element:SetValue(UnitHealth(unit), element.smoothing)
+	else
+		element:SetValue(UnitHealthMax(unit), element.smoothing)
+	end
+	HealthPostUpdate(element, unit)
 end
 
 local function OnUnitFlags(self, event)
@@ -137,9 +156,10 @@ local function OnUnitFlags(self, event)
 	end
 end
 
-local function FramePostUpdate(self)
+local function FramePostUpdate(self, event)
 	local unit = self.unit
 	if not unit or not UnitExists(unit) then return end
+	if event == 'OnUpdate' then UnitFrames.RefreshEventlessAuras(self) end
 	self.Name:SetTextColor(UnitFrames.GetNameColor(unit, UnitFrames.GetUnitSettings(self._unitType)))
 	UnitFrames.UpdateLevelTextVisibility(self, self._unitType)
 	UnitFrames.FollowDebuffHighlightUnit(self)
@@ -168,6 +188,10 @@ local BossLeave = function(self)
 end
 BUI.Perf.Track('UnitFrames.BossEnter', BossEnter)
 BUI.Perf.Track('UnitFrames.BossLeave', BossLeave)
+
+local function ForgetBossUnit(self)
+	self._bossGUID = nil
+end
 
 local function HideWhenMuted(element)
 	if element._buiHidden then element:Hide() end
@@ -245,7 +269,7 @@ local function Style(self, unit)
 	health:SetStatusBarColor(healthColor[1], healthColor[2], healthColor[3], initAlpha)
 	health.smoothing = smoothing
 	health.UpdateColor = HealthUpdateColor
-	health.PostUpdate = HealthPostUpdate
+	health.Override = HealthUpdateValue
 	self.Health = health
 
 	local deficit = self:CreateTexture(nil, 'ARTWORK', nil, -1)
@@ -312,6 +336,7 @@ local function Style(self, unit)
 			enabled = function()
 				return UnitFrames.GetUnitSettings('player').powerPrediction == true
 			end,
+			active = false,
 		})
 		local predictionColor = unitSettings.powerPredictionColor
 		BUI.PowerPrediction.Restyle(predictionBar, texture, predictionColor[1], predictionColor[2], predictionColor[3], predictionColor[4])
@@ -412,9 +437,11 @@ local function Style(self, unit)
 	end
 
 	if unitType == 'boss' and not self._stage then
+		self:UnregisterEvent('INSTANCE_ENCOUNTER_ENGAGE_UNIT', self.UpdateAllElements)
 		BUI.CastBar.CreateBossCastbar(self)
 		self:HookScript('OnEnter', BossEnter)
 		self:HookScript('OnLeave', BossLeave)
+		self:HookScript('OnHide', ForgetBossUnit)
 	end
 
 	if (unitType == 'player' or unitType == 'target' or unitType == 'focus') and not self._stage then

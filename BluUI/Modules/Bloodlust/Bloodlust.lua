@@ -77,11 +77,18 @@ local function TouchesLockout(instanceIDs)
 	return false
 end
 
+local function GetLockoutAura()
+	for _, spellID in ipairs(LOCKOUT) do
+		local aura = C_UnitAuras.GetPlayerAuraBySpellID(spellID)
+		if aura then return aura end
+	end
+end
+
 local function OnPlayerAura(_, _, updateInfo)
 	if not GetConfig().enabled then return end
 	local full, addedSpellIDs, changedInstanceIDs = BUI.Tools.ReadAuraUpdate(updateInfo)
 	if full then
-		Wake()
+		if BUI.Tools.AuraQueriesBlocked() or (GetLockoutAura() ~= nil) ~= wasLockedOut then Wake() end
 		return
 	end
 	for index = 1, #addedSpellIDs do
@@ -91,13 +98,6 @@ local function OnPlayerAura(_, _, updateInfo)
 		end
 	end
 	if lockoutInstanceID and TouchesLockout(changedInstanceIDs) then Wake() end
-end
-
-local function GetLockoutAura()
-	for _, spellID in ipairs(LOCKOUT) do
-		local aura = C_UnitAuras.GetPlayerAuraBySpellID(spellID)
-		if aura then return aura end
-	end
 end
 
 local function GetLockoutCached(now)

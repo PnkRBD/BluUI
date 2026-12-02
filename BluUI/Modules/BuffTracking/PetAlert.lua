@@ -73,6 +73,7 @@ function PetAlert.Create()
         isActive    = Display.AlwaysActive,
         maxStacks   = 1,
         textOnly    = true,
+        selfDriven  = true,
     })
 
     BUI.Events:RegisterUnit('UNIT_TARGET', 'pet',    EVENT_KEY, Reevaluate)

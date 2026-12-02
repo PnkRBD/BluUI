@@ -90,7 +90,7 @@ end
 
 local UpdateAllTrackers = BUI.Dispatcher.New(function()
     for _, tracker in pairs(trackers) do
-        if TrackerLive(tracker) then tracker.Update() end
+        if not tracker.selfDriven and TrackerLive(tracker) then tracker.Update() end
     end
 end)
 
@@ -136,6 +136,7 @@ function Display.CreateTracker(config)
         getColorStacks = config.getColorStacks,
         isActive       = config.isActive,
         maxStacks      = config.maxStacks,
+        selfDriven     = config.selfDriven,
         bars           = {},
     }
 

@@ -133,6 +133,7 @@ BUI.Events:OnLogin(EVENT_KEY, function()
         isActive       = OnBar,
         maxStacks      = 1,
         textOnly       = true,
+        selfDriven     = true,
         updateInterval = POLL_INTERVAL,
     })
     local trackerRefresh = tracker.Refresh
