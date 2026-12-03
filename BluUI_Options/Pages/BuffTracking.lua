@@ -83,12 +83,13 @@ local function SoundRow(board, db, Refresh, timing)
 		Sound(db),
 		{ icon = 'sound', tooltip = 'What to say', title = 'Sound', options = {
 			Option(db, 'Spoken text', 'ttsText', { kind = 'input', placeholder = 'Same as the alert text' }),
+			Toggle(db, 'Say it', 'tts'),
 		} },
 	}
 	if timing then tools[#tools + 1] = Timing(timing) end
-	tools[#tools + 1] = { icon = 'play', tooltip = 'Hear it', onClick = function() Display.Announce(db) end }
-	tools[#tools + 1] = Toggle(db, nil, 'tts')
-	board:AddTools('Sound', 'Plays when it shows, the switch also says the text', tools, Refresh)
+	tools[#tools + 1] = { icon = 'play', tooltip = 'Hear it', onClick = function() Display.PlayAlert(db) end }
+	tools[#tools + 1] = Toggle(db, nil, 'playSound')
+	board:AddTools('Sound', 'A sound and spoken text when it shows', tools, Refresh)
 end
 
 local function Eye(db, Refresh, spec)

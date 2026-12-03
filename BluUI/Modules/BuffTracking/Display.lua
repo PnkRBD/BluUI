@@ -21,9 +21,13 @@ local function SpokenText(settings)
     return settings.customText
 end
 
-function Display.Announce(settings)
+function Display.PlayAlert(settings)
     BUI.PlaySoundByName(settings.sound)
     if settings.tts then BUI.TTS.Speak(SpokenText(settings)) end
+end
+
+function Display.Announce(settings)
+    if settings.playSound ~= false then Display.PlayAlert(settings) end
 end
 
 function Display.RefreshAll()
