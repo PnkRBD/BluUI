@@ -1,3 +1,27 @@
+# 5.20.1
+
+A Sound switch on class alerts that really mutes them, and lighter unit frames, group frames and cooldown manager.
+
+**Class alerts**
+
+The switch on a class alert's Sound row now mutes the row. Before, it only turned the spoken text on, so a picked sound kept playing with the switch off. Speaking the text has its own Say it switch under What to say.
+
+The switch starts on. If you picked a sound and want it quiet, turn the switch off.
+
+**Unit frames**
+
+Health bars, shield bars and boss frames do less work per event. Shield bars only refill the part that changed, and a boss frame is only rebuilt when the boss in its slot changes. The target of target frame no longer runs its own aura timer.
+
+**Party and raid frames**
+
+Hidden party and raid frames stop tracking auras until they show again.
+
+**Cooldown manager**
+
+Custom bars only refresh the spells whose cooldown changed.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
+
 # 5.20.0
 
 Ready for patch 12.1.7, a settings window that shrinks to a card, and party and raid frames you drag into place.
