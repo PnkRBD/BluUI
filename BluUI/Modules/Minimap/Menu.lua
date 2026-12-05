@@ -8,35 +8,29 @@ local Client = BUI.BUILibClient
 local Controls = Client.Controls
 local LibMedia = Client.GetLibMedia
 local SetColorTex = BUI.Tools.SetColorTex
-local Layout = Client.Layout
 local Widget = Client.Widget
 
-local PAD           = 14
-local TITLE_H       = 52
-local TITLE_SIZE    = 13
-local SUBTITLE_SIZE = 12
-local SUBTITLE_GAP  = 8
-local TITLE_TEXT    = 'Tracking & Tools'
-local LABEL_SIZE    = 11
-local CONTROL_SIZE  = 11
-local ROW_H         = 36
-local DROPDOWN_W    = 200
-local DROPDOWN_H    = 26
-local DROPDOWN_TEXT_X = 10
-local ARROW_SIZE    = 9
-local LIST_MIN_W    = 220
-local LIST_GAP      = 4
-local MENU_W        = 370
-local CONTENT_W     = MENU_W - PAD * 2
-local TOOL_ROW_H    = 27
-local TOOL_GAP      = 6
-local FOOTER_GAP    = 12
-local TOOL_ICON     = 15
-local TOOL_ICON_GAP = 7
-local DOT_SIZE      = 5
-local DOT_INSET     = 5
-local CARD_RADIUS   = 8
-local ICON_MARKUP   = '|T%s:14:14:0:0|t  %s'
+local MENU_W       = 260
+local EDGE_PAD     = 6
+local ROW_PAD      = 12
+local ROW_H        = 28
+local ZONE_H       = 28
+local ZONE_TOP     = 6
+local ZONE_SIZE    = 11
+local LABEL_SIZE   = 12
+local HINT_SIZE    = 11
+local RULE_GAP     = 6
+local ICON_SIZE    = 15
+local ICON_GAP     = 9
+local ARROW_SIZE   = 8
+local ARROW_GAP    = 6
+local DOT_SIZE     = 5
+local DOT_GAP      = 6
+local LIST_W       = 200
+local LIST_MIN_W   = 220
+local LIST_GAP     = 4
+local QUARTER_TURN = math.pi / 2
+local ICON_MARKUP  = '|T%s:14:14:0:0|t  %s'
 
 local SECTIONS = {
 	{ key = 'tracking', label = 'Tracking' },
@@ -58,27 +52,43 @@ end
 
 local menu
 local sectionRows = {}
+local listOpensLeft = false
 
 local function PaintText(fontString, role, fontRole, size)
 	Pixel.ApplyFont(fontString, size, BUI.ThemeFontPath(fontRole), '')
 	fontString:SetTextColor(BUI.ThemeColor(role))
 end
 
-local function ShowHover(button) button.hover:Show() end
-local function HideHover(button) button.hover:Hide() end
+local function ShowHover(row) row.hover:Show() end
+local function HideHover(row) row.hover:Hide() end
 
-local function ControlButton()
-	local button = CreateFrame('Button', nil, menu)
-	button.fill = button:CreateTexture(nil, 'BACKGROUND', nil, 0)
-	button.fill:SetAllPoints()
-	local hoverColor = Layout.SOLID_HOVER
-	button.hover = button:CreateTexture(nil, 'BACKGROUND', nil, 1)
-	button.hover:SetAllPoints()
-	button.hover:SetColorTexture(hoverColor[1], hoverColor[2], hoverColor[3], hoverColor[4])
-	button.hover:Hide()
-	button:SetScript('OnEnter', ShowHover)
-	button:SetScript('OnLeave', HideHover)
-	return button
+local function CreateRow()
+	local row = CreateFrame('Button', nil, menu)
+	row:SetHeight(Pixel.Scale(ROW_H))
+	row.hover = row:CreateTexture(nil, 'BACKGROUND', nil, 1)
+	row.hover:SetAllPoints()
+	row.hover:Hide()
+	row.label = row:CreateFontString(nil, 'OVERLAY')
+	row.label:SetJustifyH('LEFT')
+	row.hint = row:CreateFontString(nil, 'OVERLAY')
+	row.hint:SetJustifyH('RIGHT')
+	row:SetScript('OnEnter', ShowHover)
+	row:SetScript('OnLeave', HideHover)
+	return row
+end
+
+local function PaintRow(row)
+	row.hover:SetColorTexture(BUI.ThemeColor('hover'))
+	PaintText(row.label, 'text', 'title', LABEL_SIZE)
+	PaintText(row.hint, 'muted', 'body', HINT_SIZE)
+	row.label:SetText(row.text)
+end
+
+local function PlaceRow(row, y)
+	local inset = Pixel.PixelSize(1)
+	row:ClearAllPoints()
+	row:SetPoint('TOPLEFT', menu, 'TOPLEFT', inset, Pixel.Scale(-y))
+	row:SetPoint('TOPRIGHT', menu, 'TOPRIGHT', -inset, Pixel.Scale(-y))
 end
 
 local function CalendarAtlas()
@@ -92,6 +102,10 @@ end
 
 local CALENDAR_RELAY = {
 	action = function() return 'click', GameTimeFrame end,
+}
+
+local RELOAD_RELAY = {
+	action = function() return BUI.SecureRelay.Slash('RELOAD') end,
 }
 
 local function CollectSections()
@@ -131,7 +145,11 @@ local function Summary(row)
 	return format('%d selected', count)
 end
 
-local function OpenList(row, anchor)
+local function ListWidth()
+	return math.max(Pixel.Scale(LIST_W), LIST_MIN_W)
+end
+
+local function OpenList(row)
 	local items = {}
 	for _, entry in ipairs(row.items) do
 		local info = C_Minimap.GetTrackingInfo(entry.value)
@@ -145,119 +163,113 @@ local function OpenList(row, anchor)
 			end,
 		}
 	end
-	BUI.Skinning.ContextMenu(items, { anchor = anchor, width = math.max(Pixel.Scale(DROPDOWN_W), LIST_MIN_W), offsetY = -LIST_GAP, surface = 'page' })
+	BUI.Skinning.ContextMenu(items, {
+		anchor = row, width = ListWidth(), surface = 'page',
+		point = listOpensLeft and 'TOPRIGHT' or 'TOPLEFT',
+		relPt = listOpensLeft and 'TOPLEFT' or 'TOPRIGHT',
+		offsetX = listOpensLeft and -LIST_GAP or LIST_GAP, offsetY = 0,
+	})
 end
 
-local function CreateDropdown(row)
-	local button = ControlButton()
-	button:SetSize(Pixel.Scale(DROPDOWN_W), Pixel.Scale(DROPDOWN_H))
-	button.label = button:CreateFontString(nil, 'OVERLAY')
-	button.label:SetPoint('LEFT', Pixel.Scale(DROPDOWN_TEXT_X), 0)
-	button.label:SetPoint('RIGHT', -Pixel.Scale(DROPDOWN_TEXT_X + ARROW_SIZE + 6), 0)
-	button.label:SetJustifyH('LEFT')
-	button.label:SetWordWrap(false)
-	button.arrow = button:CreateTexture(nil, 'OVERLAY')
-	button.arrow:SetTexture(LibMedia('dropdown'))
-	button.arrow:SetSize(Pixel.Scale(ARROW_SIZE), Pixel.Scale(ARROW_SIZE))
-	button.arrow:SetPoint('RIGHT', -Pixel.Scale(DROPDOWN_TEXT_X), 0)
-	button:SetScript('OnClick', function(self) OpenList(row, self) end)
-	return button
-end
-
-local function PaintDropdown(button)
-	button.fill:SetColorTexture(BUI.ThemeColor('control'))
-	PaintText(button.label, 'controlText', 'control', CONTROL_SIZE)
-	button.arrow:SetVertexColor(BUI.ThemeColor('controlText'))
-end
-
-local function BuildSectionRow(section)
-	local row = { items = {}, indexes = {}, text = section.label }
-	row.label = menu:CreateFontString(nil, 'OVERLAY')
-	row.label:SetJustifyH('LEFT')
-	row.dropdown = CreateDropdown(row)
+local function CreateSectionRow(section)
+	local row = CreateRow()
+	row.items, row.indexes, row.text = {}, {}, section.label
+	row.label:SetPoint('LEFT', Pixel.Scale(ROW_PAD), 0)
+	row.arrow = row:CreateTexture(nil, 'OVERLAY')
+	row.arrow:SetTexture(LibMedia('dropdown'))
+	row.arrow:SetRotation(QUARTER_TURN)
+	row.arrow:SetSize(Pixel.Scale(ARROW_SIZE), Pixel.Scale(ARROW_SIZE))
+	row.arrow:SetPoint('RIGHT', -Pixel.Scale(ROW_PAD), 0)
+	row.hint:SetPoint('RIGHT', row.arrow, 'LEFT', -Pixel.Scale(ARROW_GAP), 0)
+	row:SetScript('OnClick', OpenList)
 	sectionRows[section.key] = row
-	return row
 end
 
-local function RefreshSubtitle()
+local function RefreshZone()
 	local parts = {}
 	local zone = GetZoneText()
 	local subZone = GetSubZoneText()
 	if zone and zone ~= '' then parts[#parts + 1] = zone end
 	if subZone and subZone ~= '' and subZone ~= zone then parts[#parts + 1] = subZone end
-	menu.subtitle:SetText(table.concat(parts, ' · '))
+	menu.zone:SetText(table.concat(parts, ' · '))
 end
 
 local function RefreshSelection()
 	for _, row in pairs(sectionRows) do
-		if row.dropdown:IsShown() then row.dropdown.label:SetText(Summary(row)) end
+		if row:IsShown() then row.hint:SetText(Summary(row)) end
 	end
 end
 
 local toolActions = {
-	{ label = 'Settings',  texture = BUI.C.ICON_PATH,    onClick = function() BUI.PageEngine.Toggle() end },
-	{ label = 'Calendar',  dynamic = true,               onClick = nop },
-	{ label = 'Reload',    texture = LibMedia('reload'), tint = true, onClick = ReloadUI },
+	{ label = 'Settings', hint = SLASH_BUI1,   texture = BUI.C.ICON_PATH,    onClick = function() BUI.PageEngine.Toggle() end },
+	{ label = 'Calendar', dynamic = true,      onClick = nop, relay = CALENDAR_RELAY },
+	{ label = 'Reload',   hint = SLASH_BUIRL1, texture = LibMedia('reload'), tint = true, onClick = BUI.Reload, relay = RELOAD_RELAY },
 }
 
 local function CreateToolRow(action)
-	local button = ControlButton()
-	button:SetHeight(Pixel.Scale(TOOL_ROW_H))
-	button.action = action
-	button.label = button:CreateFontString(nil, 'OVERLAY')
-	button.label:SetPoint('CENTER', Pixel.Scale(TOOL_ICON + TOOL_ICON_GAP) / 2, 0)
-	button.icon = button:CreateTexture(nil, 'ARTWORK')
-	button.icon:SetSize(Pixel.Scale(TOOL_ICON), Pixel.Scale(TOOL_ICON))
-	button.icon:SetPoint('RIGHT', button.label, 'LEFT', -Pixel.Scale(TOOL_ICON_GAP), 0)
+	local row = CreateRow()
+	row.action, row.text = action, action.label
+	row.icon = row:CreateTexture(nil, 'ARTWORK')
+	row.icon:SetSize(Pixel.Scale(ICON_SIZE), Pixel.Scale(ICON_SIZE))
+	row.icon:SetPoint('LEFT', Pixel.Scale(ROW_PAD), 0)
 	if action.dynamic then
-		button.icon:SetAtlas(CalendarAtlas())
+		row.icon:SetAtlas(CalendarAtlas())
 	else
-		Widget.SetGlyph(button.icon, action.texture)
+		Widget.SetGlyph(row.icon, action.texture)
 	end
-	button.dot = button:CreateTexture(nil, 'OVERLAY')
-	button.dot:SetSize(Pixel.Scale(DOT_SIZE), Pixel.Scale(DOT_SIZE))
-	button.dot:SetPoint('TOPRIGHT', -Pixel.Scale(DOT_INSET), -Pixel.Scale(DOT_INSET))
-	button.dot:Hide()
-	button:SetScript('OnClick', function(self)
-		menu:Hide()
+	row.label:SetPoint('LEFT', row.icon, 'RIGHT', Pixel.Scale(ICON_GAP), 0)
+	row.hint:SetPoint('RIGHT', -Pixel.Scale(ROW_PAD), 0)
+	row.dot = row:CreateTexture(nil, 'OVERLAY')
+	row.dot:SetSize(Pixel.Scale(DOT_SIZE), Pixel.Scale(DOT_SIZE))
+	row.dot:SetPoint('RIGHT', row.hint, 'LEFT', -Pixel.Scale(DOT_GAP), 0)
+	row.dot:Hide()
+	row:SetScript('OnClick', function(self)
 		self.action.onClick()
+		menu:Hide()
 	end)
-	return button
+	return row
 end
 
-local function BuildToolPane()
+local function BuildToolRows()
 	menu._toolRows = {}
 	for actionIndex = 1, #toolActions do
-		local row = CreateToolRow(toolActions[actionIndex])
+		local action = toolActions[actionIndex]
+		local row = CreateToolRow(action)
 		menu._toolRows[actionIndex] = row
-		if toolActions[actionIndex].dynamic then
-			menu.calendarRow = row
-			BUI.SecureRelay.Attach(row, CALENDAR_RELAY)
-		end
+		if action.dynamic then menu.calendarRow = row end
+		if action.relay then BUI.SecureRelay.Attach(row, action.relay) end
+	end
+end
+
+local function RefreshCalendar()
+	local row = menu.calendarRow
+	row.icon:SetAtlas(CalendarAtlas())
+	local pending = C_Calendar.GetNumPendingInvites()
+	row.dot:SetShown(pending > 0)
+	if pending > 0 then
+		local red, green, blue = BUI.GetAccentColor()
+		SetColorTex(row.dot, red, green, blue, 1)
+		row.hint:SetText(pending == 1 and '1 invite' or format('%d invites', pending))
+	else
+		row.hint:SetText('')
 	end
 end
 
 local function Repaint()
 	menu.fill:SetVertexColor(BUI.ThemeColor('page'))
 	menu.edge:SetVertexColor(BUI.ThemeColor('edge'))
-
-	PaintText(menu.title, 'text', 'title', TITLE_SIZE)
-	PaintText(menu.subtitle, 'muted', 'body', SUBTITLE_SIZE)
-	menu.title:SetText(TITLE_TEXT)
+	menu.rule:SetColorTexture(BUI.ThemeColor('rule'))
+	PaintText(menu.zone, 'muted', 'body', ZONE_SIZE)
 
 	for _, row in pairs(sectionRows) do
-		PaintText(row.label, 'text', 'title', LABEL_SIZE)
-		row.label:SetText(row.text)
-		PaintDropdown(row.dropdown)
+		PaintRow(row)
+		row.arrow:SetVertexColor(BUI.ThemeColor('muted'))
 	end
 
 	for _, row in ipairs(menu._toolRows) do
-		row.fill:SetColorTexture(BUI.ThemeColor('secondary'))
-		PaintText(row.label, 'secondaryText', 'control', CONTROL_SIZE)
-		row.label:SetText(row.action.label)
-		if row.action.tint then
-			row.icon:SetVertexColor(BUI.ThemeColor('secondaryText'))
-		end
+		PaintRow(row)
+		row.hint:SetText(row.action.hint or '')
+		if row.action.tint then row.icon:SetVertexColor(BUI.ThemeColor('text')) end
 	end
 end
 
@@ -265,7 +277,7 @@ local function BuildMenu()
 	if menu then return menu end
 
 	menu = CreateFrame('Frame', 'BUI_MinimapMenu', UIParent)
-	menu.fill, menu.edge = Widget.DrawCardShape(menu, CARD_RADIUS, { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, 'BACKGROUND', 0, 0)
+	menu.fill, menu.edge = Widget.DrawSquareShape(menu, { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, 'BACKGROUND', 0, Pixel.PixelSize(1))
 	menu:SetSize(Pixel.Scale(MENU_W), Pixel.Scale(200))
 	menu:SetFrameStrata('DIALOG')
 	menu:SetFrameLevel(100)
@@ -298,81 +310,70 @@ local function BuildMenu()
 		BUI.Events:UnregisterAll('Minimap.Menu')
 	end)
 
-	menu.title = menu:CreateFontString(nil, 'OVERLAY')
-	menu.title:SetPoint('TOPLEFT', Pixel.Scale(PAD), Pixel.Scale(-PAD))
-	menu.title:SetJustifyH('LEFT')
+	menu.zone = menu:CreateFontString(nil, 'OVERLAY')
+	menu.zone:SetPoint('TOPLEFT', Pixel.Scale(ROW_PAD), Pixel.Scale(-(EDGE_PAD + ZONE_TOP)))
+	menu.zone:SetWidth(Pixel.Scale(MENU_W - ROW_PAD * 2))
+	menu.zone:SetJustifyH('LEFT')
+	menu.zone:SetWordWrap(false)
 
-	menu.subtitle = menu:CreateFontString(nil, 'OVERLAY')
-	menu.subtitle:SetPoint('TOPLEFT', menu.title, 'BOTTOMLEFT', 0, -Pixel.Scale(SUBTITLE_GAP))
-	menu.subtitle:SetWidth(Pixel.Scale(CONTENT_W))
-	menu.subtitle:SetJustifyH('LEFT')
-	menu.subtitle:SetWordWrap(false)
+	menu.rule = menu:CreateTexture(nil, 'ARTWORK')
+	menu.rule:SetHeight(Pixel.PixelSize(1))
 
-	for _, section in ipairs(SECTIONS) do BuildSectionRow(section) end
+	for _, section in ipairs(SECTIONS) do CreateSectionRow(section) end
 
-	BuildToolPane()
+	BuildToolRows()
 	return menu
 end
 
-local function PopulateTracking()
+local function LayoutRows()
 	local buckets = CollectSections()
-	local visibleRows = 0
+	local y = EDGE_PAD + ZONE_H
 
 	for _, section in ipairs(SECTIONS) do
 		local row = sectionRows[section.key]
 		local bucket = buckets[section.key]
-		if #bucket.items == 0 then
-			row.label:Hide()
-			row.dropdown:Hide()
-		else
-			visibleRows = visibleRows + 1
-			local centerY = TITLE_H + 10 + (visibleRows - 1) * ROW_H + ROW_H / 2
+		local shown = #bucket.items > 0
+		row:SetShown(shown)
+		if shown then
 			row.items, row.indexes = bucket.items, bucket.indexes
-			row.label:ClearAllPoints()
-			row.label:SetPoint('LEFT', menu, 'TOPLEFT', Pixel.Scale(PAD), Pixel.Scale(-centerY))
-			row.dropdown:ClearAllPoints()
-			row.dropdown:SetPoint('RIGHT', menu, 'TOPRIGHT', Pixel.Scale(-PAD), Pixel.Scale(-centerY))
-			row.dropdown.label:SetText(Summary(row))
-			row.label:Show()
-			row.dropdown:Show()
+			row.hint:SetText(Summary(row))
+			PlaceRow(row, y)
+			y = y + ROW_H
 		end
 	end
 
-	local toolsY = TITLE_H + 10 + visibleRows * ROW_H + FOOTER_GAP
-	local toolCount = #menu._toolRows
-	local toolSpan = CONTENT_W + TOOL_GAP
-	for toolIndex = 1, toolCount do
-		local row = menu._toolRows[toolIndex]
-		local left = PAD + math.floor((toolIndex - 1) * toolSpan / toolCount)
-		local right = PAD + math.floor(toolIndex * toolSpan / toolCount) - TOOL_GAP
-		row:ClearAllPoints()
-		row:SetPoint('TOPLEFT', menu, 'TOPLEFT', Pixel.Scale(left), Pixel.Scale(-toolsY))
-		row:SetPoint('TOPRIGHT', menu, 'TOPLEFT', Pixel.Scale(right), Pixel.Scale(-toolsY))
+	y = y + RULE_GAP
+	local inset = Pixel.PixelSize(1)
+	menu.rule:ClearAllPoints()
+	menu.rule:SetPoint('TOPLEFT', menu, 'TOPLEFT', inset, Pixel.Scale(-y))
+	menu.rule:SetPoint('TOPRIGHT', menu, 'TOPRIGHT', -inset, Pixel.Scale(-y))
+	y = y + RULE_GAP
+
+	for _, row in ipairs(menu._toolRows) do
+		PlaceRow(row, y)
+		y = y + ROW_H
 	end
 
-	menu:SetHeight(Pixel.Scale(toolsY + TOOL_ROW_H + PAD))
+	menu:SetHeight(Pixel.Scale(y + EDGE_PAD))
+end
+
+local function AimLists()
+	listOpensLeft = UIParent:GetWidth() - menu:GetRight() < ListWidth() + LIST_GAP
 end
 
 function Menu.Show()
 	BUI.Datatext.HideSocial()
 	BuildMenu()
 	Repaint()
-	RefreshSubtitle()
-	menu.calendarRow.icon:SetAtlas(CalendarAtlas())
-	local pending = C_Calendar.GetNumPendingInvites()
-	if pending > 0 then
-		local red, green, blue = BUI.GetAccentColor()
-		SetColorTex(menu.calendarRow.dot, red, green, blue, 1)
-		menu.calendarRow.dot:Show()
-	else
-		menu.calendarRow.dot:Hide()
-	end
-	PopulateTracking()
+	RefreshZone()
+	RefreshCalendar()
+	LayoutRows()
 	local x, y = GetCursorPosition()
 	local scale = UIParent:GetEffectiveScale()
 	menu:ClearAllPoints()
 	menu:SetPoint('TOPRIGHT', UIParent, 'BOTTOMLEFT', x / scale, y / scale)
 	menu:Show()
+	AimLists()
 end
 
 local hooked = false

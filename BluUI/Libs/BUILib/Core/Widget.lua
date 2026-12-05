@@ -281,6 +281,51 @@ function Widget.DrawCardShape(frame, radius, fillColor, borderColor, drawLayer, 
 	return fill, border
 end
 
+local SquareEdge = {}
+SquareEdge.__index = SquareEdge
+
+function SquareEdge:SetVertexColor(red, green, blue, alpha)
+	for index = 1, #self do self[index]:SetVertexColor(red, green, blue, alpha or 1) end
+end
+
+function SquareEdge:SetShown(shown)
+	for index = 1, #self do self[index]:SetShown(shown) end
+end
+
+function SquareEdge:Show() self:SetShown(true) end
+function SquareEdge:Hide() self:SetShown(false) end
+
+function Widget.DrawSquareShape(frame, fillColor, borderColor, drawLayer, subLayer, thickness)
+	subLayer = subLayer or 0
+	thickness = thickness or 1
+
+	local fill = frame:CreateTexture(nil, drawLayer, nil, subLayer)
+	fill:SetTexture(WHITE_TEX)
+	fill:SetAllPoints()
+	fill:SetVertexColor(fillColor[1], fillColor[2], fillColor[3], fillColor[4] or 1)
+
+	local edge = setmetatable({}, SquareEdge)
+	for index = 1, 4 do
+		edge[index] = frame:CreateTexture(nil, drawLayer, nil, subLayer + 1)
+		edge[index]:SetTexture(WHITE_TEX)
+	end
+	local top, bottom, left, right = edge[1], edge[2], edge[3], edge[4]
+	top:SetPoint("TOPLEFT")
+	top:SetPoint("TOPRIGHT")
+	top:SetHeight(thickness)
+	bottom:SetPoint("BOTTOMLEFT")
+	bottom:SetPoint("BOTTOMRIGHT")
+	bottom:SetHeight(thickness)
+	left:SetPoint("TOPLEFT", 0, -thickness)
+	left:SetPoint("BOTTOMLEFT", 0, thickness)
+	left:SetWidth(thickness)
+	right:SetPoint("TOPRIGHT", 0, -thickness)
+	right:SetPoint("BOTTOMRIGHT", 0, thickness)
+	right:SetWidth(thickness)
+	edge:SetVertexColor(borderColor[1], borderColor[2], borderColor[3], borderColor[4])
+	return fill, edge
+end
+
 function Widget.DrawOutline(frame, radius, color, drawLayer, subLayer, inset)
 	drawLayer = drawLayer or "BACKGROUND"
 	subLayer = subLayer or 0
