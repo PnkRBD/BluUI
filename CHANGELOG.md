@@ -1,3 +1,49 @@
+# 5.21.0
+
+A new minimap menu, inviting past a pending invite in Premade Groups, reload buttons that work again, and a lighter cooldown manager.
+
+**Minimap**
+
+The Tracking & Tools menu is now a plain list. Your zone sits at the top, each tracking section is a row that opens its checklist beside the menu, and Settings, Calendar and Reload follow. Calendar shows how many invites are waiting.
+
+**Reload buttons**
+
+Reload buttons in the minimap menu and in BluUI's dialogs work again. Since patch 12.1.7 the game could refuse them with a blocked action error. If the game still refuses one, BluUI says so in chat and you can type /reload.
+
+**Premade Groups**
+
+When someone you invited has not answered yet, you can invite another applicant instead of waiting or delisting. The Invite button turns red in that case. Clicking it shows a warning first, because the invite turns your group into a raid. Turn it back into a party before you start.
+
+**Cooldown manager**
+
+Item and potion counts are asked from the game directly. BluUI no longer reads through your bags every time they change.
+
+Quality and fleeting versions of a potion are still counted together. A variant BluUI does not know is no longer merged on its own; add it in the potion's priority list.
+
+The icon management page opens faster. It builds only the viewer list you are looking at, and the others when you pick them.
+
+**Cast bars**
+
+The interrupt ready line is placed once per cast and ignores the global cooldown.
+
+**Unit frames**
+
+Aura rows that are switched off stop tracking auras.
+
+**Look**
+
+Square corners on the minimap menu, the keystone card and the datatext hover panels.
+
+**Fonts**
+
+With Slug rendering on, text now scales smoothly instead of snapping to whole sizes.
+
+**Under the hood**
+
+/bui perf cdm runs a one second benchmark of the cooldown manager and prints the time and garbage of each piece of work.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
+
 # 5.20.1
 
 A Sound switch on class alerts that really mutes them, and lighter unit frames, group frames and cooldown manager.
