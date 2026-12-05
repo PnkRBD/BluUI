@@ -2571,7 +2571,15 @@ local function BuildIconManagementContent(container, viewerKey, viewerSettings, 
 			if data.isNotDisplayed then row.data._isNotDisplayed = true end
 		end
 	end
-	CDM._iconListRefreshers[viewerKey] = function() RefreshIconList(true) end
+	local stale = false
+	CDM._iconListRefreshers[viewerKey] = function()
+		if container.frame:IsVisible() then RefreshIconList(true) else stale = true end
+	end
+	container.frame:SetScript('OnShow', function()
+		if not stale then return end
+		stale = false
+		RefreshIconList(true)
+	end)
 
 	local function NameFor(id, isItem)
 		if isItem then return (C_Item.GetItemInfo(id)) or ('Item ' .. id) end
@@ -3041,6 +3049,24 @@ function BUI.BuildCDMIconManagementTab(tab, db)
 
 	local containers = {}
 	local activeIdx = BUI._cdmViewerIdx or 1
+	local dropdownAnchor, listH
+
+	local function ShowViewer(index)
+		local content = containers[index]
+		if not content then
+			local key = viewerKeys[index]
+			content = CreateContentWrapper(tab.child, tab.width)
+			content.frame:SetPoint('TOPLEFT', dropdownAnchor, 'BOTTOMLEFT', -Layout.DEFAULT_PADDING, 0)
+			content.frame:SetPoint('RIGHT', tab.child, 'RIGHT', 0, 0)
+			containers[index] = content
+			BuildIconManagementContent(content, key, db.cdm[key], listH)
+			content.frame:SetHeight(math.abs(content.y) + 20)
+		end
+		for cardIndex, card in pairs(containers) do
+			card.frame:SetShown(cardIndex == index)
+		end
+		return content
+	end
 
 	local grid = BUILib.PageKit.RowGrid(tab)
 	grid:Add({
@@ -3052,36 +3078,16 @@ function BUI.BuildCDMIconManagementTab(tab, db)
 			return Controls.Dropdown(row, nil, viewerItems, activeIdx, function(val)
 				activeIdx = val
 				BUI._cdmViewerIdx = val
-				for i, card in ipairs(containers) do
-					card.frame:SetShown(i == val)
-				end
+				ShowViewer(val)
 			end, nil, 120)
 		end,
 	})
 
-	local dropdownAnchor = tab.lastControl
-	local listH = math.max(200, tab.frame:GetHeight() - 270)
+	dropdownAnchor = tab.lastControl
+	listH = math.max(200, tab.frame:GetHeight() - 270)
 
-	for i, key in ipairs(viewerKeys) do
-		local content = CreateContentWrapper(tab.child, tab.width)
-		content.frame:SetPoint('TOPLEFT', dropdownAnchor, 'BOTTOMLEFT', -Layout.DEFAULT_PADDING, 0)
-		content.frame:SetPoint('RIGHT', tab.child, 'RIGHT', 0, 0)
-		containers[i] = content
-
-		if i ~= activeIdx then
-			content.frame:Hide()
-		end
-
-		BuildIconManagementContent(content, key, db.cdm[key], listH)
-		content.frame:SetHeight(math.abs(content.y) + 20)
-	end
-
-	local maxH = 0
-	for _, card in ipairs(containers) do
-		local containerH = math.abs(card.y) + 20
-		if containerH > maxH then maxH = containerH end
-	end
-	tab:AddY(10 + maxH)
+	local active = ShowViewer(activeIdx)
+	tab:AddY(10 + math.abs(active.y) + 20)
 end
 
 BUI.ShowCDMProcModal = ShowProcModal
