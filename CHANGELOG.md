@@ -1,3 +1,21 @@
+# 5.21.2
+
+A fix for custom cooldown manager icons that stopped updating, a healthstone icon that stayed hidden, and item cooldowns that show sooner.
+
+**Cooldown manager**
+
+Custom spell and item icons in the viewers update again. Since 5.21.0 they could freeze after they were first drawn, so a potion kept its old count and never showed its cooldown.
+
+An item icon that hides when you have none, such as a healthstone, appears when you get the item. Since 5.21.0 it could stay hidden if you logged in without one.
+
+Item icons show their cooldown as soon as the game reports it. A healthstone could take a moment to grey out after you used it. Custom bars got the same change.
+
+**Premade Groups**
+
+Hovering an applicant also shows their profile from your Mythic+ score addon.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
+
 # 5.21.1
 
 A fix for potion icons that stayed dim while you had plenty in your bags.
