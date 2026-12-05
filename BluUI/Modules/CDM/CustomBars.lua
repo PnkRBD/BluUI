@@ -933,6 +933,11 @@ local function OnItemCooldownEvent()
     QueueCooldownFlush()
 end
 
+local function OnItemCooldownSignal()
+    itemCooldownsPending = true
+    QueueCooldownFlush()
+end
+
 local function OnPlayerCastSucceeded()
     itemCountsPending = true
     QueueCooldownFlush()
@@ -995,10 +1000,12 @@ function CustomBars.RefreshHotEventRegistration()
         itemEventsRegistered = wantItems
         if wantItems then
             BUI.Events:Register("BAG_UPDATE_COOLDOWN", "CustomBars.BagCD", OnItemCooldownEvent)
+            BUI.Events:Register("SPELL_UPDATE_COOLDOWN", "CustomBars.ItemCD", OnItemCooldownSignal)
             BUI.Events:Register("PLAYER_REGEN_DISABLED", "CustomBars.BagCD", OnItemCooldownEvent)
             BUI.Events:Register("PLAYER_REGEN_ENABLED", "CustomBars.BagCD", OnItemCooldownEvent)
         else
             BUI.Events:Unregister("BAG_UPDATE_COOLDOWN", "CustomBars.BagCD")
+            BUI.Events:Unregister("SPELL_UPDATE_COOLDOWN", "CustomBars.ItemCD")
             BUI.Events:Unregister("PLAYER_REGEN_DISABLED", "CustomBars.BagCD")
             BUI.Events:Unregister("PLAYER_REGEN_ENABLED", "CustomBars.BagCD")
         end

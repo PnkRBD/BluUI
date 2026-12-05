@@ -258,24 +258,11 @@ local knownItemDurations = {
 local ITEM_CD_THRESHOLD = 1.5
 
 local NEVER = math.huge
-local ITEM_CAST_WINDOW = 0.5
-local ITEM_RESET_WINDOW = 5
-local itemChangePossibleUntil = 0
 local cooldownStarts, cooldownDurations, cooldownEnables, cooldownEnds = {}, {}, {}, {}
 local trinketSlotByItem = {}
 
-local function ExpectItemChange(window)
-	local windowEnd = GetTime() + window
-	if windowEnd > itemChangePossibleUntil then itemChangePossibleUntil = windowEnd end
-end
-
-local function OnPlayerCast()
-	ExpectItemChange(ITEM_CAST_WINDOW)
-end
-
 local function ForgetItemCooldowns()
 	wipe(cooldownStarts)
-	ExpectItemChange(ITEM_CAST_WINDOW)
 end
 
 local function OnEquipmentLoaded()
@@ -287,33 +274,15 @@ local function OnEquipmentLoaded()
 	ForgetItemCooldowns()
 end
 
-local function OnCooldownsReset()
-	wipe(cooldownStarts)
-	ExpectItemChange(ITEM_RESET_WINDOW)
-end
-
-local function OnItemCooldownEvent()
-	if GetTime() <= itemChangePossibleUntil then
-		wipe(cooldownStarts)
-		return
-	end
-	for itemID in pairs(cooldownStarts) do
-		if cooldownEnables[itemID] == 0 then cooldownStarts[itemID] = nil end
-	end
-end
-
-BUI.Events:Register('BAG_UPDATE_COOLDOWN',      'IconEngineItemCooldown', OnItemCooldownEvent)
+BUI.Events:Register('SPELL_UPDATE_COOLDOWN',    'IconEngineItemCooldown', ForgetItemCooldowns)
+BUI.Events:Register('BAG_UPDATE_COOLDOWN',      'IconEngineItemCooldown', ForgetItemCooldowns)
 BUI.Events:Register('BAG_UPDATE_DELAYED',       'IconEngineItemCooldown', ForgetItemCooldowns)
 BUI.Events:Register('PLAYER_REGEN_DISABLED',    'IconEngineItemCooldown', ForgetItemCooldowns)
 BUI.Events:Register('PLAYER_REGEN_ENABLED',     'IconEngineItemCooldown', ForgetItemCooldowns)
 BUI.Events:Register('PLAYER_EQUIPMENT_CHANGED', 'IconEngineItemCooldown', OnEquipmentLoaded)
 BUI.Events:Register('PLAYER_ENTERING_WORLD',    'IconEngineItemCooldown', OnEquipmentLoaded)
-BUI.Events:Register('ENCOUNTER_END',            'IconEngineItemCooldown', OnCooldownsReset)
-BUI.Events:Register('CHALLENGE_MODE_START',     'IconEngineItemCooldown', OnCooldownsReset)
-BUI.Events:RegisterUnit('UNIT_SPELLCAST_START',         'player', 'IconEngineItemCooldown', OnPlayerCast)
-BUI.Events:RegisterUnit('UNIT_SPELLCAST_CHANNEL_START', 'player', 'IconEngineItemCooldown', OnPlayerCast)
-BUI.Events:RegisterUnit('UNIT_SPELLCAST_EMPOWER_START', 'player', 'IconEngineItemCooldown', OnPlayerCast)
-BUI.Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED',     'player', 'IconEngineItemCooldown', OnPlayerCast)
+BUI.Events:Register('ENCOUNTER_END',            'IconEngineItemCooldown', ForgetItemCooldowns)
+BUI.Events:Register('CHALLENGE_MODE_START',     'IconEngineItemCooldown', ForgetItemCooldowns)
 
 local function StoreItemCooldown(itemID, cooldownStart, cooldownDuration, enable)
 	cooldownStarts[itemID], cooldownDurations[itemID], cooldownEnables[itemID] = cooldownStart, cooldownDuration, enable
