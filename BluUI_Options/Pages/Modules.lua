@@ -67,7 +67,7 @@ local function ConfirmReload(key, enabled, revert)
 		confirmText = 'Reload now', cancelText = 'Cancel', laterText = 'Later',
 		onConfirm = function()
 			BUI.SetModuleEnabled(key, enabled)
-			ReloadUI()
+			BUI.Reload()
 		end,
 		onLater = function()
 			BUI.SetModuleEnabled(key, enabled)

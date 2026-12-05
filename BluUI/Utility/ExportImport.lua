@@ -496,7 +496,7 @@ local function ShowImportResult(message)
         confirmText = "Reload Now",
         cancelText = "Later",
         fullscreen = true,
-        onConfirm = ReloadUI,
+        onConfirm = BUI.Reload,
     })
 end
 

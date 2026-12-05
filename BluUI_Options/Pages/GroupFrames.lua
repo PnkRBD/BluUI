@@ -551,7 +551,7 @@ local function GeneralBoards(ui, parent, width)
 			title = 'Bring the Blizzard frames back',
 			message = 'The Blizzard party and raid frames only come back after a reload. Reload now?',
 			confirmText = 'Reload', cancelText = 'Later',
-			onConfirm = ReloadUI,
+			onConfirm = BUI.Reload,
 		})
 	end, 'Replace the default party and raid frames')
 	board:AddTools('Click casting', 'When clicks on frames register', { Menu(config, 'clickMode', CLICK_MODES) }, GroupFrames.RefreshClickMode)
@@ -723,7 +723,7 @@ local function EnableTool()
 			title = 'Group frames off',
 			message = 'The frames are hidden now, but the Blizzard party and raid frames only come back after a reload. Reload now?',
 			confirmText = 'Reload', cancelText = 'Later',
-			onConfirm = ReloadUI,
+			onConfirm = BUI.Reload,
 		})
 	end }
 end

@@ -950,7 +950,7 @@ local function ViewerBoards(ui, parent, width, viewer)
 			confirmText = 'Reload now', laterText = 'Later', cancelText = 'Cancel',
 			onConfirm = function()
 				viewerSettings.enabled = value
-				ReloadUI()
+				BUI.Reload()
 			end,
 			onLater = function() viewerSettings.enabled = value end,
 			onCancel = Repaint,
@@ -1091,7 +1091,7 @@ local function BuffBarBoards(ui, parent, width)
 				confirmText = 'Reload now', laterText = 'Later', cancelText = 'Cancel',
 				onConfirm = function()
 					config.skinEnabled = false
-					ReloadUI()
+					BUI.Reload()
 				end,
 				onLater = function()
 					config.skinEnabled = false
@@ -1210,7 +1210,7 @@ local function LayoutBoards(ui, parent, width, page)
 							title = 'Snapshot applied',
 							message = backed and (name .. ' is applied and the previous layouts were saved as ' .. backupName .. '. Reload now to finish?') or (name .. ' is applied. Reload now to finish?'),
 							confirmText = 'Reload', cancelText = 'Later',
-							onConfirm = ReloadUI,
+							onConfirm = BUI.Reload,
 						})
 					end,
 				})
@@ -1277,14 +1277,14 @@ local function LayoutBoards(ui, parent, width, page)
 							local ok, result = Profiles.ImportLayoutString(layoutString)
 							if not ok then return Failed('Layouts not added', result) end
 							RebuildPane(page)
-							Modals.Confirm({ parent = Window().frame, title = 'Layouts added', message = 'Added ' .. result .. ' layouts. Reload so everything picks them up?', confirmText = 'Reload', cancelText = 'Later', onConfirm = ReloadUI })
+							Modals.Confirm({ parent = Window().frame, title = 'Layouts added', message = 'Added ' .. result .. ' layouts. Reload so everything picks them up?', confirmText = 'Reload', cancelText = 'Later', onConfirm = BUI.Reload })
 						end,
 						onLater = function()
 							local backed, backupName = Profiles.AutoBackupSnapshot()
 							local ok, err = Profiles.ApplyLayoutData(layoutString)
 							if not ok then return Failed('Setup not replaced', err) end
 							RebuildPane(page)
-							Modals.Confirm({ parent = Window().frame, title = 'Setup replaced', message = backed and ('Done, the previous layouts were saved as ' .. backupName .. '. Reload now to finish?') or 'Done. Reload now to finish?', confirmText = 'Reload', cancelText = 'Later', onConfirm = ReloadUI })
+							Modals.Confirm({ parent = Window().frame, title = 'Setup replaced', message = backed and ('Done, the previous layouts were saved as ' .. backupName .. '. Reload now to finish?') or 'Done. Reload now to finish?', confirmText = 'Reload', cancelText = 'Later', onConfirm = BUI.Reload })
 						end,
 					})
 				end,
@@ -1386,7 +1386,7 @@ BUI.PageEngine.RegisterPage('cdm', {
 				confirmText = 'Enable and reload', laterText = 'Enable later', cancelText = 'Close',
 				onConfirm = function()
 					SetCVar('cooldownViewerEnabled', '1')
-					ReloadUI()
+					BUI.Reload()
 				end,
 				onLater = function() SetCVar('cooldownViewerEnabled', '1') end,
 			})

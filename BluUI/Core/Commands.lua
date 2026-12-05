@@ -88,7 +88,7 @@ SlashCmdList['BUICDM'] = function()
 end
 
 SLASH_BUIRL1 = '/rl'
-SlashCmdList['BUIRL'] = ReloadUI
+SlashCmdList['BUIRL'] = BUI.Reload
 
 function BUI.ToggleEditMode()
 	if InCombatLockdown() then

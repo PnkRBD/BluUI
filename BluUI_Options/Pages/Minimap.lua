@@ -112,7 +112,7 @@ local function ConfirmModule(value)
 		confirmText = 'Reload now', cancelText = 'Cancel', laterText = 'Later',
 		onConfirm = function()
 			BUI.SetModuleEnabled('minimap', value)
-			ReloadUI()
+			BUI.Reload()
 		end,
 		onLater = function()
 			BUI.SetModuleEnabled('minimap', value)

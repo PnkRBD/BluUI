@@ -320,7 +320,7 @@ function Modals.Confirm(options)
 
 	local buttons = {
 		{text = options.confirmText or "Confirm", color = Modals.BTN_CONFIRM, width = options.buttonWidth,
-			onClick = function(close) close(); fireOnce(options.onConfirm) end},
+			onClick = function(close) fireOnce(options.onConfirm); close() end},
 	}
 	if options.laterText then
 		buttons[#buttons + 1] = {text = options.laterText, color = Modals.BTN_PRIMARY, width = options.buttonWidth,
@@ -497,8 +497,8 @@ local function MakeCard(parent, offsetX, cardOptions, accentRed, accentGreen, ac
 	card:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(accentRed, accentGreen, accentBlue, 1) end)
 	card:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(unpack(theme.border.default)) end)
 	card:SetScript("OnClick", function()
-		Close()
 		if cardOptions.onClick then cardOptions.onClick() end
+		Close()
 	end)
 end
 

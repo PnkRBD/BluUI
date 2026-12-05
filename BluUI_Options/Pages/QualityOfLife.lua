@@ -510,7 +510,7 @@ end
 local function ResetSettings()
 	Confirm('Reset All Settings', 'This will reset ALL BluUI settings to their defaults. This cannot be undone.', 'Reset', function()
 		BUI.GetAceDB():ResetDB()
-		ReloadUI()
+		BUI.Reload()
 	end)
 end
 

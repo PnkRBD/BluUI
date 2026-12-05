@@ -1084,7 +1084,7 @@ BUI.PageEngine.RegisterPage('unitframes', {
 						title = value and 'Unit frames on' or 'Unit frames off',
 						message = 'This needs a reload of the interface. Reload now?',
 						confirmText = 'Reload', cancelText = 'Later',
-						onConfirm = ReloadUI,
+						onConfirm = BUI.Reload,
 					})
 				end },
 				BUI.GroupFramesPage.EnableTool(),

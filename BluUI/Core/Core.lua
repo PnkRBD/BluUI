@@ -74,6 +74,20 @@ BUI.Modals = BUI.BUILibClient.Modals
 BUILib.Controls.SetColorPickerDB(BUI.GetDB)
 BUI.Version = C_AddOns.GetAddOnMetadata(ADDON_NAME, 'Version')
 
+local reloadRefused = false
+
+local function NoteReloadRefused(_, addonName, blockedCall)
+	if addonName == ADDON_NAME and blockedCall == 'Reload()' then reloadRefused = true end
+end
+
+function BUI.Reload()
+	reloadRefused = false
+	BUI.Events:Register('ADDON_ACTION_BLOCKED', 'Core.Reload', NoteReloadRefused)
+	ReloadUI()
+	BUI.Events:Unregister('ADDON_ACTION_BLOCKED', 'Core.Reload')
+	if reloadRefused then BUI.Print('The game refused the reload from this button. Type /reload instead.') end
+end
+
 local Addon = AceAddon:NewAddon('BluUI')
 LibStub('AceHook-3.0'):Embed(BUI)
 
@@ -141,7 +155,7 @@ function BUI.ImportAzorProfiles()
 		C_AddOns.EnableAddOn('AzortharionUI')
 		BluUI_DB.__forceAdoptOnLoad = 'disableAfter'
 	end
-	ReloadUI()
+	BUI.Reload()
 end
 
 local function PromptAzorImport()
@@ -186,7 +200,7 @@ function Addon:OnInitialize()
 			C_AddOns.DisableAddOn('AzortharionUI')
 			C_Timer.After(1, function()
 				BUI.Print('Profiles copied, reloading.')
-				C_Timer.After(1.5, ReloadUI)
+				C_Timer.After(1.5, BUI.Reload)
 			end)
 		else
 			C_Timer.After(1, function()
