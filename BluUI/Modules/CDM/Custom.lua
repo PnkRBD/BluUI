@@ -448,8 +448,8 @@ local function ResolveItemSpell(spellID)
     local spellName = C_Spell.GetSpellName(spellID)
     local itemID = spellName and C_Item.GetItemInfoInstant(spellName)
     if not itemID then return end
-    watched.spells[spellID] = true
     TrackCarried(itemID)
+    if ItemUseSpell(itemID) == spellID then watched.spells[spellID] = true end
 end
 
 local function TrackItemSpell(spellID)
@@ -709,6 +709,8 @@ local function ClassifyAsSpellOrItem(id, isItemByPrefix)
 end
 
 local function IsTrackedEntryUsable(storedValue)
+    local itemID = IconEngine.GetItemEntryID(storedValue)
+    if itemID then TrackCarried(itemID) end
     return IconEngine.IsTrackedEntryUsable(storedValue, GetItemForSpell)
 end
 
@@ -1762,7 +1764,7 @@ local function UpdateHotEventState()
         UnregisterHotEvents()
     end
 
-    if next(itemMap) or next(trinketSlotIcons) then
+    if next(itemMap) or next(trinketSlotIcons) or next(watched.items) or next(watched.spells) then
         RegisterItemEvents()
     else
         UnregisterItemEvents()
