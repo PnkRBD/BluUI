@@ -26,6 +26,8 @@ local function PerfCommand(option)
 		BUI.Perf.Reset()
 	elseif option == 'now' then
 		BUI.Perf.Report()
+	elseif option == 'cdm' then
+		BUI.CDM.Benchmark()
 	else
 		BUI.Perf.Toggle()
 	end
@@ -46,6 +48,7 @@ local function PrintHelp()
 	line('/bui perf now', 'BluUI frame time since login')
 	line('/bui perf handlers', 'heaviest BluUI handlers and hooks (needs scriptProfile 1 and a reload)')
 	line('/bui perf reset', 'restart the handler timers')
+	line('/bui perf cdm', 'benchmark the cooldown manager, one second, no reload needed')
 	line('/cdm', "toggle Blizzard's Cooldown Viewer settings")
 	line('/rl', 'reload the UI')
 	line('/edit', "open Blizzard's Edit Mode")

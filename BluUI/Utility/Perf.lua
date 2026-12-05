@@ -18,6 +18,8 @@ local SAMPLE_SECONDS = 1
 local CALIBRATION_CALLS = 20000
 local HANDLER_EVENTS = 3
 local SOURCE_CVAR = 'enableSourceLocationLookup'
+local BENCH_FRAMES = 60
+local BENCH_FPS = 60
 local SCRIPTS = {
 	'OnEvent', 'OnUpdate', 'OnShow', 'OnHide', 'OnSizeChanged', 'OnAttributeChanged', 'OnValueChanged', 'OnMinMaxChanged',
 	'OnEnter', 'OnLeave', 'OnClick', 'OnDoubleClick', 'OnMouseDown', 'OnMouseUp', 'OnMouseWheel',
@@ -35,6 +37,7 @@ local byWrapper = {}
 local session
 local current
 local resetFrame
+local benchFrame, benchTitle, benchCases, benchLeft
 
 function Perf.Track(name, callback)
 	if not callback or trackedCallbacks[callback] then return end
@@ -578,4 +581,78 @@ end
 function Perf.Reset()
 	if ResetCPUUsage then ResetCPUUsage() end
 	BUI.Print('Function timers reset.')
+end
+
+function Perf.Callback(name)
+	for _, entry in ipairs(tracked) do
+		if entry.name == name then return entry.callback end
+	end
+end
+
+local function Median(samples)
+	table.sort(samples)
+	return samples[math.ceil(#samples / 2)]
+end
+
+local function BenchReport()
+	local framerate = math.floor(GetFramerate() + 0.5)
+	local total = 0
+	BUI.Print(('%s, median of %d frames'):format(benchTitle, BENCH_FRAMES))
+	for _, case in ipairs(benchCases) do
+		if case.text then
+			Line(case.name, case.text)
+		else
+			local elapsed = Median(case.times)
+			local value
+			if case.everyFrame then
+				value = ('%.4f ms each frame, %.2f ms per second at %d fps'):format(elapsed, elapsed * framerate, framerate)
+			else
+				total = total + elapsed
+				value = ('%.4f ms'):format(elapsed)
+				if case.count then value = ('%s, %.4f ms per %s over %d'):format(value, elapsed / case.count, case.unit, case.count) end
+			end
+			local garbage = math.floor(math.max(0, Median(case.garbage)) * 1024 + 0.5)
+			Line(case.name, ('%s, %d bytes of garbage'):format(value, garbage))
+			if case.finish then case.finish() end
+		end
+	end
+	Line('all of the event work in one frame', ('%.4f ms, %.2f%% of a frame at %d fps'):format(total, total * BENCH_FPS / 10, BENCH_FPS))
+end
+
+local function BenchStep(self)
+	local sample = benchLeft
+	benchLeft = sample - 1
+	if benchLeft == 0 then self:Hide() end
+	for index = 1, #benchCases do
+		local case = benchCases[index]
+		local run = case.run
+		if run then
+			local memory = collectgarbage('count')
+			local started = debugprofilestop()
+			run()
+			local elapsed = debugprofilestop() - started
+			local grown = collectgarbage('count') - memory
+			case.times[sample], case.garbage[sample] = elapsed, grown
+		end
+	end
+	if benchLeft == 0 then BenchReport() end
+end
+
+function Perf.Bench(title, cases)
+	if not benchFrame then
+		benchFrame = CreateFrame('Frame')
+		benchFrame._buiPerfName = 'BUI_PerfBench'
+		benchFrame:Hide()
+		benchFrame:SetScript('OnUpdate', BenchStep)
+	end
+	if benchFrame:IsShown() then
+		BUI.Print('A benchmark is already running.')
+		return
+	end
+	for _, case in ipairs(cases) do
+		if case.run then case.times, case.garbage = {}, {} end
+	end
+	benchTitle, benchCases, benchLeft = title, cases, BENCH_FRAMES
+	benchFrame:Show()
+	BUI.Print(('Measuring for %d frames.'):format(BENCH_FRAMES))
 end
