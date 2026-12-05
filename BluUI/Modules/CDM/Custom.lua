@@ -1739,10 +1739,12 @@ end
 local function RegisterItemEvents()
     if itemEventsRegistered then return end
     itemEventsRegistered = true
-    BUI.Events:Register("BAG_UPDATE_COOLDOWN", "CDM.Custom.BagCD", function()
+    local function OnItemCooldown()
         itemCooldownPending = true
         QueueDispatch()
-    end)
+    end
+    BUI.Events:Register("BAG_UPDATE_COOLDOWN", "CDM.Custom.BagCD", OnItemCooldown)
+    BUI.Events:Register("SPELL_UPDATE_COOLDOWN", "CDM.Custom.ItemCD", OnItemCooldown)
     BUI.Events:Register("BAG_UPDATE_DELAYED", "CDM.Custom.BagDelayed", ScheduleBagRescan)
     BUI.Events:Register("PLAYER_REGEN_DISABLED", "CDM.Custom.ItemUsable", OnItemUsableChanged)
     BUI.Events:Register("PLAYER_REGEN_ENABLED", "CDM.Custom.ItemUsable", OnItemUsableChanged)
@@ -1752,6 +1754,7 @@ local function UnregisterItemEvents()
     if not itemEventsRegistered then return end
     itemEventsRegistered = false
     BUI.Events:Unregister("BAG_UPDATE_COOLDOWN", "CDM.Custom.BagCD")
+    BUI.Events:Unregister("SPELL_UPDATE_COOLDOWN", "CDM.Custom.ItemCD")
     BUI.Events:Unregister("BAG_UPDATE_DELAYED", "CDM.Custom.BagDelayed")
     BUI.Events:Unregister("PLAYER_REGEN_DISABLED", "CDM.Custom.ItemUsable")
     BUI.Events:Unregister("PLAYER_REGEN_ENABLED", "CDM.Custom.ItemUsable")
