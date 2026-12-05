@@ -35,7 +35,7 @@ local interruptReadyAt = 0
 local function SampleKickCooldowns()
 	wipe(kickCooldowns)
 	for index, spellID in ipairs(knownInterrupts) do
-		kickCooldowns[index] = C_Spell.GetSpellCooldownDuration(spellID)
+		kickCooldowns[index] = C_Spell.GetSpellCooldownDuration(spellID, true)
 	end
 	return kickCooldowns
 end
@@ -44,12 +44,22 @@ local function KickReady(cooldown)
 	return not cooldown or cooldown:IsZero()
 end
 
+local trackedCastbars = setmetatable({}, { __mode = 'k' })
+
+local function StopInterruptPoller()
+	BUI.Scheduler.SetUpdateEnabled(POLL_KEY, false)
+end
+
 local function RefreshKnownInterrupts()
+	local previousCount = #knownInterrupts
 	wipe(knownInterrupts)
 	for _, spellID in ipairs(candidateInterrupts) do
 		if C_SpellBook.IsSpellKnownOrInSpellBook(spellID) or C_SpellBook.IsSpellKnownOrInSpellBook(spellID, PET_BANK) then
 			knownInterrupts[#knownInterrupts + 1] = spellID
 		end
+	end
+	if #knownInterrupts ~= previousCount and next(trackedCastbars) then
+		BUI.Scheduler.SetUpdateEnabled(POLL_KEY, true)
 	end
 end
 
@@ -108,12 +118,6 @@ local function HideInterruptTick(castbar)
 	castbar._intBar:Hide()
 	castbar._intPos:Hide()
 	castbar._intTickActive = nil
-end
-
-local trackedCastbars = setmetatable({}, { __mode = 'k' })
-
-local function StopInterruptPoller()
-	BUI.Scheduler.SetUpdateEnabled(POLL_KEY, false)
 end
 
 function CastBar.HideInterruptOverlays(castbar)
@@ -202,40 +206,22 @@ local function RefreshInterruptTick(castbar, cooldowns)
 	local settings = castbar._intSettings
 	ShowTickParts(castbar, settings.interruptTick, settings.interruptWindow)
 
-	local interruptibleAlpha = EvaluateColorValueFromBoolean(castbar.notInterruptible, 0, 1)
-	local alpha = EvaluateColorValueFromBoolean(kickCooldown:IsZero(), 0, interruptibleAlpha)
-	local secretAlpha = IsSecret(alpha)
-	if not secretAlpha and alpha == 0 and castbar._intAlpha == 0 then return end
-
-	castbar._intPos:SetValue(castbar:GetTimerDuration():GetElapsedDuration())
-	castbar._intBar:SetValue(kickCooldown:GetRemainingDuration())
-
-	if secretAlpha or castbar._intAlpha ~= alpha then
-		castbar._intAlpha = not secretAlpha and alpha or nil
-		castbar._intTick:SetAlpha(alpha)
-		castbar._intZone:SetAlpha(alpha)
+	local fade = EvaluateColorValueFromBoolean(kickCooldown:IsZero(), 0, castbar._intFade)
+	castbar._intFade = fade
+	local secretFade = IsSecret(fade)
+	if secretFade or castbar._intAlpha ~= fade then
+		castbar._intAlpha = not secretFade and fade or nil
+		castbar._intTick:SetAlpha(fade)
+		castbar._intZone:SetAlpha(fade)
 	end
 end
 
-local function SetupInterruptTick(castbar, settings)
-	local duration = castbar:GetTimerDuration()
-	local width = castbar:GetWidth()
-	if not (settings.interruptTick or settings.interruptWindow) or #knownInterrupts == 0 or width <= 0 or not duration then
-		HideInterruptTick(castbar)
-		return
-	end
-
-	EnsureInterruptTick(castbar)
+local function AnchorInterruptTick(castbar, drains)
+	if castbar._intDrains == drains then return end
+	castbar._intDrains = drains
 	local positioner, marker, tick, zone = castbar._intPos, castbar._intBar, castbar._intTick, castbar._intZone
-	local total = duration:GetTotalDuration()
-	local height = castbar:GetHeight()
-	local drains = castbar.channeling == true and not castbar.empowering
 
-	positioner:SetMinMaxValues(0, total)
-	positioner:SetSize(width, height)
 	positioner:SetReverseFill(drains)
-	marker:SetMinMaxValues(0, total)
-	marker:SetSize(width, height)
 	marker:SetReverseFill(drains)
 
 	positioner:ClearAllPoints()
@@ -263,13 +249,54 @@ local function SetupInterruptTick(castbar, settings)
 		zone:SetPoint('LEFT', markerTexture, 'RIGHT')
 		zone:SetPoint('RIGHT', castbar, 'RIGHT')
 	end
+end
+
+local function TimeInterruptTick(castbar, cooldowns)
+	local duration = castbar:GetTimerDuration()
+	local total = duration:GetTotalDuration()
+	castbar._intPos:SetMinMaxValues(0, total)
+	castbar._intBar:SetMinMaxValues(0, total)
+	castbar._intFade = EvaluateColorValueFromBoolean(castbar.notInterruptible, 0, 1)
+	castbar._intAlpha = nil
+
+	local kickCooldown = cooldowns[1]
+	if not kickCooldown then return end
+	castbar._intPos:SetValue(duration:GetElapsedDuration())
+	castbar._intBar:SetValue(kickCooldown:GetRemainingDuration())
+end
+
+function CastBar.RefreshInterruptTiming(castbar)
+	if not castbar._intTickActive then return end
+	local cooldowns = SampleKickCooldowns()
+	TimeInterruptTick(castbar, cooldowns)
+	RefreshInterruptTick(castbar, cooldowns)
+end
+
+local function SetupInterruptTick(castbar, settings, cooldowns)
+	local width = castbar:GetWidth()
+	if not (settings.interruptTick or settings.interruptWindow) or #knownInterrupts == 0 or width <= 0 or not castbar:GetTimerDuration() then
+		HideInterruptTick(castbar)
+		return
+	end
+
+	EnsureInterruptTick(castbar)
+	local positioner, marker = castbar._intPos, castbar._intBar
+	local height = castbar:GetHeight()
+
+	if castbar._intWidth ~= width or castbar._intHeight ~= height then
+		castbar._intWidth, castbar._intHeight = width, height
+		positioner:SetSize(width, height)
+		marker:SetSize(width, height)
+	end
+	AnchorInterruptTick(castbar, castbar.channeling == true and not castbar.empowering)
 
 	PaintInterruptMarks(castbar, settings)
 	positioner:Show()
 	marker:Show()
 	castbar._intTickActive = true
-	castbar._intTickShown, castbar._intZoneShown, castbar._intAlpha = nil, nil, nil
-	RefreshInterruptTick(castbar, SampleKickCooldowns())
+	castbar._intTickShown, castbar._intZoneShown = nil, nil
+	TimeInterruptTick(castbar, cooldowns)
+	RefreshInterruptTick(castbar, cooldowns)
 end
 
 local function CheckInterruptTTS(castbar, cooldowns)
@@ -298,8 +325,7 @@ local function CanInterruptUnit(unit)
 end
 
 function CastBar.TrackInterrupts(castbar, settings, barColor, unit)
-	castbar._intHostile = CanInterruptUnit(unit)
-	if not castbar._intHostile then
+	if not CanInterruptUnit(unit) then
 		CastBar.HideInterruptOverlays(castbar)
 		castbar:SetStatusBarColor(barColor[1], barColor[2], barColor[3], barColor[4])
 		return
@@ -313,21 +339,20 @@ function CastBar.TrackInterrupts(castbar, settings, barColor, unit)
 		castbar:HookScript('OnHide', CastBar.HideInterruptOverlays)
 	end
 	trackedCastbars[castbar] = true
-	BUI.Scheduler.SetUpdateEnabled(POLL_KEY, true)
+	if #knownInterrupts > 0 then BUI.Scheduler.SetUpdateEnabled(POLL_KEY, true) end
 	local cooldowns = SampleKickCooldowns()
 	PaintInterruptColor(castbar, barColor, settings, cooldowns)
-	SetupInterruptTick(castbar, settings)
+	SetupInterruptTick(castbar, settings, cooldowns)
 	CheckInterruptTTS(castbar, cooldowns)
 end
 
-function CastBar.RefreshInterruptible(castbar, barColor, settings)
-	if not castbar._intHostile then return end
-	PaintInterruptColor(castbar, barColor, settings, SampleKickCooldowns())
-	SetupInterruptTick(castbar, settings)
+function CastBar.RefreshInterruptible(castbar)
+	if not trackedCastbars[castbar] then return end
+	castbar._niOverlay:SetAlphaFromBoolean(castbar.notInterruptible, 1, 0)
+	CastBar.RefreshInterruptTiming(castbar)
 end
 
 local function CheckInterruptCooldowns()
-	if #knownInterrupts == 0 then return end
 	local cooldowns = SampleKickCooldowns()
 	for castbar in pairs(trackedCastbars) do
 		if not castbar:IsShown() then
@@ -339,7 +364,7 @@ local function CheckInterruptCooldowns()
 			CheckInterruptTTS(castbar, cooldowns)
 		end
 	end
-	if not next(trackedCastbars) then StopInterruptPoller() end
+	if #knownInterrupts == 0 or not next(trackedCastbars) then StopInterruptPoller() end
 end
 
 BUI.Scheduler.RegisterUpdate(POLL_KEY, CheckInterruptCooldowns, POLL_SECONDS, false)
@@ -402,6 +427,7 @@ function CastBar.PreviewInterrupt(barType)
 
 	local tick, zone = castbar._intTick, castbar._intZone
 	local readyX = width * PREVIEW_READY_AT
+	castbar._intDrains = nil
 	PaintInterruptMarks(castbar, settings)
 	tick:ClearAllPoints()
 	tick:SetPoint('TOP', castbar, 'TOP')
@@ -521,6 +547,8 @@ function CastBar.BuildFrames(frame, barType, name)
 	castbar._barType = barType
 	castbar.PostCastStop = CastBar.HideInterruptOverlays
 	castbar.PostCastInterrupted = CastBar.PostCastInterrupted
+	castbar.PostCastInterruptible = CastBar.RefreshInterruptible
+	castbar.PostCastUpdate = CastBar.RefreshInterruptTiming
 
 	frame._castbarContainer = container
 	frame.Castbar = castbar
