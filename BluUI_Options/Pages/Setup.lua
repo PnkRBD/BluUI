@@ -1034,7 +1034,7 @@ local function Finish(kit, shell, parent, width, _, page)
 			CommitProfile()
 			Skin().WriteSkinsEnabled(skinSelection)
 			ApplyBars()
-			ReloadUI()
+			BUI.Reload()
 		end, 'Setup.Finish')
 	end }) }
 end
