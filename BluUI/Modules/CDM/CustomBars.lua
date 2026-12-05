@@ -943,18 +943,7 @@ local function OnChargesEvent()
     QueueCooldownFlush()
 end
 
-local function HasEnabledBar()
-    local settings = GetSettings()
-    for barIndex = 1, #settings do
-        if settings[barIndex].enabled then return true end
-    end
-    return false
-end
-
-local OnEvent = BUI.Dispatcher.New(function()
-    if HasEnabledBar() then BUI.CDM.Custom.InvalidateStaleBagCache() end
-    RefreshBarContents()
-end)
+local OnEvent = BUI.Dispatcher.New(RefreshBarContents)
 
 local function OnEnteringWorld(_, isInitialLogin, isReloadingUi)
     if isInitialLogin or isReloadingUi then OnEvent() end
@@ -1072,5 +1061,7 @@ function CustomBars.Initialize()
     for _, bar in ipairs(db.customBars) do ApplyBarDefaults(bar) end
     CustomBars.Enable()
 end
+
+BUI.Perf.Track('CustomBars.Flush', FlushCooldownDispatch)
 
 BUI.Events:OnLogin("CustomBars", function() CustomBars.Initialize() end, "cdm")

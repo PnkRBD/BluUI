@@ -187,7 +187,7 @@ function IconEngine.ClassifyAsSpellOrItem(id, isItemByPrefix, itemForSpellFn, is
 		return "spell", nil
 	end
 
-	local _, foundItemID = (itemForSpellFn or bagItemForSpellFn)(id)
+	local foundItemID = (itemForSpellFn or bagItemForSpellFn)(id)
 	if foundItemID then
 		local _, _, _, equipLoc = C_Item.GetItemInfoInstant(foundItemID)
 		if equipLoc == "INVTYPE_TRINKET" then return "trinket", foundItemID end

@@ -9,7 +9,6 @@ local GetTime = GetTime
 
 local CreateFrame = CreateFrame
 local C_Spell = C_Spell
-local C_Container = C_Container
 local C_Item = C_Item
 local IsSpellKnown = C_SpellBook.IsSpellKnown
 local IsEquippedItem = C_Item.IsEquippedItem
@@ -342,9 +341,9 @@ local function ParkIcon(icon)
 end
 
 local spellToItemID = {}
-local spellToItemCount = {}
 local cacheValid = false
-local bagItemCounts = {}
+local carriedItems = {}
+local watched = { items = {}, spells = {}, seeded = {}, changed = false, derive = true }
 
 local familyData = {}
 local familyKeyMemo = {}
@@ -361,6 +360,8 @@ local function OnItemDataLoaded(_, itemID, success)
     if not pendingItems[itemID] then return end
     pendingItems[itemID] = nil
     if not success then return end
+    watched.derive = true
+    cacheValid = false
     ScheduleBagRescan()
     RefreshBarsAfterItemLoad()
 end
@@ -374,13 +375,18 @@ local function RequestItemData(id)
     BUI.Events:Register('ITEM_DATA_LOAD_RESULT', 'CDM.Custom.ItemLoad', OnItemDataLoaded)
 end
 
+local function IsPotionItem(itemID)
+    if not itemID then return false end
+    local _, _, _, _, _, itemClass, itemSubclass = C_Item.GetItemInfoInstant(itemID)
+    return itemClass == Enum.ItemClass.Consumable
+        and (itemSubclass == Enum.ItemConsumableSubclass.Potion
+          or itemSubclass == Enum.ItemConsumableSubclass.Flasksphials)
+end
+
 local function GetFamilyKey(id)
     local memo = familyKeyMemo[id]
     if memo ~= nil then return memo or nil end
-    local _, _, _, _, _, itemClass, itemSubclass = C_Item.GetItemInfoInstant(id)
-    if itemClass ~= Enum.ItemClass.Consumable
-    or (itemSubclass ~= Enum.ItemConsumableSubclass.Potion
-    and itemSubclass ~= Enum.ItemConsumableSubclass.Flasksphials) then
+    if not IsPotionItem(id) then
         familyKeyMemo[id] = false
         return nil
     end
@@ -399,38 +405,90 @@ local function ItemUseSpell(id)
     return spellID
 end
 
-local function RebuildBagCache()
+local LINKED_ANCHORS = {
+    { 241308, 245897 },
+    { 241288, 245902 },
+    { 241292, 245910 },
+    { 241294, 245904 },
+    { 241296, 245900 },
+    { 241300, 245916 },
+    { 241304, 271883 },
+}
+
+local linkedPartners = {}
+for _, group in ipairs(LINKED_ANCHORS) do
+    for _, anchor in ipairs(group) do
+        local partners = {}
+        for _, other in ipairs(group) do
+            if other ~= anchor then partners[#partners + 1] = other end
+        end
+        linkedPartners[anchor] = partners
+        linkedPartners[anchor + 1] = partners
+    end
+end
+
+local function WatchItem(itemID)
+    if watched.seeded[itemID] then return end
+    watched.seeded[itemID] = true
+    watched.items[itemID] = true
+    cacheValid = false
+    if IsPotionItem(itemID) then
+        for nearbyID = itemID - 4, itemID + 4 do
+            if nearbyID > 0 and IsPotionItem(nearbyID) then watched.items[nearbyID] = true end
+        end
+    end
+    local partners = linkedPartners[itemID]
+    if partners then
+        for index = 1, #partners do WatchItem(partners[index]) end
+    end
+end
+
+local function ResolveWatchedSpell(spellID)
+    local spellName = C_Spell.GetSpellName(spellID)
+    local itemID = spellName and C_Item.GetItemInfoInstant(spellName)
+    if not itemID then return end
+    watched.spells[spellID] = true
+    WatchItem(itemID)
+end
+
+local function WatchSpell(spellID)
+    if watched.spells[spellID] ~= nil then return end
+    watched.spells[spellID] = false
+    if C_Item.GetItemInfoInstant(spellID) then WatchItem(spellID) end
+    ResolveWatchedSpell(spellID)
+end
+
+local function ReadCarried()
+    for spellID, resolved in pairs(watched.spells) do
+        if not resolved then ResolveWatchedSpell(spellID) end
+    end
+    for itemID in pairs(watched.items) do
+        local carried = C_Item.GetItemCount(itemID) > 0 or nil
+        if carried ~= carriedItems[itemID] then
+            carriedItems[itemID] = carried
+            watched.changed = true
+            watched.derive = true
+        end
+    end
+end
+
+local function DeriveItemLookups()
     wipe(spellToItemID)
-    wipe(spellToItemCount)
-    wipe(bagItemCounts)
     wipe(familyData)
     wipe(familyMembersCache)
 
-    for bagIndex = 0, 4 do
-        for slotIndex = 1, C_Container.GetContainerNumSlots(bagIndex) do
-            local slot = C_Container.GetContainerItemInfo(bagIndex, slotIndex)
-            if slot and slot.itemID then
-                bagItemCounts[slot.itemID] = (bagItemCounts[slot.itemID] or 0) + slot.stackCount
-            end
-        end
-    end
-
-    for id, itemCount in pairs(bagItemCounts) do
+    for id in pairs(carriedItems) do
         local itemSpellID = ItemUseSpell(id)
-        if itemSpellID then
-            spellToItemID[itemSpellID] = id
-            spellToItemCount[itemSpellID] = itemCount
-        end
+        if itemSpellID then spellToItemID[itemSpellID] = id end
 
         local familyKey = GetFamilyKey(id)
         if familyKey then
             local family = familyData[familyKey]
             if not family then
-                family = { sum = 0, icon = id, breakdown = {} }
+                family = { icon = id, breakdown = {} }
                 familyData[familyKey] = family
             end
-            family.sum = family.sum + itemCount
-            family.breakdown[id] = itemCount
+            family.breakdown[id] = true
 
             local newQuality = BUI.Lookup.CraftedQuality(id)
             local currentQuality = BUI.Lookup.CraftedQuality(family.icon)
@@ -439,18 +497,35 @@ local function RebuildBagCache()
             end
         end
     end
+end
 
+local function RebuildItemCache()
+    ReadCarried()
+    if watched.derive then
+        watched.derive = false
+        DeriveItemLookups()
+    end
     cacheValid = true
 end
 
+local function OnItemsChanged()
+    cacheValid = false
+end
+
+BUI.Events:Register('BAG_UPDATE_DELAYED', 'CDM.Custom.ItemsChanged', OnItemsChanged)
+
 local function AggregateCount(id)
-    if not cacheValid then RebuildBagCache() end
+    if not cacheValid then RebuildItemCache() end
     local familyKey = GetFamilyKey(id)
     if familyKey then
         local family = familyData[familyKey]
-        if family then return family.sum, family.icon, family.breakdown end
+        if family then
+            local sum = 0
+            for memberID in pairs(family.breakdown) do sum = sum + C_Item.GetItemCount(memberID) end
+            return sum, family.icon
+        end
     end
-    return C_Item.GetItemCount(id, true, true), id, nil
+    return C_Item.GetItemCount(id, true, true), id
 end
 
 local function FamilyRoot(baseKey)
@@ -471,8 +546,8 @@ local function FamilyMembersFor(baseKey)
     for key, family in pairs(familyData) do
         if key == root or key:find(root, 1, true) then
             if not members then members = {} end
-            for memberID, memberCount in pairs(family.breakdown) do
-                members[memberID] = memberCount
+            for memberID in pairs(family.breakdown) do
+                members[memberID] = true
             end
         end
     end
@@ -482,9 +557,10 @@ end
 
 local prioSeen = {}
 local function AggregateCountPrio(id, prio)
+    WatchItem(id)
     local order = prio and prio.order
     if not order or #order == 0 then return AggregateCount(id) end
-    if not cacheValid then RebuildBagCache() end
+    if not cacheValid then RebuildItemCache() end
     local off = prio.off
     local shownID, shownCount, total, firstOn = nil, 0, 0, nil
     wipe(prioSeen)
@@ -493,7 +569,7 @@ local function AggregateCountPrio(id, prio)
         prioSeen[memberID] = true
         if not (off and off[memberID]) then
             firstOn = firstOn or memberID
-            local count = bagItemCounts[memberID] or 0
+            local count = C_Item.GetItemCount(memberID)
             total = total + count
             if not shownID and count > 0 then
                 shownID = memberID
@@ -505,8 +581,9 @@ local function AggregateCountPrio(id, prio)
     local baseKey = GetFamilyKey(id)
     local members = baseKey and FamilyMembersFor(baseKey)
     if members then
-        for memberID, memberCount in pairs(members) do
+        for memberID in pairs(members) do
             if not prioSeen[memberID] then
+                local memberCount = C_Item.GetItemCount(memberID)
                 total = total + memberCount
                 if not shownID and memberCount > 0 then
                     shownID = memberID
@@ -520,41 +597,16 @@ local function AggregateCountPrio(id, prio)
     return shownCount, shownID or firstOn or id
 end
 
-local LINKED_ANCHORS = {
-    { 241308, 245897 },
-    { 241288, 245902 },
-    { 241292, 245910 },
-    { 241294, 245904 },
-    { 241296, 245900 },
-    { 241300, 245916 },
-    { 241304, 271883 },
-}
-
-local linkedPartners
-local function BuildLinkedPartners()
-    linkedPartners = {}
-    for _, group in ipairs(LINKED_ANCHORS) do
-        for _, anchor in ipairs(group) do
-            local partners = {}
-            for _, other in ipairs(group) do
-                if other ~= anchor then partners[#partners + 1] = other end
-            end
-            linkedPartners[anchor] = partners
-            linkedPartners[anchor + 1] = partners
-        end
-    end
-end
-
 local function GetPotionVersions(itemID)
-    if not cacheValid then RebuildBagCache() end
-    if not linkedPartners then BuildLinkedPartners() end
+    WatchItem(itemID)
+    if not cacheValid then RebuildItemCache() end
     local versions, seen, keyByID, pending = {}, {}, {}, nil
 
     local function AddVersion(id, key)
         if seen[id] then return end
         seen[id] = true
         keyByID[id] = key
-        versions[#versions + 1] = { id = id, count = bagItemCounts[id] or 0, quality = BUI.Lookup.CraftedQuality(id) }
+        versions[#versions + 1] = { id = id, count = C_Item.GetItemCount(id), quality = BUI.Lookup.CraftedQuality(id) }
     end
 
     local baseKey = GetFamilyKey(itemID)
@@ -598,9 +650,7 @@ local function GetPotionVersions(itemID)
         if anchorKey then
             for probeID = anchor - 4, anchor + 4 do
                 if probeID > 0 and not seen[probeID] then
-                    local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(probeID)
-                    if classID == Enum.ItemClass.Consumable
-                    and (subclassID == Enum.ItemConsumableSubclass.Potion or subclassID == Enum.ItemConsumableSubclass.Flasksphials) then
+                    if IsPotionItem(probeID) then
                         local probeKey = GetFamilyKey(probeID)
                         if not probeKey then
                             pending = pending or {}
@@ -633,20 +683,20 @@ end
 
 local function InvalidateCache()
     cacheValid = false
+    watched.derive = true
 end
 
 local spellToItemPersist = {}
 
 local function GetItemForSpell(spellID)
-    if not cacheValid then RebuildBagCache() end
+    WatchSpell(spellID)
+    if not cacheValid then RebuildItemCache() end
     local itemID = spellToItemID[spellID]
     if itemID then
         spellToItemPersist[spellID] = itemID
-        return spellToItemCount[spellID], itemID
+        return itemID
     end
-    itemID = spellToItemPersist[spellID]
-    if itemID then return 0, itemID end
-    return nil, nil
+    return spellToItemPersist[spellID]
 end
 
 local IconEngine = BUI.IconEngine
@@ -1399,17 +1449,13 @@ local function UpdateTrackedBuffIcons()
 end
 
 local RebuildManualSpellMap
-local builtSpellToItem = {}
 
 local function DoRefresh()
     RefreshViewer("essential")
     RefreshViewer("utility")
     RefreshViewer("buffs")
     RebuildManualSpellMap()
-    wipe(builtSpellToItem)
-    for spellID, itemID in pairs(spellToItemID) do
-        builtSpellToItem[spellID] = itemID
-    end
+    watched.changed = false
 end
 
 local function UpdateIconUsable(icon)
@@ -1563,23 +1609,10 @@ end
 
 local QueueDispatch = BUI.Dispatcher.New(FlushDispatch)
 
-local bagPending = false
-
-local function SpellItemMapChanged()
-    for spellID, itemID in pairs(spellToItemID) do
-        if builtSpellToItem[spellID] ~= itemID then return true end
-    end
-    for spellID in pairs(builtSpellToItem) do
-        if spellToItemID[spellID] == nil then return true end
-    end
-    return false
-end
-
 local function FlushBagUpdate()
-    bagPending = false
-    RebuildBagCache()
+    if not cacheValid then RebuildItemCache() end
 
-    if SpellItemMapChanged() then
+    if watched.changed then
         DoRefresh()
         CDM.MarkAllDirty()
     else
@@ -1587,12 +1620,7 @@ local function FlushBagUpdate()
     end
 end
 
-local RunBagUpdate = BUI.Dispatcher.New(FlushBagUpdate)
-
-ScheduleBagRescan = function()
-    bagPending = true
-    RunBagUpdate()
-end
+ScheduleBagRescan = BUI.Dispatcher.New(FlushBagUpdate)
 
 local manualSpellMap = {}
 
@@ -1761,21 +1789,11 @@ function CDM.Custom.RegisterEvents()
     BUI.Events:OnTalentBurst("CDM.Custom", OnTalentBurst)
 end
 
-function CDM.Custom.IsPotionItem(itemID)
-    if not itemID then return false end
-    local _, _, _, _, _, itemClass, itemSubclass = C_Item.GetItemInfoInstant(itemID)
-    return itemClass == Enum.ItemClass.Consumable
-        and (itemSubclass == Enum.ItemConsumableSubclass.Potion
-          or itemSubclass == Enum.ItemConsumableSubclass.Flasksphials)
-end
+CDM.Custom.IsPotionItem = IsPotionItem
 
 CDM.Custom.GetPotionVersions = GetPotionVersions
 CDM.Custom.GetCraftedQualityInfo = BUI.Lookup.CraftedQuality
 CDM.Custom.AggregateCountPrio = AggregateCountPrio
-function CDM.Custom.InvalidateStaleBagCache()
-    if itemEventsRegistered and not bagPending then return end
-    InvalidateCache()
-end
 
 IconEngine.SetBagResolver(GetItemForSpell)
 
@@ -1835,7 +1853,7 @@ BUI.Perf.Track('CDM.Custom.UsableWalk', RunUsableWalk)
 BUI.Perf.Track('CDM.Custom.UpdateTrackedBuffIcons', UpdateTrackedBuffIcons)
 BUI.Perf.Track('CDM.Custom.UpdateRelevantBuffIcons', UpdateRelevantBuffIcons)
 BUI.Perf.Track('CDM.Custom.UpdateConsumableIcons', UpdateConsumableIcons)
-BUI.Perf.Track('CDM.Custom.RebuildBagCache', RebuildBagCache)
+BUI.Perf.Track('CDM.Custom.RebuildItemCache', RebuildItemCache)
 BUI.Perf.Track('CDM.Custom.FlushBagUpdate', FlushBagUpdate)
 BUI.Perf.Track('CDM.Custom.AggregateCountPrio', AggregateCountPrio)
 BUI.Perf.Track('CDM.Custom.GetPotionVersions', GetPotionVersions)
