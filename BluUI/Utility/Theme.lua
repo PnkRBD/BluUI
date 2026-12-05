@@ -183,6 +183,10 @@ function BUI.ApplySlug(flags)
 	return flags
 end
 
+function BUI.SmoothSlug(fontString, flags)
+	if fontString.SetSmoothScaling then fontString:SetSmoothScaling(flags:find('SLUG') ~= nil) end
+end
+
 function BUI.GetFontOutline()
 	return BUI.ApplySlug('OUTLINE')
 end

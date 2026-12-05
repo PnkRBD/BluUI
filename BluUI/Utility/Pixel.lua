@@ -302,6 +302,7 @@ function Pixel.ApplyFont(fontString, size, fontPath, flags)
     if not fontString:SetFont(font, size, applied) then
         fontString:SetFont(BUI.C.BLIZZARD_FONT, size, applied)
     end
+    BUI.SmoothSlug(fontString, applied)
 
     fontString:SetShadowColor(0, 0, 0, 0)
     fontString:SetShadowOffset(0, 0)
@@ -347,7 +348,9 @@ end
 
 function BUI.RefreshAllFonts()
     for fontString, fontData in pairs(fontRegistry) do
-        fontString:SetFont(fontData[1], fontData[2], BUI.ApplySlug(fontData[3]))
+        local applied = BUI.ApplySlug(fontData[3])
+        fontString:SetFont(fontData[1], fontData[2], applied)
+        BUI.SmoothSlug(fontString, applied)
     end
 end
 
