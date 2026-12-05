@@ -236,6 +236,7 @@ end
 
 local function ApplyContainer(container, unitType, style)
 	container:SetShown(style.shown)
+	if not style.shown then Engine.BindUnit(container, nil) end
 	Engine.ConfigureSets(container, { AuraSet(unitType, style, container._buiIsDebuff) })
 end
 
@@ -258,6 +259,7 @@ local function ApplyAuraPositions(frame, unitType)
 		host:Show()
 		Engine.ConfigureSets(host, { AuraSet(unitType, leader, leaderIsDebuff), AuraSet(unitType, follower, not leaderIsDebuff) })
 		idle:Hide()
+		Engine.BindUnit(idle, nil)
 		Engine.Configure(idle, follower, NO_RULES, idle._buiIsDebuff and DEBUFF_FILTER or BUFF_FILTER)
 		PlaceContainer(frame, host, leader)
 	else
