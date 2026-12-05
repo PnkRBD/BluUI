@@ -18,7 +18,6 @@ local ROW_TOP = 70
 local ROW_HEIGHT = 22
 local ROW_GAP = 2
 local ROW_INSET = 4
-local ROW_RADIUS = 6
 local CHEVRON_SIZE = 9
 local CHEVRON_ROTATION = math.pi / 2
 local NOTE_HEIGHT = 16
@@ -26,7 +25,6 @@ local BOTTOM_PAD = 10
 local MENU_WIDTH = 220
 local FLYOUT_GAP = 6
 local STARTER_BUILD = BUI.Tools.STARTER_BUILD
-local SOLID, CLEAR = { 1, 1, 1, 1 }, { 0, 0, 0, 0 }
 
 local lootSpecName, currentSpecName = '', ''
 local specPanel
@@ -236,7 +234,9 @@ local function CreateRow(panel, rowIndex, label, open)
     row:SetHeight(Pixel.Scale(ROW_HEIGHT))
     row:SetPoint('TOPLEFT', Pixel.Scale(PANEL_PAD - ROW_INSET), top)
     row:SetPoint('TOPRIGHT', -Pixel.Scale(PANEL_PAD - ROW_INSET), top)
-    row.hover = Widget.DrawCardShape(row, ROW_RADIUS, SOLID, CLEAR, 'BACKGROUND', 0, 0)
+    row.hover = row:CreateTexture(nil, 'BACKGROUND')
+    row.hover:SetTexture(Widget.WHITE)
+    row.hover:SetAllPoints()
     row.hover:Hide()
     row.label = row:CreateFontString(nil, 'OVERLAY')
     Pixel.ApplyFont(row.label, 11, font)
