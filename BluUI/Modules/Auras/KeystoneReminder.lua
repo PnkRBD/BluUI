@@ -25,7 +25,6 @@ local ROW_PORTAL = 26
 local ROWS_TOP = 8
 local ROW_HOVER_INSET = 4
 local ROW_HOVER_TRIM = 1
-local ROW_HOVER_RADIUS = 6
 local ROW_HOVER_ALPHA = 0.08
 local TEST_PARTY = {
     { name = 'Brickwall', class = 'WARRIOR', role = 'TANK', level = 15 },
@@ -51,7 +50,6 @@ local PARTY_ACTIVITY = 'party'
 local TEXT_GAP = 10
 local ROW_GAP = 8
 local CLOSE_SIZE = 14
-local CARD_RADIUS = 8
 local SOLID = { 1, 1, 1, 1 }
 local EMPTY = {}
 local ROLE_MARKUP = '|A:%s:12:12|a '
@@ -173,7 +171,7 @@ local function Build()
     card = CreateFrame('Frame', FRAME_NAME, UIParent)
     card:SetSize(Pixel.Scale(WIDTH), Pixel.Scale(HEIGHT))
     card:SetFrameStrata('HIGH')
-    card.fill, card.edge = Widget.DrawCardShape(card, CARD_RADIUS, SOLID, SOLID, 'BACKGROUND', 0, 0)
+    card.fill, card.edge = Widget.DrawSquareShape(card, SOLID, SOLID, 'BACKGROUND', 0, Pixel.PixelSize(1))
     card:Hide()
 
     card.portal = BuildPortal(card, PORTAL_SIZE, 'main')
@@ -221,9 +219,8 @@ BuildRow = function(index)
     row:SetSize(Pixel.Scale(WIDTH - PAD * 2), Pixel.Scale(ROW_HEIGHT))
     row:SetPoint('TOPLEFT', card, 'TOPLEFT', Pixel.Scale(PAD), -Pixel.Scale(HEIGHT + ROWS_TOP + (index - 1) * ROW_HEIGHT))
 
-    local hover, hoverEdge = Widget.DrawCardShape(row, ROW_HOVER_RADIUS, SOLID, SOLID, 'BACKGROUND', 0, 0)
-    hoverEdge:Hide()
-    hover:ClearAllPoints()
+    local hover = row:CreateTexture(nil, 'BACKGROUND')
+    hover:SetTexture(Widget.WHITE)
     hover:SetPoint('TOPLEFT', -Pixel.Scale(ROW_HOVER_INSET), -Pixel.Scale(ROW_HOVER_TRIM))
     hover:SetPoint('BOTTOMRIGHT', Pixel.Scale(ROW_HOVER_INSET), Pixel.Scale(ROW_HOVER_TRIM))
     hover:Hide()
