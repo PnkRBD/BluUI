@@ -6,7 +6,6 @@ local Painter = BUI.Painter
 local Widget = BUI.BUILibClient.Widget
 local Controls = BUI.BUILibClient.Controls
 
-local CARD_RADIUS = 8
 local PANEL_GAP = 6
 
 local hoverPanels = {}
@@ -67,7 +66,7 @@ function Datatext.CreateHoverPanel(name, width)
     panel:SetFrameStrata('DIALOG')
     panel:SetFrameLevel(200)
     panel:SetClampedToScreen(true)
-    panel.fill, panel.edge = Widget.DrawCardShape(panel, CARD_RADIUS, { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, 'BACKGROUND', 0, 0)
+    panel.fill, panel.edge = Widget.DrawSquareShape(panel, { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, 'BACKGROUND', 0, Pixel.PixelSize(1))
     Painter.Tint(panel.fill, 'page')
     Painter.Tint(panel.edge, 'inputEdge')
     panel:EnableMouse(true)
