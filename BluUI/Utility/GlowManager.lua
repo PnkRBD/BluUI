@@ -50,14 +50,14 @@ local Stop = {
 
 local GLOW_FIELDS = { pixel = '_PixelGlow', autocast = '_AutoCastGlow', proc = '_ProcGlow' }
 
-local function GlowFrame(frame, style, key)
+function GlowManager.Frame(frame, style, key)
     if style == 'button' then return frame._ButtonGlow end
     return frame[GLOW_FIELDS[style] .. (key or '')]
 end
 
 function GlowManager.Start(frame, style, color, speed, lines, thickness, key, layer, length, startAnim)
     Start[style](frame, color, speed, lines, thickness, key, layer, length, startAnim)
-    local glow = GlowFrame(frame, style, key)
+    local glow = GlowManager.Frame(frame, style, key)
     if glow then glow._buiPerfName = style .. ' glow' end
 end
 
