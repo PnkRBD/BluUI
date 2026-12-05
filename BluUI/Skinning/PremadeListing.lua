@@ -958,6 +958,8 @@ function Applicants.MemberEnter(line)
 	GameTooltip:AddLine(' ')
 	GameTooltip:AddDoubleLine('Server', realm, labelR, labelG, labelB, valueR, valueG, valueB)
 	GameTooltip:AddLine('Right-click to hide or flag this server', labelR, labelG, labelB)
+	local name = Plain((C_LFGList.GetApplicantMemberInfo(line:GetParent().applicantID, line.memberIdx)))
+	if RaiderIO and name then RaiderIO.ShowProfile(GameTooltip, name:match('^[^-]+'), realm) end
 	GameTooltip:Show()
 end
 
