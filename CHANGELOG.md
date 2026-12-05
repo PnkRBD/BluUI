@@ -1,3 +1,13 @@
+# 5.21.1
+
+A fix for potion icons that stayed dim while you had plenty in your bags.
+
+**Cooldown manager**
+
+A potion icon no longer dims when you carry a different quality than the one you added. BluUI counts every quality on one icon, but it checked whether you could use the exact one from your list, so the icon looked unusable while you carried another. It now checks the one in your bags, for the dim and for the cooldown. Custom bars got the same fix.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
+
 # 5.21.0
 
 A new minimap menu, inviting past a pending invite in Premade Groups, reload buttons that work again, and a lighter cooldown manager.
