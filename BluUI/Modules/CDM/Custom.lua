@@ -313,6 +313,7 @@ local function ReleaseIcon(icon)
     frameData._auraDuration = nil
     frameData.lastCount = nil
     frameData.lastBestTier = nil
+    frameData.carriedID = nil
     frameData._manualBuff = nil
     frameData._manualStart = nil
     frameData._origTexture = nil
@@ -1077,13 +1078,14 @@ local function UpdateIcon(icon)
             end
             icon._chargeText:Show()
         end
-        if bestID and bestID ~= frameData.lastBestTier then
+        if bestID ~= frameData.lastBestTier then
             frameData.lastBestTier = bestID
             local iconTexture = C_Item.GetItemIconByID(bestID)
             if iconTexture then texture:SetTexture(iconTexture) end
         end
+        frameData.carriedID = bestID
 
-        IconEngine.ApplyItemVisual(texture, cooldown, count, checkID, refresh)
+        IconEngine.ApplyItemVisual(texture, cooldown, count, bestID, refresh)
         return
     end
 
@@ -1167,6 +1169,7 @@ local function SetupIcon(icon, storedValue, viewerKey, index)
     frameData._activeChoiceID = CDM.GetChoiceNodes(config)[spellID]
     frameData.potionPrio = CDM.GetPotionPrioFor(storedValue)
     frameData.lastBestTier = nil
+    frameData.carriedID = nil
     frameData.itemID = nil
     frameData.trackedBuff = nil
     frameData.hasCharges = nil
@@ -1531,6 +1534,7 @@ local function ItemCooldownUnchanged(frameData)
     local iconType = frameData.iconType
     local key, span
     if iconType == "consumable" then
+        itemID = frameData.carriedID or itemID
         key = IconEngine.ItemCooldownKey(itemID)
     elseif iconType == "trinket" then
         local start, duration, enable = IconEngine.ItemCooldownState(itemID)

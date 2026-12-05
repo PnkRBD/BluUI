@@ -309,7 +309,7 @@ local function AcquireEntry()
         entryPool[poolCursor] = entry
     else
         entry.id = nil; entry.icon = nil; entry.cnt = nil
-        entry.iconType = nil; entry.hasCharges = nil; entry.prio = nil
+        entry.iconType = nil; entry.hasCharges = nil; entry.prio = nil; entry.carried = nil
     end
     return entry
 end
@@ -460,6 +460,7 @@ local function CollectCustom(stored)
         entry.iconType = "consumable"
         entry.cnt = bagCount
         entry.prio = priority
+        entry.carried = bestID
         Collect(entry)
     end
 end
@@ -579,6 +580,7 @@ local function UpdateBar(index)
         icon.hasCharges = entry.hasCharges
         icon.count = entry.cnt
         icon.prio = entry.prio
+        icon.carriedID = entry.carried
         icon.tex:SetTexture(entry.icon)
 
         if entry.iconType == "spell" then
@@ -600,7 +602,7 @@ local function UpdateBar(index)
             else
                 icon.stack:Hide()
             end
-            IconEngine.ApplyItemVisual(icon.tex, icon.cd, entry.cnt, entry.id, bar.expiryCb)
+            IconEngine.ApplyItemVisual(icon.tex, icon.cd, entry.cnt, entry.carried, bar.expiryCb)
         end
         icon.cd:SetHideCountdownNumbers(not settings.showCooldownText)
         TintStackText(icon)
@@ -661,9 +663,9 @@ local function RefreshSpellIcon(icon, expiryCallback, hideGCD)
 end
 
 local function RefreshItemCount(icon)
-    local count = AggregateCountPrio(icon.itemID, icon.prio)
-    if count == icon.count then return false end
-    icon.count = count
+    local count, carriedID = AggregateCountPrio(icon.itemID, icon.prio)
+    if count == icon.count and carriedID == icon.carriedID then return false end
+    icon.count, icon.carriedID = count, carriedID
     if icon.stack:IsShown() then icon.stack:SetText(count) end
     return true
 end
@@ -685,7 +687,7 @@ RefreshCooldowns = function(index, spells, items, counts, onlySpells)
         else
             local countChanged = counts and RefreshItemCount(icon)
             if items or countChanged then
-                IconEngine.ApplyItemVisual(icon.tex, icon.cd, icon.count, icon.itemID, expiryCallback)
+                IconEngine.ApplyItemVisual(icon.tex, icon.cd, icon.count, icon.carriedID, expiryCallback)
             end
         end
     end
