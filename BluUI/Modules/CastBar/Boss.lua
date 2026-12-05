@@ -20,12 +20,6 @@ local function BossPostCastStart(castbar, unit)
 	castbar.Time:SetShown(settings.showTimer)
 end
 
-local function BossPostCastInterruptible(castbar)
-	local settings = CastBar.GetSettings('boss')
-	if not settings.enabled then return end
-	CastBar.RefreshInterruptible(castbar, ResolveBossColor(castbar, settings), settings)
-end
-
 function CastBar.CreateBossCastbar(frame)
 	local castbar, container, overlay = CastBar.BuildFrames(frame, 'boss')
 	container:SetFrameLevel(frame:GetFrameLevel() + 5)
@@ -37,7 +31,6 @@ function CastBar.CreateBossCastbar(frame)
 	castbar:HookScript('OnHide', function() container:Hide() end)
 	castbar.PostCastStart = BossPostCastStart
 	castbar.PostCastFail = CastBar.HideInterruptOverlays
-	castbar.PostCastInterruptible = BossPostCastInterruptible
 end
 
 function CastBar.ApplyBossCastbar(frame, index)

@@ -227,12 +227,6 @@ local function PostCastStart(castbar, unit)
 	castbar._container:Show()
 end
 
-local function PostCastInterruptible(castbar)
-	local settings = CastBar.GetSettings(castbar._barType)
-	if not settings.enabled or castbar._barType == 'player' then return end
-	CastBar.RefreshInterruptible(castbar, ResolveColor(castbar, settings), settings)
-end
-
 local function PostCastFail(castbar)
 	CastBar.HideInterruptOverlays(castbar)
 	castbar:SetStatusBarColor(0.8, 0.2, 0.2, 1)
@@ -278,7 +272,6 @@ function CastBar.CreateCastbar(frame, barType)
 
 	castbar.PostCastStart = PostCastStart
 	castbar.PostCastFail = PostCastFail
-	castbar.PostCastInterruptible = PostCastInterruptible
 	castbar.UpdatePips = UpdatePips
 
 	castbar:HookScript('OnHide', function(self)
