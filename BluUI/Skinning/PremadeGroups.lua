@@ -676,10 +676,11 @@ local function RealmMenu(realm)
 end
 
 local function ShowActionTooltip(button)
-	if not button.blocker then return end
+	local reason = button.blocker or button.caution
+	if not reason then return end
 	local dangerR, dangerG, dangerB = BUI.ThemeColor('danger')
 	GameTooltip:SetOwner(button, 'ANCHOR_TOP')
-	GameTooltip:SetText(button.blocker, dangerR, dangerG, dangerB, 1, true)
+	GameTooltip:SetText(reason, dangerR, dangerG, dangerB, 1, true)
 	GameTooltip:Show()
 end
 

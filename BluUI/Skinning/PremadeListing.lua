@@ -59,6 +59,8 @@ local APP_DONE = {
 	cancelled = true, failed = true, timedout = true,
 }
 local STATUS_RANK = { applied = 1, invited = 2 }
+local OVERFILL_CAUTION = 'An invite is still pending, so this one goes past the free spots.'
+local OVERFILL_WARNING = 'Someone you already invited has not answered yet, so this invite turns the group into a raid.\n\nTurn it back into a party before you start.'
 
 local REGIONS = Premade.REGIONS
 
@@ -1102,11 +1104,23 @@ end
 function Applicants.Invite(button)
 	if button.blocker then return end
 	local card = button:GetParent()
+	local applicantID = card.applicantID
 	local members = math.max(1, GetNumGroupMembers(LE_PARTY_CATEGORY_HOME))
-	if not IsInRaid(LE_PARTY_CATEGORY_HOME) and members + card.numMembers + C_LFGList.GetNumInvitedApplicantMembers() > MAX_PARTY_MEMBERS + 1 then
-		StaticPopup_Show('LFG_LIST_INVITING_CONVERT_TO_RAID', nil, nil, card.applicantID)
+	if IsInRaid(LE_PARTY_CATEGORY_HOME) or members + card.numMembers + C_LFGList.GetNumInvitedApplicantMembers() <= MAX_PARTY_MEMBERS + 1 then
+		C_LFGList.InviteApplicant(applicantID)
+	elseif button.caution then
+		BUILib.Modals.Confirm({
+			parent = PVEFrame,
+			title = 'Invite past a full group',
+			message = OVERFILL_WARNING,
+			confirmText = INVITE,
+			onConfirm = function()
+				C_PartyInfo.ConfirmConvertToRaid()
+				C_LFGList.InviteApplicant(applicantID)
+			end,
+		})
 	else
-		C_LFGList.InviteApplicant(card.applicantID)
+		StaticPopup_Show('LFG_LIST_INVITING_CONVERT_TO_RAID', nil, nil, applicantID)
 	end
 end
 
@@ -1176,13 +1190,15 @@ function Applicants.FillCard(card, app, activity, empowered, free, room)
 	local open = empowered and status == 'applied' and not pending
 	card.invite:SetShown(open)
 	card.decline:SetShown(open)
-	local blocker
+	local blocker, caution
 	if info.numMembers > room then
 		blocker = LFG_LIST_GROUP_TOO_FULL
 	elseif info.numMembers > free then
-		blocker = LFG_LIST_INVITED_APP_FILLS_GROUP
+		caution = OVERFILL_CAUTION
 	end
 	card.invite.blocker = blocker
+	card.invite.caution = caution
+	Painter.Text(card.invite.label, caution and 'danger' or 'skinText')
 	card.invite:SetAlpha(blocker and ALPHA.dimmed or 1)
 	card.status:SetText(not open and not done and Applicants.StatusText(status, pending) or '')
 	Painter.Text(card.status, status == 'invited' and 'positive' or 'skinTitle')
