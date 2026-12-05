@@ -428,7 +428,7 @@ for _, group in ipairs(LINKED_ANCHORS) do
     end
 end
 
-local function WatchItem(itemID)
+local function TrackCarried(itemID)
     if watched.seeded[itemID] then return end
     watched.seeded[itemID] = true
     watched.items[itemID] = true
@@ -440,28 +440,28 @@ local function WatchItem(itemID)
     end
     local partners = linkedPartners[itemID]
     if partners then
-        for index = 1, #partners do WatchItem(partners[index]) end
+        for index = 1, #partners do TrackCarried(partners[index]) end
     end
 end
 
-local function ResolveWatchedSpell(spellID)
+local function ResolveItemSpell(spellID)
     local spellName = C_Spell.GetSpellName(spellID)
     local itemID = spellName and C_Item.GetItemInfoInstant(spellName)
     if not itemID then return end
     watched.spells[spellID] = true
-    WatchItem(itemID)
+    TrackCarried(itemID)
 end
 
-local function WatchSpell(spellID)
+local function TrackItemSpell(spellID)
     if watched.spells[spellID] ~= nil then return end
     watched.spells[spellID] = false
-    if C_Item.GetItemInfoInstant(spellID) then WatchItem(spellID) end
-    ResolveWatchedSpell(spellID)
+    if C_Item.GetItemInfoInstant(spellID) then TrackCarried(spellID) end
+    ResolveItemSpell(spellID)
 end
 
 local function ReadCarried()
     for spellID, resolved in pairs(watched.spells) do
-        if not resolved then ResolveWatchedSpell(spellID) end
+        if not resolved then ResolveItemSpell(spellID) end
     end
     for itemID in pairs(watched.items) do
         local carried = C_Item.GetItemCount(itemID) > 0 or nil
@@ -558,7 +558,7 @@ end
 
 local prioSeen = {}
 local function AggregateCountPrio(id, prio)
-    WatchItem(id)
+    TrackCarried(id)
     local order = prio and prio.order
     if not order or #order == 0 then return AggregateCount(id) end
     if not cacheValid then RebuildItemCache() end
@@ -599,7 +599,7 @@ local function AggregateCountPrio(id, prio)
 end
 
 local function GetPotionVersions(itemID)
-    WatchItem(itemID)
+    TrackCarried(itemID)
     if not cacheValid then RebuildItemCache() end
     local versions, seen, keyByID, pending = {}, {}, {}, nil
 
@@ -690,7 +690,7 @@ end
 local spellToItemPersist = {}
 
 local function GetItemForSpell(spellID)
-    WatchSpell(spellID)
+    TrackItemSpell(spellID)
     if not cacheValid then RebuildItemCache() end
     local itemID = spellToItemID[spellID]
     if itemID then
