@@ -19,8 +19,34 @@ local function ScaleCommand(option)
 	BUI.Print(('Scale reset to pixel perfect for %d x %d.'):format(width, height))
 end
 
+local TRACE_LINES = 12
+
+local function ReportCombatEnd(trace)
+	local totals = { handler = 0, deferred = 0, queued = 0 }
+	local counts = { handler = 0, deferred = 0, queued = 0 }
+	local waited = {}
+	for index = 1, #trace do
+		local entry = trace[index]
+		totals[entry.kind] = totals[entry.kind] + entry.ms
+		counts[entry.kind] = counts[entry.kind] + 1
+		if entry.kind == 'queued' then waited[#waited + 1] = tostring(entry.name) end
+	end
+	table.sort(trace, function(left, right) return left.ms > right.ms end)
+	BUI.Print(('Combat end: %d handlers %.2f ms, %d deferred updates %.2f ms, %d queued tasks %.2f ms.'):format(
+		counts.handler, totals.handler, counts.deferred, totals.deferred, counts.queued, totals.queued))
+	for index = 1, math.min(#trace, TRACE_LINES) do
+		local entry = trace[index]
+		local name = tostring(entry.name):gsub('^BUI_Dispatcher ', '')
+		print(('  %6.2f ms  %-8s  %s'):format(entry.ms, entry.kind, name))
+	end
+	if waited[1] then print('  waited for combat to end: ' .. table.concat(waited, ', ')) end
+end
+
 local function PerfCommand(option)
-	if option == 'handlers' then
+	if option == 'combat' then
+		BUI.Events:TraceCombatEnd(ReportCombatEnd)
+		BUI.Print('Recording the next combat end. The report prints 3 seconds after you leave combat.')
+	elseif option == 'handlers' then
 		BUI.Perf.Handlers()
 	elseif option == 'reset' then
 		BUI.Perf.Reset()
@@ -49,6 +75,7 @@ local function PrintHelp()
 	line('/bui perf handlers', 'heaviest BluUI handlers and hooks (needs scriptProfile 1 and a reload)')
 	line('/bui perf reset', 'restart the handler timers')
 	line('/bui perf cdm', 'benchmark the cooldown manager, one second, no reload needed')
+	line('/bui perf combat', 'record what BluUI does when the next fight ends')
 	line('/cdm', "toggle Blizzard's Cooldown Viewer settings")
 	line('/rl', 'reload the UI')
 	line('/edit', "open Blizzard's Edit Mode")
