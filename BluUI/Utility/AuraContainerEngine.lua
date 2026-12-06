@@ -249,6 +249,12 @@ local function ApplyCooldownText(cooldown, style)
 	BUI.Tools.PlaceCooldownText(region, cooldown, style.cdPos, style.cdOffsetX, style.cdOffsetY, style.cdSize)
 end
 
+local function ApplyMouse(button, buttonInfo, style)
+	buttonInfo.mousePending = nil
+	button:SetMouseMotionEnabled(style.showTooltips and true or false)
+	button:SetPropagateMouseMotion(true)
+end
+
 local function RestyleButton(container, button, buttonInfo, style)
 	local size = Pixel.Scale(style.size)
 	button:SetSize(size, size)
@@ -285,9 +291,7 @@ local function RestyleButton(container, button, buttonInfo, style)
 		restyleQueue[button] = container
 		return
 	end
-	buttonInfo.mousePending = nil
-	button:SetMouseMotionEnabled(style.showTooltips and true or false)
-	button:SetPropagateMouseMotion(true)
+	ApplyMouse(button, buttonInfo, style)
 end
 
 local function Retired(buttonInfo)
@@ -307,6 +311,16 @@ local function AttemptRestyle(container, button)
 
 	if buttonInfo.created and BUI.Tools.ShouldAurasBeSecret() then
 		restyleQueue[button] = container
+		return
+	end
+
+	if buttonInfo.stamp == container._buiStyleStamp then
+		if InCombatLockdown() then
+			restyleQueue[button] = container
+		else
+			ApplyMouse(button, buttonInfo, style)
+			restyleQueue[button] = nil
+		end
 		return
 	end
 
@@ -335,6 +349,7 @@ local function DrainRestyleQueue()
 		local args = container._buiLastConfig
 		if args then ConfigureContainer(container, args, true) end
 	end
+	if BUI.Tools.ShouldAurasBeSecret() then return end
 	for button, container in pairs(restyleQueue) do
 		AttemptRestyle(container, button)
 	end

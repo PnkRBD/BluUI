@@ -20,7 +20,11 @@ function Dispatcher.New(callback)
     frame:SetScript('OnUpdate', function(self)
         self:Hide()
         pending = false
+        local trace = Dispatcher.trace
+        if not trace then return callback() end
+        local started = debugprofilestop()
         callback()
+        trace[#trace + 1] = { kind = 'deferred', name = self._buiPerfName, ms = debugprofilestop() - started }
     end)
 
     return function()

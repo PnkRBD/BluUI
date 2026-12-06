@@ -10,10 +10,37 @@ local globalCallbacks = {}
 local onceCallbacks = {}
 local onceSnapshot = {}
 
+local TRACE_SECONDS = 3
+local combatTrace
+
+local function Record(trace, kind, name, started)
+    trace[#trace + 1] = { kind = kind, name = name, ms = debugprofilestop() - started }
+end
+
+function Events:TraceCombatEnd(report)
+    combatTrace = { report = report }
+end
+
 globalFrame:SetScript('OnEvent', function(_, event, ...)
     if globalCallbacks[event] then
-        for _, callback in pairs(globalCallbacks[event]) do
-            xpcall(callback, geterrorhandler(), event, ...)
+        local trace = combatTrace
+        if trace and event == 'PLAYER_REGEN_ENABLED' and not trace.started then
+            trace.started = true
+            BUI.Dispatcher.trace = trace
+            for key, callback in pairs(globalCallbacks[event]) do
+                local started = debugprofilestop()
+                xpcall(callback, geterrorhandler(), event, ...)
+                Record(trace, 'handler', key, started)
+            end
+            C_Timer.After(TRACE_SECONDS, function()
+                BUI.Dispatcher.trace = nil
+                if combatTrace == trace then combatTrace = nil end
+                trace.report(trace)
+            end)
+        else
+            for _, callback in pairs(globalCallbacks[event]) do
+                xpcall(callback, geterrorhandler(), event, ...)
+            end
         end
     end
 
@@ -297,7 +324,14 @@ local function DrainStep()
     while drainPosition <= #draining do
         local key = draining[drainPosition]
         drainPosition = drainPosition + 1
-        xpcall(drainingTasks[key], geterrorhandler())
+        local trace = combatTrace
+        if trace and trace.started then
+            local started = debugprofilestop()
+            xpcall(drainingTasks[key], geterrorhandler())
+            Record(trace, 'queued', key, started)
+        else
+            xpcall(drainingTasks[key], geterrorhandler())
+        end
         if debugprofilestop() > deadline then return end
     end
     draining, drainingTasks = nil, nil
