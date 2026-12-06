@@ -63,10 +63,18 @@ local OPPOSITES_HORIZONTAL = {
     CENTER = "CENTER",
 }
 
-function BUI.ResolveAnchorFrame(name, anchorPoint)
+local followedNames = {}
+
+local function FindAnchorFrame(name)
     if not name or name == "" then return nil end
     if name == "BUI_PowerBarAny" then return BUI.Power.Container.AnchorFrame() end
     return _G[name]
+end
+
+function BUI.ResolveAnchorFrame(name, anchorPoint)
+    if not name or name == "" then return nil end
+    followedNames[name] = true
+    return FindAnchorFrame(name)
 end
 
 local function GetCDMAnchorOffset(frameName, anchorPoint)
@@ -100,6 +108,23 @@ end
 
 local Anchor = {}
 BUI.Anchor = Anchor
+
+Anchor.Find = FindAnchorFrame
+
+function Anchor.IsFollowed(name)
+    return followedNames[name] == true
+end
+
+local bottomWidthReaders = {}
+
+function Anchor.NoteBottomWidthRead(target)
+    local name = target:GetName()
+    if name and CDM_FRAMES[name] then bottomWidthReaders[name] = true end
+end
+
+function Anchor.ReadsBottomWidth(name)
+    return bottomWidthReaders[name] == true
+end
 
 function Anchor.ResolveAnchorPoint(anchorPoint, horizontalMode)
     anchorPoint = anchorPoint or "BOTTOM"
@@ -399,6 +424,7 @@ function Anchor.GetAnchorWidth(frame, settings)
     local point = settings.anchorPoint or "BOTTOM"
     local anchorWidth
     if point == "BOTTOM" or point == "BOTTOMLEFT" or point == "BOTTOMRIGHT" then
+        Anchor.NoteBottomWidthRead(target)
         anchorWidth = target._bottomRowW or target._topRowW or target._row1W or target:GetWidth()
     else
         anchorWidth = target._topRowW or target._row1W or target:GetWidth()

@@ -31,6 +31,7 @@ local function GetEffectiveBarWidth(config)
             local point = config.anchorPoint
             local anchorWidth
             if point == "BOTTOM" or point == "BOTTOMLEFT" or point == "BOTTOMRIGHT" then
+                BUI.Anchor.NoteBottomWidthRead(resolvedAnchor)
                 anchorWidth = resolvedAnchor._bottomRowW or resolvedAnchor._topRowW or resolvedAnchor._row1W
             else
                 anchorWidth = resolvedAnchor._topRowW or resolvedAnchor._row1W
