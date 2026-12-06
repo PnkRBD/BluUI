@@ -738,7 +738,7 @@ local function PositionTool(unitKey, unitSettings)
 	if selfFrame then
 		local pruned = {}
 		for _, frame in ipairs(frames) do
-			if not BUI.Anchor.WouldCycle(selfFrame, BUI.ResolveAnchorFrame(frame.tag)) then pruned[#pruned + 1] = frame end
+			if not BUI.Anchor.WouldCycle(selfFrame, BUI.Anchor.Find(frame.tag)) then pruned[#pruned + 1] = frame end
 		end
 		frames = pruned
 	end

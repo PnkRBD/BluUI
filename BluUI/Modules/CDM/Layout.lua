@@ -699,25 +699,33 @@ function CDM.NotifyDependents()
         local key = CDM.VIEWER_KEYS[viewerIndex]
         local anchor = Anchors[key]
         if anchor then
+            local name = anchor:GetName()
+            local followed = BUI.Anchor.IsFollowed(name)
             local newWidth, newHeight = anchor:GetSize()
-            if anchor._lastW ~= newWidth or anchor._lastH ~= newHeight or anchor._lastTopRowW ~= anchor._topRowW
-                or anchor._lastBottomRowW ~= anchor._bottomRowW then
+            local boxChanged = anchor._lastW ~= newWidth or anchor._lastH ~= newHeight
+                or anchor._lastTopRowW ~= anchor._topRowW or anchor._lastRow1W ~= anchor._row1W
+            if boxChanged or anchor._lastBottomRowW ~= anchor._bottomRowW then
                 anchor._lastW, anchor._lastH = newWidth, newHeight
                 anchor._lastTopRowW = anchor._topRowW
+                anchor._lastRow1W = anchor._row1W
                 anchor._lastBottomRowW = anchor._bottomRowW
-                anySize = true
+                if followed and (boxChanged or BUI.Anchor.ReadsBottomWidth(name)) then anySize = true end
             end
             if anchor._lastTopOffset ~= anchor._topEdgeOffset or anchor._lastBottomOffset ~= anchor._bottomEdgeOffset
-                or anchor._lastRow1Offset ~= anchor._row1CenterOffsetX then
+                or anchor._lastRow1Offset ~= anchor._row1CenterOffsetX
+                or anchor._lastTopRowOffset ~= anchor._topRowCenterOffsetX
+                or anchor._lastBottomRowOffset ~= anchor._bottomRowCenterOffsetX then
                 anchor._lastTopOffset = anchor._topEdgeOffset
                 anchor._lastBottomOffset = anchor._bottomEdgeOffset
                 anchor._lastRow1Offset = anchor._row1CenterOffsetX
-                anyOffset = true
+                anchor._lastTopRowOffset = anchor._topRowCenterOffsetX
+                anchor._lastBottomRowOffset = anchor._bottomRowCenterOffsetX
+                if followed then anyOffset = true end
             end
 
             if anchor._lastSnapX ~= anchor._snappedCenterX or anchor._lastSnapY ~= anchor._snappedCenterY then
                 anchor._lastSnapX, anchor._lastSnapY = anchor._snappedCenterX, anchor._snappedCenterY
-                anyPos = true
+                if followed then anyPos = true end
             end
         end
     end

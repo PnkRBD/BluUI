@@ -100,9 +100,16 @@ function CDM.Benchmark()
 		end },
 		{ name = 'buff row centering check', run = Perf.Callback('CDM.CenterNow') },
 	}
-	cases[#cases + 1] = EventCase('custom icons, cooldown event', 'SPELL_UPDATE_COOLDOWN', 'CDM.Custom.Hot', 'CDM.Custom.Flush')
-	cases[#cases + 1] = EventCase('custom icons, usable event', 'SPELL_UPDATE_USABLE', 'CDM.Custom.Usable', 'CDM.Custom.Flush')
-	cases[#cases + 1] = EventCase('custom icons, full aura rescan', 'UNIT_AURA', 'CDM.Custom.Aura', 'CDM.Custom.Flush', 'player')
+	local pressRuns = {}
+	local function OnPress(case)
+		if case then pressRuns[#pressRuns + 1] = case.run end
+		return case
+	end
+
+	cases[#cases + 1] = OnPress(EventCase('custom icons, cooldown event', 'SPELL_UPDATE_COOLDOWN', 'CDM.Custom.Hot', 'CDM.Custom.Flush'))
+	cases[#cases + 1] = OnPress(EventCase('custom icons, item cooldown event', 'SPELL_UPDATE_COOLDOWN', 'CDM.Custom.ItemCD', 'CDM.Custom.Flush'))
+	cases[#cases + 1] = OnPress(EventCase('custom icons, usable event', 'SPELL_UPDATE_USABLE', 'CDM.Custom.Usable', 'CDM.Custom.Flush'))
+	cases[#cases + 1] = OnPress(EventCase('custom icons, full aura rescan', 'UNIT_AURA', 'CDM.Custom.Aura', 'CDM.Custom.Flush', 'player'))
 	if Handler('BAG_UPDATE_DELAYED', 'CDM.Custom.BagDelayed') then
 		local itemsChanged = Handler('BAG_UPDATE_DELAYED', 'CDM.Custom.ItemsChanged')
 		local flushItems = Perf.Callback('CDM.Custom.FlushBagUpdate')
@@ -111,8 +118,17 @@ function CDM.Benchmark()
 			flushItems()
 		end }
 	end
-	cases[#cases + 1] = EventCase('custom bars, cooldown event', 'SPELL_UPDATE_COOLDOWN', 'CustomBars.Hot', 'CustomBars.Flush')
-	cases[#cases + 1] = EventCase('show only on cooldown check', 'SPELL_UPDATE_COOLDOWN', 'CDM.ShowOnlyOnCD', 'CDM.CheckCDWatchList')
+	cases[#cases + 1] = OnPress(EventCase('custom bars, cooldown event', 'SPELL_UPDATE_COOLDOWN', 'CustomBars.Hot', 'CustomBars.Flush'))
+	cases[#cases + 1] = OnPress(EventCase('custom bars, item cooldown event', 'SPELL_UPDATE_COOLDOWN', 'CustomBars.ItemCD', 'CustomBars.Flush'))
+	cases[#cases + 1] = OnPress(EventCase('show only on cooldown check', 'SPELL_UPDATE_COOLDOWN', 'CDM.ShowOnlyOnCD', 'CDM.CheckCDWatchList'))
+	if pressRuns[1] then
+		cases[#cases + 1] = { name = 'one button press, every reaction above plus a layout pass', run = function()
+			for index = 1, #pressRuns do pressRuns[index]() end
+			CDM.MarkLayoutDirty('essential')
+			CDM.MarkLayoutDirty('utility')
+			flushDirty(flushFrame)
+		end }
+	end
 	cases[#cases + 1] = GlowCase()
 
 	Perf.Bench(('Cooldown manager benchmark, %d viewer icons and %d custom icons'):format(viewerIcons, customIcons), cases)
