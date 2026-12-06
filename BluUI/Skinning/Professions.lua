@@ -234,7 +234,8 @@ local function SkinSchematicText(form)
 	CheckBox(form.TrackRecipeCheckbox)
 	CheckBox(form.AllocateBestQualityCheckbox)
 	local track = form.TrackRecipeCheckbox
-	track:SetPoint('TOPRIGHT', -(track.text:GetStringWidth() + 20), -16)
+	local trackLabel = track.Text or track:GetFontString()
+	if trackLabel then track:SetPoint('TOPRIGHT', -(trackLabel:GetStringWidth() + 20), -16) end
 	Skin.TipFont(form.OutputText, 'title', OUTPUT_TITLE_SCALE)
 	Skin.TipFace(form.RecraftingOutputText, 'title')
 	for _, key in ipairs(SCHEMATIC_BODY_KEYS) do Skin.TipFace(form[key], 'body') end
