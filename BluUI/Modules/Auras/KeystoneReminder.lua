@@ -41,6 +41,8 @@ local PREVIEW_CLASSES = { 'WARRIOR', 'PRIEST', 'MAGE' }
 local LEAVE_SETTLE = 1
 local KEYS_SETTLE = 3
 local KEYS_RETRIES = 3
+local ROSTER_SETTLE = 2
+local ROSTER_LATE = 8
 local FILLING_TEXT = 'MYTHIC+  ·  FILLING %d/%d'
 local FULL_TEXT = 'MYTHIC+  ·  GROUP FULL'
 local COMPLETE_TEXT = 'MYTHIC+  ·  KEY COMPLETE'
@@ -626,12 +628,22 @@ local function OnListing(_, created)
     end
 end
 
+local ResyncSoon = BUI.Dispatcher.NewDelayed(function()
+    if current then Sync() end
+end, ROSTER_SETTLE)
+
+local ResyncLater = BUI.Dispatcher.NewDelayed(function()
+    if current then Sync() end
+end, ROSTER_LATE)
+
 local function OnRoster()
     if not group and C_LFGList.HasActiveEntryInfo() then
-        OnListing()
-    else
-        Sync()
+        local entry = C_LFGList.GetActiveEntryInfo()
+        group = entry and MythicPlusActivity(entry.activityIDs[1]) or nil
     end
+    Sync()
+    ResyncSoon()
+    ResyncLater()
 end
 
 local function OnWorld()
@@ -680,6 +692,8 @@ function KeystoneReminder.Enable()
     BUI.Events:Register('LFG_LIST_JOINED_GROUP', EVENT_KEY, OnJoined)
     BUI.Events:Register('LFG_LIST_ACTIVE_ENTRY_UPDATE', EVENT_KEY, OnListing)
     BUI.Events:Register('GROUP_ROSTER_UPDATE', EVENT_KEY, OnRoster)
+    BUI.Events:Register('PARTY_LEADER_CHANGED', EVENT_KEY, OnRoster)
+    BUI.Events:Register('PLAYER_ROLES_ASSIGNED', EVENT_KEY, OnRoster)
     BUI.Events:Register('GROUP_LEFT', EVENT_KEY, OnGroupLeft)
     BUI.Events:Register('PLAYER_ENTERING_WORLD', EVENT_KEY, OnWorld)
     BUI.Events:Register('CHALLENGE_MODE_START', EVENT_KEY, OnKeyStart)
