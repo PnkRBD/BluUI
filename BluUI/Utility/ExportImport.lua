@@ -182,7 +182,7 @@ end
 local function SerializeProfile(db, profileName)
     local exportData = { _version = 2, _addon = "BluUI", _profileName = profileName }
     for key, value in pairs(db) do
-        if type(key) == "string" and not key:match("^_") then
+        if type(key) == "string" and not key:match("^_") and key ~= "chatHistory" then
             exportData[key] = DeepCopyClean(value)
         end
     end
