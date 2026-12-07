@@ -150,7 +150,7 @@ local function ScoreColor(score, isPreviousSeason)
         local red, green, blue = RaiderIO.GetScoreColor(score, isPreviousSeason)
         if red then return CreateColor(red, green, blue) end
     end
-    return C_ChallengeMode.GetDungeonScoreRarityColor(score)
+    return BUI.Tools.DungeonScoreColor(score)
 end
 
 local function BestRun(mapID)

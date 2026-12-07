@@ -849,7 +849,7 @@ local function BuildStats()
 
     function strip.Refresh()
         local rating = math.floor(C_ChallengeMode.GetOverallDungeonScore())
-        local red, green, blue = ColorOf(C_ChallengeMode.GetDungeonScoreRarityColor(rating))
+        local red, green, blue = ColorOf(BUI.Tools.DungeonScoreColor(rating))
         score.value:SetText(rating)
         Tint(score.kicker, red, green, blue)
         local overall, equipped = GetAverageItemLevel()
@@ -1315,7 +1315,7 @@ local function BuildKeys()
                 row.name:SetText(run.name)
                 if run.upgrades > 0 then
                     row.key:SetText(('+'):rep(run.upgrades) .. run.level)
-                    Tint(row.key, ColorOf(C_ChallengeMode.GetKeystoneLevelRarityColor(run.level)))
+                    Tint(row.key, ColorOf(BUI.Tools.KeystoneLevelColor(run.level)))
                 else
                     row.key:SetText(run.level)
                     window:Paint(row.key, 'muted')
@@ -1465,7 +1465,7 @@ local function FillCharacterRow(row, character, isMe, now, lastReset)
         Dash(row.ilvl)
     end
     row.score:SetText(character.score)
-    Tint(row.score, ColorOf(C_ChallengeMode.GetDungeonScoreRarityColor(character.score)))
+    Tint(row.score, ColorOf(BUI.Tools.DungeonScoreColor(character.score)))
     local fresh = isMe or character.lastSeen >= lastReset
     if fresh and character.keyLevel then
         row.key:SetText(('+%d %s'):format(character.keyLevel, character.keyMap))

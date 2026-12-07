@@ -1937,7 +1937,7 @@ local function RefreshHeader()
 
     local score = C_ChallengeMode.GetOverallDungeonScore()
     if score and not IsSecretValue(score) and score > 0 then
-        pane.score:SetText('M+ Score: ' .. C_ChallengeMode.GetDungeonScoreRarityColor(score):WrapTextInColorCode(math.floor(score)))
+        pane.score:SetText('M+ Score: ' .. BUI.Tools.DungeonScoreColor(score):WrapTextInColorCode(math.floor(score)))
     else
         pane.score:SetText('')
     end

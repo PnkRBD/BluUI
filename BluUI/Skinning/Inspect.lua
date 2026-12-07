@@ -129,7 +129,7 @@ local function UpdateRating()
 	local score = summary and summary.currentSeasonScore
 	if score and not IsSecretValue(score) and score > 0 then
 		ratingText:SetText(floor(score))
-		ratingText:SetTextColor(C_ChallengeMode.GetDungeonScoreRarityColor(score):GetRGB())
+		ratingText:SetTextColor(BUI.Tools.DungeonScoreColor(score):GetRGB())
 	else
 		ratingText:SetText('')
 	end
