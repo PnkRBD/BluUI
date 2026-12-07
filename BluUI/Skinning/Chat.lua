@@ -138,8 +138,10 @@ local function ApplyShadow(fontObject)
 end
 
 local function ApplyChatFont(chatFrame, size)
-	chatFrame:SetFont(ResolveFont(), size or Config.fontSize, Config.fontFlags)
+	size = size or Config.fontSize
+	chatFrame:SetFont(ResolveFont(), size, Config.fontFlags)
 	chatFrame:SetIndentedWordWrap(true)
+	SetChatWindowSize(chatFrame:GetID(), size)
 end
 
 local function HideTexture(texture)
@@ -1016,7 +1018,10 @@ local function MakeCornerButton(chat, mediaKey)
 end
 
 local function UpdateCopyButton()
-	ChatFrame1._buiCopy:SetShown(Config.showCopyButton)
+	local chat = ChatFrame1
+	local shown = Config.showCopyButton
+	chat._buiCopy:SetShown(shown)
+	chat._buiLock:SetPoint('TOP', shown and chat._buiCopy or chat._buiCog, 'BOTTOM', 0, -5)
 end
 
 local function SkinPanel()
@@ -1814,11 +1819,8 @@ local function InstallChat(chat)
 	Hook('FCF_OpenTemporaryWindow', function()
 		if chatHiddenActive then ApplyChatHidden() end
 		if not chatPanel then return end
-		C_Timer.After(0, function()
-			if not Enabled() then return end
-			SkinAllChatFrames()
-			RefreshTabs()
-		end)
+		SkinAllChatFrames()
+		C_Timer.After(0, ApplySettings)
 	end)
 	if GetConfig().chatHidden then ApplyChatHidden() end
 	for _, name in ipairs({ 'Chattynator', 'Prat-3.0', 'Glass', 'ls_Glass' }) do
@@ -1855,9 +1857,18 @@ local function InstallChat(chat)
 	Hook('FCF_SetChatWindowFontSize', function(_, chatFrame, size)
 		chatFrame = chatFrame or FCF_GetCurrentChatFrame()
 		if not chatFrame then return end
-		if size then GetConfig().fontSize = size end
-		local _, curSize = chatFrame:GetFont()
-		ApplyChatFont(chatFrame, size or curSize)
+		if size then
+			GetConfig().fontSize = size
+			ApplyMsgFontSize()
+		else
+			local _, curSize = chatFrame:GetFont()
+			ApplyChatFont(chatFrame, curSize)
+		end
+	end)
+
+	Hook('FCF_SetWindowName', function(chatFrame)
+		local tab = TabOf(chatFrame)
+		if tab._buiChat then StyleTab(tab) end
 	end)
 
 	Hook(ChatAlertFrame, 'UpdateAnchors', RepositionAuxLater)
@@ -1908,6 +1919,7 @@ local function EnableChat(chat)
 	RegisterURLHandler()
 	SkinAllChatFrames()
 	ApplySettings()
+	if Config.chatHidden ~= chatHiddenActive then ApplyChatHidden() end
 	RestoreGeometry()
 	C_Timer.After(0.5, RestoreGeometry)
 end
@@ -1976,6 +1988,7 @@ local function ResetToDefaults()
 		end
 	end
 	ApplySettings()
+	if chatHiddenActive then ApplyChatHidden() end
 end
 
 context.info.reset = ResetToDefaults
