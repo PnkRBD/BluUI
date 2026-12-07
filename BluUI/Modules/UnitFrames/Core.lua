@@ -275,12 +275,63 @@ function UnitFrames.AnchorGeometryChanged(holder, target, extra)
 	return changed
 end
 
+local PLACEMENT_HOLD_SECONDS = 5
+local placementHoldUntil = math.huge
+local heldPlacements
+
+local function PlacementStamp(unitSettings)
+	local screenWidth, screenHeight = GetPhysicalScreenSize()
+	return ('%s|%s|%s|%s|%s|%s|%s|%s'):format(tostring(BUI.db:GetCurrentProfile()), tostring(unitSettings.anchorFrame),
+		tostring(unitSettings.anchorPoint), tostring(unitSettings.anchorOffsetX), tostring(unitSettings.anchorOffsetY),
+		tostring(screenWidth), tostring(screenHeight), tostring(UIParent:GetScale()))
+end
+
+local function HeldPlacement(unitType, unitSettings)
+	if not heldPlacements or GetTime() >= placementHoldUntil then return nil end
+	local saved = heldPlacements[unitType]
+	if saved and saved.stamp == PlacementStamp(unitSettings) then return saved end
+end
+
+local function TrustPlacement(frame, unitSettings)
+	if GetTime() < placementHoldUntil then return end
+	local intent = frame._pixelIntent
+	if not intent or intent.relativeTo ~= UIParent then
+		frame._trustedPlacement = nil
+		return
+	end
+	local trusted = frame._trustedPlacement or {}
+	trusted.stamp = PlacementStamp(unitSettings)
+	trusted.point, trusted.relativePoint, trusted.x, trusted.y = intent.point, intent.relativePoint, intent.x, intent.y
+	trusted.width = unitSettings.matchAnchorWidth and frame:GetWidth() or nil
+	frame._trustedPlacement = trusted
+end
+
+function UnitFrames.LoadHeldPlacements()
+	local store = BUI.db.char.unitFramePlacement
+	heldPlacements = store and store[BUI.CDM.GetBuildKey()] or nil
+end
+
+function UnitFrames.StartPlacementHold()
+	placementHoldUntil = GetTime() + PLACEMENT_HOLD_SECONDS
+	return PLACEMENT_HOLD_SECONDS
+end
+
 function UnitFrames.ApplyPosition(frame, unitType, index)
 	local unitSettings = UnitFrames.GetUnitSettings(unitType)
 
 	if unitType == 'targettarget' or unitType == 'focus' or unitType == 'pet'
 	   or unitType == 'player' or unitType == 'target' then
 		local anchorFrameName = unitSettings.anchorFrame
+		local held = anchorFrameName ~= '' and HeldPlacement(unitType, unitSettings)
+		if held then
+			frame:ClearAllPoints()
+			BUI.Anchor.PlaceOnPixels(frame, held.point, UIParent, held.relativePoint, held.x, held.y)
+			if held.width then frame:SetWidth(held.width) end
+			frame._isAnchored = true
+			frame._anchorSignature = nil
+			frame._trustedPlacement = held
+			return
+		end
 		local anchorTarget = BUI.ResolveAnchorFrame(anchorFrameName)
 		UnitFrames.AnchorGeometryChanged(frame, anchorTarget, BUI.Anchor.GetAnchorHeight(unitSettings))
 		if anchorTarget then
@@ -295,6 +346,7 @@ function UnitFrames.ApplyPosition(frame, unitType, index)
 			BUI.Anchor.ApplyPosition(frame, anchorSettings)
 			local anchorWidth = BUI.Anchor.GetAnchorWidth(frame, anchorSettings)
 			if anchorWidth then frame:SetWidth(anchorWidth) end
+			TrustPlacement(frame, unitSettings)
 
 			return
 		end

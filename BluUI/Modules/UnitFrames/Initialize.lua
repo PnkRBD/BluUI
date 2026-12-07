@@ -146,8 +146,37 @@ local FRAME_NAMES = {
 	pet = 'BUI_PetFrame',
 }
 
+local ANCHORABLE_UNITS = {'player', 'target', 'focus', 'pet', 'targettarget'}
+
+local function EndPlacementHold()
+	for _, unitType in ipairs(ANCHORABLE_UNITS) do
+		local unitFrame = UnitFrames[unitType]
+		if unitFrame then unitFrame._anchorSignature = nil end
+	end
+	UnitFrames.RefreshAnchoredFrames()
+end
+
+local function SavePlacements()
+	local char = BUI.db.char
+	char.unitFramePlacement = char.unitFramePlacement or {}
+	local key = BUI.CDM.GetBuildKey()
+	local store = char.unitFramePlacement[key] or {}
+	for _, unitType in ipairs(ANCHORABLE_UNITS) do
+		local unitFrame = UnitFrames[unitType]
+		local trusted = unitFrame and unitFrame._trustedPlacement
+		if trusted then store[unitType] = trusted end
+	end
+	char.unitFramePlacement[key] = store
+end
+
 function UnitFrames:Initialize()
 	if not UnitFrames.GetSettings().enabled then return end
+
+	UnitFrames.LoadHeldPlacements()
+	BUI.Events:Once('PLAYER_ENTERING_WORLD', 'UF.PlacementHold', function()
+		C_Timer.After(UnitFrames.StartPlacementHold() + 0.1, EndPlacementHold)
+	end)
+	BUI.Events:Register('PLAYER_LOGOUT', 'UF.PlacementHold', SavePlacements)
 
 	oUF:Factory(function()
 		oUF:SetActiveStyle('BluUI')
@@ -228,8 +257,6 @@ function UnitFrames:Refresh()
 	end
 	UnitFrames.RefreshRangeFade()
 end
-
-local ANCHORABLE_UNITS = {'player', 'target', 'focus', 'pet', 'targettarget'}
 
 local function ApplyAnchoredHeight(frame, unitType, unitSettings)
 	local scaledHeight = BUI.Anchor.GetAnchorHeight(unitSettings) or Pixel.Scale(unitSettings.height)
