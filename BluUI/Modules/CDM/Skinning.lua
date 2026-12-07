@@ -274,6 +274,8 @@ end
 local function ReenforceCooldownStyle(cooldown)
     local cooldownFrameData = FrameData[cooldown]
     if not cooldownFrameData or not cooldownFrameData.cdSetup then return end
+    local iconFrameData = FrameData[cooldown:GetParent()]
+    if iconFrameData and iconFrameData.hidden then return end
     ApplyAuraCooldownOverride(cooldown)
 end
 
