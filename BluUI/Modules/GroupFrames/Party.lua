@@ -18,6 +18,11 @@ local function AnchorWidth(partySettings, target)
 	return width
 end
 
+function GroupFrames.FrameWidth(settings)
+	if not settings.matchAnchorWidth then return settings.width end
+	return AnchorWidth(settings, ResolveAnchorTarget(settings)) or settings.width
+end
+
 local LEFT_PIN_VARIANT = { TOP = "TOPLEFT", BOTTOM = "BOTTOMLEFT", INSIDE_TOP = "INSIDE_TOPLEFT", INSIDE_BOTTOM = "INSIDE_BOTTOMLEFT" }
 local RIGHT_PIN_VARIANT = { TOP = "TOPRIGHT", BOTTOM = "BOTTOMRIGHT", INSIDE_TOP = "INSIDE_TOPRIGHT", INSIDE_BOTTOM = "INSIDE_BOTTOMRIGHT" }
 

@@ -2787,7 +2787,7 @@ local function BuildIconManagementContent(container, viewerKey, viewerSettings, 
 				if not isCustom then return end
 				local key = HideKeyFor(spellID, true)
 				CDM.SetAlwaysShow(viewerSettings, key, not CDM.IsAlwaysShow(viewerSettings, key))
-				CDM.MarkAllDirty()
+				CDM.Custom.Refresh(viewerKey)
 				RefreshIconList()
 				return
 			end
@@ -2858,7 +2858,7 @@ local function BuildIconManagementContent(container, viewerKey, viewerSettings, 
 						callback = function()
 							local wasOn = CDM.IsAlwaysShow(viewerSettings, hideKey)
 							CDM.SetAlwaysShow(viewerSettings, hideKey, not wasOn)
-							CDM.MarkAllDirty()
+							CDM.Custom.Refresh(viewerKey)
 							RefreshIconList()
 						end,
 					}

@@ -18,6 +18,10 @@ function BUI.InitializeMinimapButton()
 	LibDBIcon:Register(BUI.ADDON_NAME, dataObject, BUI.GetDB().general.minimapButton)
 end
 
+function BUI.RefreshMinimapButton()
+	LibDBIcon:Refresh(BUI.ADDON_NAME, BUI.GetDB().general.minimapButton)
+end
+
 function BUI.IsMinimapButtonHidden()
 	return BUI.GetDB().general.minimapButton.hide
 end
@@ -30,4 +34,5 @@ function BUI.SetMinimapButtonHidden(hide)
 	else
 		LibDBIcon:Show(BUI.ADDON_NAME)
 	end
+	BUI.AddonButtons.Refresh()
 end

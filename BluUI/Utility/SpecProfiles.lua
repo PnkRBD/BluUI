@@ -122,6 +122,7 @@ function SpecProfiles.ApplyOnLogin()
     BUI._suppressProfileCallback = false
     if BUI.db:GetCurrentProfile() ~= before then
         BUI.MigrateProfile(BUI.GetDB())
+        BUI.Skinning.SeedSkinStates()
         BUI.Print('Spec profile: |cff' .. BUI.C.COLOR_PINK .. BUI.db:GetCurrentProfile() .. '|r')
     end
 end

@@ -349,7 +349,7 @@ SyncWrapped = Sync
 QueueTick = BUI.Dispatcher.New(Sync)
 
 function KillCommandOverlay.Refresh()
-    if not IsHunterLoaded() then return end
+    if not IsHunterLoaded() or not BUI.IsModuleEnabled('buffTracking') then return end
     MarkCacheDirty()
     local config = GetConfig()
     if config.enabled or previewActive then

@@ -247,11 +247,11 @@ function Addon:OnInitialize()
 	BUI.Skinning.SeedSkinStates()
 
 	BUI.Print('Using profile: |cff' .. BUI.C.COLOR_PINK .. BUI.db:GetCurrentProfile() .. '|r')
-	BUI.InitializeMinimapButton()
 end
 
 function Addon:OnEnable()
 	BUI.SpecProfiles.ApplyOnLogin()
+	BUI.InitializeMinimapButton()
 	ClosePreviews(BUI.db.profile)
 	BUI.Pixel.Sync()
 	BUI.ApplyScale()
