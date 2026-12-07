@@ -41,7 +41,7 @@ local TIMESTAMP_OPTIONS = {
 }
 local CHANNEL_ABBR = {
 	['LookingForGroup'] = 'LFG', ['LocalDefense'] = 'Defense',
-	['General'] = 'Gen', ['Trade'] = 'Trade', ['Services'] = 'Svc',
+	['General'] = 'Gen', ['Services'] = 'Svc',
 }
 
 local HOVER_LINK_TYPES = {
@@ -63,7 +63,6 @@ local TAB_HOVER_ALPHA = 0.05
 local TAB_PULSE_HALF_PERIOD = math.pi / 5
 local BUTTON_IDLE = Skin.GLYPH_IDLE
 local BUTTON_IDLE_ALPHA = 0.25
-local SCROLL_METHODS = { 'SetScrollOffset', 'ScrollUp', 'ScrollDown', 'ScrollToTop', 'ScrollToBottom', 'PageUp', 'PageDown' }
 local auxPainters = {}
 local chatPanel, panelSquare, sizer, fader, copyWindow, mover
 local UpdateMover, UpdateSizer, ApplyMsgFontSize
@@ -293,7 +292,7 @@ local function LinkifyPlain(text, wrap)
 end
 
 local function LinkifyURLs(text, config)
-	if not (find(text, '://', 1, true) or find(text, 'www.', 1, true) or find(text, '/', 1, true)) then return text end
+	if not (find(text, 'www.', 1, true) or find(text, '/', 1, true)) then return text end
 	local color = config.urlColor
 	local wrap = '|cff' .. BUI.Hex(color[1], color[2], color[3]) .. '|Hurl:%1|h[%1]|h|r'
 	if not find(text, '|', 1, true) then return LinkifyPlain(text, wrap) end
@@ -340,9 +339,9 @@ local function ShortChannel(head, label, tail)
 	end
 	if channelConfig.abbreviateChannels then
 		label = gsub(label, '^%[(%d*%.?%s*)([%a]+)%s*%-%s*[^%]]-%]$', '[%1%2]')
-		for fullName, abbreviation in pairs(CHANNEL_ABBR) do
-			label = gsub(label, '^(%[%d*%.?%s*)' .. fullName .. '%]$', '%1' .. abbreviation .. ']')
-		end
+		local prefix, name = label:match('^(%[%d*%.?%s*)(%a+)%]$')
+		local abbreviation = CHANNEL_ABBR[name]
+		if abbreviation then label = prefix .. abbreviation .. ']' end
 	end
 	return head .. label .. tail
 end
@@ -749,17 +748,10 @@ local function TabAlphaHook(tab, _, skip)
 	ApplyTabAlpha(tab)
 end
 
-local function BlankTabTexture(texture)
-	if texture._buiOwned then return end
-	texture:SetTexture(nil)
-	texture:SetAtlas(nil)
-	texture:SetAlpha(0)
-end
-
 local function StripTabRegions(tab)
 	for _, region in ipairs({ tab:GetRegions() }) do
-		if region ~= tab._buiText and region:IsObjectType('Texture') then
-			BlankTabTexture(region)
+		if region:IsObjectType('Texture') and not region._buiOwned then
+			HideTexture(region)
 		end
 	end
 end
@@ -865,7 +857,6 @@ local function SkinTab(tab, chat)
 	end)
 	StyleTab(tab)
 	Hook(tab, 'SetAlpha', TabAlphaHook)
-	ApplyTabAlpha(tab)
 	LiftTab(tab, GeneralDockManager:GetFrameLevel() + 3)
 end
 
@@ -1262,11 +1253,7 @@ local function SetupScroll(frame)
 			if delta > 0 then self:ScrollToTop() else self:ScrollToBottom() end
 		else
 			local lines = Config.scrollLines
-			if delta > 0 then
-				for _ = 1, lines do self:ScrollUp() end
-			else
-				for _ = 1, lines do self:ScrollDown() end
-			end
+			self:ScrollByAmount(delta > 0 and lines or -lines)
 		end
 		if delta > 0 then
 			local maxOffset = ChatMaxScrollOffset(self)
@@ -1280,43 +1267,37 @@ local function SetupScroll(frame)
 		if Enabled() then StartFader() end
 	end)
 	local editBox = frame.editBox
-	if not editBox._buiFadeHook then
-		editBox._buiFadeHook = true
-		editBox:HookScript('OnEditFocusGained', function()
-			if not Enabled() then return end
-			if Config.mouseoverFade then fadeState.lastActive = GetTime() end
-			StartFader()
-		end)
-		editBox:HookScript('OnTextChanged', function(self, userInput)
-			if not userInput or not Enabled() then return end
-			local text = self:GetText()
-			if IsSecret(text) or not TARGET_TELL_COMMANDS[text:lower()] then return end
-			if BUI.Tools.IsChatHeaderSecret(self) then return end
-			if not UnitExists('target') or not UnitIsPlayer('target') then return end
-			local name = GetUnitName('target', true)
-			if not name or name == '' then return end
-			self:SetText('/w ' .. name .. ' ')
-		end)
-	end
+	editBox:HookScript('OnEditFocusGained', function()
+		if not Enabled() then return end
+		if Config.mouseoverFade then fadeState.lastActive = GetTime() end
+		StartFader()
+	end)
+	editBox:HookScript('OnTextChanged', function(self, userInput)
+		if not userInput or not Enabled() then return end
+		local text = self:GetText()
+		if IsSecret(text) or not TARGET_TELL_COMMANDS[text:lower()] then return end
+		if BUI.Tools.IsChatHeaderSecret(self) then return end
+		if not UnitExists('target') or not UnitIsPlayer('target') then return end
+		local name = GetUnitName('target', true)
+		if not name or name == '' then return end
+		self:SetText('/w ' .. name .. ' ')
+	end)
 	frame:SetMouseClickEnabled(true)
 	frame:SetMouseMotionEnabled(true)
 	frame:SetHyperlinksEnabled(true)
-	if not frame._buiLinkHover then
-		frame._buiLinkHover = true
-		frame:HookScript('OnHyperlinkEnter', function(self, link)
-			if not Enabled() then return end
-			if not GetConfig().hoverTooltips then return end
-			if IsSecret(link) then return end
-			local linkType = link:match('^([^:]+)')
-			if not HOVER_LINK_TYPES[linkType] then return end
-			GameTooltip:SetOwner(self, 'ANCHOR_CURSOR')
-			local shown = pcall(GameTooltip.SetHyperlink, GameTooltip, link)
-			if shown then GameTooltip:Show() else GameTooltip:Hide() end
-		end)
-		frame:HookScript('OnHyperlinkLeave', function()
-			GameTooltip:Hide()
-		end)
-	end
+	frame:HookScript('OnHyperlinkEnter', function(self, link)
+		if not Enabled() then return end
+		if not GetConfig().hoverTooltips then return end
+		if IsSecret(link) then return end
+		local linkType = link:match('^([^:]+)')
+		if not HOVER_LINK_TYPES[linkType] then return end
+		GameTooltip:SetOwner(self, 'ANCHOR_CURSOR')
+		local shown = pcall(GameTooltip.SetHyperlink, GameTooltip, link)
+		if shown then GameTooltip:Show() else GameTooltip:Hide() end
+	end)
+	frame:HookScript('OnHyperlinkLeave', function()
+		GameTooltip:Hide()
+	end)
 end
 
 local function ScrollMetrics(chat)
@@ -1353,8 +1334,7 @@ local function CreateChatScrollBar(chat)
 			return visible / messageCount, Clamp01(1 - chat:GetScrollOffset() / maxOffset)
 		end,
 		Seek = function(fraction)
-			local _, _, maxOffset = ScrollMetrics(chat)
-			chat:SetScrollOffset(floor((1 - fraction) * maxOffset + 0.5))
+			chat:SetScrollOffset(floor((1 - fraction) * ChatMaxScrollOffset(chat) + 0.5))
 		end,
 	})
 	scrollBar:SetFrameLevel(chat:GetFrameLevel() + 6)
@@ -1362,16 +1342,13 @@ local function CreateChatScrollBar(chat)
 	PositionScrollBar(chat)
 
 	local Update = scrollBar._update
-	for _, methodName in ipairs(SCROLL_METHODS) do
-		Hook(chat, methodName, Update)
-	end
+	Hook(chat, 'SetScrollOffset', Update)
 	chat:HookScript('OnSizeChanged', Update)
 	Update()
 end
 
 local function IsChatHovered()
 	if chatPanel:IsMouseOver() then return true end
-	if mover:IsShown() and mover:IsMouseOver() then return true end
 	for frameIndex = 1, #skinnedFrames do
 		local chatFrame = skinnedFrames[frameIndex]
 		if chatFrame:IsShown() and chatFrame:IsMouseOver() then return true end
@@ -1660,8 +1637,10 @@ local function ApplyTimestampCVar()
 	local config = GetConfig()
 	if Enabled() and config.timestamps then
 		local currentValue = GetCVar('showTimestamps')
-		if currentValue ~= 'none' then config.blizzTimestamps = currentValue end
-		SetCVar('showTimestamps', 'none')
+		if currentValue ~= 'none' then
+			config.blizzTimestamps = currentValue
+			SetCVar('showTimestamps', 'none')
+		end
 	elseif config.blizzTimestamps then
 		SetCVar('showTimestamps', config.blizzTimestamps)
 		config.blizzTimestamps = nil
@@ -1929,7 +1908,6 @@ local function Deactivate()
 	mover:Hide()
 	sizer:Hide()
 	StopFader()
-	fadeState.alpha = 1
 	local chat = ChatFrame1
 	chat._buiCog:Hide()
 	chat._buiCopy:Hide()
