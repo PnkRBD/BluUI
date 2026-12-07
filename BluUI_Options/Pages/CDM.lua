@@ -811,22 +811,6 @@ local function GeneralBoards(ui, parent, width, page)
 	behavior:AddSwitch('Sync settings', function() return cdm.syncViewers == true end, function(value) cdm.syncViewers = value end, 'Essential and Utility share their look')
 	behavior:AddSwitch('Tooltips', function() return cdm.showTooltips ~= false end, function(value) cdm.showTooltips = value end, 'Spell tooltips on hover')
 	behavior:AddSwitch('Buff time on cooldowns', function() return cdm.showBuffDuration == true end, module.SetShowBuffDuration, 'Off shows the cooldown instead')
-	behavior:AddTools('Move icons individually', 'Drag icons out of the grid', {
-		{ tooltip = 'Resizing and snapping', title = 'Detached icons', options = {
-			Toggle(cdm, 'Resize detached icons', 'allowIndividualResize'),
-			Toggle(cdm, 'Disable snapping', 'disableSnapping'),
-		} },
-		{ icon = 'reset', tooltip = 'Reset every icon position', onClick = function()
-			module.Detached.ClearAll('essential')
-			module.Detached.ClearAll('utility')
-			module.RefreshAll()
-		end },
-		{ get = function() return cdm.allowIndividualMove == true end, set = function(value)
-			cdm.allowIndividualMove = value
-			module.Detached.UpdateModifierWatcher()
-			module.RefreshAll()
-		end, default = function() return BUI.FactoryOf(cdm).allowIndividualMove == true end },
-	})
 	behavior:AddTools('Font', 'Timer and stack text', {
 		{ entries = fonts, width = MENU_WIDTH, get = function() return db.general.cdmFont or BUI.C.GLOBAL_OPTION end, set = function(value) db.general.cdmFont = value ~= BUI.C.GLOBAL_OPTION and value or nil end, default = function() return BUI.FactoryOf(db.general).cdmFont or BUI.C.GLOBAL_OPTION end },
 	}, module.RefreshSkinSettings)
