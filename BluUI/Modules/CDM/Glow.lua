@@ -81,6 +81,26 @@ local function ColorsMatch(colorA, colorB)
 end
 
 local mergedGlowConfig = {}
+local procColors = {}
+
+function CDM.RegisterProcGlowColor(spellID, getColor)
+	procColors[spellID] = getColor
+end
+
+local function SameSpellName(spellID, name)
+	return spellID ~= nil and C_Spell.GetSpellName(spellID) == name
+end
+
+local function RegisteredProcColor(icon, spellID)
+	local baseID, overrideID = CDM.CooldownSpellIDs(icon.cooldownInfo)
+	for registeredID, getColor in pairs(procColors) do
+		local name = C_Spell.GetSpellName(registeredID)
+		if spellID == registeredID or CDM.IconMatchesSpell(icon, registeredID)
+			or (name and (SameSpellName(spellID, name) or SameSpellName(baseID, name) or SameSpellName(overrideID, name))) then
+			return getColor()
+		end
+	end
+end
 
 function CDM.StartProcGlow(icon, perIconGlow)
 	if not icon.Icon then return end
@@ -99,15 +119,14 @@ function CDM.StartProcGlow(icon, perIconGlow)
 
 	local spellColor, spellStyle, spellEntry
 	if not perIconGlow then
+		local spellID = CDM.GetStableSpellID(icon)
 		local perSpell = globalConfig.perSpell
-		if perSpell then
-			local spellID = CDM.GetStableSpellID(icon)
-			spellEntry = spellID and perSpell[spellID] or nil
-			if spellEntry then
-				spellColor = spellEntry.color
-				spellStyle = spellEntry.style
-			end
+		spellEntry = perSpell and spellID and perSpell[spellID] or nil
+		if spellEntry then
+			spellColor = spellEntry.color
+			spellStyle = spellEntry.style
 		end
+		if not spellColor and next(procColors) then spellColor = RegisteredProcColor(icon, spellID) end
 	end
 
 	local tuning = spellEntry or perIconGlow

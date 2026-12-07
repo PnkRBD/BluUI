@@ -368,8 +368,19 @@ local function OnSpellCast(_, _, _, spellID)
 	end
 end
 
+local cobraShotGlowColor = {}
+
+local function CobraShotGlowColor()
+	local settings = BUI.GetDB().hunterCobraFang
+	if not settings.glowIcon then return nil end
+	local color = settings.glowColor
+	cobraShotGlowColor[1], cobraShotGlowColor[2], cobraShotGlowColor[3], cobraShotGlowColor[4] = color.r, color.g, color.b, color.a or 1
+	return cobraShotGlowColor
+end
+
 function Hunter.Initialize()
 	RestoreState()
+	BUI.CDM.RegisterProcGlowColor(COBRA_SHOT_SPELL, CobraShotGlowColor)
 	DetectSpecialization(false)
 	scan.ScheduleRebuild()
 end
