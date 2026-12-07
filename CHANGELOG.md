@@ -1,3 +1,21 @@
+# 5.21.4
+
+Unit frames that stay put through a reload in combat, and a green glow for Cobra Shot.
+
+**Unit frames**
+
+Reloading in combat no longer leaves the player and target frames out of place until the fight ends. Frames attached to a cooldown row were placed before the row had all its icons, and could not be moved again in combat. They now come back exactly where they were, and follow the row again once you are out of combat.
+
+**Hunter**
+
+Beast Mastery: when Cobra Shot lights up at 4 Cobra Fang stacks, its glow in the cooldown manager is green. The colour and an on/off switch are on the Cobra Fang alert in Class alerts. A glow colour you set for Cobra Shot in icon management still wins.
+
+**Cooldown manager**
+
+Hidden icons skip one more piece of work when their cooldown updates.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
+
 # 5.21.3
 
 Fixes for the professions window, the applicant list and the keystone card, and less work when you press a cooldown or leave combat.
