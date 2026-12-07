@@ -44,6 +44,7 @@ local KEYS_RETRIES = 3
 local ROSTER_SETTLE = 2
 local ROSTER_LATE = 8
 local FILLING_TEXT = 'MYTHIC+  ·  FILLING %d/%d'
+local PARTY_TEXT = 'MYTHIC+  ·  PARTY %d/%d'
 local FULL_TEXT = 'MYTHIC+  ·  GROUP FULL'
 local COMPLETE_TEXT = 'MYTHIC+  ·  KEY COMPLETE'
 local NO_KEY_NAME = 'No key yet'
@@ -418,6 +419,17 @@ local function OnCooldown()
     end
 end
 
+local function MythicPlusActivity(activityID)
+    local activity = activityID and C_LFGList.GetActivityInfoTable(activityID)
+    if activity and activity.isMythicPlusActivity then return activity end
+end
+
+local function Recruiting()
+    if current.size then return true end
+    local entry = C_LFGList.GetActiveEntryInfo()
+    return entry ~= nil and MythicPlusActivity(entry.activityIDs[1]) ~= nil
+end
+
 local function PaintStatus()
     if keyDone and current.activity == PARTY_ACTIVITY then
         card.kicker:SetText(COMPLETE_TEXT)
@@ -426,7 +438,7 @@ local function PaintStatus()
     end
     local size = current.size or math.max(1, math.min(GetNumGroupMembers(), FULL_PARTY))
     local full = size >= FULL_PARTY
-    card.kicker:SetText(full and FULL_TEXT or FILLING_TEXT:format(size, FULL_PARTY))
+    card.kicker:SetText(full and FULL_TEXT or (Recruiting() and FILLING_TEXT or PARTY_TEXT):format(size, FULL_PARTY))
     card.kicker:SetTextColor(BUI.ThemeColor(full and 'positive' or 'accent'))
 end
 
@@ -505,11 +517,6 @@ function KeystoneReminder.ShowPreview()
         spellID = BUI.PortalManager.TeleportSpell(dungeon),
         party = BUI.PortalManager.ShowsPartyKeys() and PreviewParty() or EMPTY,
     })
-end
-
-local function MythicPlusActivity(activityID)
-    local activity = activityID and C_LFGList.GetActivityInfoTable(activityID)
-    if activity and activity.isMythicPlusActivity then return activity end
 end
 
 local function ResultActivity(resultID)
