@@ -398,7 +398,7 @@ function CastBar.ApplyCastbar(frame, barType)
 
 	BUI.Dragging.SetLocked(container, settings.locked)
 
-	if not settings.enabled then
+	if not settings.enabled or not BUI.IsModuleEnabled('castBars') then
 		frame:DisableElement('Castbar')
 		CastBar.HideQuietly(castbar)
 		return

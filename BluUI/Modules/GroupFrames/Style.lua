@@ -404,7 +404,7 @@ local function BuildText(frame, unit)
 end
 
 function GroupFrames.ApplyGeometry(frame, settings)
-	local width, height = Pixel.Scale(settings.width), Pixel.Scale(settings.height)
+	local width, height = Pixel.Scale(GroupFrames.FrameWidth(settings)), Pixel.Scale(settings.height)
 	local currentWidth, currentHeight = frame:GetSize()
 	if math.abs(currentWidth - width) > 0.1 or math.abs(currentHeight - height) > 0.1 then
 		if not InCombatLockdown() then

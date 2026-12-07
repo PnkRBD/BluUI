@@ -377,10 +377,6 @@ end
 
 LoadPalette(function(role) return unpack(BUILib.Layout.DefaultColor(role, 'dark')) end)
 
-RefreshPalette = function()
-	LoadPalette(BUI.ThemeColor)
-end
-
 Skin.TIP_PADDING_X = TIP_PADDING_X
 Skin.TIP_PADDING_Y = TIP_PADDING_Y
 Skin.TIP_TITLE_BLOCK = TIP_TITLE_BLOCK
@@ -780,9 +776,13 @@ local TAB_STYLE = BUILib.Skin.TabStyle({
 	restText = TIP_LABEL_COLOR, hoverText = TIP_TITLE_COLOR, disabledText = TIP_LABEL_COLOR, fontSize = TIP_TITLE_SIZE,
 })
 
+RefreshPalette = function()
+	LoadPalette(BUI.ThemeColor)
+	BUILib.Skin.RefreshTabStyle(TAB_STYLE)
+end
+
 Painter.OnRepaint('Skin', function()
 	RefreshPalette()
-	BUILib.Skin.RefreshTabStyle(TAB_STYLE)
 	BUILib.Skin.RepaintShells()
 end)
 

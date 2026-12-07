@@ -179,13 +179,18 @@ local function OrderKey(order, name, captureIndex)
 	return UNORDERED_BASE + captureIndex
 end
 
+local function OwnerHides(button, name)
+	local db = name and name:find('^' .. LDB_PREFIX) and button.db
+	return db and db.hide
+end
+
 local function Sorted(withExcluded)
 	local config = Config()
 	local list, keys = {}, {}
 	for index = 1, #buttons do
 		local button = buttons[index]
 		local name = button:GetName()
-		if withExcluded or not (name and config.excluded[name]) then
+		if withExcluded or not (OwnerHides(button, name) or name and config.excluded[name]) then
 			list[#list + 1] = button
 			keys[button] = name and OrderKey(config.order, name, index) or UNORDERED_BASE + index
 		end
@@ -276,7 +281,7 @@ local function ReleaseButton(button)
 		highlight:SetAllPoints(button)
 	end
 	button._buiBorder:Hide()
-	button:Show()
+	button:SetShown(not OwnerHides(button, button:GetName()))
 	button._buiOriginalState = nil
 end
 

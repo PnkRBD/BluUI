@@ -260,9 +260,8 @@ local function RefreshAllModules()
         BUI.CDM.RefreshProcMsgWatcher()
     end
 
-    local powerOn = on('power')
-    BUI.Power.Primary.Toggle(powerOn and BUI.Power.GetPrimaryDB().enabled and true or false)
-    BUI.Power.Secondary.Toggle(powerOn and BUI.Power.GetSecondaryDB().enabled and true or false)
+    BUI.Power.Primary.Apply()
+    BUI.Power.Secondary.Apply()
 
     BUI.GCDHistory.Toggle(on('streamerTools') and profile.gcdHistory.enabled and true or false)
 
@@ -282,8 +281,8 @@ local function RefreshAllModules()
     end
     if aurasOn then BUI.CombatMessage.Refresh() end
 
-    BUI.CombatTimer.Toggle(aurasOn and profile.combatTimer.enabled and true or false)
-    BUI.CombatRes.Toggle(aurasOn and profile.combatRes.enabled and true or false)
+    if aurasOn and profile.combatTimer.enabled then BUI.CombatTimer.Enable() else BUI.CombatTimer.Disable() end
+    if aurasOn and profile.combatRes.enabled then BUI.CombatRes.Enable() else BUI.CombatRes.Disable() end
 
     if on('datatext') then
         BUI.Datatext.Initialize()
@@ -291,6 +290,7 @@ local function RefreshAllModules()
     end
 
     if on('cursor') then BUI.MouseCursor.Initialize() end
+    BUI.RefreshMinimapButton()
     if on('minimap') then BUI.Minimap.Initialize() end
 
     if on('cdm') then
