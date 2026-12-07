@@ -348,7 +348,19 @@ local function Sections(ui, _, parent, width)
 		PackLeader(Board('Pack Leader', 'Beast cycle helpers for Pack Leader.'))
 		local procs = Board('Procs', 'Text callouts for procs and stacks. The eye on a row lets you drag it, right-click the text to lock it again.')
 		TextAlert(procs, { key = 'hunterKillCommand', frame = 'BUI_BuffTrackingHunterKC', title = 'Kill Command', description = 'Text alert when Kill Command procs', spell = 34026 })
-		TextAlert(procs, { key = 'hunterCobraFang', frame = 'BUI_BuffTrackingHunterCF', title = 'Cobra Fang', description = 'Live tier set stack count, spent by Cobra Shot, up to 4', spell = 193455 })
+		TextAlert(procs, {
+			key = 'hunterCobraFang', frame = 'BUI_BuffTrackingHunterCF', title = 'Cobra Fang', description = 'Live tier set stack count, spent by Cobra Shot, up to 4', spell = 193455,
+			refresh = function()
+				RefreshTracker('hunterCobraFang')
+				BUI.CDM.RefreshActiveGlows()
+			end,
+			extra = function(alert, db, Refresh)
+				alert:AddTools('Icon glow', 'Its own color for the Cobra Shot glow in the cooldown manager, which lights up at 4 stacks', {
+					Color(db, 'Glow color', 'glowColor', true),
+					Toggle(db, nil, 'glowIcon'),
+				}, Refresh)
+			end,
+		})
 	elseif Hunter.IsSurvivalHunter() then
 		local procs = Board('Procs', 'Stacks and text callouts. The eye on a row lets you drag it, right-click the text to lock it again.')
 		StackAlert(procs, { key = 'hunterTip', frame = 'BUI_BuffTrackingHunterTip', stacks = 3, title = 'Tip of the Spear', description = 'Stacks as bars or a number, up to 3', spell = 260286 })

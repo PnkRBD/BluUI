@@ -801,6 +801,8 @@ BUI.Defaults = {
 			playSound         = true,
 			tts               = false,
 			ttsText           = '',
+			glowIcon          = true,
+			glowColor         = { r = 0.35, g = 0.95, b = 0.3, a = 1 },
 		},
 
 		hunterPreciseShots = {
