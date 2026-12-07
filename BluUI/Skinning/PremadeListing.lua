@@ -1091,7 +1091,7 @@ function Applicants.FillLine(line, member, status, activity)
 	line.tags:SetText(table.concat(tagParts, '  ·  '))
 	line.ilvl:SetText(member.itemLevel > 0 and math.floor(member.itemLevel) or '')
 	if member.rating > 0 and activity.isMythicPlusActivity then
-		line.rating:SetText(C_ChallengeMode.GetDungeonScoreRarityColor(member.rating):WrapTextInColorCode(member.rating))
+		line.rating:SetText(BUI.Tools.DungeonScoreColor(member.rating):WrapTextInColorCode(member.rating))
 	else
 		line.rating:SetText(member.rating > 0 and activity.isRatedPvpActivity and member.rating or '')
 	end

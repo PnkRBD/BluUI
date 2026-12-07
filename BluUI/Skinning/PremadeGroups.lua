@@ -624,7 +624,7 @@ end
 
 local function PaintLeader(row, info, settings)
 	local score = LeaderScore(info)
-	row.scoreText:SetText(score > 0 and C_ChallengeMode.GetDungeonScoreRarityColor(score):WrapTextInColorCode(score) or '')
+	row.scoreText:SetText(score > 0 and BUI.Tools.DungeonScoreColor(score):WrapTextInColorCode(score) or '')
 	local best = info.leaderDungeonScoreInfo[1]
 	if settings.showBest and best and best.bestRunLevel > 0 then
 		row.bestText:SetText(('+%d'):format(best.bestRunLevel))

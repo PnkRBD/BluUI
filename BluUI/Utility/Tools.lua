@@ -481,6 +481,14 @@ function Tools.ChallengeMapForActivity(activityName)
     end
 end
 
+function Tools.DungeonScoreColor(score)
+    return C_ChallengeMode.GetDungeonScoreRarityColor(score) or HIGHLIGHT_FONT_COLOR
+end
+
+function Tools.KeystoneLevelColor(level)
+    return C_ChallengeMode.GetKeystoneLevelRarityColor(level) or HIGHLIGHT_FONT_COLOR
+end
+
 function Tools.LowestDurability()
     local lowest = 100
     for slotIndex = 1, 18 do
