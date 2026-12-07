@@ -1,3 +1,31 @@
+# 5.21.3
+
+Fixes for the professions window, the applicant list and the keystone card, and less work when you press a cooldown or leave combat.
+
+**Professions**
+
+Opening a profession no longer raises an error. The error stopped the skin partway, so the recipe details, rank bar, specialisations and crafting orders kept the default look. The whole window is skinned again.
+
+**Premade Groups**
+
+The applicant list no longer raises an error when the game has no colour for an applicant's score. The score shows in white instead. The same goes for every other place BluUI shows a Mythic+ score.
+
+**Keystone reminder**
+
+The card keeps up when someone joins or leaves. It refreshes again a moment later, once the game knows the new player's role and key, and when the leader or the roles change.
+
+The card says FILLING only while your group is listed for Mythic+. A party that is not listed shows PARTY and its size instead.
+
+**Cooldown manager**
+
+Pressing a cooldown does less work. When an icon that shows only on cooldown appears or hides, or the buff row re-centres, BluUI used to re-place everything attached to the cooldown rows. It now does that only for a row that has something attached, and only when the change affects it.
+
+**Auras**
+
+Aura icons that first appear during a fight are no longer styled a second time when the fight ends.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
+
 # 5.21.2
 
 A fix for custom cooldown manager icons that stopped updating, a healthstone icon that stayed hidden, and item cooldowns that show sooner.
