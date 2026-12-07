@@ -10,6 +10,7 @@ function CDM.Initialize()
     CDM.state.settling = true
 
     CDM.InvalidateSkinCache()
+    CDM.RefreshBuffOverrideCache()
 
     local db = BUI.GetDB()
     for viewerIndex = 1, CDM.VIEWER_KEYS_COUNT do
