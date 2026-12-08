@@ -54,9 +54,7 @@ local BAR_WIDTH = 16
 local SCROLL_GUTTER = 20
 local TAB_TEXT_PAD = 4
 local TAB_LINE_HEIGHT = 2
-local TAB_LINE_INSET = 6
-local TAB_GLOW_HEIGHT = 12
-local TAB_GLOW_ALPHA = 0.22
+local TAB_LINE_PAD = 3
 local TAB_FILL_SELECTED_ALPHA = 0.14
 local TAB_FILL_IDLE_ALPHA = 0.28
 local TAB_HOVER_ALPHA = 0.05
@@ -695,6 +693,12 @@ local function IsTabSelected(tab)
 	return GeneralDockManager.selected == tab._buiChat
 end
 
+local function SizeTabLine(tab)
+	local width = tab._buiText:GetStringWidth()
+	if IsSecret(width) then width = tab:GetWidth() end
+	tab._buiLine:SetWidth(min(width + TAB_LINE_PAD * 2, tab:GetWidth()))
+end
+
 local function ApplyTabColor(tab, selected)
 	local text = tab._buiText
 	local style = Config.tabStyle
@@ -706,9 +710,8 @@ local function ApplyTabColor(tab, selected)
 	end
 	local showLine = selected and style ~= 'TEXT'
 	tab._buiLine:SetColorTexture(red, green, blue, 1)
+	if showLine then SizeTabLine(tab) end
 	tab._buiLine:SetShown(showLine)
-	tab._buiGlow:SetGradient('VERTICAL', CreateColor(red, green, blue, TAB_GLOW_ALPHA), CreateColor(red, green, blue, 0))
-	tab._buiGlow:SetShown(showLine)
 	if style == 'FILL' then
 		if selected then
 			tab._buiFill:SetColorTexture(red, green, blue, TAB_FILL_SELECTED_ALPHA)
@@ -764,20 +767,10 @@ local function EnsureTabArt(tab)
 	fill:Hide()
 	tab._buiFill = fill
 
-	local glow = tab:CreateTexture(nil, 'ARTWORK')
-	glow._buiOwned = true
-	glow:SetColorTexture(1, 1, 1, 1)
-	glow:SetHeight(TAB_GLOW_HEIGHT)
-	glow:SetPoint('BOTTOMLEFT', tab, 'BOTTOMLEFT', TAB_LINE_INSET, TAB_LINE_HEIGHT)
-	glow:SetPoint('BOTTOMRIGHT', tab, 'BOTTOMRIGHT', -TAB_LINE_INSET, TAB_LINE_HEIGHT)
-	glow:Hide()
-	tab._buiGlow = glow
-
-	local line = tab:CreateTexture(nil, 'ARTWORK', nil, 1)
+	local line = tab:CreateTexture(nil, 'ARTWORK')
 	line._buiOwned = true
 	line:SetHeight(TAB_LINE_HEIGHT)
-	line:SetPoint('BOTTOMLEFT', tab, 'BOTTOMLEFT', TAB_LINE_INSET, 0)
-	line:SetPoint('BOTTOMRIGHT', tab, 'BOTTOMRIGHT', -TAB_LINE_INSET, 0)
+	line:SetPoint('BOTTOM', tab, 'BOTTOM', 0, 0)
 	line:Hide()
 	tab._buiLine = line
 
@@ -835,6 +828,7 @@ local AlignDockTabs = function(dock)
 				if tab._buiTextWidth ~= width then
 					tab._buiTextWidth = width
 					tab._buiText:SetWidth(width)
+					SizeTabLine(tab)
 				end
 			end
 		end
@@ -1923,7 +1917,6 @@ local function Deactivate()
 		StopTabPulse(tab)
 		tab:SetAlpha(1, true)
 		tab._buiLine:Hide()
-		tab._buiGlow:Hide()
 		tab._buiFill:Hide()
 		tab._buiText:SetTextColor(NORMAL_FONT_COLOR:GetRGB())
 	end
