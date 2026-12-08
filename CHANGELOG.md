@@ -1,3 +1,38 @@
+# 5.21.5
+
+A cleaner chat tab, chat settings that apply, and settings that work without a toggle or reload.
+
+**Chat**
+
+The selected chat tab has a plain underline the width of its name. The soft glow behind the name is gone.
+
+Changing the chat font size now applies to every chat window and is kept after a reload. Renamed tabs keep the BluUI look. With the copy chat button turned off, the lock button moves up into its place. Hidden chat stays hidden when the chat skin is turned back on, and Reset to defaults brings it back.
+
+Scrolling and channel name abbreviations do less work.
+
+**Settings**
+
+These now take effect right away, or after a profile switch or import, without turning them off and on or reloading:
+
+- The BluUI minimap button follows the show or hide setting of your spec profile at login.
+- Minimap buttons hidden in their own addon's settings stay hidden instead of showing up in the drawer.
+- Cast bars stay off while the cast bar module is off, and the Kill Command overlay stays off while Buff tracking is off.
+- Party frames set to match their anchor's width keep that width when other settings change.
+- Power bars, the combat timer and combat res apply your settings after a profile switch or import.
+- Skins follow your spec profile at login, and skinned window tabs pick up the theme colours after a profile switch or import.
+- Always Show on a custom cooldown icon takes effect as soon as you click it.
+- The Buff time on cooldowns switch is no longer ignored after a reload.
+
+**Cooldown manager**
+
+The Move icons individually row is gone from the options. It no longer did anything.
+
+**Profiles**
+
+Profile exports no longer include your chat history.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
+
 # 5.21.4
 
 Unit frames that stay put through a reload in combat, and a green glow for Cobra Shot.
