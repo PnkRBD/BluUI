@@ -1679,7 +1679,6 @@ BUI.Defaults = {
 			size               = 46,
 			showIcon           = true,
 			showSwipe          = true,
-			glowOnCharge       = true,
 			borderColor        = { r = 0, g = 0, b = 0 },
 			font               = BUI.C.GLOBAL_OPTION,
 			textColor          = { r = 1, g = 1, b = 1 },

@@ -116,7 +116,6 @@ local function CombatResRow()
 				TableColor(db, 'Border color', 'borderColor'),
 				Option(db, 'Icon size', 'size', { min = 24, max = 96, step = 1 }),
 				Option(db, 'Recharge swipe', 'showSwipe'),
-				Option(db, 'Glow when a charge returns', 'glowOnCharge'),
 			} },
 			Pin(db, { selfTag = 'BUI_CombatRes' }),
 			Eye('Preview, drag to move', function() return not db.locked end, function(value) CombatRes.SetLocked(not value) end),
