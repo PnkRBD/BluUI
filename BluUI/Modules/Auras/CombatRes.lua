@@ -67,13 +67,12 @@ local function TimerText(remaining)
 end
 
 local function Tick()
-    local remaining = readyAt and readyAt - GetTime()
-    if remaining and remaining <= 0 then
-        timerText:Hide()
-        Update()
-        return
+    local remaining = readyAt and readyAt - GetTime() or 0
+    if remaining <= 0 then
+        remaining = 0
+        if readyAt then Update() end
     end
-    local show = remaining ~= nil and GetDB().showTimer
+    local show = GetDB().showTimer
     timerText:SetShown(show)
     if show then timerText:SetText(TimerText(remaining)) end
 end
