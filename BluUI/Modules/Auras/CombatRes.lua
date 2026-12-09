@@ -111,7 +111,7 @@ local function Refresh()
     if not enabled then return end
     local active = true
     if previewing then LoadPreview() else active = ReadCharges() end
-    WatchCharges(active)
+    WatchCharges(active or (IsInInstance()))
     if not active then
         BUI.Scheduler.SetUpdateEnabled("CombatRes", false)
         frame:Hide()
