@@ -158,6 +158,14 @@ local function ConfigureKindEvents()
         Events:Unregister('SPELL_UPDATE_COOLDOWN', 'Cursor:GCD')
     end
 
+    if enabled and HasSlotKind('click') then
+        Events:Register('GLOBAL_MOUSE_DOWN', 'Cursor:Down', OnMouseDown)
+        Events:Register('GLOBAL_MOUSE_UP',   'Cursor:Up',   OnMouseUp)
+    else
+        Events:Unregister('GLOBAL_MOUSE_DOWN', 'Cursor:Down')
+        Events:Unregister('GLOBAL_MOUSE_UP',   'Cursor:Up')
+    end
+
     local castEnabled = enabled and HasSlotKind('cast')
     for _, event in ipairs(CAST_START_EVENTS) do
         if castEnabled then Events:RegisterUnit(event, 'player', 'Cursor:Cast', ShowCastOnSlots)
@@ -174,8 +182,6 @@ local function WireCursor()
     lastX, lastY = nil, nil
     cursorFrame:SetScript('OnUpdate', FollowCursor)
     for _, name in ipairs(SLOT_NAMES) do ApplySlot(name) end
-    Events:Register('GLOBAL_MOUSE_DOWN', 'Cursor:Down', OnMouseDown)
-    Events:Register('GLOBAL_MOUSE_UP',   'Cursor:Up',   OnMouseUp)
     ConfigureKindEvents()
     UpdateGCDSlots()
     ShowCastOnSlots()
@@ -189,8 +195,6 @@ local function UnwireCursor()
         local slot = slots[name]
         slot.tex:Hide(); slot.cd:Hide()
     end
-    Events:Unregister('GLOBAL_MOUSE_DOWN', 'Cursor:Down')
-    Events:Unregister('GLOBAL_MOUSE_UP',   'Cursor:Up')
     ConfigureKindEvents()
 end
 
