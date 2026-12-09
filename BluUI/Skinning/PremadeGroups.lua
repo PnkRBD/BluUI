@@ -298,15 +298,22 @@ local function Snapshot()
 	for groupID in pairs(pickedDungeons) do searchedWith.dungeons[groupID] = true end
 end
 
-local function LoadAdvanced()
-	advanced = C_LFGList.GetAdvancedFilter()
+local function DropUnusableRoleFilters()
+	local stored = C_LFGList.GetAdvancedFilter()
 	local available = AvailableRoles()
+	local dropped = false
 	for _, item in ipairs(REQUIRE) do
-		if item.role and not available[item.role] then
-			item.parked = advanced[item.key]
-			advanced[item.key] = false
+		if item.role and stored[item.key] and not available[item.role] then
+			stored[item.key] = false
+			dropped = true
 		end
 	end
+	if dropped then C_LFGList.SaveAdvancedFilter(stored) end
+end
+
+local function LoadAdvanced()
+	DropUnusableRoleFilters()
+	advanced = C_LFGList.GetAdvancedFilter()
 	NormaliseChoices(DIFFICULTIES)
 	NormaliseChoices(PLAYSTYLES)
 	pickedDungeons = {}
@@ -319,11 +326,7 @@ local function SaveFilter()
 	local list = {}
 	for groupID in pairs(pickedDungeons) do list[#list + 1] = groupID end
 	advanced.activities = list
-	local saved = CopyTable(advanced)
-	for _, item in ipairs(REQUIRE) do
-		if item.parked then saved[item.key] = true end
-	end
-	C_LFGList.SaveAdvancedFilter(saved)
+	C_LFGList.SaveAdvancedFilter(advanced)
 end
 
 local function AddedChoice(items)
@@ -2262,6 +2265,7 @@ end
 context.Window('LFGListFrame', {
 	install = function(frame)
 		local panel = frame.SearchPanel
+		frame:HookScript('OnShow', context.Guard(DropUnusableRoleFilters))
 		panel:HookScript('OnShow', context.Guard(OnSearchShown))
 		panel:HookScript('OnHide', context.Guard(OnSearchHidden))
 		BUI.Hook('PremadeGroups.LFGListSearchPanel_DoSearch', 'LFGListSearchPanel_DoSearch', context.Guard(OnBlizzardSearch))
