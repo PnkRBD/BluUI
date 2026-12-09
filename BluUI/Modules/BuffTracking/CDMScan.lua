@@ -3,7 +3,7 @@ local _, BUI = ...
 local GetCooldownInfo = C_CooldownViewer.GetCooldownViewerCooldownInfo
 local GetCategorySet  = C_CooldownViewer.GetCooldownViewerCategorySet
 local IsSecret = BUI.Tools.IsSecretValue
-local pairs, ipairs, wipe = pairs, ipairs, wipe
+local next, pairs, ipairs, wipe = next, pairs, ipairs, wipe
 
 BUI.BuffTracking = {}
 
@@ -15,6 +15,7 @@ local CDM_CATEGORIES = {
 }
 
 local CDM_FRAME_NAMES = { 'BuffBarCooldownViewer', 'BuffIconCooldownViewer' }
+local EMPTY_RECHECKS = 2
 
 local framesByCooldownID = {}
 local frameMapStale = true
@@ -59,6 +60,7 @@ function BUI.BuffTracking.NewCDMScan(trackedSpellIDs, onRebuilt)
     local cache = {}
     local pendingBuild = false
     local built = false
+    local emptyRechecks = 0
 
     local function MatchTrackedSpell(info)
         if not info then return nil end
@@ -78,7 +80,6 @@ function BUI.BuffTracking.NewCDMScan(trackedSpellIDs, onRebuilt)
             return
         end
         pendingBuild = false
-        built = true
         wipe(cache)
 
         HookCDMViewers()
@@ -100,6 +101,8 @@ function BUI.BuffTracking.NewCDMScan(trackedSpellIDs, onRebuilt)
             end
         end
 
+        built = true
+        if next(cache) then emptyRechecks = 0 end
         if onRebuilt then onRebuilt() end
     end
 
@@ -135,7 +138,10 @@ function BUI.BuffTracking.NewCDMScan(trackedSpellIDs, onRebuilt)
     BUI.Events:Register('TRAIT_CONFIG_UPDATED', key, scanner.ScheduleRebuild)
     BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', key, scanner.ScheduleRebuild)
     BUI.Events:Register('PLAYER_REGEN_DISABLED', key, function()
-        if not built then scanner.Build() end
+        if built and next(cache) then return end
+        if built and emptyRechecks >= EMPTY_RECHECKS then return end
+        emptyRechecks = emptyRechecks + 1
+        scanner.Build()
     end)
     BUI.Events:Register('PLAYER_REGEN_ENABLED', key, function()
         if pendingBuild then scanner.ScheduleRebuild() end
