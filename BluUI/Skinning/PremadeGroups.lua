@@ -300,6 +300,13 @@ end
 
 local function LoadAdvanced()
 	advanced = C_LFGList.GetAdvancedFilter()
+	local available = AvailableRoles()
+	for _, item in ipairs(REQUIRE) do
+		if item.role and not available[item.role] then
+			item.parked = advanced[item.key]
+			advanced[item.key] = false
+		end
+	end
 	NormaliseChoices(DIFFICULTIES)
 	NormaliseChoices(PLAYSTYLES)
 	pickedDungeons = {}
@@ -312,7 +319,11 @@ local function SaveFilter()
 	local list = {}
 	for groupID in pairs(pickedDungeons) do list[#list + 1] = groupID end
 	advanced.activities = list
-	C_LFGList.SaveAdvancedFilter(advanced)
+	local saved = CopyTable(advanced)
+	for _, item in ipairs(REQUIRE) do
+		if item.parked then saved[item.key] = true end
+	end
+	C_LFGList.SaveAdvancedFilter(saved)
 end
 
 local function AddedChoice(items)
