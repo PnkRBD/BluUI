@@ -6,15 +6,14 @@ local Pixel = BUI.Pixel
 local Tools = BUI.Tools
 
 local REBIRTH = 20484
-local GLOW_KEY = "CombatRes"
-local GLOW_SECONDS = 2
 local TEXT_MARGIN = 2
 local PREVIEW_CHARGES, PREVIEW_REMAINING, PREVIEW_DURATION = 1, 272, 600
 local EVENTS = {
     "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA",
     "CHALLENGE_MODE_START", "CHALLENGE_MODE_COMPLETED", "CHALLENGE_MODE_RESET",
-    "ENCOUNTER_START", "ENCOUNTER_END", "SPELL_UPDATE_CHARGES",
+    "ENCOUNTER_START", "ENCOUNTER_END",
 }
+local CHARGE_EVENT = "SPELL_UPDATE_CHARGES"
 local RAID_DIFFICULTIES = { [14] = true, [15] = true, [16] = true, [17] = true, [33] = true, [233] = true, [250] = true }
 
 local floor = math.floor
@@ -23,7 +22,8 @@ local frame, tile, icon, cooldown, timerText, chargesText
 local enabled = false
 local previewing = false
 local charges, rechargeStart, rechargeDuration, readyAt
-local shownCharges, poolLive
+local swipeStart
+local watchingCharges = false
 local Update
 
 local function GetDB() return BUI.GetDB().combatRes end
@@ -40,7 +40,6 @@ end
 local function ReadCharges()
     charges, rechargeStart, rechargeDuration, readyAt = nil, nil, nil, nil
     local present, live = PoolState()
-    poolLive = live
     if not present then return false end
     charges = 0
     if not live then return true end
@@ -86,11 +85,10 @@ local function Paint()
     icon:SetDesaturated(empty)
     chargesText:SetText(charges)
     chargesText:SetTextColor(color.r, color.g, color.b)
-    if rechargeStart and db.showIcon and db.showSwipe then
-        cooldown:SetCooldown(rechargeStart, rechargeDuration)
-    else
-        cooldown:Clear()
-    end
+    local start = db.showIcon and db.showSwipe and rechargeStart or nil
+    if start == swipeStart then return end
+    swipeStart = start
+    if start then cooldown:SetCooldown(start, rechargeDuration) else cooldown:Clear() end
 end
 
 local function PlaceText(fontString, placement, offsetX, offsetY)
@@ -100,27 +98,26 @@ local function PlaceText(fontString, placement, offsetX, offsetY)
     fontString:SetJustifyH(justify)
 end
 
-local function StopGlow()
-    BUI.GlowManager.Stop(tile, "proc", GLOW_KEY)
-end
-
-local function FlashGlow()
-    BUI.GlowManager.Start(tile, "proc", nil, 100, nil, nil, GLOW_KEY, nil, nil, true)
-    C_Timer.After(GLOW_SECONDS, StopGlow)
+local function WatchCharges(wanted)
+    if wanted == watchingCharges then return end
+    watchingCharges = wanted
+    if wanted then
+        BUI.Events:Register(CHARGE_EVENT, "CombatRes", Update)
+    else
+        BUI.Events:Unregister(CHARGE_EVENT, "CombatRes")
+    end
 end
 
 local function Refresh()
     if not enabled then return end
     local active = true
     if previewing then LoadPreview() else active = ReadCharges() end
+    WatchCharges(active)
     if not active then
-        shownCharges = nil
         BUI.Scheduler.SetUpdateEnabled("CombatRes", false)
         frame:Hide()
         return
     end
-    if not previewing and poolLive and shownCharges and charges > shownCharges and GetDB().glowOnCharge then FlashGlow() end
-    shownCharges = (not previewing and poolLive) and charges or nil
     Paint()
     Tick()
     frame:Show()
@@ -214,13 +211,10 @@ end
 function CombatRes.Disable()
     enabled = false
     previewing = false
-    shownCharges = nil
+    watchingCharges = false
     BUI.Events:UnregisterAll("CombatRes")
     BUI.Scheduler.SetUpdateEnabled("CombatRes", false)
-    if frame then
-        StopGlow()
-        frame:Hide()
-    end
+    if frame then frame:Hide() end
 end
 
 function CombatRes.Toggle(on)
