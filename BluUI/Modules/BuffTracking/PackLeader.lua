@@ -335,6 +335,7 @@ function PackLeader.Create()
 
     function tracker.RecheckActive()
         BUI.Scheduler.SetUpdateEnabled(FRAME_NAME, GetConfig().enabled and tracker.isActive())
+        Display.SyncLiveEvents()
         Render()
     end
 

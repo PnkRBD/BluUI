@@ -103,9 +103,35 @@ local RecheckAllActive = BUI.Dispatcher.New(function()
         tracker.RecheckActive()
     end
 end)
+Display.RecheckAllActive = RecheckAllActive
+
+local liveEvents = false
+
+local function SyncLiveEvents()
+    local wanted = false
+    for _, tracker in pairs(trackers) do
+        if not tracker.selfDriven and TrackerLive(tracker) then
+            wanted = true
+            break
+        end
+    end
+    if wanted == liveEvents then return end
+    liveEvents = wanted
+    if wanted then
+        BUI.Events:RegisterUnit("UNIT_AURA", "player", "BuffTrackingAura", UpdateAllTrackers)
+        BUI.Events:RegisterUnit("UNIT_SPELLCAST_SUCCEEDED", "player", "BuffTrackingCast", UpdateAllTrackers)
+        BUI.Events:Register("SPELL_UPDATE_CHARGES", "BuffTrackingCharges", UpdateAllTrackers)
+    else
+        BUI.Events:Unregister("UNIT_AURA", "BuffTrackingAura")
+        BUI.Events:Unregister("UNIT_SPELLCAST_SUCCEEDED", "BuffTrackingCast")
+        BUI.Events:Unregister("SPELL_UPDATE_CHARGES", "BuffTrackingCharges")
+    end
+end
+Display.SyncLiveEvents = SyncLiveEvents
 
 local function OnCombat(event)
     inCombat = (event == "PLAYER_REGEN_DISABLED")
+    SyncLiveEvents()
     UpdateAllTrackers()
 end
 
@@ -116,10 +142,9 @@ local function RegisterTrackerEvents()
     eventsRegistered = true
     BUI.Events:Register("PLAYER_REGEN_DISABLED", "BuffTrackingDisplay", OnCombat)
     BUI.Events:Register("PLAYER_REGEN_ENABLED",  "BuffTrackingDisplay", OnCombat)
-    BUI.Events:RegisterUnit("UNIT_AURA", "player", "BuffTrackingAura", UpdateAllTrackers)
-    BUI.Events:RegisterUnit("UNIT_SPELLCAST_SUCCEEDED", "player", "BuffTrackingCast", UpdateAllTrackers)
-    BUI.Events:Register("SPELL_UPDATE_CHARGES", "BuffTrackingCharges", UpdateAllTrackers)
     BUI.Events:RegisterUnit("PLAYER_SPECIALIZATION_CHANGED", "player", "BuffTrackingDisplay", RecheckAllActive)
+    BUI.Events:Register("PLAYER_TALENT_UPDATE", "BuffTrackingDisplay", RecheckAllActive)
+    BUI.Events:Register("TRAIT_CONFIG_UPDATED", "BuffTrackingDisplay", RecheckAllActive)
     BUI.Visibility.Register("BuffTracking", Display.UpdateOpacity, true)
 end
 
@@ -480,6 +505,8 @@ function Display.CreateTracker(config)
 
     function tracker.RecheckActive()
         BUI.Scheduler.SetUpdateEnabled(tracker.frameName, GetSettings().enabled and tracker.isActive())
+        SyncLiveEvents()
+        if config.onRecheck then config.onRecheck() end
         tracker.Update()
     end
 
@@ -541,6 +568,7 @@ local function CreateHunterTracker(Hunter, definition)
         getColorStacks = definition.colorStacks and Hunter[definition.colorStacks],
         getCustomText  = definition.customText,
         isActive       = Hunter[definition.isActive],
+        onRecheck      = Hunter.SyncCastWatch,
         maxStacks      = definition.maxStacks,
         textOnly       = definition.textOnly,
     })

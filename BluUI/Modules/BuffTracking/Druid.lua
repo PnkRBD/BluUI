@@ -158,9 +158,7 @@ local function OnPlayerCast(_, _, castGUID, spellID)
         target = pendingTarget
         pendingCast, pendingTarget = nil, nil
     end
-    if not isRestoration then return end
     local settings = GetSettings()
-    if not settings.enabled then return end
     if spellID == LIFEBLOOM then
         OnLifebloomCast(target, settings)
     elseif spellID == FLOURISH then
@@ -170,6 +168,21 @@ local function OnPlayerCast(_, _, castGUID, spellID)
     elseif swiftnessArmed and SWIFTNESS_SPENDERS[spellID] then
         swiftnessArmed = false
         if spellID == REGROWTH and C_SpellBook.IsSpellKnown(OVERGROWTH) then OnLifebloomCast(target, settings) end
+    end
+end
+
+local castsWatched = false
+
+local function SyncCastWatch()
+    local wanted = isRestoration and GetSettings().enabled == true
+    if wanted == castsWatched then return end
+    castsWatched = wanted
+    if wanted then
+        BUI.Events:RegisterUnit('UNIT_SPELLCAST_SENT', 'player', 'BuffTrackingDruid', OnCastSent)
+        BUI.Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED', 'player', 'BuffTrackingDruid', OnPlayerCast)
+    else
+        BUI.Events:Unregister('UNIT_SPELLCAST_SENT', 'BuffTrackingDruid')
+        BUI.Events:Unregister('UNIT_SPELLCAST_SUCCEEDED', 'BuffTrackingDruid')
     end
 end
 
@@ -185,6 +198,7 @@ function Druid.Initialize()
         frameName   = FRAME_NAME,
         getStacks   = RefreshDue,
         isActive    = Druid.IsRestoration,
+        onRecheck   = SyncCastWatch,
         maxStacks   = 1,
         textOnly    = true,
         quiet       = true,
@@ -201,8 +215,6 @@ function Druid.Initialize()
         textOnly     = true,
     }).Initialize()
     BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'BuffTrackingDruid', OnSpecChanged)
-    BUI.Events:RegisterUnit('UNIT_SPELLCAST_SENT', 'player', 'BuffTrackingDruid', OnCastSent)
-    BUI.Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED', 'player', 'BuffTrackingDruid', OnPlayerCast)
 end
 
 BUI.Events:OnLogin('BuffTrackingDruid', Druid.Initialize, 'buffTracking')

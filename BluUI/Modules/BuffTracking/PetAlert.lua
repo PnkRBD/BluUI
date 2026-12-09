@@ -63,6 +63,30 @@ local function GetStacks()
     return active and 1 or 0
 end
 
+local watching = false
+
+local function SyncEvents()
+    local wanted = BUI.GetDB()[SETTINGS_KEY].enabled == true
+    if wanted == watching then return end
+    watching = wanted
+    if not wanted then
+        BUI.Events:UnregisterAll(EVENT_KEY)
+        CancelPending()
+        notAttackingSince = nil
+        SetActive(false)
+        return
+    end
+    BUI.Events:RegisterUnit('UNIT_TARGET', 'pet',    EVENT_KEY, Reevaluate)
+    BUI.Events:RegisterUnit('UNIT_FLAGS',  'pet',    EVENT_KEY, Reevaluate)
+    BUI.Events:RegisterUnit('UNIT_FLAGS',  'target', EVENT_KEY, Reevaluate)
+    BUI.Events:RegisterUnit('UNIT_PET',    'player', EVENT_KEY, Reevaluate)
+    BUI.Events:Register('PLAYER_TARGET_CHANGED', EVENT_KEY, Reevaluate)
+    BUI.Events:Register('PLAYER_REGEN_DISABLED', EVENT_KEY, Reevaluate)
+    BUI.Events:Register('PLAYER_REGEN_ENABLED',  EVENT_KEY, Reevaluate)
+    BUI.Events:Register('PLAYER_ENTERING_WORLD', EVENT_KEY, Reevaluate)
+    Reevaluate()
+end
+
 function PetAlert.Create()
     local Display = BUI.BuffTracking.Display
 
@@ -74,16 +98,8 @@ function PetAlert.Create()
         maxStacks   = 1,
         textOnly    = true,
         selfDriven  = true,
+        onRecheck   = SyncEvents,
     })
-
-    BUI.Events:RegisterUnit('UNIT_TARGET', 'pet',    EVENT_KEY, Reevaluate)
-    BUI.Events:RegisterUnit('UNIT_FLAGS',  'pet',    EVENT_KEY, Reevaluate)
-    BUI.Events:RegisterUnit('UNIT_FLAGS',  'target', EVENT_KEY, Reevaluate)
-    BUI.Events:RegisterUnit('UNIT_PET',    'player', EVENT_KEY, Reevaluate)
-    BUI.Events:Register('PLAYER_TARGET_CHANGED', EVENT_KEY, Reevaluate)
-    BUI.Events:Register('PLAYER_REGEN_DISABLED', EVENT_KEY, Reevaluate)
-    BUI.Events:Register('PLAYER_REGEN_ENABLED',  EVENT_KEY, Reevaluate)
-    BUI.Events:Register('PLAYER_ENTERING_WORLD', EVENT_KEY, Reevaluate)
 
     return activeTracker
 end
