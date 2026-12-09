@@ -8,6 +8,7 @@ local WoWMinimap = _G.Minimap
 local LDBIcon = LibStub('LibDBIcon-1.0')
 
 local LDB_PREFIX = 'LibDBIcon10_'
+local OWN_BUTTON = LDB_PREFIX .. BUI.ADDON_NAME
 local UNORDERED_BASE = 100000
 local BORDER_TEXTURE_FILEID = 136430
 local BACKGROUND_TEXTURE_FILEID = 136467
@@ -190,7 +191,7 @@ local function Sorted(withExcluded)
 	for index = 1, #buttons do
 		local button = buttons[index]
 		local name = button:GetName()
-		if withExcluded or not (OwnerHides(button, name) or name and config.excluded[name]) then
+		if withExcluded or not (name == OWN_BUTTON and BUI.IsMinimapButtonHidden() or name and config.excluded[name]) then
 			list[#list + 1] = button
 			keys[button] = name and OrderKey(config.order, name, index) or UNORDERED_BASE + index
 		end
