@@ -164,6 +164,7 @@ local function ConfigureKindEvents()
     else
         Events:Unregister('GLOBAL_MOUSE_DOWN', 'Cursor:Down')
         Events:Unregister('GLOBAL_MOUSE_UP',   'Cursor:Up')
+        clicking = false
     end
 
     local castEnabled = enabled and HasSlotKind('cast')
