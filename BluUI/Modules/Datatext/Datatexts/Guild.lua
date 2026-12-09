@@ -18,7 +18,8 @@ end
 
 Datatext.Register('guild', {
     name = 'Guild', show = 'showGuild', label = 'Guild:',
-    events = { 'GUILD_ROSTER_UPDATE', 'PLAYER_GUILD_UPDATE', 'GROUP_ROSTER_UPDATE', 'PLAYER_ENTERING_WORLD' },
+    events = { 'GUILD_ROSTER_UPDATE', 'GROUP_ROSTER_UPDATE', 'PLAYER_ENTERING_WORLD' },
+    playerEvent = 'PLAYER_GUILD_UPDATE',
     OnActivate = function()
         Read()
         if IsInGuild() then

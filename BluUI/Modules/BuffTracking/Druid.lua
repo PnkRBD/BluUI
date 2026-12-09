@@ -173,8 +173,7 @@ local function OnPlayerCast(_, _, castGUID, spellID)
     end
 end
 
-local function OnSpecChanged(_, unit)
-    if unit ~= 'player' then return end
+local function OnSpecChanged()
     DetectSpec()
     ClearLifeblooms()
 end
@@ -201,7 +200,7 @@ function Druid.Initialize()
         maxStacks    = 1,
         textOnly     = true,
     }).Initialize()
-    BUI.Events:Register('PLAYER_SPECIALIZATION_CHANGED', 'BuffTrackingDruid', OnSpecChanged)
+    BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'BuffTrackingDruid', OnSpecChanged)
     BUI.Events:RegisterUnit('UNIT_SPELLCAST_SENT', 'player', 'BuffTrackingDruid', OnCastSent)
     BUI.Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED', 'player', 'BuffTrackingDruid', OnPlayerCast)
 end

@@ -131,9 +131,7 @@ function BUI.BuffTracking.NewCDMScan(trackedSpellIDs, onRebuilt)
     BUI.Events:Register('COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED', key, scanner.ScheduleRebuild)
     BUI.Events:Register('PLAYER_TALENT_UPDATE', key, scanner.ScheduleRebuild)
     BUI.Events:Register('TRAIT_CONFIG_UPDATED', key, scanner.ScheduleRebuild)
-    BUI.Events:Register('PLAYER_SPECIALIZATION_CHANGED', key, function(_, unit)
-        if unit == 'player' then scanner.ScheduleRebuild() end
-    end)
+    BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', key, scanner.ScheduleRebuild)
     BUI.Events:Register('PLAYER_REGEN_DISABLED', key, function()
         if not next(cache) then scanner.Build() end
     end)

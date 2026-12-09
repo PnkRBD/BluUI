@@ -188,9 +188,15 @@ function GroupFrames.BuildIndicators(frame)
 		slices[index] = slice
 	end
 	frame.GroupRoleIndicator._slices  = slices
-	frame:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED", RoleOverride, true)
-	frame:RegisterEvent("PLAYER_ROLES_ASSIGNED", RoleOverride, true)
 end
+
+local function RefreshOwnRole(child)
+	if child:IsVisible() and child.unit and UnitIsUnit(child.unit, "player") then RoleOverride(child) end
+end
+
+BUI.Events:RegisterUnit("PLAYER_SPECIALIZATION_CHANGED", "player", "GroupFrames.Role", function()
+	GroupFrames.EachChild(RefreshOwnRole)
+end)
 
 function GroupFrames.ApplyIndicatorsToChild(child, settings)
 	ApplyIndicator(child.GroupRoleIndicator,  settings.roleIcon)

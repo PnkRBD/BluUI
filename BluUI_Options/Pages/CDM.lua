@@ -1396,9 +1396,7 @@ end
 
 local RefreshSoon = BUI.Dispatcher.NewDelayed(RefreshIfOpen, 0.3)
 
-BUI.Events:Register('PLAYER_SPECIALIZATION_CHANGED', 'CDMPage', function(_, unit)
-	if unit == 'player' then RefreshSoon() end
-end)
+BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'CDMPage', RefreshSoon)
 BUI.Events:Register('TRAIT_CONFIG_UPDATED', 'CDMPage', RefreshSoon)
 BUI.Events:Register('COOLDOWN_VIEWER_DATA_LOADED', 'CDMPage', RefreshSoon)
 BUI.Events:Register('EDIT_MODE_LAYOUTS_UPDATED', 'CDMPage', RefreshIfOpen)

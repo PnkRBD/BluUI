@@ -457,6 +457,7 @@ local function SetEntryActive(entry, active)
             for eventIndex = 1, #entry.events do
                 BUI.Events:Register(entry.events[eventIndex], entry.key, entry.OnEvent)
             end
+            if entry.playerEvent then BUI.Events:RegisterUnit(entry.playerEvent, 'player', entry.key, entry.OnEvent) end
         else
             BUI.Events:UnregisterAll(entry.key)
         end

@@ -160,8 +160,7 @@ function Power.CopyFrom(sourceKey)
 end
 
 BUI.Events:OnLogin('PowerScope', function()
-    BUI.Events:Register('PLAYER_SPECIALIZATION_CHANGED', 'PowerScope', function(_, unit)
-        if unit and unit ~= 'player' then return end
+    BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'PowerScope', function()
         ClassPowers.UpdateSpecID()
         if Power.GetScope() == 'spec' then Power.ReapplyAll() end
     end)
