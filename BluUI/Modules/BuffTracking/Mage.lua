@@ -51,6 +51,4 @@ function Mage.Initialize()
 end
 
 BUI.Events:OnLogin('BuffTrackingMage', Mage.Initialize, 'buffTracking')
-BUI.Events:Register('PLAYER_SPECIALIZATION_CHANGED', 'BuffTrackingMage', function(_, unit)
-    if unit == 'player' then DetectSpec() end
-end)
+BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'BuffTrackingMage', DetectSpec)

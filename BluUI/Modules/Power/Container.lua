@@ -408,10 +408,7 @@ BUI.Events:OnLogin('StackLab', function()
         end
     end
     local requestedFormID
-    BUI.Events:Register('PLAYER_SPECIALIZATION_CHANGED', 'StackLab', function(_, unit)
-        if unit and unit ~= 'player' then return end
-        RequestRelayout()
-    end)
+    BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'StackLab', RequestRelayout)
     BUI.Events:Register('UPDATE_SHAPESHIFT_FORM', 'StackLab', function()
         local formID = GetShapeshiftFormID()
         if formID == requestedFormID then return end

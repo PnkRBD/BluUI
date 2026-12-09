@@ -473,8 +473,7 @@ function CooldownFlash.ReorderSpells(ordered)
     Layout()
 end
 
-local function OnSpecChanged(_, unit)
-    if unit ~= 'player' then return end
+local function OnSpecChanged()
     CooldownFlash.Refresh()
     if watching then Restart() end
 end

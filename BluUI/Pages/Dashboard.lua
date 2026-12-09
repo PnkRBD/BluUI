@@ -1643,7 +1643,16 @@ local function BuildDashboard(pageFrame)
         BOSS_KILL = { raid.Refresh },
         CURRENCY_DISPLAY_UPDATE = { currencies.Refresh },
     }
-    for event in pairs(handlers) do pageFrame:RegisterEvent(event) end
+    local function Listen()
+        for event in pairs(handlers) do
+            if event == 'PLAYER_SPECIALIZATION_CHANGED' then
+                pageFrame:RegisterUnitEvent(event, 'player')
+            else
+                pageFrame:RegisterEvent(event)
+            end
+        end
+    end
+    Listen()
     pageFrame:SetScript('OnEvent', function(self, event)
         if not self:IsVisible() then return end
         for _, refresh in ipairs(handlers[event]) do pendingRefresh[refresh] = true end
@@ -1652,6 +1661,7 @@ local function BuildDashboard(pageFrame)
 
     local sessionTicker
     block:SetScript('OnShow', function()
+        Listen()
         C_MythicPlus.RequestMapInfo()
         RequestRaidInfo()
         header.Refresh()
@@ -1661,6 +1671,7 @@ local function BuildDashboard(pageFrame)
         SlideIn(panes[selected].cards)
     end)
     block:SetScript('OnHide', function()
+        pageFrame:UnregisterAllEvents()
         if sessionTicker then
             sessionTicker:Cancel()
             sessionTicker = nil

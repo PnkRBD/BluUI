@@ -111,7 +111,7 @@ local SORT_ITEMS = {
 }
 local LIVE_EVENTS = {
 	'LFG_LIST_SEARCH_RESULTS_RECEIVED', 'LFG_LIST_SEARCH_RESULT_UPDATED', 'LFG_LIST_SEARCH_FAILED',
-	'LFG_LIST_APPLICATION_STATUS_UPDATED', 'GROUP_ROSTER_UPDATE', 'PLAYER_SPECIALIZATION_CHANGED',
+	'LFG_LIST_APPLICATION_STATUS_UPDATED', 'GROUP_ROSTER_UPDATE',
 	'LFG_LIST_ACTIVE_ENTRY_UPDATE', 'PLAYER_ROLES_ASSIGNED',
 }
 local STATUS_TEXT = {
@@ -2232,6 +2232,7 @@ local function Open()
 	Strip.Hold()
 	BorrowSearchBox()
 	for _, event in ipairs(LIVE_EVENTS) do BUI.Events:Register(event, 'Skinning.PremadeGroups', OnLiveEvent) end
+	BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'Skinning.PremadeGroups', OnLiveEvent)
 	for _, row in ipairs(rows) do PlaceColumns(row, 0) end
 	resortPending = true
 	RefreshContent()

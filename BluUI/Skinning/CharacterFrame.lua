@@ -2587,55 +2587,9 @@ function Stat.TipHost()
     return frame
 end
 
-local function ShowSkin()
-    if HasConflictingCharSheet() then return end
-    if not frame then BuildFrame() end
-    UpdateSubtitle()
-    Placement.OnShow()
-    if not frame:IsShown() then frame:Show() end
-    if model then model.facing, model.scale = 0, 1.0 end
-    RefreshModel()
-    RefreshAll()
-end
-
-local function HideSkin()
-    Placement.OnHide()
-    if frame then frame:Hide() end
-    if bagPopup then bagPopup:Hide() end
-    Highlight.Reset()
-    settingsSlide.Close(true)
-end
-
 local function IsOpen()
     return frame ~= nil and frame:IsVisible()
 end
-
-local function ApplySkin()
-    if not context.Enabled() or HasConflictingCharSheet() then return end
-    if not CharacterFrame._buiSuppressActive then Skin.SuppressBlizzardFrame(CharacterFrame) end
-    context.Fade(CharacterModelScene)
-    context.Fade(CharacterModelScene.ControlFrame)
-    C_Timer.After(0, function()
-        if CharacterFrame:IsShown() then ShowSkin() end
-    end)
-end
-
-context.Window('CharacterFrame', {
-    show = ApplySkin,
-    install = function(blizzard)
-        blizzard:HookScript('OnHide', context.Guard(HideSkin))
-    end,
-    enable = function(blizzard)
-        if not HasConflictingCharSheet() then Skin.ReserveWidth(blizzard, FRAME_WIDTH * SheetScale(), blizzard) end
-    end,
-})
-
-context.OnDisable(function()
-    HideSkin()
-    Skin.ReleaseWidth(CharacterFrame)
-    ReleaseBlizzardClose()
-    Skin.RestoreBlizzardFrame(CharacterFrame)
-end)
 
 local pendingRefresh, refreshRunners = {}, {}
 
@@ -2670,25 +2624,90 @@ function On.Titles()
     Titles.dirty = true
     QueueRefresh('titles', On.TitlesRefresh)
 end
-
-BUI.Events:Register('PLAYER_EQUIPMENT_CHANGED',     'Skinning.CharacterFrame', On.Equipment)
-BUI.Events:Register('PLAYER_AVG_ITEM_LEVEL_UPDATE', 'Skinning.CharacterFrame', On.Equipment)
-BUI.Events:Register('SOCKET_INFO_UPDATE',           'Skinning.CharacterFrame', On.Equipment)
-BUI.Events:Register('GET_ITEM_INFO_RECEIVED',       'Skinning.CharacterFrame', On.ItemInfo)
-BUI.Events:Register('EQUIPMENT_SETS_CHANGED',       'Skinning.CharacterFrame', On.Sets)
-BUI.Events:Register('EQUIPMENT_SWAP_FINISHED',      'Skinning.CharacterFrame', On.Swap)
-BUI.Events:Register('KNOWN_TITLES_UPDATE',          'Skinning.CharacterFrame', On.Titles)
-BUI.Events:Register('UPDATE_INVENTORY_DURABILITY',  'Skinning.CharacterFrame', On.Header)
-BUI.Events:Register('CHALLENGE_MODE_COMPLETED',     'Skinning.CharacterFrame', On.Header)
-BUI.Events:Register('PLAYER_LOOT_SPEC_UPDATED',     'Skinning.CharacterFrame', On.Header)
-BUI.Events:Register('COMBAT_RATING_UPDATE',         'Skinning.CharacterFrame', On.Stats)
-BUI.Events:Register('PLAYER_REGEN_ENABLED',         'Skinning.CharacterFrame', On.Stats)
-BUI.Events:Register('PLAYER_SPECIALIZATION_CHANGED', 'Skinning.CharacterFrame', function()
+function On.Name() if IsOpen() then UpdateSubtitle() end end
+function On.Spec()
     if IsOpen() then UpdateSubtitle(); RefreshStats(); RefreshHeader() end
+end
+
+On.OPEN_KEY = 'Skinning.CharacterFrame.Open'
+On.events = {
+    PLAYER_EQUIPMENT_CHANGED = On.Equipment,
+    PLAYER_AVG_ITEM_LEVEL_UPDATE = On.Equipment,
+    SOCKET_INFO_UPDATE = On.Equipment,
+    GET_ITEM_INFO_RECEIVED = On.ItemInfo,
+    EQUIPMENT_SETS_CHANGED = On.Sets,
+    EQUIPMENT_SWAP_FINISHED = On.Swap,
+    UPDATE_INVENTORY_DURABILITY = On.Header,
+    CHALLENGE_MODE_COMPLETED = On.Header,
+    PLAYER_LOOT_SPEC_UPDATED = On.Header,
+    COMBAT_RATING_UPDATE = On.Stats,
+    PLAYER_REGEN_ENABLED = On.Stats,
+    TRANSMOGRIFY_SUCCESS = On.Model,
+    BAG_UPDATE_DELAYED = On.Bags,
+}
+On.playerEvents = {
+    UNIT_INVENTORY_CHANGED = On.Equipment,
+    UNIT_STATS = On.Stats,
+    UNIT_NAME_UPDATE = On.Name,
+    UNIT_MODEL_CHANGED = On.Model,
+    PLAYER_SPECIALIZATION_CHANGED = On.Spec,
+}
+
+function On.Listen(open)
+    if not open then
+        BUI.Events:UnregisterAll(On.OPEN_KEY)
+        return
+    end
+    for event, handler in pairs(On.events) do BUI.Events:Register(event, On.OPEN_KEY, handler) end
+    for event, handler in pairs(On.playerEvents) do BUI.Events:RegisterUnit(event, 'player', On.OPEN_KEY, handler) end
+end
+
+BUI.Events:Register('KNOWN_TITLES_UPDATE', 'Skinning.CharacterFrame', On.Titles)
+
+local function ShowSkin()
+    if HasConflictingCharSheet() then return end
+    if not frame then BuildFrame() end
+    On.Listen(true)
+    UpdateSubtitle()
+    Placement.OnShow()
+    if not frame:IsShown() then frame:Show() end
+    if model then model.facing, model.scale = 0, 1.0 end
+    RefreshModel()
+    RefreshAll()
+end
+
+local function HideSkin()
+    On.Listen(false)
+    Placement.OnHide()
+    if frame then frame:Hide() end
+    if bagPopup then bagPopup:Hide() end
+    Highlight.Reset()
+    settingsSlide.Close(true)
+end
+
+local function ApplySkin()
+    if not context.Enabled() or HasConflictingCharSheet() then return end
+    if not CharacterFrame._buiSuppressActive then Skin.SuppressBlizzardFrame(CharacterFrame) end
+    context.Fade(CharacterModelScene)
+    context.Fade(CharacterModelScene.ControlFrame)
+    C_Timer.After(0, function()
+        if CharacterFrame:IsShown() then ShowSkin() end
+    end)
+end
+
+context.Window('CharacterFrame', {
+    show = ApplySkin,
+    install = function(blizzard)
+        blizzard:HookScript('OnHide', context.Guard(HideSkin))
+    end,
+    enable = function(blizzard)
+        if not HasConflictingCharSheet() then Skin.ReserveWidth(blizzard, FRAME_WIDTH * SheetScale(), blizzard) end
+    end,
+})
+
+context.OnDisable(function()
+    HideSkin()
+    Skin.ReleaseWidth(CharacterFrame)
+    ReleaseBlizzardClose()
+    Skin.RestoreBlizzardFrame(CharacterFrame)
 end)
-BUI.Events:RegisterUnit('UNIT_INVENTORY_CHANGED', 'player', 'Skinning.CharacterFrame', On.Equipment)
-BUI.Events:RegisterUnit('UNIT_STATS', 'player', 'Skinning.CharacterFrame', On.Stats)
-BUI.Events:RegisterUnit('UNIT_NAME_UPDATE', 'player', 'Skinning.CharacterFrame', function() if IsOpen() then UpdateSubtitle() end end)
-BUI.Events:RegisterUnit('UNIT_MODEL_CHANGED', 'player', 'Skinning.CharacterFrame', On.Model)
-BUI.Events:Register('TRANSMOGRIFY_SUCCESS', 'Skinning.CharacterFrame', On.Model)
-BUI.Events:Register('BAG_UPDATE_DELAYED', 'Skinning.CharacterFrame', On.Bags)

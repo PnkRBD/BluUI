@@ -13,7 +13,7 @@ local LastLoot = 0
 
 local LFG_CATEGORIES = { LE_LFG_CATEGORY_LFD, LE_LFG_CATEGORY_LFR, LE_LFG_CATEGORY_RF, LE_LFG_CATEGORY_SCENARIO, LE_LFG_CATEGORY_FLEXRAID }
 
-local function EventToggle(key, events, handler, cleanup)
+local function EventToggle(key, events, handler, cleanup, unit)
     local eventList = type(events) == "string" and { events } or events
     local toggleKey = 'Settings.' .. key
     return function(_, enabled)
@@ -21,7 +21,11 @@ local function EventToggle(key, events, handler, cleanup)
             if ActiveToggles[key] then return end
             ActiveToggles[key] = true
             for _, eventName in ipairs(eventList) do
-                BUI.Events:Register(eventName, toggleKey, handler)
+                if unit then
+                    BUI.Events:RegisterUnit(eventName, unit, toggleKey, handler)
+                else
+                    BUI.Events:Register(eventName, toggleKey, handler)
+                end
             end
         else
             if ActiveToggles[key] then
@@ -145,10 +149,9 @@ local function DismountIfGrounded(spellID)
 	if SKYRIDING_DISMOUNT_SPELLS[spellID] and IsMounted() and not IsFlying() then Dismount() end
 end
 
-Settings.ToggleAutoDismount = EventToggle('dismount', { 'UNIT_SPELLCAST_SENT', 'UNIT_SPELLCAST_FAILED_QUIET' }, function(event, unit, ...)
-	if unit ~= 'player' then return end
+Settings.ToggleAutoDismount = EventToggle('dismount', { 'UNIT_SPELLCAST_SENT', 'UNIT_SPELLCAST_FAILED_QUIET' }, function(event, _, ...)
 	DismountIfGrounded(select(event == 'UNIT_SPELLCAST_SENT' and 3 or 2, ...))
-end)
+end, nil, 'player')
 
 Settings.ToggleSellJunk = EventToggle("junk", "MERCHANT_SHOW", function()
     if C_MerchantFrame.IsSellAllJunkEnabled() and C_MerchantFrame.GetNumJunkItems() > 0 then

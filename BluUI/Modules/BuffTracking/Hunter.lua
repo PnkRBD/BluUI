@@ -388,9 +388,7 @@ end
 if Hunter.PlayerIsHunter then
 	scan = BUI.BuffTracking.NewCDMScan(TRACKED_SPELL_IDS, UpdateTalents)
 	BUI.Events:OnLogin('BuffTrackingHunter', Hunter.Initialize, 'buffTracking')
-	BUI.Events:Register('PLAYER_SPECIALIZATION_CHANGED', 'BuffTrackingHunter', function(_, unit)
-		if unit == 'player' then DetectSpecialization(true) end
-	end)
+	BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'BuffTrackingHunter', function() DetectSpecialization(true) end)
 	BUI.Events:Register('PLAYER_TALENT_UPDATE', 'BuffTrackingHunter', OnTalentChange)
 	BUI.Events:Register('TRAIT_CONFIG_UPDATED', 'BuffTrackingHunter', OnTalentChange)
 	BUI.Events:Register('PLAYER_REGEN_ENABLED', 'BuffTrackingHunter', function() packLeaderDirty = true end)
