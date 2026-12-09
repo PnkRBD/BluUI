@@ -402,9 +402,11 @@ local function DirtyAndRefresh()
     QueueRefresh()
 end
 
-BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'BuffTrackingKCO', DirtyAndRefresh)
-BUI.Events:Register('TRAIT_CONFIG_UPDATED', 'BuffTrackingKCO', DirtyAndRefresh)
-BUI.Events:Register('PLAYER_ENTERING_WORLD', 'BuffTrackingKCO', DirtyAndRefresh)
-BUI.Events:Register('PLAYER_REGEN_DISABLED', 'BuffTrackingKCO', MarkCacheDirty)
-BUI.Events:Register('PLAYER_REGEN_ENABLED', 'BuffTrackingKCO', DirtyAndRefresh)
-BUI.Events:Register('COOLDOWN_VIEWER_DATA_LOADED', 'BuffTrackingKCO', DirtyAndRefresh)
+if IsHunterLoaded() then
+    BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'BuffTrackingKCO', DirtyAndRefresh)
+    BUI.Events:Register('TRAIT_CONFIG_UPDATED', 'BuffTrackingKCO', DirtyAndRefresh)
+    BUI.Events:Register('PLAYER_ENTERING_WORLD', 'BuffTrackingKCO', DirtyAndRefresh)
+    BUI.Events:Register('PLAYER_REGEN_DISABLED', 'BuffTrackingKCO', MarkCacheDirty)
+    BUI.Events:Register('PLAYER_REGEN_ENABLED', 'BuffTrackingKCO', DirtyAndRefresh)
+    BUI.Events:Register('COOLDOWN_VIEWER_DATA_LOADED', 'BuffTrackingKCO', DirtyAndRefresh)
+end

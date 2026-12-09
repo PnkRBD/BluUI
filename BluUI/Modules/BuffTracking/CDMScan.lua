@@ -3,7 +3,7 @@ local _, BUI = ...
 local GetCooldownInfo = C_CooldownViewer.GetCooldownViewerCooldownInfo
 local GetCategorySet  = C_CooldownViewer.GetCooldownViewerCategorySet
 local IsSecret = BUI.Tools.IsSecretValue
-local next, pairs, ipairs, wipe = next, pairs, ipairs, wipe
+local pairs, ipairs, wipe = pairs, ipairs, wipe
 
 BUI.BuffTracking = {}
 
@@ -58,6 +58,7 @@ function BUI.BuffTracking.NewCDMScan(trackedSpellIDs, onRebuilt)
     local scanner = {}
     local cache = {}
     local pendingBuild = false
+    local built = false
 
     local function MatchTrackedSpell(info)
         if not info then return nil end
@@ -77,6 +78,7 @@ function BUI.BuffTracking.NewCDMScan(trackedSpellIDs, onRebuilt)
             return
         end
         pendingBuild = false
+        built = true
         wipe(cache)
 
         HookCDMViewers()
@@ -133,10 +135,10 @@ function BUI.BuffTracking.NewCDMScan(trackedSpellIDs, onRebuilt)
     BUI.Events:Register('TRAIT_CONFIG_UPDATED', key, scanner.ScheduleRebuild)
     BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', key, scanner.ScheduleRebuild)
     BUI.Events:Register('PLAYER_REGEN_DISABLED', key, function()
-        if not next(cache) then scanner.Build() end
+        if not built then scanner.Build() end
     end)
     BUI.Events:Register('PLAYER_REGEN_ENABLED', key, function()
-        if pendingBuild or not next(cache) then scanner.ScheduleRebuild() end
+        if pendingBuild then scanner.ScheduleRebuild() end
     end)
     EventRegistry:RegisterCallback('CooldownViewerSettings.OnDataChanged', scanner.ScheduleRebuild, scanner)
 

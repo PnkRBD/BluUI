@@ -368,6 +368,20 @@ local function OnSpellCast(_, _, _, spellID)
 	end
 end
 
+local castsWatched = false
+
+function Hunter.SyncCastWatch()
+	local db = BUI.GetDB()
+	local wanted = (isMarksmanship and db.hunterBulletstorm.enabled == true) or (isBeastMastery and db.hunterCobraFang.enabled == true)
+	if wanted == castsWatched then return end
+	castsWatched = wanted
+	if wanted then
+		BUI.Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED', 'player', 'BuffTrackingHunter', OnSpellCast)
+	else
+		BUI.Events:Unregister('UNIT_SPELLCAST_SUCCEEDED', 'BuffTrackingHunter')
+	end
+end
+
 local cobraShotGlowColor = {}
 
 local function CobraShotGlowColor()
@@ -383,6 +397,7 @@ function Hunter.Initialize()
 	BUI.CDM.RegisterProcGlowColor(COBRA_SHOT_SPELL, CobraShotGlowColor)
 	DetectSpecialization(false)
 	scan.ScheduleRebuild()
+	BUI.BuffTracking.Display.RecheckAllActive()
 end
 
 if Hunter.PlayerIsHunter then
@@ -392,5 +407,4 @@ if Hunter.PlayerIsHunter then
 	BUI.Events:Register('PLAYER_TALENT_UPDATE', 'BuffTrackingHunter', OnTalentChange)
 	BUI.Events:Register('TRAIT_CONFIG_UPDATED', 'BuffTrackingHunter', OnTalentChange)
 	BUI.Events:Register('PLAYER_REGEN_ENABLED', 'BuffTrackingHunter', function() packLeaderDirty = true end)
-	BUI.Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED', 'player', 'BuffTrackingHunter', OnSpellCast)
 end
