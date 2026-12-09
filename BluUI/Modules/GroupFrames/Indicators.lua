@@ -198,6 +198,16 @@ BUI.Events:RegisterUnit("PLAYER_SPECIALIZATION_CHANGED", "player", "GroupFrames.
 	GroupFrames.EachChild(RefreshOwnRole)
 end)
 
+local function RefreshRole(child)
+	if child:IsVisible() then RoleOverride(child) end
+end
+
+if select(4, GetBuildInfo()) < 120105 then
+	BUI.Events:Register("PLAYER_ROLES_ASSIGNED", "GroupFrames.Role", function()
+		GroupFrames.EachChild(RefreshRole)
+	end)
+end
+
 function GroupFrames.ApplyIndicatorsToChild(child, settings)
 	ApplyIndicator(child.GroupRoleIndicator,  settings.roleIcon)
 	ApplyIndicator(child.LeaderIndicator,     settings.leaderIcon)
