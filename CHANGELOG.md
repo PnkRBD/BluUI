@@ -1,3 +1,63 @@
+# 5.21.6
+
+Fixes for the cooldown manager, group finder, loot rolls, quests and the objectives tracker, and less background work for features that are switched off.
+
+**Cooldown manager**
+
+Turning a cooldown row off removes its custom icons and stops the cooldown and charge checks that belonged to it.
+
+Glows from BluUI's own alerts are no longer cut short when the game ends a proc alert on the same icon.
+
+Centered buff icons stay hidden while the cooldown manager is faded to zero. Custom bars coming back from zero opacity are rebuilt instead of shown as they were left.
+
+Buff bars anchored to the inside of another frame land in the right place, a border size of 0 removes the border from the bars and their icons, and the bars apply your settings after a profile switch or import.
+
+In the options, Alert settings on an icon's right-click menu opens the alert for the icon you clicked. Text size sliders start at 1. Hide icons past the last row applies to both rows when their settings are linked. Resetting the buff bar Bars row moves the bars right away, and the Horizontal slider is locked while a free frame is centered.
+
+**Unit frames**
+
+With shields set to Fill the empty area, the shield bar follows your health as it changes.
+
+Role icons on party and raid frames update again on game versions before 12.1.5.
+
+**Group finder**
+
+Role filters saved by another character no longer stay switched on for a character that cannot fill that role. They are cleared when the group finder opens, so the list is not filtered without you knowing.
+
+**Combat res tracker**
+
+The tracker no longer flashes when a charge comes back, and the Glow when a charge returns option is gone. The timer stays on screen between recharges and sits in the top left of the icon by default. The tracker keeps listening for charges inside instances, so it shows up when the fight or key starts.
+
+**Loot, quests and objectives**
+
+Loot roll frames stay on their own anchor when another roll arrives.
+
+Automatic quest turn-in keeps working after a quest that asks for currency.
+
+The objectives header stays hidden when it is switched off, and the quest filter checkboxes line up with the tracker text.
+
+**Minimap**
+
+Minimap buttons that their own addon hides are collected into the button drawer again. The BluUI button still follows its own show or hide setting.
+
+**Class trackers**
+
+Class trackers run only for the spec they belong to and only while switched on. A tracker that found nothing to track looks again on the next two pulls.
+
+**Combat logging**
+
+The combat log indicator updates as soon as logging is switched on or off instead of checking every two seconds.
+
+**Less work**
+
+- Pet warnings react to changes instead of every pet health update.
+- The Bloodlust tracker, assist highlight, cursor click ring and combat logging only listen to the game while they are switched on.
+- Threat, experience, title, guild, loot spec and spec changes are only listened for on your own character.
+- Icons set to hide at zero are rechecked once a frame instead of once per event.
+- The dashboard stops listening while it is closed.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
+
 # 5.21.5
 
 A cleaner chat tab, chat settings that apply, and settings that work without a toggle or reload.
