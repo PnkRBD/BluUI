@@ -1303,7 +1303,17 @@ end
 local function RefreshViewer(viewerKey)
     local db = BUI.GetDB()
     local config = db.cdm[viewerKey]
-    if not config or not config.enabled then return end
+    if not config or not config.enabled then
+        local registry = iconRegistry[viewerKey]
+        for key, icon in pairs(registry) do
+            CDM.UntrackIcon(viewerKey, icon)
+            ReleaseIcon(icon)
+            registry[key] = nil
+        end
+        wipe(icons[viewerKey])
+        iconCounts[viewerKey] = 0
+        return
+    end
 
     local spells = CDM.GetCustomSpells(config)
     local viewerName = CDM.VIEWERS[viewerKey]
@@ -1453,7 +1463,7 @@ local function UpdateTrackedBuffIcons()
     UpdateTrackedBuffOtherViewers()
 end
 
-local RebuildManualSpellMap
+local RebuildManualSpellMap, UpdateHotEventState
 
 local function DoRefresh()
     RefreshViewer("essential")
@@ -1461,6 +1471,7 @@ local function DoRefresh()
     RefreshViewer("buffs")
     RebuildManualSpellMap()
     watched.changed = false
+    UpdateHotEventState()
 end
 
 local function UpdateIconUsable(icon)
@@ -1760,7 +1771,7 @@ local function UnregisterItemEvents()
     BUI.Events:Unregister("PLAYER_REGEN_ENABLED", "CDM.Custom.ItemUsable")
 end
 
-local function UpdateHotEventState()
+UpdateHotEventState = function()
     if iconCounts.essential > 0 or iconCounts.utility > 0 or iconCounts.buffs > 0 then
         RegisterHotEvents()
     else
@@ -1777,7 +1788,6 @@ end
 local function OnEnteringWorld()
     InvalidateCache()
     DoRefresh()
-    UpdateHotEventState()
 end
 
 local RefreshAfterEquip = BUI.Dispatcher.New(function()
@@ -1785,17 +1795,12 @@ local RefreshAfterEquip = BUI.Dispatcher.New(function()
     CDM.UpdateShowOnlyOnCDWatcher()
 end)
 
-local function OnTalentBurst()
-    DoRefresh()
-    UpdateHotEventState()
-end
-
 CDM.Custom = {}
 
 function CDM.Custom.RegisterEvents()
     BUI.Events:Register("PLAYER_ENTERING_WORLD", "CDM.Custom.PEW", OnEnteringWorld)
     BUI.Events:Register("PLAYER_EQUIPMENT_CHANGED", "CDM.Custom.Equip", RefreshAfterEquip)
-    BUI.Events:OnTalentBurst("CDM.Custom", OnTalentBurst)
+    BUI.Events:OnTalentBurst("CDM.Custom", DoRefresh)
 end
 
 CDM.Custom.IsPotionItem = IsPotionItem
@@ -1810,10 +1815,10 @@ function CDM.Custom.Refresh(viewerKey)
     if viewerKey then
         RefreshViewer(viewerKey)
         if viewerKey == "buffs" then RebuildManualSpellMap() end
+        UpdateHotEventState()
     else
         DoRefresh()
     end
-    UpdateHotEventState()
 end
 
 function CDM.Custom.IsEquippedOrKnownOrInBagsIcon(icon)

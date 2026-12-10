@@ -240,7 +240,7 @@ local function RebuildCDWatchList()
     local any = false
     for viewerIndex = 1, CDM.VIEWER_KEYS_COUNT do
         local key = CDM.VIEWER_KEYS[viewerIndex]
-        if key ~= 'buffs' then
+        if key ~= 'buffs' and db.cdm[key].enabled then
             for id in pairs(CDM.GetShowOnlyOnCD(db.cdm[key])) do
                 local kind, numericID = ClassifyWatchEntry(id)
                 if numericID then
@@ -448,7 +448,7 @@ local function ForEachHideWhenZeroViewer(callback)
     local db = BUI.GetDB()
     local any = false
     for key in pairs(CDM.VIEWERS) do
-        if key ~= 'buffs' and next(CDM.GetHideWhenZero(db.cdm[key])) then
+        if key ~= 'buffs' and db.cdm[key].enabled and next(CDM.GetHideWhenZero(db.cdm[key])) then
             any = true
             if callback then callback(key) end
         end
@@ -460,9 +460,9 @@ local function RelayoutIfZeroChanged(key)
     if CDM.HideWhenZeroChanged(key) then CDM.MarkLayoutDirty(key) end
 end
 
-local function OnHideWhenZeroEvent()
+local OnHideWhenZeroEvent = BUI.Dispatcher.New(function()
     ForEachHideWhenZeroViewer(RelayoutIfZeroChanged)
-end
+end)
 
 local hideWhenZeroRegistered = false
 function CDM.UpdateHideWhenZeroWatcher()
