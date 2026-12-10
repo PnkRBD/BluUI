@@ -196,6 +196,8 @@ local function ApplyAuraCooldownOverride(cooldown)
 
     local override, icon = ShouldOverrideBuffDuration(cooldown)
     if not override then return end
+    local fromAura = icon.wasSetFromAura
+    if not IsSecret(fromAura) and fromAura == false then return end
 
     local spellID = ShownSpellID(icon)
     if not spellID then return end
@@ -237,6 +239,8 @@ local function ApplyDesaturation(texture)
     local icon = texture:GetParent()
     local iconFrameData = FrameData[icon]
     if iconFrameData and iconFrameData.viewerKey == 'buffs' then return end
+    local fromAura = icon.wasSetFromAura
+    if not IsSecret(fromAura) and fromAura == false then return end
     local target = ResolveDesaturationValue(icon)
     if target then texture:SetDesaturation(target) end
 end
@@ -254,7 +258,7 @@ end
 local desaturating = setmetatable({}, { __mode = 'k' })
 
 local function ReapplyDesaturation(texture)
-    if desaturating[texture] then return end
+    if not buffOverrideEnabled or desaturating[texture] then return end
     local iconFrameData = FrameData[texture:GetParent()]
     if iconFrameData and iconFrameData.hidden then return end
     desaturating[texture] = true
@@ -492,7 +496,6 @@ function CDM.SkinIcon(icon, settings, key)
 
     KillOverlays(icon)
     KillDebuffBorder(icon)
-    icon:EnableMouse(false)
     HookIconDesaturation(texture)
 
     local cooldown = icon.Cooldown
