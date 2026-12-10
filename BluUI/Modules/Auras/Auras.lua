@@ -28,10 +28,14 @@ end
 local GRIMOIRE_OF_SACRIFICE_BUFF = 196099
 local PLAY_DEAD_BUFF             = 209997
 
+local grimoireActive = false
+
 local function GrimoireOfSacrificeTalented()
     if playerClass ~= "WARLOCK" then return false end
-    if BUI.Tools.ShouldAurasBeSecret() then return false end
-    return C_UnitAuras.GetPlayerAuraBySpellID(GRIMOIRE_OF_SACRIFICE_BUFF) ~= nil
+    if not BUI.Tools.ShouldAurasBeSecret() then
+        grimoireActive = C_UnitAuras.GetPlayerAuraBySpellID(GRIMOIRE_OF_SACRIFICE_BUFF) ~= nil
+    end
+    return grimoireActive
 end
 
 local playDeadSlot = nil
@@ -147,14 +151,18 @@ end
 
 local function UpdateHealthAlpha()
     ApplyThresholdAlpha(healthFrame, "pet", GetDB().petHealthWarning.threshold)
-    healthFrame:Show()
 end
 
+local healthShowing = false
+
 hideHealthWarning = function()
+    healthShowing = false
     if healthFrame then healthFrame:Hide() end
 end
 
 local checkedPetDead = false
+local grimoireSeen = false
+local playDeadSeen = false
 
 local function EvaluatePet()
     local db = GetDB()
@@ -177,7 +185,8 @@ local function EvaluatePet()
         petDead = petDead or (not petExists and petWasDead)
     end
 
-    if GrimoireOfSacrificeTalented() then
+    grimoireSeen = GrimoireOfSacrificeTalented()
+    if grimoireSeen then
         if db.grimoireSacrificeWarning.enabled
            and petExists and not petDead then
             Warn("***SACRIFICE PET***")
@@ -187,7 +196,8 @@ local function EvaluatePet()
         return false
     end
 
-    if HasPlayDead() then
+    playDeadSeen = HasPlayDead()
+    if playDeadSeen then
         if db.playDeadWarning.enabled then
             Warn("***PLAYING DEAD***")
         else
@@ -233,21 +243,34 @@ local function EvaluatePet()
         StyleWarningFrame(healthFrame)
     end
     UpdateHealthAlpha()
+    healthFrame:Show()
     return true
 end
 
 CheckPet = function()
     if previewing then return end
-    if not EvaluatePet() then hideHealthWarning() end
+    if EvaluatePet() then
+        healthShowing = true
+    else
+        hideHealthWarning()
+    end
 end
 
 local function OnPetHealth()
-    if (UnitExists("pet") and UnitIsDead("pet")) ~= checkedPetDead then ScheduleCheck() end
+    if (UnitExists("pet") and UnitIsDead("pet")) ~= checkedPetDead then
+        ScheduleCheck()
+    elseif healthShowing then
+        UpdateHealthAlpha()
+    end
 end
+
+local CheckAuraInputs = BUI.Dispatcher.New(function()
+    if HasPlayDead() ~= playDeadSeen or GrimoireOfSacrificeTalented() ~= grimoireSeen then CheckPet() end
+end)
 
 local function SyncPetTriggers()
     local db = GetDB()
-    BUI.Events:RegisterUnit("UNIT_HEALTH", "pet", "Auras", db.petHealthWarning.enabled and ScheduleCheck or OnPetHealth)
+    BUI.Events:RegisterUnit("UNIT_HEALTH", "pet", "Auras", OnPetHealth)
     if db.petAttackWarning.enabled then
         BUI.Events:RegisterUnit("UNIT_TARGET", "pet", "Auras", ScheduleCheck)
     else
@@ -279,8 +302,8 @@ WireEvents = function()
     if not HasPetSpec() then return end
     eventsWired = true
 
-    if playerClass == "WARLOCK" then BUI.Events:RegisterUnit("UNIT_AURA", "player", "Auras", ScheduleCheck) end
-    if playerClass == "HUNTER" then BUI.Events:RegisterUnit("UNIT_AURA", "pet", "Auras", ScheduleCheck) end
+    if playerClass == "WARLOCK" then BUI.Events:RegisterUnit("UNIT_AURA", "player", "Auras", CheckAuraInputs) end
+    if playerClass == "HUNTER" then BUI.Events:RegisterUnit("UNIT_AURA", "pet", "Auras", CheckAuraInputs) end
     BUI.Events:RegisterUnit("UNIT_FLAGS",  "pet",    "Auras", ScheduleCheck)
     SyncPetTriggers()
     BUI.Events:RegisterUnit("UNIT_PET",    "player", "Auras", RecachePlayDead)
