@@ -197,15 +197,10 @@ do
 	end
 
 	local function QuestRequiresCurrency()
-		for itemIndex = 1, MAX_REQUIRED_ITEMS do
-			local progressItem = _G['QuestProgressItem' .. itemIndex]
-			if progressItem:IsShown() and progressItem.type == 'required' then
-				if progressItem.objectType == 'currency' then return true end
-				if progressItem.objectType == 'item' then
-					local _, _, _, _, _, itemID = GetQuestItemInfo('required', itemIndex)
-					if itemID and select(17, C_Item.GetItemInfo(itemID)) then return true end
-				end
-			end
+		if GetNumQuestCurrencies() > 0 then return true end
+		for itemIndex = 1, GetNumQuestItems() do
+			local _, _, _, _, _, itemID = GetQuestItemInfo('required', itemIndex)
+			if itemID and select(17, C_Item.GetItemInfo(itemID)) then return true end
 		end
 	end
 
