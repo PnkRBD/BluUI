@@ -258,7 +258,7 @@ end
 local function SyncTrackerCardShown()
 	if not trackerCard then return end
 	local trackerFrame = ObjectiveTrackerFrame
-	local shown = Enabled() and not trackerStashScale and not trackerFadedOut and trackerFrame:IsVisible() and trackerFrame.NineSlice:IsShown()
+	local shown = Enabled() and not trackerStashScale and not trackerFadedOut and trackerFrame:IsVisible()
 	trackerCard:SetShown(shown and true or false)
 end
 
@@ -336,19 +336,21 @@ local function CreateTrackerCard(trackerFrame)
 	Hook(nineSlice, 'SetAlpha', function(self, alpha)
 		if alpha ~= 0 then self:SetAlpha(0) end
 	end)
-	nineSlice:HookScript('OnShow', SyncTrackerCardShown)
-	nineSlice:HookScript('OnHide', SyncTrackerCardShown)
 	trackerFrame:HookScript('OnShow', SyncTrackerCardShown)
 	trackerFrame:HookScript('OnHide', SyncTrackerCardShown)
+	trackerFrame.Header:HookScript('OnShow', Guard(function(header)
+		if GetSettings().showHeaderRow == false then header:Hide() end
+	end))
 end
 
 function Skin.AttachTrackerStrip(frame)
 	topStrip = frame
 	Pixel.SetTemplate(frame, 0, 0, 0, 0, 0, 0, 0, 0, 1)
 	local edge = Pixel.PixelSize(1)
+	local contentInset = Pixel.PixelSize(CARD_PAD_LEFT) - Pixel.Scale(HEADER_TEXT_INSET) - edge
 	local rule = frame:CreateTexture(nil, 'ARTWORK')
 	rule:SetHeight(edge)
-	rule:SetPoint('BOTTOMLEFT', frame, 'BOTTOMLEFT', Pixel.PixelSize(CARD_PAD_LEFT) - Pixel.Scale(HEADER_TEXT_INSET) - edge, 0)
+	rule:SetPoint('BOTTOMLEFT', frame, 'BOTTOMLEFT', contentInset, 0)
 	rule:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', edge - Pixel.PixelSize(CARD_PAD_RIGHT), 0)
 	frame.__buiRule = rule
 	rules[rule] = true
@@ -357,6 +359,7 @@ function Skin.AttachTrackerStrip(frame)
 	frame:HookScript('OnHide', UpdateCardAnchors)
 	PlaceTopStrip()
 	UpdateCardAnchors()
+	return contentInset
 end
 
 local function TrackerColorRGB(key)
@@ -923,9 +926,8 @@ function QuestFilter.ShowMenu()
 		items[#items + 1] = {
 			text = preset.label,
 			checked = settings.trackerTrackSpec == spec,
-			callback = function(item)
+			callback = function()
 				QuestFilter.Retrack(spec)
-				item.checked = true
 				QuestFilter.ShowMenu()
 				return true
 			end,
@@ -1626,7 +1628,7 @@ local function RestoreTracker()
 		end
 	end
 
-	trackerFrame.NineSlice:SetAlpha(1)
+	trackerFrame.NineSlice:SetAlpha(ObjectiveTrackerManager.backgroundAlpha)
 	trackerFrame:UpdateClampOffsets()
 	ApplyTitleWrap()
 	ApplyHeaderRowVisibility()

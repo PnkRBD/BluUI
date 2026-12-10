@@ -363,7 +363,7 @@ do
 		overlayHolder = CreateFrame('Frame', nil, ObjectiveTrackerFrame, 'BackdropTemplate')
 		local holder = overlayHolder
 		holder:SetHeight(Pixel.Scale(38))
-		BUI.Skinning.AttachTrackerStrip(holder)
+		local contentInset = BUI.Skinning.AttachTrackerStrip(holder)
 		holder:SetShown(BUI.Skinning.IsSkinEnabled('questoverlay'))
 
 		local items = {
@@ -377,7 +377,7 @@ do
 			if previousCheckbox then
 				checkbox:SetPoint('LEFT', previousCheckbox.label, 'RIGHT', Pixel.Scale(14), 0)
 			else
-				checkbox:SetPoint('LEFT', holder, 'LEFT', Pixel.Scale(8), 0)
+				checkbox:SetPoint('LEFT', holder, 'LEFT', contentInset, 0)
 			end
 			overlayCheckboxes[#overlayCheckboxes + 1] = checkbox
 			previousCheckbox = checkbox
