@@ -169,7 +169,7 @@ local function BuildExampleStack(anchor)
 	return holder
 end
 
-local function StackRolls(container, point)
+local function StackRolls(container, anchor, point)
 	local direction = point == 'TOP' and -1 or 1
 	local offset = 0
 	for index = 1, container.maxIndex do
@@ -178,7 +178,7 @@ local function StackRolls(container, point)
 			local size = (Enabled() and (not frame or rollFrames[frame])) and ROLL_STEP or container.reservedSize
 			if frame then
 				frame:ClearAllPoints()
-				frame:SetPoint('CENTER', container, point, 0, direction * (offset + size / 2))
+				frame:SetPoint('CENTER', anchor, point, 0, direction * (offset + size / 2))
 			end
 			offset = offset + size
 		end
@@ -197,12 +197,15 @@ local function Install()
 	context.Hook('GroupLootContainer_Update', Resweep)
 end
 
-local function AnchorHooks(reapply)
-	BUI.Hook('GroupLoot.reapply', BottomManagedFrameContainer, 'Layout', reapply)
-end
-
 local function GrowPoint()
 	return BUI.GetDB().skinning[GROW_DOWN_SETTING] and 'TOP' or 'BOTTOM'
+end
+
+local function AnchorHooks(reapply, anchor)
+	BUI.Hook('GroupLoot.reapply', BottomManagedFrameContainer, 'Layout', reapply)
+	BUI.Hook('GroupLoot.restack', 'GroupLootContainer_Update', function(container)
+		StackRolls(container, anchor, GrowPoint())
+	end)
 end
 
 local function PlaceRolls(container, anchor)
@@ -210,7 +213,7 @@ local function PlaceRolls(container, anchor)
 	local point = GrowPoint()
 	container:ClearAllPoints()
 	container:SetPoint(point, anchor, point, 0, 0)
-	StackRolls(container, point)
+	StackRolls(container, anchor, point)
 end
 
 context.Window('GroupLootContainer', { install = Install, enable = Resweep })
