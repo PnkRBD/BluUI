@@ -248,7 +248,7 @@ local function Tick()
     local phase, beast, remaining = GetPreviewState(Hunter)
     local isPreview = phase ~= nil
     if not isPreview then
-        Hunter.Update()
+        Hunter.UpdatePackLeader()
         phase = Hunter.GetPackLeaderPhase()
         if phase == 'off' then
             SoftIdle()
@@ -383,18 +383,6 @@ end
 
 function KillCommandOverlay.IsPreviewing() return previewActive end
 
-function KillCommandOverlay.Initialize()
-    if not IsHunterLoaded() then return end
-    BUI.CDM.OnTrackedIconsChanged(function(viewerKey)
-        if viewerKey == 'buffs' then return end
-        MarkCacheDirty()
-        QueueTick()
-    end)
-    KillCommandOverlay.Refresh()
-end
-
-BUI.Events:OnLogin('BuffTrackingKCO', KillCommandOverlay.Initialize, 'buffTracking')
-
 local QueueRefresh = BUI.Dispatcher.New(KillCommandOverlay.Refresh)
 
 local function DirtyAndRefresh()
@@ -402,11 +390,20 @@ local function DirtyAndRefresh()
     QueueRefresh()
 end
 
-if IsHunterLoaded() then
+function KillCommandOverlay.Initialize()
+    if not IsHunterLoaded() then return end
+    BUI.CDM.OnTrackedIconsChanged(function(viewerKey)
+        if viewerKey == 'buffs' then return end
+        MarkCacheDirty()
+        QueueTick()
+    end)
     BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'BuffTrackingKCO', DirtyAndRefresh)
     BUI.Events:Register('TRAIT_CONFIG_UPDATED', 'BuffTrackingKCO', DirtyAndRefresh)
     BUI.Events:Register('PLAYER_ENTERING_WORLD', 'BuffTrackingKCO', DirtyAndRefresh)
     BUI.Events:Register('PLAYER_REGEN_DISABLED', 'BuffTrackingKCO', MarkCacheDirty)
     BUI.Events:Register('PLAYER_REGEN_ENABLED', 'BuffTrackingKCO', DirtyAndRefresh)
     BUI.Events:Register('COOLDOWN_VIEWER_DATA_LOADED', 'BuffTrackingKCO', DirtyAndRefresh)
+    KillCommandOverlay.Refresh()
 end
+
+BUI.Events:OnLogin('BuffTrackingKCO', KillCommandOverlay.Initialize, 'buffTracking')

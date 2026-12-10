@@ -15,7 +15,7 @@ function Monk.IsMistweaver() return isMistweaver end
 
 if not playerIsMonk then return end
 
-local scan = BUI.BuffTracking.NewCDMScan(TRACKED_SPELL_IDS)
+local scan
 
 local function DetectSpec()
     isMistweaver = C_SpecializationInfo.GetSpecialization() == 2
@@ -30,6 +30,7 @@ end
 
 function Monk.Initialize()
     DetectSpec()
+    scan = BUI.BuffTracking.NewCDMScan(TRACKED_SPELL_IDS)
     scan.Build()
     local Display = BUI.BuffTracking.Display
     local tracker = Display.CreateTracker({
@@ -42,7 +43,7 @@ function Monk.Initialize()
         textOnly     = true,
     })
     tracker.Initialize()
+    BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'BuffTrackingMonk', DetectSpec)
 end
 
 BUI.Events:OnLogin('BuffTrackingMonk', Monk.Initialize, 'buffTracking')
-BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'BuffTrackingMonk', DetectSpec)

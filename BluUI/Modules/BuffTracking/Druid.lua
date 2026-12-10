@@ -38,7 +38,7 @@ local function GetSettings() return BUI.GetDB()[SETTINGS_KEY] end
 
 local CLEARCASTING_SPELLS = {}
 for _, spellID in pairs(CLEARCASTING_BY_SPEC) do CLEARCASTING_SPELLS[spellID] = true end
-local clearcastingScan = BUI.BuffTracking.NewCDMScan(CLEARCASTING_SPELLS)
+local clearcastingScan
 
 local function DetectSpec()
     spec = C_SpecializationInfo.GetSpecialization()
@@ -204,6 +204,7 @@ function Druid.Initialize()
         quiet       = true,
     })
     tracker.Initialize()
+    clearcastingScan = BUI.BuffTracking.NewCDMScan(CLEARCASTING_SPELLS)
     clearcastingScan.Build()
     BUI.BuffTracking.Display.CreateTracker({
         settingsKey  = CLEARCASTING_KEY,

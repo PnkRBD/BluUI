@@ -56,6 +56,9 @@ local wasMounted = false
 local alertTracker
 local flashShowing = false
 local flashToken = 0
+local listening = false
+local castWatched = false
+local SyncEvents
 
 local function Settings()
 	return BUI.GetDB().smartMisdirect
@@ -175,6 +178,7 @@ function SmartMisdirect.Create()
 		maxStacks     = 1,
 		textOnly      = true,
 		selfDriven    = true,
+		onRecheck     = SyncEvents,
 	})
 	return alertTracker
 end
@@ -256,8 +260,6 @@ local function DispatchApplyStaggered()
 	DispatchApplySoon()
 	DispatchApplyLate()
 end
-
-SmartMisdirect.Refresh = DispatchApply
 
 local function SetPinnedName(name, realm)
 	local settings = Settings()
@@ -346,7 +348,39 @@ end
 
 local function OnSpellCast(_, _, _, spellID)
 	if spellID ~= MISDIRECTION_SPELL and spellID ~= MisdirectSpell() then return end
-	if Settings().enabled and AlertSettings().flashOnCast then RefreshAlert(true) end
+	RefreshAlert(true)
+end
+
+SyncEvents = function()
+	local enabled = Settings().enabled == true
+	if enabled ~= listening then
+		listening = enabled
+		if enabled then
+			BUI.Events:Register('GROUP_ROSTER_UPDATE', 'SmartMisdirect', DispatchApply)
+			BUI.Events:Register('PLAYER_ROLES_ASSIGNED', 'SmartMisdirect', DispatchApply)
+			BUI.Events:Register('PLAYER_FOCUS_CHANGED', 'SmartMisdirect', DispatchApply)
+			BUI.Events:Register('PLAYER_ENTERING_WORLD', 'SmartMisdirect', DispatchApplyStaggered)
+			BUI.Events:Register('SPELLS_CHANGED', 'SmartMisdirect', OnSpellsChanged)
+			BUI.Events:RegisterUnit('UNIT_PET', 'player', 'SmartMisdirect', DispatchApply)
+		else
+			BUI.Events:UnregisterAll('SmartMisdirect')
+			castWatched = false
+		end
+		DispatchApply()
+	end
+	local wantCast = enabled and AlertSettings().flashOnCast == true
+	if wantCast == castWatched then return end
+	castWatched = wantCast
+	if wantCast then
+		BUI.Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED', 'player', 'SmartMisdirect', OnSpellCast)
+	else
+		BUI.Events:Unregister('UNIT_SPELLCAST_SUCCEEDED', 'SmartMisdirect')
+	end
+end
+
+function SmartMisdirect.Refresh()
+	SyncEvents()
+	DispatchApply()
 end
 
 function SmartMisdirect.Setup()
@@ -365,15 +399,8 @@ function SmartMisdirect.Setup()
 	Menu.ModifyMenu('MENU_UNIT_FOCUS', AddMenuEntry)
 	Menu.ModifyMenu('MENU_UNIT_TARGET', AddMenuEntry)
 
-	BUI.Events:Register('GROUP_ROSTER_UPDATE', 'SmartMisdirect', DispatchApply)
-	BUI.Events:Register('PLAYER_ROLES_ASSIGNED', 'SmartMisdirect', DispatchApply)
-	BUI.Events:Register('PLAYER_FOCUS_CHANGED', 'SmartMisdirect', DispatchApply)
-	BUI.Events:Register('PLAYER_ENTERING_WORLD', 'SmartMisdirect', DispatchApplyStaggered)
-	BUI.Events:Register('SPELLS_CHANGED', 'SmartMisdirect', OnSpellsChanged)
-	BUI.Events:RegisterUnit('UNIT_PET', 'player', 'SmartMisdirect', DispatchApply)
-	BUI.Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED', 'player', 'SmartMisdirect', OnSpellCast)
-
-	DispatchApplyStaggered()
+	SyncEvents()
+	if listening then DispatchApplyStaggered() end
 end
 
 BINDING_HEADER_BLUUI = 'BluUI'
