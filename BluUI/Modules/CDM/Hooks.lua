@@ -199,6 +199,7 @@ local function SkinAndPark(frame, key)
     end
     parkData.parked = true
     CDM.SkinIcon(frame, settings, key)
+    frame:EnableMouse(false)
     parkData.selfPoint = "TOPLEFT"
     parkData.relPoint = "TOPLEFT"
     parkData.posCornerX = 0
