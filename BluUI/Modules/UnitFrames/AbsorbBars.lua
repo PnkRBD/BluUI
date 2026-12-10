@@ -8,13 +8,7 @@ local CreateUnitHealPredictionCalculator = CreateUnitHealPredictionCalculator
 local DAMAGE, HEAL, BOTH = 1, 2, 3
 local SHIELD_EVENTS = { UNIT_ABSORB_AMOUNT_CHANGED = DAMAGE, UNIT_HEAL_ABSORB_AMOUNT_CHANGED = HEAL, UNIT_MAXHEALTH = BOTH }
 local DAMAGE_CLAMP = Enum.UnitDamageAbsorbClampMode
-
-function UnitFrames.SetAbsorbOverflow(frame, shown)
-	local bars = frame.AbsorbBars
-	bars.Overflow:SetShown(shown)
-	bars.damageClamp = shown and DAMAGE_CLAMP.MissingHealthWithoutIncomingHeals or DAMAGE_CLAMP.MaximumHealth
-	bars.values:SetDamageAbsorbClampMode(bars.damageClamp)
-end
+local MISSING_HEALTH = DAMAGE_CLAMP.MissingHealthWithoutIncomingHeals
 
 local function Fit(bars)
 	local health = bars.__owner.Health
@@ -75,12 +69,31 @@ local FlushPending = BUI.Dispatcher.New(function()
 	end
 end)
 
-local function Queue(self, event, unit)
-	if self.__unit ~= unit then return end
-	local part = SHIELD_EVENTS[event]
-	local queued = pending[self]
-	pending[self] = queued and queued ~= part and BOTH or part
+local function Mark(frame, part)
+	local queued = pending[frame]
+	pending[frame] = queued and queued ~= part and BOTH or part
 	FlushPending()
+end
+
+local function Queue(self, event, unit)
+	if self.__unit == unit then Mark(self, SHIELD_EVENTS[event]) end
+end
+
+local function QueueOnHealth(self, _, unit)
+	if self.__unit == unit then Mark(self, DAMAGE) end
+end
+
+function UnitFrames.SetAbsorbOverflow(frame, shown)
+	local bars = frame.AbsorbBars
+	bars.Overflow:SetShown(shown)
+	bars.damageClamp = shown and MISSING_HEALTH or DAMAGE_CLAMP.MaximumHealth
+	bars.values:SetDamageAbsorbClampMode(bars.damageClamp)
+	if frame:IsElementPaused('AbsorbBars') then return end
+	if shown then
+		frame:RegisterEvent('UNIT_HEALTH', QueueOnHealth)
+	else
+		frame:UnregisterEvent('UNIT_HEALTH', QueueOnHealth)
+	end
 end
 
 local function Refresh(self, event, unit)
@@ -104,12 +117,14 @@ local function Enable(self)
 		self.Health:HookScript('OnSizeChanged', function() Fit(bars) end)
 	end
 	for event in pairs(SHIELD_EVENTS) do self:RegisterEvent(event, Queue) end
+	if bars.damageClamp == MISSING_HEALTH then self:RegisterEvent('UNIT_HEALTH', QueueOnHealth) end
 	return true
 end
 
 local function Disable(self)
 	if not self.AbsorbBars then return end
 	for event in pairs(SHIELD_EVENTS) do self:UnregisterEvent(event, Queue) end
+	self:UnregisterEvent('UNIT_HEALTH', QueueOnHealth)
 end
 
 oUF:AddElement('AbsorbBars', Refresh, Enable, Disable)
