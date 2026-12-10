@@ -220,7 +220,7 @@ local function CreateViewerMock(stage, withKeybinds)
 		local viewerSettings = holder.viewerSettings
 		local name = CellName(cell)
 		local items = { { title = true, text = name ~= '' and name or 'Icon' } }
-		local spellID = entry.spellID or (type(entry.key) == 'number' and entry.key or nil)
+		local spellID = type(entry.key) == 'number' and entry.key or entry.spellID
 		if spellID then
 			local procConfig = module.GetProcConfig(spellID)
 			items[#items + 1] = { text = procConfig and 'Alert settings, active' or 'Alert settings', callback = function() BUI.ShowCDMProcModal(module, spellID, Relayout, nil, viewerSettings) end }
@@ -1005,7 +1005,7 @@ local function ViewerBoards(ui, parent, width, viewer)
 		SyncedColor('Text color', 'cooldownTextColor'),
 		{ icon = 'text', tooltip = 'Position, size, decimals and the warning color', title = 'Cooldown text', options = {
 			Synced('Position', 'cooldownTextPosition', { entries = POINTS }),
-			Synced('Size', 'cooldownTextSize', { min = 0, max = 30, step = 1 }),
+			Synced('Size', 'cooldownTextSize', { min = 1, max = 30, step = 1 }),
 			Kit.Pixels(Synced('Horizontal', 'cooldownTextOffsetX', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
 			Kit.Pixels(Synced('Vertical', 'cooldownTextOffsetY', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
 			SyncedToggle('Decimals', 'showCooldownDecimals'),
@@ -1018,7 +1018,7 @@ local function ViewerBoards(ui, parent, width, viewer)
 		SyncedColor('Text color', 'textColor'),
 		{ icon = 'text', tooltip = 'Position and size', title = 'Stack text', options = {
 			Synced('Position', 'textPosition', { entries = POINTS }),
-			Synced('Size', 'textSize', { min = 0, max = 30, step = 1 }),
+			Synced('Size', 'textSize', { min = 1, max = 30, step = 1 }),
 			Kit.Pixels(Synced('Horizontal', 'textOffsetX', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
 			Kit.Pixels(Synced('Vertical', 'textOffsetY', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
 		} },
@@ -1084,7 +1084,7 @@ local function BuffBarBoards(ui, parent, width)
 				onCancel = Repaint,
 			})
 		end, default = function() return BUI.FactoryOf(config).skinEnabled == true end },
-	})
+	}, Reposition)
 	board:AddTools('Size', 'Width, height and spacing', {
 		{ icon = 'resize', tooltip = 'Width, height and spacing', title = 'Bars', options = {
 			Option(config, 'Width', 'barWidth', { min = 80, max = 400, step = 1 }),
