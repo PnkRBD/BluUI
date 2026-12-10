@@ -280,6 +280,7 @@ local function RefreshAllModules()
         BUI.CombatMessage.Disable()
     end
     if aurasOn then BUI.CombatMessage.Refresh() end
+    BUI.Bloodlust.Refresh()
 
     if aurasOn and profile.combatTimer.enabled then BUI.CombatTimer.Enable() else BUI.CombatTimer.Disable() end
     if aurasOn and profile.combatRes.enabled then BUI.CombatRes.Enable() else BUI.CombatRes.Disable() end

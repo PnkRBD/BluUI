@@ -85,7 +85,6 @@ local function GetLockoutAura()
 end
 
 local function OnPlayerAura(_, _, updateInfo)
-	if not GetConfig().enabled then return end
 	local full, addedSpellIDs, changedInstanceIDs = BUI.Tools.ReadAuraUpdate(updateInfo)
 	if full then
 		if BUI.Tools.AuraQueriesBlocked() or (GetLockoutAura() ~= nil) ~= wasLockedOut then Wake() end
@@ -98,6 +97,14 @@ local function OnPlayerAura(_, _, updateInfo)
 		end
 	end
 	if lockoutInstanceID and TouchesLockout(changedInstanceIDs) then Wake() end
+end
+
+local function SyncAuraWatch()
+	if GetConfig().enabled then
+		BUI.Events:RegisterUnit('UNIT_AURA', 'player', 'Bloodlust.Wake', OnPlayerAura)
+	else
+		BUI.Events:Unregister('UNIT_AURA', 'Bloodlust.Wake')
+	end
 end
 
 local function GetLockoutCached(now)
@@ -451,6 +458,7 @@ function Bloodlust.IsPreviewing() return previewState ~= nil end
 
 function Bloodlust.Refresh()
 	ApplyLayout()
+	SyncAuraWatch()
 	BUI.Scheduler.SetUpdateEnabled(MODULE_KEY, GetConfig().enabled)
 	Tick()
 end
@@ -461,7 +469,7 @@ function Bloodlust.Initialize()
 
 	BUI.Anchor.Follow('Bloodlust', function() return GetConfig().enabled and frame end, GetConfig)
 	BUI.Scheduler.RegisterUpdate(MODULE_KEY, Tick, TICK_INTERVAL, config.enabled)
-	BUI.Events:RegisterUnit('UNIT_AURA', 'player', 'Bloodlust.Wake', OnPlayerAura)
+	SyncAuraWatch()
 end
 
 BUI.Events:OnLogin('Bloodlust', Bloodlust.Initialize)
