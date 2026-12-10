@@ -54,6 +54,8 @@ local function PerfCommand(option)
 		BUI.Perf.Report()
 	elseif option == 'cdm' then
 		BUI.CDM.Benchmark()
+	elseif option:find('^listeners') then
+		BUI.Perf.Listeners(option:match('^listeners%s+(.+)$'))
 	else
 		BUI.Perf.Toggle()
 	end
@@ -76,6 +78,7 @@ local function PrintHelp()
 	line('/bui perf reset', 'restart the handler timers')
 	line('/bui perf cdm', 'benchmark the cooldown manager, one second, no reload needed')
 	line('/bui perf combat', 'record what BluUI does when the next fight ends')
+	line('/bui perf listeners', 'every event BluUI is listening to right now; add a word to filter, like unit_aura')
 	line('/cdm', "toggle Blizzard's Cooldown Viewer settings")
 	line('/rl', 'reload the UI')
 	line('/edit', "open Blizzard's Edit Mode")
