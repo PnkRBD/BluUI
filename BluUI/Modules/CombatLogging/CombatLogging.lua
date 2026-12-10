@@ -5,6 +5,7 @@ local CombatLogging = {}
 BUI.CombatLogging = CombatLogging
 
 local MODULE_KEY = 'CombatLogging'
+local INDICATOR_KEY = 'CombatLogging.Indicator'
 local FRAME_NAME = 'BUI_CombatLogIndicator'
 
 local DIFFICULTY_MYTHIC_KEYSTONE = 8
@@ -169,13 +170,43 @@ local function ApplyLoggingState()
 	UpdateIndicator()
 end
 
+local queueApply = BUI.Dispatcher.New(ApplyLoggingState)
+local watchingZones = false
+local watchingCombat = false
+
+local function SyncEvents()
+	local config = GetConfig()
+	local wantZones = config.enabled == true
+	if wantZones ~= watchingZones then
+		watchingZones = wantZones
+		if wantZones then
+			BUI.Events:Register('PLAYER_ENTERING_WORLD',     MODULE_KEY, queueApply)
+			BUI.Events:Register('ZONE_CHANGED_NEW_AREA',     MODULE_KEY, queueApply)
+			BUI.Events:Register('UPDATE_INSTANCE_INFO',      MODULE_KEY, queueApply)
+			BUI.Events:Register('CHALLENGE_MODE_START',      MODULE_KEY, queueApply)
+			BUI.Events:Register('PLAYER_DIFFICULTY_CHANGED', MODULE_KEY, queueApply)
+		else
+			BUI.Events:UnregisterAll(MODULE_KEY)
+		end
+	end
+	local wantCombat = config.showIndicator == true
+	if wantCombat ~= watchingCombat then
+		watchingCombat = wantCombat
+		if wantCombat then
+			BUI.Events:Register('PLAYER_REGEN_DISABLED', INDICATOR_KEY, UpdateIndicator)
+		else
+			BUI.Events:Unregister('PLAYER_REGEN_DISABLED', INDICATOR_KEY)
+		end
+	end
+end
+
 function CombatLogging.Refresh()
 	if frame then
 		ApplyStyle()
 		ApplyPosition()
 		frame:RefreshDragState()
 	end
-	BUI.Scheduler.SetUpdateEnabled(MODULE_KEY, GetConfig().showIndicator)
+	SyncEvents()
 	ApplyLoggingState()
 end
 
@@ -185,16 +216,11 @@ function CombatLogging.ToggleAnchor()
 	CombatLogging.Refresh()
 end
 
-local queueApply = BUI.Dispatcher.New(ApplyLoggingState)
-
 local function Initialize()
-	BUI.Scheduler.RegisterUpdate(MODULE_KEY, UpdateIndicator, 2, GetConfig().showIndicator)
+	BUI.Hook('CombatLogging.Toggled', 'LoggingCombat', function(newState)
+		if newState ~= nil then UpdateIndicator() end
+	end)
 	CombatLogging.Refresh()
 end
 
 BUI.Events:OnLogin('CombatLogging', Initialize)
-BUI.Events:Register('PLAYER_ENTERING_WORLD',     'CombatLogging', queueApply)
-BUI.Events:Register('ZONE_CHANGED_NEW_AREA',     'CombatLogging', queueApply)
-BUI.Events:Register('UPDATE_INSTANCE_INFO',      'CombatLogging', queueApply)
-BUI.Events:Register('CHALLENGE_MODE_START',      'CombatLogging', queueApply)
-BUI.Events:Register('PLAYER_DIFFICULTY_CHANGED', 'CombatLogging', queueApply)
