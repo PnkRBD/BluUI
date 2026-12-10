@@ -583,6 +583,30 @@ function Perf.Reset()
 	BUI.Print('Function timers reset.')
 end
 
+function Perf.Listeners(filter)
+	local eventsByOwner, owners, total = {}, {}, 0
+	BUI.Events:EachHandler(function(event, key, _, unit)
+		local owner = tostring(key)
+		local label = unit and (event .. ' ' .. unit) or event
+		if not filter or label:lower():find(filter, 1, true) or owner:lower():find(filter, 1, true) then
+			local events = eventsByOwner[owner]
+			if not events then
+				events = {}
+				eventsByOwner[owner] = events
+				owners[#owners + 1] = owner
+			end
+			events[#events + 1] = label
+			total = total + 1
+		end
+	end)
+	table.sort(owners)
+	BUI.Print(('%d listeners from %d owners registered right now'):format(total, #owners))
+	for _, owner in ipairs(owners) do
+		table.sort(eventsByOwner[owner])
+		Line(owner, table.concat(eventsByOwner[owner], ', '))
+	end
+end
+
 function Perf.Callback(name)
 	for _, entry in ipairs(tracked) do
 		if entry.name == name then return entry.callback end
