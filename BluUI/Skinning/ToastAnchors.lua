@@ -320,7 +320,7 @@ local function Install(entry)
 	CreateAnchor(entry)
 	local function Reapply() Apply(entry) end
 	frame:HookScript('OnShow', Reapply)
-	entry.hooks(Reapply)
+	entry.hooks(Reapply, entry.anchor)
 	Apply(entry)
 end
 
