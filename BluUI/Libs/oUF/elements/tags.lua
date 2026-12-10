@@ -903,7 +903,12 @@ local function registerEvent(event, fs)
 
 	eventFontStrings[event][fs] = true
 
-	eventFrame:RegisterEvent(event)
+	local scope = unitlessEvents[event]
+	if(type(scope) == 'string') then
+		eventFrame:RegisterUnitEvent(event, scope)
+	else
+		eventFrame:RegisterEvent(event)
+	end
 end
 
 local function registerEvents(fs, ts)

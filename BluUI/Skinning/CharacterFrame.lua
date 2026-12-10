@@ -2662,7 +2662,7 @@ function On.Listen(open)
     for event, handler in pairs(On.playerEvents) do BUI.Events:RegisterUnit(event, 'player', On.OPEN_KEY, handler) end
 end
 
-BUI.Events:Register('KNOWN_TITLES_UPDATE', 'Skinning.CharacterFrame', On.Titles)
+BUI.Events:RegisterUnit('KNOWN_TITLES_UPDATE', 'player', 'Skinning.CharacterFrame', On.Titles)
 
 local function ShowSkin()
     if HasConflictingCharSheet() then return end

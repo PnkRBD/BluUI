@@ -413,9 +413,10 @@ local Handlers = {
 	end,
 }
 
-for _, event in ipairs({ 'INSPECT_READY', 'PLAYER_AVG_ITEM_LEVEL_UPDATE', 'PLAYER_DIFFICULTY_CHANGED', 'ZONE_CHANGED_NEW_AREA', 'PLAYER_ROLES_ASSIGNED', 'UNIT_THREAT_LIST_UPDATE' }) do
+for _, event in ipairs({ 'INSPECT_READY', 'PLAYER_AVG_ITEM_LEVEL_UPDATE', 'PLAYER_DIFFICULTY_CHANGED', 'ZONE_CHANGED_NEW_AREA', 'PLAYER_ROLES_ASSIGNED' }) do
 	oUF.Tags.SharedEvents[event] = true
 end
+oUF.Tags.SharedEvents.UNIT_THREAT_LIST_UPDATE = 'target'
 
 for tag, handler in pairs(Handlers) do
 	oUF.Tags.Methods['bui:' .. tag] = handler
