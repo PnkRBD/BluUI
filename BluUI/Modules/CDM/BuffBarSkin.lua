@@ -104,7 +104,7 @@ local function ApplyAnchor(frame, config)
     frame:ClearAllPoints()
     local anchor = config.anchorFrame ~= "" and BUI.ResolveAnchorFrame(config.anchorFrame, config.anchorPoint)
     if anchor then
-        local anchorPoint = config.anchorPoint
+        local anchorPoint = BUI.Anchor.ResolveAnchorPoint(config.anchorPoint)
         frame:SetPoint(CornerFrom(anchorPoint, goingUp), anchor, anchorPoint, config.anchorOffsetX, config.anchorOffsetY)
         return true
     end
@@ -209,6 +209,7 @@ local function StyleBarParts(item, config, barWidth)
         inner:SetPoint("TOPLEFT", iconFrame, "TOPLEFT", 1, -1)
         inner:SetPoint("BOTTOMRIGHT", iconFrame, "BOTTOMRIGHT", -1, 1)
         Pixel.ApplyBorder(iconFrame, borderSize, border[1], border[2], border[3], border[4])
+        if borderSize <= 0 then Pixel.HideBorder(iconFrame) end
     end
 
     local bar = item.Bar
@@ -227,6 +228,7 @@ local function StyleBarParts(item, config, barWidth)
     bar._buiBorderHost:ClearAllPoints()
     bar._buiBorderHost:SetAllPoints(bar)
     Pixel.ApplyBorder(bar._buiBorderHost, borderSize, border[1], border[2], border[3], border[4])
+    if borderSize <= 0 then Pixel.HideBorder(bar._buiBorderHost) end
 
     local stacks = iconFrame.Applications
     if not bar._buiTextLayer then
@@ -350,15 +352,6 @@ local function ScheduleRefit()
     ScheduleReflow()
 end
 
-BUI.Anchor.RegisterCallback('CDM.BuffBarSkin', function()
-    anchorRetries = 0
-    PositionViewer()
-    local config = GetSettings()
-    if not config.skinEnabled or GetEffectiveBarWidth(config) == fittedWidth then return end
-    if hooked then ScheduleRefit() end
-    if CDM.IsBuffBarPreviewShown() then CDM.ShowBuffBarPreview() end
-end)
-
 local function ReflowUnlessFitting()
     if not fitting then ScheduleReflow() end
 end
@@ -399,6 +392,14 @@ local function HookBuffBarViewer()
     if hooked then return true end
     if not CDM.HookBarViewer(OnBarItemAcquired, ScheduleRefit) then return false end
     hooked = true
+    BUI.Anchor.RegisterCallback('CDM.BuffBarSkin', function()
+        anchorRetries = 0
+        PositionViewer()
+        local config = GetSettings()
+        if not config.skinEnabled or GetEffectiveBarWidth(config) == fittedWidth then return end
+        ScheduleRefit()
+        if CDM.IsBuffBarPreviewShown() then CDM.ShowBuffBarPreview() end
+    end)
 
     local viewer = _G.BuffBarCooldownViewer
     for item in viewer.itemFramePool:EnumerateActive() do
