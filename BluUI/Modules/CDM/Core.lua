@@ -49,7 +49,7 @@ local SYNCED_SETTINGS = {
     showCooldownDecimals = true, cooldownDecimalThreshold = true,
     cooldownWarnSeconds = true, cooldownWarnColor = true,
     centerHorizontally = true, iconsPerRow = true,
-    row2Count = true, row3Count = true,
+    row2Count = true, row3Count = true, capRows = true,
     showFlash = true, showEdge = true,
     reverseSwipe = true, swipeColor = true, keepAspectRatio = true,
 }
@@ -681,16 +681,13 @@ function CDM.ClearAllHighlights()
 end
 
 function CDM.RefreshAll(immediate)
+    if not CDM.state.initialized then return end
     local db = BUI.GetDB()
 
     CDM.RefreshBuffOverrideCache()
 
     for i = 1, CDM.VIEWER_KEYS_COUNT do
         local key = CDM.VIEWER_KEYS[i]
-        if not CDM.Anchors[key] then
-            CDM.CreateAnchor(key)
-        end
-
         local viewer = _G[CDM.VIEWERS[key]]
         if db.cdm[key].enabled then
             CDM.HookViewer(viewer, key)
@@ -706,6 +703,9 @@ function CDM.RefreshAll(immediate)
     CDM.UpdateOpacity()
 
     CDM.Custom.Refresh()
+    CDM.UpdateShowOnlyOnCDWatcher()
+    CDM.UpdateHideWhenZeroWatcher()
+    CDM.RefreshBuffBarSkin()
 
     CDM.ApplyAllPositions()
 
@@ -726,8 +726,6 @@ end
 function CDM.RefreshSkinSettings()
     CDM.RefreshAll(true)
     BUI.Anchor.OnAnchorSizeChanged()
-
-    CDM.RefreshBuffBarSkin()
 end
 
 CDM.SIZE_SETTINGS = { iconWidth = true, iconHeight = true, zoom = true, keepAspectRatio = true }
