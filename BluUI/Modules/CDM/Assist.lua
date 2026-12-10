@@ -80,12 +80,27 @@ local function InstallHooks()
 		Resolve(DesiredSpell(spellID))
 	end)
 
-	EventRegistry:RegisterCallback('AssistedCombatManager.OnSetUseAssistedHighlight', ReEval, {})
+	EventRegistry:RegisterCallback('AssistedCombatManager.OnSetUseAssistedHighlight', CDM.RefreshAssistHighlight, {})
 	CDM.OnTrackedIconsChanged(CDM.RecheckAssistHighlight)
+end
+
+local function SyncEvents()
+	if not IsHighlightEnabled() then
+		BUI.Events:UnregisterAll(EVENT_KEY)
+		return
+	end
+	BUI.Events:Register('PLAYER_DEAD', EVENT_KEY, ReEval)
+	BUI.Events:Register('PLAYER_UNGHOST', EVENT_KEY, ReEval)
+	BUI.Events:Register('PLAYER_ALIVE', EVENT_KEY, ReEval)
+	BUI.Events:RegisterUnit('UNIT_SPELLCAST_START', 'player', EVENT_KEY, ReEval)
+	BUI.Events:RegisterUnit('UNIT_SPELLCAST_STOP', 'player', EVENT_KEY, ReEval)
+	BUI.Events:RegisterUnit('UNIT_SPELLCAST_CHANNEL_START', 'player', EVENT_KEY, ReEval)
+	BUI.Events:RegisterUnit('UNIT_SPELLCAST_CHANNEL_STOP', 'player', EVENT_KEY, ReEval)
 end
 
 local function Sync()
 	InstallHooks()
+	SyncEvents()
 	if activeIcon then
 		ClearHighlight(activeIcon)
 		activeIcon = nil
@@ -95,13 +110,6 @@ local function Sync()
 end
 
 function CDM.InitAssistHighlight()
-	BUI.Events:Register('PLAYER_DEAD', EVENT_KEY, ReEval)
-	BUI.Events:Register('PLAYER_UNGHOST', EVENT_KEY, ReEval)
-	BUI.Events:Register('PLAYER_ALIVE', EVENT_KEY, ReEval)
-	BUI.Events:RegisterUnit('UNIT_SPELLCAST_START', 'player', EVENT_KEY, ReEval)
-	BUI.Events:RegisterUnit('UNIT_SPELLCAST_STOP', 'player', EVENT_KEY, ReEval)
-	BUI.Events:RegisterUnit('UNIT_SPELLCAST_CHANNEL_START', 'player', EVENT_KEY, ReEval)
-	BUI.Events:RegisterUnit('UNIT_SPELLCAST_CHANNEL_STOP', 'player', EVENT_KEY, ReEval)
 	Sync()
 end
 
