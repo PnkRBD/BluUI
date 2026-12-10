@@ -165,7 +165,7 @@ local function CenterNow()
 		anchor:Hide()
 		return
 	end
-	anchor:Show()
+	if not anchor._opacityHidden then anchor:Show() end
 
 	local spacing = Pixel.Scale(settings.spacing)
 	local scaledWidth = Pixel.Scale(settings.iconWidth)
