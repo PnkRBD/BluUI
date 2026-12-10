@@ -17,7 +17,7 @@ function Mage.IsArcane() return isArcane end
 if not playerIsMage then return end
 
 local Tools = BUI.Tools
-local scan = BUI.BuffTracking.NewCDMScan(SALVO_SPELLS)
+local scan
 
 local function DetectSpec()
     isArcane = C_SpecializationInfo.GetSpecialization() == ARCANE
@@ -36,6 +36,7 @@ end
 
 function Mage.Initialize()
     DetectSpec()
+    scan = BUI.BuffTracking.NewCDMScan(SALVO_SPELLS)
     scan.Build()
     local Display = BUI.BuffTracking.Display
     Display.CreateTracker({
@@ -48,7 +49,7 @@ function Mage.Initialize()
         isActive      = Mage.IsArcane,
         textOnly      = true,
     }).Initialize()
+    BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'BuffTrackingMage', DetectSpec)
 end
 
 BUI.Events:OnLogin('BuffTrackingMage', Mage.Initialize, 'buffTracking')
-BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'BuffTrackingMage', DetectSpec)

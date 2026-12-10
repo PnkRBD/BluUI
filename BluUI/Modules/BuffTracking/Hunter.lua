@@ -33,8 +33,7 @@ local RAPID_FIRE_SPELL = 257044
 local AIMED_SHOT_SPELL = 19434
 local NATURES_ALLY_PROCS = { 1273126, 1276720 }
 
-local KILL_COMMAND_BEAST_MASTERY_ID = 34026
-local KILL_COMMAND_SURVIVAL_ID      = 259489
+local KILL_COMMAND_SURVIVAL_ID = 259489
 
 local COBRA_SHOT_SPELL  = 193455
 local BARBED_SHOT_SPELL = 217200
@@ -219,8 +218,7 @@ end
 
 function Hunter.GetRaptorPromptStacks()
 	if tipOfSpearStacks > 0 or HasRaptorSwipe() then return 0 end
-	local spellID = isBeastMastery and KILL_COMMAND_BEAST_MASTERY_ID or KILL_COMMAND_SURVIVAL_ID
-	if Tools.IsSpellOnCooldown(spellID) ~= true then return 0 end
+	if Tools.IsSpellOnCooldown(KILL_COMMAND_SURVIVAL_ID) ~= true then return 0 end
 	return 1
 end
 
@@ -323,6 +321,13 @@ function Hunter.Update()
 	if now == lastPolledTime then return end
 	lastPolledTime = now
 	PollTipStacks()
+end
+
+local lastPackLeaderPoll = -1
+function Hunter.UpdatePackLeader()
+	local now = GetTime()
+	if now == lastPackLeaderPoll then return end
+	lastPackLeaderPoll = now
 	PollPackLeader()
 end
 

@@ -312,7 +312,7 @@ function PackLeader.Create()
     end
 
     function tracker.Update()
-        Hunter.Update()
+        Hunter.UpdatePackLeader()
         if not Hunter.ConsumePackLeaderDirty() then return end
         Render()
     end
