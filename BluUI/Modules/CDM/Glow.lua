@@ -202,15 +202,14 @@ do
 
 	local function ReapplyIcon(icon)
 		local frameData = FrameData[icon]
-		if not frameData or not frameData.glowActive then return end
+		if not frameData or not frameData.procGlow then return end
 
-		local wasProcGlow = frameData.procGlow
 		CDM.StopProcGlow(icon)
 
 		if glowsEnabled then
 			CDM.HideBlizzardGlow(icon)
 			CDM.StartProcGlow(icon)
-			frameData.procGlow = wasProcGlow and frameData.glowActive
+			frameData.procGlow = frameData.glowActive
 		else
 			CDM.ShowBlizzardGlow(icon)
 		end
@@ -276,7 +275,7 @@ function CDM.SetupGlowHooks()
 		local frameData = FrameData[icon]
 		if not frameData then return end
 		frameData.procPending = nil
-		if not frameData.glowActive then return end
+		if not frameData.procGlow then return end
 		pendingHide[icon] = true
 		DrainHides()
 	end)
