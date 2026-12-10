@@ -9,7 +9,7 @@ local Dragging = BUI.Dragging
 local BLANK = BUI.C.FALLBACK_TEXTURE
 
 local STAT_KEYS = { 'timeLevel', 'timeSession', 'levelingIn', 'completed' }
-local XP_EVENTS = { 'PLAYER_XP_UPDATE', 'PLAYER_LEVEL_UP', 'UPDATE_EXHAUSTION', 'UPDATE_FACTION', 'PLAYER_ENTERING_WORLD', 'TIME_PLAYED_MSG' }
+local XP_EVENTS = { 'PLAYER_LEVEL_UP', 'UPDATE_EXHAUSTION', 'UPDATE_FACTION', 'PLAYER_ENTERING_WORLD', 'TIME_PLAYED_MSG' }
 local BLIZZARD_CONTAINERS = { MainStatusTrackingBarContainer, SecondaryStatusTrackingBarContainer }
 local RENOWN_COLOR = { 0, 0.68, 0.94 }
 local PARAGON_COLOR = { 0, 0.75, 0.44 }
@@ -699,6 +699,7 @@ local function CreateBars()
 	for _, event in ipairs(XP_EVENTS) do
 		BUI.Events:Register(event, 'Skinning.XPBar', OnXPBarEvent)
 	end
+	BUI.Events:RegisterUnit('PLAYER_XP_UPDATE', 'player', 'Skinning.XPBar', OnXPBarEvent)
 
 	barFrame:Hide()
 end
