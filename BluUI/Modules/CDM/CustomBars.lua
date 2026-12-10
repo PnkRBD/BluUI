@@ -795,12 +795,14 @@ function CustomBars.UpdateOpacity()
             local opacity = globalOpacity * (settings[barIndex].barOpacity / 100)
             if opacity <= 0 or not settings[barIndex].enabled then
                 bar.frame:Hide()
-            else
+            elseif bar.frame:IsShown() then
                 bar.frame:SetAlpha(opacity)
-                bar.frame:Show()
+            else
+                UpdateBar(barIndex)
             end
         end
     end
+    CustomBars.RefreshHotEventRegistration()
 end
 
 local BAR_DEFAULTS = {
@@ -967,7 +969,7 @@ local function NeededCooldownEvents()
             local icons = bar.icons
             for iconIndex = 1, bar.count do
                 local iconType = icons[iconIndex].iconType
-                if iconType ~= "consumable" then wantSpells = true end
+                if iconType == "spell" then wantSpells = true end
                 if iconType ~= "spell" then wantItems = true end
                 if iconType == "consumable" then wantCounts = true end
             end
