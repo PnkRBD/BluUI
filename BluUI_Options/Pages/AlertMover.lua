@@ -28,13 +28,14 @@ local function PositionTool(db, options)
 	local function SideCentered() return BUI.Anchor.IsCenteredSide(getSide(), getMode()) end
 	local function CenterLocked() return Anchored() and not SideCentered() end
 	local function OffsetXLocked() return Free() or (not options.noCenter and getCentered() == true and SideCentered()) end
+	local function FreeXLocked() return Anchored() or (not options.noCenter and getCentered() == true) end
 	local frames = { { value = '', text = 'None, free on the screen' } }
 	for _, frame in ipairs(options.frames or (options.selfTag and BUI.AnchorFramesExcept(options.selfTag)) or BUI.C.ANCHOR_FRAMES) do
 		frames[#frames + 1] = { value = frame.tag, text = frame.desc }
 	end
 	local rangeX, rangeY = options.rangeX or POSITION_RANGE_X, options.rangeY or POSITION_RANGE_Y
 	local rows = {
-		Pixels(Option('Horizontal', 'posX', { min = -rangeX, max = rangeX, step = 1, disabled = Anchored })),
+		Pixels(Option('Horizontal', 'posX', { min = -rangeX, max = rangeX, step = 1, disabled = FreeXLocked })),
 		Pixels(Option('Vertical', 'posY', { min = -rangeY, max = rangeY, step = 1, disabled = Anchored })),
 	}
 	if not options.noCenter then
