@@ -66,17 +66,39 @@ local function KindPins(kind)
 	return db.buffPins, (db.buffPinsOnly and 'only:' or 'pin:') .. Engine.SortedKeys(db.buffPins)
 end
 
-local function KindCandidates(kind, settings)
+local DEFENSIVE_TOKENS = { "|BIG_DEFENSIVE|", "|EXTERNAL_DEFENSIVE|" }
+
+local function DefensiveOnly(filter)
+	if not filter then return false end
+	filter = filter .. "|"
+	for tokenIndex = 1, #DEFENSIVE_TOKENS do
+		if filter:find(DEFENSIVE_TOKENS[tokenIndex], 1, true) then return true end
+	end
+	return false
+end
+
+local function RulesTakeRaidBuffs(rules)
+	local hidden = rules.hidden
+	for ruleIndex = 1, #rules do
+		local id = rules[ruleIndex]
+		local rule = AuraRules.BY_ID[id]
+		if rule and not (hidden and hidden[id]) and not DefensiveOnly(rule.engineFilter) then return true end
+	end
+	return false
+end
+
+local function KindCandidates(kind, settings, rules)
 	local polarity = KIND_POLARITY[kind]
 	local blacklist = BUI.AuraBlacklist.GroupSet(polarity)
 	local pins, pinSig = KindPins(kind)
 	local hots, hotSig
 	if kind == "buffs" then hots, hotSig = GroupFrames.HotSlots.ExcludedSpells(settings) end
+	local raidBuffs = polarity == "HELPFUL" and RulesTakeRaidBuffs(rules)
 	local cacheKey = hotSig and (kind .. hotSig) or kind
 	local cached = kindCandidates[cacheKey]
-	if cached and cached.source == blacklist and cached.pinSig == pinSig then return cached.candidates, cached.fingerprint end
+	if cached and cached.source == blacklist and cached.pinSig == pinSig and cached.raidBuffs == raidBuffs then return cached.candidates, cached.fingerprint end
 
-	cached = { source = blacklist, pinSig = pinSig, fingerprint = '' }
+	cached = { source = blacklist, pinSig = pinSig, raidBuffs = raidBuffs, fingerprint = '' }
 	kindCandidates[cacheKey] = cached
 	if pins and GroupFrames.GetDB().buffPinsOnly then
 		cached.candidates = { includeSpellIDs = pins }
@@ -88,7 +110,7 @@ local function KindCandidates(kind, settings)
 	for spellID in pairs(blacklist) do
 		exclude[spellID] = true
 	end
-	if polarity == "HELPFUL" then
+	if raidBuffs then
 		for spellID in pairs(GroupFrames.AuraRegistry.flatRaidBuffs) do
 			exclude[spellID] = true
 		end
@@ -171,8 +193,9 @@ local function ApplyKind(frame, settings, kind)
 		frame[key] = container
 	end
 
-	local candidates, candidateFingerprint = KindCandidates(kind, settings)
-	Engine.Configure(container, KindStyle(settings, kind), GroupFrames.ContainerRules(config, kind), BASE_FILTER[KIND_POLARITY[kind]], candidates, candidateFingerprint, KindExcludes(settings, kind))
+	local rules = GroupFrames.ContainerRules(config, kind)
+	local candidates, candidateFingerprint = KindCandidates(kind, settings, rules)
+	Engine.Configure(container, KindStyle(settings, kind), rules, BASE_FILTER[KIND_POLARITY[kind]], candidates, candidateFingerprint, KindExcludes(settings, kind))
 
 	container:ClearAllPoints()
 	container:SetPoint(config.anchorPoint, frame, config.relativePoint, Pixel.Scale(config.offsetX), Pixel.Scale(config.offsetY))

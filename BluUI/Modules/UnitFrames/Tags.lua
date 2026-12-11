@@ -500,10 +500,6 @@ do
 
 	local IsGroupInCombat = Tools.IsGroupInCombat
 
-	local GROUP_WATCH_UNITS = {'player'}
-	for partyIndex = 1, 4 do GROUP_WATCH_UNITS[#GROUP_WATCH_UNITS + 1] = 'party' .. partyIndex end
-	for raidIndex = 1, 40 do GROUP_WATCH_UNITS[#GROUP_WATCH_UNITS + 1] = 'raid' .. raidIndex end
-
 	local UpdateCombatTimerTags = function()
 		if directGroups.combattime.count == 0 then return end
 		combatTimerText = FormatCombatTime(GetTime() - combatStartTime)
@@ -552,12 +548,21 @@ do
 		GroupCombatCheck()
 	end
 
+	local function WatchGroupUnits()
+		BUI.Events:RegisterUnit('UNIT_FLAGS', Tools.GroupWatchUnits(), 'UF.Tags.CombatTimer.GroupWatch', OnGroupCombatSignal)
+	end
+
+	local function OnRosterWhileWatching()
+		WatchGroupUnits()
+		OnGroupCombatSignal()
+	end
+
 	local function StartWatchingGroup()
 		if groupWatchActive then return end
 		groupWatchActive = true
-		BUI.Events:RegisterUnit('UNIT_FLAGS', GROUP_WATCH_UNITS, 'UF.Tags.CombatTimer.GroupWatch', OnGroupCombatSignal)
+		WatchGroupUnits()
 		BUI.Events:Register('PLAYER_DEAD',         'UF.Tags.CombatTimer.GroupWatch', OnGroupCombatSignal)
-		BUI.Events:Register('GROUP_ROSTER_UPDATE', 'UF.Tags.CombatTimer.GroupWatch', OnGroupCombatSignal)
+		BUI.Events:Register('GROUP_ROSTER_UPDATE', 'UF.Tags.CombatTimer.GroupWatch', OnRosterWhileWatching)
 		OnGroupCombatSignal()
 	end
 
