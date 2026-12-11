@@ -40,6 +40,17 @@ function Tools.IsGroupInCombat()
     return false
 end
 
+local groupWatchUnits = {}
+
+function Tools.GroupWatchUnits()
+    wipe(groupWatchUnits)
+    groupWatchUnits[1] = 'player'
+    local prefix, count = 'party', GetNumSubgroupMembers()
+    if IsInRaid() then prefix, count = 'raid', GetNumGroupMembers() end
+    for memberIndex = 1, count do groupWatchUnits[memberIndex + 1] = prefix .. memberIndex end
+    return groupWatchUnits
+end
+
 local overrideCache = { size = 0 }
 local baseCache = { size = 0 }
 local spellCacheVersion = 1

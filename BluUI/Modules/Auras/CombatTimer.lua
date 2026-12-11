@@ -164,19 +164,21 @@ local function OnGroupCombatSignal()
     end
 end
 
-local GROUP_WATCH_UNITS = (function()
-    local units = { 'player' }
-    for partyIndex = 1, 4 do units[#units + 1] = 'party' .. partyIndex end
-    for raidIndex = 1, 40 do units[#units + 1] = 'raid' .. raidIndex end
-    return units
-end)()
+local function WatchGroupUnits()
+    BUI.Events:RegisterUnit("UNIT_FLAGS", BUI.Tools.GroupWatchUnits(), "CombatTimer.GroupWatch", OnGroupCombatSignal)
+end
+
+local function OnRosterWhileWatching()
+    WatchGroupUnits()
+    OnGroupCombatSignal()
+end
 
 local function StartWatchingGroup()
     if groupWatchActive then return end
     groupWatchActive = true
-    BUI.Events:RegisterUnit("UNIT_FLAGS", GROUP_WATCH_UNITS, "CombatTimer.GroupWatch", OnGroupCombatSignal)
+    WatchGroupUnits()
     BUI.Events:Register("PLAYER_DEAD",         "CombatTimer.GroupWatch", OnGroupCombatSignal)
-    BUI.Events:Register("GROUP_ROSTER_UPDATE", "CombatTimer.GroupWatch", OnGroupCombatSignal)
+    BUI.Events:Register("GROUP_ROSTER_UPDATE", "CombatTimer.GroupWatch", OnRosterWhileWatching)
     OnGroupCombatSignal()
 end
 

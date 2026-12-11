@@ -246,10 +246,13 @@ local function ApplyLayout(header)
 	local pins = settings.pinned[header.kind.list]
 	local hasPins = next(pins) ~= nil
 	local blacklist = BUI.AuraBlacklist.FrameSet(header.kind.filter)
+	if next(blacklist) == nil then blacklist = nil end
 	local exclude = blacklist
 	if hasPins then
 		exclude = {}
-		for spellID in pairs(blacklist) do exclude[spellID] = true end
+		if blacklist then
+			for spellID in pairs(blacklist) do exclude[spellID] = true end
+		end
 		for spellID in pairs(pins) do exclude[spellID] = true end
 	end
 	local count = config.perRow * config.rows
@@ -258,6 +261,7 @@ local function ApplyLayout(header)
 	container:SetAuraGroupLayout(GROUP_KEY, ElementLayout(config, GROUP_ORDER))
 	container:SetAuraGroupSortMethod(PIN_KEY, SortMethod(config), SortDirection(config))
 	container:SetAuraGroupSortMethod(GROUP_KEY, SortMethod(config), SortDirection(config))
+	if hasPins or not Restricted() then container:SetAuraGroupEnabled(PIN_KEY, hasPins) end
 	container:SetAuraGroupMaxFrameCount(PIN_KEY, hasPins and count or 0)
 	container:SetAuraGroupCandidateFilters(PIN_KEY, { includeSpellIDs = pins, excludeSpellIDs = blacklist })
 	container:SetAuraGroupMaxFrameCount(GROUP_KEY, pinsOnly and 0 or count)
