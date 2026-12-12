@@ -31,7 +31,7 @@ function BUI.FixLegacyValues(targetTable)
 	FixLegacyValues(targetTable, 1)
 end
 
-local PROFILE_MIGRATION_VERSION = 34
+local PROFILE_MIGRATION_VERSION = 36
 
 local AURA_GROUP_KINDS = { 'buffs', 'debuffs', 'bigDef', 'crowdControl' }
 
@@ -1162,6 +1162,27 @@ function BUI.MigrateProfile(profile)
 		local skinning = profile.skinning
 		local chat = type(skinning) == 'table' and skinning.chatSettings
 		if type(chat) == 'table' then chat.hangWrap = nil end
+	end
+
+	if not general._partyHealingBuffs then
+		general._partyHealingBuffs = true
+		local groupFrames = type(profile.groupFrames) == 'table' and profile.groupFrames
+		local party = groupFrames and type(groupFrames.party) == 'table' and groupFrames.party
+		local buffs = party and type(party.buffs) == 'table' and party.buffs
+		if buffs and SameRules(buffs.rules, { 'raidRelevant' }) and not buffs.rules.hidden then buffs.rules[1] = HEALING_RULE end
+	end
+
+	if not general._premadeLeaderColumn then
+		general._premadeLeaderColumn = true
+		local premade = type(profile.premadeGroups) == 'table' and profile.premadeGroups
+		local columns = premade and type(rawget(premade, 'columns')) == 'table' and premade.columns
+		if columns and not tContains(columns, 'name') then
+			local at = #columns + 1
+			for index, key in ipairs(columns) do
+				if key == 'title' then at = index + 1 end
+			end
+			table.insert(columns, at, 'name')
+		end
 	end
 
 	general._buiMigrationVersion = PROFILE_MIGRATION_VERSION

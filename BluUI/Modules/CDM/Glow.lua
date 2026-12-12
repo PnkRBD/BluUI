@@ -255,7 +255,7 @@ function CDM.SetupGlowHooks()
 		end
 	end)
 
-	BUI.Hook('Glow.ShowAlert', ActionButtonSpellAlertManager, 'ShowAlert', function(_, frame)
+	hooksecurefunc(ActionButtonSpellAlertManager, 'ShowAlert', function(_, frame)
 		local icon = ResolveViewerIcon(frame)
 		if not icon then return end
 		local frameData = GetFrameData(icon)
@@ -269,7 +269,7 @@ function CDM.SetupGlowHooks()
 		StartBlizzardProc(icon, frameData)
 	end)
 
-	BUI.Hook('Glow.HideAlert', ActionButtonSpellAlertManager, 'HideAlert', function(_, frame)
+	hooksecurefunc(ActionButtonSpellAlertManager, 'HideAlert', function(_, frame)
 		local icon = ResolveViewerIcon(frame)
 		if not icon then return end
 		local frameData = FrameData[icon]

@@ -170,9 +170,9 @@ end
 function ActionBars.StyleCooldown(cooldown)
 	if not cooldown._buiStyleHooked then
 		cooldown._buiStyleHooked = true
-		BUI.Hook('Style.OnSwipeColorSet', cooldown, 'SetSwipeColor', OnSwipeColorSet)
-		BUI.Hook('Style.ApplyCooldownStyle', cooldown, 'SetCooldown', ApplyCooldownStyle)
-		BUI.Hook('Style.ApplyCooldownStyle', cooldown, 'SetCooldownFromDurationObject', ApplyCooldownStyle)
+		hooksecurefunc(cooldown, 'SetSwipeColor', OnSwipeColorSet)
+		hooksecurefunc(cooldown, 'SetCooldown', ApplyCooldownStyle)
+		hooksecurefunc(cooldown, 'SetCooldownFromDurationObject', ApplyCooldownStyle)
 	end
 	cooldown._buiTextStyled = nil
 	cooldown._buiSwipeApplied = nil
@@ -467,5 +467,3 @@ function ActionBars.ApplyButtonConfig(bar)
 	end
 end
 
-BUI.Perf.Track('ActionBars.ApplyCooldownStyle', ApplyCooldownStyle)
-BUI.Perf.Track('ActionBars.OnSwipeColorSet', OnSwipeColorSet)

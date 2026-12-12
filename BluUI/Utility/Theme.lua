@@ -171,20 +171,18 @@ function BUI.GetModuleFont(moduleSettings)
 end
 
 function BUI.ApplySlug(flags)
-	flags = flags or ''
+	flags = (flags or ''):gsub('|?SLUG', '')
 	local general = GetGeneral()
-	if general and general.fontSlug then
-		if not flags:find('SLUG') then
-			flags = (flags == '') and 'SLUG' or (flags .. '|SLUG')
-		end
-	elseif flags:find('SLUG') then
-		flags = flags:gsub('|?SLUG', '')
-	end
-	return flags
+	if not general or not general.fontSlug then return flags end
+	if flags:find('THICKOUTLINE') or flags:find('MONOCHROME') then return flags end
+	return flags == '' and 'SLUG' or (flags .. '|SLUG')
 end
 
 function BUI.SmoothSlug(fontString, flags)
-	if fontString.SetSmoothScaling then fontString:SetSmoothScaling(flags:find('SLUG') ~= nil) end
+	local slug = flags:find('SLUG') ~= nil
+	if fontString.SetSmoothScaling then fontString:SetSmoothScaling(slug) end
+	local modes = Enum.FontStringScaleAnimationMode
+	if modes and fontString.SetScaleAnimationMode then fontString:SetScaleAnimationMode(slug and modes.Vertex or modes.FontSize) end
 end
 
 function BUI.GetFontOutline()

@@ -293,14 +293,12 @@ local function ReadTrinketCooldown(itemID, inventorySlot)
 	local cooldownStart, cooldownDuration = GetInventoryItemCooldown('player', inventorySlot)
 	StoreItemCooldown(itemID, cooldownStart, cooldownDuration, 1)
 end
-BUI.Perf.Track('IconEngine.ReadTrinketCooldown', ReadTrinketCooldown)
 
 local function ReadItemCooldown(itemID)
 	local cooldownStart, cooldownDuration, enable = C_Container.GetItemCooldown(itemID)
 	if not cooldownStart then cooldownStart, cooldownDuration, enable = 0, 0, 1 end
 	StoreItemCooldown(itemID, cooldownStart, cooldownDuration, enable)
 end
-BUI.Perf.Track('IconEngine.ReadItemCooldown', ReadItemCooldown)
 
 local function ItemCooldown(itemID)
 	if cooldownStarts[itemID] == nil or GetTime() >= cooldownEnds[itemID] then

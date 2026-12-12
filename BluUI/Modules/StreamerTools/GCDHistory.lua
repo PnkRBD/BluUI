@@ -156,7 +156,6 @@ local function ReleaseFade(frame)
 end
 
 local fadeDriver = CreateFrame('Frame')
-fadeDriver._buiPerfName = 'BUI_GCDHistoryFade'
 fadeDriver:Hide()
 fadeDriver:SetScript('OnUpdate', function(_, deltaTime)
     local alive = false

@@ -6,7 +6,6 @@ local ipairs = ipairs
 local wipe = wipe
 
 local BUILib = BluUI.BUILibClient
-local Skin3 = BUILib.Skin
 local Skin = BUI.Skinning
 
 local ARROW_TEXTURE = 130940

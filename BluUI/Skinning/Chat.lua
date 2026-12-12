@@ -151,8 +151,8 @@ local function StayHidden(frame, flag, shouldHide)
 	if frame[flag] then return end
 	frame[flag] = true
 	local function Reassert(shownFrame) if shouldHide(shownFrame) then shownFrame:Hide() end end
-	BUI.Hook('Chat.Reassert', frame, 'Show', Reassert)
-	BUI.Hook('Chat.SetShown', frame, 'SetShown', function(shownFrame, shown) if shown then Reassert(shownFrame) end end)
+	hooksecurefunc(frame, 'Show', Reassert)
+	hooksecurefunc(frame, 'SetShown', function(shownFrame, shown) if shown then Reassert(shownFrame) end end)
 end
 
 local function Always() return true end
@@ -1813,7 +1813,7 @@ local function InstallChat(chat)
 		ApplyTabAlpha(tab)
 	end)
 
-	BUI.Hook('Chat.FCFDock_UpdateTabs', 'FCFDock_UpdateTabs', function(dock)
+	hooksecurefunc('FCFDock_UpdateTabs', function(dock)
 		if dockTabsMoved then AlignDockTabs(dock) end
 	end)
 

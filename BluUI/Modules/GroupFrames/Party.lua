@@ -100,7 +100,6 @@ local watchedTarget
 local function OnAnchorTargetResized(target)
 	if watchedTarget == target then SyncAnchorWidth() end
 end
-BUI.Perf.Track('GroupFrames.OnAnchorTargetResized', OnAnchorTargetResized)
 
 local function WatchAnchorTarget(target)
 	if target == watchedTarget then return end

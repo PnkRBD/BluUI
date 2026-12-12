@@ -222,7 +222,6 @@ end
 local TargetTargetShown = function(shownFrame)
 	BindUnit(shownFrame, true)
 end
-BUI.Perf.Track('UnitFrames.TargetTargetShown', TargetTargetShown)
 
 BUI.oUF:RegisterInitCallback(function(frame)
 	if targetTargetFrames[frame] then frame:HookScript('OnShow', TargetTargetShown) end

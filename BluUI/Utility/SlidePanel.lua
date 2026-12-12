@@ -14,8 +14,7 @@ function BUI.SlidePanel.New(options)
     local hiddenX = options.hiddenX
 
     local function Anchor()
-        local host = options.anchor and options.anchor()
-        return host or BUI.Skinning.GetCharacterFrame() or CharacterFrame
+        return BUI.Skinning.GetCharacterFrame() or CharacterFrame
     end
 
     local function Width()
@@ -24,14 +23,7 @@ function BUI.SlidePanel.New(options)
     end
 
     local function Layer()
-        local panel = options.panel()
-        local host = options.anchor and options.anchor()
-        if host then
-            panel:SetFrameStrata(host:GetFrameStrata())
-            panel:SetFrameLevel(math.max(0, host:GetFrameLevel() - 1))
-        else
-            panel:SetFrameStrata(STRATA_BELOW[Anchor():GetFrameStrata()])
-        end
+        options.panel():SetFrameStrata(STRATA_BELOW[Anchor():GetFrameStrata()])
     end
 
     local function SetOffset(offsetX)
@@ -100,11 +92,6 @@ function BUI.SlidePanel.New(options)
         return slidePanel.open
     end
 
-    function slidePanel.OnSheet()
-        local host = options.anchor and options.anchor()
-        return not host
-    end
-
     function slidePanel.Refit()
         local panel = options.panel()
         if not slidePanel.open or not panel or panel:GetScript('OnUpdate') then return end
@@ -117,8 +104,5 @@ function BUI.SlidePanel.New(options)
 end
 
 CharacterFrame:HookScript('OnHide', function()
-    for panelIndex = 1, #panels do
-        local slidePanel = panels[panelIndex]
-        if slidePanel.OnSheet() then slidePanel.Close(true) end
-    end
+    for panelIndex = 1, #panels do panels[panelIndex].Close(true) end
 end)

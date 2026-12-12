@@ -91,10 +91,6 @@ function AuraBlacklist.HidesOnFriendly(spellID, polarity)
 	return polarity == 'HELPFUL' or C_Secrets.GetSpellAuraSecrecy(spellID) == Enum.SecrecyLevel.NeverSecret
 end
 
-function AuraBlacklist.IsGroupBlacklisted(spellID, polarity)
-	return AuraBlacklist.GroupSet(polarity)[spellID] == true
-end
-
 function AuraBlacklist.UserAdd(scope, polarity, spellID)
 	if EditsSharedStore(scope) then
 		local overrides = Overrides(polarity)

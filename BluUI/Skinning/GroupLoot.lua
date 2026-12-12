@@ -202,8 +202,8 @@ local function GrowPoint()
 end
 
 local function AnchorHooks(reapply, anchor)
-	BUI.Hook('GroupLoot.reapply', BottomManagedFrameContainer, 'Layout', reapply)
-	BUI.Hook('GroupLoot.restack', 'GroupLootContainer_Update', function(container)
+	hooksecurefunc(BottomManagedFrameContainer, 'Layout', reapply)
+	hooksecurefunc('GroupLootContainer_Update', function(container)
 		StackRolls(container, anchor, GrowPoint())
 	end)
 end

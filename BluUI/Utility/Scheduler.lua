@@ -120,7 +120,6 @@ function Scheduler.RegisterUpdate(name, callback, interval, active)
         active   = enabled,
     }
     if enabled then activeCount = activeCount + 1 end
-    if BUI.Perf then BUI.Perf.Track('Tick.' .. name, callback) end
     Refresh()
 end
 
@@ -138,17 +137,3 @@ function Scheduler.SetUpdateEnabled(name, enabled)
     end
 end
 
-function Scheduler.UnregisterUpdate(name)
-    local entry = registry[name]
-    if not entry then return end
-    if entry.active then activeCount = activeCount - 1 end
-    entry.active = false
-    registry[name] = nil
-    dirty = true
-    RecalcNextDue()
-    if activeCount > 0 then
-        ScheduleWake()
-    else
-        frame:Hide()
-    end
-end

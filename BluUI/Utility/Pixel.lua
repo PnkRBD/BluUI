@@ -369,9 +369,7 @@ end
 BUI.Events:Register('UI_SCALE_CHANGED', 'Pixel', OnScaleChanged)
 BUI.Events:Register('DISPLAY_SIZE_CHANGED', 'Pixel', OnScaleChanged)
 BUI.Events:Register('GX_RESTARTED', 'Pixel', OnGXRestarted)
-BUI.Hook('Pixel.OnScaleChanged', UIParent, "SetScale", OnScaleChanged)
+hooksecurefunc(UIParent, "SetScale", OnScaleChanged)
 
 Recompute()
 
-BUI.Perf.Track('Pixel.KillSnap', KillSnap)
-BUI.Perf.Track('Pixel.WatchSnap', WatchSnap)

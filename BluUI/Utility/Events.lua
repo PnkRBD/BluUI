@@ -5,42 +5,14 @@ local Events = {}
 BUI.Events = Events
 
 local globalFrame = CreateFrame('Frame')
-globalFrame._buiPerfName = 'BUI_Events'
 local globalCallbacks = {}
 local onceCallbacks = {}
 local onceSnapshot = {}
 
-local TRACE_SECONDS = 3
-local combatTrace
-
-local function Record(trace, kind, name, started)
-    trace[#trace + 1] = { kind = kind, name = name, ms = debugprofilestop() - started }
-end
-
-function Events:TraceCombatEnd(report)
-    combatTrace = { report = report }
-end
-
 globalFrame:SetScript('OnEvent', function(_, event, ...)
     if globalCallbacks[event] then
-        local trace = combatTrace
-        if trace and event == 'PLAYER_REGEN_ENABLED' and not trace.started then
-            trace.started = true
-            BUI.Dispatcher.trace = trace
-            for key, callback in pairs(globalCallbacks[event]) do
-                local started = debugprofilestop()
-                xpcall(callback, geterrorhandler(), event, ...)
-                Record(trace, 'handler', key, started)
-            end
-            C_Timer.After(TRACE_SECONDS, function()
-                BUI.Dispatcher.trace = nil
-                if combatTrace == trace then combatTrace = nil end
-                trace.report(trace)
-            end)
-        else
-            for _, callback in pairs(globalCallbacks[event]) do
-                xpcall(callback, geterrorhandler(), event, ...)
-            end
+        for _, callback in pairs(globalCallbacks[event]) do
+            xpcall(callback, geterrorhandler(), event, ...)
         end
     end
 
@@ -89,7 +61,6 @@ local function AcquireUnitFrame(event, unit)
     if unitFramePool[event][unit] then return unitFramePool[event][unit] end
 
     local frame = table.remove(retiredUnitFrames) or CreateFrame('Frame')
-    frame._buiPerfName = 'BUI_Events ' .. event .. ' ' .. unit
     frame:RegisterUnitEvent(event, unit)
     frame:SetScript('OnEvent', function(_, firedEvent, ...)
         local handlers = unitCallbacks[firedEvent] and unitCallbacks[firedEvent][unit]
@@ -246,18 +217,6 @@ function Events:OnTalentBurst(key, callback)
     talentBurstCallbacks[key] = callback
 end
 
-function Events:EachHandler(visit)
-    for event, handlers in pairs(globalCallbacks) do
-        for key, callback in pairs(handlers) do visit(event, key, callback) end
-    end
-    for event, units in pairs(unitCallbacks) do
-        for unit, handlers in pairs(units) do
-            for key, callback in pairs(handlers) do visit(event, key, callback, unit) end
-        end
-    end
-    for key, callback in pairs(talentBurstCallbacks) do visit('talent change', key, callback) end
-end
-
 function Events:OnLogin(key, callback, module)
     if not module then
         self:Once('PLAYER_LOGIN', key, callback)
@@ -278,7 +237,6 @@ local draining, drainingTasks, drainPosition
 local ArmSettle
 
 local drainer = CreateFrame('Frame')
-drainer._buiPerfName = 'BUI_Events combat drain'
 drainer:Hide()
 
 local function Enqueue(callback, key)
@@ -324,14 +282,7 @@ local function DrainStep()
     while drainPosition <= #draining do
         local key = draining[drainPosition]
         drainPosition = drainPosition + 1
-        local trace = combatTrace
-        if trace and trace.started then
-            local started = debugprofilestop()
-            xpcall(drainingTasks[key], geterrorhandler())
-            Record(trace, 'queued', key, started)
-        else
-            xpcall(drainingTasks[key], geterrorhandler())
-        end
+        xpcall(drainingTasks[key], geterrorhandler())
         if debugprofilestop() > deadline then return end
     end
     draining, drainingTasks = nil, nil

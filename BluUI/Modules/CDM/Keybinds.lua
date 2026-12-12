@@ -725,7 +725,7 @@ local function EnsureHooks()
     hooksInstalled = true
     for key, viewerName in pairs(CDM.VIEWERS) do
         if key ~= 'buffs' then
-            BUI.Hook('Keybinds.ScheduleRebuild', _G[viewerName], "RefreshLayout", Keybinds.ScheduleRebuild)
+            hooksecurefunc(_G[viewerName], "RefreshLayout", Keybinds.ScheduleRebuild)
         end
     end
 end

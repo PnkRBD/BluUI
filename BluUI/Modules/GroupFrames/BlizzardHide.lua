@@ -72,9 +72,9 @@ local compactHookInstalled = false
 local function installCompactHook()
 	if compactHookInstalled then return end
 	compactHookInstalled = true
-	BUI.Hook('BlizzardHide.stripCompactUnitEvents', "CompactUnitFrame_UpdateUnitEvents", stripCompactUnitEvents)
-	BUI.Hook('BlizzardHide.markCompactSetup', "CompactUnitFrame_SetUpFrame", markCompactSetup)
-	BUI.Hook('BlizzardHide.silenceCompactUnit', "CompactUnitFrame_SetUnit", silenceCompactUnit)
+	hooksecurefunc("CompactUnitFrame_UpdateUnitEvents", stripCompactUnitEvents)
+	hooksecurefunc("CompactUnitFrame_SetUpFrame", markCompactSetup)
+	hooksecurefunc("CompactUnitFrame_SetUnit", silenceCompactUnit)
 end
 
 local partyHidden = false

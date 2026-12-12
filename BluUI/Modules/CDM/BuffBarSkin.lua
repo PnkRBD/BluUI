@@ -254,7 +254,7 @@ local function SkinBarItem(item)
     item.DebuffBorder:Hide()
     if not item._buiDebuffBorderHooked then
         item._buiDebuffBorderHooked = true
-        BUI.Hook('BuffBarSkin.HideSelf', item.DebuffBorder, "Show", HideSelf)
+        hooksecurefunc(item.DebuffBorder, "Show", HideSelf)
     end
 
     if config.showIcon then
@@ -267,7 +267,7 @@ local function SkinBarItem(item)
     pip:SetAlpha(0)
     if not item.Bar._buiPipHooked then
         item.Bar._buiPipHooked = true
-        BUI.Hook('BuffBarSkin.HidePip', pip, "Show", HidePip)
+        hooksecurefunc(pip, "Show", HidePip)
     end
 
     StyleBarParts(item, config, GetEffectiveBarWidth(config))
@@ -363,13 +363,13 @@ end
 HookItemVisibility = function(item)
     if item._buiVisHooked then return end
     item._buiVisHooked = true
-    BUI.Hook('BuffBarSkin.ScheduleReflow', item, "Show", ScheduleReflow)
-    BUI.Hook('BuffBarSkin.ScheduleReflow', item, "Hide", ScheduleReflow)
-    BUI.Hook('BuffBarSkin.ScheduleReflow', item, "SetShown", ScheduleReflow)
-    BUI.Hook('BuffBarSkin.ReflowUnlessFitting', item, "SetSize", ReflowUnlessFitting)
-    BUI.Hook('BuffBarSkin.ReflowUnlessFitting', item, "SetWidth", ReflowUnlessFitting)
-    BUI.Hook('BuffBarSkin.ReflowUnlessFitting', item, "SetHeight", ReflowUnlessFitting)
-    BUI.Hook('BuffBarSkin.ReflowUnlessRestacking', item, "SetPoint", ReflowUnlessRestacking)
+    hooksecurefunc(item, "Show", ScheduleReflow)
+    hooksecurefunc(item, "Hide", ScheduleReflow)
+    hooksecurefunc(item, "SetShown", ScheduleReflow)
+    hooksecurefunc(item, "SetSize", ReflowUnlessFitting)
+    hooksecurefunc(item, "SetWidth", ReflowUnlessFitting)
+    hooksecurefunc(item, "SetHeight", ReflowUnlessFitting)
+    hooksecurefunc(item, "SetPoint", ReflowUnlessRestacking)
 end
 
 function CDM.RefreshBuffBarSkin()
@@ -408,12 +408,12 @@ local function HookBuffBarViewer()
     RestackItems(viewer)
     PositionViewer()
 
-    BUI.Hook('BuffBarSkin.SetPoint', viewer, "SetPoint", function()
+    hooksecurefunc(viewer, "SetPoint", function()
         if positioning then return end
         viewerMoved = true
         if GetSettings().skinEnabled then ScheduleReposition() end
     end)
-    BUI.Hook('BuffBarSkin.UpdateSystem', viewer, "UpdateSystem", function()
+    hooksecurefunc(viewer, "UpdateSystem", function()
         if GetSettings().skinEnabled then PositionViewer() end
     end)
 
@@ -510,4 +510,3 @@ function CDM.IsBuffBarPreviewShown()
     return previewFrames and previewFrames[1] and previewFrames[1]:IsShown() or false
 end
 
-BUI.Perf.Track('CDM.RestackItems', RestackItems)

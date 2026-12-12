@@ -66,7 +66,6 @@ local warningLastSound
 local function ShowBuffWarning(icon, text, color, remaining, spellName, font, decimalThreshold)
     if not warningFrame then
         warningFrame = CreateFrame("Frame", nil, UIParent)
-        warningFrame._buiPerfName = "BUI_CDMBuffWarning"
         warningFrame:SetSize(Pixel.Scale(500), Pixel.Scale(50))
         warningFrame:SetPoint("CENTER", UIParent, "CENTER", 0, Pixel.Scale(200))
         warningFrame:SetFrameStrata("HIGH")
@@ -1859,19 +1858,3 @@ end
 CDM.Custom.IsTrackedEntryUsable = IsTrackedEntryUsable
 CDM.Custom.UpdateIcon = UpdateIcon
 
-BUI.Perf.Track('CDM.Custom.Flush', FlushDispatch)
-BUI.Perf.Track('CDM.Custom.SpellWalk', RunSpellWalk)
-BUI.Perf.Track('CDM.Custom.ChangedSpellWalk', RunChangedSpellWalk)
-BUI.Perf.Track('CDM.Custom.ItemWalk', RunItemWalk)
-BUI.Perf.Track('CDM.Custom.UsableWalk', RunUsableWalk)
-BUI.Perf.Track('CDM.Custom.UpdateTrackedBuffIcons', UpdateTrackedBuffIcons)
-BUI.Perf.Track('CDM.Custom.UpdateRelevantBuffIcons', UpdateRelevantBuffIcons)
-BUI.Perf.Track('CDM.Custom.UpdateConsumableIcons', UpdateConsumableIcons)
-BUI.Perf.Track('CDM.Custom.RebuildItemCache', RebuildItemCache)
-BUI.Perf.Track('CDM.Custom.FlushBagUpdate', FlushBagUpdate)
-BUI.Perf.Track('CDM.Custom.AggregateCountPrio', AggregateCountPrio)
-BUI.Perf.Track('CDM.Custom.GetPotionVersions', GetPotionVersions)
-BUI.Perf.Track('CDM.Custom.DoRefresh', DoRefresh)
-BUI.Perf.Track('CDM.Custom.RefreshViewer', RefreshViewer)
-BUI.Perf.Track('CDM.Custom.SetupIcon', SetupIcon)
-BUI.Perf.Track('CDM.Custom.UpdateIcon', UpdateIcon)

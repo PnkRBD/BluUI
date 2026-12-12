@@ -1073,6 +1073,5 @@ function CustomBars.Initialize()
     CustomBars.Enable()
 end
 
-BUI.Perf.Track('CustomBars.Flush', FlushCooldownDispatch)
 
 BUI.Events:OnLogin("CustomBars", function() CustomBars.Initialize() end, "cdm")

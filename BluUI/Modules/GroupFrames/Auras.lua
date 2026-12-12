@@ -26,7 +26,7 @@ local KIND_POLARITY = {
 }
 
 local DEFAULT_RULES = {
-	buffs        = { "raidRelevant" },
+	buffs        = { "mineRaidCombat" },
 	debuffs      = { "bossAura", "priorityDebuff" },
 	bigDef       = { "bigDefensive", "externalDefensive" },
 	crowdControl = { "crowdControl" },
@@ -66,23 +66,24 @@ local function KindPins(kind)
 	return db.buffPins, (db.buffPinsOnly and 'only:' or 'pin:') .. Engine.SortedKeys(db.buffPins)
 end
 
-local DEFENSIVE_TOKENS = { "|BIG_DEFENSIVE|", "|EXTERNAL_DEFENSIVE|" }
+local RAID_BUFF_PROOF_TOKENS = { "|BIG_DEFENSIVE|", "|EXTERNAL_DEFENSIVE|", "|RAID_IN_COMBAT|" }
+local CURATED_PROOF_TOKENS = { "|CROWD_CONTROL|", "|RAID|", "|RAID_PLAYER_DISPELLABLE|", "|DISPELLABLE|" }
 
-local function DefensiveOnly(filter)
+local function HasAnyToken(filter, tokens)
 	if not filter then return false end
 	filter = filter .. "|"
-	for tokenIndex = 1, #DEFENSIVE_TOKENS do
-		if filter:find(DEFENSIVE_TOKENS[tokenIndex], 1, true) then return true end
+	for tokenIndex = 1, #tokens do
+		if filter:find(tokens[tokenIndex], 1, true) then return true end
 	end
 	return false
 end
 
-local function RulesTakeRaidBuffs(rules)
+local function RulesReachPast(rules, tokens)
 	local hidden = rules.hidden
 	for ruleIndex = 1, #rules do
 		local id = rules[ruleIndex]
 		local rule = AuraRules.BY_ID[id]
-		if rule and not (hidden and hidden[id]) and not DefensiveOnly(rule.engineFilter) then return true end
+		if rule and not (hidden and hidden[id]) and not HasAnyToken(rule.engineFilter, tokens) then return true end
 	end
 	return false
 end
@@ -93,12 +94,13 @@ local function KindCandidates(kind, settings, rules)
 	local pins, pinSig = KindPins(kind)
 	local hots, hotSig
 	if kind == "buffs" then hots, hotSig = GroupFrames.HotSlots.ExcludedSpells(settings) end
-	local raidBuffs = polarity == "HELPFUL" and RulesTakeRaidBuffs(rules)
+	local raidBuffs = polarity == "HELPFUL" and RulesReachPast(rules, RAID_BUFF_PROOF_TOKENS)
+	local skipCurated = polarity == "HARMFUL" and not RulesReachPast(rules, CURATED_PROOF_TOKENS)
 	local cacheKey = hotSig and (kind .. hotSig) or kind
 	local cached = kindCandidates[cacheKey]
-	if cached and cached.source == blacklist and cached.pinSig == pinSig and cached.raidBuffs == raidBuffs then return cached.candidates, cached.fingerprint end
+	if cached and cached.source == blacklist and cached.pinSig == pinSig and cached.raidBuffs == raidBuffs and cached.skipCurated == skipCurated then return cached.candidates, cached.fingerprint end
 
-	cached = { source = blacklist, pinSig = pinSig, raidBuffs = raidBuffs, fingerprint = '' }
+	cached = { source = blacklist, pinSig = pinSig, raidBuffs = raidBuffs, skipCurated = skipCurated, fingerprint = '' }
 	kindCandidates[cacheKey] = cached
 	if pins and GroupFrames.GetDB().buffPinsOnly then
 		cached.candidates = { includeSpellIDs = pins }
@@ -106,9 +108,10 @@ local function KindCandidates(kind, settings, rules)
 		return cached.candidates, cached.fingerprint
 	end
 
+	local curated = skipCurated and BUI.AuraBlacklist.Curated(polarity)
 	local exclude = {}
 	for spellID in pairs(blacklist) do
-		exclude[spellID] = true
+		if not (curated and curated[spellID]) then exclude[spellID] = true end
 	end
 	if raidBuffs then
 		for spellID in pairs(GroupFrames.AuraRegistry.flatRaidBuffs) do
@@ -313,7 +316,6 @@ end
 local SweepReachability = function()
 	GroupFrames.EachChild(SweepIfVisible)
 end
-BUI.Perf.Track('GroupFrames.SweepReachability', SweepReachability)
 
 function GroupFrames.SyncReachabilitySweep()
 	local wanted = GroupFrames.IsActive() and GroupFrames.GetDB().enabled and IsInGroup()

@@ -763,7 +763,6 @@ function Listing.Load()
 	local category = C_LFGList.GetLfgCategoryInfo(form.category)
 	local title = form.editMode and 'Edit your listing' or 'Start a group'
 	listing.header:SetText((title .. '  ·  ' .. (category and category.name or '')):upper())
-	finder.countText:SetText('')
 	Listing.BuildChoices(category)
 	Listing.LayoutTiles()
 	Listing.Layout()
@@ -1320,7 +1319,6 @@ function Applicants.Refresh()
 	applicants.emptyText:SetShown(message ~= nil)
 	local count = #shown == 1 and '1 applicant' or (#shown .. ' applicants')
 	applicants.countText:SetText(hidden > 0 and ('%s  ·  %d hidden by filters'):format(count, hidden) or count)
-	finder.countText:SetText(count)
 	local pop = applicants.serversPop
 	if pop and pop:IsShown() then pop:Refresh() end
 end

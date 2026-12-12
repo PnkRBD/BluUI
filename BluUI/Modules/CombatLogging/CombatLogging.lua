@@ -217,7 +217,7 @@ function CombatLogging.ToggleAnchor()
 end
 
 local function Initialize()
-	BUI.Hook('CombatLogging.Toggled', 'LoggingCombat', function(newState)
+	hooksecurefunc('LoggingCombat', function(newState)
 		if newState ~= nil then UpdateIndicator() end
 	end)
 	CombatLogging.Refresh()
