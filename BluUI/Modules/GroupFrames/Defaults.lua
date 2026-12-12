@@ -29,6 +29,7 @@ local function AuraContainer(options)
 		spacing       = options.spacing or 2,
 		rowSpacing    = options.rowSpacing or 2,
 		max           = options.max,
+		maxDuration   = 0,
 		perRow        = options.perRow,
 		stackSize     = 10,
 		stackPos      = "BOTTOMRIGHT",

@@ -41,6 +41,12 @@ local CATALOG = {
 		icon = C_Spell.GetSpellTexture(589),
 	},
 	{
+		id = 'raidFrameDebuffs', polarity = 'HARMFUL', label = 'Raid Frame Debuffs',
+		desc = 'The debuffs Blizzard\'s own raid frames show in combat.',
+		engineFilter = 'HARMFUL|RAID_IN_COMBAT',
+		icon = 'Interface\\Icons\\INV_Misc_GroupNeedMore',
+	},
+	{
 		id = 'anyDispellable', polarity = 'HARMFUL', label = 'Dispellable By Anyone',
 		desc = 'Debuffs with a dispel type (Magic, Curse, Disease, Poison, Bleed), dispellable by anyone.',
 		engineFilter = 'HARMFUL|DISPELLABLE',

@@ -179,6 +179,7 @@ local function AurasBoards(ui, parent, width, key)
 			}),
 			{ tooltip = 'Layout and sizing', title = container.title, options = {
 				Option(settings, 'Max per rule', 'max', { min = 1, max = 20, step = 1 }),
+				Option(settings, 'Hide longer than', 'maxDuration', { entries = AuraLists.MAX_DURATIONS }),
 				Option(settings, 'Per row', 'perRow', { min = 1, max = 20, step = 1 }),
 				Option(settings, 'Icon size', 'size', { min = 10, max = 48, step = 1 }),
 				Option(settings, 'Icon spacing', 'spacing', { min = 0, max = 10, step = 1 }),

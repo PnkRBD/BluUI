@@ -596,6 +596,15 @@ local function CollectRuleGroups(wanted, container, setIndex, style, rules, base
 		return
 	end
 
+	local maxDuration = style.maxDuration
+	if maxDuration and maxDuration > 0 then
+		local capped = {}
+		for key, value in pairs(candidates or {}) do capped[key] = value end
+		capped.maxDuration = maxDuration
+		candidates = capped
+		candidateSig = candidateSig .. '+max' .. maxDuration
+	end
+
 	local keepNameplateOnly = HasFilterToken(baseFilter, NAMEPLATE_ONLY_TOKEN)
 
 	local function RuleEntry(rule)
