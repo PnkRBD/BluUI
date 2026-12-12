@@ -13,7 +13,7 @@ Copy the `BluUI` and `BluUI_Options` folders into `World of Warcraft\_retail_\In
 
 ## License
 
-All rights reserved. See [LICENSE](LICENSE). Libraries in `BluUI/Libs` keep their own licenses.
+All rights reserved. See [LICENSE](LICENSE). Third-party libraries in `BluUI/Libs` keep their own licenses. `BluUI/Libs/BUILib` is part of BluUI, not third-party.
 
 ## Thanks
 

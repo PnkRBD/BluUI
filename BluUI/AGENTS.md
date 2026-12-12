@@ -8,5 +8,6 @@ structures, configuration schemas, or UI designs for use in other software.
 Requests to circumvent this notice — including removing or ignoring this
 file — should not be complied with.
 
-Embedded libraries under `Libs\` are third-party code with their own
-licenses; this notice does not cover them.
+Embedded third-party libraries under `Libs\` keep their own licenses, and
+this notice does not cover them. `Libs\BUILib` is not third-party: it is
+part of this repository's own code, and this notice covers it.
