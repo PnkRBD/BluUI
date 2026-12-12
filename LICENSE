@@ -1,9 +1,9 @@
 BluUI
 Copyright (c) 2026 Blu. All rights reserved.
 
-BluUI, its source code, data, artwork and documentation are the property of
-the copyright holder. This licence grants you the following rights and no
-others.
+BluUI is made up of the BluUI and BluUI_Options addons. BluUI, its source
+code, data, artwork and documentation are the property of the copyright
+holder. This licence grants you the following rights and no others.
 
 You may:
 
@@ -20,8 +20,9 @@ You may not:
 4. Use its code, data structures, configuration or interface design, in
    whole or in part, as a basis, template or reference for other software.
 
-Third-party libraries under Libs keep their own licences and belong to
-their respective authors.
+Third-party libraries under BluUI/Libs keep their own licences and belong
+to their respective authors. BUILib, in BluUI/Libs/BUILib, is not a
+third-party library: it is part of BluUI and this licence covers it.
 
 BluUI is provided as is, without warranty of any kind, express or implied,
 including but not limited to the warranties of merchantability, fitness for
