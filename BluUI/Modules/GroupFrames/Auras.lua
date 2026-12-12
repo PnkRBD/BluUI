@@ -142,6 +142,7 @@ local function KindStyle(settings, kind)
 		rowGap  = config.rowSpacing,
 		perRow  = math.max(1, config.perRow),
 		max     = config.max,
+		maxDuration = config.maxDuration,
 		growX   = growX,
 		growY   = growY,
 		sortMethod     = Engine.ResolveSortMethod(config.sortMethod),

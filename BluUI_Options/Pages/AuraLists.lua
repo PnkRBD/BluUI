@@ -20,6 +20,18 @@ local RULES_TIP = 'Pick which auras show here. The top rule claims its auras fir
 local AuraLists = {}
 BUI.AuraLists = AuraLists
 
+local LONGER_TIP = 'Hides auras that last longer than this, and auras with no duration'
+AuraLists.MAX_DURATIONS = {
+	{ value = 0, text = 'No limit' },
+	{ value = 30, text = '30 seconds', tip = LONGER_TIP },
+	{ value = 60, text = '1 minute', tip = LONGER_TIP },
+	{ value = 120, text = '2 minutes', tip = LONGER_TIP },
+	{ value = 300, text = '5 minutes', tip = LONGER_TIP },
+	{ value = 600, text = '10 minutes', tip = LONGER_TIP },
+	{ value = 1800, text = '30 minutes', tip = LONGER_TIP },
+	{ value = 3600, text = '1 hour', tip = LONGER_TIP },
+}
+
 local Window = BUI.OptionsKit.Window
 
 local function GroupByName(ids)

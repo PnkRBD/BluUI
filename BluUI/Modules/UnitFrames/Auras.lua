@@ -89,6 +89,7 @@ local function ResolveStyle(settings, isDebuff)
 		style.showDispelType = false
 	end
 	style.sortMethod = Engine.ResolveSortMethod(GetAuraSetting(settings, isDebuff, 'debuffSortMethod', 'buffSortMethod', nil, 'default'))
+	style.maxDuration = GetAuraSetting(settings, isDebuff, 'debuffMaxDuration', 'buffMaxDuration', nil, 0)
 	style.showStack = GetAuraSetting(settings, isDebuff, 'debuffShowStack', 'buffShowStack', 'auraShowStack')
 	style.stackSize = GetAuraSetting(settings, isDebuff, 'debuffStackSize', 'buffStackSize', 'auraStackSize')
 	style.stackPos  = GetAuraSetting(settings, isDebuff, 'debuffStackPos', 'buffStackPos', nil, 'BOTTOMRIGHT')
