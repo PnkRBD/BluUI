@@ -71,7 +71,7 @@ local function Suppress(frame)
 	frame:UnregisterAllEvents()
 	frame:SetParent(Hider())
 	frame:HookScript('OnShow', Rehide)
-	BUI.Hook('BlizzardHide.SnapParent', frame, 'SetParent', SnapParent)
+	hooksecurefunc(frame, 'SetParent', SnapParent)
 	HideFrame(frame)
 end
 

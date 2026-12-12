@@ -1533,7 +1533,7 @@ BUI.Defaults = {
 		},
 
 		premadeGroups = {
-			columns            = { 'dungeon', 'title', 'group', 'leader', 'action' },
+			columns            = { 'dungeon', 'title', 'name', 'group', 'leader', 'action' },
 			sort               = 'score',
 			scale              = 1,
 			compact            = false,
@@ -1545,8 +1545,8 @@ BUI.Defaults = {
 			hasLust            = false,
 			groupFit           = false,
 			comp               = 'any',
+			range              = 'any',
 			portals            = true,
-			portalStyle        = 'icons',
 			portalLevels       = true,
 		},
 

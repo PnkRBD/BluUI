@@ -776,23 +776,6 @@ function KeystoneReminder.ToggleTest()
     BUI.Print('Keystone reminder test shown. Run /bui party again to hide it.')
 end
 
-function KeystoneReminder.Debug()
-    local db = GetDB()
-    local entry = C_LFGList.GetActiveEntryInfo()
-    local activity = entry and C_LFGList.GetActivityInfoTable(entry.activityIDs[1])
-    local mapID, level, unit = GroupKey()
-    BUI.Print(('Keystone reminder: enabled %s, locked %s, party keys %s'):format(tostring(db.enabled), tostring(db.locked), tostring(BUI.PortalManager.ShowsPartyKeys())))
-    BUI.Print(('Listing: %s (mythic+ %s), remembered %s, dismissed %s'):format(activity and activity.fullName or 'none', tostring(activity and activity.isMythicPlusActivity), group and group.fullName or 'none', tostring(dismissed)))
-    BUI.Print(('Group %s, raid %s, instance %s, key done %s, busy %s'):format(tostring(IsInGroup()), tostring(IsInRaid()), tostring((IsInInstance())), tostring(keyDone), tostring(Busy())))
-    BUI.Print(('Group key: %s +%s from %s, wanted %s, showing %s'):format(mapID and (MapInfo(mapID) or mapID) or 'none', tostring(level), tostring(unit), tostring(WantedActivity()), tostring(current and current.activity)))
-    for _, member in ipairs(PartyKeys.UNITS) do
-        if UnitExists(member) then
-            local memberMap, memberLevel = UnitKey(member)
-            BUI.Print(('  %s: %s +%s'):format(tostring(UnitName(member)), memberMap and (MapInfo(memberMap) or memberMap) or 'no key', tostring(memberLevel)))
-        end
-    end
-end
-
 BUI.Events:OnLogin('KeystoneReminder', function()
     if GetDB().enabled then KeystoneReminder.Enable() end
 end, 'auras')

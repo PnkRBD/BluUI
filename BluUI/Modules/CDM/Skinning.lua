@@ -68,7 +68,7 @@ local function KillOverlays(icon)
                 region:SetAtlas(nil)
                 region:Hide()
                 region:SetAlpha(0)
-                BUI.Hook('CDM.SuppressShow', region, "Show", SuppressShow)
+                hooksecurefunc(region, "Show", SuppressShow)
             end
         end
     end
@@ -83,11 +83,11 @@ local function KillDebuffBorder(icon)
 
     debuffBorder:Hide()
     debuffBorder:SetAlpha(0)
-    BUI.Hook('CDM.SuppressShow', debuffBorder, "Show", SuppressShow)
+    hooksecurefunc(debuffBorder, "Show", SuppressShow)
 
     debuffBorder.Texture:Hide()
     debuffBorder.Texture:SetAlpha(0)
-    BUI.Hook('CDM.SuppressShow', debuffBorder.Texture, "Show", SuppressShow)
+    hooksecurefunc(debuffBorder.Texture, "Show", SuppressShow)
 
     borderFrameData.killed = true
 end
@@ -271,8 +271,8 @@ local function HookIconDesaturation(texture)
     if frameData.desatHooked then return end
     frameData.desatHooked = true
 
-    BUI.Hook('CDM.ReapplyDesaturation', texture, "SetDesaturation", ReapplyDesaturation)
-    BUI.Hook('CDM.ReapplyDesaturation', texture, "SetDesaturated", ReapplyDesaturation)
+    hooksecurefunc(texture, "SetDesaturation", ReapplyDesaturation)
+    hooksecurefunc(texture, "SetDesaturated", ReapplyDesaturation)
 end
 
 local function ReenforceCooldownStyle(cooldown)
@@ -359,10 +359,10 @@ local function SetupCooldown(cooldown)
 
     if not cooldownFrameData.cdHooked then
         cooldownFrameData.cdHooked = true
-        BUI.Hook('CDM.OnCooldownApplied', cooldown, 'SetCooldown', OnCooldownApplied)
-        BUI.Hook('CDM.ReenforceCooldownStyle', cooldown, 'SetCooldownFromDurationObject', ReenforceCooldownStyle)
-        BUI.Hook('CDM.ReclaimReverse', cooldown, 'SetReverse', ReclaimReverse)
-        BUI.Hook('CDM.ReclaimBling', cooldown, 'SetDrawBling', ReclaimBling)
+        hooksecurefunc(cooldown, 'SetCooldown', OnCooldownApplied)
+        hooksecurefunc(cooldown, 'SetCooldownFromDurationObject', ReenforceCooldownStyle)
+        hooksecurefunc(cooldown, 'SetReverse', ReclaimReverse)
+        hooksecurefunc(cooldown, 'SetDrawBling', ReclaimBling)
     end
 end
 
@@ -479,7 +479,7 @@ function CDM.SkinIcon(icon, settings, key)
 
     if not iconFrameData.texHooked then
         iconFrameData.texHooked = true
-        BUI.Hook('CDM.OnIconTextureChanged', texture, 'SetTexture', OnIconTextureChanged)
+        hooksecurefunc(texture, 'SetTexture', OnIconTextureChanged)
     end
     ApplyIconOverrideTexture(icon, iconFrameData)
 
@@ -518,8 +518,8 @@ function CDM.SkinIcon(icon, settings, key)
         local flashFrameData = GetFrameData(flash)
         if not flashFrameData.showHooked then
             flashFrameData.showHooked = true
-            BUI.Hook('CDM.OnCooldownFlashShow', flash, "Show", OnCooldownFlashShow)
-            BUI.Hook('CDM.OnCooldownFlashPlay', flash.FlashAnim, "Play", OnCooldownFlashPlay)
+            hooksecurefunc(flash, "Show", OnCooldownFlashShow)
+            hooksecurefunc(flash.FlashAnim, "Play", OnCooldownFlashPlay)
         end
         flashFrameData.viewerKey = key
         if not settings.showFlash then
@@ -607,6 +607,3 @@ function CDM.UnskinViewer(key)
     end
 end
 
-BUI.Perf.Track('CDM.OnCooldownApplied', OnCooldownApplied)
-BUI.Perf.Track('CDM.ReapplyDesaturation', ReapplyDesaturation)
-BUI.Perf.Track('CDM.ApplyAuraCooldownOverride', ApplyAuraCooldownOverride)

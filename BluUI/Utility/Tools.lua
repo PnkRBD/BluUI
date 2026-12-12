@@ -369,16 +369,7 @@ function Tools.CountText(count)
     return C_StringUtil.TruncateWhenZero(count)
 end
 
-local tallySecretCheck
-
-function Tools.IsSecretValue(value)
-    if tallySecretCheck then tallySecretCheck() end
-    return issecretvalue(value)
-end
-
-function Tools.TallySecretChecks(tally)
-    tallySecretCheck = tally
-end
+Tools.IsSecretValue = issecretvalue
 
 function Tools.SafeNum(value)
     if type(value) ~= "number" or issecretvalue(value) then return nil end
@@ -558,14 +549,6 @@ end
 function Tools.UnitAssistsGroup(unit)
     if not unit or not UnitInParty(unit) or Tools.SafeBool(UnitIsGroupLeader(unit)) then return false end
     return Tools.SafeBool(UnitIsGroupAssistant(unit)) and true or false
-end
-
-function Tools.SafeUnitClass(unit)
-    if not unit then return nil, nil end
-    local className, classToken = UnitClass(unit)
-    if Tools.IsSecretValue(classToken) then return nil, nil end
-    if Tools.IsSecretValue(className) then return nil, classToken end
-    return className, classToken
 end
 
 do

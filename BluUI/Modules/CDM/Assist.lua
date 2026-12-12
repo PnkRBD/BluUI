@@ -76,7 +76,7 @@ local function InstallHooks()
 	if hooked then return end
 	hooked = true
 
-	BUI.Hook('Assist.UpdateAllAssistedHighlightFramesForSpell', AssistedCombatManager, 'UpdateAllAssistedHighlightFramesForSpell', function(_, spellID)
+	hooksecurefunc(AssistedCombatManager, 'UpdateAllAssistedHighlightFramesForSpell', function(_, spellID)
 		Resolve(DesiredSpell(spellID))
 	end)
 

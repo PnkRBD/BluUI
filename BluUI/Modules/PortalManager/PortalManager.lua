@@ -60,7 +60,6 @@ local context = Skin.Define('portalManager', {
 })
 
 local panel, slide
-local host, hostOptions
 local rows = {}
 local lists, activeList
 local mapIDByName, timeLimitByMap = {}, {}
@@ -187,7 +186,6 @@ local function DeltaText(delta)
 end
 
 local castDriver = CreateFrame('Frame')
-castDriver._buiPerfName = 'BUI_PortalCast'
 castDriver:Hide()
 
 local function DetachCastFill()
@@ -551,12 +549,16 @@ local function OnCastEnd()
     if castingSpellID then StopCastFill() end
 end
 
+local function CloseForCombat()
+    slide.Close(true)
+end
+
 local EVENTS = {
     SPELL_UPDATE_COOLDOWN = QueueCooldowns,
     SPELLS_CHANGED = QueueRefresh,
     CHALLENGE_MODE_MAPS_UPDATE = OnMapsUpdated,
     PLAYER_REGEN_ENABLED = QueueRefresh,
-    PLAYER_REGEN_DISABLED = QueueRefresh,
+    PLAYER_REGEN_DISABLED = CloseForCombat,
     GROUP_ROSTER_UPDATE = QueueRefresh,
 }
 local CAST_EVENTS = {
@@ -595,16 +597,8 @@ local function ShortName(entry)
     return letters
 end
 
-local function CogConfig(settings)
-    return {
-        icon = 'cog', size = 20, iconScale = 0.7, idleColor = { Painter.Color('skinLabel') },
-        tooltip = 'Portal options', title = 'Portals', width = 220, options = settings,
-    }
-end
-
-local function FillSettings(target, source)
-    wipe(target)
-    for index, option in ipairs(source) do target[index] = option end
+function BUI.PortalManager.ShortName(name)
+    return ShortName(FindEntry(name) or { name = name })
 end
 
 local function StripEntries()
@@ -692,7 +686,7 @@ end
 RefreshStrip = function()
     if not strip or not strip:IsShown() then return end
     local inCombat = InCombatLockdown()
-    local entries = StripEntries()
+    local entries = strip.options.icons() and StripEntries() or {}
     if #stripButtons < #entries then
         if inCombat then
             BUI.Events:AfterCombat(RefreshStrip, 'PortalManager.Strip')
@@ -704,9 +698,7 @@ RefreshStrip = function()
     if not inCombat then
         for index = #entries + 1, #stripButtons do stripButtons[index]:Hide() end
     end
-    strip.cog:ClearAllPoints()
-    strip.cog:SetPoint('TOP', 0, -(#entries * StripPitch()))
-    strip:SetSize(Pixel.Scale(STRIP.icon), (#entries + 1) * StripPitch() - Pixel.PixelSize(1))
+    strip:SetSize(Pixel.Scale(STRIP.icon), math.max(1, #entries * StripPitch() - Pixel.PixelSize(1)))
 end
 
 local function RefreshStripCooldowns()
@@ -727,32 +719,10 @@ local STRIP_EVENTS = {
     end,
 }
 
-local function SyncPanelCog()
-    if not panel then return end
-    if not hostOptions then
-        if panel.cog then panel.cog:Hide() end
-        return
-    end
-    if not panel.cog then
-        panel.settings = {}
-        panel.cog = BUILib.Controls.Icon(panel, CogConfig(panel.settings)).frame
-        panel.cog:SetPoint('RIGHT', panel.titleBar.closeBtn.frame, 'LEFT', Pixel.Scale(-4), 0)
-        panel.cog:SetFrameLevel(panel:GetFrameLevel() + 10)
-    end
-    FillSettings(panel.settings, hostOptions.settings)
-    panel.cog:Show()
-end
-
-local function Undock()
-    host, hostOptions = nil, nil
-    SyncPanelCog()
-end
-
 slide = BUI.SlidePanel.New({
     skin = 'portalManager',
     width = PANEL_W,
     hiddenX = -PANEL_W,
-    anchor = function() return host end,
     panel = function() return panel end,
     build = BuildPanel,
     onOpen = function()
@@ -762,13 +732,11 @@ slide = BUI.SlidePanel.New({
         RebuildMapLookup()
         RefreshContent()
         panel.scroll:SetVerticalScroll(0)
-        SyncPanelCog()
     end,
     onClose = function()
         ListenWhileOpen(false)
         BUI.PartyKeys.Listen('PortalManager', nil)
         StopCastFill()
-        if hostOptions then hostOptions.onClosed() end
     end,
 })
 
@@ -780,29 +748,11 @@ function BUI.PortalManager.RefreshLists()
 end
 
 function BUI.PortalManager.Toggle()
-    local docked = host ~= nil
-    Undock()
-    if docked and slide.IsOpen() then
-        slide.Refit()
-        return
-    end
     slide.Toggle()
 end
 
 function BUI.PortalManager.IsOpen()
     return slide.IsOpen()
-end
-
-function BUI.PortalManager.OpenBeside(frame, options)
-    host, hostOptions = frame, options
-    if slide.IsOpen() then slide.Refit() else slide.Open() end
-    SyncPanelCog()
-end
-
-function BUI.PortalManager.CloseBeside(frame)
-    if host ~= frame then return end
-    Undock()
-    if slide.IsOpen() then slide.Close(true) end
 end
 
 function BUI.PortalManager.RefreshStrip()
@@ -811,16 +761,8 @@ end
 
 function BUI.PortalManager.ShowStrip(parent, options)
     if not BUI.Skinning.IsSkinEnabled('portalManager') then return end
-    if not strip then
-        strip = CreateFrame('Frame', nil, parent)
-        strip.cog = CreateFrame('Frame', nil, strip, 'BackdropTemplate')
-        strip.cog:SetSize(Pixel.Scale(STRIP.icon), Pixel.Scale(STRIP.icon))
-        Skin.PaintBackdrop(strip.cog, Skin.PALETTE.panel)
-        strip.settings = {}
-        BUILib.Controls.Icon(strip.cog, CogConfig(strip.settings)).frame:SetPoint('CENTER')
-    end
+    if not strip then strip = CreateFrame('Frame', nil, parent) end
     strip.options = options
-    FillSettings(strip.settings, options.settings)
     strip:SetParent(parent)
     strip:ClearAllPoints()
     strip:SetPoint('TOPLEFT', parent, 'TOPRIGHT', -Pixel.PixelSize(1), 0)
@@ -838,7 +780,6 @@ function BUI.PortalManager.HideStrip()
 end
 
 context.OnDisable(function()
-    Undock()
     slide.Close(true)
     BUI.PortalManager.HideStrip()
 end)

@@ -536,4 +536,3 @@ function CDM.RegisterEvents()
     CDM.Custom.RegisterEvents()
 end
 
-BUI.Perf.Track('CDM.CheckCDWatchList', CheckCDWatchList)

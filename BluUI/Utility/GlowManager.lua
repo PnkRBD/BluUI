@@ -58,7 +58,6 @@ end
 function GlowManager.Start(frame, style, color, speed, lines, thickness, key, layer, length, startAnim)
     Start[style](frame, color, speed, lines, thickness, key, layer, length, startAnim)
     local glow = GlowManager.Frame(frame, style, key)
-    if glow then glow._buiPerfName = style .. ' glow' end
 end
 
 function GlowManager.Stop(frame, style, key)
@@ -84,5 +83,3 @@ function GlowManager.ResetIconState(frameData)
     frameData._deferredGlowExpiry = nil
 end
 
-BUI.Perf.Track('GlowManager.Start', GlowManager.Start)
-BUI.Perf.Track('GlowManager.Stop', GlowManager.Stop)

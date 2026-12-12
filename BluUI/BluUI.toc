@@ -44,7 +44,6 @@ Utility\Theme.lua
 Utility\Painter.lua
 Utility\Dispatcher.lua
 Utility\Events.lua
-Utility\Perf.lua
 Utility\Tools.lua
 Utility\Visibility.lua
 Utility\Math.lua
@@ -164,7 +163,6 @@ Modules\CDM\BuffBarSkin.lua
 Modules\CDM\EditModeLock.lua
 Modules\CDM\Profiles.lua
 Modules\CDM\Initialize.lua
-Modules\CDM\Benchmark.lua
 
 Modules\Celebrations\Celebrations.lua
 Modules\Auras\Auras.lua

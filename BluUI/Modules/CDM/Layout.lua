@@ -748,4 +748,3 @@ function CDM.RefreshLayoutOnly()
     CDM.SetupBuffCentering()
 end
 
-BUI.Perf.Track('CDM.ApplyIconPositions', CDM.ApplyIconPositions)

@@ -101,7 +101,7 @@ local function CommonSettings(sizes)
 		hotSlots       = { enabled = false, size = sizes.hotSize, spacing = 1, anchor = "TOPRIGHT", growth = "LEFT", offsetX = -2, offsetY = -2 },
 
 		buffs = AuraContainer({
-			enabled = sizes.buffsOn, source = "raid", size = sizes.smallAura,
+			enabled = sizes.buffsOn, source = "mine", size = sizes.smallAura,
 			spacing = sizes.auraGap, rowSpacing = sizes.auraGap, max = sizes.buffMax, perRow = sizes.buffMax,
 			growDirection = "RIGHT", anchorPoint = "BOTTOMLEFT", relativePoint = "TOPLEFT",
 			offsetY = 4,

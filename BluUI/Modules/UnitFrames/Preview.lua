@@ -621,10 +621,6 @@ function UnitFrames.HidePreview(unitType)
 	Notify()
 end
 
-function UnitFrames.TogglePreview(unitType)
-	if active[unitType] then UnitFrames.HidePreview(unitType) else UnitFrames.ShowPreview(unitType) end
-end
-
 function UnitFrames.IsPreviewShown(unitType)
 	return active[unitType] == 'preview'
 end

@@ -57,7 +57,7 @@ function CDM.SetupBlizzardOverlay()
             and CooldownViewerSettings.displayMode == "spells")
     end
 
-    BUI.Hook('Overlay.Refresh', CooldownViewerSettings, "SetDisplayMode", Refresh)
+    hooksecurefunc(CooldownViewerSettings, "SetDisplayMode", Refresh)
     CooldownViewerSettings:HookScript("OnShow", Refresh)
     CooldownViewerSettings:HookScript("OnHide", function()
         overlay:Hide()

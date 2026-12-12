@@ -626,6 +626,3 @@ BUI.oUF:RegisterInitCallback(function(frame)
 	GroupFrames.ApplyIndicatorsToChild(frame, settings)
 end)
 
-BUI.Perf.Track('GroupFrames.OnAttributeChanged', OnAttributeChanged)
-BUI.Perf.Track('GroupFrames.ShowClicks', ShowClicks)
-BUI.Perf.Track('GroupFrames.ApplySecureClicks', ApplySecureClicks)
