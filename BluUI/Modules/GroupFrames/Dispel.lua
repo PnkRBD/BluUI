@@ -167,7 +167,14 @@ local function HighlightExcludes()
 	local blacklist = BUI.AuraBlacklist.GroupSet("HARMFUL")
 	if excludeSource ~= blacklist then
 		excludeSource = blacklist
-		excludeSet = next(blacklist) and blacklist or nil
+		excludeSet = nil
+		local curated = BUI.AuraBlacklist.Curated("HARMFUL")
+		for spellID in pairs(blacklist) do
+			if not curated[spellID] then
+				excludeSet = excludeSet or {}
+				excludeSet[spellID] = true
+			end
+		end
 		excludeSignature = excludeSet and Engine.SortedKeys(excludeSet) or ""
 	end
 	return excludeSet, excludeSignature
