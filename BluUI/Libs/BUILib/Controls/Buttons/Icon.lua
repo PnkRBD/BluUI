@@ -4,8 +4,14 @@ local Controls = BUILib.Controls
 local Theme = BUILib.Theme
 local Widget = BUILib.Widget
 
+local SEPARATOR_GAP = 9
+
 local function OptionRowHeight(option)
 	return (option.kind == 'dropdown' or option.kind == 'slider' or option.kind == 'textbox') and 34 or 30
+end
+
+local function OptionSpace(option)
+	return OptionRowHeight(option) + (option.separator and SEPARATOR_GAP or 0)
 end
 
 local COLUMN_GAP = 24
@@ -18,7 +24,7 @@ local function SplitOptionColumns(options, columnCount)
 			group = { height = 0 }
 			groups[#groups + 1] = group
 		end
-		local rowHeight = OptionRowHeight(option)
+		local rowHeight = OptionSpace(option)
 		group[#group + 1] = option
 		group.height = group.height + rowHeight
 		total = total + rowHeight
@@ -65,6 +71,11 @@ local function BuildOptionRow(panel, config, option, columnX, columnWidth, yOffs
 		control = Controls.Dropdown(panel, nil, option.items, option.get(), changed, nil, option.controlWidth or 110)
 	elseif option.kind == 'textbox' then
 		control = Controls.TextBox(panel, nil, option.get(), changed, nil, option.controlWidth or 130)
+	elseif option.kind == 'action' then
+		control = Controls.Button(panel, option.text, option.controlWidth or 70, function()
+			Controls.ClosePopover()
+			option.run()
+		end)
 	else
 		control = Controls.StampCheckbox(panel, nil, option.get(), changed, nil, true, nil, "mini")
 	end
@@ -95,6 +106,16 @@ local function BuildOptionsPopover(anchorButton, config)
 				end
 				local yOffset = 0
 				for _, option in ipairs(column) do
+					if option.separator then
+						if yOffset > 0 then
+							local line = panel:CreateTexture(nil, "ARTWORK")
+							line:SetColorTexture(unpack(Theme.border.light))
+							line:SetPoint("TOPLEFT", panel, "TOPLEFT", columnX, -(yOffset + math.floor(SEPARATOR_GAP / 2)))
+							line:SetWidth(columnWidth)
+							PixelUtil.SetHeight(line, 1, 1)
+						end
+						yOffset = yOffset + SEPARATOR_GAP
+					end
 					yOffset = yOffset + BuildOptionRow(panel, config, option, columnX, columnWidth, yOffset)
 				end
 			end
