@@ -2319,6 +2319,12 @@ function Strip.PaintStart()
 	button.label:SetText(listed and 'View applicants' or 'Start a group')
 	button:SetWidth(button.label:GetUnboundedStringWidth() + Pixel.Scale(BAR.startPad * 2))
 	button:SetAlpha(button.blocker and ALPHA.dimmed or 1)
+	local back = finder.backButton
+	back:SetWidth(back.label:GetUnboundedStringWidth() + Pixel.Scale(BAR.startPad * 2))
+end
+
+function Strip.Back()
+	LFGListFrame.SearchPanel.BackButton:OnClick()
 end
 
 function Strip.StartGroup(button)
@@ -2462,6 +2468,9 @@ local function BuildMain(frame)
 	frame.startButton:SetScript('OnClick', Strip.StartGroup)
 	frame.startButton:HookScript('OnEnter', ShowActionTooltip)
 	frame.startButton:HookScript('OnLeave', GameTooltip_Hide)
+	frame.backButton = Skin.SmallButton(main, BAR.startPad * 2, BUTTON_H, 'Back')
+	frame.backButton:SetPoint('RIGHT', frame.startButton, 'LEFT', -Pixel.Scale(BAR.gap), 0)
+	frame.backButton:SetScript('OnClick', Strip.Back)
 end
 
 
@@ -2739,7 +2748,7 @@ function Look.Row(row, index)
 end
 
 function Look.Hook(frame)
-	local controls = { frame.sortDropdown, frame.raidSort, frame.searchButton, frame.startButton }
+	local controls = { frame.sortDropdown, frame.raidSort, frame.searchButton, frame.startButton, frame.backButton }
 	for _, list in ipairs({ frame.roleButtons, { frame.barView.filters } }) do
 		for _, control in ipairs(list) do controls[#controls + 1] = control end
 	end
