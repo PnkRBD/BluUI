@@ -16,30 +16,32 @@ local FRAME = {
 }
 FRAME.listBottom = FRAME.footerY + BUTTON_H + 8
 FRAME.listTop = FRAME.toolbarY + BUTTON_H + 2
-local STRIP = { top = 44, header = 18, tileH = 46, tileGap = 6, perRow = 8, tileIcon = 30, tileInset = 7, tileTextGap = 6, divider = 10 }
-local SIDE = { pad = 12, header = 18, section = 16, ratingW = 70, toggleH = 24, playstyleH = 26, toggleGap = 4, serversH = 28 }
-local BAR = { gap = 6, sortW = 130, searchW = 72, refreshGlyph = 14, editW = 70, blizzardW = 150, mythicW = 120, startW = 120, searchBoxGap = 12, autoComplete = 'DIALOG',
-	hint = 'Search +10, 10-15 or a dungeon', completeGap = 2, searchGlyph = 13, searchInset = 10, clearSize = 10, caretH = 14, blink = 0.5,
+local STRIP = { top = 44, header = 18, divider = 10 }
+local SIDE = { pad = 12, header = 18, section = 16, ratingW = 70, toggleH = 24, toggleGap = 4, serversH = 28 }
+local BAR = { gap = 6, sortW = 130, searchW = 72, refreshGlyph = 14, startPad = 14, searchBoxGap = 12, autoComplete = 'DIALOG',
+	hint = 'Search +10, 10-15 or a dungeon', raidHint = 'Search raid groups', completeGap = 2, searchGlyph = 13, searchInset = 10, clearSize = 10, caretH = 14, blink = 0.5,
 }
-local ROW = { pad = 4, inset = 6, columnGap = 8, signUp = 64, cancel = 56, signWait = 3, noteLift = 0.4, statusGap = 6, slot = 18, slotGap = 2, role = 24, roleIcon = 18, roleGap = 4, coverLevel = 10, coverSize = 14 }
+local ROW = { pad = 4, inset = 6, columnGap = 8, actionPad = 4, mark = 3, signWait = 3, noteLift = 0.4, statusGap = 6, slot = 18, slotGap = 2, role = 24, roleIcon = 18, roleGap = 4, coverLevel = 10, coverSize = 14, countIcon = 12 }
 local LEVEL = { popover = 40 }
 local BESIDE = {
-	barTop = 44, barGap = 10, chipGap = 6, square = 34, squareGap = 4, groupGap = 10, rowGap = 10, nameSize = 10,
+	barTop = 54, square = 44, squareGap = 4, groupGap = 10, rowGap = 20, nameSize = 12, fullName = 90, namePad = 6,
+	filtersW = 96, tagPad = 8, crossSize = 9, tagGap = 6, tagRoom = 280, searchW = 220,
 	window = 0.72, stripe = 0.92, edge = 2, faint = 0.5,
 }
 BESIDE.chipsTop = BESIDE.barTop + BESIDE.square + BESIDE.rowGap
 local POP = {
-	pad = 12, gap = 4, header = 18, headerMid = 6, linkGap = 10, section = 8, checkRow = 24, rowInset = 8, checkIcon = 18,
-	textGap = 8, tickSize = 12, dungeonW = 210, dungeonGap = 12, serversW = 290, serversListH = 240, serverRow = 24, eye = 16,
+	pad = 12, gap = 4, header = 18, headerMid = 6, section = 8, checkRow = 24, rowInset = 8, checkIcon = 18,
+	textGap = 8, tickSize = 12, serversW = 290, serversListH = 240, serverRow = 24, eye = 16,
 	flagW = 52, flagH = 22, languageGap = 12, ratingDigits = 4, columnsW = 240, columnRow = 28, columnGap = 4,
-	tabH = 26, tabPad = 8, tabGap = 2, stateW = 64, suggestions = 5, pageH = 152,
+	tabH = 26, tabPad = 8, tabGap = 2, stateW = 64, suggestions = 5, pageH = 152, filterColW = 160, filterGap = 14,
+	filterHead = 24, headRule = 16,
 }
-local ALPHA = { dimmed = 0.45, emptyRole = 0.3, tileOff = 0.45, lit = 0.08, plate = 0.8 }
+local ALPHA = { dimmed = 0.45, emptyRole = 0.3, tileOff = 0.45, lit = 0.08, rowLit = 0.04, tagEdge = 0.55, plate = 0.8 }
 local FILTER = {
 	search = Enum.LFGListFilter.Recommended,
 	preferred = Enum.LFGListFilter.PvE,
 	season = bit.bor(Enum.LFGListFilter.CurrentSeason, Enum.LFGListFilter.PvE),
-	other = bit.bor(Enum.LFGListFilter.CurrentExpansion, Enum.LFGListFilter.NotCurrentSeason, Enum.LFGListFilter.PvE),
+	raid = bit.bor(Enum.LFGListFilter.Recommended, Enum.LFGListFilter.PvE),
 }
 local SLIDE_TIME = 0.16
 local SLIDE = { easing = Motion.Ease.outCubic }
@@ -53,11 +55,12 @@ local COLUMNS = {
 	{ key = 'name', label = 'Leader name', width = 120 },
 	{ key = 'group', label = 'Group members', width = 98 },
 	{ key = 'leader', label = 'Leader score', width = 44 },
-	{ key = 'action', label = 'Sign up button', width = 104 },
+	{ key = 'action', label = 'Sign up', width = 116 },
 }
 local MENU_W = 230
 local MAX_APPLICATIONS = 5
 local DUNGEON_CATEGORY = 2
+local RAID_CATEGORY = 3
 local FALLBACK_ICON = 'Interface/Icons/INV_Relics_Hourglass'
 local CENSORED_TITLE = 'Title hidden'
 local ALL, ANY = 'All', 'Any'
@@ -147,7 +150,7 @@ local STATUS_DONE = {
 
 local context = Skin.Define('premadegroups', {
 	name = 'Premade Groups',
-	description = 'Replaces Premade Groups with a Mythic+ list: filters, leader scores and one-click sign up with your saved roles.',
+	description = 'Replaces Premade Groups for dungeons and raids: filters, leader scores and one-click sign up with your saved roles.',
 	icon = 'Interface/LFGFrame/UI-LFG-PORTRAIT',
 	newLook = true,
 	optIn = true,
@@ -158,19 +161,36 @@ local entries, rows, activities, rank, searchRealms = {}, {}, {}, {}, {}
 local entryByID, dirtyIDs, rowByID, seen = {}, {}, {}, {}
 local panels, searchedWith = {}, { dungeons = {} }
 local inSearch, notInSearch = {}, {}
-local rowsCompact, dungeonGroups, columnWidths
+local rowsCompact, columnWidths
+local dungeonGroups = {}
 local advanced, pickedDungeons
 local dungeonsCleared = false
 local openPanel, searchBorrow
 local resortPending = true
 local searching, searchFailed, searched = false, false, false
-local skipTakeover = false
 local RefreshContent, ApplyLayout
 local Panel, Strip, Bar, Look = {}, {}, {}, {}
+local Mode = { category = DUNGEON_CATEGORY, filters = 0, preferred = 0, raid = false }
+Mode.DIFFICULTIES = { DIFFICULTIES[1], DIFFICULTIES[2], DIFFICULTIES[3] }
+Mode.REQUIRE = {}
+for _, item in ipairs(REQUIRE) do
+	if item.key == 'hasTank' or item.key == 'hasHealer' or item.key == 'groupFit' then Mode.REQUIRE[#Mode.REQUIRE + 1] = item end
+end
+Mode.SORTS = {
+	{ label = 'Newest', sort = 'newest' },
+	{ label = 'Open slots', sort = 'slots' },
+	{ label = 'Most members', sort = 'members' },
+}
+
+function Mode.Difficulties()
+	return Mode.raid and Mode.DIFFICULTIES or DIFFICULTIES
+end
+
+function Mode.Require()
+	return Mode.raid and Mode.REQUIRE or REQUIRE
+end
 
 local function Settings() return BUI.GetDB().premadeGroups end
-
-local function Beside() return not Settings().classicLayout end
 
 local function Realms() return BUI.db.global.premadeRealms end
 
@@ -247,12 +267,16 @@ local function ToggleRole(role)
 end
 
 local function DungeonArt(info)
-	local name, texture, _, background = BUI.Tools.ChallengeMapForActivity(info.fullName)
-	if name then return name, texture, background end
 	local journalID = (info.mapID or 0) > 0 and C_EncounterJournal.GetInstanceForGameMap(info.mapID)
+	local journalName, loreImage, buttonImage
+	if journalID then
+		local _
+		journalName, _, _, _, loreImage, buttonImage = EJ_GetInstanceInfo(journalID)
+	end
+	local name, texture, _, background = BUI.Tools.ChallengeMapForActivity(info.fullName)
+	if name then return name, texture, background, loreImage end
 	if not journalID then return info.fullName, FALLBACK_ICON end
-	local journalName, _, _, _, loreImage, buttonImage = EJ_GetInstanceInfo(journalID)
-	return journalName, buttonImage or FALLBACK_ICON, loreImage
+	return journalName, buttonImage or FALLBACK_ICON, loreImage, loreImage
 end
 
 local function DifficultyKey(info)
@@ -267,43 +291,43 @@ local function Activity(activityID)
 	if cached ~= nil then return cached end
 	local info = C_LFGList.GetActivityInfoTable(activityID)
 	cached = false
-	if info and info.categoryID == DUNGEON_CATEGORY then
-		local name, texture, background = DungeonArt(info)
+	if info and (info.categoryID == DUNGEON_CATEGORY or info.categoryID == RAID_CATEGORY) then
+		local name, texture, background, wide = DungeonArt(info)
 		cached = {
 			name = name, label = info.isMythicPlusActivity and name or info.fullName, fullName = info.fullName,
-			texture = texture, background = background,
+			texture = texture, background = background, wide = wide,
 			groupID = info.groupFinderActivityGroupID, difficulty = DifficultyKey(info),
+			raid = info.categoryID == RAID_CATEGORY, maxPlayers = info.maxNumPlayers or 0,
 		}
 	end
 	activities[activityID] = cached
 	return cached
 end
 
-local function GroupList(filters)
+local function GroupList(category, filters)
 	local list = {}
-	for _, groupID in ipairs(C_LFGList.GetAvailableActivityGroups(DUNGEON_CATEGORY, filters)) do
+	for _, groupID in ipairs(C_LFGList.GetAvailableActivityGroups(category, filters)) do
 		local name = C_LFGList.GetActivityGroupInfo(groupID)
-		local activityID = C_LFGList.GetAvailableActivities(DUNGEON_CATEGORY, groupID, Enum.LFGListFilter.PvE)[1]
+		local activityID = C_LFGList.GetAvailableActivities(category, groupID, Enum.LFGListFilter.PvE)[1]
 		local activity = activityID and Activity(activityID)
-		if name then list[#list + 1] = { groupID = groupID, label = name, texture = activity and activity.texture or FALLBACK_ICON } end
+		if name then
+			list[#list + 1] = { groupID = groupID, label = name, texture = activity and activity.texture or FALLBACK_ICON, wide = activity and activity.wide }
+		end
 	end
 	table.sort(list, function(left, right) return left.label < right.label end)
 	return list
 end
 
 local function DungeonGroups()
-	if not dungeonGroups then dungeonGroups = { GroupList(FILTER.season), GroupList(FILTER.other) } end
-	return dungeonGroups
-end
-
-local function DungeonTotal()
-	local groups = DungeonGroups()
-	return #groups[1] + #groups[2]
-end
-
-local function CheckedDungeons()
-	if next(pickedDungeons) then return CountKeys(pickedDungeons) end
-	return dungeonsCleared and 0 or DungeonTotal()
+	local list = dungeonGroups[Mode.category]
+	if list then return list end
+	if Mode.raid then
+		list = GroupList(RAID_CATEGORY, FILTER.raid)
+	else
+		list = GroupList(DUNGEON_CATEGORY, FILTER.season)
+	end
+	dungeonGroups[Mode.category] = list
+	return list
 end
 
 local function NormaliseChoices(choices)
@@ -335,9 +359,13 @@ local function DropUnusableRoleFilters()
 end
 
 local function LoadAdvanced()
-	DropUnusableRoleFilters()
-	advanced = C_LFGList.GetAdvancedFilter()
-	NormaliseChoices(DIFFICULTIES)
+	if Mode.raid then
+		advanced = Settings().raidFilter
+	else
+		DropUnusableRoleFilters()
+		advanced = C_LFGList.GetAdvancedFilter()
+	end
+	NormaliseChoices(Mode.Difficulties())
 	NormaliseChoices(PLAYSTYLES)
 	pickedDungeons = {}
 	for _, groupID in ipairs(advanced.activities) do pickedDungeons[groupID] = true end
@@ -349,7 +377,7 @@ local function SaveFilter()
 	local list = {}
 	for groupID in pairs(pickedDungeons) do list[#list + 1] = groupID end
 	advanced.activities = list
-	C_LFGList.SaveAdvancedFilter(advanced)
+	if not Mode.raid then C_LFGList.SaveAdvancedFilter(advanced) end
 end
 
 local function AddedChoice(items)
@@ -360,6 +388,7 @@ local function AddedChoice(items)
 end
 
 local function Loosened()
+	if Mode.raid then return false end
 	for _, item in ipairs(REQUIRE) do
 		if searchedWith[item.key] and not advanced[item.key] then return true end
 	end
@@ -409,6 +438,18 @@ local function GroupFits(counts, roles, chosen)
 		free = free + left
 	end
 	return free >= roles.NONE
+end
+
+function Mode.Fits(entry, roles, chosen)
+	local activity = entry.activity
+	if not activity.raid then return GroupFits(entry.counts, roles, chosen) end
+	local size = roles and (roles.TANK + roles.HEALER + roles.DAMAGER + roles.NONE) or 1
+	return activity.maxPlayers == 0 or activity.maxPlayers - entry.info.numMembers >= size
+end
+
+function Mode.Full(entry)
+	local max = entry.activity.maxPlayers
+	return max > 0 and entry.info.numMembers >= max
 end
 
 local function MembersByRole(entry)
@@ -485,20 +526,21 @@ local function Passes(entry, classFile, chosen, roles)
 	if info.isDelisted then return false end
 	if entry.realm and Realms().hidden[entry.realm] then return false end
 	if entry.region and Realms().hiddenRegions[entry.region] then return false end
-	if advanced.needsTank and counts.TANK > 0 then return false end
-	if advanced.needsHealer and counts.HEALER > 0 then return false end
-	if advanced.needsDamage and counts.DAMAGER >= 3 then return false end
-	if advanced.needsMyClass and counts[classFile] > 0 then return false end
 	if advanced.hasTank and counts.TANK == 0 then return false end
 	if advanced.hasHealer and counts.HEALER == 0 then return false end
-	if LeaderScore(info) < advanced.minimumRating then return false end
 	if next(pickedDungeons) and not pickedDungeons[activity.groupID] then return false end
 	if activity.difficulty and not advanced[activity.difficulty] then return false end
 	local playstyle = PLAYSTYLES[info.generalPlaystyle]
 	if playstyle and not advanced[playstyle.key] then return false end
 	local settings = Settings()
+	if settings.groupFit and not Mode.Fits(entry, roles, chosen) then return false end
+	if activity.raid then return true end
+	if advanced.needsTank and counts.TANK > 0 then return false end
+	if advanced.needsHealer and counts.HEALER > 0 then return false end
+	if advanced.needsDamage and counts.DAMAGER >= 3 then return false end
+	if advanced.needsMyClass and counts[classFile] > 0 then return false end
+	if LeaderScore(info) < advanced.minimumRating then return false end
 	if settings.hasLust and not Comp.HasLust(counts) then return false end
-	if settings.groupFit and not GroupFits(counts, roles, chosen) then return false end
 	if settings.comp ~= 'any' then
 		local comp = Comp.Of(entry)
 		if comp and comp ~= settings.comp then return false end
@@ -521,8 +563,12 @@ local function EntryState(entry, chosen)
 	end
 	local counts = entry.counts
 	if entry.info.isDelisted then return 'Delisted', true end
-	if counts.TANK_REMAINING + counts.HEALER_REMAINING + counts.DAMAGER_REMAINING == 0 then return 'Group full', true end
-	if not OpenSlotFor(counts, chosen) then return 'No slot for you', true end
+	if entry.activity.raid then
+		if Mode.Full(entry) then return 'Group full', true end
+	else
+		if counts.TANK_REMAINING + counts.HEALER_REMAINING + counts.DAMAGER_REMAINING == 0 then return 'Group full', true end
+		if not OpenSlotFor(counts, chosen) then return 'No slot for you', true end
+	end
 	if entry.stale then return 'No longer matches', true end
 	return nil, false
 end
@@ -536,7 +582,11 @@ local SORT_KEYS = {
 	score = function(entry) return LeaderScore(entry.info) end,
 	newest = function(entry) return -entry.info.age end,
 	best = LeaderBest,
-	slots = function(entry) return entry.counts.TANK_REMAINING + entry.counts.HEALER_REMAINING + entry.counts.DAMAGER_REMAINING end,
+	slots = function(entry)
+		if entry.activity.raid then return entry.activity.maxPlayers - entry.info.numMembers end
+		return entry.counts.TANK_REMAINING + entry.counts.HEALER_REMAINING + entry.counts.DAMAGER_REMAINING
+	end,
+	members = function(entry) return entry.info.numMembers end,
 }
 local sortKey = SORT_KEYS.score
 
@@ -601,7 +651,7 @@ local function CollectEntries(chosen, resort)
 	for _, resultID in ipairs(C_LFGList.GetApplications()) do Consider(resultID) end
 	local _, results = C_LFGList.GetSearchResults()
 	for _, resultID in ipairs(results) do Consider(resultID) end
-	sortKey = SORT_KEYS[Settings().sort]
+	sortKey = SORT_KEYS[Mode.raid and Settings().raidSort or Settings().sort] or SORT_KEYS.newest
 	if resort then
 		table.sort(entries, SortEntries)
 		wipe(rank)
@@ -609,15 +659,13 @@ local function CollectEntries(chosen, resort)
 	else
 		table.sort(entries, SortByRank)
 	end
-	if Beside() then
-		local open, closed = {}, {}
-		for _, entry in ipairs(entries) do
-			local list = entry.dimmed and closed or open
-			list[#list + 1] = entry
-		end
-		for index, entry in ipairs(open) do entries[index] = entry end
-		for index, entry in ipairs(closed) do entries[#open + index] = entry end
+	local open, closed = {}, {}
+	for _, entry in ipairs(entries) do
+		local list = entry.dimmed and closed or open
+		list[#list + 1] = entry
 	end
+	for index, entry in ipairs(open) do entries[index] = entry end
+	for index, entry in ipairs(closed) do entries[#open + index] = entry end
 end
 
 local function SignUpBlocker(chosen)
@@ -633,32 +681,17 @@ end
 local function Search()
 	Snapshot()
 	searching, searchFailed = true, false
-	C_LFGList.Search(DUNGEON_CATEGORY, FILTER.search, FILTER.preferred, C_LFGList.GetLanguageSearchFilter(), nil, advanced)
+	if Mode.raid then
+		C_LFGList.Search(Mode.category, Mode.filters, Mode.preferred, C_LFGList.GetLanguageSearchFilter())
+	else
+		C_LFGList.Search(DUNGEON_CATEGORY, FILTER.search, FILTER.preferred, C_LFGList.GetLanguageSearchFilter(), nil, advanced)
+	end
 	RefreshContent()
-end
-
-local function Age(seconds)
-	if seconds < 3600 then return ('%dm'):format(math.floor(seconds / 60)) end
-	return ('%dh'):format(math.floor(seconds / 3600))
 end
 
 local function RealmText(realm)
 	if not Realms().flagged[realm] then return realm end
 	return '|cff' .. BUI.Hex(BUI.ThemeColor('danger')) .. realm .. '|r'
-end
-
-local function Subtitle(entry, settings)
-	local info = entry.info
-	local text = entry.activity.label
-	if settings.showServer and entry.realm then text = text .. '  ·  ' .. RealmText(entry.realm) end
-	local playstyle = settings.showPlaystyle and PLAYSTYLES[info.generalPlaystyle]
-	if playstyle then text = text .. '  ·  ' .. playstyle.label end
-	if settings.showAge then text = text .. '  ·  ' .. Age(info.age) end
-	if info.requiredItemLevel > 0 then text = text .. ('  ·  %d+ ilvl'):format(info.requiredItemLevel) end
-	if (info.requiredDungeonScore or 0) > 0 then text = text .. ('  ·  %d+ score'):format(info.requiredDungeonScore) end
-	local comp = settings.showComp and Comp.Of(entry)
-	if comp then text = text .. '  ·  ' .. Comp.labels[comp] end
-	return text
 end
 
 local function CreateSlot(parent, role)
@@ -758,13 +791,8 @@ local function PlaceColumn(row, column, side, offset, duration)
 end
 
 local function PlaceColumns(row, duration)
-	local beside = Beside()
-	local order = {}
-	for _, key in ipairs(Settings().columns) do
-		if beside or key ~= 'name' then order[#order + 1] = key end
-	end
+	local order = Settings().columns
 	local columns = row.columns
-	columns.name:SetShown(beside)
 	local inset, gap = Pixel.Scale(ROW.inset), Pixel.Scale(ROW.columnGap)
 	local titleIndex = 1
 	for index, key in ipairs(order) do
@@ -801,17 +829,17 @@ local function OnColumnsMoved()
 end
 
 local function RowEnter(row)
-	Pixel.SetBorderColor(row, unpack(Skin.HoverColor()))
+	row.lit:Show()
 	ShowRowTooltip(row)
 end
 
 local function PaintRowEdge(row)
-	local edge = Look.RestEdge()
+	local edge = Look.CLEAR
 	Pixel.SetBorderColor(row, edge[1], edge[2], edge[3], edge[4])
 end
 
 local function RowLeave(row)
-	PaintRowEdge(row)
+	if not row:IsMouseOver() then row.lit:Hide() end
 	GameTooltip:Hide()
 end
 
@@ -835,6 +863,10 @@ local function CreateRow(parent, layout)
 	row:SetPoint('TOPLEFT')
 	row:SetPoint('RIGHT')
 	Skin.PaintBackdrop(row, PALETTE.card)
+	row.lit = row:CreateTexture(nil, 'ARTWORK', nil, -8)
+	row.lit:SetAllPoints()
+	row.lit:SetColorTexture(1, 1, 1, ALPHA.rowLit)
+	row.lit:Hide()
 	row.columns = {}
 
 	local dungeon = Column(row, 'dungeon', height)
@@ -866,6 +898,8 @@ local function CreateRow(parent, layout)
 		slot:SetPoint('LEFT', Pixel.Scale((slotIndex - 1) * (ROW.slot + ROW.slotGap)), 0)
 		row.slots[slotIndex] = slot
 	end
+	row.countText = Text(group, 11, 'skinText')
+	row.countText:SetPoint('LEFT')
 
 	local leader = Column(row, 'leader', height)
 	row.scoreText = Text(leader, 12, 'skinTitle', 'RIGHT')
@@ -874,12 +908,20 @@ local function CreateRow(parent, layout)
 	row.bestText:SetPoint('RIGHT', 0, Pixel.Scale(layout.bestY))
 
 	local action = Column(row, 'action', height)
-	row.action = Skin.SmallButton(action, ROW.signUp, BUTTON_H, 'Sign up')
+	row.action = CreateFrame('Button', nil, action)
+	row.action:SetHeight(Pixel.Scale(BUTTON_H))
 	row.action:SetPoint('RIGHT')
+	row.action.label = Text(row.action, 11, 'skinTitle', 'RIGHT')
+	row.action.label:SetPoint('RIGHT')
 	row.action.row = row
 	row.action:SetScript('OnClick', Strip.SignUp)
-	row.action:HookScript('OnEnter', ShowActionTooltip)
-	row.action:HookScript('OnLeave', GameTooltip_Hide)
+	row.action:SetScript('OnEnter', Strip.ActionEnter)
+	row.action:SetScript('OnLeave', Strip.ActionLeave)
+	row.mark = row:CreateTexture(nil, 'OVERLAY')
+	row.mark:SetPoint('TOPLEFT')
+	row.mark:SetPoint('BOTTOMLEFT')
+	row.mark:SetWidth(Pixel.Scale(ROW.mark))
+	row.mark:Hide()
 	row.statusText = Text(action, 11, 'skinTitle', 'RIGHT')
 
 	row.cover = Strip.Cover(row)
@@ -901,16 +943,41 @@ local function FillAction(row, entry, blocker)
 	action.mode = cancel and 'cancel' or apply and 'apply' or nil
 	action.blocker = apply and blocker or nil
 	action.label:SetText(cancel and 'Cancel' or pending and 'Pending' or 'Sign up')
-	action:SetWidth(Pixel.Scale(cancel and ROW.cancel or ROW.signUp))
-	action:SetAlpha((action.blocker or pending) and ALPHA.dimmed or 1)
+	Strip.PaintAction(action)
+	action:SetWidth(action.label:GetUnboundedStringWidth() + Pixel.Scale(ROW.actionPad))
+	action:SetAlpha(action.blocker and ALPHA.dimmed or 1)
 	action:SetShown(cancel or apply or pending)
-	status:SetText(not pending and not entry.dimmed and entry.stateText or '')
+	row.mark:SetShown(cancel or pending)
+	if cancel or pending then row.mark:SetColorTexture(BUILib.Theme.GetAccent()) end
+	status:SetText(cancel and (Strip.NoteColour() .. 'Signed up|r  ·  ') or not pending and not entry.dimmed and entry.stateText or '')
 	status:ClearAllPoints()
-	if action:IsShown() then
+	if cancel then
+		status:SetPoint('RIGHT', action.label, 'LEFT')
+	elseif action:IsShown() then
 		status:SetPoint('RIGHT', action, 'LEFT', Pixel.Scale(-ROW.statusGap), 0)
 	else
 		status:SetPoint('RIGHT')
 	end
+end
+
+function Strip.PaintAction(action)
+	Painter.Text(action.label, action.mode == 'apply' and 'skinTitle' or 'skinLabel')
+end
+
+function Strip.ActionEnter(action)
+	if action.mode == 'apply' then
+		action.label:SetTextColor(Look.Lifted())
+	else
+		Painter.Text(action.label, 'skinTitle')
+	end
+	action.row.lit:Show()
+	ShowActionTooltip(action)
+end
+
+function Strip.ActionLeave(action)
+	Strip.PaintAction(action)
+	if not action.row:IsMouseOver() then action.row.lit:Hide() end
+	GameTooltip:Hide()
 end
 
 function Strip.SignUp(button)
@@ -926,6 +993,16 @@ function Strip.SignUp(button)
 		entry.signing = nil
 		RefreshContent()
 	end)
+end
+
+function Strip.RoleCounts(counts)
+	local marks = Strip.roleMarks
+	if not marks then
+		marks = {}
+		for index, role in ipairs(ROLES) do marks[index] = CreateAtlasMarkup(ROLE_ATLAS[role], ROW.countIcon, ROW.countIcon) end
+		Strip.roleMarks = marks
+	end
+	return ('%s %d  %s %d  %s %d'):format(marks[1], counts.TANK, marks[2], counts.HEALER, marks[3], counts.DAMAGER)
 end
 
 function Strip.Ago(seconds)
@@ -957,12 +1034,6 @@ end
 
 function Strip.FillTitle(row, entry, settings)
 	local info = entry.info
-	if not Beside() then
-		row.nameText:SetText(info.censored and CENSORED_TITLE or info.name)
-		row.subText:SetText(Subtitle(entry, settings))
-		return
-	end
-
 	local dungeon, title = entry.activity.label, info.name
 	local bare = info.censored or not title or IsSecret(title)
 	row.nameText:SetText(bare and dungeon or (dungeon .. '  ' .. Strip.NoteColour() .. title .. '|r'))
@@ -978,12 +1049,21 @@ local function FillRow(row, entry, blocker, settings)
 	local plainName = leaderName and not IsSecret(leaderName) and leaderName or nil
 	row.leaderText:SetText(plainName and (plainName:match('^[^%-]+') or plainName) or '')
 	row.realmText:SetText(entry.realm and RealmText(entry.realm) or '')
-	local byRole = MembersByRole(entry)
-	for slotIndex, slot in ipairs(row.slots) do
-		local player = SlotMember(byRole, slotIndex)
-		PaintSlot(slot, player and player.classFilename)
+	local raid = entry.activity.raid
+	row.countText:SetShown(raid)
+	for _, slot in ipairs(row.slots) do slot:SetShown(not raid) end
+	if raid then
+		row.countText:SetText(Strip.RoleCounts(entry.counts))
+		row.scoreText:SetText(entry.activity.maxPlayers > 0 and ('%d/%d'):format(info.numMembers, entry.activity.maxPlayers) or info.numMembers)
+		row.bestText:SetText('')
+	else
+		local byRole = MembersByRole(entry)
+		for slotIndex, slot in ipairs(row.slots) do
+			local player = SlotMember(byRole, slotIndex)
+			PaintSlot(slot, player and player.classFilename)
+		end
+		PaintLeader(row, info, settings)
 	end
-	PaintLeader(row, info, settings)
 	FillAction(row, entry, blocker)
 	local covered = entry.dimmed
 	row.cover:SetShown(covered)
@@ -1028,6 +1108,7 @@ local function PopulateRows(parent, blocker, settings)
 			row:Show()
 		elseif row then
 			row.entry = nil
+			row.lit:Hide()
 			row:Hide()
 		end
 	end
@@ -1091,7 +1172,6 @@ RefreshContent = function()
 	PaintRoles(available, chosen)
 	CollectEntries(chosen, resortPending)
 	resortPending = false
-	Strip.Paint(available)
 	Bar.Paint()
 	local blocker = SignUpBlocker(chosen)
 	PopulateRows(finder.child, blocker, settings)
@@ -1207,19 +1287,14 @@ function Panel.Header(parent, text, x, y)
 	return label
 end
 
-function Panel.Title(parent, text, x, y)
-	local label = Text(parent, 11, 'skinLabel')
-	label:SetPoint('LEFT', parent, 'TOPLEFT', Pixel.Scale(x), Pixel.Scale(-(y + POP.headerMid)))
-	label:SetText(text)
-	return label
-end
-
 function Panel.CheckEnter(check)
 	check.lit:Show()
+	Painter.Text(check.text, 'skinTitle')
 end
 
 function Panel.CheckLeave(check)
 	check.lit:Hide()
+	Painter.Text(check.text, check.tick:IsShown() and 'skinTitle' or 'skinLabel')
 end
 
 function Panel.CheckRow(parent, width, onClick, icon)
@@ -1256,22 +1331,13 @@ end
 
 function Panel.SetChecked(check, checked)
 	check.tick:SetShown(checked)
-	Painter.Text(check.text, checked and 'skinTitle' or 'skinText')
+	check.tick:SetVertexColor(Look.Lifted())
+	Painter.Text(check.text, checked and 'skinTitle' or 'skinLabel')
 end
 
 function Panel.RequireOn(item)
 	if item.own then return Settings()[item.key] == true end
 	return advanced[item.key] == true
-end
-
-function Panel.RequireSummary()
-	local names = {}
-	for _, item in ipairs(REQUIRE) do
-		if Panel.RequireOn(item) then names[#names + 1] = item.label end
-	end
-	if #names == 0 then return ANY end
-	if #names == 1 then return names[1] end
-	return ('%d selected'):format(#names)
 end
 
 function Panel.ToggleRequire(check)
@@ -1295,23 +1361,6 @@ function Panel.ToggleComp(button)
 	ApplyFilters()
 end
 
-function Panel.BuildComp(kind)
-	local width = 180
-	local inner = width - POP.pad * 2
-	local pop = Panel.Popover(kind, width, 'TOPLEFT', 'BOTTOMLEFT', 0, -POP.gap)
-	Panel.Title(pop, 'Damage type', POP.pad + POP.rowInset, POP.pad)
-	local damage, y = Panel.ChecksFor(pop, Comp.damageChoices, inner, POP.pad, POP.pad + POP.header, Panel.ToggleComp)
-	y = y + POP.section
-	Panel.Title(pop, 'Damage dealers', POP.pad + POP.rowInset, y)
-	local reach
-	reach, y = Panel.ChecksFor(pop, Comp.reachChoices, inner, POP.pad, y + POP.header, Panel.ToggleComp)
-	for _, check in ipairs(reach) do damage[#damage + 1] = check end
-	pop.checks, pop.isOn = damage, Panel.CompOn
-	pop:SetHeight(Pixel.Scale(y + POP.pad))
-	pop.Refresh = Panel.RefreshChecks
-	return pop
-end
-
 function Panel.ToggleChoice(control)
 	local key = control.item.key
 	if advanced[key] and CountOn(control.items) == 1 then return end
@@ -1325,27 +1374,11 @@ end
 
 function Panel.ToggleDungeon(control)
 	if next(pickedDungeons) == nil and not dungeonsCleared then
-		for _, list in ipairs(DungeonGroups()) do
-			for _, group in ipairs(list) do pickedDungeons[group.groupID] = true end
-		end
+		for _, group in ipairs(DungeonGroups()) do pickedDungeons[group.groupID] = true end
 	end
 	ToggleInSet(pickedDungeons, control.groupID)
 	dungeonsCleared = next(pickedDungeons) == nil
 	FilterChanged()
-end
-
-function Panel.ResetDungeons(cleared)
-	wipe(pickedDungeons)
-	dungeonsCleared = cleared
-	FilterChanged()
-end
-
-function Panel.AllDungeons()
-	Panel.ResetDungeons(false)
-end
-
-function Panel.NoDungeons()
-	Panel.ResetDungeons(true)
 end
 
 function Panel.ChecksFor(parent, items, width, x, y, onClick)
@@ -1368,10 +1401,6 @@ function Panel.PaintRequire(checks, available)
 		check:SetAlpha(usable and 1 or ALPHA.dimmed)
 		Panel.SetChecked(check, Panel.RequireOn(check.item))
 	end
-end
-
-function Panel.PaintDungeons(checks)
-	for _, check in ipairs(checks) do Panel.SetChecked(check, Panel.DungeonChecked(check.groupID)) end
 end
 
 function Panel.FilterOn(button)
@@ -1426,10 +1455,6 @@ function Panel.Toggle(parent, width, height, item, items, isOn, onClick)
 		button:HookScript('OnLeave', GameTooltip_Hide)
 	end
 	return button
-end
-
-function Panel.MinimumRating()
-	return advanced.minimumRating
 end
 
 function Panel.RatingTyped(rating)
@@ -1607,30 +1632,6 @@ function Panel.Popover(kind, width, point, relativePoint, offsetX, offsetY)
 	return pop
 end
 
-function Panel.RefreshOther(pop)
-	Panel.PaintDungeons(pop.checks)
-end
-
-function Panel.BuildOther()
-	local others = DungeonGroups()[2]
-	local width = POP.pad * 2 + POP.dungeonW * 2 + POP.dungeonGap
-	local pop = Panel.Popover('other', width, 'TOPRIGHT', 'BOTTOMRIGHT', 0, -POP.gap)
-	Panel.Title(pop, 'Other dungeons', POP.pad + POP.rowInset, POP.pad)
-	local y = POP.pad + POP.header
-	pop.checks = {}
-	for index, group in ipairs(others) do
-		local check = Panel.CheckRow(pop, POP.dungeonW, Panel.ToggleDungeon, group.texture)
-		check.groupID = group.groupID
-		check.text:SetText(group.label)
-		local column, line = (index - 1) % 2, math.floor((index - 1) / 2)
-		check:SetPoint('TOPLEFT', Pixel.Scale(POP.pad + column * (POP.dungeonW + POP.dungeonGap)), Pixel.Scale(-(y + line * POP.checkRow)))
-		pop.checks[index] = check
-	end
-	pop:SetHeight(Pixel.Scale(y + math.ceil(#others / 2) * POP.checkRow + POP.pad))
-	pop.Refresh = Panel.RefreshOther
-	return pop
-end
-
 Panel.SERVER_LISTS = {}
 
 function Panel.Notify()
@@ -1671,6 +1672,7 @@ function Panel.PaintServerTab(tab)
 	local on = tab.pop.current == tab
 	tab.page:SetShown(on)
 	tab.line:SetShown(on)
+	tab.line:SetColorTexture(BUILib.Theme.GetAccent())
 	Painter.Text(tab.text, on and 'skinTitle' or 'skinLabel')
 end
 
@@ -1689,7 +1691,6 @@ function Panel.ServerTab(pop, label, page)
 	tab.line:SetPoint('BOTTOMLEFT')
 	tab.line:SetPoint('BOTTOMRIGHT')
 	tab.line:SetHeight(Pixel.PixelSize(2))
-	tab.line:SetColorTexture(BUILib.Theme.GetAccent())
 	tab.pop, tab.page = pop, page
 	tab:SetScript('OnClick', Panel.PickServerTab)
 
@@ -1917,36 +1918,6 @@ function Panel.BuildColumns()
 	return pop
 end
 
-function Panel.RefreshRequire(pop)
-	Panel.PaintRequire(pop.checks, AvailableRoles())
-end
-
-function Panel.BuildRequire()
-	local width = FRAME.sideW - SIDE.pad * 2
-	local pop = Panel.Popover('require', width, 'TOPLEFT', 'BOTTOMLEFT', 0, -POP.gap)
-	Panel.Title(pop, LFG_LIST_REQUIRE, POP.pad + POP.rowInset, POP.pad)
-	local top = POP.pad + POP.header
-	pop.checks = Panel.ChecksFor(pop, REQUIRE, width - POP.pad * 2, POP.pad, top, Panel.ToggleRequire)
-	pop:SetHeight(Pixel.Scale(top + #REQUIRE * POP.checkRow + POP.pad))
-	pop.Refresh = Panel.RefreshRequire
-	return pop
-end
-
-function Panel.RefreshChecks(pop)
-	for _, check in ipairs(pop.checks) do Panel.SetChecked(check, pop.isOn(check)) end
-end
-
-function Panel.BuildChecks(kind, items, onClick, isOn, width, title)
-	local pop = Panel.Popover(kind, width, 'TOPLEFT', 'BOTTOMLEFT', 0, -POP.gap)
-	Panel.Title(pop, title, POP.pad + POP.rowInset, POP.pad)
-	local top = POP.pad + POP.header
-	pop.checks = Panel.ChecksFor(pop, items, width - POP.pad * 2, POP.pad, top, onClick)
-	pop.isOn = isOn
-	pop:SetHeight(Pixel.Scale(top + #items * POP.checkRow + POP.pad))
-	pop.Refresh = Panel.RefreshChecks
-	return pop
-end
-
 Panel.RATINGS = {
 	{ key = 0, label = 'Any score' }, { key = 2500, label = '2500 or more' }, { key = 3000, label = '3000 or more' },
 	{ key = 3500, label = '3500 or more' }, { key = 4000, label = '4000 or more' },
@@ -1961,13 +1932,81 @@ function Panel.PickRating(check)
 	Panel.RatingEntered()
 end
 
-Panel.BUILDERS = {
-	other = Panel.BuildOther, servers = Panel.BuildServerTabs, columns = Panel.BuildColumns, require = Panel.BuildRequire,
-	comp = Panel.BuildComp,
-	rating = function(kind) return Panel.BuildChecks(kind, Panel.RATINGS, Panel.PickRating, Panel.RatingOn, 180, 'Leader score') end,
-	difficulty = function(kind) return Panel.BuildChecks(kind, DIFFICULTIES, Panel.ToggleChoice, Panel.FilterOn, 200, LFG_LIST_DIFFICULTY) end,
-	playstyle = function(kind) return Panel.BuildChecks(kind, PLAYSTYLES, Panel.ToggleChoice, Panel.FilterOn, 200, GROUP_FINDER_FILTER_PLAYSTYLE) end,
+Panel.FILTER_SECTIONS = {
+	{ title = LFG_LIST_DIFFICULTY, items = DIFFICULTIES, onClick = Panel.ToggleChoice, isOn = Panel.FilterOn, column = 1, row = 1 },
+	{ title = GROUP_FINDER_FILTER_PLAYSTYLE, items = PLAYSTYLES, onClick = Panel.ToggleChoice, isOn = Panel.FilterOn, column = 2, row = 1 },
+	{ title = 'Damage type', items = Comp.damageChoices, onClick = Panel.ToggleComp, isOn = Panel.CompOn, column = 3, row = 1 },
+	{ title = 'Damage dealers', items = Comp.reachChoices, onClick = Panel.ToggleComp, isOn = Panel.CompOn, column = 1, row = 2 },
+	{ title = 'Leader score', items = Panel.RATINGS, onClick = Panel.PickRating, isOn = Panel.RatingOn, column = 2, row = 2 },
+	{ title = LFG_LIST_REQUIRE, items = REQUIRE, onClick = Panel.ToggleRequire, require = true, column = 3, row = 2 },
 }
+
+Panel.SECTIONS = {
+	filters = Panel.FILTER_SECTIONS,
+	raidFilters = {
+		{ title = LFG_LIST_DIFFICULTY, items = Mode.DIFFICULTIES, onClick = Panel.ToggleChoice, isOn = Panel.FilterOn, column = 1, row = 1 },
+		{ title = GROUP_FINDER_FILTER_PLAYSTYLE, items = PLAYSTYLES, onClick = Panel.ToggleChoice, isOn = Panel.FilterOn, column = 2, row = 1 },
+		{ title = LFG_LIST_REQUIRE, items = Mode.REQUIRE, onClick = Panel.ToggleRequire, require = true, column = 3, row = 1 },
+	},
+}
+
+function Panel.RefreshFilters(pop)
+	local available = AvailableRoles()
+	for _, group in ipairs(pop.groups) do
+		if group.require then
+			Panel.PaintRequire(group.checks, available)
+		else
+			for _, check in ipairs(group.checks) do Panel.SetChecked(check, group.isOn(check)) end
+		end
+	end
+end
+
+function Panel.BuildFilters(kind)
+	local columnW = POP.filterColW
+	local pop = Panel.Popover(kind, POP.pad * 2 + columnW * 3 + POP.filterGap * 2, 'TOPLEFT', 'BOTTOMLEFT', 0, -POP.gap)
+	local sections, tallest = Panel.SECTIONS[kind], {}
+	for _, section in ipairs(sections) do
+		tallest[section.row] = math.max(tallest[section.row] or 0, #section.items)
+	end
+	local tops, bottom = {}, POP.pad
+	for row, count in ipairs(tallest) do
+		tops[row] = bottom + (row > 1 and POP.filterGap or 0)
+		bottom = tops[row] + POP.filterHead + count * POP.checkRow
+	end
+
+	pop.groups = {}
+	for _, section in ipairs(sections) do
+		local x, y = POP.pad + (section.column - 1) * (columnW + POP.filterGap), tops[section.row]
+		Panel.Header(pop, section.title, x + POP.rowInset, y)
+		local rule = Rule(pop)
+		rule:SetSize(Pixel.Scale(columnW - POP.rowInset * 2), Pixel.PixelSize(1))
+		rule:SetPoint('TOPLEFT', Pixel.Scale(x + POP.rowInset), Pixel.Scale(-(y + POP.headRule)))
+		local checks = Panel.ChecksFor(pop, section.items, columnW, x, y + POP.filterHead, section.onClick)
+		pop.groups[#pop.groups + 1] = { checks = checks, isOn = section.isOn, require = section.require }
+	end
+
+	local servers = Panel.LinkButton(pop, 'Servers, regions and languages', Panel.OpenServers)
+	servers:SetPoint('TOPLEFT', Pixel.Scale(POP.pad + POP.rowInset), Pixel.Scale(-(bottom + POP.section)))
+	pop:SetHeight(Pixel.Scale(bottom + POP.section + POP.header + POP.pad))
+	pop.Refresh = Panel.RefreshFilters
+	return pop
+end
+
+function Panel.OpenServers()
+	local anchor = finder.barView.filters
+	local kind = anchor.kind
+	anchor.kind = 'servers'
+	Panel.OpenPanel(anchor)
+	anchor.kind = kind
+end
+
+function Panel.OpenColumns()
+	local anchor = Mode.raid and finder.raidSort or finder.sortDropdown
+	anchor.kind, anchor.below = 'columns', true
+	Panel.OpenPanel(anchor)
+end
+
+Panel.BUILDERS = { servers = Panel.BuildServerTabs, columns = Panel.BuildColumns, filters = Panel.BuildFilters, raidFilters = Panel.BuildFilters }
 
 local function HidePanel()
 	if not openPanel then return end
@@ -1999,89 +2038,6 @@ function Panel.OpenPanel(anchor)
 	pop:Show()
 	openPanel = pop
 	BUI.Events:Register('GLOBAL_MOUSE_DOWN', 'Skinning.PremadeGroups', Panel.OutsidePress)
-end
-
-function Strip.DungeonOn(tile)
-	return Panel.DungeonChecked(tile.groupID)
-end
-
-function Strip.PaintTile(tile)
-	local on = tile.isOn(tile)
-	tile.icon:SetDesaturated(not on)
-	tile.icon:SetAlpha(on and 1 or ALPHA.tileOff)
-	Painter.Text(tile.text, on and 'skinTitle' or 'skinLabel')
-	local edge = PALETTE.edge
-	if on then
-		edge = Skin.SELECTED_COLOR
-	elseif tile:IsMouseOver() then
-		edge = Skin.HoverColor()
-	end
-	Pixel.SetBorderColor(tile, edge[1], edge[2], edge[3], edge[4])
-end
-
-function Strip.Tile(parent, group, width, isOn, onClick)
-	local tile = CreateFrame('Button', nil, parent, 'BackdropTemplate')
-	tile:SetSize(Pixel.Scale(width), Pixel.Scale(STRIP.tileH))
-	Skin.PaintBackdrop(tile, PALETTE.card)
-	tile.groupID, tile.isOn = group.groupID, isOn
-	tile.icon = tile:CreateTexture(nil, 'ARTWORK')
-	tile.icon:SetSize(Pixel.Scale(STRIP.tileIcon), Pixel.Scale(STRIP.tileIcon))
-	tile.icon:SetPoint('LEFT', Pixel.Scale(STRIP.tileInset), 0)
-	tile.icon:SetTexture(group.texture)
-	Skin.SquareIcon(tile, tile.icon, 1)
-	tile.text = Text(tile, 10, 'skinTitle')
-	tile.text:SetPoint('LEFT', tile.icon, 'RIGHT', Pixel.Scale(STRIP.tileTextGap), 0)
-	tile.text:SetPoint('RIGHT', Pixel.Scale(-STRIP.tileTextGap), 0)
-	tile.text:SetWordWrap(true)
-	tile.text:SetMaxLines(2)
-	tile.text:SetText(group.label)
-	tile.label = group.label
-	tile:SetScript('OnClick', onClick)
-	tile:SetScript('OnEnter', Strip.TileEnter)
-	tile:SetScript('OnLeave', Strip.TileLeave)
-	return tile
-end
-
-function Strip.TileEnter(tile)
-	Strip.PaintTile(tile)
-	GameTooltip:SetOwner(tile, 'ANCHOR_BOTTOM')
-	GameTooltip:SetText(tile.label)
-	GameTooltip:Show()
-end
-
-function Strip.TileLeave(tile)
-	Strip.PaintTile(tile)
-	GameTooltip:Hide()
-end
-
-function Strip.Links(view, y)
-	local others = DungeonGroups()[2]
-	local right = Pixel.Scale(-FRAME.edge)
-	local function Place(link)
-		link:SetPoint('RIGHT', view, 'TOPRIGHT', right, Pixel.Scale(-(y + POP.headerMid)))
-		right = right - link:GetWidth() - Pixel.Scale(POP.linkGap)
-	end
-	if #others > 0 then
-		local other = Panel.LinkButton(view, ('+%d other dungeons'):format(#others), Panel.OpenPanel)
-		other.kind = 'other'
-		Place(other)
-	end
-	Place(Panel.LinkButton(view, NONE, Panel.NoDungeons))
-	Place(Panel.LinkButton(view, ALL, Panel.AllDungeons))
-end
-
-function Strip.Tiles(view, y)
-	local season = DungeonGroups()[1]
-	local width = (FRAME.width - FRAME.edge * 2 - STRIP.tileGap * (STRIP.perRow - 1)) / STRIP.perRow
-	view.tiles = {}
-	for index, group in ipairs(season) do
-		local tile = Strip.Tile(view, group, width, Strip.DungeonOn, Panel.ToggleDungeon)
-		local column, line = (index - 1) % STRIP.perRow, math.floor((index - 1) / STRIP.perRow)
-		tile:SetPoint('TOPLEFT', Pixel.Scale(FRAME.edge + column * (width + STRIP.tileGap)), Pixel.Scale(-(y + line * (STRIP.tileH + STRIP.tileGap))))
-		view.tiles[index] = tile
-	end
-	local lines = math.max(1, math.ceil(#season / STRIP.perRow))
-	return y + lines * STRIP.tileH + (lines - 1) * STRIP.tileGap
 end
 
 function Strip.DropdownButton(parent, width, kind)
@@ -2126,34 +2082,6 @@ function Strip.ToggleGrid(view, items, perRow, height, y, isOn, onClick)
 	return y
 end
 
-function Strip.Sidebar(view, top)
-	local width = FRAME.sideW - SIDE.pad * 2
-	local y = top + SIDE.pad
-	Panel.Header(view, LFG_LIST_REQUIRE, SIDE.pad, y)
-	view.requireButton = Strip.DropdownButton(view, width, 'require')
-	view.requireButton:SetPoint('TOPLEFT', Pixel.Scale(SIDE.pad), Pixel.Scale(-(y + SIDE.header)))
-	y = y + SIDE.header + BUTTON_H + SIDE.section
-	Panel.Header(view, 'Comp', SIDE.pad, y)
-	view.toggles = {}
-	y = Strip.ToggleGrid(view, Comp.damageChoices, #Comp.damageChoices, SIDE.toggleH, y + SIDE.header, Panel.CompOn, Panel.ToggleComp) + SIDE.toggleGap
-	y = Strip.ToggleGrid(view, Comp.reachChoices, #Comp.reachChoices, SIDE.toggleH, y, Panel.CompOn, Panel.ToggleComp) + SIDE.section
-	Panel.Header(view, 'Min rating', SIDE.pad, y + BUTTON_H / 2 - POP.headerMid)
-	view.ratingBox = Panel.NumberBox(view, SIDE.ratingW, Panel.MinimumRating, Panel.RatingTyped, Panel.RatingEntered)
-	view.ratingBox:SetPoint('TOPRIGHT', view, 'TOPLEFT', Pixel.Scale(FRAME.sideW - SIDE.pad), Pixel.Scale(-y))
-	y = y + BUTTON_H + SIDE.section
-	Panel.Header(view, LFG_LIST_DIFFICULTY, SIDE.pad, y)
-	y = Strip.ToggleGrid(view, DIFFICULTIES, #DIFFICULTIES, SIDE.toggleH, y + SIDE.header, Panel.FilterOn, Panel.ToggleChoice) + SIDE.section
-	Panel.Header(view, GROUP_FINDER_FILTER_PLAYSTYLE, SIDE.pad, y)
-	y = Strip.ToggleGrid(view, PLAYSTYLES, 2, SIDE.playstyleH, y + SIDE.header, Panel.FilterOn, Panel.ToggleChoice) + SIDE.section
-	if REGIONS.split then
-		Panel.Header(view, 'Region', SIDE.pad, y)
-		Strip.ToggleGrid(view, REGIONS, 2, SIDE.toggleH, y + SIDE.header, Panel.RegionOn, Panel.ToggleRegion)
-	end
-
-	view.servers = Strip.ServersButton(view, 'servers')
-	view.servers:SetPoint('BOTTOMLEFT', Pixel.Scale(SIDE.pad), Pixel.Scale(SIDE.pad))
-end
-
 function Strip.ServersButton(view, kind)
 	local servers = Skin.SmallButton(view, FRAME.sideW - SIDE.pad * 2, SIDE.serversH, 'Servers')
 	servers.label:ClearAllPoints()
@@ -2166,41 +2094,20 @@ function Strip.ServersButton(view, kind)
 	return servers
 end
 
-function Strip.Paint(available)
-	local view = finder.stripView
-	view.count:SetText(('DUNGEONS · %d OF %d'):format(CheckedDungeons(), DungeonTotal()))
-	for _, tile in ipairs(view.tiles) do Strip.PaintTile(tile) end
-	view.requireButton.label:SetText(Panel.RequireSummary())
-	for _, button in ipairs(view.toggles) do Panel.PaintToggle(button) end
-	Panel.PaintNumber(view.ratingBox)
-	view.servers.value:SetText(ServersSummary())
-end
-
-function Strip.Build(frame)
-	local view = CreateFrame('Frame', nil, frame)
-	view:SetAllPoints()
-	frame.stripView = view
-	local y = STRIP.top
-	view.count = Panel.Header(view, '', FRAME.edge, y)
-	Strip.Links(view, y)
-	y = Strip.Tiles(view, y + STRIP.header) + STRIP.divider
-	local divider = Rule(view)
-	divider:SetHeight(Pixel.PixelSize(1))
-	divider:SetPoint('TOPLEFT', Pixel.Scale(1), Pixel.Scale(-y))
-	divider:SetPoint('TOPRIGHT', Pixel.Scale(-1), Pixel.Scale(-y))
-	view.bodyTop = y + 1
-	Strip.Sidebar(view, view.bodyTop)
-	return view
-end
-
-local function SortLabel(sort)
-	for _, item in ipairs(SORT_ITEMS) do
+local function SortLabel(sort, items)
+	for _, item in ipairs(items) do
 		if item.sort == sort then return item.label end
 	end
+	return items[1].label
 end
 
 local function OnSort(item)
 	Settings().sort = item.sort
+	ApplyFilters()
+end
+
+function Mode.Sort(item)
+	Settings().raidSort = item.sort
 	ApplyFilters()
 end
 
@@ -2218,7 +2125,7 @@ local function MirrorSearchText()
 	finder.searchText:SetText(text)
 	finder.searchHint:SetShown(empty and not focused)
 	finder.searchClear:SetShown(not empty)
-	local edge = focused and Skin.SELECTED_COLOR or Look.ControlEdge()
+	local edge = focused and Skin.SELECTED_COLOR or Look.faint
 	Pixel.SetBorderColor(finder.searchSlot, edge[1], edge[2], edge[3], edge[4])
 	Strip.PlaceCaret(finder.searchCaret, box, focused)
 end
@@ -2400,12 +2307,9 @@ end
 
 function Strip.ShowSearch(shown)
 	for _, page in pairs(finder.pages) do page:Hide() end
-	local beside = Beside()
 	finder.searchShown = shown
-	finder.stripView:SetShown(shown and not beside)
-	finder.barView:SetShown(shown and beside)
+	finder.barView:SetShown(shown)
 	finder.main:SetShown(shown)
-	finder.sideRule:SetShown(shown and not beside)
 end
 
 function Strip.PaintStart()
@@ -2413,6 +2317,7 @@ function Strip.PaintStart()
 	local listed = C_LFGList.HasActiveEntryInfo()
 	button.blocker = not listed and not LFGListUtil_IsAppEmpowered() and LFG_LIST_NOT_LEADER or nil
 	button.label:SetText(listed and 'View applicants' or 'Start a group')
+	button:SetWidth(button.label:GetUnboundedStringWidth() + Pixel.Scale(BAR.startPad * 2))
 	button:SetAlpha(button.blocker and ALPHA.dimmed or 1)
 end
 
@@ -2423,17 +2328,6 @@ function Strip.StartGroup(button)
 	else
 		LFGListSearchPanel_CreateGroupInstead(LFGListFrame.SearchPanel)
 	end
-end
-
-local function ShowBlizzard()
-	skipTakeover = true
-	ReturnSearchBox()
-	BUI.Events:UnregisterAll('Skinning.PremadeGroups')
-	Strip.Release(true)
-end
-
-local function ShowMythicPlus()
-	PVEFrame_ShowFrame('ChallengesFrame')
 end
 
 local function CloseFinder()
@@ -2459,11 +2353,10 @@ local function SearchGoLeave(button)
 	Painter.Text(button.label, 'skinText')
 end
 
-local function BuildSearchField(frame, parent, left, right)
+local function BuildSearchField(frame, parent, right)
 	local pixel = Pixel.PixelSize(1)
 	local slot = CreateFrame('Button', nil, parent, 'BackdropTemplate')
-	slot:SetHeight(Pixel.Scale(BUTTON_H))
-	slot:SetPoint('LEFT', left, 'RIGHT', Pixel.Scale(BAR.searchBoxGap), 0)
+	slot:SetSize(Pixel.Scale(BESIDE.searchW), Pixel.Scale(BUTTON_H))
 	slot:SetPoint('RIGHT', right, 'LEFT', Pixel.Scale(-BAR.gap), 0)
 	Skin.PaintBackdrop(slot, PALETTE.card)
 	slot:SetScript('OnClick', FocusSearchBox)
@@ -2518,15 +2411,6 @@ local function BuildSearchField(frame, parent, left, right)
 end
 
 local function BuildToolbar(main)
-	local sortDropdown = Skin.CreateDropdown(main, SORT_ITEMS, OnSort, BAR.sortW)
-	sortDropdown:SetPoint('TOPLEFT', Pixel.Scale(FRAME.edge), Pixel.Scale(-FRAME.toolbarY))
-	sortDropdown.label:SetText(SortLabel(Settings().sort))
-	finder.sortDropdown = sortDropdown
-	finder.editButton = Skin.SmallButton(main, BAR.editW, BUTTON_H, 'Edit row')
-	finder.editButton:SetPoint('LEFT', sortDropdown, 'RIGHT', Pixel.Scale(BAR.gap), 0)
-	finder.editButton.kind = 'columns'
-	finder.editButton:SetScript('OnClick', Panel.OpenPanel)
-
 	finder.roleButtons = {}
 	local previous
 	for index = #ROLES, 1, -1 do
@@ -2546,7 +2430,16 @@ local function BuildToolbar(main)
 	local searchButton = Strip.GlyphButton(main, 'reload', 'Search again', Search)
 	searchButton:SetPoint('RIGHT', roleLabel, 'LEFT', Pixel.Scale(-BAR.searchBoxGap), 0)
 	finder.searchButton = searchButton
-	BuildSearchField(finder, main, finder.editButton, searchButton)
+	BuildSearchField(finder, main, searchButton)
+	local sortDropdown = Skin.CreateDropdown(main, SORT_ITEMS, OnSort, BAR.sortW)
+	sortDropdown:SetPoint('RIGHT', finder.searchSlot, 'LEFT', Pixel.Scale(-BAR.gap), 0)
+	sortDropdown.label:SetText(SortLabel(Settings().sort, SORT_ITEMS))
+	finder.sortDropdown = sortDropdown
+	local raidSort = Skin.CreateDropdown(main, Mode.SORTS, Mode.Sort, BAR.sortW)
+	raidSort:SetPoint('RIGHT', finder.searchSlot, 'LEFT', Pixel.Scale(-BAR.gap), 0)
+	raidSort.label:SetText(SortLabel(Settings().raidSort, Mode.SORTS))
+	raidSort:Hide()
+	finder.raidSort = raidSort
 end
 
 local function BuildMain(frame)
@@ -2564,30 +2457,19 @@ local function BuildMain(frame)
 
 	frame.appText = Text(main, 11, 'skinLabel')
 	frame.appText:SetPoint('LEFT', main, 'BOTTOMLEFT', Pixel.Scale(FRAME.edge), Pixel.Scale(FRAME.footerY + BUTTON_H / 2))
-	local blizzardButton = Skin.SmallButton(main, BAR.blizzardW, BUTTON_H, 'Blizzard group finder')
-	blizzardButton:SetPoint('BOTTOMRIGHT', Pixel.Scale(-FRAME.edge), Pixel.Scale(FRAME.footerY))
-	blizzardButton:SetScript('OnClick', ShowBlizzard)
-	local mythicButton = Skin.SmallButton(main, BAR.mythicW, BUTTON_H, 'Mythic+ Dungeons')
-	mythicButton:SetPoint('RIGHT', blizzardButton, 'LEFT', Pixel.Scale(-BAR.gap), 0)
-	mythicButton:SetScript('OnClick', ShowMythicPlus)
-	frame.startButton = Skin.SmallButton(main, BAR.startW, BUTTON_H, '')
-	frame.startButton:SetPoint('RIGHT', mythicButton, 'LEFT', Pixel.Scale(-BAR.gap), 0)
+	frame.startButton = Skin.SmallButton(main, BAR.startPad * 2, BUTTON_H, '')
+	frame.startButton:SetPoint('BOTTOMRIGHT', Pixel.Scale(-FRAME.edge), Pixel.Scale(FRAME.footerY))
 	frame.startButton:SetScript('OnClick', Strip.StartGroup)
 	frame.startButton:HookScript('OnEnter', ShowActionTooltip)
 	frame.startButton:HookScript('OnLeave', GameTooltip_Hide)
-	frame.footButtons = { blizzardButton, mythicButton }
-
-	frame.sideRule = Rule(frame)
-	frame.sideRule:SetWidth(Pixel.PixelSize(1))
-	frame.sideRule:SetPoint('BOTTOMLEFT', frame, 'BOTTOMLEFT', Pixel.Scale(FRAME.sideW), Pixel.Scale(1))
 end
 
-Bar.CHIPS = { 'difficulty', 'playstyle', 'comp', 'rating', 'require', 'servers' }
 
-function Bar.Square(parent, group)
+function Bar.Square(parent, group, onClick)
 	local square = CreateFrame('Button', nil, parent)
 	square:SetSize(Pixel.Scale(BESIDE.square), Pixel.Scale(BESIDE.square))
 	square.groupID, square.label = group.groupID, group.label
+	square.art, square.wideArt, square.gap = group.texture, group.wide, BESIDE.squareGap
 
 	local inset = Pixel.PixelSize(1)
 	square.icon = square:CreateTexture(nil, 'ARTWORK')
@@ -2599,10 +2481,11 @@ function Bar.Square(parent, group)
 	square.name = square:CreateFontString(nil, 'OVERLAY')
 	Pixel.ApplyFont(square.name, BESIDE.nameSize, FONT, 'OUTLINE')
 	square.name:SetPoint('CENTER')
+	square.name:SetWordWrap(false)
 	square.name:SetText(BUI.PortalManager.ShortName(group.label))
 	Painter.Text(square.name, 'skinTitle')
 
-	square:SetScript('OnClick', Panel.ToggleDungeon)
+	square:SetScript('OnClick', onClick or Panel.ToggleDungeon)
 	square:SetScript('OnEnter', Bar.SquareEnter)
 	square:SetScript('OnLeave', GameTooltip_Hide)
 	return square
@@ -2622,36 +2505,84 @@ function Bar.PaintSquare(square)
 	square.name:SetAlpha(alpha)
 end
 
-function Bar.Squares(view)
-	view.squares = {}
-	local previous
-	for index, list in ipairs(DungeonGroups()) do
-		for place, group in ipairs(list) do
-			local square = Bar.Square(view, group)
-			if previous then
-				local gap = BESIDE.squareGap + (index > 1 and place == 1 and BESIDE.groupGap or 0)
-				square:SetPoint('LEFT', previous, 'RIGHT', Pixel.Scale(gap), 0)
-			else
-				square:SetPoint('TOPLEFT', Pixel.Scale(FRAME.edge), -Pixel.Scale(BESIDE.barTop))
-			end
-			view.squares[#view.squares + 1] = square
-			previous = square
-		end
+Bar.ICON = { 0.08, 0.92, 0.08, 0.92, shape = 1, zoom = 0 }
+Bar.LORE = { 0, 0.7617187, 0, 0.65625, shape = 390 / 336, zoom = 0.24 }
+
+function Bar.Fit(tile, width, height, wide)
+	local art = wide and tile.wideArt
+	local base = art and Bar.LORE or Bar.ICON
+	local padX, padY = (base[2] - base[1]) * base.zoom / 2, (base[4] - base[3]) * base.zoom / 2
+	local left, right, top, bottom = base[1] + padX, base[2] - padX, base[3] + padY, base[4] - padY
+	local shape = width / height
+	if shape > base.shape then
+		local half, middle = (bottom - top) * base.shape / shape / 2, (top + bottom) / 2
+		top, bottom = middle - half, middle + half
+	else
+		local half, middle = (right - left) * shape / base.shape / 2, (left + right) / 2
+		left, right = middle - half, middle + half
 	end
+	tile.icon:SetTexture(art or tile.art)
+	tile.icon:SetTexCoord(left, right, top, bottom)
+end
+
+function Bar.Lay(parent, tiles, count)
+	local align, size = Settings().squareAlign, BESIDE.square
+	local wide = align == 'wide'
+	local gaps = 0
+	for index = 2, count do gaps = gaps + tiles[index].gap end
+	local width = size
+	if wide and count > 0 then width = (FRAME.width - FRAME.edge * 2 - gaps) / count end
+	local x = FRAME.edge
+	if align == 'center' then x = (FRAME.width - count * width - gaps) / 2 end
+	local top = -Pixel.Scale(BESIDE.barTop)
+	for index = 1, count do
+		local tile = tiles[index]
+		if index > 1 then x = x + tile.gap end
+		local left = Pixel.Scale(x)
+		tile:ClearAllPoints()
+		tile:SetPoint('TOPLEFT', parent, 'TOPLEFT', left, top)
+		tile:SetSize(Pixel.Scale(x + width) - left, Pixel.Scale(size))
+		Bar.Fit(tile, width, size, wide)
+		local full = tile.full and width >= BESIDE.fullName
+		tile.name:SetWidth(full and Pixel.Scale(width - BESIDE.namePad * 2) or 0)
+		tile.name:SetText(tile.short or full and tile.label or BUI.PortalManager.ShortName(tile.label))
+		x = x + width
+	end
+end
+
+function Bar.Squares(view)
+	local set = {}
+	for index, group in ipairs(DungeonGroups()) do
+		set[index] = Bar.Square(view, group)
+		set[index].full = Mode.raid
+	end
+	return set
+end
+
+function Bar.ShowSet(view)
+	local set = view.sets[Mode.category]
+	if not set then
+		set = Bar.Squares(view)
+		view.sets[Mode.category] = set
+	end
+	for _, list in pairs(view.sets) do
+		for _, square in ipairs(list) do square:SetShown(list == set) end
+	end
+	view.squares = set
+	Bar.Lay(view, set, #set)
 end
 
 function Bar.Build(frame)
 	local view = CreateFrame('Frame', nil, frame)
 	view:SetAllPoints()
 	frame.barView = view
-	Bar.Squares(view)
-	view.chips = {}
-	for _, kind in ipairs(Bar.CHIPS) do
-		local chip = Strip.DropdownButton(view, 120, kind)
-		chip.below = true
-		view.chips[#view.chips + 1] = chip
-	end
-	view.bodyTop = BESIDE.chipsTop + BUTTON_H + BESIDE.barGap + 1
+	view.squares, view.sets = {}, {}
+	view.filters = Strip.DropdownButton(view, BESIDE.filtersW, 'filters')
+	view.filters.below = true
+	view.filters.label:SetText('Filters')
+	view.filters:SetPoint('TOPLEFT', Pixel.Scale(FRAME.edge), -Pixel.Scale(BESIDE.chipsTop))
+	view.tags = {}
+	view.bodyTop = BESIDE.chipsTop - FRAME.toolbarY
 	return view
 end
 
@@ -2666,21 +2597,102 @@ function Bar.Summary(items, isOn, plural)
 	return ('%d %s'):format(#names, plural)
 end
 
-function Bar.Label(kind)
-	if kind == 'difficulty' then return Bar.Summary(DIFFICULTIES, function(item) return advanced[item.key] == true end, 'difficulties') end
-	if kind == 'playstyle' then return Bar.Summary(PLAYSTYLES, function(item) return advanced[item.key] == true end, 'playstyles') end
-	if kind == 'comp' then
-		local settings, parts = Settings(), {}
-		if settings.comp ~= 'any' then parts[1] = Comp.labels[settings.comp] end
-		if settings.range ~= 'any' then parts[#parts + 1] = Comp.reachLabels[settings.range] end
-		return #parts > 0 and table.concat(parts, ', ') or 'Any comp'
+function Bar.FilterOn(item)
+	return advanced[item.key] == true
+end
+
+function Bar.OnlyMythicPlus()
+	for _, item in ipairs(DIFFICULTIES) do
+		if Bar.FilterOn(item) ~= (item.key == 'difficultyMythicPlus') then return false end
 	end
-	if kind == 'rating' then
-		local rating = advanced.minimumRating or 0
-		return rating > 0 and ('Score %d+'):format(rating) or 'Any score'
+	return true
+end
+
+function Bar.AllOn(items)
+	for _, item in ipairs(items) do
+		if not Bar.FilterOn(item) then return false end
 	end
-	if kind == 'require' then return 'Require: ' .. Panel.RequireSummary() end
-	return 'Servers'
+	return true
+end
+
+function Bar.DefaultDifficulty()
+	if Mode.raid then return Bar.AllOn(Mode.DIFFICULTIES) end
+	return Bar.OnlyMythicPlus()
+end
+
+function Bar.TagList()
+	local settings, tags = Settings(), {}
+	local difficulties = Mode.Difficulties()
+	if not Bar.DefaultDifficulty() then tags[#tags + 1] = { Bar.Summary(difficulties, Bar.FilterOn, 'difficulties'), 'difficulty' } end
+	if not Bar.AllOn(PLAYSTYLES) then tags[#tags + 1] = { Bar.Summary(PLAYSTYLES, Bar.FilterOn, 'playstyles'), 'playstyle' } end
+	if not Mode.raid then
+		if settings.comp ~= 'any' then tags[#tags + 1] = { Comp.labels[settings.comp], 'comp' } end
+		if settings.range ~= 'any' then tags[#tags + 1] = { Comp.reachLabels[settings.range], 'range' } end
+		if (advanced.minimumRating or 0) > 0 then tags[#tags + 1] = { ('Score %d+'):format(advanced.minimumRating), 'rating' } end
+	end
+	for _, item in ipairs(Mode.Require()) do
+		if Panel.RequireOn(item) then tags[#tags + 1] = { item.label, item } end
+	end
+	return tags
+end
+
+function Bar.ClearTag(tag)
+	local what, settings = tag.what, Settings()
+	GameTooltip:Hide()
+	if what == 'difficulty' then
+		for _, item in ipairs(Mode.Difficulties()) do advanced[item.key] = Mode.raid or item.key == 'difficultyMythicPlus' end
+		FilterChanged()
+	elseif what == 'playstyle' then
+		for _, item in ipairs(PLAYSTYLES) do advanced[item.key] = true end
+		FilterChanged()
+	elseif what == 'comp' or what == 'range' then
+		settings[what] = 'any'
+		ApplyFilters()
+	elseif what == 'rating' then
+		Panel.RatingTyped(0)
+		Panel.RatingEntered()
+	elseif what.own then
+		settings[what.key] = false
+		ApplyFilters()
+	else
+		advanced[what.key] = false
+		FilterChanged()
+	end
+end
+
+function Bar.PaintTag(tag)
+	local red, green, blue = BUILib.Theme.GetAccent()
+	Pixel.SetBorderColor(tag, red, green, blue, ALPHA.tagEdge)
+	tag.text:SetTextColor(Look.Lifted())
+	Painter.Tint(tag.cross, 'skinLabel')
+end
+
+function Bar.TagEnter(tag)
+	Painter.Tint(tag.cross, 'skinTitle')
+	GameTooltip:SetOwner(tag, 'ANCHOR_BOTTOM')
+	GameTooltip:SetText('Clear this filter')
+	GameTooltip:Show()
+end
+
+function Bar.TagLeave(tag)
+	Bar.PaintTag(tag)
+	GameTooltip:Hide()
+end
+
+function Bar.Tag(view)
+	local tag = CreateFrame('Button', nil, view, 'BackdropTemplate')
+	tag:SetHeight(Pixel.Scale(BUTTON_H))
+	Skin.PaintBackdrop(tag, PALETTE.panel)
+	tag.text = Text(tag, 11, 'skinTitle')
+	tag.text:SetPoint('LEFT', Pixel.Scale(BESIDE.tagPad), 0)
+	tag.cross = tag:CreateTexture(nil, 'ARTWORK')
+	BUILib.Widget.SetGlyph(tag.cross, BUILib.GetLibMedia('x'))
+	tag.cross:SetSize(Pixel.Scale(BESIDE.crossSize), Pixel.Scale(BESIDE.crossSize))
+	tag.cross:SetPoint('RIGHT', Pixel.Scale(-BESIDE.tagPad), 0)
+	tag:SetScript('OnClick', Bar.ClearTag)
+	tag:SetScript('OnEnter', Bar.TagEnter)
+	tag:SetScript('OnLeave', Bar.TagLeave)
+	return tag
 end
 
 function Bar.Paint()
@@ -2688,27 +2700,27 @@ function Bar.Paint()
 	if not view or not view:IsShown() then return end
 	for _, square in ipairs(view.squares) do Bar.PaintSquare(square) end
 
-	local x = Pixel.Scale(FRAME.edge)
-	for _, chip in ipairs(view.chips) do
-		chip.label:SetText(Bar.Label(chip.kind))
-		chip:SetWidth(chip.label:GetUnboundedStringWidth() + Pixel.Scale(SIDE.pad * 3))
-		chip:ClearAllPoints()
-		chip:SetPoint('TOPLEFT', view, 'TOPLEFT', x, -Pixel.Scale(BESIDE.chipsTop))
-		x = x + chip:GetWidth() + Pixel.Scale(BESIDE.chipGap)
+	local list = Bar.TagList()
+	local room, used, previous = Pixel.Scale(BESIDE.tagRoom), 0, view.filters
+	for index, info in ipairs(list) do
+		local tag = view.tags[index] or Bar.Tag(view)
+		view.tags[index] = tag
+		tag.what = info[2]
+		tag.text:SetText(info[1])
+		local width = tag.text:GetUnboundedStringWidth() + Pixel.Scale(BESIDE.tagPad * 3 + BESIDE.crossSize)
+		used = used + width + Pixel.Scale(BESIDE.tagGap)
+		tag:SetWidth(width)
+		tag:ClearAllPoints()
+		tag:SetPoint('LEFT', previous, 'RIGHT', Pixel.Scale(BESIDE.tagGap), 0)
+		tag:SetShown(used <= room)
+		Bar.PaintTag(tag)
+		previous = tag
 	end
+	for index = #list + 1, #view.tags do view.tags[index]:Hide() end
 end
 
 Look.CLEAR = { 0, 0, 0, 0 }
 Look.window, Look.stripe, Look.frame, Look.accent, Look.faint = {}, {}, {}, {}, { 0, 0, 0, 0 }
-
-function Look.RestEdge()
-	return Beside() and Look.CLEAR or PALETTE.edge
-end
-
-function Look.ControlEdge(control)
-	if not Beside() then return PALETTE.edge end
-	return control and control.ghost and Look.CLEAR or Look.faint
-end
 
 function Look.Shade(target, factor)
 	local panel = PALETTE.panel
@@ -2717,63 +2729,55 @@ function Look.Shade(target, factor)
 end
 
 function Look.Rest(control)
-	local edge = Look.ControlEdge(control)
+	local edge = Look.faint
 	control:SetBackdropBorderColor(edge[1], edge[2], edge[3], edge[4])
 end
 
 function Look.Row(row, index)
-	local fill = not Beside() and PALETTE.card or (index % 2 == 1 and Look.stripe or Look.window)
+	local fill = index % 2 == 1 and Look.stripe or Look.window
 	row:SetBackdropColor(fill[1], fill[2], fill[3], fill[4])
 end
 
 function Look.Hook(frame)
-	local controls = { frame.sortDropdown, frame.editButton, frame.searchButton, frame.startButton }
-	for _, list in ipairs({ frame.roleButtons, frame.footButtons, frame.barView.chips }) do
+	local controls = { frame.sortDropdown, frame.raidSort, frame.searchButton, frame.startButton }
+	for _, list in ipairs({ frame.roleButtons, { frame.barView.filters } }) do
 		for _, control in ipairs(list) do controls[#controls + 1] = control end
 	end
 	for _, control in ipairs(controls) do control:HookScript('OnLeave', Look.Rest) end
-	for _, button in ipairs(frame.footButtons) do button.ghost = true end
 	frame.lookControls = controls
 end
 
 function Look.Paint()
-	local flat = Beside()
-	local panel, edge = PALETTE.panel, PALETTE.edge
+	local edge = PALETTE.edge
 	Look.faint[1], Look.faint[2], Look.faint[3], Look.faint[4] = edge[1], edge[2], edge[3], edge[4] * BESIDE.faint
-	local fill = flat and Look.Shade(Look.window, BESIDE.window) or panel
-	local frameEdge = flat and Look.Shade(Look.frame, BESIDE.edge) or edge
+	local fill = Look.Shade(Look.window, BESIDE.window)
+	local frameEdge = Look.Shade(Look.frame, BESIDE.edge)
 	Look.Shade(Look.stripe, BESIDE.stripe)
 	finder:SetBackdropColor(fill[1], fill[2], fill[3], fill[4])
 	finder:SetBackdropBorderColor(frameEdge[1], frameEdge[2], frameEdge[3], frameEdge[4])
 	for _, control in ipairs(finder.lookControls) do Look.Rest(control) end
 	Look.Rest(finder.searchSlot)
-	for _, button in ipairs(finder.footButtons) do
-		button:SetBackdropColor(panel[1], panel[2], panel[3], flat and 0 or panel[4])
-	end
-	local start = panel
-	if flat then
-		Look.accent[1], Look.accent[2], Look.accent[3] = BUILib.Theme.GetAccent()
-		Look.accent[4] = 1
-		start = Look.accent
-	end
-	finder.startButton:SetBackdropColor(start[1], start[2], start[3], start[4])
+	local accent = Look.accent
+	accent[1], accent[2], accent[3] = BUILib.Theme.GetAccent()
+	accent[4] = 1
+	finder.startButton:SetBackdropColor(accent[1], accent[2], accent[3], accent[4])
 end
 
 ApplyLayout = function()
 	if not finder then return end
-	local beside = Beside()
-	finder.bodyTop = (beside and finder.barView or finder.stripView).bodyTop
+	finder.bodyTop = finder.barView.bodyTop
 	local main = finder.main
 	main:ClearAllPoints()
-	main:SetPoint('TOPLEFT', Pixel.Scale(beside and 0 or FRAME.sideW), Pixel.Scale(-finder.bodyTop))
+	main:SetPoint('TOPLEFT', 0, Pixel.Scale(-finder.bodyTop))
 	main:SetPoint('BOTTOMRIGHT')
-	finder.sideRule:ClearAllPoints()
-	finder.sideRule:SetPoint('TOPLEFT', Pixel.Scale(FRAME.sideW), Pixel.Scale(-finder.bodyTop))
-	finder.sideRule:SetPoint('BOTTOMLEFT', finder, 'BOTTOMLEFT', Pixel.Scale(FRAME.sideW), Pixel.Scale(1))
+	local bar = finder.barView
+	Bar.Lay(bar, bar.squares, #bar.squares)
+	for _, page in ipairs(finder.pages) do
+		if page:IsShown() and page.Relayout then page.Relayout() end
+	end
 	Look.Paint()
 	for _, row in ipairs(rows) do PlaceColumns(row, 0) end
 	HidePanel()
-	if finder.searchShown ~= false then Strip.ShowSearch(true) end
 	resortPending = true
 	RefreshContent()
 end
@@ -2801,15 +2805,16 @@ local function BuildFrame()
 	home:SetPoint('RIGHT', cog, 'LEFT', Pixel.Scale(-6), 0)
 
 	BuildMain(frame)
-	Strip.Build(frame)
 	Bar.Build(frame)
 	Look.Hook(frame)
+	BUILib.Theme.RegisterAccentElement(frame, ApplyLook)
 	ApplyLayout()
 end
 
 local function Open()
 	BuildFrame()
 	LoadAdvanced()
+	Mode.Apply()
 	Strip.ShowSearch(true)
 	Pixel.SetScale(finder, Settings().scale)
 	Strip.Hold()
@@ -2834,8 +2839,33 @@ function Strip.CloseForCombat()
 	CloseWindow(true)
 end
 
+function Mode.Takes(panel)
+	if panel.categoryID == DUNGEON_CATEGORY then return true end
+	return panel.categoryID == RAID_CATEGORY and bit.band(panel.filters or 0, Enum.LFGListFilter.Recommended) ~= 0
+end
+
+function Mode.Set(panel)
+	if panel.categoryID ~= Mode.category then
+		wipe(entryByID)
+		wipe(rank)
+		resortPending = true
+	end
+	Mode.category, Mode.raid = panel.categoryID, panel.categoryID == RAID_CATEGORY
+	Mode.filters, Mode.preferred = panel.filters or 0, panel.preferredFilters or 0
+end
+
+function Mode.Apply()
+	local view = finder.barView
+	view.filters.kind = Mode.raid and 'raidFilters' or 'filters'
+	finder.sortDropdown:SetShown(not Mode.raid)
+	finder.raidSort:SetShown(Mode.raid)
+	finder.searchHint:SetText(Mode.raid and BAR.raidHint or BAR.hint)
+	Bar.ShowSet(view)
+end
+
 local function OnSearchShown(panel)
-	if skipTakeover or panel.categoryID ~= DUNGEON_CATEGORY or InCombatLockdown() then return end
+	if InCombatLockdown() or not Mode.Takes(panel) then return end
+	Mode.Set(panel)
 	searching = panel.searching == true
 	searchFailed = false
 	searched = not searching
@@ -2844,7 +2874,6 @@ local function OnSearchShown(panel)
 end
 
 local function OnSearchHidden()
-	skipTakeover = false
 	CloseWindow()
 end
 
@@ -2864,7 +2893,6 @@ context.Window('LFGListFrame', {
 })
 
 context.OnDisable(function()
-	skipTakeover = false
 	if finder and finder:IsShown() then CloseWindow(true) end
 end)
 
@@ -2881,29 +2909,32 @@ local function LookOption(label, key, extra)
 	return option
 end
 
+local SQUARE_ALIGN = { { value = 'left', text = 'Left' }, { value = 'center', text = 'Center' }, { value = 'wide', text = 'Wide' } }
+
 context.info.settings = {
 	LookOption('Scale', 'scale', { min = 0.8, max = 1.4, step = 0.05 }),
-	LookOption('Classic layout', 'classicLayout'),
 	LookOption('Compact rows', 'compact'),
+	LookOption('Top icons', 'squareAlign', { entries = SQUARE_ALIGN }),
 	LookOption('Show server', 'showServer', { separator = true }),
 	LookOption('Show playstyle', 'showPlaystyle'),
 	LookOption('Show listing age', 'showAge'),
 	LookOption('Show leader best run', 'showBest'),
-	LookOption('Show group comp', 'showComp'),
 }
 
 Strip.COG = {
 	PortalOptions.settings[1], PortalOptions.settings[2],
 	LookOption('Compact rows', 'compact', { separator = true }),
-	LookOption('Show server', 'showServer'),
+	LookOption('Top icons', 'squareAlign', { kind = 'dropdown', items = SQUARE_ALIGN, controlWidth = 90 }),
+	LookOption('Show server', 'showServer', { separator = true }),
 	LookOption('Show playstyle', 'showPlaystyle'),
 	LookOption('Show listing age', 'showAge'),
 	LookOption('Show leader best run', 'showBest'),
+	{ kind = 'action', label = 'Row layout', text = 'Edit', run = Panel.OpenColumns, separator = true },
 }
 
 BUI.Premade = {
 	context = context, Settings = Settings, Text = Text, Rule = Rule, Panel = Panel, Strip = Strip, Comp = Comp,
-	CreateSlot = CreateSlot, PaintSlot = PaintSlot, DungeonArt = DungeonArt, HidePanel = HidePanel,
+	Bar = Bar, Look = Look, BESIDE = BESIDE, CreateSlot = CreateSlot, PaintSlot = PaintSlot, DungeonArt = DungeonArt, HidePanel = HidePanel,
 	Frame = function()
 		BuildFrame()
 		return finder
