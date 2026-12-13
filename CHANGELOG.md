@@ -1,3 +1,12 @@
+# 5.22.1
+
+Premade Groups gets a Back button.
+
+**Premade Groups**
+
+The window now has a Back button next to Start a group. It takes you to the group finder's category list, so you can switch to raids, custom groups or anything else without reloading.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
 # 5.22.0
 
 Premade Groups now covers raids, with a cleaner window and a rebuilt Start a Group page, and party and raid frames get new aura options.
