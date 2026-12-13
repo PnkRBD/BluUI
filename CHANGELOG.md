@@ -1,3 +1,41 @@
+# 5.22.0
+
+Premade Groups now covers raids, with a cleaner window and a rebuilt Start a Group page, and party and raid frames get new aura options.
+
+**Premade Groups**
+
+The window now opens for this expansion's raids as well as Mythic+ dungeons. Raids have their own filters (difficulty, playstyle, has a tank, has a healer, fits my group) and their own sort (newest, open slots, most members), and each group shows its tanks, healers and damage dealers and how full it is.
+
+The list is one wide column with the leader's name and server on every row. Filters is one button with a header over each part, and anything you change shows as a tag beside it; click a tag to clear it. Damage type and Damage dealers (melee or ranged) are new filters.
+
+Languages, regions and hidden servers sit on tabs in one list. Type a server's name to hide or flag it.
+
+The dungeon squares across the top are bigger and show only this season's dungeons. The new Top icons option lines them up on the left, in the middle, or stretched across the window with the dungeon's art. Raids show their full names.
+
+Sign up is a small word on each row, and it turns into Signed up · Cancel once you apply. Groups you can't join move to the bottom of the list.
+
+Start a Group is rebuilt: the dungeon squares across the top with your keystone marked, difficulty and playstyle as buttons down the left, title and description on the right, and Back and List group at the foot. Back takes you to the group list you came from.
+
+The window follows your accent colour as soon as you change it, and it closes when combat starts so it can't get stuck open.
+
+The Classic layout and Show group comp options, the footer buttons and the Blizzard group finder button are gone.
+
+**Portals**
+
+The portal column beside Premade Groups is always there, and its options moved to the window's cog. The docked portal list and the minimap Portals panel close when combat starts.
+
+**Party and raid frames**
+
+The new Raid Frame Debuffs rule shows the debuffs Blizzard's own raid frames show in combat. The new Hide longer than option hides auras that last longer than the time you pick, and auras with no duration.
+
+Party buffs now start on My Healing Buffs, for new setups and for setups still on the old default.
+
+**Under the hood**
+
+- Aura frames on party, raid and unit frames no longer rebuild when combat starts or ends.
+- The dispel highlight and aura lists skip built-in hidden debuffs they could never show.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
 # 5.21.6
 
 Fixes for the cooldown manager, group finder, loot rolls, quests and the objectives tracker, and less background work for features that are switched off.
