@@ -17,24 +17,40 @@ local CARD_KEY = 'KeystoneReminder.Card'
 local ROWS_KEY = 'KeystoneReminder.Rows'
 local PLACE_KEY = 'KeystoneReminder.Place'
 local PORTAL_KEY = 'KeystoneReminder.Portal.'
-local WIDTH, HEIGHT = 260, 62
+local WIDTH = 330
 local PAD = 10
-local PORTAL_SIZE = 42
-local ROW_HEIGHT = 32
-local ROW_PORTAL = 26
-local ROWS_TOP = 8
-local ROW_HOVER_INSET = 4
-local ROW_HOVER_TRIM = 1
-local ROW_HOVER_ALPHA = 0.08
+local TOP_HEIGHT = 28
+local BOX_HEIGHT = 52
+local BOX_PAD = 8
+local BOX_GAP = 8
+local PORTAL_SIZE = 36
+local ROW_HEIGHT = 36
+local ROW_PORTAL = 30
+local ROW_SHORT_SIZE = 9
+local ROW_PAD = 8
+local ROW_GAP = 8
+local SCORE_WIDTH = 48
+local ROW_HOVER_ALPHA = 0.07
+local WINDOW_FILL, FRAME_EDGE, STRIPE_FILL = {}, {}, {}
+local KICKER_SIZE = 10
+local HEADER_SIZE = 13
+local META_SIZE = 11
+local NAME_SIZE = 12
+local LINE_SIZE = 10
+local BEST_SIZE = 11
+local LINE_GAP = 2
+local BASE_HEIGHT = TOP_HEIGHT + BOX_HEIGHT + PAD
 local TEST_PARTY = {
-    { name = 'Brickwall', class = 'WARRIOR', role = 'TANK', level = 15 },
-    { name = 'Lightmender', class = 'PRIEST', role = 'HEALER', level = 14 },
-    { name = 'Pyrobelle', class = 'MAGE', role = 'DAMAGER', level = 12 },
-    { name = 'Shadowfang', class = 'ROGUE', role = 'DAMAGER' },
+    { name = 'Brickwall', class = 'WARRIOR', role = 'TANK', level = 15, score = 3437, best = 17, stars = 1 },
+    { name = 'Lightmender', class = 'PRIEST', role = 'HEALER', level = 14, score = 3576, best = 18, stars = 1 },
+    { name = 'Pyrobelle', class = 'MAGE', role = 'DAMAGER', level = 12, score = 3211, best = 13, stars = 2 },
+    { name = 'Shadowfang', class = 'ROGUE', role = 'DAMAGER', score = 3460, best = 16, stars = 1 },
 }
 local LEVEL_SIZE = 13
-local ROW_LEVEL_SIZE = 13
+local ROW_LEVEL_SIZE = 10
 local PREVIEW_LEVEL = 12
+local PREVIEW_SCORE = 3400
+local PREVIEW_SCORE_STEP = 120
 local FULL_PARTY = 5
 local PREVIEW_SIZE = 3
 local PREVIEW_CLASSES = { 'WARRIOR', 'PRIEST', 'MAGE' }
@@ -49,9 +65,8 @@ local FULL_TEXT = 'MYTHIC+  ·  GROUP FULL'
 local COMPLETE_TEXT = 'MYTHIC+  ·  KEY COMPLETE'
 local NO_KEY_NAME = 'No key yet'
 local NO_KEY_TEXT = 'No key'
+local OWNER_TEXT = "%s's key"
 local PARTY_ACTIVITY = 'party'
-local TEXT_GAP = 10
-local ROW_GAP = 8
 local CLOSE_SIZE = 14
 local SOLID = { 1, 1, 1, 1 }
 local EMPTY = {}
@@ -62,6 +77,12 @@ local ROLE_ATLAS = {
     DAMAGER = 'UI-LFG-RoleIcon-DPS-Micro-Raid',
 }
 local ROLE_NAMES = { TANK = 'Tank', HEALER = 'Healer', DAMAGER = 'DPS' }
+local UPGRADE_MARK = '+'
+local THREE_STARS, TWO_STARS = 0.6, 0.8
+local NO_VALUE = '-'
+local BEST_TEXT = 'Your best: +%d'
+local NO_BEST_TEXT = 'Not timed yet'
+local OPEN_EDGE_ALPHA = 0.35
 local KEYSTONE_ICON = 'Interface\\Icons\\INV_Relics_Hourglass'
 local READY_TEXT = 'Click to teleport'
 local COOLDOWN_TEXT = 'Teleport on cooldown'
@@ -98,8 +119,28 @@ local function MapInfo(mapID)
     return name, texture
 end
 
+local function BestFor(mapID)
+    local timed = mapID and C_MythicPlus.GetSeasonBestForMap(mapID)
+    if not timed or IsSecret(timed.level) then return nil end
+    return timed.level
+end
+
+local function Needs(mapID, level)
+    if not mapID or not level then return nil end
+    local best = BestFor(mapID)
+    return not best or level > best
+end
+
 local function PaintPortalEdge(portal, hovered)
-    portal:SetBackdropBorderColor(BUI.ThemeColor(hovered and 'accent' or 'edge'))
+    if hovered then
+        local red, green, blue = BUI.ThemeColor('accent')
+        portal:SetBackdropBorderColor(red, green, blue, 1)
+    elseif portal._open then
+        local red, green, blue = BUI.ThemeColor('skinLabel')
+        portal:SetBackdropBorderColor(red, green, blue, OPEN_EDGE_ALPHA)
+    else
+        portal:SetBackdropBorderColor(0, 0, 0, 1)
+    end
 end
 
 local function BuildPortal(parent, size, id, host)
@@ -138,11 +179,20 @@ local function BuildPortal(parent, size, id, host)
     Pixel.ApplyFont(portal.level, LEVEL_SIZE, FONT, 'OUTLINE')
     portal.level:SetPoint('BOTTOMRIGHT', Pixel.Scale(-2), Pixel.Scale(2))
     button:SetScript('OnEnter', function()
+        if portal._open then return end
         PaintPortalEdge(portal, true)
         if button.hover then button.hover:Show() end
-        if not portal._spellID then return end
+        if not portal._spellID and not portal._mapID then return end
         GameTooltip:SetOwner(portal, 'ANCHOR_TOP')
-        GameTooltip:SetSpellByID(portal._spellID)
+        if portal._spellID then
+            GameTooltip:SetSpellByID(portal._spellID)
+        else
+            GameTooltip:AddLine(MapInfo(portal._mapID) or '', 1, 1, 1)
+        end
+        if portal._mapID then
+            local best = BestFor(portal._mapID)
+            GameTooltip:AddLine(best and BEST_TEXT:format(best) or NO_BEST_TEXT, 1, 1, 1)
+        end
         GameTooltip:Show()
     end)
     button:SetScript('OnLeave', function()
@@ -172,41 +222,48 @@ local shownRows = 0
 local function Build()
     if card then return end
     card = CreateFrame('Frame', FRAME_NAME, UIParent)
-    card:SetSize(Pixel.Scale(WIDTH), Pixel.Scale(HEIGHT))
+    card:SetSize(Pixel.Scale(WIDTH), Pixel.Scale(BASE_HEIGHT))
     card:SetFrameStrata('HIGH')
     card.fill, card.edge = Widget.DrawSquareShape(card, SOLID, SOLID, 'BACKGROUND', 0, Pixel.PixelSize(1))
     card:Hide()
 
-    card.portal = BuildPortal(card, PORTAL_SIZE, 'main')
-    card.portal:SetPoint('TOPLEFT', Pixel.Scale(PAD), -Pixel.Scale(PAD))
-    card.rows = {}
-    for index = 1, FULL_PARTY do card.rows[index] = BuildRow(index) end
-
+    local inner = WIDTH - PAD * 2
     local close = Controls.Icon(card, { preset = 'close', size = CLOSE_SIZE, onClick = Dismiss })
     close:SetPoint('TOPRIGHT', Pixel.Scale(-8), Pixel.Scale(-8))
     Widget.Unwrap(close)._keepMouseForTooltip = true
 
-    local textLeft = Pixel.Scale(TEXT_GAP)
-    local textRight = Pixel.Scale(-(PAD + CLOSE_SIZE + 6))
+    card.kicker = CardText(card, KICKER_SIZE)
+    card.kicker:SetPoint('TOPLEFT', Pixel.Scale(PAD), -Pixel.Scale(PAD))
+    card.kicker:SetWidth(Pixel.Scale(inner - CLOSE_SIZE - 6))
 
-    card.kicker = CardText(card, 10)
-    card.kicker:SetPoint('TOPLEFT', card.portal, 'TOPRIGHT', textLeft, 0)
-    card.kicker:SetPoint('RIGHT', textRight, 0)
+    local box = CreateFrame('Frame', nil, card)
+    box:SetSize(Pixel.Scale(inner), Pixel.Scale(BOX_HEIGHT))
+    box:SetPoint('TOPLEFT', Pixel.Scale(PAD), -Pixel.Scale(TOP_HEIGHT))
+    card.box = box
 
-    card.name = CardText(card, 14)
-    card.name:SetPoint('LEFT', card.portal, 'RIGHT', textLeft, Pixel.Scale(1))
-    card.name:SetPoint('RIGHT', textRight, 0)
+    card.portal = BuildPortal(box, PORTAL_SIZE, 'main')
+    card.portal:SetPoint('LEFT', Pixel.Scale(BOX_PAD), 0)
 
-    card.meta = CardText(card, 11)
-    card.meta:SetPoint('BOTTOMLEFT', card.portal, 'BOTTOMRIGHT', textLeft, 0)
-    card.meta:SetPoint('RIGHT', Pixel.Scale(-PAD), 0)
+    local Premade = BUI.Premade
+    local step = Premade.ROW.slot + Premade.ROW.slotGap
+    card.comp = {}
+    for index, role in ipairs(Premade.SLOT_ROLES) do
+        local slot = Premade.CreateSlot(box, role)
+        slot:SetPoint('RIGHT', -Pixel.Scale(BOX_PAD + (FULL_PARTY - index) * step), 0)
+        card.comp[index] = slot
+    end
 
-    card.divider = card:CreateTexture(nil, 'ARTWORK')
-    card.divider:SetPoint('TOPLEFT', Pixel.Scale(PAD), -Pixel.Scale(HEIGHT))
-    card.divider:SetPoint('TOPRIGHT', -Pixel.Scale(PAD), -Pixel.Scale(HEIGHT))
-    card.divider:SetHeight(Pixel.PixelSize(1))
-    card.divider:SetColorTexture(1, 1, 1, 1)
-    card.divider:Hide()
+    local textWidth = inner - BOX_PAD * 3 - PORTAL_SIZE - FULL_PARTY * step
+    card.name = CardText(box, HEADER_SIZE)
+    card.name:SetPoint('BOTTOMLEFT', card.portal, 'RIGHT', Pixel.Scale(BOX_PAD), Pixel.Scale(LINE_GAP / 2))
+    card.name:SetWidth(Pixel.Scale(textWidth))
+
+    card.meta = CardText(box, META_SIZE)
+    card.meta:SetPoint('TOPLEFT', card.portal, 'RIGHT', Pixel.Scale(BOX_PAD), -Pixel.Scale(LINE_GAP))
+    card.meta:SetWidth(Pixel.Scale(textWidth))
+
+    card.rows = {}
+    for index = 1, FULL_PARTY do card.rows[index] = BuildRow(index) end
 
     card:EnableMouse(true)
     BUI.Dragging.MakeDraggable(card, {
@@ -217,43 +274,66 @@ local function Build()
 end
 
 BuildRow = function(index)
+    local width = WIDTH - PAD * 2
     local row = CreateFrame('Button', nil, card, 'SecureActionButtonTemplate')
     row:Hide()
-    row:SetSize(Pixel.Scale(WIDTH - PAD * 2), Pixel.Scale(ROW_HEIGHT))
-    row:SetPoint('TOPLEFT', card, 'TOPLEFT', Pixel.Scale(PAD), -Pixel.Scale(HEIGHT + ROWS_TOP + (index - 1) * ROW_HEIGHT))
+    row:SetSize(Pixel.Scale(width), Pixel.Scale(ROW_HEIGHT))
+    row:SetPoint('TOPLEFT', card, 'TOPLEFT', Pixel.Scale(PAD), -Pixel.Scale(TOP_HEIGHT + BOX_HEIGHT + BOX_GAP + (index - 1) * ROW_HEIGHT))
+
+    row.stripe = row:CreateTexture(nil, 'BACKGROUND', nil, -1)
+    row.stripe:SetAllPoints()
+    row.stripe:SetTexture(Widget.WHITE)
 
     local hover = row:CreateTexture(nil, 'BACKGROUND')
+    hover:SetAllPoints()
     hover:SetTexture(Widget.WHITE)
-    hover:SetPoint('TOPLEFT', -Pixel.Scale(ROW_HOVER_INSET), -Pixel.Scale(ROW_HOVER_TRIM))
-    hover:SetPoint('BOTTOMRIGHT', Pixel.Scale(ROW_HOVER_INSET), Pixel.Scale(ROW_HOVER_TRIM))
     hover:Hide()
     row.hover = hover
 
-    row.portal = BuildPortal(row, ROW_PORTAL, index, row)
-    row.portal:SetPoint('LEFT')
+    local portal = BuildPortal(row, ROW_PORTAL, index, row)
+    portal:SetPoint('LEFT', Pixel.Scale(ROW_PAD), 0)
+    local countdown = portal.cooldown:GetCountdownFontString()
+    Pixel.ApplyFont(countdown, ROW_LEVEL_SIZE, FONT, 'OUTLINE')
+    countdown:ClearAllPoints()
+    countdown:SetPoint('CENTER')
+    Pixel.ApplyFont(portal.level, ROW_LEVEL_SIZE, FONT, 'OUTLINE')
+    portal.level:ClearAllPoints()
+    portal.level:SetPoint('BOTTOMRIGHT', Pixel.Scale(-1), Pixel.Scale(1))
+    portal.short = portal.level:GetParent():CreateFontString(nil, 'OVERLAY')
+    Pixel.ApplyFont(portal.short, ROW_SHORT_SIZE, FONT, 'OUTLINE')
+    portal.short:SetPoint('TOPLEFT', Pixel.Scale(1), Pixel.Scale(-1))
+    row.portal = portal
 
-    row.level = CardText(row, ROW_LEVEL_SIZE)
-    row.level:SetJustifyH('RIGHT')
-    row.level:SetPoint('RIGHT', -Pixel.Scale(2), 0)
+    local textWidth = width - ROW_PAD * 2 - ROW_PORTAL - ROW_GAP * 2 - SCORE_WIDTH
+    row.name = CardText(row, NAME_SIZE)
+    row.name:SetPoint('BOTTOMLEFT', portal, 'RIGHT', Pixel.Scale(ROW_GAP), Pixel.Scale(LINE_GAP / 2))
+    row.name:SetWidth(Pixel.Scale(textWidth))
 
-    local textLeft = Pixel.Scale(ROW_GAP)
-    local textRight = -Pixel.Scale(ROW_GAP)
-    row.name = CardText(row, 11)
-    row.name:SetPoint('TOPLEFT', row.portal, 'TOPRIGHT', textLeft, 0)
-    row.name:SetPoint('RIGHT', row.level, 'LEFT', textRight, 0)
+    row.key = CardText(row, LINE_SIZE)
+    row.key:SetPoint('TOPLEFT', portal, 'RIGHT', Pixel.Scale(ROW_GAP), -Pixel.Scale(LINE_GAP / 2))
+    row.key:SetWidth(Pixel.Scale(textWidth))
 
-    row.key = CardText(row, 10)
-    row.key:SetPoint('BOTTOMLEFT', row.portal, 'BOTTOMRIGHT', textLeft, 0)
-    row.key:SetPoint('RIGHT', row.level, 'LEFT', textRight, 0)
+    row.score = CardText(row, NAME_SIZE)
+    row.score:SetJustifyH('RIGHT')
+    row.score:SetPoint('BOTTOMRIGHT', row, 'RIGHT', -Pixel.Scale(ROW_PAD), Pixel.Scale(LINE_GAP / 2))
+
+    row.best = CardText(row, BEST_SIZE)
+    row.best:SetJustifyH('RIGHT')
+    row.best:SetPoint('TOPRIGHT', row, 'RIGHT', -Pixel.Scale(ROW_PAD), -Pixel.Scale(LINE_GAP / 2))
     return row
 end
 
 local function PaintCard()
-    card.fill:SetVertexColor(BUI.ThemeColor('page'))
-    card.edge:SetVertexColor(BUI.ThemeColor('edge'))
-    card.name:SetTextColor(BUI.ThemeColor('text'))
-    card.meta:SetTextColor(BUI.ThemeColor('muted'))
-    card.divider:SetVertexColor(BUI.ThemeColor('edge'))
+    local Skin, Premade = BUI.Skinning, BUI.Premade
+    local Look, shades = Premade.Look, Premade.BESIDE
+    local fill = Look.Shade(WINDOW_FILL, shades.window)
+    local edge = Look.Shade(FRAME_EDGE, shades.edge)
+    Look.Shade(STRIPE_FILL, shades.stripe)
+    card.fill:SetVertexColor(fill[1], fill[2], fill[3], fill[4])
+    card.edge:SetVertexColor(edge[1], edge[2], edge[3], edge[4])
+    Skin.ApplyBackdrop(card.box, Skin.PALETTE.card, Skin.PALETTE.edge)
+    card.name:SetTextColor(BUI.ThemeColor('skinTitle'))
+    card.meta:SetTextColor(BUI.ThemeColor('skinLabel'))
     PaintPortalEdge(card.portal, card.portal:IsMouseOver())
 end
 
@@ -271,10 +351,13 @@ local function PaintCooldown(portal)
     return true
 end
 
-local function SetPortal(portal, spellID, texture)
+local function SetPortal(portal, spellID, texture, mapID)
     local known = spellID ~= nil and C_SpellBook.IsSpellInSpellBook(spellID)
-    portal._spellID, portal._known, portal._cooling = spellID, known, false
+    portal._spellID, portal._known, portal._cooling, portal._mapID = spellID, known, false, mapID
     portal.cooldown:Clear()
+    portal._open = nil
+    portal.icon:SetAlpha(1)
+    portal:SetBackdropColor(0, 0, 0, 1)
     portal.icon:SetTexture(spellID and C_Spell.GetSpellTexture(spellID) or texture or KEYSTONE_ICON)
     portal.icon:SetDesaturated(spellID ~= nil and not known)
     PaintPortalEdge(portal, portal:IsMouseOver())
@@ -282,6 +365,16 @@ local function SetPortal(portal, spellID, texture)
     BUI.Events:AfterCombat(function()
         portal.button:SetAttribute('spell', known and spellID or nil)
     end, portal._combatKey)
+end
+
+local function EmptyPortal(portal)
+    SetPortal(portal, nil, nil)
+    portal._open = true
+    portal.icon:SetAlpha(0)
+    portal.level:SetText('')
+    if portal.short then portal.short:SetText('') end
+    portal:SetBackdropColor(0, 0, 0, 0)
+    PaintPortalEdge(portal, false)
 end
 
 local function PortalStatus()
@@ -306,9 +399,23 @@ local function OwnerLabel(unit)
     return color and color:WrapTextInColorCode(label) or label
 end
 
+local function LevelRole(mapID, level, rest)
+    return Needs(mapID, level) and 'positive' or rest
+end
+
+local function KeyText(name, mapID, level)
+    if not level then return name end
+    local color = CreateColor(BUI.ThemeColor(LevelRole(mapID, level, 'accent')))
+    return name .. ' ' .. color:WrapTextInColorCode('+' .. level)
+end
+
 local function PaintMeta()
+    if current.keyOwner then
+        card.meta:SetText(OWNER_TEXT:format(current.keyOwner))
+        return
+    end
     local playerRole = PlayerRole()
-    local role = current.keyOwner or (ROLE_NAMES[playerRole] and (RoleMarkup(playerRole) .. ROLE_NAMES[playerRole]))
+    local role = ROLE_NAMES[playerRole] and (RoleMarkup(playerRole) .. ROLE_NAMES[playerRole])
     local status = PortalStatus()
     if role and status then
         card.meta:SetText(role .. '  ·  ' .. status)
@@ -324,7 +431,8 @@ local function PaintLevel()
         level, unit = PartyKeys.LevelFor(current.mapID)
         current.keyUnit, current.keyOwner = unit, OwnerLabel(unit)
     end
-    card.portal.level:SetText(level and ('+' .. level) or '')
+    card.portal.level:SetText('')
+    card.name:SetText(KeyText(current.dungeon or current.activity or '', current.mapID, level))
 end
 
 local function UnitKey(unit)
@@ -333,18 +441,43 @@ local function UnitKey(unit)
     if level > 0 then return key.mapID, level end
 end
 
-local function PartyEntries(skipUnit)
+local function Stars(run, mapID)
+    if not run.finishedSuccess then return 0 end
+    local _, _, limit = C_ChallengeMode.GetMapUIInfo(mapID)
+    if not limit or limit <= 0 then return 1 end
+    local share = run.bestRunDurationMS / 1000 / limit
+    if share <= THREE_STARS then return 3 end
+    if share <= TWO_STARS then return 2 end
+    return 1
+end
+
+local function RosterStats(unit, mapID)
+    local summary = C_PlayerInfo.GetPlayerMythicPlusRatingSummary(unit)
+    if not summary or IsSecret(summary.currentSeasonScore) then return nil end
+    local score = summary.currentSeasonScore
+    if not mapID or not summary.runs then return score end
+    for _, run in ipairs(summary.runs) do
+        if run.challengeModeID == mapID then return score, run.bestRunLevel, Stars(run, mapID) end
+    end
+    return score
+end
+
+local function PartyEntries()
     local entries = {}
     for _, unit in ipairs(PartyKeys.UNITS) do
-        if unit ~= skipUnit and UnitExists(unit) then
+        if UnitExists(unit) then
             local mapID, level = UnitKey(unit)
             local classFile = select(2, UnitClass(unit))
+            local score, best, stars = RosterStats(unit, current.mapID)
             entries[#entries + 1] = {
                 name = UnitName(unit),
                 class = not IsSecret(classFile) and classFile or nil,
                 role = UnitGroupRolesAssigned(unit),
                 level = level,
                 mapID = mapID,
+                score = score,
+                best = best,
+                stars = stars,
             }
         end
     end
@@ -373,7 +506,13 @@ local function HeaderStale()
     return mapID ~= current.mapID or level ~= current.level or unit ~= current.keyUnit
 end
 
-local function PaintRow(row, entry)
+local function BestLabel(best, stars)
+    if not best then return NO_VALUE end
+    local marks = stars and stars > 0 and UPGRADE_MARK:rep(stars) or ''
+    return best .. marks
+end
+
+local function PaintRow(row, entry, index)
     local dungeon, texture = MapInfo(entry.mapID)
     local color = entry.class and RAID_CLASS_COLORS[entry.class]
     local name = entry.name or ''
@@ -385,30 +524,87 @@ local function PaintRow(row, entry)
     if color then
         row.name:SetTextColor(color.r, color.g, color.b)
     else
-        row.name:SetTextColor(BUI.ThemeColor('text'))
+        row.name:SetTextColor(BUI.ThemeColor('skinTitle'))
     end
     row.key:SetText(dungeon or NO_KEY_TEXT)
-    row.key:SetTextColor(BUI.ThemeColor('muted'))
-    local red, green, blue = BUI.ThemeColor('text')
+    row.key:SetTextColor(BUI.ThemeColor('skinLabel'))
+    local score = entry.score
+    row.score:SetText(score and tostring(math.floor(score + 0.5)) or NO_VALUE)
+    if score then
+        row.score:SetTextColor(BUI.Tools.DungeonScoreColor(score):GetRGB())
+    else
+        row.score:SetTextColor(BUI.ThemeColor('skinLabel'))
+    end
+    row.best:SetText(BestLabel(entry.best, entry.stars))
+    row.best:SetTextColor(BUI.ThemeColor(entry.best and 'skinTitle' or 'skinLabel'))
+    local red, green, blue = BUI.ThemeColor('skinTitle')
     row.hover:SetVertexColor(red, green, blue, ROW_HOVER_ALPHA)
-    SetPortal(row.portal, dungeon and BUI.PortalManager.TeleportSpell(dungeon), texture)
-    row.level:SetText(entry.level and ('+' .. entry.level) or '')
-    row.level:SetTextColor(BUI.ThemeColor('text'))
+    row.stripe:SetVertexColor(STRIPE_FILL[1], STRIPE_FILL[2], STRIPE_FILL[3], index % 2 == 1 and STRIPE_FILL[4] or 0)
+    if dungeon then
+        SetPortal(row.portal, BUI.PortalManager.TeleportSpell(dungeon), texture, entry.mapID)
+        row.portal.short:SetText(BUI.PortalManager.ShortName(dungeon))
+        row.portal.level:SetText(entry.level and ('+' .. entry.level) or '')
+        row.portal.level:SetTextColor(BUI.ThemeColor(LevelRole(entry.mapID, entry.level, 'skinTitle')))
+    else
+        EmptyPortal(row.portal)
+    end
+end
+
+local function Members()
+    local members = {}
+    if current.party then
+        for index, entry in ipairs(current.party) do members[index] = { role = entry.role, class = entry.class } end
+        for _ = #members + 1, math.min(current.size or #members, FULL_PARTY) do members[#members + 1] = { role = 'NONE' } end
+        return members
+    end
+    for _, unit in ipairs(PartyKeys.UNITS) do
+        if UnitExists(unit) then
+            local role = UnitGroupRolesAssigned(unit)
+            local classFile = select(2, UnitClass(unit))
+            members[#members + 1] = {
+                role = not IsSecret(role) and role or 'NONE',
+                class = not IsSecret(classFile) and classFile or nil,
+            }
+        end
+    end
+    return members
+end
+
+local function CompSlots()
+    local left, slots = Members(), {}
+    for index, role in ipairs(BUI.Premade.SLOT_ROLES) do
+        for spot, member in ipairs(left) do
+            if member.role == role then
+                slots[index] = table.remove(left, spot)
+                break
+            end
+        end
+    end
+    for index = 1, FULL_PARTY do
+        if not slots[index] and #left > 0 then slots[index] = table.remove(left, 1) end
+    end
+    return slots
+end
+
+local function PaintComp()
+    local slots = CompSlots()
+    for index, slot in ipairs(card.comp) do
+        BUI.Premade.PaintSlot(slot, slots[index] and slots[index].class)
+    end
 end
 
 local function SyncRows()
     for index, row in ipairs(card.rows) do row:SetShown(index <= shownRows) end
-    local extra = shownRows > 0 and (ROWS_TOP + shownRows * ROW_HEIGHT + PAD) or 0
-    card:SetSize(Pixel.Scale(WIDTH), Pixel.Scale(HEIGHT + extra))
+    local extra = shownRows > 0 and (BOX_GAP + shownRows * ROW_HEIGHT) or 0
+    card:SetSize(Pixel.Scale(WIDTH), Pixel.Scale(BASE_HEIGHT + extra))
 end
 
 local function PaintRows()
-    local entries = current.party or (BUI.PortalManager.ShowsPartyKeys() and PartyEntries(current.keyUnit)) or EMPTY
-    for index, entry in ipairs(entries) do
-        PaintRow(card.rows[index], entry)
-    end
-    shownRows = #entries
-    card.divider:SetShown(shownRows > 0)
+    PaintComp()
+    local entries = current.party or (BUI.PortalManager.ShowsPartyKeys() and PartyEntries()) or EMPTY
+    local count = math.min(#entries, FULL_PARTY)
+    for index = 1, count do PaintRow(card.rows[index], entries[index], index) end
+    shownRows = count
     BUI.Events:AfterCombat(SyncRows, ROWS_KEY)
 end
 
@@ -439,7 +635,7 @@ local function PaintStatus()
     local size = current.size or math.max(1, math.min(GetNumGroupMembers(), FULL_PARTY))
     local full = size >= FULL_PARTY
     card.kicker:SetText(full and FULL_TEXT or (Recruiting() and FILLING_TEXT or PARTY_TEXT):format(size, FULL_PARTY))
-    card.kicker:SetTextColor(BUI.ThemeColor(full and 'positive' or 'accent'))
+    card.kicker:SetTextColor(BUI.ThemeColor(full and 'positive' or 'skinLabel'))
 end
 
 local function SyncCard()
@@ -464,8 +660,7 @@ end
 local function Paint(info)
     PaintCard()
     PaintStatus()
-    card.name:SetText(info.dungeon or info.activity)
-    SetPortal(card.portal, info.spellID, info.texture)
+    SetPortal(card.portal, info.spellID, info.texture, info.mapID)
     PaintLevel()
     PaintMeta()
     PaintRows()
@@ -500,6 +695,9 @@ local function PreviewParty()
             role = index == 1 and 'TANK' or index == 2 and 'HEALER' or 'DAMAGER',
             level = PREVIEW_LEVEL - index,
             mapID = maps[index + 1],
+            score = PREVIEW_SCORE - index * PREVIEW_SCORE_STEP,
+            best = PREVIEW_LEVEL + 2 - index,
+            stars = 1,
         }
     end
     return party

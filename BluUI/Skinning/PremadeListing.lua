@@ -964,6 +964,10 @@ function Applicants.Browse()
 	LFGListFrame.ApplicationViewer.BrowseGroupsButton:Click()
 end
 
+function Applicants.Back()
+	LFGListFrame_SetActivePanel(LFGListFrame, LFGListFrame.CategorySelection)
+end
+
 function Applicants.Edit(button)
 	if not button.blocker then LFGListFrame.ApplicationViewer.EditButton:Click() end
 end
@@ -1541,7 +1545,8 @@ function Applicants.BuildMain(main)
 
 	applicants.countText = Text(main, 11, 'skinLabel')
 	applicants.countText:SetPoint('LEFT', main, 'BOTTOMLEFT', Pixel.Scale(FRAME.edge), Pixel.Scale(FRAME.footerY + BUTTON_H / 2))
-	local browse = Applicants.FooterButton(main, APPS.browseW, 'Browse groups', Applicants.Browse)
+	local back = Applicants.FooterButton(main, APPS.editW, 'Back', Applicants.Back)
+	local browse = Applicants.FooterButton(main, APPS.browseW, 'Browse groups', Applicants.Browse, back)
 	applicants.edit = Applicants.FooterButton(main, APPS.editW, 'Edit', Applicants.Edit, browse)
 	applicants.edit:HookScript('OnEnter', Premade.BlockerTip)
 	applicants.edit:HookScript('OnLeave', GameTooltip_Hide)
