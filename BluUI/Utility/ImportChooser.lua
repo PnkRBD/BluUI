@@ -76,6 +76,7 @@ local GROUPS = {
 		{ key = 'hunterCobraFang',            name = 'Hunter Cobra Fang' },
 		{ key = 'hunterRaptorSwipe',          name = 'Hunter Raptor Swipe' },
 		{ key = 'hunterRaptorPrompt',         name = 'Hunter Raptor Prompt' },
+		{ key = 'hunterChakram',              name = 'Hunter Moonlight Chakram' },
 		{ key = 'packLeader',                 name = 'Pack Leader' },
 		{ key = 'smartMisdirect',             name = 'Smart Misdirection' },
 		{ key = 'misdirectAlert',             name = 'Misdirect Alert' },

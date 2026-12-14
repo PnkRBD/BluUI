@@ -155,7 +155,6 @@ Modules\CDM\PressHighlight.lua
 Modules\CDM\Anchors.lua
 Modules\CDM\Hooks.lua
 Modules\CDM\Layout.lua
-Modules\CDM\BuffCenter.lua
 Modules\CDM\Custom.lua
 Modules\CDM\Overlay.lua
 Modules\CDM\Events.lua

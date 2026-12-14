@@ -367,12 +367,17 @@ local function Sections(ui, _, parent, width)
 		TextAlert(procs, { key = 'hunterRaptorSwipe', frame = 'BUI_BuffTrackingHunterRS', title = 'Raptor Swipe', description = 'Text alert while Raptor Swipe is active', spell = 1273155, textLabel = 'Text', altTextLabel = 'Text without Tip stacks' })
 		TextAlert(procs, { key = 'hunterRaptorPrompt', frame = 'BUI_BuffTrackingHunterRaptorPrompt', title = 'Raptor Prompt', description = 'Reminder to cast Raptor Strike when nothing else is up', spell = 186270 })
 		TextAlert(procs, { key = 'hunterKillCommand', frame = 'BUI_BuffTrackingHunterKC', title = 'Kill Command', description = 'Text alert when Kill Command procs', spell = 259489 })
+		TextAlert(procs, { key = 'hunterChakram', frame = 'BUI_BuffTrackingHunterChakram', title = 'Moonlight Chakram', description = 'Sentinel reminder from Takedown until you throw Moonlight Chakram', spell = 1264949 })
 		PackLeader(Board('Pack Leader', 'Beast cycle helpers for Pack Leader.'))
 	elseif Hunter.IsMarksmanshipHunter() then
 		local procs = Board('Procs', 'Text callouts for procs. The eye on a row lets you drag it, right-click the text to lock it again.')
 		TextAlert(procs, { key = 'hunterPreciseShots', frame = 'BUI_BuffTrackingHunterPS', title = 'Precise Shots', description = 'Text alert while Precise Shots is active', spell = 260242 })
 		TextAlert(procs, { key = 'hunterLockAndLoad', frame = 'BUI_BuffTrackingHunterLnL', title = 'Lock and Load', description = 'Text alert when Lock and Load procs', spell = 194594 })
 		TextAlert(procs, { key = 'hunterBulletstorm', frame = 'BUI_BuffTrackingHunterBS', title = 'Bulletstorm', description = 'Empowered Aimed Shots left after Rapid Fire', spell = 389019 })
+		TextAlert(procs, {
+			key = 'hunterChakram', frame = 'BUI_BuffTrackingHunterChakram', title = 'Moonlight Chakram', description = 'Sentinel reminder when your time to throw Moonlight Chakram after Trueshot is running out', spell = 1264949,
+			textTiming = function(db) return { Seconds(db, 'lastCallSeconds', 'Show at seconds left') } end,
+		})
 	end
 	if Hunter.IsBeastMasteryOrSurvival() or Hunter.IsMarksmanshipHunter() then
 		local utility = Board('Utility', "Misdirection and Hunter's Mark helpers.")

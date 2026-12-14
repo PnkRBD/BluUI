@@ -555,6 +555,7 @@ local HUNTER_TRACKERS = {
     { settingsKey = "hunterCobraFang",    frameName = "BUI_BuffTrackingHunterCF",           stacks = "GetCobraFangStacks",    isActive = "IsBeastMastery",       maxStacks = 4, textOnly = true, auraSpellSet = "CobraFangSpellSet", stackDriver = true, customText = LabelWithCount },
     { settingsKey = "hunterRaptorSwipe",  frameName = "BUI_BuffTrackingHunterRS",           stacks = "GetRaptorSwipeStacks",  isActive = "IsSurvivalHunter",     maxStacks = 1, textOnly = true, colorStacks = "GetRaptorSwipeColorStacks", customText = AlternateTextWhenNoTip },
     { settingsKey = "hunterRaptorPrompt", frameName = "BUI_BuffTrackingHunterRaptorPrompt", stacks = "GetRaptorPromptStacks", isActive = "IsSurvivalHunter",     maxStacks = 1, textOnly = true },
+    { settingsKey = "hunterChakram",      frameName = "BUI_BuffTrackingHunterChakram",      stacks = "GetChakramStacks",      isActive = "HasMoonlightChakram",  maxStacks = 1, textOnly = true },
 }
 
 local function CreateHunterTracker(Hunter, definition)

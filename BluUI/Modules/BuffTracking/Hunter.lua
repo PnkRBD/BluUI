@@ -15,7 +15,10 @@ local isSurvival     = false
 local isMarksmanship = false
 local isBeastMastery = false
 local hasPackLeader  = false
+local hasChakram = false
 
+local chakramShowAt = 0
+local chakramUntil = 0
 local tipOfSpearStacks = 0
 local bulletstormShotsLeft = 0
 local bulletstormArmed = false
@@ -34,6 +37,12 @@ local AIMED_SHOT_SPELL = 19434
 local NATURES_ALLY_PROCS = { 1273126, 1276720 }
 
 local KILL_COMMAND_SURVIVAL_ID = 259489
+
+local TRUESHOT_SPELL = 288613
+local TAKEDOWN_SPELL = 1250646
+local MOONLIGHT_CHAKRAM_SPELL = 1264949
+local MOONLIGHT_CHAKRAM_TALENT = 1264902
+local MOONLIGHT_CHAKRAM_SECONDS = 15
 
 local COBRA_SHOT_SPELL  = 193455
 local BARBED_SHOT_SPELL = 217200
@@ -90,6 +99,7 @@ local scan
 
 local function UpdateTalents()
 	hasPackLeader = (isBeastMastery or isSurvival) and IsSpellKnown(PACK_LEADER_TALENT)
+	hasChakram = (isMarksmanship or isSurvival) and IsSpellKnown(MOONLIGHT_CHAKRAM_TALENT)
 end
 
 local function AuraActive(spellID)
@@ -222,6 +232,33 @@ function Hunter.GetRaptorPromptStacks()
 	return 1
 end
 
+function Hunter.HasMoonlightChakram() return hasChakram end
+
+function Hunter.GetChakramStacks()
+	local now = GetTime()
+	if hasChakram and now >= chakramShowAt and now < chakramUntil then return 1 end
+	return 0
+end
+
+local function RefreshChakram()
+	BUI.BuffTracking.Display.GetTracker('hunterChakram').Update()
+end
+
+local function NoteChakramCast(spellID)
+	if spellID == MOONLIGHT_CHAKRAM_SPELL then
+		chakramUntil = 0
+		return
+	end
+	if spellID ~= (isMarksmanship and TRUESHOT_SPELL or TAKEDOWN_SPELL) then return end
+
+	local lead = isMarksmanship and BUI.GetDB().hunterChakram.lastCallSeconds or MOONLIGHT_CHAKRAM_SECONDS
+	chakramUntil = GetTime() + MOONLIGHT_CHAKRAM_SECONDS
+	chakramShowAt = chakramUntil - lead
+
+	C_Timer.After(math.max(0, MOONLIGHT_CHAKRAM_SECONDS - lead), RefreshChakram)
+	C_Timer.After(MOONLIGHT_CHAKRAM_SECONDS, RefreshChakram)
+end
+
 local function MaxBulletstormShots()
 	return IsSpellKnown(ACCURACY_BY_VOLUME_TALENT) and 2 or 1
 end
@@ -343,6 +380,7 @@ local function DetectSpecialization(isSpecChange)
 	bulletstormArmed = false
 	bulletstormArmedUntil = 0
 	cobraFangStacks = 0
+	chakramUntil = 0
 	ClearPackLeaderState()
 	if isSpecChange then
 		packLeaderNextBeastId = 'boar'
@@ -356,6 +394,8 @@ local function OnTalentChange()
 end
 
 local function OnSpellCast(_, _, _, spellID)
+	if hasChakram and BUI.GetDB().hunterChakram.enabled then NoteChakramCast(spellID) end
+
 	if isMarksmanship then
 		if spellID == RAPID_FIRE_SPELL then
 			bulletstormShotsLeft = MaxBulletstormShots()
@@ -378,6 +418,7 @@ local castsWatched = false
 function Hunter.SyncCastWatch()
 	local db = BUI.GetDB()
 	local wanted = (isMarksmanship and db.hunterBulletstorm.enabled == true) or (isBeastMastery and db.hunterCobraFang.enabled == true)
+		or (hasChakram and db.hunterChakram.enabled == true)
 	if wanted == castsWatched then return end
 	castsWatched = wanted
 	if wanted then
