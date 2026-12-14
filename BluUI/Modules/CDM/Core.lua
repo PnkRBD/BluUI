@@ -676,7 +676,7 @@ function CDM.RefreshAll(immediate)
 
     for i = 1, CDM.VIEWER_KEYS_COUNT do
         local key = CDM.VIEWER_KEYS[i]
-        local viewer = _G[CDM.VIEWERS[key]]
+        local viewer = CDM.Viewer(key)
         if db.cdm[key].enabled then
             CDM.HookViewer(viewer, key)
         else

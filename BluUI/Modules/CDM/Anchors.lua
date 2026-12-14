@@ -1,7 +1,5 @@
 local _, BUI = ...
 
-local _G = _G
-
 local CreateFrame = CreateFrame
 local UIParent = UIParent
 
@@ -89,7 +87,6 @@ function CDM.CreateAnchor(key)
     end
 
     frame:SetFrameStrata("MEDIUM")
-    CDM.GetFrameData(frame).key = key
     frame._topEdgeOffset = 0
     frame._bottomEdgeOffset = 0
     frame._row1CenterOffsetX = 0
@@ -136,7 +133,7 @@ local function StoredAnchorMatches(viewer, x, y)
 end
 
 local function ReanchorViewer(key)
-    local viewer = _G[CDM.VIEWERS[key]]
+    local viewer = CDM.Viewer(key)
     local settings = BUI.GetDB().cdm[key]
     local x = settings.centerHorizontally and 0 or settings.positionX
     local y = settings.positionY

@@ -23,9 +23,9 @@ local function AnyViewerEnabled(db)
 	return false
 end
 
-local function CollectSpellIDs(viewer)
+local function CollectSpellIDs(key)
 	local spellIDSet = {}
-	for frame in viewer.itemFramePool:EnumerateActive() do
+	for frame in CDM.ViewerItems(key) do
 		local cooldownInfo = frame.cooldownInfo
 		if cooldownInfo then
 			local spellID, overrideID = CDM.CooldownSpellIDs(cooldownInfo)
@@ -81,10 +81,10 @@ local function ViewersReady()
 end
 
 local function PromptForUtility(done)
-	local essentialSpellIDs = CollectSpellIDs(EssentialCooldownViewer)
+	local essentialSpellIDs = CollectSpellIDs('essential')
 
 	local hasUniqueUtilitySpell = false
-	for frame in UtilityCooldownViewer.itemFramePool:EnumerateActive() do
+	for frame in CDM.ViewerItems('utility') do
 		local cooldownInfo = frame.cooldownInfo
 		if CDM.CooldownSpellIDs(cooldownInfo) and not IsSpellCoveredBySet(cooldownInfo, essentialSpellIDs) then
 			hasUniqueUtilitySpell = true

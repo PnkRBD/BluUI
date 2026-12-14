@@ -177,8 +177,6 @@ local function ParkHiddenIcon(icon, frameData, anchor)
 	if frameData.hiddenParked and frameData.anchor == anchor and frameData.hiddenSkinVer == skinVersion then return end
 
 	frameData.anchor = anchor
-	frameData.selfPoint = 'TOPLEFT'
-	frameData.relPoint = 'TOPLEFT'
 	frameData.posCornerX = 0
 	frameData.posCornerY = 0
 
@@ -427,8 +425,6 @@ local function PlaceIcon(icon, key, anchor, left, top, settings, opacity)
 	frameData.anchor = anchor
 	frameData.sizeW, frameData.sizeH = width, height
 	frameData.anchorW, frameData.anchorH = anchorWidth, anchorHeight
-	frameData.selfPoint = 'TOPLEFT'
-	frameData.relPoint = 'TOPLEFT'
 	frameData.posCornerX = left
 	frameData.posCornerY = -top
 
@@ -497,8 +493,6 @@ local function PlaceInRow(icon, anchor, x, y, alpha)
 	local wasParked = frameData.parked
 
 	if wasParked or frameData.posCornerX ~= left or frameData.posCornerY ~= top then
-		frameData.selfPoint = 'TOPLEFT'
-		frameData.relPoint = 'TOPLEFT'
 		frameData.posCornerX = left
 		frameData.posCornerY = top
 		icon:ClearAllPoints()

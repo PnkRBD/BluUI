@@ -13,6 +13,7 @@ local activeCount = {}
 local seenChurn = {}
 local stillActive = {}
 local barAcquired = {}
+local barRebuilt = {}
 local barLaidOut = {}
 local barHooked = false
 
@@ -22,6 +23,14 @@ end
 
 function CDM.ViewerItems(key)
 	return CDM.Viewer(key).itemFramePool:EnumerateActive()
+end
+
+function CDM.BarViewer()
+	return BuffBarCooldownViewer
+end
+
+function CDM.BarItems()
+	return BuffBarCooldownViewer.itemFramePool:EnumerateActive()
 end
 
 local function IsViewerIcon(frame, key)
@@ -57,8 +66,6 @@ local function SkinAndPark(frame, key)
 	CDM.SkinIcon(frame, CDM.GetSettings(key), key)
 	frame:EnableMouse(false)
 
-	frameData.selfPoint = 'TOPLEFT'
-	frameData.relPoint = 'TOPLEFT'
 	frameData.posCornerX = 0
 	frameData.posCornerY = 0
 	frameData.sizeW = anchor._cachedScaledW
@@ -93,9 +100,8 @@ local function OnViewerLayout(viewer)
 		local anchor = frameData.anchor
 
 		if anchor then
-			local point = frameData.selfPoint or 'TOPLEFT'
 			frame:ClearAllPoints()
-			frame:SetPoint(point, anchor, frameData.relPoint or point, frameData.posCornerX or 0, frameData.posCornerY or 0)
+			frame:SetPoint('TOPLEFT', anchor, 'TOPLEFT', frameData.posCornerX, frameData.posCornerY)
 		else
 			unplaced = true
 		end
@@ -168,6 +174,7 @@ end
 local function OnViewerRebuilt(viewer)
 	local key = FrameData[viewer].viewerKey
 	local count = viewer.itemFramePool:GetNumActive()
+	if key ~= 'buffs' then CDM.Keybinds.ScheduleRebuild() end
 
 	if count ~= activeCount[key] then
 		activeCount[key] = count
@@ -247,24 +254,24 @@ local function OnBarAcquired(viewer, item)
 	for index = 1, #barAcquired do barAcquired[index](viewer, item) end
 end
 
+local function OnBarRebuilt(viewer)
+	for index = 1, #barRebuilt do barRebuilt[index](viewer) end
+end
+
 local function OnBarLaidOut(viewer)
 	for index = 1, #barLaidOut do barLaidOut[index](viewer) end
 end
 
-function CDM.HookBarViewer(onAcquire, onLayout)
-	local viewer = BuffBarCooldownViewer
-	if not viewer then return false end
-
+function CDM.HookBarViewer(onAcquire, onRebuilt, onLayout)
 	barAcquired[#barAcquired + 1] = onAcquire
+	barRebuilt[#barRebuilt + 1] = onRebuilt
 	barLaidOut[#barLaidOut + 1] = onLayout
+	if barHooked then return end
 
-	if not barHooked then
-		barHooked = true
-		hooksecurefunc(viewer, 'OnAcquireItemFrame', OnBarAcquired)
-		hooksecurefunc(viewer, 'RefreshLayout', OnBarLaidOut)
-	end
-
-	return true
+	barHooked = true
+	hooksecurefunc(BuffBarCooldownViewer, 'OnAcquireItemFrame', OnBarAcquired)
+	hooksecurefunc(BuffBarCooldownViewer, 'RefreshLayout', OnBarRebuilt)
+	hooksecurefunc(BuffBarCooldownViewer, 'Layout', OnBarLaidOut)
 end
 
 local function ApplyCooldownStyle(cooldown, cooldownData)
