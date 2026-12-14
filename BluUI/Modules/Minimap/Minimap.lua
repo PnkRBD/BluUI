@@ -819,13 +819,15 @@ end
 
 Minimap.TEXT_INSET, Minimap.TEXT_BOX_HEIGHT, Minimap.DIFFICULTY_FONT_SIZE = TEXT_INSET, TEXT_BOX_HEIGHT, DIFFICULTY_FONT_SIZE
 
+local barGuests = {}
+
 local function SyncBarGuests()
-	local list = {}
+	wipe(barGuests)
 	for indicatorIndex = 1, #indicators do
 		local indicator = indicators[indicatorIndex]
-		if InBar(indicator) and indicator.Resolve():IsShown() then list[#list + 1] = indicator.guest end
+		if InBar(indicator) and indicator.Resolve():IsShown() then barGuests[#barGuests + 1] = indicator.guest end
 	end
-	BUI.MinimapButtonBar.SetGuests(list)
+	BUI.MinimapButtonBar.SetGuests(barGuests)
 end
 
 local function RefitBarIndicators()
@@ -844,8 +846,9 @@ local function WatchIndicator(indicator)
 		indicator.cell, indicator.cellSize = cell, size
 		PositionIndicator(indicator)
 	end }
-	frame:HookScript('OnShow', SyncBarGuests)
-	frame:HookScript('OnHide', SyncBarGuests)
+	hooksecurefunc(frame, 'Show', SyncBarGuests)
+	hooksecurefunc(frame, 'Hide', SyncBarGuests)
+	hooksecurefunc(frame, 'SetShown', SyncBarGuests)
 end
 
 function PositionAllIndicators()

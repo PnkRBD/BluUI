@@ -163,7 +163,8 @@ function ButtonBar.SetGuests(list)
 	end
 	if same then return end
 
-	guests = list
+	wipe(guests)
+	for index = 1, #list do guests[index] = list[index] end
 	ButtonBar.Refresh()
 end
 
