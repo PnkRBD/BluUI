@@ -732,12 +732,11 @@ local function PlaceInBar(indicator)
 	if not cell then return end
 
 	local frame = indicator.Resolve()
-	local parent = IndicatorParent(indicator)
-	if frame:GetParent() ~= parent then frame:SetParent(parent) end
+	local fit = indicator.cellSize
+	if frame:GetParent() ~= cell.host then frame:SetParent(cell.host) end
 	frame._buiInBar = true
 
 	local width, height = GhostFootprint(indicator)
-	local fit = indicator.cellSize * cell:GetEffectiveScale() / parent:GetEffectiveScale()
 	local scale = fit / math.max(width, height)
 	frame:SetSize(frame._buiNativeW, frame._buiNativeH)
 	if frame:GetScale() ~= scale then frame:SetScale(scale) end
@@ -749,7 +748,7 @@ local function PlaceInBar(indicator)
 		frame:SetPoint('CENTER', cell, 'CENTER')
 	end
 	frame:SetFrameStrata(cell:GetFrameStrata())
-	frame:SetFrameLevel(cell:GetFrameLevel() + 1)
+	frame:SetFrameLevel(cell:GetFrameLevel() + 2)
 
 	local ghost = ghosts[indicator.key]
 	if ghost then ghost:Hide() end
@@ -830,13 +829,6 @@ local function SyncBarGuests()
 	BUI.MinimapButtonBar.SetGuests(barGuests)
 end
 
-local function RefitBarIndicators()
-	for indicatorIndex = 1, #indicators do
-		local indicator = indicators[indicatorIndex]
-		if indicator.cell and InBar(indicator) then PlaceInBar(indicator) end
-	end
-end
-
 local function WatchIndicator(indicator)
 	local frame = indicator.Resolve()
 	frame._buiNativeW, frame._buiNativeH = frame:GetSize()
@@ -878,7 +870,6 @@ function Minimap.ApplyPosition()
 	WoWMinimap:ClearAllPoints()
 	BUI.Anchor.PlaceOnPixels(WoWMinimap, 'TOPRIGHT', UIParent, 'TOPRIGHT', x, y)
 	UpdateBackdrop()
-	RefitBarIndicators()
 end
 
 local function SetScale(percent)

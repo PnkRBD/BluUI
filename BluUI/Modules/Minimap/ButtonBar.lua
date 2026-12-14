@@ -84,6 +84,9 @@ local function Cell(index)
 	local cell = cells[index]
 	if not cell then
 		cell = CreateFrame('Frame', nil, frame, 'BackdropTemplate')
+		cell.host = CreateFrame('Frame', nil, cell, 'ResizeLayoutFrame')
+		cell.host:SetPoint('CENTER')
+		cell.host:SetSize(1, 1)
 		cells[index] = cell
 	end
 	return cell
