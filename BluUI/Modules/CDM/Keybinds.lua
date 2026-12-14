@@ -1,6 +1,5 @@
 local _, BUI = ...
 
-local _G = _G
 local wipe, type = wipe, type
 local tonumber = tonumber
 local math_ceil = math.ceil
@@ -718,18 +717,6 @@ function Keybinds.ScheduleRebuild()
     QueueRebuild()
 end
 
-local hooksInstalled = false
-
-local function EnsureHooks()
-    if hooksInstalled then return end
-    hooksInstalled = true
-    for key, viewerName in pairs(CDM.VIEWERS) do
-        if key ~= 'buffs' then
-            hooksecurefunc(_G[viewerName], "RefreshLayout", Keybinds.ScheduleRebuild)
-        end
-    end
-end
-
 local RETRY_EVENTS = {
     UPDATE_OVERRIDE_ACTIONBAR = true,
     UPDATE_VEHICLE_ACTIONBAR  = true,
@@ -796,7 +783,6 @@ function Keybinds.UpdateConsumerState()
     if nowActive == active then return end
     active = nowActive
     if active then
-        EnsureHooks()
         RegisterMappingEvents()
         pendingFull = true
         Keybinds.ScheduleRebuild()
@@ -807,7 +793,6 @@ end
 
 BUI.Events:Register("PLAYER_ENTERING_WORLD", "CDM.Keybinds.EnterWorld", function()
     if not CDM.state.initialized then return end
-    EnsureHooks()
     Keybinds.UpdateConsumerState()
     if active then
         pendingFull = true

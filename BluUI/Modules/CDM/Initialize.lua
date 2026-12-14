@@ -1,7 +1,5 @@
 local _, BUI = ...
 
-local _G = _G
-
 local CDM = BUI.CDM
 local Pixel = BUI.Pixel
 function CDM.Initialize()
@@ -21,7 +19,7 @@ function CDM.Initialize()
 
     for viewerIndex = 1, CDM.VIEWER_KEYS_COUNT do
         local key = CDM.VIEWER_KEYS[viewerIndex]
-        local viewer = _G[CDM.VIEWERS[key]]
+        local viewer = CDM.Viewer(key)
         if db.cdm[key].enabled then
             CDM.HookViewer(viewer, key)
             CDM.SaveToEditModeLayout(key)

@@ -545,11 +545,6 @@ local function CollectBuffSource(icon, perSpell)
 	end
 end
 
-local function BarSourcePool()
-	local viewer = _G.BuffBarCooldownViewer
-	return viewer and viewer.itemFramePool
-end
-
 local HookBarViewer
 
 local function ScanAppearIcons()
@@ -571,11 +566,8 @@ local function ScanAppearIcons()
 				end
 			end
 		end
-		local barPool = BarSourcePool()
-		if barPool then
-			for bar in barPool:EnumerateActive() do
-				if bar.cooldownInfo then CollectBuffSource(bar, perSpell) end
-			end
+		for bar in CDM.BarItems() do
+			if bar.cooldownInfo then CollectBuffSource(bar, perSpell) end
 		end
 		for key, entry in pairs(perSpell) do
 			if entry.glowTargetSpell and not entry.watchSpell and not carriedKeys[key] and not present[key] then
@@ -688,7 +680,8 @@ end
 local barViewerHooked = false
 HookBarViewer = function()
 	if barViewerHooked then return end
-	barViewerHooked = CDM.HookBarViewer(WakeAppearScan, WakeAppearScan)
+	barViewerHooked = true
+	CDM.HookBarViewer(WakeAppearScan, WakeAppearScan)
 end
 
 local trackHooked = false
