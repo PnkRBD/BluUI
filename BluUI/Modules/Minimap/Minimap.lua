@@ -45,7 +45,7 @@ local FOLIO_BASE = 32
 local PREVIEW_DIFFICULTY = 'M+10'
 local TEXT_INSET, TEXT_BOX_HEIGHT, DIFFICULTY_FONT_SIZE = 5, 16, 12
 
-local hiddenParent = CreateFrame('Frame')
+local hiddenParent = CreateFrame('Frame', nil, nil, 'ResizeLayoutFrame')
 hiddenParent:Hide()
 local indicatorHolder = CreateFrame('Frame', nil, WoWMinimap, 'ResizeLayoutFrame')
 indicatorHolder:SetPoint('CENTER')
@@ -479,7 +479,7 @@ local function MakeDraggable(frame, key)
 	frame:RegisterForDrag('LeftButton')
 
 	frame:HookScript('OnDragStart', function(self)
-		if not IsControlKeyDown() then return end
+		if self._buiInBar or not IsControlKeyDown() then return end
 		self:StartMoving()
 		self._buiDragging = true
 	end)
@@ -559,6 +559,10 @@ end
 local function IndicatorParent(indicator)
 	if IndicatorHidden(indicator) then return hiddenParent end
 	return indicator.holder and indicatorHolder or WoWMinimap
+end
+
+local function InBar(indicator)
+	return GetConfig().minimapIconBar[indicator.key] == true and not IndicatorHidden(indicator)
 end
 
 local function FindIndicator(key)
@@ -723,8 +727,48 @@ local function PlaceDifficultyText(frame, point, x, y)
 	difficultyFrame.text:SetJustifyH(align)
 end
 
-local function PositionIndicator(indicator)
+local function PlaceInBar(indicator)
+	local cell = indicator.cell
+	if not cell then return end
+
 	local frame = indicator.Resolve()
+	local parent = IndicatorParent(indicator)
+	if frame:GetParent() ~= parent then frame:SetParent(parent) end
+	frame._buiInBar = true
+
+	local width, height = GhostFootprint(indicator)
+	local fit = indicator.cellSize * cell:GetEffectiveScale() / parent:GetEffectiveScale()
+	local scale = fit / math.max(width, height)
+	frame:SetSize(frame._buiNativeW, frame._buiNativeH)
+	if frame:GetScale() ~= scale then frame:SetScale(scale) end
+	if indicator.key == 'queue' then SizeQueueEye(frame, fit) end
+
+	local point, relativeTo = frame:GetPoint(1)
+	if frame:GetNumPoints() ~= 1 or point ~= 'CENTER' or relativeTo ~= cell then
+		frame:ClearAllPoints()
+		frame:SetPoint('CENTER', cell, 'CENTER')
+	end
+	frame:SetFrameStrata(cell:GetFrameStrata())
+	frame:SetFrameLevel(cell:GetFrameLevel() + 1)
+
+	local ghost = ghosts[indicator.key]
+	if ghost then ghost:Hide() end
+end
+
+local function LeaveBar(indicator, frame)
+	local parent = IndicatorParent(indicator)
+	frame._buiInBar = nil
+	indicator.cell = nil
+	frame:SetFrameStrata(parent:GetFrameStrata())
+	frame:SetFrameLevel(parent:GetFrameLevel() + 1)
+end
+
+local function PositionIndicator(indicator)
+	if InBar(indicator) then return PlaceInBar(indicator) end
+
+	local frame = indicator.Resolve()
+	if frame._buiInBar then LeaveBar(indicator, frame) end
+
 	local point, x, y = IndicatorPlacement(indicator)
 	ApplyIndicatorPosition(frame, IndicatorParent(indicator), point, x, y)
 	frame:SetSize(frame._buiNativeW, frame._buiNativeH)
@@ -775,19 +819,47 @@ end
 
 Minimap.TEXT_INSET, Minimap.TEXT_BOX_HEIGHT, Minimap.DIFFICULTY_FONT_SIZE = TEXT_INSET, TEXT_BOX_HEIGHT, DIFFICULTY_FONT_SIZE
 
+local function SyncBarGuests()
+	local list = {}
+	for indicatorIndex = 1, #indicators do
+		local indicator = indicators[indicatorIndex]
+		if InBar(indicator) and indicator.Resolve():IsShown() then list[#list + 1] = indicator.guest end
+	end
+	BUI.MinimapButtonBar.SetGuests(list)
+end
+
+local function RefitBarIndicators()
+	for indicatorIndex = 1, #indicators do
+		local indicator = indicators[indicatorIndex]
+		if indicator.cell and InBar(indicator) then PlaceInBar(indicator) end
+	end
+end
+
+local function WatchIndicator(indicator)
+	local frame = indicator.Resolve()
+	frame._buiNativeW, frame._buiNativeH = frame:GetSize()
+	HookSetPoint(frame, indicator.key, function() PositionIndicator(indicator) end)
+
+	indicator.guest = { Place = function(cell, size)
+		indicator.cell, indicator.cellSize = cell, size
+		PositionIndicator(indicator)
+	end }
+	frame:HookScript('OnShow', SyncBarGuests)
+	frame:HookScript('OnHide', SyncBarGuests)
+end
+
 function PositionAllIndicators()
 	if not IsEnabled() then return end
 	for indicatorIndex = 1, #indicators do
 		local indicator = indicators[indicatorIndex]
 		if not indicator.hooked then
 			indicator.hooked = true
-			local frame = indicator.Resolve()
-			frame._buiNativeW, frame._buiNativeH = frame:GetSize()
-			HookSetPoint(frame, indicator.key, function() PositionIndicator(indicator) end)
+			WatchIndicator(indicator)
 		end
 		PositionIndicator(indicator)
 	end
 	TameLandingButton()
+	SyncBarGuests()
 end
 
 local DEFAULT_SCREEN_OFFSET = -20
@@ -803,6 +875,7 @@ function Minimap.ApplyPosition()
 	WoWMinimap:ClearAllPoints()
 	BUI.Anchor.PlaceOnPixels(WoWMinimap, 'TOPRIGHT', UIParent, 'TOPRIGHT', x, y)
 	UpdateBackdrop()
+	RefitBarIndicators()
 end
 
 local function SetScale(percent)
@@ -1003,6 +1076,19 @@ end
 
 function Minimap.IsIndicatorPreviewing(key)
 	return previewing[key] == true
+end
+
+function Minimap.IsIndicatorInBar(key)
+	return GetConfig().minimapIconBar[key] == true
+end
+
+function Minimap.SetIndicatorInBar(key, inBar)
+	GetConfig().minimapIconBar[key] = inBar or nil
+	if IsEnabled() then PositionAllIndicators() end
+end
+
+function Minimap.IndicatorShowsInBar(key)
+	return InBar(FindIndicator(key))
 end
 
 function Minimap.ClearIndicatorPreviews()

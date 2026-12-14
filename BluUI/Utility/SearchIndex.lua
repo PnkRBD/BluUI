@@ -143,11 +143,11 @@ local entries = {
 	{ label = "Bloodlust", page = "auras", tab = 1, panel = "General", keywords = "bloodlust heroism time warp primal rage fury of the aspects lust timer alert countdown tts sated exhaustion icon swipe" },
 
 	{ label = "Map", page = "minimap", tab = 1, panel = "Map", keywords = "minimap map enable size pixels scale border width position from right from top unlock move anchor" },
-	{ label = "Indicators", page = "minimap", tab = 2, panel = "Indicators", keywords = "difficulty mail crafting orders garrison mission indicators anchor letters text align" },
+	{ label = "Indicators", page = "minimap", tab = 2, panel = "Indicators", keywords = "difficulty mail crafting orders garrison mission indicators anchor letters text align folio queue eye button bar" },
 	{ label = "Clock", page = "minimap", tab = 3, panel = "Text", keywords = "clock 24-hour server time size offset" },
 	{ label = "Zone name", page = "minimap", tab = 3, panel = "Text", keywords = "zone name text size color offset" },
 	{ label = "Datatext bar", page = "minimap", tab = 4, panel = "Datatext bar", keywords = "datatext minimap bar side gap modules ping fps latency font size color" },
-	{ label = "Addon buttons", page = "minimap", tab = 5, panel = "Addon buttons", keywords = "addon buttons drawer side button bar icon size spacing per line align gap offset" },
+	{ label = "Addon buttons", page = "minimap", tab = 5, panel = "Addon buttons", keywords = "addon buttons drawer side button bar icon size spacing per line align gap offset map icons mail folio group together apart" },
 	{ label = "Buttons", page = "minimap", tab = 5, panel = "Buttons", keywords = "addon buttons show hide order drag" },
 
 	{ label = "Datatext", page = "datatext", keywords = "datatext info bar module on off enable unlock lock drag eye new bar new panel delete" },
@@ -185,6 +185,7 @@ local entries = {
 	{ label = "Misdirect alert", page = "auras", tab = 3, panel = "Class", keywords = "misdirection target text alert" },
 	{ label = "Hunter's Mark", page = "auras", tab = 3, panel = "Class", keywords = "hunters mark missing target callout hunter icon size only pulse" },
 	{ label = "Precise Shots", page = "auras", tab = 3, panel = "Class", keywords = "precise shots lock and load bulletstorm marksmanship text alert" },
+	{ label = "Moonlight Chakram", page = "auras", tab = 3, panel = "Class", keywords = "moonlight chakram sentinel trueshot takedown marksmanship survival reminder text alert" },
 	{ label = "Vivacious Vivification", page = "auras", tab = 3, panel = "Class", keywords = "mistweaver vivify instant reminder" },
 	{ label = "Lifebloom refresh", page = "auras", tab = 3, panel = "Class", keywords = "restoration druid lifebloom refresh" },
 	{ label = "Clearcasting", page = "auras", tab = 3, panel = "Class", keywords = "druid feral restoration clearcasting omen of clarity free proc" },

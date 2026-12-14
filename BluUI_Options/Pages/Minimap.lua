@@ -319,7 +319,7 @@ local function BuildPreview(band)
 	local function RefreshIcons()
 		for _, def in ipairs(INDICATORS) do
 			local proxy = icons[def.key]
-			local shown = not interfaceDB[def.hide]
+			local shown = not interfaceDB[def.hide] and not MinimapModule.IndicatorShowsInBar(def.key)
 			proxy:SetShown(shown)
 			if shown then PlaceIcon(proxy, def.key) end
 		end
@@ -551,21 +551,29 @@ local function BuildPreview(band)
 
 	local function RefreshButtonBar()
 		local config = interfaceDB.buttonBar
-		if interfaceDB.addonButtons ~= 'BAR' then
-			barHolder:Hide()
-			return
+		local mapIcons, addons = {}, {}
+		for _, def in ipairs(INDICATORS) do
+			if MinimapModule.IndicatorShowsInBar(def.key) then mapIcons[#mapIcons + 1] = { key = def.key } end
 		end
+		if interfaceDB.addonButtons == 'BAR' then
+			for _, entry in ipairs(AddonButtons.Entries()) do
+				if entry.included then addons[#addons + 1] = entry end
+			end
+		end
+
+		local first, second = mapIcons, addons
+		if not config.mapIconsFirst then first, second = addons, mapIcons end
 		local entries = {}
-		for _, entry in ipairs(AddonButtons.Entries()) do
-			if entry.included then entries[#entries + 1] = entry end
-		end
+		for _, entry in ipairs(first) do entries[#entries + 1] = entry end
+		for _, entry in ipairs(second) do entries[#entries + 1] = entry end
+
 		local count = #entries
 		if count == 0 then
 			barHolder:Hide()
 			return
 		end
 
-		local layout = ButtonBar.Arrange(config, count, Pixel.Scale)
+		local layout = ButtonBar.Arrange(config, count, Pixel.Scale, #first)
 		barHolder:SetSize(PreviewPixels(layout.width), PreviewPixels(layout.height))
 		barHolder:ClearAllPoints()
 		barHolder:SetPoint(layout.point, mapFrame, layout.relativePoint, PreviewPixels(layout.x), PreviewPixels(layout.y))
@@ -579,9 +587,13 @@ local function BuildPreview(band)
 			proxy:SetBackdropColor(background[1], background[2], background[3], background[4])
 			proxy:ClearAllPoints()
 			proxy:SetPoint(layout.corner, barHolder, layout.corner, PreviewPixels(slot[1]), PreviewPixels(slot[2]))
-			local icon = entries[index].icon
-			if icon then
-				proxy.icon:SetTexture(icon)
+			local entry = entries[index]
+			if entry.key then
+				MinimapModule.ApplyIndicatorArt(proxy.icon, entry.key)
+				proxy.icon:Show()
+			elseif entry.icon then
+				proxy.icon:SetTexture(entry.icon)
+				proxy.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 				proxy.icon:Show()
 			else
 				proxy.icon:Hide()
@@ -780,6 +792,12 @@ local function IndicatorTools(def)
 			end },
 		} }
 	end
+	tools[#tools + 1] = { icon = 'layout', tooltip = 'Show it in the button bar beside the map instead of on the map',
+		get = function() return MinimapModule.IsIndicatorInBar(def.key) end,
+		set = function(value)
+			MinimapModule.SetIndicatorInBar(def.key, value)
+			IndicatorChanged()
+		end }
 	tools[#tools + 1] = { icon = 'eye', tooltip = 'Show it on the real map to drag it into place',
 		get = function() return MinimapModule.IsIndicatorPreviewing(def.key) end,
 		set = function(value)
@@ -798,7 +816,7 @@ local function IndicatorsBoard(ui, parent, width)
 	local board = ui.Board(parent, width, {
 		stacked = true,
 		title = 'Indicators',
-		description = 'The small buttons on the map. Size and place them here, drag them on the preview above, or use an eye to show one on the real map and drag it there.',
+		description = 'The small buttons on the map. Size and place them here, drag them on the preview above, or use an eye to show one on the real map and drag it there. Any of them can sit in the button bar beside the map instead.',
 	})
 	for _, def in ipairs(INDICATORS) do
 		local row = board:AddTools(def.name, def.sub, IndicatorTools(def), RefreshPreview, function(texture) MinimapModule.ApplyIndicatorArt(texture, def.key) end)
@@ -884,6 +902,7 @@ end
 local function AddonButtonsBoard(ui, parent, width)
 	local function Refresh()
 		AddonButtons.Refresh()
+		ButtonBar.Refresh()
 		RefreshPreview()
 	end
 	local function ModeSwitch(mode)
@@ -895,7 +914,7 @@ local function AddonButtonsBoard(ui, parent, width)
 	local board = ui.Board(parent, width, {
 		stacked = true,
 		title = 'Addon buttons',
-		description = 'Tidy the buttons other addons put on the minimap: behind a drawer tab on its edge, or in a row beside it. Pick one or neither.',
+		description = 'Tidy the buttons other addons put on the minimap: behind a drawer tab on its edge, or in a row beside it. Pick one or neither. Map icons like mail join the button bar from the Indicators page, whichever you pick here.',
 	})
 	board:AddTools('Drawer', 'Collects the buttons behind a tab on the edge of the map', {
 		{ icon = 'location', tooltip = 'Side and offsets', title = 'Drawer', options = {
@@ -913,6 +932,10 @@ local function AddonButtonsBoard(ui, parent, width)
 			{ label = 'Icon size', min = 12, max = 40, step = 1, get = function() return Buttons().size end, set = function(value) Buttons().size = value end },
 			{ label = 'Spacing', min = -1, max = 10, step = 1, get = function() return Buttons().spacing end, set = function(value) Buttons().spacing = value end },
 			{ label = 'Per line, 0 keeps one line', min = 0, max = 20, step = 1, get = function() return Buttons().perLine end, set = function(value) Buttons().perLine = value end },
+		} },
+		{ icon = 'layout', tooltip = 'Map icons and addon buttons together or apart', title = 'Map icons', options = {
+			{ label = 'Map icons first', get = function() return Buttons().mapIconsFirst end, set = function(value) Buttons().mapIconsFirst = value end },
+			{ label = 'Gap between the two groups, one line only', min = 0, max = 30, step = 1, get = function() return Buttons().groupGap end, set = function(value) Buttons().groupGap = value end },
 		} },
 		{ icon = 'location', tooltip = 'Side, align and offsets', title = 'Position', options = {
 			{ label = 'Side', entries = SIDES, get = function() return Buttons().side end, set = function(value) Buttons().side = value end },

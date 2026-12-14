@@ -896,7 +896,10 @@ local function UpdateIcon(icon)
             isHidden = hiddenIcons[id] or hiddenIcons[frameData.storedValue]
         end
         if isHidden then
-            if icon:IsShown() then icon:Hide() end
+            if icon:IsShown() then
+                icon:Hide()
+                CDM.MarkDirty('buffs')
+            end
             return
         end
 
@@ -1353,11 +1356,7 @@ local function RefreshViewer(viewerKey)
             end
             CDM.SkinIcon(icon, config, viewerKey)
 
-            if not frameData.anchor then
-                frameData.locking = true
-                icon:SetAlpha(0)
-                frameData.locking = false
-            end
+            if not frameData.anchor then icon:SetAlpha(0) end
         end
     end
 

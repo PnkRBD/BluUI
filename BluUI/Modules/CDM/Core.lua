@@ -199,18 +199,6 @@ function CDM.GetSettings(key)
     return BUI.GetDB().cdm[key]
 end
 
-function CDM.GetViewerKey(viewer)
-    local frameData = FrameData[viewer]
-    if frameData and frameData.viewerKey then return frameData.viewerKey end
-    local name = viewer:GetName()
-    local key = ViewerNameToKey[name]
-    if key then
-        frameData = GetFrameData(viewer)
-        frameData.viewerKey = key
-    end
-    return key
-end
-
 function CDM.IsCooldownIcon(frame)
     return frame.Icon and frame.Cooldown
 end

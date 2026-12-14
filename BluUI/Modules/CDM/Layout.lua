@@ -1,750 +1,698 @@
 local _, BUI = ...
-local IsSecret = BUI.Tools.IsSecretValue
-
-local _G = _G
-local ipairs, wipe = ipairs, wipe
-local sort = table.sort
-
 local CDM = BUI.CDM
+
+local IsSecret = BUI.Tools.IsSecretValue
+local SafeNum = BUI.Tools.SafeNum
 local Pixel = BUI.Pixel
 local FrameData = CDM.FrameData
 local GetFrameData = CDM.GetFrameData
-local PackInto = CDM.PackInto
+local sort = table.sort
+local wipe = wipe
 
-local iconBuffer = {}
-local layoutBuffer = {}
-local viewerChildBuf = {}
-local poolActiveBuf = {}
-
-local iconCache = {}
+local gathered = {}
+local orderPosition = {}
+local rank = {}
+local visible = {}
+local iconCache = { essential = {}, utility = {}, buffs = {} }
 local iconCacheValid = {}
 
-local function SortByLayoutIndex(left, right)
-    local leftIndex = left.layoutIndex or left:GetID()
-    local rightIndex = right.layoutIndex or right:GetID()
-    if leftIndex ~= rightIndex then return leftIndex < rightIndex end
-    local leftData = FrameData[left]
-    local rightData = FrameData[right]
-    return (leftData and leftData.trackSeq or 0) < (rightData and rightData.trackSeq or 0)
+local rowIcons = {}
+local row = { count = 0 }
+local rowForced = false
+local buffOpacity = 100
+local wakeQueued = false
+
+local function ByLayoutIndex(left, right)
+	local leftIndex = left.layoutIndex or left:GetID()
+	local rightIndex = right.layoutIndex or right:GetID()
+	if leftIndex ~= rightIndex then return leftIndex < rightIndex end
+
+	local leftData, rightData = FrameData[left], FrameData[right]
+	return (leftData and leftData.trackSeq or 0) < (rightData and rightData.trackSeq or 0)
 end
 
-local orderLookup = {}
-local deferredIconUpdate = false
-
-local function SortByUserOrder(left, right)
-    local idA = CDM.GetSortKey(left)
-    local idB = CDM.GetSortKey(right)
-    local posA = idA and orderLookup[idA] or 99999
-    local posB = idB and orderLookup[idB] or 99999
-    if posA ~= posB then return posA < posB end
-    return SortByLayoutIndex(left, right)
+local function ByRank(left, right)
+	local leftRank, rightRank = rank[left], rank[right]
+	if leftRank ~= rightRank then return leftRank < rightRank end
+	return ByLayoutIndex(left, right)
 end
 
-local function CollectCustomIcons(viewerKey, outIcons)
-    local Custom = CDM.Custom
-    local customList, customCount = Custom.GetIcons(viewerKey)
-    if not customList then return end
-    for iconIndex = 1, customCount do
-        local icon = customList[iconIndex]
-        if icon then
-            if icon:IsShown() then
-                outIcons[#outIcons + 1] = icon
-            elseif viewerKey == "buffs" then
-                local frameData = FrameData[icon]
+local function GatherIcons(key)
+	local count = 0
+	local buffs = key == 'buffs'
 
-                local spellID = frameData and frameData.customSpellID
-                if spellID and not deferredIconUpdate then
-                    if (BUI.Tools.GetAuraStacks('player', spellID) or 0) > 0 then
-                        deferredIconUpdate = true
-                        C_Timer.After(0, function()
-                            deferredIconUpdate = false
-                            local list, count = Custom.GetIcons("buffs")
-                            if not list then return end
-                            for hiddenIndex = 1, count do
-                                if list[hiddenIndex] and not list[hiddenIndex]:IsShown() then
-                                    Custom.UpdateIcon(list[hiddenIndex])
-                                end
-                            end
-                        end)
-                    end
-                end
-            end
-        end
-    end
+	local customIcons, customCount = CDM.Custom.GetIcons(key)
+	for index = 1, customCount do
+		local icon = customIcons[index]
+		if icon:IsShown() then
+			count = count + 1
+			gathered[count] = icon
+		end
+	end
+
+	for frame in CDM.ViewerItems(key) do
+		local isIcon = frame.Icon and (buffs or frame.Cooldown)
+		if isIcon and (frame:IsShown() or (not buffs and frame.cooldownInfo)) then
+			count = count + 1
+			gathered[count] = frame
+		end
+	end
+
+	for index = count + 1, #gathered do gathered[index] = nil end
 end
 
-local function ApplyUserOrder(viewerKey, icons)
-    local config = BUI.GetDB().cdm[viewerKey]
-    local savedOrder = CDM.GetIconOrder(config)
+local function SortIcons(key)
+	local saved = CDM.GetIconOrder(CDM.GetSettings(key))
+	if not saved or #saved == 0 then return sort(gathered, ByLayoutIndex) end
 
-    if not savedOrder or #savedOrder == 0 then
-        sort(icons, SortByLayoutIndex)
-        return
-    end
+	for position, id in ipairs(saved) do orderPosition[id] = position end
+	for index = 1, #gathered do
+		local icon = gathered[index]
+		local sortKey = CDM.GetSortKey(icon)
+		rank[icon] = sortKey and orderPosition[sortKey] or 99999
+	end
 
-    wipe(orderLookup)
-    for orderIndex, id in ipairs(savedOrder) do
-        orderLookup[id] = orderIndex
-    end
-    sort(icons, SortByUserOrder)
-    wipe(orderLookup)
+	sort(gathered, ByRank)
+	wipe(orderPosition)
+	wipe(rank)
 end
 
-local function BuildViewerIcons(viewerKey)
-    wipe(iconBuffer)
+function CDM.GetViewerIcons(key)
+	local cached = iconCache[key]
+	if iconCacheValid[key] then return cached end
 
-    local viewer = _G[CDM.VIEWERS[viewerKey]]
+	GatherIcons(key)
+	SortIcons(key)
 
-    CollectCustomIcons(viewerKey, iconBuffer)
+	local count = #gathered
+	for index = 1, count do cached[index] = gathered[index] end
+	for index = count + 1, #cached do cached[index] = nil end
 
-    local isBuff = viewerKey == "buffs"
-
-    local poolActive
-    if not isBuff then
-        wipe(poolActiveBuf)
-        for frame in viewer.itemFramePool:EnumerateActive() do
-            poolActiveBuf[frame] = true
-        end
-        poolActive = poolActiveBuf
-    end
-    for _, child in ipairs(PackInto(viewerChildBuf, viewer:GetChildren())) do
-        local isCDMIcon = isBuff and child.Icon or CDM.IsCooldownIcon(child)
-        local included = child:IsShown() or (poolActive and poolActive[child] and child.cooldownInfo and true)
-        if included and isCDMIcon then
-            iconBuffer[#iconBuffer + 1] = child
-        end
-    end
-
-    ApplyUserOrder(viewerKey, iconBuffer)
-
-    return iconBuffer
+	iconCacheValid[key] = true
+	return cached
 end
 
-function CDM.GetViewerIcons(viewerKey)
-    if iconCacheValid[viewerKey] then return iconCache[viewerKey] end
-
-    local icons = BuildViewerIcons(viewerKey)
-
-    local cached = iconCache[viewerKey]
-    if not cached then cached = {}; iconCache[viewerKey] = cached end
-    for iconIndex = 1, #icons do cached[iconIndex] = icons[iconIndex] end
-    for iconIndex = #icons + 1, #cached do cached[iconIndex] = nil end
-
-    iconCacheValid[viewerKey] = true
-    return cached
+function CDM.InvalidateIconCache(key)
+	if key then
+		iconCacheValid[key] = nil
+	else
+		wipe(iconCacheValid)
+	end
 end
 
-function CDM.InvalidateIconCache(viewerKey)
-    if viewerKey then
-        iconCacheValid[viewerKey] = nil
-    else
-        wipe(iconCacheValid)
-    end
+local function ResolveIconIDs(icon, frameData)
+	local cooldownInfo = icon.cooldownInfo
+	local baseID, overrideID = CDM.CooldownSpellIDs(cooldownInfo)
+
+	if cooldownInfo then
+		local cooldownID = SafeNum(cooldownInfo.cooldownID)
+		if baseID or overrideID then
+			frameData = frameData or GetFrameData(icon)
+			frameData.knownBaseID, frameData.knownOverrideID, frameData.knownCooldownID = baseID, overrideID, cooldownID
+		elseif frameData and (cooldownID == nil or frameData.knownCooldownID == cooldownID) then
+			baseID, overrideID = frameData.knownBaseID, frameData.knownOverrideID
+		end
+	end
+
+	local storedValue = frameData and SafeNum(frameData.storedValue)
+	local customID = frameData and frameData.customSpellID
+	return frameData, baseID, overrideID, storedValue, customID
 end
 
-local function ApplyIconAlpha(icon, frameData, alpha)
-    local current = icon:GetAlpha()
-    if not IsSecret(current) and current == alpha then return end
-    frameData.locking = true
-    icon:SetAlpha(alpha)
-    frameData.locking = false
-end
-
-local function PlaceIcon(icon, key, anchor, left, top, settings, opacity)
-    CDM.HookIconFrame(icon, key)
-
-    local frameData = GetFrameData(icon)
-
-    if not icon:IsShown() then
-        icon:Show()
-    end
-    local scaledWidth = anchor._cachedScaledW
-    local scaledHeight = anchor._cachedScaledH
-
-    local anchorWidth = anchor._layoutW
-    local anchorHeight = anchor._layoutH
-
-    if not frameData.parked and frameData.anchor == anchor and frameData.posCornerX == left and frameData.posCornerY == -top
-       and frameData.sizeW == scaledWidth and frameData.sizeH == scaledHeight
-       and frameData.anchorW == anchorWidth and frameData.anchorH == anchorHeight then
-        if frameData.skinVer ~= CDM.state.skinVersion then
-            CDM.SkinIcon(icon, settings, key)
-        end
-        if not frameData.hidden then
-            frameData.parked = nil
-            ApplyIconAlpha(icon, frameData, opacity / 100)
-        end
-        return
-    end
-
-    if frameData.skinVer ~= CDM.state.skinVersion then
-        CDM.SkinIcon(icon, settings, key)
-    end
-
-    frameData.anchor = anchor
-    frameData.sizeW = scaledWidth
-    frameData.sizeH = scaledHeight
-    frameData.anchorW = anchorWidth
-    frameData.anchorH = anchorHeight
-
-    frameData.selfPoint = "TOPLEFT"
-    frameData.relPoint = "TOPLEFT"
-    frameData.posCornerX = left
-    frameData.posCornerY = -top
-    frameData.locking = true
-
-    icon:SetScale(1)
-    icon:SetSize(scaledWidth, scaledHeight)
-    icon:ClearAllPoints()
-    icon:SetPoint("TOPLEFT", anchor, "TOPLEFT", left, -top)
-
-    local wasParked = frameData.parked
-    frameData.parked = nil
-    frameData.hiddenParked = nil
-    icon:SetAlpha(opacity / 100)
-    frameData.locking = false
-    if wasParked then CDM.ResumeProcGlow(icon, frameData) end
-end
-
-local function HideWhenZeroCount(frameData, spellID)
-    if frameData and frameData.itemID and frameData.iconType ~= 'trinket' then
-        return C_Item.GetItemCount(frameData.itemID)
-    end
-    if spellID then
-        local charges = C_Spell.GetSpellCharges(spellID)
-        if charges and charges.maxCharges > 0 then
-            return BUI.Tools.SafeNum(charges.currentCharges)
-        end
-    end
-    return nil
-end
-
-local function IconCornerTop(anchorHeight, scaledHeight, y)
-    return Pixel.Snap(anchorHeight / 2 - y - scaledHeight / 2)
-end
-
-local function RowLeftCorner(anchorWidth, rowWidth)
-    return Pixel.Snap((anchorWidth - rowWidth) / 2)
-end
-
-local function RowWidthOf(iconCount, scaledWidth, scaledSpacing)
-    return iconCount * scaledWidth + (iconCount > 1 and (iconCount - 1) * scaledSpacing or 0)
-end
-
-local function RowCenterOffset(iconCount, isLastRow, numRows, centerLastRow, totalWidth, scaledWidth, scaledSpacing)
-    local rowWidth = RowWidthOf(iconCount, scaledWidth, scaledSpacing)
-    local rowLeft
-    if isLastRow and numRows > 1 and centerLastRow == false then
-        rowLeft = 0
-    else
-        rowLeft = RowLeftCorner(totalWidth, rowWidth)
-    end
-    return Pixel.Snap(rowLeft + rowWidth / 2 - totalWidth / 2)
-end
-
-local function FitBuffIcon(icon, key, anchor, settings, scaledWidth, scaledHeight)
-    CDM.HookIconFrame(icon, key)
-    local iconFrameData = FrameData[icon]
-    if iconFrameData.skinVer ~= CDM.state.skinVersion then
-        CDM.SkinIcon(icon, settings, key)
-    end
-    iconFrameData.anchor = anchor
-    local scale = icon:GetScale()
-    if iconFrameData.sizeW ~= scaledWidth or iconFrameData.sizeH ~= scaledHeight or scale > 1.01 or scale < 0.99 then
-        iconFrameData.sizeW = scaledWidth
-        iconFrameData.sizeH = scaledHeight
-        iconFrameData.locking = true
-        icon:SetScale(1)
-        icon:SetSize(scaledWidth, scaledHeight)
-        iconFrameData.locking = false
-    end
-    return iconFrameData
-end
-
-local function PublishEdgeOffsets(anchor, totalHeight, scaledHeight, topY, bottomY)
-    local topCorner = IconCornerTop(totalHeight, scaledHeight, topY)
-    anchor._topEdgeOffset = topCorner
-    anchor._bottomEdgeOffset = totalHeight - IconCornerTop(totalHeight, scaledHeight, bottomY) - scaledHeight
-end
-
-local function ResolveIconIDs(icon, iconFrameData)
-    local cooldownInfo = icon.cooldownInfo
-    local baseID, overrideID = CDM.CooldownSpellIDs(cooldownInfo)
-    if cooldownInfo then
-        local cooldownID = BUI.Tools.SafeNum(cooldownInfo.cooldownID)
-        if baseID or overrideID then
-            if not iconFrameData then iconFrameData = GetFrameData(icon) end
-            iconFrameData.knownBaseID, iconFrameData.knownOverrideID, iconFrameData.knownCooldownID = baseID, overrideID, cooldownID
-        elseif iconFrameData and (cooldownID == nil or iconFrameData.knownCooldownID == cooldownID) then
-            baseID, overrideID = iconFrameData.knownBaseID, iconFrameData.knownOverrideID
-        end
-    end
-    local storedValue = iconFrameData and BUI.Tools.SafeNum(iconFrameData.storedValue)
-    local customID = iconFrameData and iconFrameData.customSpellID
-    return iconFrameData, baseID, overrideID, storedValue, customID
-end
-
-local function IsHiddenByUser(key, hiddenIcons, iconFrameData, baseID, overrideID, storedValue)
-    if iconFrameData and iconFrameData.customIcon then
-        local customKey = iconFrameData.customKey
-        return customKey ~= nil and CDM.IsIconHiddenEffective(key, hiddenIcons, customKey)
-    end
-    return (baseID and hiddenIcons[baseID]) or (overrideID and hiddenIcons[overrideID]) or (storedValue and hiddenIcons[storedValue]) or false
+local function IsHiddenByUser(key, hiddenIcons, frameData, baseID, overrideID, storedValue)
+	if frameData and frameData.customIcon then
+		local customKey = frameData.customKey
+		return customKey ~= nil and CDM.IsIconHiddenEffective(key, hiddenIcons, customKey)
+	end
+	return (baseID and hiddenIcons[baseID]) or (overrideID and hiddenIcons[overrideID]) or (storedValue and hiddenIcons[storedValue]) or false
 end
 
 function CDM.IsIconHiddenByUser(key, hiddenIcons, icon)
-    local iconFrameData, baseID, overrideID, storedValue = ResolveIconIDs(icon, FrameData[icon])
-    return IsHiddenByUser(key, hiddenIcons, iconFrameData, baseID, overrideID, storedValue) and true or false
+	local frameData, baseID, overrideID, storedValue = ResolveIconIDs(icon, FrameData[icon])
+	return IsHiddenByUser(key, hiddenIcons, frameData, baseID, overrideID, storedValue) and true or false
 end
 
-local function ParkHiddenIcon(icon, iconFrameData, key, anchor)
-    iconFrameData.hidden = true
-    if iconFrameData.procGlow then CDM.StopProcGlow(icon) end
-
-    CDM.HookIconFrame(icon, key)
-    if not (iconFrameData.hiddenParked
-        and iconFrameData.anchor == anchor
-        and iconFrameData.hiddenSkinVer == CDM.state.skinVersion) then
-        iconFrameData.anchor = anchor
-        iconFrameData.selfPoint = "TOPLEFT"
-        iconFrameData.relPoint = "TOPLEFT"
-        iconFrameData.posCornerX = 0
-        iconFrameData.posCornerY = 0
-        iconFrameData.locking = true
-        icon:ClearAllPoints()
-        icon:SetPoint("TOPLEFT", anchor, "TOPLEFT", 0, 0)
-        iconFrameData.locking = false
-        icon:SetAlpha(0)
-        icon:EnableMouse(false)
-        if icon._tooltipOverlay then icon._tooltipOverlay:EnableMouse(false) end
-        iconFrameData.hiddenParked = true
-        iconFrameData.hiddenSkinVer = CDM.state.skinVersion
-    end
+local function IconEntryKey(frameData, baseID, overrideID, storedValue)
+	if frameData and frameData.customIcon then return frameData.customKey end
+	return baseID or overrideID or storedValue
 end
 
-local function ClearHiddenIcon(icon, iconFrameData)
-    local wasHidden = iconFrameData.hidden
-    iconFrameData.hidden = nil
-    iconFrameData.hiddenParked = nil
-    if wasHidden then
-        CDM.ReclaimShownIconStyle(icon)
-        CDM.ResumeProcGlow(icon, iconFrameData)
-    end
-end
+local function HideWhenZeroCount(frameData, spellID)
+	if frameData and frameData.itemID and frameData.iconType ~= 'trinket' then return C_Item.GetItemCount(frameData.itemID) end
+	if not spellID then return nil end
 
-local function SyncInactiveBuffIcons(viewer, anchor, hiddenIcons)
-    for icon in viewer.itemFramePool:EnumerateActive() do
-        if not icon:IsShown() then
-            local iconFrameData, baseID, overrideID, storedValue = ResolveIconIDs(icon, FrameData[icon])
-            if IsHiddenByUser("buffs", hiddenIcons, iconFrameData, baseID, overrideID, storedValue) then
-                ParkHiddenIcon(icon, iconFrameData, "buffs", anchor)
-            elseif iconFrameData then
-                ClearHiddenIcon(icon, iconFrameData)
-            end
-        end
-    end
-end
-
-local function IconEntryKey(iconFrameData, baseID, overrideID, storedValue)
-    if iconFrameData and iconFrameData.customIcon then
-        return iconFrameData.customKey
-    end
-    return baseID or overrideID or storedValue
+	local charges = C_Spell.GetSpellCharges(spellID)
+	if charges and charges.maxCharges > 0 then return SafeNum(charges.currentCharges) end
+	return nil
 end
 
 function CDM.HideWhenZeroChanged(key)
-    local settings = BUI.GetDB().cdm[key]
-    if not settings.enabled then return false end
-    if not _G[CDM.VIEWERS[key]]:IsShown() then return false end
+	local settings = CDM.GetSettings(key)
+	if not settings.enabled then return false end
+	if not CDM.Viewer(key):IsShown() then return false end
 
-    local hideWhenZero = CDM.GetHideWhenZero(settings)
-    local hiddenSlots = settings.hiddenSlots
-    local allIcons = CDM.GetViewerIcons(key)
-    for iconIndex = 1, #allIcons do
-        if not hiddenSlots[iconIndex] then
-            local icon = allIcons[iconIndex]
-            local iconFrameData, baseID, overrideID, storedValue, customID = ResolveIconIDs(icon, FrameData[icon])
-            local hideZeroKey = IconEntryKey(iconFrameData, baseID, overrideID, storedValue)
-            if hideZeroKey and hideWhenZero[hideZeroKey] then
-                local count = HideWhenZeroCount(iconFrameData, customID or baseID or overrideID)
-                if IsSecret(count) or iconFrameData.zeroHidden ~= (count == 0) then return true end
-            end
-        end
-    end
-    return false
+	local hideWhenZero = CDM.GetHideWhenZero(settings)
+	local hiddenSlots = settings.hiddenSlots
+	local icons = CDM.GetViewerIcons(key)
+
+	for index = 1, #icons do
+		if not hiddenSlots[index] then
+			local icon = icons[index]
+			local frameData, baseID, overrideID, storedValue, customID = ResolveIconIDs(icon, FrameData[icon])
+			local entryKey = IconEntryKey(frameData, baseID, overrideID, storedValue)
+			if entryKey and hideWhenZero[entryKey] then
+				local count = HideWhenZeroCount(frameData, customID or baseID or overrideID)
+				if IsSecret(count) or frameData.zeroHidden ~= (count == 0) then return true end
+			end
+		end
+	end
+	return false
+end
+
+local function ParkHiddenIcon(icon, frameData, anchor)
+	frameData.hidden = true
+	if frameData.procGlow then CDM.StopProcGlow(icon) end
+
+	local skinVersion = CDM.state.skinVersion
+	if frameData.hiddenParked and frameData.anchor == anchor and frameData.hiddenSkinVer == skinVersion then return end
+
+	frameData.anchor = anchor
+	frameData.selfPoint = 'TOPLEFT'
+	frameData.relPoint = 'TOPLEFT'
+	frameData.posCornerX = 0
+	frameData.posCornerY = 0
+
+	icon:ClearAllPoints()
+	icon:SetPoint('TOPLEFT', anchor, 'TOPLEFT', 0, 0)
+	icon:SetAlpha(0)
+	icon:EnableMouse(false)
+	if icon._tooltipOverlay then icon._tooltipOverlay:EnableMouse(false) end
+
+	frameData.hiddenParked = true
+	frameData.hiddenSkinVer = skinVersion
+end
+
+local function ClearHiddenIcon(icon, frameData)
+	local wasHidden = frameData.hidden
+	frameData.hidden = nil
+	frameData.hiddenParked = nil
+	if not wasHidden then return end
+
+	CDM.ReclaimShownIconStyle(icon)
+	CDM.ResumeProcGlow(icon, frameData)
+end
+
+local function ParkInactiveHiddenBuffs(anchor, hiddenIcons)
+	for icon in CDM.ViewerItems('buffs') do
+		if not icon:IsShown() then
+			local frameData, baseID, overrideID, storedValue = ResolveIconIDs(icon, FrameData[icon])
+			if IsHiddenByUser('buffs', hiddenIcons, frameData, baseID, overrideID, storedValue) then
+				ParkHiddenIcon(icon, frameData, anchor)
+			elseif frameData then
+				ClearHiddenIcon(icon, frameData)
+			end
+		end
+	end
+end
+
+local function UpdateHiddenCustomBuffs()
+	wakeQueued = false
+
+	local customIcons, customCount = CDM.Custom.GetIcons('buffs')
+	for index = 1, customCount do
+		local icon = customIcons[index]
+		if not icon:IsShown() then CDM.Custom.UpdateIcon(icon) end
+	end
+end
+
+local function WakeHiddenCustomBuffs()
+	if wakeQueued then return end
+
+	local customIcons, customCount = CDM.Custom.GetIcons('buffs')
+	for index = 1, customCount do
+		local icon = customIcons[index]
+		local spellID = not icon:IsShown() and FrameData[icon].customSpellID
+		if spellID and (BUI.Tools.GetAuraStacks('player', spellID) or 0) > 0 then
+			wakeQueued = true
+			return C_Timer.After(0, UpdateHiddenCustomBuffs)
+		end
+	end
+end
+
+local function FilterIcons(key, anchor, settings, icons)
+	local buffs = key == 'buffs'
+	local hiddenIcons = CDM.GetHiddenIcons(settings)
+	local hiddenSlots = settings.hiddenSlots
+	local showOnlyOnCD = not buffs and CDM.GetShowOnlyOnCD(settings)
+	local hideWhenZero = not buffs and CDM.GetHideWhenZero(settings)
+	local cap = CDM.RowCapacity(settings, not buffs)
+	local kept, count = 0, 0
+
+	for index = 1, #icons do
+		local icon = icons[index]
+		local frameData = FrameData[icon]
+		local hide = hiddenSlots[index]
+
+		if not hide then
+			local baseID, overrideID, storedValue, customID
+			frameData, baseID, overrideID, storedValue, customID = ResolveIconIDs(icon, frameData)
+			hide = IsHiddenByUser(key, hiddenIcons, frameData, baseID, overrideID, storedValue)
+
+			local entryKey = IconEntryKey(frameData, baseID, overrideID, storedValue)
+			local spellID = customID or baseID or overrideID
+
+			if not hide and not buffs and frameData and frameData.customIcon then
+				local forced = frameData.customKey and CDM.IsAlwaysShow(settings, frameData.customKey)
+				hide = not forced and not CDM.Custom.IsEquippedOrKnownOrInBagsIcon(icon)
+			end
+
+			if not hide and showOnlyOnCD and entryKey and showOnlyOnCD[entryKey] then
+				hide = spellID and not CDM.IsShowOnlyOnCDActive(spellID)
+			end
+
+			if hideWhenZero and entryKey and hideWhenZero[entryKey] then
+				local isZero = HideWhenZeroCount(frameData, spellID) == 0
+				frameData.zeroHidden = isZero
+				if isZero then hide = true end
+			end
+		end
+
+		if not hide and cap then
+			kept = kept + 1
+			hide = kept > cap
+		end
+
+		if hide then
+			ParkHiddenIcon(icon, frameData or GetFrameData(icon), anchor)
+		else
+			if frameData then ClearHiddenIcon(icon, frameData) end
+			if not icon:IsMouseEnabled() then icon:EnableMouse(true) end
+
+			local overlay = icon._tooltipOverlay
+			if overlay and not overlay:IsMouseEnabled() then overlay:EnableMouse(true) end
+
+			count = count + 1
+			visible[count] = icon
+		end
+	end
+
+	for index = count + 1, #visible do visible[index] = nil end
+	return count
+end
+
+local function RowWidthOf(count, width, spacing)
+	return count * width + (count > 1 and (count - 1) * spacing or 0)
+end
+
+local function RowLeftCorner(boxWidth, rowWidth)
+	return Pixel.Snap((boxWidth - rowWidth) / 2)
+end
+
+local function IconCornerTop(boxHeight, iconHeight, y)
+	return Pixel.Snap(boxHeight / 2 - y - iconHeight / 2)
+end
+
+local function RowCenterOffset(count, isLastRow, numRows, centerLastRow, totalWidth, width, spacing)
+	local rowWidth = RowWidthOf(count, width, spacing)
+	local leftAligned = isLastRow and numRows > 1 and centerLastRow == false
+	local rowLeft = leftAligned and 0 or RowLeftCorner(totalWidth, rowWidth)
+	return Pixel.Snap(rowLeft + rowWidth / 2 - totalWidth / 2)
+end
+
+local function CollapseAnchor(key, anchor, settings)
+	local columns = settings.iconsPerRow > 0 and settings.iconsPerRow or 8
+	local width = columns * anchor._cachedScaledW + (columns - 1) * anchor._cachedScaledSpacing
+	local height = anchor._cachedScaledH
+	if settings.vertical then width, height = height, width end
+
+	anchor:SetSize(width, height)
+	anchor._layoutW, anchor._layoutH = width, height
+	CDM.ApplyAnchorPosition(key)
+
+	anchor._row1W, anchor._topRowW, anchor._bottomRowW = width, width, width
+	anchor._row1CenterOffsetX, anchor._topRowCenterOffsetX, anchor._bottomRowCenterOffsetX = 0, 0, 0
+	anchor._topEdgeOffset, anchor._bottomEdgeOffset = 0, 0
+	anchor:Hide()
+end
+
+local function SizeAnchor(key, anchor, settings, count)
+	local buffs = key == 'buffs'
+	local width, height, spacing = anchor._cachedScaledW, anchor._cachedScaledH, anchor._cachedScaledSpacing
+	local stepY = height + spacing
+	local vertical = settings.vertical
+	local growUp = settings.rowGrowth == 'Up'
+	local single = settings.iconsPerRow <= 0
+	local perRow = single and count or settings.iconsPerRow
+
+	local row2, row3
+	if not buffs then row2, row3 = settings.row2Count, settings.row3Count end
+
+	local numRows, maxCols = CDM.RowMetrics(count, perRow, row2, row3)
+	local totalWidth, totalHeight
+	if vertical then
+		totalWidth = numRows * width + (numRows - 1) * spacing
+		totalHeight = maxCols * height + (maxCols - 1) * spacing
+	else
+		totalWidth = maxCols * width + (maxCols - 1) * spacing
+		totalHeight = numRows * height + (numRows - 1) * spacing
+	end
+
+	local boxHeight = vertical and totalHeight or height
+	anchor:SetSize(totalWidth, boxHeight)
+	anchor._layoutW, anchor._layoutH = totalWidth, boxHeight
+
+	local firstCount = CDM.NextRowSize(1, count, perRow)
+	local lastCount = firstCount
+	if numRows > 1 then
+		local placed = 0
+		for rowIndex = 1, numRows - 1 do
+			placed = placed + CDM.NextRowSize(rowIndex, count - placed, perRow, row2, row3)
+		end
+		lastCount = count - placed
+	end
+
+	local topCount = growUp and lastCount or firstCount
+	local bottomCount = growUp and firstCount or lastCount
+	anchor._row1W = (single and vertical) and totalWidth or RowWidthOf(firstCount, width, spacing)
+	anchor._topRowW = vertical and totalWidth or RowWidthOf(topCount, width, spacing)
+	anchor._bottomRowW = vertical and totalWidth or RowWidthOf(bottomCount, width, spacing)
+
+	local upward = growUp and not (single and vertical)
+	local topY, bottomY
+	if vertical then
+		local columnStart = -totalHeight / 2 + height / 2
+		local columnEnd = columnStart + (maxCols - 1) * stepY
+		if upward then topY, bottomY = columnEnd, columnStart else topY, bottomY = -columnStart, -columnEnd end
+	elseif growUp then
+		topY, bottomY = (numRows - 1) * stepY, 0
+	else
+		topY, bottomY = 0, -(numRows - 1) * stepY
+	end
+	anchor._topEdgeOffset = IconCornerTop(boxHeight, height, topY)
+	anchor._bottomEdgeOffset = boxHeight - IconCornerTop(boxHeight, height, bottomY) - height
+
+	if not buffs then
+		if vertical then
+			anchor._row1CenterOffsetX, anchor._topRowCenterOffsetX, anchor._bottomRowCenterOffsetX = 0, 0, 0
+		else
+			local centerLast = settings.centerLastRow
+			anchor._row1CenterOffsetX = RowCenterOffset(firstCount, false, numRows, centerLast, totalWidth, width, spacing)
+			anchor._topRowCenterOffsetX = RowCenterOffset(topCount, growUp, numRows, centerLast, totalWidth, width, spacing)
+			anchor._bottomRowCenterOffsetX = RowCenterOffset(bottomCount, not growUp, numRows, centerLast, totalWidth, width, spacing)
+		end
+	end
+
+	return numRows, perRow, totalWidth, totalHeight, upward
+end
+
+local function ApplyIconAlpha(icon, alpha)
+	local current = icon:GetAlpha()
+	if not IsSecret(current) and current == alpha then return end
+	icon:SetAlpha(alpha)
+end
+
+local function PlaceIcon(icon, key, anchor, left, top, settings, opacity)
+	local frameData = GetFrameData(icon)
+	if not icon:IsShown() then icon:Show() end
+	if frameData.skinVer ~= CDM.state.skinVersion then CDM.SkinIcon(icon, settings, key) end
+
+	local width, height = anchor._cachedScaledW, anchor._cachedScaledH
+	local anchorWidth, anchorHeight = anchor._layoutW, anchor._layoutH
+	local unmoved = not frameData.parked and frameData.anchor == anchor
+		and frameData.posCornerX == left and frameData.posCornerY == -top
+		and frameData.sizeW == width and frameData.sizeH == height
+		and frameData.anchorW == anchorWidth and frameData.anchorH == anchorHeight
+	if unmoved then return ApplyIconAlpha(icon, opacity / 100) end
+
+	frameData.anchor = anchor
+	frameData.sizeW, frameData.sizeH = width, height
+	frameData.anchorW, frameData.anchorH = anchorWidth, anchorHeight
+	frameData.selfPoint = 'TOPLEFT'
+	frameData.relPoint = 'TOPLEFT'
+	frameData.posCornerX = left
+	frameData.posCornerY = -top
+
+	icon:SetScale(1)
+	icon:SetSize(width, height)
+	icon:ClearAllPoints()
+	icon:SetPoint('TOPLEFT', anchor, 'TOPLEFT', left, -top)
+
+	local wasParked = frameData.parked
+	frameData.parked = nil
+	frameData.hiddenParked = nil
+	icon:SetAlpha(opacity / 100)
+	if wasParked then CDM.ResumeProcGlow(icon, frameData) end
+end
+
+local function PlaceGrid(key, anchor, settings, count, opacity, numRows, perRow, totalWidth, totalHeight, upward)
+	local width, height, spacing = anchor._cachedScaledW, anchor._cachedScaledH, anchor._cachedScaledSpacing
+	local stepX, stepY = width + spacing, height + spacing
+	local direction = upward and 1 or -1
+	local vertical = settings.vertical
+	local index, remaining = 1, count
+
+	for rowIndex = 1, numRows do
+		local rowSize = CDM.NextRowSize(rowIndex, remaining, perRow, settings.row2Count, settings.row3Count)
+		remaining = remaining - rowSize
+
+		if vertical then
+			local columnHeight = rowSize * height + (rowSize - 1) * spacing
+			local columnStart = -columnHeight / 2 + height / 2
+			local left = RowLeftCorner(totalWidth, totalWidth) + (rowIndex - 1) * stepX
+			local top = IconCornerTop(totalHeight, height, columnStart * direction)
+			for column = 0, rowSize - 1 do
+				PlaceIcon(visible[index], key, anchor, left, top - column * stepY * direction, settings, opacity)
+				index = index + 1
+			end
+		else
+			local rowWidth = rowSize * width + (rowSize - 1) * spacing
+			local leftAligned = rowIndex == numRows and numRows > 1 and settings.centerLastRow == false
+			local left = leftAligned and 0 or RowLeftCorner(totalWidth, rowWidth)
+			local top = IconCornerTop(anchor._layoutH, height, (rowIndex - 1) * stepY * direction)
+			for column = 0, rowSize - 1 do
+				PlaceIcon(visible[index], key, anchor, left + column * stepX, top, settings, opacity)
+				index = index + 1
+			end
+		end
+	end
+end
+
+local function FitBuffIcon(icon, anchor, settings, width, height)
+	local frameData = GetFrameData(icon)
+	if frameData.skinVer ~= CDM.state.skinVersion then CDM.SkinIcon(icon, settings, 'buffs') end
+	frameData.anchor = anchor
+
+	local scale = icon:GetScale()
+	if frameData.sizeW == width and frameData.sizeH == height and scale <= 1.01 and scale >= 0.99 then return end
+
+	frameData.sizeW, frameData.sizeH = width, height
+	icon:SetScale(1)
+	icon:SetSize(width, height)
+end
+
+local function PlaceInRow(icon, anchor, x, y, alpha)
+	local frameData = FrameData[icon]
+	local left = Pixel.Snap(anchor._layoutW / 2 + x - frameData.sizeW / 2)
+	local top = -Pixel.Snap(anchor._layoutH / 2 - y - frameData.sizeH / 2)
+	local wasParked = frameData.parked
+
+	if wasParked or frameData.posCornerX ~= left or frameData.posCornerY ~= top then
+		frameData.selfPoint = 'TOPLEFT'
+		frameData.relPoint = 'TOPLEFT'
+		frameData.posCornerX = left
+		frameData.posCornerY = top
+		icon:ClearAllPoints()
+		icon:SetPoint('TOPLEFT', anchor, 'TOPLEFT', left, top)
+	end
+
+	frameData.parked = nil
+	icon:SetAlpha(alpha)
+	if wasParked then CDM.ResumeProcGlow(icon, frameData) end
+end
+
+local function RowUnchanged(anchor, count, skinVersion)
+	for index = 1, count do
+		local icon = visible[index]
+		if icon ~= rowIcons[index] then return false end
+
+		local frameData = FrameData[icon]
+		if not frameData or frameData.parked or frameData.anchor ~= anchor or frameData.skinVer ~= skinVersion then return false end
+	end
+	return true
+end
+
+local function LayRow(anchor, settings, count)
+	if count == 0 then
+		row.count = 0
+		return anchor:Hide()
+	end
+	if not anchor._opacityHidden then anchor:Show() end
+
+	local width = Pixel.Scale(settings.iconWidth)
+	local height = Pixel.Scale(settings.iconHeight)
+	local spacing = Pixel.Scale(settings.spacing)
+	local vertical = settings.vertical
+	local growUp = settings.rowGrowth == 'Up'
+	local alpha = buffOpacity / 100
+	local skinVersion = CDM.state.skinVersion
+	anchor._cachedScaledW, anchor._cachedScaledH = width, height
+
+	local sameInputs = not rowForced and count == row.count
+		and width == row.width and height == row.height and spacing == row.spacing
+		and vertical == row.vertical and growUp == row.growUp and alpha == row.alpha
+		and anchor._layoutW == row.anchorWidth and anchor._layoutH == row.anchorHeight
+	if sameInputs and RowUnchanged(anchor, count, skinVersion) then return end
+	rowForced = false
+
+	for index = 1, count do FitBuffIcon(visible[index], anchor, settings, width, height) end
+
+	local stepX = Pixel.Snap(width + spacing)
+	local stepY = Pixel.Snap(height + spacing)
+	if vertical then
+		local step = growUp and stepY or -stepY
+		for index = 1, count do PlaceInRow(visible[index], anchor, 0, (index - 1) * step, alpha) end
+	else
+		local start = Pixel.Snap(-((count - 1) * stepX) / 2)
+		for index = 1, count do PlaceInRow(visible[index], anchor, start + (index - 1) * stepX, 0, alpha) end
+	end
+
+	for index = 1, count do rowIcons[index] = visible[index] end
+	for index = count + 1, #rowIcons do rowIcons[index] = nil end
+
+	row.count, row.width, row.height, row.spacing = count, width, height, spacing
+	row.vertical, row.growUp, row.alpha = vertical, growUp, alpha
+	row.anchorWidth, row.anchorHeight = anchor._layoutW, anchor._layoutH
+end
+
+local function RecentreBuffs()
+	local anchor = CDM.Anchors.buffs
+	if not anchor then return end
+
+	local settings = CDM.GetSettings('buffs')
+	if not settings.enabled then return end
+
+	CDM.InvalidateIconCache('buffs')
+	LayRow(anchor, settings, FilterIcons('buffs', anchor, settings, CDM.GetViewerIcons('buffs')))
+end
+
+CDM.MarkBuffCenterDirty = BUI.Dispatcher.New(RecentreBuffs)
+
+function CDM.CenterBuffsNow()
+	rowForced = true
+	RecentreBuffs()
+end
+
+CDM.SetupBuffCentering = CDM.CenterBuffsNow
+
+function CDM.RefreshBuffOpacityCache()
+	local opacity = CDM.GetContextualOpacity()
+	if opacity == buffOpacity then return end
+
+	buffOpacity = opacity
+	rowForced = true
+	CDM.MarkBuffCenterDirty()
 end
 
 function CDM.ApplyIconPositions(key)
-    local Anchors = CDM.Anchors
-    local anchor = Anchors[key]
-    if not anchor then return end
+	local anchor = CDM.Anchors[key]
+	if not anchor then return end
 
-    local viewer = _G[CDM.VIEWERS[key]]
+	local settings = CDM.GetSettings(key)
+	if not settings.enabled then return end
 
-    local db = BUI.GetDB()
-    local settings = db.cdm[key]
-    if not settings.enabled then return end
+	local buffs = key == 'buffs'
+	if buffs then ParkInactiveHiddenBuffs(anchor, CDM.GetHiddenIcons(settings)) end
 
-    local hiddenIcons = CDM.GetHiddenIcons(settings)
-    if key == "buffs" then SyncInactiveBuffIcons(viewer, anchor, hiddenIcons) end
+	anchor._cachedScaledW = Pixel.Scale(settings.iconWidth)
+	anchor._cachedScaledH = Pixel.Scale(settings.iconHeight)
+	anchor._cachedScaledSpacing = Pixel.Scale(settings.spacing)
 
-    local iconWidth = settings.iconWidth
-    local iconHeight = settings.iconHeight
-    local spacing = settings.spacing
-    anchor._cachedScaledW = Pixel.Scale(iconWidth)
-    anchor._cachedScaledH = Pixel.Scale(iconHeight)
-    anchor._cachedScaledSpacing = Pixel.Scale(spacing)
+	if not CDM.Viewer(key):IsShown() then return anchor:Hide() end
+	if buffs then WakeHiddenCustomBuffs() end
 
-    if not viewer:IsShown() then
-        anchor:Hide()
-        return
-    end
+	local icons = CDM.GetViewerIcons(key)
+	if #icons == 0 then return CollapseAnchor(key, anchor, settings) end
 
-    local allIcons = CDM.GetViewerIcons(key)
+	local count = FilterIcons(key, anchor, settings, icons)
+	if count == 0 then
+		if buffs then row.count = 0 end
+		return anchor:Hide()
+	end
 
-    local opacity = CDM.GetContextualOpacity()
+	local opacity = CDM.GetContextualOpacity()
+	local numRows, perRow, totalWidth, totalHeight, upward = SizeAnchor(key, anchor, settings, count)
+	CDM.ApplyAnchorPosition(key)
+	if not anchor._opacityHidden then anchor:Show() end
 
-    local perRow = settings.iconsPerRow
-    local vertical = settings.vertical
+	if not buffs then return PlaceGrid(key, anchor, settings, count, opacity, numRows, perRow, totalWidth, totalHeight, upward) end
 
-    if #allIcons == 0 then
-        local expectedCols = perRow > 0 and perRow or 8
-        local expectedWidth = expectedCols * anchor._cachedScaledW + (expectedCols - 1) * anchor._cachedScaledSpacing
-        local expectedHeight = anchor._cachedScaledH
-        if vertical then expectedWidth, expectedHeight = expectedHeight, expectedWidth end
-        anchor:SetSize(expectedWidth, expectedHeight)
-        anchor._layoutW, anchor._layoutH = expectedWidth, expectedHeight
-        CDM.ApplyAnchorPosition(key)
-        anchor._row1W = expectedWidth
-        anchor._topRowW = expectedWidth
-        anchor._bottomRowW = expectedWidth
-        anchor._row1CenterOffsetX = 0
-        anchor._topRowCenterOffsetX = 0
-        anchor._bottomRowCenterOffsetX = 0
-        anchor._topEdgeOffset, anchor._bottomEdgeOffset = 0, 0
-        anchor:Hide()
-        return
-    end
-
-    wipe(layoutBuffer)
-    local hiddenSlots = settings.hiddenSlots
-    local showOnlyOnCD = key ~= 'buffs' and CDM.GetShowOnlyOnCD(settings) or nil
-    local hideWhenZero = key ~= 'buffs' and CDM.GetHideWhenZero(settings) or nil
-    local Custom = CDM.Custom
-
-    local cap = CDM.RowCapacity(settings, key ~= "buffs")
-    local gridSeen = 0
-
-    for iconIndex = 1, #allIcons do
-        local icon = allIcons[iconIndex]
-        local shouldHide = false
-        local iconFrameData = FrameData[icon]
-
-        if hiddenSlots[iconIndex] then
-            shouldHide = true
-        end
-
-        if not shouldHide then
-            local baseID, overrideID, storedValue, customID
-            iconFrameData, baseID, overrideID, storedValue, customID = ResolveIconIDs(icon, iconFrameData)
-            if IsHiddenByUser(key, hiddenIcons, iconFrameData, baseID, overrideID, storedValue) then
-                shouldHide = true
-            end
-
-            if not shouldHide and iconFrameData and iconFrameData.customIcon then
-                local viewerConfig = db.cdm[iconFrameData.viewerKey]
-                local forceShow = viewerConfig and iconFrameData.customKey and CDM.IsAlwaysShow(viewerConfig, iconFrameData.customKey)
-                if not forceShow and iconFrameData.viewerKey ~= "buffs" and not Custom.IsEquippedOrKnownOrInBagsIcon(icon) then
-                    shouldHide = true
-                end
-            end
-
-            if not shouldHide and showOnlyOnCD then
-                local cooldownKey = IconEntryKey(iconFrameData, baseID, overrideID, storedValue)
-                if cooldownKey and showOnlyOnCD[cooldownKey] then
-                    local spellID = customID or baseID or overrideID
-                    if spellID and not CDM.IsShowOnlyOnCDActive(spellID) then
-                        shouldHide = true
-                    end
-                end
-            end
-
-            if hideWhenZero then
-                local hideZeroKey = IconEntryKey(iconFrameData, baseID, overrideID, storedValue)
-                if hideZeroKey and hideWhenZero[hideZeroKey] then
-                    local countID = customID or baseID or overrideID
-                    local isZero = HideWhenZeroCount(iconFrameData, countID) == 0
-                    iconFrameData.zeroHidden = isZero
-                    if isZero then
-                        shouldHide = true
-                    end
-                end
-            end
-        end
-
-        if not shouldHide and cap then
-            gridSeen = gridSeen + 1
-            if gridSeen > cap then shouldHide = true end
-        end
-
-        if shouldHide then
-            ParkHiddenIcon(icon, iconFrameData or GetFrameData(icon), key, anchor)
-        else
-            if iconFrameData then ClearHiddenIcon(icon, iconFrameData) end
-            if not icon:IsMouseEnabled() then icon:EnableMouse(true) end
-            local tooltipOverlay = icon._tooltipOverlay
-            if tooltipOverlay and not tooltipOverlay:IsMouseEnabled() then tooltipOverlay:EnableMouse(true) end
-            layoutBuffer[#layoutBuffer + 1] = icon
-        end
-    end
-
-    if #layoutBuffer == 0 then
-        anchor:Hide()
-        return
-    end
-
-    local icons = layoutBuffer
-    local count = #layoutBuffer
-
-    local growUp = settings.rowGrowth == "Up"
-    local scaledWidth = anchor._cachedScaledW
-    local scaledHeight = anchor._cachedScaledH
-    local scaledSpacing = anchor._cachedScaledSpacing
-    local stepX = scaledWidth + scaledSpacing
-    local stepY = scaledHeight + scaledSpacing
-
-    if perRow <= 0 then
-        local totalWidth, totalHeight
-        if vertical then
-            totalWidth = scaledWidth
-            totalHeight = count * scaledHeight + (count - 1) * scaledSpacing
-        else
-            totalWidth = count * scaledWidth + (count - 1) * scaledSpacing
-            totalHeight = scaledHeight
-        end
-
-        anchor:SetSize(totalWidth, totalHeight)
-        anchor._layoutW, anchor._layoutH = totalWidth, totalHeight
-        anchor._row1W = totalWidth
-        anchor._topRowW = totalWidth
-        anchor._bottomRowW = totalWidth
-
-        local topCenterY = vertical and (totalHeight / 2 - scaledHeight / 2) or 0
-        local startLeft = RowLeftCorner(totalWidth, vertical and scaledWidth or totalWidth)
-        local startTop = IconCornerTop(totalHeight, scaledHeight, topCenterY)
-        if vertical then
-            PublishEdgeOffsets(anchor, totalHeight, scaledHeight, topCenterY, topCenterY - (count - 1) * stepY)
-        else
-            PublishEdgeOffsets(anchor, totalHeight, scaledHeight, 0, 0)
-        end
-        if key ~= "buffs" then
-            anchor._row1CenterOffsetX = 0
-            anchor._topRowCenterOffsetX = 0
-            anchor._bottomRowCenterOffsetX = 0
-        end
-
-        CDM.ApplyAnchorPosition(key)
-        if not anchor._opacityHidden then anchor:Show() end
-
-        if key == "buffs" then
-            local alpha = opacity / 100
-            for iconIndex = 1, count do
-                local icon = icons[iconIndex]
-                local iconFrameData = FitBuffIcon(icon, key, anchor, settings, scaledWidth, scaledHeight)
-                if not iconFrameData.hidden then
-                    ApplyIconAlpha(icon, iconFrameData, alpha)
-                end
-            end
-            CDM.CenterBuffList(icons, count)
-            return true
-        end
-
-        for iconIndex = 1, count do
-            local left, top
-            if vertical then
-                left = startLeft
-                top = startTop + (iconIndex - 1) * stepY
-            else
-                left = startLeft + (iconIndex - 1) * stepX
-                top = startTop
-            end
-            PlaceIcon(icons[iconIndex], key, anchor, left, top, settings, opacity)
-        end
-        return
-    end
-
-    local numRows, maxCols
-    if key == "buffs" then
-        numRows, maxCols = CDM.RowMetrics(count, perRow)
-    else
-        numRows, maxCols = CDM.RowMetrics(count, perRow, settings.row2Count, settings.row3Count)
-    end
-    local totalWidth, totalHeight
-
-    if vertical then
-        totalWidth = numRows * scaledWidth + (numRows - 1) * scaledSpacing
-        totalHeight = maxCols * scaledHeight + (maxCols - 1) * scaledSpacing
-    else
-        totalWidth = maxCols * scaledWidth + (maxCols - 1) * scaledSpacing
-        totalHeight = numRows * scaledHeight + (numRows - 1) * scaledSpacing
-    end
-
-    local boxHeight = vertical and totalHeight or scaledHeight
-    anchor:SetSize(totalWidth, boxHeight)
-    anchor._layoutW, anchor._layoutH = totalWidth, boxHeight
-
-    local row1Count = CDM.NextRowSize(1, count, perRow)
-    anchor._row1W = RowWidthOf(row1Count, scaledWidth, scaledSpacing)
-
-    local lastRowCount = row1Count
-    if numRows > 1 then
-        if key == "buffs" then
-            lastRowCount = count - row1Count
-        else
-            local placed = 0
-            for rowIndex = 1, numRows - 1 do
-                placed = placed + CDM.NextRowSize(rowIndex, count - placed, perRow, settings.row2Count, settings.row3Count)
-            end
-            lastRowCount = count - placed
-        end
-    end
-    local topRowCount = growUp and lastRowCount or row1Count
-    local bottomRowCount = growUp and row1Count or lastRowCount
-    anchor._topRowW = vertical and totalWidth or RowWidthOf(topRowCount, scaledWidth, scaledSpacing)
-    anchor._bottomRowW = vertical and totalWidth or RowWidthOf(bottomRowCount, scaledWidth, scaledSpacing)
-
-    local yDirection = growUp and 1 or -1
-
-    local topRowY, bottomRowY
-    if vertical then
-        local colStart = -totalHeight / 2 + scaledHeight / 2
-        local colEnd = colStart + (maxCols - 1) * stepY
-        if growUp then topRowY, bottomRowY = colEnd, colStart else topRowY, bottomRowY = -colStart, -colEnd end
-    elseif growUp then
-        topRowY, bottomRowY = (numRows - 1) * stepY, 0
-    else
-        topRowY, bottomRowY = 0, -(numRows - 1) * stepY
-    end
-    PublishEdgeOffsets(anchor, boxHeight, scaledHeight, topRowY, bottomRowY)
-
-    if key ~= "buffs" then
-        if vertical then
-            anchor._row1CenterOffsetX = 0
-            anchor._topRowCenterOffsetX = 0
-            anchor._bottomRowCenterOffsetX = 0
-        else
-            local centerLastRow = settings.centerLastRow
-            anchor._row1CenterOffsetX = RowCenterOffset(row1Count, false, numRows, centerLastRow, totalWidth, scaledWidth, scaledSpacing)
-            anchor._topRowCenterOffsetX = RowCenterOffset(topRowCount, growUp, numRows, centerLastRow, totalWidth, scaledWidth, scaledSpacing)
-            anchor._bottomRowCenterOffsetX = RowCenterOffset(bottomRowCount, not growUp, numRows, centerLastRow, totalWidth, scaledWidth, scaledSpacing)
-        end
-    end
-
-    CDM.ApplyAnchorPosition(key)
-    if not anchor._opacityHidden then anchor:Show() end
-
-    if key == "buffs" then
-        for iconListIndex = 1, count do
-            FitBuffIcon(icons[iconListIndex], key, anchor, settings, scaledWidth, scaledHeight)
-        end
-        CDM.CenterBuffList(icons, count)
-        return true
-    end
-
-    local iconIndex = 1
-    local remaining = count
-    for row = 1, numRows do
-        local rowCount = CDM.NextRowSize(row, remaining, perRow, settings.row2Count, settings.row3Count)
-        remaining = remaining - rowCount
-
-        if vertical then
-            local columnWidth = rowCount * scaledHeight + (rowCount - 1) * scaledSpacing
-            local vertColStart = -columnWidth / 2 + scaledHeight / 2
-            local colLeft = RowLeftCorner(totalWidth, totalWidth) + (row - 1) * stepX
-            local colTopBase = IconCornerTop(totalHeight, scaledHeight, vertColStart * yDirection)
-            for col = 0, rowCount - 1 do
-                if iconIndex > count then break end
-                PlaceIcon(icons[iconIndex], key, anchor, colLeft, colTopBase - col * stepY * yDirection, settings, opacity)
-                iconIndex = iconIndex + 1
-            end
-        else
-            local rowWidth = rowCount * scaledWidth + (rowCount - 1) * scaledSpacing
-            local rowLeft
-            if row == numRows and numRows > 1 and settings.centerLastRow == false then
-                rowLeft = 0
-            else
-                rowLeft = RowLeftCorner(totalWidth, rowWidth)
-            end
-            local rowTop = IconCornerTop(boxHeight, scaledHeight, (row - 1) * stepY * yDirection)
-            for col = 0, rowCount - 1 do
-                if iconIndex > count then break end
-                PlaceIcon(icons[iconIndex], key, anchor, rowLeft + col * stepX, rowTop, settings, opacity)
-                iconIndex = iconIndex + 1
-            end
-        end
-    end
+	for index = 1, count do ApplyIconAlpha(visible[index], opacity / 100) end
+	LayRow(anchor, settings, count)
+	return true
 end
 
 function CDM.LayoutAllViewers()
-    for viewerIndex = 1, CDM.VIEWER_KEYS_COUNT do
-        CDM.ApplyIconPositions(CDM.VIEWER_KEYS[viewerIndex])
-    end
+	for index = 1, CDM.VIEWER_KEYS_COUNT do
+		CDM.ApplyIconPositions(CDM.VIEWER_KEYS[index])
+	end
+end
+
+local function AnchorChanged(anchor)
+	local name = anchor:GetName()
+	local followed = BUI.Anchor.IsFollowed(name)
+	local size, offset, position = false, false, false
+
+	local width, height = anchor:GetSize()
+	local boxChanged = anchor._lastW ~= width or anchor._lastH ~= height
+		or anchor._lastTopRowW ~= anchor._topRowW or anchor._lastRow1W ~= anchor._row1W
+	if boxChanged or anchor._lastBottomRowW ~= anchor._bottomRowW then
+		anchor._lastW, anchor._lastH = width, height
+		anchor._lastTopRowW = anchor._topRowW
+		anchor._lastRow1W = anchor._row1W
+		anchor._lastBottomRowW = anchor._bottomRowW
+		size = followed and (boxChanged or BUI.Anchor.ReadsBottomWidth(name))
+	end
+
+	local offsetChanged = anchor._lastTopOffset ~= anchor._topEdgeOffset or anchor._lastBottomOffset ~= anchor._bottomEdgeOffset
+		or anchor._lastRow1Offset ~= anchor._row1CenterOffsetX
+		or anchor._lastTopRowOffset ~= anchor._topRowCenterOffsetX
+		or anchor._lastBottomRowOffset ~= anchor._bottomRowCenterOffsetX
+	if offsetChanged then
+		anchor._lastTopOffset = anchor._topEdgeOffset
+		anchor._lastBottomOffset = anchor._bottomEdgeOffset
+		anchor._lastRow1Offset = anchor._row1CenterOffsetX
+		anchor._lastTopRowOffset = anchor._topRowCenterOffsetX
+		anchor._lastBottomRowOffset = anchor._bottomRowCenterOffsetX
+		offset = followed
+	end
+
+	if anchor._lastSnapX ~= anchor._snappedCenterX or anchor._lastSnapY ~= anchor._snappedCenterY then
+		anchor._lastSnapX, anchor._lastSnapY = anchor._snappedCenterX, anchor._snappedCenterY
+		position = followed
+	end
+
+	return size or offset or position
 end
 
 function CDM.NotifyDependents()
-    local Anchors = CDM.Anchors
-    local anySize, anyOffset, anyPos = false, false, false
+	local changed = false
+	for index = 1, CDM.VIEWER_KEYS_COUNT do
+		local anchor = CDM.Anchors[CDM.VIEWER_KEYS[index]]
+		if anchor and AnchorChanged(anchor) then changed = true end
+	end
 
-    for viewerIndex = 1, CDM.VIEWER_KEYS_COUNT do
-        local key = CDM.VIEWER_KEYS[viewerIndex]
-        local anchor = Anchors[key]
-        if anchor then
-            local name = anchor:GetName()
-            local followed = BUI.Anchor.IsFollowed(name)
-            local newWidth, newHeight = anchor:GetSize()
-            local boxChanged = anchor._lastW ~= newWidth or anchor._lastH ~= newHeight
-                or anchor._lastTopRowW ~= anchor._topRowW or anchor._lastRow1W ~= anchor._row1W
-            if boxChanged or anchor._lastBottomRowW ~= anchor._bottomRowW then
-                anchor._lastW, anchor._lastH = newWidth, newHeight
-                anchor._lastTopRowW = anchor._topRowW
-                anchor._lastRow1W = anchor._row1W
-                anchor._lastBottomRowW = anchor._bottomRowW
-                if followed and (boxChanged or BUI.Anchor.ReadsBottomWidth(name)) then anySize = true end
-            end
-            if anchor._lastTopOffset ~= anchor._topEdgeOffset or anchor._lastBottomOffset ~= anchor._bottomEdgeOffset
-                or anchor._lastRow1Offset ~= anchor._row1CenterOffsetX
-                or anchor._lastTopRowOffset ~= anchor._topRowCenterOffsetX
-                or anchor._lastBottomRowOffset ~= anchor._bottomRowCenterOffsetX then
-                anchor._lastTopOffset = anchor._topEdgeOffset
-                anchor._lastBottomOffset = anchor._bottomEdgeOffset
-                anchor._lastRow1Offset = anchor._row1CenterOffsetX
-                anchor._lastTopRowOffset = anchor._topRowCenterOffsetX
-                anchor._lastBottomRowOffset = anchor._bottomRowCenterOffsetX
-                if followed then anyOffset = true end
-            end
-
-            if anchor._lastSnapX ~= anchor._snappedCenterX or anchor._lastSnapY ~= anchor._snappedCenterY then
-                anchor._lastSnapX, anchor._lastSnapY = anchor._snappedCenterX, anchor._snappedCenterY
-                if followed then anyPos = true end
-            end
-        end
-    end
-
-    if anySize or anyOffset or anyPos then
-        if CDM.state.initComplete then CDM.NotifyAnchoredFrames() end
-        BUI.Anchor.OnAnchorSizeChanged()
-    end
-    CDM.Keybinds.Apply()
+	if changed then
+		if CDM.state.initComplete then CDM.NotifyAnchoredFrames() end
+		BUI.Anchor.OnAnchorSizeChanged()
+	end
+	CDM.Keybinds.Apply()
 end
 
 function CDM.RefreshLayoutOnly()
-    CDM.InvalidateIconCache()
-    CDM.LayoutAllViewers()
-    CDM.NotifyDependents()
-    if CDM.state.initComplete then
-        CDM.NotifyAnchoredFrames()
-    end
-    CDM.RefreshBuffsPreview()
-    CDM.SetupBuffCentering()
+	CDM.InvalidateIconCache()
+	CDM.LayoutAllViewers()
+	CDM.NotifyDependents()
+	if CDM.state.initComplete then CDM.NotifyAnchoredFrames() end
+	CDM.RefreshBuffsPreview()
+	CDM.SetupBuffCentering()
 end
-
