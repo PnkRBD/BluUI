@@ -16,9 +16,11 @@ local isMarksmanship = false
 local isBeastMastery = false
 local hasPackLeader  = false
 local hasChakram = false
+local chakramSeconds = 15
 
 local chakramShowAt = 0
 local chakramUntil = 0
+local chakramTimers = {}
 local tipOfSpearStacks = 0
 local bulletstormShotsLeft = 0
 local bulletstormArmed = false
@@ -42,7 +44,8 @@ local TRUESHOT_SPELL = 288613
 local TAKEDOWN_SPELL = 1250646
 local MOONLIGHT_CHAKRAM_SPELL = 1264949
 local MOONLIGHT_CHAKRAM_TALENT = 1264902
-local MOONLIGHT_CHAKRAM_SECONDS = 15
+local MOONLIGHT_CHAKRAM_BUFF = 1264946
+local CANT_MISS_TALENT = 1253830
 
 local COBRA_SHOT_SPELL  = 193455
 local BARBED_SHOT_SPELL = 217200
@@ -100,6 +103,7 @@ local scan
 local function UpdateTalents()
 	hasPackLeader = (isBeastMastery or isSurvival) and IsSpellKnown(PACK_LEADER_TALENT)
 	hasChakram = (isMarksmanship or isSurvival) and IsSpellKnown(MOONLIGHT_CHAKRAM_TALENT)
+	chakramSeconds = IsSpellKnown(CANT_MISS_TALENT) and 17 or 15
 end
 
 local function AuraActive(spellID)
@@ -244,6 +248,16 @@ local function RefreshChakram()
 	BUI.BuffTracking.Display.GetTracker('hunterChakram').Update()
 end
 
+local function SetChakramWindow(untilTime)
+	local now = GetTime()
+	local lead = isMarksmanship and BUI.GetDB().hunterChakram.lastCallSeconds or (untilTime - now)
+	chakramUntil = untilTime
+	chakramShowAt = untilTime - lead
+
+	Tools.ReplaceTimer(chakramTimers, 'show', math.max(0, chakramShowAt - now), RefreshChakram)
+	Tools.ReplaceTimer(chakramTimers, 'hide', math.max(0, untilTime - now), RefreshChakram)
+end
+
 local function NoteChakramCast(spellID)
 	if spellID == MOONLIGHT_CHAKRAM_SPELL then
 		chakramUntil = 0
@@ -251,12 +265,20 @@ local function NoteChakramCast(spellID)
 	end
 	if spellID ~= (isMarksmanship and TRUESHOT_SPELL or TAKEDOWN_SPELL) then return end
 
-	local lead = isMarksmanship and BUI.GetDB().hunterChakram.lastCallSeconds or MOONLIGHT_CHAKRAM_SECONDS
-	chakramUntil = GetTime() + MOONLIGHT_CHAKRAM_SECONDS
-	chakramShowAt = chakramUntil - lead
+	SetChakramWindow(GetTime() + chakramSeconds)
+end
 
-	C_Timer.After(math.max(0, MOONLIGHT_CHAKRAM_SECONDS - lead), RefreshChakram)
-	C_Timer.After(MOONLIGHT_CHAKRAM_SECONDS, RefreshChakram)
+local function PollChakramBuff()
+	if chakramUntil == 0 then return end
+	if GetTime() >= chakramUntil then
+		chakramUntil = 0
+		return
+	end
+	if Tools.ShouldAurasBeSecret() or Tools.AuraQueriesBlocked() then return end
+
+	local aura = GetPlayerAuraBySpellID(MOONLIGHT_CHAKRAM_BUFF)
+	local expires = aura and Tools.SafeNum(aura.expirationTime)
+	if expires and math.abs(expires - chakramUntil) > 0.1 then SetChakramWindow(expires) end
 end
 
 local function MaxBulletstormShots()
@@ -358,6 +380,7 @@ function Hunter.Update()
 	if now == lastPolledTime then return end
 	lastPolledTime = now
 	PollTipStacks()
+	PollChakramBuff()
 end
 
 local lastPackLeaderPoll = -1
