@@ -54,8 +54,8 @@ local menu
 local sectionRows = {}
 local listOpensLeft = false
 
-local function PaintText(fontString, role, fontRole, size)
-	Pixel.ApplyFont(fontString, size, BUI.ThemeFontPath(fontRole), '')
+local function PaintText(fontString, role, size)
+	Pixel.ApplyFont(fontString, size, Client.Font, '')
 	fontString:SetTextColor(BUI.ThemeColor(role))
 end
 
@@ -78,9 +78,9 @@ local function CreateRow()
 end
 
 local function PaintRow(row)
-	row.hover:SetColorTexture(BUI.ThemeColor('hover'))
-	PaintText(row.label, 'text', 'title', LABEL_SIZE)
-	PaintText(row.hint, 'muted', 'body', HINT_SIZE)
+	row.hover:SetColorTexture(BUI.ThemeColor('skinLine'))
+	PaintText(row.label, 'skinText', LABEL_SIZE)
+	PaintText(row.hint, 'skinLabel', HINT_SIZE)
 	row.label:SetText(row.text)
 end
 
@@ -164,7 +164,7 @@ local function OpenList(row)
 		}
 	end
 	BUI.Skinning.ContextMenu(items, {
-		anchor = row, width = ListWidth(), surface = 'page',
+		anchor = row, width = ListWidth(),
 		point = listOpensLeft and 'TOPRIGHT' or 'TOPLEFT',
 		relPt = listOpensLeft and 'TOPLEFT' or 'TOPRIGHT',
 		offsetX = listOpensLeft and -LIST_GAP or LIST_GAP, offsetY = 0,
@@ -256,20 +256,20 @@ local function RefreshCalendar()
 end
 
 local function Repaint()
-	menu.fill:SetVertexColor(BUI.ThemeColor('page'))
-	menu.edge:SetVertexColor(BUI.ThemeColor('edge'))
-	menu.rule:SetColorTexture(BUI.ThemeColor('rule'))
-	PaintText(menu.zone, 'muted', 'body', ZONE_SIZE)
+	menu.fill:SetVertexColor(BUI.ThemeColor('skinBackground'))
+	menu.edge:SetVertexColor(BUI.ThemeColor('skinBorder'))
+	menu.rule:SetColorTexture(BUI.ThemeColor('skinBorder'))
+	PaintText(menu.zone, 'skinLabel', ZONE_SIZE)
 
 	for _, row in pairs(sectionRows) do
 		PaintRow(row)
-		row.arrow:SetVertexColor(BUI.ThemeColor('muted'))
+		row.arrow:SetVertexColor(BUI.ThemeColor('skinLabel'))
 	end
 
 	for _, row in ipairs(menu._toolRows) do
 		PaintRow(row)
 		row.hint:SetText(row.action.hint or '')
-		if row.action.tint then row.icon:SetVertexColor(BUI.ThemeColor('text')) end
+		if row.action.tint then row.icon:SetVertexColor(BUI.ThemeColor('skinText')) end
 	end
 end
 

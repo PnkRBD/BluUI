@@ -6,7 +6,6 @@ local Painter = BUI.Painter
 local BUILib = LibStub('BUILib')
 local Controls = BUILib.Controls
 local LibMedia = BUILib.GetLibMedia
-local PanelFont = Datatext.PanelFont
 
 local socialPanel, socialRows = nil, {}
 
@@ -360,7 +359,7 @@ local function GatherFriends()
                     { text = info.level > 0 and tostring(info.level) or '' },
                     { text = ZoneText(info.area, statusText) },
                     { text = '' },
-                    { text = 'WoW', color = 'muted' }
+                    { text = 'WoW', color = 'skinLabel' }
                 ),
             }
         end
@@ -388,7 +387,7 @@ local function GatherFriends()
                         { text = gameAccount.characterLevel and tostring(gameAccount.characterLevel) or '' },
                         { text = ZoneText(gameAccount.areaName, statusText) },
                         { text = battleTagText, color = BNET_COLOR },
-                        { text = 'WoW', color = 'muted' }
+                        { text = 'WoW', color = 'skinLabel' }
                     ),
                 }
             else
@@ -401,9 +400,9 @@ local function GatherFriends()
                         { text = '' },
                         { text = showTag and '' or bnetName, color = BNET_COLOR },
                         { text = '' },
-                        { text = ZoneText(gameAccount.richPresence, statusText), color = 'muted' },
+                        { text = ZoneText(gameAccount.richPresence, statusText), color = 'skinLabel' },
                         { text = battleTagText, color = BNET_COLOR },
-                        { text = ClientName(gameAccount.clientProgram), color = 'muted' }
+                        { text = ClientName(gameAccount.clientProgram), color = 'skinLabel' }
                     ),
                 }
             end
@@ -422,7 +421,7 @@ local function SetRowColumns(row, specs, values)
             fontString:SetWidth(Pixel.Scale(spec.columnWidth))
             fontString:SetText(value.text)
             local cellColor = value.color
-            if type(cellColor) == 'table' then fontString:SetTextColor(cellColor[1], cellColor[2], cellColor[3]) else fontString:SetTextColor(Role(cellColor or 'text')) end
+            if type(cellColor) == 'table' then fontString:SetTextColor(cellColor[1], cellColor[2], cellColor[3]) else fontString:SetTextColor(Role(cellColor or 'skinText')) end
             fontString:Show()
         else
             fontString:Hide()
@@ -434,10 +433,10 @@ local RenderSocial
 
 local function SetRowSectionHeader(row, entry)
     for columnIndex = 1, 7 do row.cols[columnIndex]:Hide() end
-    row.sectionLabel:SetText(entry.label .. '  ' .. Tinted('muted', '(' .. entry.count .. ')'))
+    row.sectionLabel:SetText(entry.label .. '  ' .. Tinted('skinLabel', '(' .. entry.count .. ')'))
     local isCollapsed = BUI.GetDB().socialCollapsedSections[entry.header]
     row.sectionState:SetText(isCollapsed and 'OFF' or 'ON')
-    row.sectionState:SetTextColor(Role(isCollapsed and 'muted' or 'text'))
+    row.sectionState:SetTextColor(Role(isCollapsed and 'skinLabel' or 'skinText'))
     row.headerBg:Show()
     row.sectionLabel:Show()
     row.sectionState:Show()
@@ -464,7 +463,7 @@ local function RowOnEnter(self)
     local tagText = member.isBNet and (member.battleTag or member.bnetName) or nil
     if tagText then
         tagText = FRIENDS_BNET_NAME_COLOR:WrapTextInColorCode(tagText)
-        titleText = (titleText ~= '') and (titleText .. '  ' .. Tinted('faint', '||') .. '  ' .. tagText) or tagText
+        titleText = (titleText ~= '') and (titleText .. '  ' .. Tinted('skinLabel', '||') .. '  ' .. tagText) or tagText
     end
     if titleText == '' then titleText = '?' end
     GameTooltip:AddLine(titleText, 1, 1, 1)
@@ -478,17 +477,17 @@ local function RowOnEnter(self)
     end
     if member.rioScore then
         local scoreColor = member.rioScoreColor or { 1, 1, 1 }
-        local mutedRed, mutedGreen, mutedBlue = Role('muted')
+        local mutedRed, mutedGreen, mutedBlue = Role('skinLabel')
         GameTooltip:AddDoubleLine('M+ Score', tostring(member.rioScore), mutedRed, mutedGreen, mutedBlue, scoreColor[1], scoreColor[2], scoreColor[3])
         if member.rioBest then
-            local textRed, textGreen, textBlue = Role('text')
+            local textRed, textGreen, textBlue = Role('skinText')
             GameTooltip:AddDoubleLine('Key', member.rioBest, mutedRed, mutedGreen, mutedBlue, textRed, textGreen, textBlue)
         end
     end
-    GameTooltip:AddLine(Tinted('text', 'Left-Click') .. '  ' .. Tinted('muted', 'Whisper'))
-    if member.name then GameTooltip:AddLine(Tinted('text', 'Shift-Click') .. '  ' .. Tinted('muted', 'Who')) end
+    GameTooltip:AddLine(Tinted('skinText', 'Left-Click') .. '  ' .. Tinted('skinLabel', 'Whisper'))
+    if member.name then GameTooltip:AddLine(Tinted('skinText', 'Shift-Click') .. '  ' .. Tinted('skinLabel', 'Who')) end
     if member.name or (member.isBNet and member.gameAccountID) then
-        GameTooltip:AddLine(Tinted('text', 'Right-Click') .. '  ' .. Tinted('muted', 'Invite'))
+        GameTooltip:AddLine(Tinted('skinText', 'Right-Click') .. '  ' .. Tinted('skinLabel', 'Invite'))
     end
     GameTooltip:Show()
 end
@@ -521,29 +520,29 @@ local function GetSocialRow(rowIndex)
 
         row.highlight = row:CreateTexture(nil, 'BACKGROUND')
         row.highlight:SetAllPoints()
-        Painter.Fill(row.highlight, 'hover')
+        Painter.Fill(row.highlight, 'skinLine')
         row.highlight:Hide()
 
         row.headerBg = row:CreateTexture(nil, 'BACKGROUND', nil, -1)
         row.headerBg:SetAllPoints()
-        Painter.Fill(row.headerBg, 'hover')
+        Painter.Fill(row.headerBg, 'skinLine')
         row.headerBg:Hide()
 
         row.sectionLabel = row:CreateFontString(nil, 'OVERLAY')
-        Pixel.ApplyFont(row.sectionLabel, 11, PanelFont())
+        Datatext.PanelText(row.sectionLabel, 11)
         row.sectionLabel:SetPoint('LEFT', row, 'LEFT', Pixel.Scale(4), 0)
-        Painter.Text(row.sectionLabel, 'text')
+        Painter.Text(row.sectionLabel, 'skinText')
         row.sectionLabel:Hide()
 
         row.sectionState = row:CreateFontString(nil, 'OVERLAY')
-        Pixel.ApplyFont(row.sectionState, 10, PanelFont())
+        Datatext.PanelText(row.sectionState, 10)
         row.sectionState:SetPoint('RIGHT', row, 'RIGHT', -Pixel.Scale(6), 0)
         row.sectionState:Hide()
 
         row.cols = {}
         for columnIndex = 1, 7 do
             local fontString = row:CreateFontString(nil, 'OVERLAY')
-            Pixel.ApplyFont(fontString, 11, PanelFont())
+            Datatext.PanelText(fontString, 11)
             fontString:SetJustifyH('LEFT')
             fontString:SetWordWrap(false)
             row.cols[columnIndex] = fontString
@@ -566,7 +565,7 @@ end
 RenderSocial = function()
     local panel = socialPanel
     local specs = panel.specs
-    panel.title:SetText((panel.kind == 'guild' and 'GUILD' or 'FRIENDS') .. '  ' .. Tinted('muted', '(' .. #panel.data .. ')'))
+    panel.title:SetText((panel.kind == 'guild' and 'Guild' or 'Friends') .. '  ' .. Tinted('skinLabel', '(' .. #panel.data .. ')'))
     local data = {}
     for entryIndex = 1, #panel.data do data[entryIndex] = panel.data[entryIndex] end
 
@@ -634,11 +633,11 @@ RenderSocial = function()
             if entry.member.favorite then favoriteEntries[#favoriteEntries + 1] = entry
             else friendEntries[#friendEntries + 1] = entry end
         end
-        display = { { header = 'favorites', label = 'FAVORITES', count = #favoriteEntries } }
+        display = { { header = 'favorites', label = 'Favorites', count = #favoriteEntries } }
         if not collapsedSections.favorites then
             for _, entry in ipairs(favoriteEntries) do display[#display + 1] = entry end
         end
-        display[#display + 1] = { header = 'friends', label = 'FRIENDS', count = #friendEntries }
+        display[#display + 1] = { header = 'friends', label = 'Friends', count = #friendEntries }
         if not collapsedSections.friends then
             for _, entry in ipairs(friendEntries) do display[#display + 1] = entry end
         end
@@ -652,7 +651,7 @@ RenderSocial = function()
         row.member = nil
         row.headerKey = nil
         ClearRowSectionHeader(row)
-        SetRowColumns(row, specs, { [2] = { text = panel.kind == 'guild' and 'No one online' or 'No friends online', color = 'muted' } })
+        SetRowColumns(row, specs, { [2] = { text = panel.kind == 'guild' and 'No one online' or 'No friends online', color = 'skinLabel' } })
         row:Show()
     else
         for rowIndex, entry in ipairs(display) do
@@ -714,24 +713,23 @@ local function RequestKeystones()
 end
 
 local function PaintInputBox(frame)
-    local inputRed, inputGreen, inputBlue = Role('input')
-    local edgeRed, edgeGreen, edgeBlue = Role('inputEdge')
+    local inputRed, inputGreen, inputBlue = Role('skinBackground')
+    local edgeRed, edgeGreen, edgeBlue = Role('skinBorder')
     Pixel.SetTemplate(frame, inputRed, inputGreen, inputBlue, 1, edgeRed, edgeGreen, edgeBlue, 1)
 end
 
 local function PaintKeyLine(fontString)
-    fontString:SetTextColor(Role('muted'))
-    fontString:SetText(Tinted('text', 'Left-Click') .. ' Whisper   ' .. Tinted('text', 'Shift-Click') .. ' Who   ' .. Tinted('text', 'Right-Click') .. ' Invite')
+    fontString:SetTextColor(Role('skinLabel'))
+    fontString:SetText(Tinted('skinText', 'Left-Click') .. ' Whisper   ' .. Tinted('skinText', 'Shift-Click') .. ' Who   ' .. Tinted('skinText', 'Right-Click') .. ' Invite')
 end
 
 local function BuildSocialPanel()
     if socialPanel then return end
     local initialPanelWidth, initialContainerWidth, initialChildWidth = SocialWidths(GUILD_COLS)
     local panel = Datatext.CreateHoverPanel('BUI_DatatextSocial', initialPanelWidth)
-    local font = PanelFont()
 
     panel.measureString = panel:CreateFontString(nil, 'OVERLAY')
-    Pixel.ApplyFont(panel.measureString, 11, font)
+    Datatext.PanelText(panel.measureString, 11)
 
     panel.advancedToggle = CreateFrame('Button', nil, panel)
     panel.advancedToggle:SetFrameLevel(panel:GetFrameLevel() + 10)
@@ -745,16 +743,16 @@ local function BuildSocialPanel()
     panel.advancedCheck:SetSize(Pixel.Scale(10), Pixel.Scale(10))
     panel.advancedCheck:SetPoint('CENTER')
     panel.advancedCheck:SetTexture(LibMedia('check'))
-    Painter.Tint(panel.advancedCheck, 'text')
+    Painter.Tint(panel.advancedCheck, 'skinText')
     panel.advancedCheck:Hide()
     local advancedLabel = panel.advancedToggle:CreateFontString(nil, 'OVERLAY')
-    Pixel.ApplyFont(advancedLabel, 10, font)
+    Datatext.PanelText(advancedLabel, 10)
     advancedLabel:SetText('Advanced')
     advancedLabel:SetPoint('RIGHT', advancedBox, 'LEFT', -Pixel.Scale(5), 0)
-    Painter.Text(advancedLabel, 'faint')
+    Painter.Text(advancedLabel, 'skinLabel')
     panel.advancedToggle:SetWidth(Pixel.Scale(19) + advancedLabel:GetStringWidth())
-    panel.advancedToggle:SetScript('OnEnter', function() advancedLabel:SetTextColor(Role('text')) end)
-    panel.advancedToggle:SetScript('OnLeave', function() advancedLabel:SetTextColor(Role('faint')) end)
+    panel.advancedToggle:SetScript('OnEnter', function() advancedLabel:SetTextColor(Role('skinText')) end)
+    panel.advancedToggle:SetScript('OnLeave', function() advancedLabel:SetTextColor(Role('skinLabel')) end)
     panel.advancedToggle:SetScript('OnClick', function()
         local profile = BUI.GetDB()
         profile.socialAdvancedView = not profile.socialAdvancedView
@@ -778,18 +776,18 @@ local function BuildSocialPanel()
         headerButton:RegisterForClicks('LeftButtonUp')
         headerButton.col = columnIndex
         headerButton.label = headerButton:CreateFontString(nil, 'OVERLAY')
-        Pixel.ApplyFont(headerButton.label, 10, font)
+        Datatext.PanelText(headerButton.label, 10)
         headerButton.label:SetJustifyH('LEFT')
         headerButton.label:SetPoint('LEFT')
-        Painter.Text(headerButton.label, 'faint')
+        Painter.Text(headerButton.label, 'skinLabel')
         headerButton.arrow = headerButton:CreateTexture(nil, 'OVERLAY')
         headerButton.arrow:SetTexture(LibMedia('sorttri'))
         headerButton.arrow:SetSize(Pixel.Scale(8), Pixel.Scale(8))
         headerButton.arrow:SetPoint('LEFT', headerButton.label, 'RIGHT', Pixel.Scale(1), 0)
-        Painter.Tint(headerButton.arrow, 'muted')
+        Painter.Tint(headerButton.arrow, 'skinLabel')
         headerButton.arrow:Hide()
-        headerButton:SetScript('OnEnter', function(self) self.label:SetTextColor(Role('text')) end)
-        headerButton:SetScript('OnLeave', function(self) self.label:SetTextColor(Role('faint')) end)
+        headerButton:SetScript('OnEnter', function(self) self.label:SetTextColor(Role('skinText')) end)
+        headerButton:SetScript('OnLeave', function(self) self.label:SetTextColor(Role('skinLabel')) end)
         headerButton:SetScript('OnClick', function(self)
             local openPanel = socialPanel
             if openPanel.sortCol == self.col then
@@ -807,10 +805,10 @@ local function BuildSocialPanel()
     panel.headerLine:SetHeight(1)
     panel.headerLine:SetPoint('BOTTOMLEFT',  scroll.scrollFrame, 'TOPLEFT',  0, Pixel.Scale(2))
     panel.headerLine:SetPoint('BOTTOMRIGHT', scroll.scrollFrame, 'TOPRIGHT', 0, Pixel.Scale(2))
-    Painter.Fill(panel.headerLine, 'cardEdge')
+    Painter.Fill(panel.headerLine, 'skinBorder')
 
     panel.key = panel:CreateFontString(nil, 'OVERLAY')
-    Pixel.ApplyFont(panel.key, 10, font)
+    Datatext.PanelText(panel.key, 10)
     panel.key:SetPoint('BOTTOMLEFT', Pixel.Scale(10), Pixel.Scale(7))
     Painter.Custom(panel.key, PaintKeyLine)
 
