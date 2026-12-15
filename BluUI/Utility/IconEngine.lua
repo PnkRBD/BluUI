@@ -482,7 +482,7 @@ function IconEngine.ApplyTrinketVisual(texture, cooldown, itemID, itemSpellID, o
 	SetColor(texture, 1, 1, 1)
 end
 
-function IconEngine.SpellCooldownChanged(state, spellID, hasCharges, cooldownInfo)
+function IconEngine.SpellCooldownChanged(state, spellID, hasCharges, cooldownInfo, chargeInfo)
 	local start = cooldownInfo and cooldownInfo.startTime
 	local duration = cooldownInfo and cooldownInfo.duration
 	if start == nil or IsSecret(start) or IsSecret(duration) then
@@ -491,7 +491,7 @@ function IconEngine.SpellCooldownChanged(state, spellID, hasCharges, cooldownInf
 	end
 	local charges, chargeStart, chargeDuration
 	if hasCharges then
-		local chargeInfo = C_Spell.GetSpellCharges(spellID)
+		chargeInfo = chargeInfo or C_Spell.GetSpellCharges(spellID)
 		local SafeNum = BUI.Tools.SafeNum
 		charges = chargeInfo and SafeNum(chargeInfo.currentCharges)
 		chargeStart = chargeInfo and SafeNum(chargeInfo.cooldownStartTime)
@@ -516,7 +516,7 @@ function IconEngine.SpellUsableChanged(texture, isUsable, notEnoughPower)
 	return not IsSecret(notEnoughPower) and notEnoughPower ~= texture._lastNotEnoughPower
 end
 
-function IconEngine.ApplySpellVisual(texture, cooldown, spellID, hasCharges, onExpireCallback, ignoreGCD, hideGCD, usableIn, notEnoughPowerIn, cooldownInfoIn)
+function IconEngine.ApplySpellVisual(texture, cooldown, spellID, hasCharges, onExpireCallback, ignoreGCD, hideGCD, usableIn, notEnoughPowerIn, cooldownInfoIn, chargeInfoIn)
 	local desaturationCurve = BUI.Tools.OnCooldownCurve
 	local isUsable, notEnoughPower
 	if usableIn ~= nil then
@@ -580,7 +580,7 @@ function IconEngine.ApplySpellVisual(texture, cooldown, spellID, hasCharges, onE
 		cooldown:Clear()
 	end
 
-	local chargeInfo = C_Spell.GetSpellCharges(spellID)
+	local chargeInfo = chargeInfoIn or C_Spell.GetSpellCharges(spellID)
 	local safeCharges = BUI.Tools.SafeNum(chargeInfo and chargeInfo.currentCharges)
 
 	if (safeCharges and safeCharges > 0) or skipGCDDesat then
