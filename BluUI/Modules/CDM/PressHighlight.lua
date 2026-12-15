@@ -4,6 +4,7 @@ local CDM = BUI.CDM
 local Pixel = BUI.Pixel
 local FrameData = CDM.FrameData
 local LibCustomGlow = LibStub('LibCustomGlow-1.0')
+local GlowManager = BUI.GlowManager
 
 local pairs, wipe, next = pairs, wipe, next
 local IsKeyDown = IsKeyDown
@@ -642,11 +643,11 @@ local function StopAllEffects(icon, frameData)
         if clip.sharpGroup then clip.sharpGroup:Stop() end
         clip:Hide()
     end
-    LibCustomGlow.PixelGlow_Stop(icon, PRESS_GLOW_KEY)
-    LibCustomGlow.AutoCastGlow_Stop(icon, PRESS_GLOW_KEY)
-    LibCustomGlow.ProcGlow_Stop(icon, PRESS_GLOW_KEY)
+    GlowManager.Stop(icon, 'pixel', PRESS_GLOW_KEY)
+    GlowManager.Stop(icon, 'autocast', PRESS_GLOW_KEY)
+    GlowManager.Stop(icon, 'proc', PRESS_GLOW_KEY)
     local proxy = frameData._pressButtonProxy
-    if proxy then LibCustomGlow.ButtonGlow_Stop(proxy); proxy:Hide() end
+    if proxy then GlowManager.Stop(proxy, 'button'); proxy:Hide() end
 end
 
 local function HighlightIcon(icon)

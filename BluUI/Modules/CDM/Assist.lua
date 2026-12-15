@@ -30,7 +30,7 @@ local function ApplyHighlight(icon)
 end
 
 local function ClearHighlight(icon)
-	LibCustomGlow.ProcGlow_Stop(icon, ASSIST_KEY)
+	BUI.GlowManager.Stop(icon, 'proc', ASSIST_KEY)
 end
 
 local function Resolve(spellID)
