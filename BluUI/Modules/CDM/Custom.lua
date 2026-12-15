@@ -344,6 +344,7 @@ local spellToItemID = {}
 local cacheValid = false
 local carriedItems = {}
 local watched = { items = {}, spells = {}, seeded = {}, changed = false, derive = true }
+local barWatched = { items = {}, spells = {}, seeded = {} }
 
 local familyData = {}
 local familyKeyMemo = {}
@@ -427,49 +428,60 @@ for _, group in ipairs(LINKED_ANCHORS) do
     end
 end
 
-local function TrackCarried(itemID)
-    if watched.seeded[itemID] then return end
-    watched.seeded[itemID] = true
-    watched.items[itemID] = true
+local function TrackCarried(itemID, list)
+    list = list or watched
+    if list.seeded[itemID] then return end
+    list.seeded[itemID] = true
+    list.items[itemID] = true
     cacheValid = false
     if IsPotionItem(itemID) then
         for nearbyID = itemID - 4, itemID + 4 do
-            if nearbyID > 0 and IsPotionItem(nearbyID) then watched.items[nearbyID] = true end
+            if nearbyID > 0 and IsPotionItem(nearbyID) then list.items[nearbyID] = true end
         end
     end
     local partners = linkedPartners[itemID]
     if partners then
-        for index = 1, #partners do TrackCarried(partners[index]) end
+        for index = 1, #partners do TrackCarried(partners[index], list) end
     end
 end
 
-local function ResolveItemSpell(spellID)
+local function ResolveItemSpell(spellID, list)
     local spellName = C_Spell.GetSpellName(spellID)
     local itemID = spellName and C_Item.GetItemInfoInstant(spellName)
     if not itemID then return end
-    TrackCarried(itemID)
-    if ItemUseSpell(itemID) == spellID then watched.spells[spellID] = true end
+    TrackCarried(itemID, list)
+    if ItemUseSpell(itemID) == spellID then list.spells[spellID] = true end
 end
 
-local function TrackItemSpell(spellID)
-    if watched.spells[spellID] ~= nil then return end
-    watched.spells[spellID] = false
-    if C_Item.GetItemInfoInstant(spellID) then TrackCarried(spellID) end
-    ResolveItemSpell(spellID)
+local function TrackItemSpell(spellID, list)
+    list = list or watched
+    if list.spells[spellID] ~= nil then return end
+    list.spells[spellID] = false
+    if C_Item.GetItemInfoInstant(spellID) then TrackCarried(spellID, list) end
+    ResolveItemSpell(spellID, list)
 end
 
-local function ReadCarried()
-    for spellID, resolved in pairs(watched.spells) do
-        if not resolved then ResolveItemSpell(spellID) end
+local function ReadWatched(list)
+    for spellID, resolved in pairs(list.spells) do
+        if not resolved then ResolveItemSpell(spellID, list) end
     end
-    for itemID in pairs(watched.items) do
+    local changed = false
+    for itemID in pairs(list.items) do
         local carried = C_Item.GetItemCount(itemID) > 0 or nil
         if carried ~= carriedItems[itemID] then
             carriedItems[itemID] = carried
-            watched.changed = true
-            watched.derive = true
+            changed = true
         end
     end
+    return changed
+end
+
+local function ReadCarried()
+    if ReadWatched(watched) then
+        watched.changed = true
+        watched.derive = true
+    end
+    if ReadWatched(barWatched) then watched.derive = true end
 end
 
 local function DeriveItemLookups()
@@ -556,8 +568,8 @@ local function FamilyMembersFor(baseKey)
 end
 
 local prioSeen = {}
-local function AggregateCountPrio(id, prio)
-    TrackCarried(id)
+local function AggregateCountPrio(id, prio, list)
+    TrackCarried(id, list)
     local order = prio and prio.order
     if not order or #order == 0 then return AggregateCount(id) end
     if not cacheValid then RebuildItemCache() end
@@ -688,8 +700,8 @@ end
 
 local spellToItemPersist = {}
 
-local function GetItemForSpell(spellID)
-    TrackItemSpell(spellID)
+local function GetItemForSpell(spellID, list)
+    TrackItemSpell(spellID, list)
     if not cacheValid then RebuildItemCache() end
     local itemID = spellToItemID[spellID]
     if itemID then
@@ -1805,9 +1817,11 @@ CDM.Custom.IsPotionItem = IsPotionItem
 
 CDM.Custom.GetPotionVersions = GetPotionVersions
 CDM.Custom.GetCraftedQualityInfo = BUI.Lookup.CraftedQuality
-CDM.Custom.AggregateCountPrio = AggregateCountPrio
+function CDM.Custom.AggregateCountPrio(id, prio)
+    return AggregateCountPrio(id, prio, barWatched)
+end
 
-IconEngine.SetBagResolver(GetItemForSpell)
+IconEngine.SetBagResolver(function(spellID) return GetItemForSpell(spellID, barWatched) end)
 
 function CDM.Custom.Refresh(viewerKey)
     if viewerKey then
