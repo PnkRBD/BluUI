@@ -320,6 +320,28 @@ local function AutoToken(stored)
     if racial then return "racial", racial end
 end
 
+local parsedEntries = {}
+
+local function ParseEntry(stored)
+    local parsed = parsedEntries[stored]
+    if parsed then return parsed end
+    parsed = {}
+    parsedEntries[stored] = parsed
+    parsed.kind, parsed.value = AutoToken(stored)
+    if parsed.kind then return parsed end
+    parsed.kind = "custom"
+    parsed.followsSlot = IconEngine.IsSlotEntry(stored)
+    if not parsed.followsSlot then
+        parsed.id, parsed.isItem, parsed.isExplicitSpell = IconEngine.ExtractSpellItemID(stored)
+    end
+    return parsed
+end
+
+local function EntryID(stored, parsed)
+    if parsed.followsSlot then return IconEngine.ExtractSpellItemID(stored) end
+    return parsed.id, parsed.isItem, parsed.isExplicitSpell
+end
+
 function CustomBars.SlotKey(slot)
     return SLOT_KEYS[slot]
 end
@@ -330,10 +352,11 @@ function CustomBars.ForEachIcon(settings, visit)
     local spells = settings.customSpells
     local placed, known, custom = wipe(placedScratch), wipe(knownScratch), wipe(customScratch)
     for _, stored in ipairs(spells) do
-        if AutoToken(stored) then
+        local parsed = ParseEntry(stored)
+        if parsed.kind ~= "custom" then
             placed[stored] = true
         else
-            local id, isItem = IconEngine.ExtractSpellItemID(stored)
+            local id, isItem = EntryID(stored, parsed)
             if id and not isItem then custom[id] = true end
         end
     end
@@ -349,13 +372,14 @@ function CustomBars.ForEachIcon(settings, visit)
         end
     end
     for _, stored in ipairs(spells) do
-        local kind, value = AutoToken(stored)
+        local parsed = ParseEntry(stored)
+        local kind, value = parsed.kind, parsed.value
         if kind == "slot" then
             if settings.showTrinkets then visit("slot", value) end
         elseif kind == "racial" then
             if known[value] and not custom[value] then visit("racial", value) end
         else
-            visit("custom", stored)
+            visit("custom", stored, parsed)
         end
     end
 end
@@ -415,9 +439,9 @@ local function CollectRacial(spellID)
     Collect(entry)
 end
 
-local function CollectCustom(stored)
+local function CollectCustom(stored, parsed)
     local settings = collectSettings
-    local entryID, isItem, isExplicitSpell = IconEngine.ExtractSpellItemID(stored)
+    local entryID, isItem, isExplicitSpell = EntryID(stored, parsed)
     if not entryID or Skipped(entryID) then return end
     if not isExplicitSpell then collectWatchesBags = true end
     local iconType, itemID = IconEngine.ClassifyAsSpellOrItem(entryID, isItem, nil, isExplicitSpell)
@@ -444,7 +468,7 @@ local function CollectCustom(stored)
     elseif iconType == "consumable" then
         local checkID = itemID or entryID
         if seenScratch[checkID] then return end
-        local priority = BUI.CDM.GetPotionPrioFor(stored)
+        local priority = BUI.CDM.GetPotionPrioFor(entryID)
         local bagCount, bestID = AggregateCountPrio(checkID, priority)
         if bagCount <= 0 then
             if settings.hideWhenZero and settings.hideWhenZero[entryID] then return end
@@ -461,13 +485,13 @@ local function CollectCustom(stored)
     end
 end
 
-local function CollectVisit(kind, value)
+local function CollectVisit(kind, value, parsed)
     if kind == "slot" then
         CollectSlot(value)
     elseif kind == "racial" then
         CollectRacial(value)
     else
-        CollectCustom(value)
+        CollectCustom(value, parsed)
     end
 end
 
