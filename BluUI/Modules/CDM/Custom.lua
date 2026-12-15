@@ -1111,7 +1111,7 @@ local function UpdateIcon(icon)
 
     local cdInfo = C_Spell.GetSpellCooldown(id)
     local chargeInfo = frameData.hasCharges ~= false and C_Spell.GetSpellCharges(id) or nil
-    if frameData.hasCharges == nil then frameData.hasCharges = chargeInfo ~= nil end
+    if frameData.hasCharges == nil then frameData.hasCharges = chargeInfo ~= nil and chargeInfo.maxCharges > 1 end
     if not IconEngine.SpellCooldownChanged(frameData, id, frameData.hasCharges, cdInfo, chargeInfo) then
         local _, notEnoughPower = C_Spell.IsSpellUsable(id)
         if not IsSecret(notEnoughPower) and notEnoughPower ~= texture._lastNotEnoughPower then
