@@ -1452,7 +1452,7 @@ local function ShowPotionDisplayModal(CDM, itemID, storedValue, viewerSettings, 
 
 	local function Rebuild()
 		local prio = CDM.GetPotionPrioFor(storedValue)
-		local versions, pending = CDM.Custom.GetPotionVersions(itemID)
+		local versions, pending = CDM.Custom.GetPotionVersions(itemID, not viewerKey)
 		local countByID = {}
 		for _, v in ipairs(versions) do
 			countByID[v.id] = v.count

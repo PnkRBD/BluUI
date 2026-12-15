@@ -613,8 +613,8 @@ local function AggregateCountPrio(id, prio, list)
     return shownCount, shownID or firstOn or id
 end
 
-local function GetPotionVersions(itemID)
-    TrackCarried(itemID)
+local function GetPotionVersions(itemID, forBars)
+    TrackCarried(itemID, forBars and barWatched or watched)
     if not cacheValid then RebuildItemCache() end
     local versions, seen, keyByID, pending = {}, {}, {}, nil
 
