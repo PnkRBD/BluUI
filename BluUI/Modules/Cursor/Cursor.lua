@@ -305,7 +305,7 @@ end
 
 local function ModuleToggled()
     MouseCursor.Initialize()
-    BUI.CustomBars.MouseChanged()
+    BUI.CustomBars.RefreshAllBars()
 end
 
 Events:OnLogin('Cursor', MouseCursor.Initialize, 'cursor')
