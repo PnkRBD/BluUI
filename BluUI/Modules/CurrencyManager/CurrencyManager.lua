@@ -16,6 +16,7 @@ local HEADER_H      = 22
 local WALLET_H      = 28
 local WEEKLY_COLOR  = '44bbff'
 local ACCOUNT_COLOR = 'ffd200'
+local WARBAND_LIST  = Enum.CurrencyFilterType.DiscoveredAndAllAccountTransferable
 
 local TRANSFER_FAILURE_TEXT = {
     [Enum.AccountCurrencyTransferResult.MaxQuantity]              = CURRENCY_TRANSFER_DISABLED_MAX_QUANTITY,
@@ -83,22 +84,22 @@ end
 
 local function ShowRowMenu(row)
     local listIndex = row._listIndex
-    local items = {
-        { title = true, text = row._name },
-        {
+    local items = { { title = true, text = row._name } }
+    if row._discovered then
+        items[#items + 1] = {
             text = 'Track on Backpack',
             checked = row._tracked,
             callback = function() SetTracked(listIndex, not row._tracked) end,
-        },
-        {
+        }
+        items[#items + 1] = {
             text = 'Mark as Unused',
             checked = row._unused,
             callback = function()
                 C_CurrencyInfo.SetCurrencyUnused(listIndex, not row._unused)
                 RefreshContent()
             end,
-        },
-    }
+        }
+    end
     if row._isTransferable then
         items[#items + 1] = {
             text = 'Warband Transfer',
@@ -234,7 +235,7 @@ local function ExpandAllCurrencyHeaders()
     local listIndex = 1
     while listIndex <= C_CurrencyInfo.GetCurrencyListSize() do
         local info = C_CurrencyInfo.GetCurrencyListInfo(listIndex)
-        if info.isHeader and not info.isHeaderExpanded then C_CurrencyInfo.ExpandCurrencyList(listIndex, true) end
+        if info and info.isHeader and not info.isHeaderExpanded then C_CurrencyInfo.ExpandCurrencyList(listIndex, true) end
         listIndex = listIndex + 1
     end
 end
@@ -278,6 +279,7 @@ local function FillRow(row, info, listIndex, dimHex)
     row._currencyID = info.currencyID
     row._name = info.name
     row._isTransferable = info.isAccountTransferable
+    row._discovered = info.discovered
     row._tracked = info.isShowInBackpack
     row._unused = info.isTypeUnused
 end
@@ -291,9 +293,9 @@ RefreshContent = function()
     local pendingHeader
     for listIndex = 1, C_CurrencyInfo.GetCurrencyListSize() do
         local info = C_CurrencyInfo.GetCurrencyListInfo(listIndex)
-        if info.isHeader then
+        if info and info.isHeader then
             pendingHeader = info.name
-        elseif (searchText == '' or info.name:lower():find(searchText, 1, true))
+        elseif info and (searchText == '' or info.name:lower():find(searchText, 1, true))
             and not (hideUnused and (info.isTypeUnused or info.quantity == 0)) then
             if pendingHeader then
                 headerIndex = headerIndex + 1
@@ -320,7 +322,21 @@ end
 
 local QueueRefresh = BUI.Dispatcher.New(RefreshContent)
 
-local EVENTS = { 'CURRENCY_DISPLAY_UPDATE', 'PLAYER_MONEY' }
+local function OnWarbandData()
+    ExpandAllCurrencyHeaders()
+    QueueRefresh()
+end
+
+local function ListWarbandCurrencies()
+    if InCombatLockdown() or C_CurrencyInfo.GetCurrencyFilter() == WARBAND_LIST then return end
+    C_CurrencyInfo.SetCurrencyFilter(WARBAND_LIST)
+end
+
+local EVENTS = {
+    CURRENCY_DISPLAY_UPDATE = QueueRefresh,
+    PLAYER_MONEY = QueueRefresh,
+    ACCOUNT_CHARACTER_CURRENCY_DATA_RECEIVED = OnWarbandData,
+}
 
 slide = BUI.SlidePanel.New({
     skin = 'currencyManager',
@@ -329,14 +345,15 @@ slide = BUI.SlidePanel.New({
     panel = function() return panel end,
     build = BuildPanel,
     onOpen = function()
-        for _, event in ipairs(EVENTS) do BUI.Events:Register(event, 'CurrencyManager', QueueRefresh) end
+        for event, handler in pairs(EVENTS) do BUI.Events:Register(event, 'CurrencyManager', handler) end
+        ListWarbandCurrencies()
         C_CurrencyInfo.RequestCurrencyDataForAccountCharacters()
         ExpandAllCurrencyHeaders()
         RefreshContent()
         panel.scroll:SetVerticalScroll(0)
     end,
     onClose = function()
-        for _, event in ipairs(EVENTS) do BUI.Events:Unregister(event, 'CurrencyManager') end
+        for event in pairs(EVENTS) do BUI.Events:Unregister(event, 'CurrencyManager') end
     end,
 })
 
