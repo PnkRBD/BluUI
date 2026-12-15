@@ -477,16 +477,17 @@ local function BuildPreview(band, kit)
 			end
 			return
 		end
-		local gap = bar.spacing
-		local room = self:GetWidth() - PREVIEW_ROOM
-		local size = math.min(bar.iconSize, self:GetHeight() - PREVIEW_INSET)
-		local total = count * size + (count - 1) * gap
-		if total > room then
-			size = math.floor((room - (count - 1) * gap) / count)
-			total = count * size + (count - 1) * gap
-		end
-		local startX = -total / 2 + size / 2
-		local growLeft = bar.growDirection == 'LEFT'
+		local perRow = bar.maxPerRow > 0 and math.min(bar.maxPerRow, count) or count
+		local rows = math.ceil(count / perRow)
+		local size, gap = bar.iconSize, bar.spacing
+		local scale = math.min(1,
+			(self:GetWidth() - PREVIEW_ROOM) / (perRow * (size + gap) - gap),
+			(self:GetHeight() - PREVIEW_INSET) / (rows * (size + gap) - gap))
+		size, gap = math.floor(size * scale), math.floor(gap * scale + 0.5)
+		local step = size + gap
+		local left = (size - (perRow * step - gap)) / 2
+		local top = ((rows * step - gap) - size) / 2
+		local growLeft, growUp = bar.growDirection == 'LEFT', bar.growVertical == 'UP'
 		local zoom = bar.zoom
 		local border = bar.borderColor
 		for index = 1, count do
@@ -498,10 +499,13 @@ local function BuildPreview(band, kit)
 				frame.texture:SetPoint('BOTTOMRIGHT', -1, 1)
 				pool[index] = frame
 			end
+			local column, row = (index - 1) % perRow, math.floor((index - 1) / perRow)
+			if growLeft then column = perRow - 1 - column end
+			if growUp then row = rows - 1 - row end
 			frame:SetSize(size, size)
 			frame:ClearAllPoints()
-			frame:SetPoint('CENTER', self, 'CENTER', startX + (index - 1) * (size + gap), 0)
-			frame.texture:SetTexture(list[growLeft and (count - index + 1) or index])
+			frame:SetPoint('CENTER', self, 'CENTER', left + column * step, top - row * step)
+			frame.texture:SetTexture(list[index])
 			frame.texture:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
 			Pixel.ApplyBorder(frame, bar.borderSize, border[1], border[2], border[3], border[4] or 1)
 			frame:Show()
