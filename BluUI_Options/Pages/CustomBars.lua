@@ -223,7 +223,7 @@ local function SettingsBoard(ui, parent, width, bar, index, page)
 	local board = ui.Board(parent, width, {
 		stacked = true,
 		title = bar.name,
-		description = 'A row of icons for the cooldowns, trinkets, potions and buffs you pick. Unlock it with the eye to drag it, right-click it to lock it again.',
+		description = 'A row of icons for the cooldowns, trinkets and potions you pick. Unlock it with the eye to drag it, right-click it to lock it again.',
 		buttons = {
 			{ text = 'Duplicate', icon = 'copy', onClick = function() Duplicate(index) end },
 			{ text = 'Delete', style = 'danger', onClick = function() ConfirmDelete(index) end },
@@ -422,11 +422,11 @@ local function ImportBoard(ui, parent, width, page)
 	local board = ui.Board(parent, width, {
 		stacked = true,
 		title = 'Import',
-		description = 'Copy tracking bars from another character on this account. Copies keep their icons and settings and land at the center of the screen.',
+		description = 'Copy custom bars from another character on this account. Copies keep their icons and settings and land at the center of the screen.',
 		buttons = #characters > 0 and { { text = 'Import', icon = 'copy', style = 'primary', onClick = Import } } or nil,
 	})
 	if #characters == 0 then
-		board:AddRow('Nothing to import', 'No other character on this account has tracking bars yet')
+		board:AddRow('Nothing to import', 'No other character on this account has custom bars yet')
 		return board
 	end
 	if not IndexOf(characters, importCharacter) then importCharacter = characters[1] end

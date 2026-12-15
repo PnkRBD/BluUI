@@ -592,5 +592,5 @@ function IconEngine.ApplySpellVisual(texture, cooldown, spellID, hasCharges, onE
 	end
 
 	ScheduleSpellExpiry(cooldown, cooldownInfo, onExpireCallback)
-	return safeCharges
+	return chargeInfo and C_StringUtil.TruncateWhenZero(chargeInfo.currentCharges)
 end

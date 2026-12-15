@@ -179,38 +179,40 @@ function Anchor.WouldCycle(frame, candidate)
     return false
 end
 
+local function FollowMouse(follower)
+    local x, y = GetCursorPosition()
+    if x == follower.lastX and y == follower.lastY then return end
+    follower.lastX, follower.lastY = x, y
+    local scale = UIParent:GetEffectiveScale()
+    follower.frame:SetPoint(follower.point, UIParent, "BOTTOMLEFT", x / scale + follower.offsetX, y / scale + follower.offsetY)
+end
+
 local function ClearMouseFollow(frame)
-    if frame._mouseFollower then
-        frame._mouseFollower:SetScript("OnUpdate", nil)
-        frame._mouseFollower:Hide()
-    end
+    if frame._mouseFollower then frame._mouseFollower:Hide() end
 end
 
 local function ApplyMouseAnchor(frame, settings)
-    local anchorPoint, framePoint = Anchor.ResolveAnchorPoint(settings.anchorPoint, settings.horizontalMode)
-    local offsetX = settings.anchorOffsetX or 0
-    local offsetY = settings.anchorOffsetY or 0
-
-    if not frame._mouseFollower then
-        frame._mouseFollower = CreateFrame("Frame")
-    end
     local follower = frame._mouseFollower
-    follower._lastX, follower._lastY = nil, nil
+    if not follower then
+        follower = CreateFrame("Frame", nil, frame)
+        follower.frame = frame
+        follower:SetScript("OnShow", FollowMouse)
+        follower:SetScript("OnUpdate", FollowMouse)
+        frame._mouseFollower = follower
+    end
+
+    local _, framePoint = Anchor.ResolveAnchorPoint(settings.anchorPoint, settings.horizontalMode)
+    follower.point = framePoint
+    follower.offsetX, follower.offsetY = settings.anchorOffsetX or 0, settings.anchorOffsetY or 0
+    follower.lastX, follower.lastY = nil, nil
 
     frame:ClearAllPoints()
-    frame:SetPoint(framePoint, UIParent, "BOTTOMLEFT", 0, 0)
+    frame._pixelIntent = nil
     frame._anchorTarget = nil
     frame._isAnchored = true
 
     follower:Show()
-    follower:SetScript("OnUpdate", function(self)
-        local x, y = GetCursorPosition()
-        if x == self._lastX and y == self._lastY then return end
-        self._lastX, self._lastY = x, y
-        local effectiveScale = UIParent:GetEffectiveScale()
-
-        frame:SetPoint(framePoint, UIParent, "BOTTOMLEFT", x / effectiveScale + offsetX, y / effectiveScale + offsetY)
-    end)
+    FollowMouse(follower)
 end
 
 local MODE_POS_KEYS = {
