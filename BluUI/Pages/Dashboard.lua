@@ -119,6 +119,7 @@ local CARDS = {
 
 local VaultType = Enum.WeeklyRewardChestThresholdType
 local RAID_DIFFICULTY_NAMES = { [17] = 'LFR', [14] = 'Normal', [15] = 'Heroic', [16] = 'Mythic' }
+local LOCKOUT_DIFFICULTY_KEY = { [14] = 1, [15] = 2, [16] = 3 }
 local VAULT_ROWS = {
     { key = 'raid', type = VaultType.Raid, label = 'Raid', icon = 'markers', atlas = 'evergreen-weeklyrewards-category-raids', slot = 'raid', one = 'boss', many = 'bosses' },
     { key = 'dungeons', type = VaultType.Activities, label = 'Dungeons', icon = 'dashboard', atlas = 'evergreen-weeklyrewards-category-dungeons', slot = 'dungeon', one = 'run', many = 'runs' },
@@ -203,8 +204,13 @@ local function RewardItemLevel(activity)
 end
 
 local function VaultSlotLabel(activity)
-    if activity.type == VaultType.Raid then return RAID_DIFFICULTY_NAMES[activity.level] or GetDifficultyInfo(activity.level) end
-    if activity.type == VaultType.Activities then return '+' .. activity.level end
+    if activity.type == VaultType.Raid then
+        local difficulty = RAID_DIFFICULTIES[LOCKOUT_DIFFICULTY_KEY[activity.level]]
+        return RAID_DIFFICULTY_NAMES[activity.level] or GetDifficultyInfo(activity.level), difficulty and difficulty.hex
+    end
+    if activity.type == VaultType.Activities then
+        return '+' .. activity.level, BUI.Hex(ColorOf(BUI.Tools.KeystoneLevelColor(activity.level)))
+    end
     return 'Tier ' .. activity.level
 end
 
@@ -450,8 +456,6 @@ local function PreviousSeasonScore()
     local rio = RaiderIOData()
     return rio and rio.previousScore or 0
 end
-
-local LOCKOUT_DIFFICULTY_KEY = { [14] = 1, [15] = 2, [16] = 3 }
 
 local function LockoutRaidProgress()
     local raidsByName, orderedRaids = {}, {}
@@ -710,7 +714,7 @@ local function PaintFoot(foot)
     local tile = foot.tile
     foot:SetTextColor(window:Color('text'))
     if tile.footLabel then
-        foot:SetText(('|cff%s%s|r  ·  %s'):format(BUI.Hex(window:Color('accent')), tile.footLabel, tile.footRest))
+        foot:SetText(('|cff%s%s|r  ·  %s'):format(tile.footHex or BUI.Hex(window:Color('text')), tile.footLabel, tile.footRest))
     else
         foot:SetText(tile.footRest or '')
     end
@@ -722,7 +726,7 @@ local function Card(title)
     window:Paint(fill, 'card')
     window:Paint(edge, 'cardEdge')
     if title then
-        local bar = kit.Fill(card, 'accent', 'ARTWORK')
+        local bar = kit.Fill(card, 'muted', 'ARTWORK')
         bar:SetSize(ACCENT_WIDTH, ACCENT_HEIGHT)
         bar:SetPoint('TOPLEFT', PAD, -TITLE_Y + ACCENT_HEIGHT / 2)
         card.title = kit.Text(card, title, 14, 'text')
@@ -810,6 +814,7 @@ local function BuildStats()
         cell.kicker = kit.Text(cell, kicker, 10, 'muted')
         cell.kicker:SetPoint('TOPLEFT', STAT_TEXT_X, -STAT_KICKER_Y)
         cell.value = cardKit.Readout(cell, STAT_TEXT_X, STAT_VALUE_Y, STAT_VALUE_SIZE)
+        window:Paint(cell.value, 'text')
         cell.sub = kit.Text(cell, '', 12, 'muted')
         cell.sub:SetPoint('BOTTOMLEFT', cell.value, 'BOTTOMRIGHT', VALUE_GAP, 3)
         cell.divider = kit.Fill(cell, 'rule', 'ARTWORK')
@@ -851,7 +856,7 @@ local function BuildStats()
         local rating = math.floor(C_ChallengeMode.GetOverallDungeonScore())
         local red, green, blue = ColorOf(BUI.Tools.DungeonScoreColor(rating))
         score.value:SetText(rating)
-        Tint(score.kicker, red, green, blue)
+        Tint(score.value, red, green, blue)
         local overall, equipped = GetAverageItemLevel()
         level.value:SetText(math.floor(equipped + 0.5))
         level.sub:SetText(math.floor(overall + 0.5) .. ' overall')
@@ -1069,7 +1074,8 @@ local function BuildVault(onChange)
     local function FillValue(tile, activity, open)
         local itemLevel = open and RewardItemLevel(activity)
         tile.value:SetText(open and (itemLevel or '...') or '—')
-        tile.footLabel = open and VaultSlotLabel(activity) or nil
+        tile.footLabel, tile.footHex = nil, nil
+        if open then tile.footLabel, tile.footHex = VaultSlotLabel(activity) end
         if open and not itemLevel then
             local link = RewardLink(activity)
             if link then WaitForItem(link) end
