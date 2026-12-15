@@ -950,12 +950,6 @@ end
 
 local function OnItemCooldownEvent()
     itemCooldownsPending = true
-    itemCountsPending = true
-    QueueCooldownFlush()
-end
-
-local function OnItemCooldownSignal()
-    itemCooldownsPending = true
     QueueCooldownFlush()
 end
 
@@ -982,7 +976,7 @@ local function OnEnteringWorld(_, isInitialLogin, isReloadingUi)
     if isInitialLogin or isReloadingUi then OnEvent() end
 end
 
-local spellEventsRegistered, itemEventsRegistered, chargeEventsRegistered, castEventsRegistered, bagEventsRegistered = false, false, false, false, false
+local spellEventsRegistered, itemEventsRegistered, chargeEventsRegistered, bagEventsRegistered = false, false, false, false
 
 local function NeededCooldownEvents()
     local settings = GetSettings()
@@ -1038,7 +1032,7 @@ function CustomBars.RefreshHotEventRegistration()
         itemEventsRegistered = wantItems
         if wantItems then
             BUI.Events:Register("BAG_UPDATE_COOLDOWN", "CustomBars.BagCD", OnItemCooldownEvent)
-            BUI.Events:Register("SPELL_UPDATE_COOLDOWN", "CustomBars.ItemCD", OnItemCooldownSignal)
+            BUI.Events:Register("SPELL_UPDATE_COOLDOWN", "CustomBars.ItemCD", OnItemCooldownEvent)
             BUI.Events:Register("PLAYER_REGEN_DISABLED", "CustomBars.BagCD", OnItemCooldownEvent)
             BUI.Events:Register("PLAYER_REGEN_ENABLED", "CustomBars.BagCD", OnItemCooldownEvent)
         else
@@ -1046,14 +1040,6 @@ function CustomBars.RefreshHotEventRegistration()
             BUI.Events:Unregister("SPELL_UPDATE_COOLDOWN", "CustomBars.ItemCD")
             BUI.Events:Unregister("PLAYER_REGEN_DISABLED", "CustomBars.BagCD")
             BUI.Events:Unregister("PLAYER_REGEN_ENABLED", "CustomBars.BagCD")
-        end
-    end
-    if wantCounts ~= castEventsRegistered then
-        castEventsRegistered = wantCounts
-        if wantCounts then
-            BUI.Events:RegisterUnit("UNIT_SPELLCAST_SUCCEEDED", "player", "CustomBars.Cast", OnItemCountSignal)
-        else
-            BUI.Events:Unregister("UNIT_SPELLCAST_SUCCEEDED", "CustomBars.Cast")
         end
     end
 end
