@@ -244,6 +244,7 @@ local function FilterIcons(key, anchor, settings, icons)
 	local showOnlyOnCD = not buffs and CDM.GetShowOnlyOnCD(settings)
 	local hideWhenZero = not buffs and CDM.GetHideWhenZero(settings)
 	local cap = CDM.RowCapacity(settings, not buffs)
+	local tooltips = BUI.GetDB().cdm.showTooltips ~= false
 	local kept, count = 0, 0
 
 	for index = 1, #icons do
@@ -284,10 +285,9 @@ local function FilterIcons(key, anchor, settings, icons)
 			ParkHiddenIcon(icon, frameData or GetFrameData(icon), anchor)
 		else
 			if frameData then ClearHiddenIcon(icon, frameData) end
-			if not icon:IsMouseEnabled() then icon:EnableMouse(true) end
 
-			local overlay = icon._tooltipOverlay
-			if overlay and not overlay:IsMouseEnabled() then overlay:EnableMouse(true) end
+			local hover = icon._tooltipOverlay or icon
+			if hover:IsMouseMotionEnabled() ~= tooltips then hover:SetMouseMotionEnabled(tooltips) end
 
 			count = count + 1
 			visible[count] = icon

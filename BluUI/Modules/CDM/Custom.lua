@@ -760,7 +760,6 @@ local function CreateIconFrame(parent)
     local tooltipOverlay = CreateFrame("Frame", nil, frame)
     tooltipOverlay:SetAllPoints()
     tooltipOverlay:SetFrameLevel(frame:GetFrameLevel() + 5)
-    tooltipOverlay:EnableMouse(true)
     frame._tooltipOverlay = tooltipOverlay
     tooltipOverlay:SetScript("OnEnter", function()
         local frameData = FrameData[frame]

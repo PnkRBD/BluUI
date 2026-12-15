@@ -809,7 +809,10 @@ local function GeneralBoards(ui, parent, width, page)
 		description = 'How the viewers act and what they show.',
 	}))
 	behavior:AddSwitch('Sync settings', function() return cdm.syncViewers == true end, function(value) cdm.syncViewers = value end, 'Essential and Utility share their look')
-	behavior:AddSwitch('Tooltips', function() return cdm.showTooltips ~= false end, function(value) cdm.showTooltips = value end, 'Spell tooltips on hover')
+	behavior:AddSwitch('Tooltips', function() return cdm.showTooltips ~= false end, function(value)
+		cdm.showTooltips = value
+		module.MarkAllDirty()
+	end, 'Spell tooltips on hover')
 	behavior:AddSwitch('Buff time on cooldowns', function() return cdm.showBuffDuration == true end, module.SetShowBuffDuration, 'Off shows the cooldown instead')
 	behavior:AddTools('Font', 'Timer and stack text', {
 		{ entries = fonts, width = MENU_WIDTH, get = function() return db.general.cdmFont or BUI.C.GLOBAL_OPTION end, set = function(value) db.general.cdmFont = value ~= BUI.C.GLOBAL_OPTION and value or nil end, default = function() return BUI.FactoryOf(db.general).cdmFont or BUI.C.GLOBAL_OPTION end },
