@@ -169,6 +169,7 @@ local function IsKnownSpell(spellID)
 	end
 	return false
 end
+IconEngine.IsKnownSpell = IsKnownSpell
 
 function IconEngine.ClassifyAsSpellOrItem(id, isItemByPrefix, itemForSpellFn, isExplicitSpell)
 	if isExplicitSpell then return "spell", nil end
