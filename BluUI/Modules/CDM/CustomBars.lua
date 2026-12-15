@@ -290,7 +290,7 @@ local function AcquireEntry()
         entryPool[poolCursor] = entry
     else
         entry.id = nil; entry.icon = nil; entry.cnt = nil
-        entry.iconType = nil; entry.hasCharges = nil; entry.prio = nil; entry.carried = nil
+        entry.iconType = nil; entry.hasCharges = nil; entry.charges = nil; entry.prio = nil; entry.carried = nil
     end
     return entry
 end
@@ -436,6 +436,7 @@ local function CollectRacial(spellID)
     entry.icon = iconID
     entry.iconType = "spell"
     entry.hasCharges = charges ~= nil and charges.maxCharges > 1
+    entry.charges = charges
     Collect(entry)
 end
 
@@ -456,6 +457,7 @@ local function CollectCustom(stored, parsed)
         entry.icon = iconID
         entry.iconType = "spell"
         entry.hasCharges = charges ~= nil and charges.maxCharges > 1
+        entry.charges = charges
         Collect(entry)
     elseif iconType == "trinket" then
         local checkID = itemID or entryID
@@ -616,8 +618,8 @@ local function UpdateBar(index)
 
         if entry.iconType == "spell" then
             local cooldownInfo = C_Spell.GetSpellCooldown(entry.id)
-            IconEngine.SpellCooldownChanged(icon, entry.id, entry.hasCharges, cooldownInfo)
-            local chargeText = IconEngine.ApplySpellVisual(icon.tex, icon.cd, entry.id, entry.hasCharges, bar.expiryCb, true, settings.hideGCD, nil, nil, cooldownInfo)
+            IconEngine.SpellCooldownChanged(icon, entry.id, entry.hasCharges, cooldownInfo, entry.charges)
+            local chargeText = IconEngine.ApplySpellVisual(icon.tex, icon.cd, entry.id, entry.hasCharges, bar.expiryCb, true, settings.hideGCD, nil, nil, cooldownInfo, entry.charges)
             if entry.hasCharges and settings.showStackText then
                 icon.stack:SetText(chargeText)
                 icon.stack:Show()
@@ -684,13 +686,14 @@ end
 local function RefreshSpellIcon(icon, expiryCallback, hideGCD, usableOnly)
     local spellID = icon.itemID
     local isUsable, notEnoughPower = C_Spell.IsSpellUsable(spellID)
-    local cooldownInfo, cooldownChanged
+    local cooldownInfo, chargeInfo, cooldownChanged
     if not usableOnly then
         cooldownInfo = C_Spell.GetSpellCooldown(spellID)
-        cooldownChanged = IconEngine.SpellCooldownChanged(icon, spellID, icon.hasCharges, cooldownInfo)
+        chargeInfo = icon.hasCharges and C_Spell.GetSpellCharges(spellID) or nil
+        cooldownChanged = IconEngine.SpellCooldownChanged(icon, spellID, icon.hasCharges, cooldownInfo, chargeInfo)
     end
     if not (cooldownChanged or IconEngine.SpellUsableChanged(icon.tex, isUsable, notEnoughPower)) then return end
-    local chargeText = IconEngine.ApplySpellVisual(icon.tex, icon.cd, spellID, icon.hasCharges, expiryCallback, true, hideGCD, isUsable, notEnoughPower, cooldownInfo)
+    local chargeText = IconEngine.ApplySpellVisual(icon.tex, icon.cd, spellID, icon.hasCharges, expiryCallback, true, hideGCD, isUsable, notEnoughPower, cooldownInfo, chargeInfo)
     if icon.hasCharges and icon.stack:IsShown() then icon.stack:SetText(chargeText) end
 end
 
@@ -964,6 +967,7 @@ local function OnSpellCooldownEvent(_, spellID, baseSpellID, _, startRecoveryCat
         if baseSpellID then changedSpells[baseSpellID] = true end
     end
     spellCooldownsPending = true
+    itemCooldownsPending = true
     QueueCooldownFlush()
 end
 
@@ -1000,7 +1004,7 @@ local function OnEnteringWorld(_, isInitialLogin, isReloadingUi)
     if isInitialLogin or isReloadingUi then OnEvent() end
 end
 
-local spellEventsRegistered, itemEventsRegistered, chargeEventsRegistered, bagEventsRegistered = false, false, false, false
+local spellEventsRegistered, itemEventsRegistered, chargeEventsRegistered, bagEventsRegistered, cooldownEventRegistered = false, false, false, false, false
 
 local function NeededCooldownEvents()
     local settings = GetSettings()
@@ -1033,13 +1037,20 @@ function CustomBars.RefreshHotEventRegistration()
             BUI.Events:Unregister("ITEM_COUNT_CHANGED", "CustomBars")
         end
     end
+    local wantCooldowns = wantSpells or wantItems
+    if wantCooldowns ~= cooldownEventRegistered then
+        cooldownEventRegistered = wantCooldowns
+        if wantCooldowns then
+            BUI.Events:Register("SPELL_UPDATE_COOLDOWN", "CustomBars.Hot", OnSpellCooldownEvent)
+        else
+            BUI.Events:Unregister("SPELL_UPDATE_COOLDOWN", "CustomBars.Hot")
+        end
+    end
     if wantSpells ~= spellEventsRegistered then
         spellEventsRegistered = wantSpells
         if wantSpells then
-            BUI.Events:Register("SPELL_UPDATE_COOLDOWN", "CustomBars.Hot", OnSpellCooldownEvent)
             BUI.Events:Register("SPELL_UPDATE_USABLE", "CustomBars.Usable", OnUsableEvent)
         else
-            BUI.Events:Unregister("SPELL_UPDATE_COOLDOWN", "CustomBars.Hot")
             BUI.Events:Unregister("SPELL_UPDATE_USABLE", "CustomBars.Usable")
         end
     end
@@ -1056,12 +1067,10 @@ function CustomBars.RefreshHotEventRegistration()
         itemEventsRegistered = wantItems
         if wantItems then
             BUI.Events:Register("BAG_UPDATE_COOLDOWN", "CustomBars.BagCD", OnItemCooldownEvent)
-            BUI.Events:Register("SPELL_UPDATE_COOLDOWN", "CustomBars.ItemCD", OnItemCooldownEvent)
             BUI.Events:Register("PLAYER_REGEN_DISABLED", "CustomBars.BagCD", OnItemCooldownEvent)
             BUI.Events:Register("PLAYER_REGEN_ENABLED", "CustomBars.BagCD", OnItemCooldownEvent)
         else
             BUI.Events:Unregister("BAG_UPDATE_COOLDOWN", "CustomBars.BagCD")
-            BUI.Events:Unregister("SPELL_UPDATE_COOLDOWN", "CustomBars.ItemCD")
             BUI.Events:Unregister("PLAYER_REGEN_DISABLED", "CustomBars.BagCD")
             BUI.Events:Unregister("PLAYER_REGEN_ENABLED", "CustomBars.BagCD")
         end

@@ -1110,10 +1110,9 @@ local function UpdateIcon(icon)
     end
 
     local cdInfo = C_Spell.GetSpellCooldown(id)
-    if frameData.hasCharges == nil then
-        frameData.hasCharges = C_Spell.GetSpellCharges(id) ~= nil
-    end
-    if not IconEngine.SpellCooldownChanged(frameData, id, frameData.hasCharges, cdInfo) then
+    local chargeInfo = frameData.hasCharges ~= false and C_Spell.GetSpellCharges(id) or nil
+    if frameData.hasCharges == nil then frameData.hasCharges = chargeInfo ~= nil end
+    if not IconEngine.SpellCooldownChanged(frameData, id, frameData.hasCharges, cdInfo, chargeInfo) then
         local _, notEnoughPower = C_Spell.IsSpellUsable(id)
         if not IsSecret(notEnoughPower) and notEnoughPower ~= texture._lastNotEnoughPower then
             texture._lastNotEnoughPower = notEnoughPower
@@ -1132,7 +1131,7 @@ local function UpdateIcon(icon)
     local tint = notEnoughPower and 0.5 or 1
     SetColor(texture, tint, tint, tint)
 
-    local chargeText = IconEngine.ApplySpellVisual(texture, cooldown, id, frameData.hasCharges, refresh, nil, nil, isUsable, notEnoughPower, cdInfo)
+    local chargeText = IconEngine.ApplySpellVisual(texture, cooldown, id, frameData.hasCharges, refresh, nil, nil, isUsable, notEnoughPower, cdInfo, chargeInfo)
     if not frameData.trackedBuff then
         if frameData.hasCharges then
             icon._chargeText:SetText(chargeText)
