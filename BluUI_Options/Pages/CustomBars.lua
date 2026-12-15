@@ -28,6 +28,9 @@ local IMPORT_ID = ID_PREFIX .. 'Import'
 local GROW_OPTIONS = { { value = 'LEFT', text = 'Grow left' }, { value = 'RIGHT', text = 'Grow right' } }
 local ROW_OPTIONS = { { value = 'DOWN', text = 'Down' }, { value = 'UP', text = 'Up' } }
 
+local ANCHORS = { { tag = 'Mouse', desc = 'Mouse cursor' } }
+for _, frame in ipairs(BUI.C.ANCHOR_FRAMES) do ANCHORS[#ANCHORS + 1] = frame end
+
 local selectedIndex = 1
 local showingImport = false
 local importCharacter
@@ -238,7 +241,7 @@ local function SettingsBoard(ui, parent, width, bar, index, page)
 	})
 	board:AddTools('Bar', 'Name, position and on or off', {
 		{ icon = 'text', tooltip = 'Name', title = 'Bar', options = { NameOption(bar) } },
-		BUI.PositionTool(bar, { noCenter = true }),
+		BUI.PositionTool(bar, { noCenter = true, frames = ANCHORS }),
 		{ icon = 'eye', tooltip = 'Unlock to drag, right-click the bar to lock', get = function() return not bar.locked end, set = function(value)
 			bar.locked = not value
 			Apply()

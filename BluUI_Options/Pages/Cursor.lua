@@ -39,42 +39,12 @@ local BEHAVIORS = {
 	{ value = 'cast', text = 'Cast progress' },
 }
 
-local SIDES = {
-	{ value = 'BOTTOM', text = 'Below the cursor' },
-	{ value = 'TOP', text = 'Above the cursor' },
-	{ value = 'LEFT', text = 'Left of the cursor' },
-	{ value = 'RIGHT', text = 'Right of the cursor' },
-	{ value = 'CENTER', text = 'On the cursor' },
-}
-local BAR_OFFSET = 300
-
-local sideKnown = {}
-for _, side in ipairs(SIDES) do sideKnown[side.value] = true end
-
 local preview
 
 local Window = BUI.OptionsKit.Window
 
 local function Config()
 	return BUI.GetDB().cursor
-end
-
-local function Rider()
-	for _, bar in ipairs(BUI.GetDB().customBars) do
-		if bar.anchorFrame == 'Mouse' then return bar end
-	end
-end
-
-local function SetRider(rider)
-	for _, bar in ipairs(BUI.GetDB().customBars) do
-		if bar == rider then
-			bar.anchorFrame = 'Mouse'
-			if not sideKnown[bar.anchorPoint] then bar.anchorPoint = 'BOTTOM' end
-		elseif bar.anchorFrame == 'Mouse' then
-			bar.anchorFrame = ''
-		end
-	end
-	BUI.CustomBars.RefreshAllBars()
 end
 
 local function Restyle()
@@ -98,7 +68,6 @@ local function Reset()
 			wipe(config)
 			for key, value in pairs(CopyTable(BUI.Defaults.profile.cursor)) do config[key] = value end
 			MouseCursor.Refresh()
-			SetRider(nil)
 			Changed()
 		end,
 	})
@@ -299,58 +268,6 @@ local function RingsBoard(kit, parent, width)
 	return board
 end
 
-local function PickRider(rider)
-	SetRider(rider)
-	Window():Repaint()
-end
-
-local function RiderItems()
-	local rider = Rider()
-	local items = { { text = 'None', checked = rider == nil, callback = function() PickRider(nil) end } }
-	for _, bar in ipairs(BUI.GetDB().customBars) do
-		items[#items + 1] = { text = bar.name, checked = bar == rider, callback = function() PickRider(bar) end }
-	end
-	return items
-end
-
-local function RiderOption(label, key, extra)
-	local option = { label = label, disabled = function() return Rider() == nil end }
-	option.get = function()
-		local bar = Rider()
-		return bar and bar[key]
-	end
-	option.set = function(value) Rider()[key] = value end
-	for name, value in pairs(extra) do option[name] = value end
-	return option
-end
-
-local function BarBoard(kit, parent, width)
-	local board = kit.Board(parent, width, {
-		stacked = true,
-		title = 'Cooldown bar',
-		description = 'One of your custom bars from the Cooldown Manager can ride the mouse. Its icons let clicks and mouseover through.',
-	})
-	board:AddTools('Bar at the cursor', 'Which custom bar follows the mouse', {
-		{ build = function(parent)
-			return kit.Select(parent, {
-				icon = 'location',
-				label = 'Bar',
-				value = function()
-					local rider = Rider()
-					return rider and rider.name or 'None'
-				end,
-				items = RiderItems,
-			})
-		end },
-		{ tooltip = 'Side and offset', title = 'Bar at the cursor', options = {
-			RiderOption('Side', 'anchorPoint', { entries = SIDES, width = MENU_WIDTH }),
-			BUI.OptionsKit.Pixels(RiderOption('Horizontal', 'anchorOffsetX', { min = -BAR_OFFSET, max = BAR_OFFSET, step = 1 })),
-			BUI.OptionsKit.Pixels(RiderOption('Vertical', 'anchorOffsetY', { min = -BAR_OFFSET, max = BAR_OFFSET, step = 1 })),
-		} },
-	}, BUI.CustomBars.RefreshAllBars)
-	return board
-end
-
 BUI.PageEngine.RegisterPage('cursor', {
 	title = 'Cursor',
 	buttonText = 'Cursor',
@@ -365,7 +282,7 @@ BUI.PageEngine.RegisterPage('cursor', {
 			disabled = function() return not BUI.IsModuleEnabled('cursor') end,
 			enable = { get = function() return BUI.IsModuleEnabled('cursor') end, set = function(value) BUI.SetModuleEnabled('cursor', value) end },
 			build = function(kit, main, width)
-				return { kit.BoardItem(main, width, CursorBoard), kit.BoardItem(main, width, RingsBoard), kit.BoardItem(main, width, BarBoard) }
+				return { kit.BoardItem(main, width, CursorBoard), kit.BoardItem(main, width, RingsBoard) }
 			end,
 			preview = {
 				title = 'Live preview',

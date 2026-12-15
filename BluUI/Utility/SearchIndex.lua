@@ -76,7 +76,7 @@ local entries = {
 	{ label = "Export", page = "cdm", tab = 6, panel = "Share", keywords = "export layout string copy share" },
 	{ label = "Import", page = "cdm", tab = 6, panel = "Share", keywords = "import layout string paste replace share" },
 	{ label = "Viewer", page = "cdm", tab = 7, panel = "Icon management", keywords = "icon management viewer list autosort order hide spells items" },
-	{ label = "Bar", page = "cdm", tab = 8, panel = "Custom bars", keywords = "custom tracking bar name position anchor x y unlock lock drag eye enable on off" },
+	{ label = "Bar", page = "cdm", tab = 8, panel = "Custom bars", keywords = "custom tracking bar name position anchor x y unlock lock drag eye enable on off cursor mouse follow healer side offset" },
 	{ label = "Racials", page = "cdm", tab = 8, panel = "Custom bars", keywords = "custom bar racial auto add stoneform blood fury escape artist azerite surge will to survive" },
 	{ label = "Hide when not in bags", page = "cdm", tab = 8, panel = "Custom bars", keywords = "custom bar bags empty potion flask hide" },
 	{ label = "Tooltips", page = "cdm", tab = 8, panel = "Custom bars", keywords = "custom bar tooltip hover icon" },
@@ -168,7 +168,6 @@ local entries = {
 	{ label = "Cursor size", page = "cursor", panel = "General", keywords = "cursor ring circle enable size diameter" },
 	{ label = "Only in combat", page = "cursor", panel = "Visibility", keywords = "cursor combat hide show" },
 	{ label = "Rings", page = "cursor", panel = "Rings", keywords = "cursor ring main inner outer behavior color size offset layer click gcd cast" },
-	{ label = "Bar at the cursor", page = "cursor", panel = "Cooldown bar", keywords = "cursor mouse anchor follow custom bar cooldown icons healer side offset" },
 
 	{ label = "Cooldown Announcer", page = "auras", tab = 1, panel = "General", keywords = "cd announcer cooldown countdown ready alert tts speak" },
 	{ label = "Announcements", page = "cdAnnouncer", tab = 1, panel = "Announcer", keywords = "cooldown announcer font growth position color anchor" },
