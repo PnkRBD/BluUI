@@ -559,7 +559,7 @@ local function ShowPlaceholder(bar, index, settings, onCursor)
 end
 
 local function RidesMouse(settings)
-	return settings.anchorFrame == 'Mouse' and BUI.IsModuleEnabled('cursor')
+	return settings.anchorFrame == 'Mouse'
 end
 
 local function FollowsFrame(settings)
@@ -571,7 +571,7 @@ local function PositionBar(bar, settings)
 	frame:SetFrameStrata(settings.frameStrata)
 	frame:SetFrameLevel(settings.frameLevel)
 
-	position.anchorFrame = (RidesMouse(settings) or FollowsFrame(settings)) and settings.anchorFrame or ''
+	position.anchorFrame = settings.anchorFrame
 	position.anchorPoint = settings.anchorPoint
 	position.anchorOffsetX = settings.anchorOffsetX
 	position.anchorOffsetY = settings.anchorOffsetY
@@ -580,7 +580,7 @@ local function PositionBar(bar, settings)
 	BUI.Anchor.ApplyPosition(frame, position)
 
 	local anchored = frame._isAnchored
-	local locked = settings.locked or position.anchorFrame == 'Mouse'
+	local locked = settings.locked or RidesMouse(settings)
 	BUI.Dragging.SetLocked(frame, locked)
 	if locked then return end
 
