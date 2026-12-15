@@ -122,7 +122,7 @@ function CustomBars.GetBarInfoForCharacter(characterKey)
     return result
 end
 
-local UNCOPIED_KEYS = { name = true, posX = true, posY = true, customSpells = true }
+local UNCOPIED_KEYS = { name = true, posX = true, posY = true, anchorFrame = true, customSpells = true }
 
 local function CopyValue(value)
     if type(value) ~= "table" then return value end
@@ -181,10 +181,6 @@ local function LockBar(index)
     CustomBars.RefreshBar(index)
 end
 
-local function IsDragBlocked(index)
-    return GetBar(index).locked or bars[index].frame._isAnchored
-end
-
 local function CreateIcon(parent, barIndex, iconIndex)
     local icon = CreateFrame("Frame", "BUI_TrackBar" .. barIndex .. "Icon" .. iconIndex, parent)
     icon:SnapSize(40)
@@ -192,24 +188,9 @@ local function CreateIcon(parent, barIndex, iconIndex)
     icon._keepMouseForTooltip = true
     icon:RegisterForDrag("LeftButton")
 
-    icon:SetScript("OnDragStart", function()
-        if IsDragBlocked(barIndex) then return end
-        parent.dragActive = true
-        parent:StartMoving()
-    end)
-    icon:SetScript("OnDragStop", function()
-        parent:StopMovingOrSizing()
-        parent.dragActive = false
-        local settings = GetBar(barIndex)
-        if settings and not parent._isAnchored then
-            settings.posX, settings.posY = BUI.Dragging.GetCenterOffset(parent)
-        end
-    end)
-    icon:SetScript("OnMouseUp", function(_, button)
-        if button == "RightButton" and not parent.dragActive then
-            LockBar(barIndex)
-        end
-    end)
+    icon:SetScript("OnDragStart", function() parent:GetScript("OnDragStart")(parent) end)
+    icon:SetScript("OnDragStop", function() parent:GetScript("OnDragStop")(parent) end)
+    icon:SetScript("OnMouseUp", function(_, button) parent:GetScript("OnMouseUp")(parent, button) end)
 
     icon.tex = icon:CreateTexture(nil, "ARTWORK")
     icon.tex:SetAllPoints()
@@ -492,6 +473,14 @@ function CustomBars.ShownIcons(settings)
     return icons
 end
 
+local function RidesMouse(settings)
+    return settings.anchorFrame == "Mouse" and BUI.IsModuleEnabled("cursor")
+end
+
+local function FollowsFrame(settings)
+    return settings.anchorFrame ~= "" and settings.anchorFrame ~= "Mouse"
+end
+
 local positionConfig = {}
 local function PositionBar(bar, settings)
     local frame = bar.frame
@@ -508,7 +497,7 @@ local function PositionBar(bar, settings)
     elseif anchorPoint == "TOP" or anchorPoint == "TOPLEFT" or anchorPoint == "TOPRIGHT" then
         extraY = pixelGap
     end
-    positionConfig.anchorFrame = settings.anchorFrame
+    positionConfig.anchorFrame = (RidesMouse(settings) or FollowsFrame(settings)) and settings.anchorFrame or ""
     positionConfig.anchorPoint = anchorPoint
     positionConfig.anchorOffsetX = settings.anchorOffsetX
     positionConfig.anchorOffsetY = settings.anchorOffsetY + extraY
@@ -518,9 +507,10 @@ local function PositionBar(bar, settings)
     BUI.Anchor.ApplyPosition(frame, positionConfig)
 
     local anchored = frame._isAnchored
-    BUI.Dragging.SetLocked(frame, settings.locked)
+    local locked = settings.locked or positionConfig.anchorFrame == "Mouse"
+    BUI.Dragging.SetLocked(frame, locked)
 
-    if not settings.locked then
+    if not locked then
         if anchored then
             frame.dragHint.text:SetText("Anchored | Right-click to Lock")
             frame.dragHint:Show()
@@ -555,7 +545,6 @@ local function UpdateBar(index)
 
     local count = CollectItems(settings, itemsBuffer)
 
-    for iconIndex = 1, #bar.icons do bar.icons[iconIndex]:Hide() end
     if bar.preview then bar.preview:Hide() end
 
     local size = settings.iconSize
@@ -564,7 +553,9 @@ local function UpdateBar(index)
     local growRight = settings.growDirection == "RIGHT"
     local growDown = settings.growVertical ~= "UP"
     local maxPerRow = settings.maxPerRow > 0 and settings.maxPerRow or 9999
-    local cursorAnchored = settings.anchorFrame == "Mouse"
+    local cursorAnchored = RidesMouse(settings)
+    local unlocked = not settings.locked and not cursorAnchored
+    local hoverTips = settings.showTooltips ~= false and not cursorAnchored
     local anchor = (growDown and "TOP" or "BOTTOM") .. (growRight and "LEFT" or "RIGHT")
     local styleStamp = bar.styleStamp
 
@@ -586,9 +577,9 @@ local function UpdateBar(index)
         if entry.iconType == "spell" then
             local cooldownInfo = C_Spell.GetSpellCooldown(entry.id)
             IconEngine.SpellCooldownChanged(icon, entry.id, entry.hasCharges, cooldownInfo)
-            local charges = IconEngine.ApplySpellVisual(icon.tex, icon.cd, entry.id, entry.hasCharges, bar.expiryCb, true, settings.hideGCD, nil, nil, cooldownInfo)
+            local chargeText = IconEngine.ApplySpellVisual(icon.tex, icon.cd, entry.id, entry.hasCharges, bar.expiryCb, true, settings.hideGCD, nil, nil, cooldownInfo)
             if entry.hasCharges and settings.showStackText then
-                icon.stack:SetText(charges ~= nil and C_StringUtil.TruncateWhenZero(charges) or "")
+                icon.stack:SetText(chargeText)
                 icon.stack:Show()
             else
                 icon.stack:Hide()
@@ -618,10 +609,11 @@ local function UpdateBar(index)
             icon:SetPoint(anchor, bar.frame, anchor, growRight and offsetX or -offsetX, growDown and -offsetY or offsetY)
         end
         icon:Show()
-        icon:EnableMouse(not cursorAnchored)
-        icon:SetHitRectInsets(0, 0, 0, 0)
-        icon.hl:SetShown(iconIndex == 1 and not settings.locked)
+        icon:SetMouseClickEnabled(unlocked)
+        icon:SetMouseMotionEnabled(unlocked or hoverTips)
+        icon.hl:SetShown(iconIndex == 1 and unlocked)
     end
+    for iconIndex = count + 1, #bar.icons do bar.icons[iconIndex]:Hide() end
     bar.count = count
 
     if count > 0 then
@@ -641,7 +633,6 @@ local function UpdateBar(index)
         bar.preview.hl:Show()
         bar.preview:Show()
         bar.preview:EnableMouse(not cursorAnchored)
-        bar.preview:SetHitRectInsets(0, 0, 0, 0)
         bar.frame:SnapSize(size)
         bar.frame:SetAlpha(opacity)
         bar.frame:Show()
@@ -650,16 +641,17 @@ local function UpdateBar(index)
     end
 end
 
-local function RefreshSpellIcon(icon, expiryCallback, hideGCD)
+local function RefreshSpellIcon(icon, expiryCallback, hideGCD, usableOnly)
     local spellID = icon.itemID
-    local cooldownInfo = C_Spell.GetSpellCooldown(spellID)
     local isUsable, notEnoughPower = C_Spell.IsSpellUsable(spellID)
-    local cooldownChanged = IconEngine.SpellCooldownChanged(icon, spellID, icon.hasCharges, cooldownInfo)
-    if not (cooldownChanged or IconEngine.SpellUsableChanged(icon.tex, isUsable, notEnoughPower)) then return end
-    local charges = IconEngine.ApplySpellVisual(icon.tex, icon.cd, spellID, icon.hasCharges, expiryCallback, true, hideGCD, isUsable, notEnoughPower, cooldownInfo)
-    if icon.hasCharges and icon.stack:IsShown() then
-        icon.stack:SetText(charges ~= nil and C_StringUtil.TruncateWhenZero(charges) or "")
+    local cooldownInfo, cooldownChanged
+    if not usableOnly then
+        cooldownInfo = C_Spell.GetSpellCooldown(spellID)
+        cooldownChanged = IconEngine.SpellCooldownChanged(icon, spellID, icon.hasCharges, cooldownInfo)
     end
+    if not (cooldownChanged or IconEngine.SpellUsableChanged(icon.tex, isUsable, notEnoughPower)) then return end
+    local chargeText = IconEngine.ApplySpellVisual(icon.tex, icon.cd, spellID, icon.hasCharges, expiryCallback, true, hideGCD, isUsable, notEnoughPower, cooldownInfo)
+    if icon.hasCharges and icon.stack:IsShown() then icon.stack:SetText(chargeText) end
 end
 
 local function RefreshItemCount(icon)
@@ -670,7 +662,7 @@ local function RefreshItemCount(icon)
     return true
 end
 
-RefreshCooldowns = function(index, spells, items, counts, onlySpells)
+RefreshCooldowns = function(index, spells, items, counts, onlySpells, usable)
     local bar = bars[index]
     if not (bar and bar.frame:IsShown()) then return end
 
@@ -681,7 +673,11 @@ RefreshCooldowns = function(index, spells, items, counts, onlySpells)
         local icon = icons[iconIndex]
         local iconType = icon.iconType
         if iconType == "spell" then
-            if spells and (not onlySpells or onlySpells[icon.itemID]) then RefreshSpellIcon(icon, expiryCallback, hideGCD) end
+            if spells and (not onlySpells or onlySpells[icon.itemID]) then
+                RefreshSpellIcon(icon, expiryCallback, hideGCD)
+            elseif usable then
+                RefreshSpellIcon(icon, expiryCallback, hideGCD, true)
+            end
         elseif iconType == "trinket" then
             if items then IconEngine.ApplyTrinketVisual(icon.tex, icon.cd, icon.itemID, IconEngine.GetItemSpellID(icon.itemID), expiryCallback, icon.stack) end
         else
@@ -755,9 +751,8 @@ function CustomBars.RefreshAllBars()
 end
 
 local function AnchorStale(frame, settings)
-    local anchorFrame = settings.anchorFrame
-    if anchorFrame == "" then return false end
-    return not frame._isAnchored or frame._anchorTarget ~= BUI.ResolveAnchorFrame(anchorFrame, settings.anchorPoint)
+    if not FollowsFrame(settings) then return false end
+    return not frame._isAnchored or frame._anchorTarget ~= BUI.ResolveAnchorFrame(settings.anchorFrame, settings.anchorPoint)
 end
 
 local function RefreshBarContents()
@@ -782,8 +777,12 @@ local function RepositionAnchoredBars()
     local settings = GetSettings()
     for index, bar in pairs(bars) do
         local barSettings = settings[index]
-        if barSettings and barSettings.anchorFrame ~= "" then PositionBar(bar, barSettings) end
+        if barSettings and FollowsFrame(barSettings) then PositionBar(bar, barSettings) end
     end
+end
+
+function CustomBars.MouseChanged()
+    if eventsRegistered then CustomBars.RefreshAllBars() end
 end
 
 function CustomBars.UpdateOpacity()
@@ -884,8 +883,8 @@ function CustomBars.DeleteBar(index)
         end
         for shiftIndex = index, maxIndex do lists[shiftIndex] = lists[shiftIndex + 1] end
     end
-    for _, store in pairs(stores) do
-        ShiftDown(store)
+    for characterKey, store in pairs(stores) do
+        if ProfileNameFor(characterKey) == profileName then ShiftDown(store) end
         if type(store[profileName]) == "table" then ShiftDown(store[profileName]) end
     end
 
@@ -899,18 +898,18 @@ function CustomBars.GetBarCount()
     return #GetSettings()
 end
 
-local spellCooldownsPending, itemCooldownsPending, itemCountsPending = false, false, false
+local spellCooldownsPending, itemCooldownsPending, itemCountsPending, usablePending = false, false, false, false
 local allSpellsChanged = false
 local changedSpells = {}
 
 local function FlushCooldownDispatch()
-    local spells, items, counts = spellCooldownsPending, itemCooldownsPending, itemCountsPending
-    spellCooldownsPending, itemCooldownsPending, itemCountsPending = false, false, false
+    local spells, items, counts, usable = spellCooldownsPending, itemCooldownsPending, itemCountsPending, usablePending
+    spellCooldownsPending, itemCooldownsPending, itemCountsPending, usablePending = false, false, false, false
     local onlySpells = not allSpellsChanged and changedSpells or nil
     allSpellsChanged = false
     local settings = GetSettings()
     for barIndex = 1, #settings do
-        if settings[barIndex].enabled then RefreshCooldowns(barIndex, spells, items, counts, onlySpells) end
+        if settings[barIndex].enabled then RefreshCooldowns(barIndex, spells, items, counts, onlySpells, usable) end
     end
     wipe(changedSpells)
 end
@@ -926,6 +925,11 @@ local function OnSpellCooldownEvent(_, spellID, baseSpellID, _, startRecoveryCat
         if baseSpellID then changedSpells[baseSpellID] = true end
     end
     spellCooldownsPending = true
+    QueueCooldownFlush()
+end
+
+local function OnUsableEvent()
+    usablePending = true
     QueueCooldownFlush()
 end
 
@@ -965,7 +969,7 @@ local function NeededCooldownEvents()
     local wantSpells, wantItems, wantCounts = false, false, false
     for barIndex = 1, #settings do
         local bar = bars[barIndex]
-        if bar and settings[barIndex].enabled then
+        if bar and bar.frame:IsShown() then
             local icons = bar.icons
             for iconIndex = 1, bar.count do
                 local iconType = icons[iconIndex].iconType
@@ -985,8 +989,10 @@ function CustomBars.RefreshHotEventRegistration()
         spellEventsRegistered = wantSpells
         if wantSpells then
             BUI.Events:Register("SPELL_UPDATE_COOLDOWN", "CustomBars.Hot", OnSpellCooldownEvent)
+            BUI.Events:Register("SPELL_UPDATE_USABLE", "CustomBars.Usable", OnUsableEvent)
         else
             BUI.Events:Unregister("SPELL_UPDATE_COOLDOWN", "CustomBars.Hot")
+            BUI.Events:Unregister("SPELL_UPDATE_USABLE", "CustomBars.Usable")
         end
     end
     local wantCharges = wantSpells or wantCounts

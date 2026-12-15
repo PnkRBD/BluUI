@@ -168,6 +168,7 @@ local entries = {
 	{ label = "Cursor size", page = "cursor", panel = "General", keywords = "cursor ring circle enable size diameter" },
 	{ label = "Only in combat", page = "cursor", panel = "Visibility", keywords = "cursor combat hide show" },
 	{ label = "Rings", page = "cursor", panel = "Rings", keywords = "cursor ring main inner outer behavior color size offset layer click gcd cast" },
+	{ label = "Bar at the cursor", page = "cursor", panel = "Cooldown bar", keywords = "cursor mouse anchor follow custom bar cooldown icons healer side offset" },
 
 	{ label = "Cooldown Announcer", page = "auras", tab = 1, panel = "General", keywords = "cd announcer cooldown countdown ready alert tts speak" },
 	{ label = "Announcements", page = "cdAnnouncer", tab = 1, panel = "Announcer", keywords = "cooldown announcer font growth position color anchor" },

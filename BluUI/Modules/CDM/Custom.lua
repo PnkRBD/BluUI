@@ -1116,10 +1116,10 @@ local function UpdateIcon(icon)
     local tint = notEnoughPower and 0.5 or 1
     SetColor(texture, tint, tint, tint)
 
-    local charges = IconEngine.ApplySpellVisual(texture, cooldown, id, frameData.hasCharges, refresh, nil, nil, isUsable, notEnoughPower, cdInfo)
+    local chargeText = IconEngine.ApplySpellVisual(texture, cooldown, id, frameData.hasCharges, refresh, nil, nil, isUsable, notEnoughPower, cdInfo)
     if not frameData.trackedBuff then
         if frameData.hasCharges then
-            icon._chargeText:SetText(charges ~= nil and C_StringUtil.TruncateWhenZero(charges) or "")
+            icon._chargeText:SetText(chargeText)
             icon._chargeText:Show()
         else
             icon._chargeText:Hide()
