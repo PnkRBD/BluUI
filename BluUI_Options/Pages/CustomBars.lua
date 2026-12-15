@@ -129,9 +129,16 @@ local function Entries(bar)
 			local id, isItem, explicitSpell = IconEngine.ExtractSpellItemID(value)
 			if not id then return end
 			local icon, name = Describe(id, isItem)
+			local iconType, itemID = IconEngine.ClassifyAsSpellOrItem(id, isItem, nil, explicitSpell)
+			local sub = (isItem and 'Item ' or 'Spell ') .. id
+			if iconType == 'spell' and not IconEngine.IsKnownSpell(id) then
+				sub = sub .. ', not known'
+			elseif iconType == 'trinket' and not C_Item.IsEquippedItem(itemID or id) then
+				sub = sub .. ', not equipped'
+			end
 			list[#list + 1] = {
-				stored = value, id = id, icon = icon, name = name, sub = (isItem and 'Item ' or 'Spell ') .. id, hideKey = id, custom = true,
-				consumable = IconEngine.ClassifyAsSpellOrItem(id, isItem, nil, explicitSpell) == 'consumable',
+				stored = value, id = id, icon = icon, name = name, sub = sub, hideKey = id, custom = true,
+				consumable = iconType == 'consumable',
 				potion = isItem and BUI.CDM.Custom.IsPotionItem(id),
 			}
 		end

@@ -384,7 +384,7 @@ function CustomBars.ForEachIcon(settings, visit)
     end
 end
 
-local collectSettings, collectOut, collectCount, collectWatchesBags
+local collectSettings, collectOut, collectCount, collectWatchesBags, collectUnknown
 local awaitedItems = {}
 
 local function AwaitItemData(itemID)
@@ -448,7 +448,10 @@ local function CollectCustom(stored, parsed)
     local iconType, itemID = IconEngine.ClassifyAsSpellOrItem(entryID, isItem, nil, isExplicitSpell)
     if iconType == "spell" then
         if seenScratch[entryID] then return end
-        if BUI.CDM.IsRacialSpell(entryID) and not C_SpellBook.IsSpellKnown(entryID) then return end
+        if not IconEngine.IsKnownSpell(entryID) then
+            if collectUnknown then collectUnknown[entryID] = true end
+            return
+        end
         local iconID = C_Spell.GetSpellTexture(entryID)
         if not iconID then return end
         local charges = C_Spell.GetSpellCharges(entryID)
@@ -461,7 +464,7 @@ local function CollectCustom(stored, parsed)
         Collect(entry)
     elseif iconType == "trinket" then
         local checkID = itemID or entryID
-        if seenScratch[checkID] then return end
+        if seenScratch[checkID] or not C_Item.IsEquippedItem(checkID) then return end
         local entry = AcquireEntry()
         entry.id = checkID
         entry.icon = C_Item.GetItemIconByID(checkID) or 134400
@@ -497,11 +500,11 @@ local function CollectVisit(kind, value, parsed)
     end
 end
 
-local function CollectItems(settings, outEntries)
+local function CollectItems(settings, outEntries, unknownSpells)
     poolCursor = 0
     wipe(outEntries)
     wipe(seenScratch)
-    collectSettings, collectOut, collectCount, collectWatchesBags = settings, outEntries, 0, false
+    collectSettings, collectOut, collectCount, collectWatchesBags, collectUnknown = settings, outEntries, 0, false, unknownSpells
     CustomBars.ForEachIcon(settings, CollectVisit)
     return collectCount
 end
@@ -584,7 +587,7 @@ local function UpdateBar(index)
         return
     end
 
-    local count = CollectItems(settings, itemsBuffer)
+    local count = CollectItems(settings, itemsBuffer, wipe(bar.unknownSpells))
     bar.watchesBags = collectWatchesBags
 
     if bar.preview then bar.preview:Hide() end
@@ -737,7 +740,7 @@ local function CreateBar(index)
     local settings = GetBar(index)
     if not settings then return nil end
 
-    local bar = { icons = {}, count = 0 }
+    local bar = { icons = {}, count = 0, unknownSpells = {} }
     bar.expiryCb = function() RefreshCooldowns(index, true, true) end
 
     local frame = CreateFrame("Frame", "BUI_TrackingBar" .. index, UIParent)
@@ -1000,18 +1003,39 @@ local function OnBagsChanged()
     OnItemCountSignal()
 end
 
+local function OnSpellsChanged()
+    local settings = GetSettings()
+    local learned = false
+    for barIndex = 1, #settings do
+        local bar = bars[barIndex]
+        if bar and settings[barIndex].enabled then
+            for spellID in pairs(bar.unknownSpells) do
+                if IconEngine.IsKnownSpell(spellID) then
+                    bar.unknownSpells[spellID] = nil
+                    learned = true
+                end
+            end
+        end
+    end
+    if learned then OnEvent() end
+end
+
 local function OnEnteringWorld(_, isInitialLogin, isReloadingUi)
     if isInitialLogin or isReloadingUi then OnEvent() end
 end
 
 local spellEventsRegistered, itemEventsRegistered, chargeEventsRegistered, bagEventsRegistered, cooldownEventRegistered = false, false, false, false, false
+local spellbookEventsRegistered = false
 
 local function NeededCooldownEvents()
     local settings = GetSettings()
-    local wantSpells, wantItems, wantCounts, wantBags = false, false, false, false
+    local wantSpells, wantItems, wantCounts, wantBags, wantSpellbook = false, false, false, false, false
     for barIndex = 1, #settings do
         local bar = bars[barIndex]
-        if bar and settings[barIndex].enabled and bar.watchesBags then wantBags = true end
+        if bar and settings[barIndex].enabled then
+            if bar.watchesBags then wantBags = true end
+            if next(bar.unknownSpells) then wantSpellbook = true end
+        end
         if bar and bar.frame:IsShown() then
             local icons = bar.icons
             for iconIndex = 1, bar.count do
@@ -1022,11 +1046,21 @@ local function NeededCooldownEvents()
             end
         end
     end
-    return wantSpells, wantItems, wantCounts, wantBags
+    return wantSpells, wantItems, wantCounts, wantBags, wantSpellbook
 end
 
 function CustomBars.RefreshHotEventRegistration()
-    local wantSpells, wantItems, wantCounts, wantBags = NeededCooldownEvents()
+    local wantSpells, wantItems, wantCounts, wantBags, wantSpellbook = NeededCooldownEvents()
+    if wantSpellbook ~= spellbookEventsRegistered then
+        spellbookEventsRegistered = wantSpellbook
+        if wantSpellbook then
+            BUI.Events:Register("SPELLS_CHANGED", "CustomBars", OnSpellsChanged)
+            BUI.Events:Register("PET_BAR_UPDATE", "CustomBars", OnSpellsChanged)
+        else
+            BUI.Events:Unregister("SPELLS_CHANGED", "CustomBars")
+            BUI.Events:Unregister("PET_BAR_UPDATE", "CustomBars")
+        end
+    end
     if wantBags ~= bagEventsRegistered then
         bagEventsRegistered = wantBags
         if wantBags then
