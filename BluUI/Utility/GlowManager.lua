@@ -49,18 +49,36 @@ local Stop = {
 }
 
 local GLOW_FIELDS = { pixel = '_PixelGlow', autocast = '_AutoCastGlow', proc = '_ProcGlow' }
+local GLOW_POOLS = { pixel = 'GlowFramePool', autocast = 'GlowFramePool', button = 'ButtonGlowPool', proc = 'ProcGlowPool' }
+
+local function GlowField(style, key)
+    if style == 'button' then return '_ButtonGlow' end
+    return GLOW_FIELDS[style] .. (key or '')
+end
 
 function GlowManager.Frame(frame, style, key)
-    if style == 'button' then return frame._ButtonGlow end
-    return frame[GLOW_FIELDS[style] .. (key or '')]
+    return frame[GlowField(style, key)]
+end
+
+local function DropStale(frame, style, key)
+    local field = GlowField(style, key)
+    local glow = frame[field]
+    local pool = LibCustomGlow[GLOW_POOLS[style]]
+    if not glow or not pool or pool:IsActive(glow) then return false end
+
+    glow:SetScript('OnUpdate', nil)
+    glow:Hide()
+    frame[field] = nil
+    return true
 end
 
 function GlowManager.Start(frame, style, color, speed, lines, thickness, key, layer, length, startAnim)
+    DropStale(frame, style, key)
     Start[style](frame, color, speed, lines, thickness, key, layer, length, startAnim)
-    local glow = GlowManager.Frame(frame, style, key)
 end
 
 function GlowManager.Stop(frame, style, key)
+    if DropStale(frame, style, key) then return end
     Stop[style](frame, key)
 end
 
