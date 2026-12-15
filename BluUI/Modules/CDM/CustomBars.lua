@@ -734,11 +734,13 @@ local function RebuildBar(index)
 end
 
 function CustomBars.RefreshBar(index)
+    if not eventsRegistered then return end
     RebuildBar(index)
     CustomBars.RefreshHotEventRegistration()
 end
 
 function CustomBars.RefreshAllBars()
+    if not eventsRegistered then return end
     local settings = GetSettings()
     local maxIndex = #settings
     for index in pairs(bars) do
@@ -779,10 +781,6 @@ local function RepositionAnchoredBars()
         local barSettings = settings[index]
         if barSettings and FollowsFrame(barSettings) then PositionBar(bar, barSettings) end
     end
-end
-
-function CustomBars.MouseChanged()
-    if eventsRegistered then CustomBars.RefreshAllBars() end
 end
 
 function CustomBars.UpdateOpacity()
@@ -983,7 +981,6 @@ local function NeededCooldownEvents()
 end
 
 function CustomBars.RefreshHotEventRegistration()
-    if not eventsRegistered then return end
     local wantSpells, wantItems, wantCounts = NeededCooldownEvents()
     if wantSpells ~= spellEventsRegistered then
         spellEventsRegistered = wantSpells

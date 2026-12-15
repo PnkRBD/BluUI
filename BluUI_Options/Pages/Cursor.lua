@@ -74,7 +74,7 @@ local function SetRider(rider)
 			bar.anchorFrame = ''
 		end
 	end
-	BUI.CustomBars.MouseChanged()
+	BUI.CustomBars.RefreshAllBars()
 end
 
 local function Restyle()
@@ -347,7 +347,7 @@ local function BarBoard(kit, parent, width)
 			BUI.OptionsKit.Pixels(RiderOption('Horizontal', 'anchorOffsetX', { min = -BAR_OFFSET, max = BAR_OFFSET, step = 1 })),
 			BUI.OptionsKit.Pixels(RiderOption('Vertical', 'anchorOffsetY', { min = -BAR_OFFSET, max = BAR_OFFSET, step = 1 })),
 		} },
-	}, BUI.CustomBars.MouseChanged)
+	}, BUI.CustomBars.RefreshAllBars)
 	return board
 end
 
