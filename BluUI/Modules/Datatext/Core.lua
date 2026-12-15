@@ -261,7 +261,9 @@ function Datatext.ResolveOrder(config)
     return result
 end
 
-function Datatext.PanelFont() return BUI.GetGlobalFont() end
+function Datatext.PanelText(fontString, size)
+    BUI.Pixel.ApplyFont(fontString, size, BUI.BUILibClient.Font, '')
+end
 
 function Datatext.Tooltip(hit)
     local anchor = 'ANCHOR_TOP'

@@ -85,43 +85,42 @@ local function OnCombatEnd()
 end
 
 local function PaintHint(fontString)
-    fontString:SetTextColor(BUI.ThemeColor('muted'))
-    fontString:SetText('|cff' .. BUI.Hex(BUI.ThemeColor('text')) .. 'Ctrl+Right-Click|r Clear')
+    fontString:SetTextColor(BUI.ThemeColor('skinLabel'))
+    fontString:SetText('|cff' .. BUI.Hex(BUI.ThemeColor('skinText')) .. 'Ctrl+Right-Click|r Clear')
 end
 
 local function BuildCombatPanel()
     if combatPanel then return end
     local panel = Datatext.CreateHoverPanel('BUI_DatatextCombat', PANEL_WIDTH)
-    local font = Datatext.PanelFont()
-    panel.title:SetText('RECENT PULLS')
+    panel.title:SetText('Recent pulls')
 
     local TIME_X = PANEL_WIDTH - 52
     panel.rows = {}
     for pullIndex = 1, PULL_HISTORY_MAX do
         local rowTop = Pixel.Scale(-(34 + (pullIndex - 1) * ROW_HEIGHT))
         local name = panel:CreateFontString(nil, 'OVERLAY')
-        Pixel.ApplyFont(name, 11, font)
+        Datatext.PanelText(name, 11)
         name:SetPoint('TOPLEFT', Pixel.Scale(12), rowTop)
         name:SetWidth(Pixel.Scale(TIME_X - 18))
         name:SetWordWrap(false)
         name:SetJustifyH('LEFT')
-        Painter.Text(name, 'muted')
+        Painter.Text(name, 'skinLabel')
         local time = panel:CreateFontString(nil, 'OVERLAY')
-        Pixel.ApplyFont(time, 11, font)
+        Datatext.PanelText(time, 11)
         time:SetPoint('TOPLEFT', Pixel.Scale(TIME_X), rowTop)
         time:SetJustifyH('LEFT')
-        Painter.Text(time, 'text')
+        Painter.Text(time, 'skinText')
         panel.rows[pullIndex] = { name = name, time = time }
     end
 
     panel.empty = panel:CreateFontString(nil, 'OVERLAY')
-    Pixel.ApplyFont(panel.empty, 11, font)
+    Datatext.PanelText(panel.empty, 11)
     panel.empty:SetPoint('TOPLEFT', Pixel.Scale(12), Pixel.Scale(-34))
     panel.empty:SetText('No pulls recorded')
-    Painter.Text(panel.empty, 'muted')
+    Painter.Text(panel.empty, 'skinLabel')
 
     panel.hint = panel:CreateFontString(nil, 'OVERLAY')
-    Pixel.ApplyFont(panel.hint, 10, font)
+    Datatext.PanelText(panel.hint, 10)
     panel.hint:SetPoint('BOTTOMLEFT', Pixel.Scale(10), Pixel.Scale(7))
     Painter.Custom(panel.hint, PaintHint)
 

@@ -63,7 +63,7 @@ local function MenuOptions(anchor)
     local _, centerY = anchor:GetCenter()
     local vertical = centerY < UIParent:GetTop() * screenScale / 2 and 'BOTTOM' or 'TOP'
     return {
-        anchor = anchor, width = MENU_WIDTH, offsetY = 0, surface = 'page',
+        anchor = anchor, width = MENU_WIDTH, offsetY = 0,
         point = vertical .. (openLeft and 'RIGHT' or 'LEFT'),
         relPt = vertical .. (openLeft and 'LEFT' or 'RIGHT'),
         offsetX = openLeft and -FLYOUT_GAP or FLYOUT_GAP,
@@ -215,7 +215,7 @@ local function CreateSpecButton(panel, specIndex)
 end
 
 local function RowEnter(row)
-    row.hover:SetVertexColor(BUI.ThemeColor('input'))
+    row.hover:SetVertexColor(BUI.ThemeColor('skinLine'))
     row.hover:Show()
 end
 
@@ -228,7 +228,6 @@ local function RowClick(row)
 end
 
 local function CreateRow(panel, rowIndex, label, open)
-    local font = Datatext.PanelFont()
     local top = Pixel.Scale(-(ROW_TOP + (rowIndex - 1) * (ROW_HEIGHT + ROW_GAP)))
     local row = CreateFrame('Button', nil, panel)
     row:SetHeight(Pixel.Scale(ROW_HEIGHT))
@@ -239,23 +238,23 @@ local function CreateRow(panel, rowIndex, label, open)
     row.hover:SetAllPoints()
     row.hover:Hide()
     row.label = row:CreateFontString(nil, 'OVERLAY')
-    Pixel.ApplyFont(row.label, 11, font)
+    Datatext.PanelText(row.label, 11)
     row.label:SetPoint('LEFT', Pixel.Scale(ROW_INSET), 0)
     row.label:SetText(label)
-    Painter.Text(row.label, 'muted')
+    Painter.Text(row.label, 'skinLabel')
     row.chevron = row:CreateTexture(nil, 'OVERLAY')
     row.chevron:SetTexture(BUILib.GetLibMedia('dropdown'))
     row.chevron:SetSize(Pixel.Scale(CHEVRON_SIZE), Pixel.Scale(CHEVRON_SIZE))
     row.chevron:SetRotation(CHEVRON_ROTATION)
     row.chevron:SetPoint('RIGHT', -Pixel.Scale(ROW_INSET), 0)
-    Painter.Tint(row.chevron, 'muted')
+    Painter.Tint(row.chevron, 'skinLabel')
     row.value = row:CreateFontString(nil, 'OVERLAY')
-    Pixel.ApplyFont(row.value, 11, font)
+    Datatext.PanelText(row.value, 11)
     row.value:SetJustifyH('RIGHT')
     row.value:SetWordWrap(false)
     row.value:SetPoint('LEFT', row.label, 'RIGHT', Pixel.Scale(8), 0)
     row.value:SetPoint('RIGHT', row.chevron, 'LEFT', -Pixel.Scale(6), 0)
-    Painter.Text(row.value, 'text')
+    Painter.Text(row.value, 'skinText')
     row.open = open
     row:SetScript('OnEnter', RowEnter)
     row:SetScript('OnLeave', RowLeave)
@@ -266,14 +265,13 @@ end
 local function BuildSpecPanel()
     if specPanel then return end
     local panel = Datatext.CreateHoverPanel('BUI_DatatextLootSpec', PANEL_WIDTH)
-    local font = Datatext.PanelFont()
-    panel.title:SetText('SPECIALIZATION')
+    panel.title:SetText('Specialization')
 
     panel.current = panel:CreateFontString(nil, 'OVERLAY')
-    Pixel.ApplyFont(panel.current, 12, font)
+    Datatext.PanelText(panel.current, 12)
     panel.current:SetPoint('TOPRIGHT', -Pixel.Scale(PANEL_PAD), Pixel.Scale(-8))
     panel.current:SetJustifyH('RIGHT')
-    Painter.Text(panel.current, 'text')
+    Painter.Text(panel.current, 'skinText')
 
     panel.specButtons = {}
     for specIndex = 1, MAX_SPECS do panel.specButtons[specIndex] = CreateSpecButton(panel, specIndex) end
@@ -284,10 +282,10 @@ local function BuildSpecPanel()
     }
 
     panel.note = panel:CreateFontString(nil, 'OVERLAY')
-    Pixel.ApplyFont(panel.note, 10, font)
+    Datatext.PanelText(panel.note, 10)
     panel.note:SetPoint('TOPLEFT', Pixel.Scale(PANEL_PAD), Pixel.Scale(-(ROW_TOP + #panel.rows * (ROW_HEIGHT + ROW_GAP) + 2)))
     panel.note:SetText('Loot follows your current specialization')
-    Painter.Text(panel.note, 'muted')
+    Painter.Text(panel.note, 'skinLabel')
 
     specPanel = panel
 end
@@ -306,7 +304,7 @@ local function RenderSpecPanel()
             button.active = specIndex == activeIndex
             button.icon:SetTexture(icon)
             button:SetAlpha(button.active and 1 or INACTIVE_ALPHA)
-            Pixel.SetBorderColor(button, BUI.ThemeColor(button.active and 'text' or 'inputEdge'))
+            Pixel.SetBorderColor(button, BUI.ThemeColor(button.active and 'skinText' or 'skinBorder'))
             button:Show()
         else
             button:Hide()
