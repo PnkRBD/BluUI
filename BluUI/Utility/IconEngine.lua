@@ -52,6 +52,7 @@ function IconEngine.SetBagResolver(itemForSpellFn)
 end
 
 local TRINKET_SLOT_INV = { [1] = 13, [2] = 14 }
+IconEngine.TRINKET_SLOTS = TRINKET_SLOT_INV
 
 local function PrefixedNumber(value, pattern)
 	if type(value) ~= "string" then return nil end

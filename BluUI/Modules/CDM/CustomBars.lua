@@ -9,7 +9,8 @@ local AggregateCountPrio = BUI.CDM.Custom.AggregateCountPrio
 local IsSecret = BUI.Tools.IsSecretValue
 local GLOBAL_RECOVERY_CATEGORY = Constants.SpellCooldownConsts.GLOBAL_RECOVERY_CATEGORY
 
-local TRINKET_SLOTS = { 13, 14 }
+local TRINKET_SLOTS = IconEngine.TRINKET_SLOTS
+local MISSING_ICON = 134400
 local CORNER_OFFSETS = {
     TOPLEFT = { 2, -2 }, TOP = { 0, -2 }, TOPRIGHT = { -2, -2 },
     LEFT = { 2, 0 }, CENTER = { 0, 0 }, RIGHT = { -2, 0 },
@@ -19,7 +20,7 @@ local CORNER_OFFSETS = {
 local bars = {}
 local eventsRegistered = false
 local playerKey
-local ApplyBarDefaults
+local ApplyBarDefaults, RefreshHotEventRegistration
 
 local function GetPlayerKey()
     if not playerKey then
@@ -124,17 +125,10 @@ end
 
 local UNCOPIED_KEYS = { name = true, posX = true, posY = true, anchorFrame = true, customSpells = true }
 
-local function CopyValue(value)
-    if type(value) ~= "table" then return value end
-    local copy = {}
-    for tableKey, tableValue in pairs(value) do copy[tableKey] = CopyValue(tableValue) end
-    return copy
-end
-
 local function CopyBar(destination, source, spells)
     if source then
         for key, value in pairs(source) do
-            if not UNCOPIED_KEYS[key] then destination[key] = CopyValue(value) end
+            if not UNCOPIED_KEYS[key] then destination[key] = type(value) == "table" and CopyTable(value) or value end
         end
     end
     wipe(destination.customSpells)
@@ -212,7 +206,6 @@ local function CreateIcon(parent, barIndex, iconIndex)
     local overlay = CreateFrame("Frame", nil, icon)
     overlay:SetAllPoints()
     overlay:SetFrameLevel(icon:GetFrameLevel() + 20)
-    overlay:EnableMouse(false)
 
     icon:SetScript("OnEnter", function()
         if GetBar(barIndex).showTooltips == false then return end
@@ -467,7 +460,7 @@ local function CollectCustom(stored, parsed)
         if seenScratch[checkID] or not C_Item.IsEquippedItem(checkID) then return end
         local entry = AcquireEntry()
         entry.id = checkID
-        entry.icon = C_Item.GetItemIconByID(checkID) or 134400
+        entry.icon = C_Item.GetItemIconByID(checkID) or MISSING_ICON
         entry.iconType = "trinket"
         Collect(entry)
     elseif iconType == "consumable" then
@@ -476,12 +469,12 @@ local function CollectCustom(stored, parsed)
         local priority = BUI.CDM.GetPotionPrioFor(entryID)
         local bagCount, bestID = AggregateCountPrio(checkID, priority)
         if bagCount <= 0 then
-            if settings.hideWhenZero and settings.hideWhenZero[entryID] then return end
+            if settings.hideWhenZero[entryID] then return end
             if settings.hideIfNotInBags and not C_Item.IsEquippedItem(checkID) then return end
         end
         local entry = AcquireEntry()
         entry.id = checkID
-        entry.icon = C_Item.GetItemIconByID(bestID or checkID) or 134400
+        entry.icon = C_Item.GetItemIconByID(bestID or checkID) or MISSING_ICON
         entry.iconType = "consumable"
         entry.cnt = bagCount
         entry.prio = priority
@@ -512,6 +505,7 @@ end
 local shownBuffer = {}
 
 function CustomBars.ShownIcons(settings)
+    ApplyBarDefaults(settings)
     local icons = {}
     for index = 1, CollectItems(settings, shownBuffer) do icons[index] = shownBuffer[index].icon end
     return icons
@@ -670,7 +664,7 @@ local function UpdateBar(index)
     elseif not settings.locked then
         if not bar.preview then
             bar.preview = CreateIcon(bar.frame, index, 999)
-            bar.preview.tex:SetTexture("Interface\\Icons\\INV_Misc_QuestionMark")
+            bar.preview.tex:SetTexture(MISSING_ICON)
         end
         StyleIcon(bar.preview, settings)
         bar.preview:ClearAllPoints()
@@ -703,7 +697,7 @@ end
 local function RefreshItemCount(icon)
     local count, carriedID = AggregateCountPrio(icon.itemID, icon.prio)
     if count == icon.count and carriedID == icon.carriedID then return false end
-    if carriedID ~= icon.carriedID then icon.tex:SetTexture(C_Item.GetItemIconByID(carriedID or icon.itemID) or 134400) end
+    if carriedID ~= icon.carriedID then icon.tex:SetTexture(C_Item.GetItemIconByID(carriedID or icon.itemID) or MISSING_ICON) end
     icon.count, icon.carriedID = count, carriedID
     if icon.stack:IsShown() then icon.stack:SetText(count) end
     return true
@@ -744,7 +738,6 @@ local function CreateBar(index)
     bar.expiryCb = function() RefreshCooldowns(index, true, true) end
 
     local frame = CreateFrame("Frame", "BUI_TrackingBar" .. index, UIParent)
-    frame:SetFrameStrata("MEDIUM")
     frame:SetClampedToScreen(true)
     bar.frame = frame
 
@@ -783,7 +776,7 @@ end
 function CustomBars.RefreshBar(index)
     if not eventsRegistered then return end
     RebuildBar(index)
-    CustomBars.RefreshHotEventRegistration()
+    RefreshHotEventRegistration()
 end
 
 function CustomBars.RefreshAllBars()
@@ -796,7 +789,7 @@ function CustomBars.RefreshAllBars()
     for barIndex = 1, maxIndex do
         RebuildBar(barIndex)
     end
-    CustomBars.RefreshHotEventRegistration()
+    RefreshHotEventRegistration()
 end
 
 local function AnchorStale(frame, settings)
@@ -819,7 +812,7 @@ local function RefreshBarContents()
             RebuildBar(barIndex)
         end
     end
-    CustomBars.RefreshHotEventRegistration()
+    RefreshHotEventRegistration()
 end
 
 local function RepositionAnchoredBars()
@@ -830,7 +823,7 @@ local function RepositionAnchoredBars()
     end
 end
 
-function CustomBars.UpdateOpacity()
+local function UpdateOpacity()
     local settings = GetSettings()
     local globalOpacity = BUI.Visibility.GetContextualOpacity("CustomBars") / 100
     for barIndex = 1, #settings do
@@ -846,7 +839,7 @@ function CustomBars.UpdateOpacity()
             end
         end
     end
-    CustomBars.RefreshHotEventRegistration()
+    RefreshHotEventRegistration()
 end
 
 local BAR_DEFAULTS = {
@@ -868,6 +861,7 @@ local BAR_DEFAULTS = {
     hiddenIcons = {},
     iconSpecs = {},
     trinketBlacklist = {},
+    hideWhenZero = {},
     showStackText = true,
     showCooldownText = true,
     stackTextPosition = "BOTTOMRIGHT",
@@ -937,10 +931,6 @@ function CustomBars.DeleteBar(index)
 
     CustomBars.RefreshAllBars()
     return true
-end
-
-function CustomBars.GetBarCount()
-    return #GetSettings()
 end
 
 local spellCooldownsPending, itemCooldownsPending, itemCountsPending, usablePending = false, false, false, false
@@ -1049,7 +1039,7 @@ local function NeededCooldownEvents()
     return wantSpells, wantItems, wantCounts, wantBags, wantSpellbook
 end
 
-function CustomBars.RefreshHotEventRegistration()
+RefreshHotEventRegistration = function()
     local wantSpells, wantItems, wantCounts, wantBags, wantSpellbook = NeededCooldownEvents()
     if wantSpellbook ~= spellbookEventsRegistered then
         spellbookEventsRegistered = wantSpellbook
@@ -1111,16 +1101,16 @@ function CustomBars.RefreshHotEventRegistration()
     end
 end
 
-function CustomBars.Enable()
+local function Enable()
     if eventsRegistered then return end
     eventsRegistered = true
 
     BUI.Events:Register("PLAYER_EQUIPMENT_CHANGED", "CustomBars", OnEvent)
     BUI.Events:Register("PLAYER_ENTERING_WORLD",    "CustomBars", OnEnteringWorld)
     BUI.Events:OnTalentBurst("CustomBars", CustomBars.RefreshAllBars)
-    CustomBars.RefreshHotEventRegistration()
+    RefreshHotEventRegistration()
 
-    BUI.Visibility.Register("CustomBars", CustomBars.UpdateOpacity, true)
+    BUI.Visibility.Register("CustomBars", UpdateOpacity, true)
 
     Pixel.OnScaleChange("CustomBars", CustomBars.RefreshAllBars)
     BUI.Anchor.RegisterCallback("CustomBars", RepositionAnchoredBars)
@@ -1157,7 +1147,7 @@ function CustomBars.Initialize()
     local db = BUI.GetDB()
     BindSpellLists(db)
     for _, bar in ipairs(db.customBars) do ApplyBarDefaults(bar) end
-    CustomBars.Enable()
+    Enable()
 end
 
 

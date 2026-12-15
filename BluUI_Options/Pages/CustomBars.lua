@@ -20,7 +20,7 @@ local TOOL_GAP = 12
 local TOOLS_ROOM = ERASE_INSET + ERASE_SIZE + 3 * (TOOL_GAP + TOOL_SIZE) + TOOL_GAP
 local HIDDEN_ALPHA = 0.45
 local DEFAULT_ICON = 134400
-local TRINKET_SLOTS = { 13, 14 }
+local TRINKET_SLOTS = IconEngine.TRINKET_SLOTS
 local ID_PREFIX = 'customBar'
 local NEW_ID = ID_PREFIX .. 'New'
 local IMPORT_ID = ID_PREFIX .. 'Import'
@@ -419,7 +419,7 @@ local function Import()
 	end
 	if #picks == 0 then return end
 	CustomBars.CopyBarsFromCharacter(importCharacter, picks)
-	selectedIndex = CustomBars.GetBarCount()
+	selectedIndex = #Bars()
 	showingImport = false
 	RebuildPage()
 end
