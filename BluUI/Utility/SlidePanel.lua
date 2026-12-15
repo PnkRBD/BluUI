@@ -22,8 +22,25 @@ function BUI.SlidePanel.New(options)
         return options.width
     end
 
+    local clip
+
     local function Layer()
-        options.panel():SetFrameStrata(STRATA_BELOW[Anchor():GetFrameStrata()])
+        local panel, anchor = options.panel(), Anchor()
+        local strata = STRATA_BELOW[anchor:GetFrameStrata()]
+        if not clip then
+            clip = CreateFrame('Frame', nil, UIParent)
+            clip:SetClipsChildren(true)
+        end
+        clip:SetFrameStrata(strata)
+        clip:ClearAllPoints()
+        clip:SetPoint('TOPLEFT', anchor, 'TOPRIGHT')
+        clip:SetPoint('BOTTOMRIGHT', UIParent, 'BOTTOMRIGHT')
+        if panel:GetParent() ~= clip and not InCombatLockdown() then
+            local level = panel:GetFrameLevel()
+            panel:SetParent(clip)
+            panel:SetFrameLevel(level)
+        end
+        panel:SetFrameStrata(strata)
     end
 
     local function SetOffset(offsetX)
