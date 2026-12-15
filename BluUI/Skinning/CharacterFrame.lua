@@ -2625,6 +2625,7 @@ function On.Titles()
     QueueRefresh('titles', On.TitlesRefresh)
 end
 function On.Name() if IsOpen() then UpdateSubtitle() end end
+function On.Level() On.Name(); On.Equipment() end
 function On.Spec()
     if IsOpen() then UpdateSubtitle(); RefreshStats(); RefreshHeader() end
 end
@@ -2649,6 +2650,7 @@ On.playerEvents = {
     UNIT_INVENTORY_CHANGED = On.Equipment,
     UNIT_STATS = On.Stats,
     UNIT_NAME_UPDATE = On.Name,
+    UNIT_LEVEL = On.Level,
     UNIT_MODEL_CHANGED = On.Model,
     PLAYER_SPECIALIZATION_CHANGED = On.Spec,
 }
