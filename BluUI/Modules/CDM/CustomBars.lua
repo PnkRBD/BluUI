@@ -526,22 +526,12 @@ local function PositionBar(bar, settings)
     frame:SetFrameStrata(settings.frameStrata)
     frame:SetFrameLevel(settings.frameLevel)
 
-    local anchorPoint = settings.anchorPoint
-
-    local extraY = 0
-    local pixelGap = Pixel.PixelSize(1)
-    if anchorPoint == "BOTTOM" or anchorPoint == "BOTTOMLEFT" or anchorPoint == "BOTTOMRIGHT" then
-        extraY = -pixelGap
-    elseif anchorPoint == "TOP" or anchorPoint == "TOPLEFT" or anchorPoint == "TOPRIGHT" then
-        extraY = pixelGap
-    end
     positionConfig.anchorFrame = (RidesMouse(settings) or FollowsFrame(settings)) and settings.anchorFrame or ""
-    positionConfig.anchorPoint = anchorPoint
+    positionConfig.anchorPoint = settings.anchorPoint
     positionConfig.anchorOffsetX = settings.anchorOffsetX
-    positionConfig.anchorOffsetY = settings.anchorOffsetY + extraY
+    positionConfig.anchorOffsetY = settings.anchorOffsetY
     positionConfig.posX = settings.posX
     positionConfig.posY = settings.posY
-    positionConfig.noGap = true
     BUI.Anchor.ApplyPosition(frame, positionConfig)
 
     local anchored = frame._isAnchored
