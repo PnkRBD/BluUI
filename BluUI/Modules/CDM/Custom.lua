@@ -344,7 +344,7 @@ local spellToItemID = {}
 local cacheValid = false
 local carriedItems = {}
 local watched = { items = {}, spells = {}, seeded = {}, changed = false, derive = true }
-local barWatched = { items = {}, spells = {}, seeded = {} }
+local barWatched = { items = {}, spells = {}, seeded = {}, changed = false }
 
 local familyData = {}
 local familyKeyMemo = {}
@@ -481,7 +481,10 @@ local function ReadCarried()
         watched.changed = true
         watched.derive = true
     end
-    if ReadWatched(barWatched) then watched.derive = true end
+    if ReadWatched(barWatched) then
+        barWatched.changed = true
+        watched.derive = true
+    end
 end
 
 local function DeriveItemLookups()
@@ -572,6 +575,7 @@ local function AggregateCountPrio(id, prio, list)
     TrackCarried(id, list)
     local order = prio and prio.order
     if not order or #order == 0 then return AggregateCount(id) end
+    for versionIndex = 1, #order do TrackCarried(order[versionIndex], list) end
     if not cacheValid then RebuildItemCache() end
     local off = prio.off
     local shownID, shownCount, total, firstOn = nil, 0, 0, nil
@@ -1819,6 +1823,13 @@ CDM.Custom.GetPotionVersions = GetPotionVersions
 CDM.Custom.GetCraftedQualityInfo = BUI.Lookup.CraftedQuality
 function CDM.Custom.AggregateCountPrio(id, prio)
     return AggregateCountPrio(id, prio, barWatched)
+end
+
+function CDM.Custom.BarItemsChanged()
+    RebuildItemCache()
+    local changed = barWatched.changed
+    barWatched.changed = false
+    return changed
 end
 
 IconEngine.SetBagResolver(function(spellID) return GetItemForSpell(spellID, barWatched) end)

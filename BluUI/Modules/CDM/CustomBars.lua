@@ -360,7 +360,17 @@ function CustomBars.ForEachIcon(settings, visit)
     end
 end
 
-local collectSettings, collectOut, collectCount
+local collectSettings, collectOut, collectCount, collectWatchesBags
+local awaitedItems = {}
+
+local function AwaitItemData(itemID)
+    if awaitedItems[itemID] then return end
+    awaitedItems[itemID] = true
+    Item:CreateFromItemID(itemID):ContinueOnItemLoad(function()
+        awaitedItems[itemID] = nil
+        CustomBars.RefreshAllBars()
+    end)
+end
 
 local function Skipped(hideKey)
     if collectSettings.hiddenIcons[hideKey] then return true end
@@ -379,7 +389,11 @@ local function CollectSlot(slot)
     local itemID = GetInventoryItemID("player", slot)
     local hideKey = SLOT_KEYS[slot]
     if not itemID or Skipped(hideKey) or settings.trinketBlacklist[itemID] then return end
-    if settings.trinketsUsableOnly and IconEngine.GetItemSpellID(itemID) == nil then return end
+    if settings.trinketsUsableOnly then
+        local spellID, settled = IconEngine.GetItemSpellID(itemID)
+        if not settled then AwaitItemData(itemID) end
+        if spellID == nil then return end
+    end
     local entry = AcquireEntry()
     entry.id = itemID
     entry.icon = GetInventoryItemTexture("player", slot)
@@ -405,6 +419,7 @@ local function CollectCustom(stored)
     local settings = collectSettings
     local entryID, isItem, isExplicitSpell = IconEngine.ExtractSpellItemID(stored)
     if not entryID or Skipped(entryID) then return end
+    if not isExplicitSpell then collectWatchesBags = true end
     local iconType, itemID = IconEngine.ClassifyAsSpellOrItem(entryID, isItem, nil, isExplicitSpell)
     if iconType == "spell" then
         if seenScratch[entryID] then return end
@@ -460,7 +475,7 @@ local function CollectItems(settings, outEntries)
     poolCursor = 0
     wipe(outEntries)
     wipe(seenScratch)
-    collectSettings, collectOut, collectCount = settings, outEntries, 0
+    collectSettings, collectOut, collectCount, collectWatchesBags = settings, outEntries, 0, false
     CustomBars.ForEachIcon(settings, CollectVisit)
     return collectCount
 end
@@ -544,6 +559,7 @@ local function UpdateBar(index)
     end
 
     local count = CollectItems(settings, itemsBuffer)
+    bar.watchesBags = collectWatchesBags
 
     if bar.preview then bar.preview:Hide() end
 
@@ -657,6 +673,7 @@ end
 local function RefreshItemCount(icon)
     local count, carriedID = AggregateCountPrio(icon.itemID, icon.prio)
     if count == icon.count and carriedID == icon.carriedID then return false end
+    if carriedID ~= icon.carriedID then icon.tex:SetTexture(C_Item.GetItemIconByID(carriedID or icon.itemID) or 134400) end
     icon.count, icon.carriedID = count, carriedID
     if icon.stack:IsShown() then icon.stack:SetText(count) end
     return true
@@ -942,7 +959,7 @@ local function OnItemCooldownSignal()
     QueueCooldownFlush()
 end
 
-local function OnPlayerCastSucceeded()
+local function OnItemCountSignal()
     itemCountsPending = true
     QueueCooldownFlush()
 end
@@ -956,17 +973,23 @@ end
 
 local OnEvent = BUI.Dispatcher.New(RefreshBarContents)
 
+local function OnBagsChanged()
+    if BUI.CDM.Custom.BarItemsChanged() then return OnEvent() end
+    OnItemCountSignal()
+end
+
 local function OnEnteringWorld(_, isInitialLogin, isReloadingUi)
     if isInitialLogin or isReloadingUi then OnEvent() end
 end
 
-local spellEventsRegistered, itemEventsRegistered, chargeEventsRegistered, castEventsRegistered = false, false, false, false
+local spellEventsRegistered, itemEventsRegistered, chargeEventsRegistered, castEventsRegistered, bagEventsRegistered = false, false, false, false, false
 
 local function NeededCooldownEvents()
     local settings = GetSettings()
-    local wantSpells, wantItems, wantCounts = false, false, false
+    local wantSpells, wantItems, wantCounts, wantBags = false, false, false, false
     for barIndex = 1, #settings do
         local bar = bars[barIndex]
+        if bar and settings[barIndex].enabled and bar.watchesBags then wantBags = true end
         if bar and bar.frame:IsShown() then
             local icons = bar.icons
             for iconIndex = 1, bar.count do
@@ -977,11 +1000,21 @@ local function NeededCooldownEvents()
             end
         end
     end
-    return wantSpells, wantItems, wantCounts
+    return wantSpells, wantItems, wantCounts, wantBags
 end
 
 function CustomBars.RefreshHotEventRegistration()
-    local wantSpells, wantItems, wantCounts = NeededCooldownEvents()
+    local wantSpells, wantItems, wantCounts, wantBags = NeededCooldownEvents()
+    if wantBags ~= bagEventsRegistered then
+        bagEventsRegistered = wantBags
+        if wantBags then
+            BUI.Events:Register("BAG_UPDATE_DELAYED", "CustomBars", OnBagsChanged)
+            BUI.Events:Register("ITEM_COUNT_CHANGED", "CustomBars", OnItemCountSignal)
+        else
+            BUI.Events:Unregister("BAG_UPDATE_DELAYED", "CustomBars")
+            BUI.Events:Unregister("ITEM_COUNT_CHANGED", "CustomBars")
+        end
+    end
     if wantSpells ~= spellEventsRegistered then
         spellEventsRegistered = wantSpells
         if wantSpells then
@@ -1018,7 +1051,7 @@ function CustomBars.RefreshHotEventRegistration()
     if wantCounts ~= castEventsRegistered then
         castEventsRegistered = wantCounts
         if wantCounts then
-            BUI.Events:RegisterUnit("UNIT_SPELLCAST_SUCCEEDED", "player", "CustomBars.Cast", OnPlayerCastSucceeded)
+            BUI.Events:RegisterUnit("UNIT_SPELLCAST_SUCCEEDED", "player", "CustomBars.Cast", OnItemCountSignal)
         else
             BUI.Events:Unregister("UNIT_SPELLCAST_SUCCEEDED", "CustomBars.Cast")
         end
@@ -1030,8 +1063,6 @@ function CustomBars.Enable()
     eventsRegistered = true
 
     BUI.Events:Register("PLAYER_EQUIPMENT_CHANGED", "CustomBars", OnEvent)
-    BUI.Events:Register("BAG_UPDATE_DELAYED",       "CustomBars", OnEvent)
-    BUI.Events:Register("ITEM_COUNT_CHANGED",       "CustomBars", OnEvent)
     BUI.Events:Register("PLAYER_ENTERING_WORLD",    "CustomBars", OnEnteringWorld)
     BUI.Events:OnTalentBurst("CustomBars", CustomBars.RefreshAllBars)
     CustomBars.RefreshHotEventRegistration()
