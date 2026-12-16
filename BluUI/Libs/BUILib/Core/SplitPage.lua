@@ -5,8 +5,7 @@ local Layout = BUILib.Layout
 local Theme = BUILib.Theme
 local Widget = BUILib.Widget
 
-local SIDE_WIDTH = 400
-local COLUMN_GAP = 16
+local PREVIEW_HEIGHT = 240
 local BLOCK_GAP = 12
 local HEAD_HEIGHT = 44
 local HEAD_GAP = 20
@@ -35,18 +34,7 @@ local LIVE_GAP = 10
 local STAGE_TOP = 42
 local STAGE_INSET = 12
 local STAGE_CAPTION = 12
-local CAPTION_GAP = 10
-local BAR_HEIGHT = 40
-local BAR_PAD = 12
-local BAR_BOTTOM = 12
-local BAR_LEVEL = 30
-local THUMB_WIDTH = 32
-local THUMB_HEIGHT = 22
-local THUMB_GAP = 6
-local THUMB_FRAME = 1
-local THUMB_IDLE_ALPHA = 0.6
 local DOT_TILE = 16
-local PREVIEW_MIN = 360
 local LINK_HEIGHT = 20
 local WHITE = { 1, 1, 1, 1 }
 
@@ -188,44 +176,10 @@ local function Header(kit, window, head, spec, onSearch)
 	kit.Text(head, 'Enabled', 13, 'text'):SetPoint('RIGHT', switch, 'LEFT', -ENABLE_GAP, 0)
 end
 
-local function Cover(texture, aspect, width, height)
-	if width <= 0 or height <= 0 then return end
-	local view = width / height
-	if view < aspect then
-		local inset = (1 - view / aspect) / 2
-		texture:SetTexCoord(inset, 1 - inset, 0, 1)
-	else
-		local inset = (1 - aspect / view) / 2
-		texture:SetTexCoord(0, 1, inset, 1 - inset)
-	end
-end
-
-local function Backdrop(window, parent, background, layer)
-	local texture = parent:CreateTexture(nil, layer)
-	texture:SetAllPoints()
-	if background.texture then
-		texture:SetTexture(background.texture)
-	elseif background.color then
-		texture:SetColorTexture(unpack(background.color))
-	else
-		texture:SetTexture(BUILib.GetLibMedia('dotgrid'), 'REPEAT', 'REPEAT')
-		window:Paint(texture, 'dots')
-	end
-	return texture
-end
-
-local function Fit(texture, background, width, height)
-	if background.texture then
-		Cover(texture, background.aspect, width, height)
-	elseif not background.color then
-		texture:SetTexCoord(0, width / DOT_TILE, 0, height / DOT_TILE)
-	end
-end
-
-local function PreviewCard(kit, window, parent, x, width, spec)
+local function PreviewCard(kit, window, parent, width, spec)
 	local card = CreateFrame('Frame', nil, parent)
-	card:SetPoint('TOPLEFT', x, -kit.STACK_TITLE_TOP)
-	card:SetWidth(width)
+	card:SetPoint('TOPLEFT')
+	card:SetSize(width, PREVIEW_HEIGHT)
 	local fill, edge = Widget.DrawCardShape(card, CARD_RADIUS, WHITE, WHITE, 'BACKGROUND', 0, 0)
 	window:Paint(fill, 'card')
 	window:Paint(edge, 'cardEdge')
@@ -237,72 +191,19 @@ local function PreviewCard(kit, window, parent, x, width, spec)
 	stage:SetPoint('TOPLEFT', STAGE_INSET, -STAGE_TOP)
 	stage:SetPoint('BOTTOMRIGHT', -STAGE_INSET, STAGE_INSET)
 	stage:SetClipsChildren(true)
-	local backgrounds = spec.backgrounds or { {} }
-	local layers = {}
-	for index, background in ipairs(backgrounds) do layers[index] = Backdrop(window, stage, background, 'BACKGROUND') end
-	local selected = 1
-	local function ShowBackground(index)
-		selected = index
-		for layerIndex, layer in ipairs(layers) do layer:SetShown(layerIndex == index) end
-	end
-	ShowBackground(1)
+	local dots = stage:CreateTexture(nil, 'BACKGROUND')
+	dots:SetAllPoints()
+	dots:SetTexture(BUILib.GetLibMedia('dotgrid'), 'REPEAT', 'REPEAT')
+	window:Paint(dots, 'dots')
 	stage:SetScript('OnSizeChanged', function(_, stageWidth, stageHeight)
-		for index, layer in ipairs(layers) do Fit(layer, backgrounds[index], stageWidth, stageHeight) end
+		dots:SetTexCoord(0, stageWidth / DOT_TILE, 0, stageHeight / DOT_TILE)
 	end)
-
-	local bar
-	if #backgrounds > 1 then
-		bar = CreateFrame('Frame', nil, stage)
-		bar:SetFrameLevel(stage:GetFrameLevel() + BAR_LEVEL)
-		bar:SetHeight(BAR_HEIGHT)
-		bar:SetPoint('BOTTOM', 0, BAR_BOTTOM)
-		local barFill, barEdge = Widget.DrawCardShape(bar, CARD_RADIUS, WHITE, WHITE, 'BACKGROUND', 0, 0)
-		window:Paint(barFill, 'card')
-		window:Paint(barEdge, 'cardEdge')
-		local label = kit.Text(bar, 'Background', 12, 'muted')
-		label:SetPoint('LEFT', BAR_PAD, 0)
-		local thumbs = {}
-		local function PaintThumbs()
-			for index, thumb in ipairs(thumbs) do
-				local active = index == selected
-				thumb.frame:SetShown(active)
-				thumb:SetAlpha((active or thumb:IsMouseOver()) and 1 or THUMB_IDLE_ALPHA)
-			end
-		end
-		for index, background in ipairs(backgrounds) do
-			local thumb = CreateFrame('Button', nil, bar)
-			thumb:SetSize(THUMB_WIDTH, THUMB_HEIGHT)
-			thumb:SetPoint('LEFT', label, 'RIGHT', BAR_PAD + (index - 1) * (THUMB_WIDTH + THUMB_GAP), 0)
-			thumb.frame = kit.Fill(thumb, 'accent', 'BACKGROUND', 0)
-			thumb.frame:SetPoint('TOPLEFT', -THUMB_FRAME, THUMB_FRAME)
-			thumb.frame:SetPoint('BOTTOMRIGHT', THUMB_FRAME, -THUMB_FRAME)
-			kit.Fill(thumb, 'card', 'BACKGROUND', 1):SetAllPoints()
-			Fit(Backdrop(window, thumb, background, 'ARTWORK'), background, THUMB_WIDTH, THUMB_HEIGHT)
-			thumb:SetScript('OnClick', function()
-				ShowBackground(index)
-				PaintThumbs()
-			end)
-			thumb:SetScript('OnEnter', function(self)
-				PaintThumbs()
-				if background.label then Widget.ShowTip(self, background.label) end
-			end)
-			thumb:SetScript('OnLeave', function()
-				PaintThumbs()
-				Widget.HideTip()
-			end)
-			thumbs[index] = thumb
-		end
-		window:Bind(bar, function()
-			bar:SetWidth(math.ceil(BAR_PAD * 3 + label:GetStringWidth() + #thumbs * THUMB_WIDTH + (#thumbs - 1) * THUMB_GAP))
-			PaintThumbs()
-		end)
-	end
 
 	if spec.caption then
 		local caption = kit.Text(stage, spec.caption, 12, 'text')
 		caption:SetShadowColor(0, 0, 0, 0.9)
 		caption:SetShadowOffset(1, -1)
-		if bar then caption:SetPoint('BOTTOM', bar, 'TOP', 0, CAPTION_GAP) else caption:SetPoint('BOTTOM', 0, STAGE_CAPTION) end
+		caption:SetPoint('BOTTOM', 0, STAGE_CAPTION)
 	end
 
 	if spec.action then
@@ -325,13 +226,12 @@ function Layout.SplitPage(tab, shell, spec)
 	local window = shell.window
 	local kit = Layout.TableKit(window)
 	local width = tab.width
-	local mainWidth = width - SIDE_WIDTH - COLUMN_GAP
 	local block = CreateFrame('Frame', nil, tab.child)
 	block:SetWidth(width)
 
+	PreviewCard(kit, window, block, width, spec.preview)
 	local main = kit.Stack(CreateFrame('Frame', nil, block), 0, 0, 0, 0, BLOCK_GAP)
-	for _, item in ipairs(spec.build(kit, main, mainWidth)) do main:Add(item) end
-	local preview = PreviewCard(kit, window, block, mainWidth + COLUMN_GAP, SIDE_WIDTH, spec.preview)
+	for _, item in ipairs(spec.build(kit, main, width)) do main:Add(item) end
 	if spec.disabled then Layout.DisableWhen(window, spec.disabled, block, { block }):SetAllPoints() end
 
 	local query = ''
@@ -359,20 +259,16 @@ function Layout.SplitPage(tab, shell, spec)
 		for _, item in ipairs(main.items) do
 			if item.SetLast then item:SetLast(item == last) end
 		end
-		return last
 	end
 
 	local function Resize()
-		local last = MarkLast()
-		local height = main:Measure(mainWidth)
-		local columns = math.max(height, kit.STACK_TITLE_TOP + PREVIEW_MIN)
-		if last and columns > height then last:SetHeight(last:GetHeight() + columns - height) end
+		MarkLast()
+		local height = main:Measure(width)
 		main:ClearAllPoints()
-		main:SetPoint('TOPLEFT')
-		main:SetSize(mainWidth, columns)
-		preview:SetHeight(columns - kit.STACK_TITLE_TOP)
-		block:SetHeight(columns)
-		block.layoutHeight = columns
+		main:SetPoint('TOPLEFT', 0, -PREVIEW_HEIGHT)
+		main:SetSize(width, height)
+		block:SetHeight(PREVIEW_HEIGHT + height)
+		block.layoutHeight = PREVIEW_HEIGHT + height
 		BUILib.Defer(function()
 			Align()
 			tab:Refresh()
