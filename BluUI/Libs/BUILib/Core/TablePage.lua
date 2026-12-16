@@ -248,18 +248,12 @@ function Layout.TableKit(window)
 
 		local slider = CreateFrame('Slider', nil, frame)
 		slider:SetOrientation('HORIZONTAL')
-		local minus, plus
-		if compact then
-			slider:SetPoint('LEFT')
-			slider:SetPoint('RIGHT', box, 'LEFT', -SLIDER_GAP, 0)
-		else
-			plus = Stepper(frame, true)
-			plus:SetPoint('RIGHT', box, 'LEFT', -SLIDER_GAP, 0)
-			minus = Stepper(frame, false)
-			minus:SetPoint('LEFT')
-			slider:SetPoint('LEFT', minus, 'RIGHT', SLIDER_GAP, 0)
-			slider:SetPoint('RIGHT', plus, 'LEFT', -SLIDER_GAP, 0)
-		end
+		local plus = Stepper(frame, true)
+		plus:SetPoint('RIGHT', box, 'LEFT', -SLIDER_GAP, 0)
+		local minus = Stepper(frame, false)
+		minus:SetPoint('LEFT')
+		slider:SetPoint('LEFT', minus, 'RIGHT', SLIDER_GAP, 0)
+		slider:SetPoint('RIGHT', plus, 'LEFT', -SLIDER_GAP, 0)
 		slider:SetHeight(height)
 		slider:SetMinMaxValues(spec.min, spec.max)
 		slider:SetValueStep(step)
@@ -296,10 +290,8 @@ function Layout.TableKit(window)
 			Show(value)
 			if userInput then spec.set(value) end
 		end)
-		if minus then
-			minus:SetScript('OnClick', function() Set(slider:GetValue() - step) end)
-			plus:SetScript('OnClick', function() Set(slider:GetValue() + step) end)
-		end
+		minus:SetScript('OnClick', function() Set(slider:GetValue() - step) end)
+		plus:SetScript('OnClick', function() Set(slider:GetValue() + step) end)
 		edit:SetScript('OnEnterPressed', function(self)
 			local typed = tonumber(self:GetText())
 			if typed then Set(typed, true) else Show(Settle(spec.get())) end
