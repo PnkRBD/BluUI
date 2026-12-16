@@ -13,18 +13,12 @@ local ROW_H         = 26
 local ROW_GAP       = 4
 local ICON_SIZE     = 20
 local HEADER_H      = 22
+local FOLD_SIZE     = 10
+local FOLD_INDENT   = 12
 local WALLET_H      = 28
 local WEEKLY_COLOR  = '44bbff'
 local ACCOUNT_COLOR = 'ffd200'
 local WARBAND_LIST  = Enum.CurrencyFilterType.DiscoveredAndAllAccountTransferable
-
-local TRANSFER_FAILURE_TEXT = {
-    [Enum.AccountCurrencyTransferResult.MaxQuantity]              = CURRENCY_TRANSFER_DISABLED_MAX_QUANTITY,
-    [Enum.AccountCurrencyTransferResult.NoValidSourceCharacter]   = CURRENCY_TRANSFER_DISABLED_NO_VALID_SOURCES,
-    [Enum.AccountCurrencyTransferResult.CannotUseCurrency]        = CURRENCY_TRANSFER_DISABLED_UNMET_REQUIREMENTS,
-    [Enum.AccountCurrencyTransferResult.TransactionInProgress]    = CURRENCY_TRANSFER_IN_PROGRESS,
-    [Enum.AccountCurrencyTransferResult.CurrencyTransferDisabled] = ERR_CURRENCY_TRANSFER_DISABLED,
-}
 
 local context = Skin.Define('currencyManager', {
     name = 'Currency Manager',
@@ -39,6 +33,7 @@ local panel, slide
 local rowPool, headerPool = {}, {}
 local searchText = ''
 local hideUnused = false
+local listed = false
 local RefreshContent
 
 local function InsertChatLink(link)
@@ -50,36 +45,219 @@ local function InsertChatLink(link)
 end
 
 local function SetTracked(listIndex, tracked)
-    if TokenFrame:SetTokenWatched(listIndex, tracked) then RefreshContent() end
+    local limit = BackpackTokenFrame:GetMaxTokensWatched()
+    if tracked and GetNumWatchedTokens() >= limit then
+        UIErrorsFrame:AddMessage(TOO_MANY_WATCHED_TOKENS:format(limit), 1, 0.1, 0.1, 1)
+        return
+    end
+    C_CurrencyInfo.SetCurrencyBackpack(listIndex, tracked)
+    RefreshContent()
 end
 
-local transferMenuHooked = false
-
-local function PositionTransferMenu()
-    local anchor = panel:IsShown() and panel or Skin.GetCharacterFrame() or CharacterFrame
-    CurrencyTransferMenu:ClearAllPoints()
-    CurrencyTransferMenu:SetPoint('TOPLEFT', anchor, 'TOPRIGHT', 5, 0)
-    CurrencyTransferMenu:SetFrameStrata('FULLSCREEN_DIALOG')
-end
-
-local function OpenWarbandTransfer(currencyID)
+local function ListWarbandCurrencies()
     if InCombatLockdown() then return end
-    if not C_CurrencyInfo.IsAccountCharacterCurrencyDataReady() then
-        BUI.Events:Once('ACCOUNT_CHARACTER_CURRENCY_DATA_RECEIVED', 'CurrencyManager.Transfer', function() OpenWarbandTransfer(currencyID) end)
-        C_CurrencyInfo.RequestCurrencyDataForAccountCharacters()
+    local set = C_CurrencyInfo.GetCurrencyFilter() == WARBAND_LIST
+    if set and listed then return end
+    if set then C_CurrencyInfo.SetCurrencyFilter(Enum.CurrencyFilterType.DiscoveredOnly) end
+    C_CurrencyInfo.SetCurrencyFilter(WARBAND_LIST)
+    listed = true
+end
+
+local Warband = {
+    PARK_X = -20000,
+    PARK_W = 300,
+    PARK_H = 8000,
+    POPUP_GAP = 16,
+    TRANSFER_GAP = 2,
+    PICK = '/click BUI_WarbandPick\n/click BUI_WarbandTransfer',
+    RELOAD = '/click CharacterFrameTab1\n/click CharacterFrameTab3',
+}
+
+function Warband.Linked()
+    return CharacterFrame._buiSuppressActive == true and Skin.GetCharacterFrame() ~= nil and Skin.IsSkinEnabled('characterFrame')
+end
+
+function Warband.Tab(id)
+    return CharacterFrame:GetTab(id)
+end
+
+function Warband.Holders(currencyID)
+    if not C_CurrencyInfo.IsAccountCharacterCurrencyDataReady() then return {} end
+    return C_CurrencyInfo.FetchCurrencyDataFromAccountCharacters(currencyID) or {}
+end
+
+function Warband.HeldElsewhere(currencyID)
+    for _, holder in ipairs(Warband.Holders(currencyID)) do
+        if holder.quantity > 0 then return true end
+    end
+    return false
+end
+
+function Warband.AddHolders(tooltip, currencyID)
+    local holders = Warband.Holders(currencyID)
+    table.sort(holders, function(a, b) return a.quantity > b.quantity end)
+    local titled = false
+    for _, holder in ipairs(holders) do
+        if holder.quantity > 0 then
+            if not titled then
+                titled = true
+                GameTooltip_AddBlankLineToTooltip(tooltip)
+                GameTooltip_AddNormalLine(tooltip, 'Your other characters')
+            end
+            tooltip:AddDoubleLine(holder.characterName, BreakUpLargeNumbers(holder.quantity), 1, 1, 1, 1, 1, 1)
+        end
+    end
+    if Warband.Linked() then
+        GameTooltip_AddBlankLineToTooltip(tooltip)
+        GameTooltip_AddInstructionLine(tooltip, 'Click to transfer')
+    end
+end
+
+function Warband.Helper(name, target)
+    local button = CreateFrame('Button', name, UIParent, 'SecureActionButtonTemplate')
+    button:RegisterForClicks('AnyUp', 'AnyDown')
+    button:SetAttribute('type', 'click')
+    button:SetAttribute('useOnKeyDown', false)
+    if target then button:SetAttribute('clickbutton', target) end
+    button:Hide()
+    return button
+end
+
+function Warband.RestoreMouse(frame)
+    local saved = CharacterFrame._buiSavedChildMouse
+    if not saved then return end
+    for child, enabled in pairs(saved) do
+        if child == frame or child:GetParent() == frame then child:EnableMouse(enabled) end
+    end
+end
+
+function Warband.SkinPopup(popup)
+    local transfer = popup.CurrencyTransferToggleButton
+    context.FadeRegions(popup.Border)
+    context.Shell(popup)
+    context.Title(popup.Title)
+    context.CheckBox(popup.InactiveCheckbox)
+    context.CheckBox(popup.BackpackCheckbox)
+    context.Button(transfer)
+    for _, child in ipairs({ popup:GetChildren() }) do
+        if child:IsObjectType('Button') and not child:IsObjectType('CheckButton') and child ~= transfer then context.Close(child) end
+    end
+end
+
+function Warband.Fit()
+    if Warband.fitted or InCombatLockdown() or TokenFrame:IsVisible() then return end
+    local box, popup = TokenFrame.ScrollBox, TokenFramePopup
+    box:ClearAllPoints()
+    box:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', Warband.PARK_X, 0)
+    box:SetSize(Warband.PARK_W, Warband.PARK_H)
+    popup:SetIgnoreParentAlpha(true)
+    popup:SetFrameStrata('DIALOG')
+    popup:SetClampedToScreen(true)
+    Warband.RestoreMouse(popup)
+    if not Warband.pick then
+        Warband.SkinPopup(popup)
+        Warband.pick = Warband.Helper('BUI_WarbandPick')
+        Warband.Helper('BUI_WarbandTransfer', popup.CurrencyTransferToggleButton)
+    end
+    Warband.fitted = true
+end
+
+function Warband.Unfit()
+    if not Warband.fitted or TokenFrame:IsVisible() then return end
+    local box, popup, inset = TokenFrame.ScrollBox, TokenFramePopup, CharacterFrame.Inset
+    box:ClearAllPoints()
+    box:SetPoint('TOPLEFT', inset, 'TOPLEFT', 4, -4)
+    box:SetPoint('BOTTOMRIGHT', inset, 'BOTTOMRIGHT', -22, 2)
+    popup:SetIgnoreParentAlpha(false)
+    popup:SetFrameStrata(TokenFrame:GetFrameStrata())
+    popup:ClearAllPoints()
+    popup:SetPoint('TOPLEFT', TokenFrame, 'TOPRIGHT', 3, -28)
+    Warband.fitted = false
+end
+
+function Warband.Hold()
+    local sheet = Skin.GetCharacterFrame()
+    local _, relativeTo = sheet:GetPoint(1)
+    Warband.spot = relativeTo == CharacterFrame and { sheet:GetLeft(), sheet:GetTop() } or nil
+end
+
+function Warband.Pin()
+    local spot, sheet = Warband.spot, Skin.GetCharacterFrame()
+    Warband.spot = nil
+    if not spot or not sheet then return end
+    local _, relativeTo = sheet:GetPoint(1)
+    if relativeTo ~= CharacterFrame then return end
+    sheet:ClearAllPoints()
+    sheet:SetPoint('TOPLEFT', UIParent, 'BOTTOMLEFT', spot[1], spot[2])
+end
+
+function Warband.Entry(currencyID)
+    for _, frame in ipairs({ TokenFrame.ScrollBox.ScrollTarget:GetChildren() }) do
+        local data = frame:IsShown() and frame.elementData
+        if data and not data.isHeader and data.currencyID == currencyID then
+            local info = C_CurrencyInfo.GetCurrencyListInfo(data.currencyIndex)
+            if info and info.currencyID == currencyID then return frame end
+            return
+        end
+    end
+end
+
+function Warband.RowAction(row)
+    if not row._isTransferable or not Warband.Linked() then return end
+    if not TokenFrame:IsVisible() then
+        Warband.Fit()
+        return 'click', Warband.Tab(CHARACTER_FRAME_TAB.Currency)
+    end
+    if IsModifierKeyDown() then return 'macro', '' end
+    local entry = Warband.fitted and Warband.Entry(row._currencyID)
+    if not entry then return 'macro', Warband.RELOAD end
+    Warband.pick:SetAttribute('clickbutton', entry)
+    Warband.Hold()
+    return 'macro', Warband.PICK
+end
+
+function Warband.AfterClick(row)
+    if not Warband.Linked() then return end
+    if InCombatLockdown() then
+        UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1, 0.1, 0.1, 1)
         return
     end
-    local canTransfer, failureReason = C_CurrencyInfo.CanTransferCurrency(currencyID)
-    if not canTransfer then
-        UIErrorsFrame:AddMessage(TRANSFER_FAILURE_TEXT[failureReason] or CURRENCY_TRANSFER_DISABLED_NO_VALID_SOURCES, 1, 0.3, 0.3, 1)
+    local popup = TokenFramePopup
+    if CurrencyTransferMenu:IsShown() or not popup:IsShown() then return end
+    if popup.CurrencyTransferToggleButton:IsEnabled() then
+        popup:Hide()
         return
     end
-    if not transferMenuHooked then
-        transferMenuHooked = true
-        CurrencyTransferMenu:HookScript('OnShow', PositionTransferMenu)
-    end
-    CurrencyTransferMenu:TriggerEvent(CurrencyTransferMenuMixin.Event.CurrencyTransferRequested, currencyID)
-    C_Timer.After(0, PositionTransferMenu)
+    popup:ClearAllPoints()
+    popup:SetPoint('TOPLEFT', row, 'TOPRIGHT', Pixel.Scale(Warband.POPUP_GAP), 0)
+end
+
+function Warband.PlaceTransfer()
+    if not CurrencyTransferMenu:IsShown() then return end
+    local anchor = panel and panel:IsShown() and panel or Skin.GetCharacterFrame() or CharacterFrame
+    CurrencyTransferMenu:ClearAllPoints()
+    CurrencyTransferMenu:SetPoint('TOPLEFT', anchor, 'TOPRIGHT', Pixel.Scale(Warband.TRANSFER_GAP), 0)
+    CurrencyTransferMenu:SetFrameStrata('DIALOG')
+    CurrencyTransferMenu:SetClampedToScreen(true)
+end
+
+function Warband.OnTransferShown()
+    if not Warband.Linked() then return end
+    Warband.Pin()
+    if TokenFramePopup:IsShown() then TokenFramePopup:Hide() end
+    Warband.PlaceTransfer()
+    C_Timer.After(0, Warband.PlaceTransfer)
+end
+
+function Warband.Follow()
+    if not Warband.Linked() or not Skin.IsSkinEnabled('currencyManager') then return end
+    local shown = TokenFrame:IsVisible()
+    if shown == slide.IsOpen() then return end
+    if shown then slide.Open() else slide.Close() end
+end
+
+function Warband.Defer()
+    C_Timer.After(0, Warband.Follow)
 end
 
 local function ShowRowMenu(row)
@@ -100,12 +278,6 @@ local function ShowRowMenu(row)
             end,
         }
     end
-    if row._isTransferable then
-        items[#items + 1] = {
-            text = 'Warband Transfer',
-            callback = function() OpenWarbandTransfer(row._currencyID) end,
-        }
-    end
     items[#items + 1] = { separator = true }
     items[#items + 1] = {
         text = 'Link in Chat',
@@ -118,6 +290,7 @@ local RowEnter = function(self)
     GameTooltip:SetOwner(self, 'ANCHOR_NONE')
     GameTooltip:SetPoint('TOPRIGHT', self, 'TOPLEFT', -6, 0)
     GameTooltip:SetCurrencyToken(self._listIndex)
+    if self._isTransferable then Warband.AddHolders(GameTooltip, self._currencyID) end
     GameTooltip:Show()
 end
 
@@ -126,7 +299,7 @@ local RowClick = function(self, mouseButton)
     if mouseButton == 'RightButton' then
         ShowRowMenu(self)
     elseif self._isTransferable then
-        OpenWarbandTransfer(self._currencyID)
+        Warband.AfterClick(self)
     end
 end
 
@@ -137,6 +310,7 @@ local function CreateRow(parent)
     row:SetScript('OnEnter', RowEnter)
     row:SetScript('OnLeave', GameTooltip_Hide)
     row:SetScript('OnClick', RowClick)
+    BUI.SecureRelay.Attach(row, { action = Warband.RowAction, fresh = true })
     Skin.CardRow(row)
 
     local icon = row:CreateTexture(nil, 'ARTWORK')
@@ -218,6 +392,7 @@ end
 local function BuildPanel()
     if panel then return end
     panel = Skin.CreatePanelWindow('Currency', function() slide.Close(true) end)
+    BUI.SecureRelay.Attach(panel.titleBar.closeBtn.frame, { action = BUI.CurrencyManager.LeaveAction, fresh = true })
     panel.searchBox = Skin.CreateSearchBox(panel, PANEL_W - 24, function(text)
         searchText = text
         RefreshContent()
@@ -231,17 +406,28 @@ local function BuildPanel()
     panel.emptyText = Skin.CreateEmptyText(panel, area)
 end
 
-local function ExpandAllCurrencyHeaders()
-    local listIndex = 1
-    while listIndex <= C_CurrencyInfo.GetCurrencyListSize() do
-        local info = C_CurrencyInfo.GetCurrencyListInfo(listIndex)
-        if info and info.isHeader and not info.isHeaderExpanded then C_CurrencyInfo.ExpandCurrencyList(listIndex, true) end
-        listIndex = listIndex + 1
-    end
+local function HeaderClick(self)
+    C_CurrencyInfo.ExpandCurrencyList(self._listIndex, self._folded)
+    RefreshContent()
 end
 
+local function HeaderEnter(self) self:SetAlpha(0.85) end
+local function HeaderLeave(self) self:SetAlpha(1) end
+
 local function CreateHeader(parent)
-    return Skin.CreateListHeader(parent, HEADER_H)
+    local header = Skin.CreateListHeader(parent, HEADER_H)
+    local chevron = header:CreateTexture(nil, 'OVERLAY')
+    chevron:SetTexture(BUILib.GetLibMedia('dropdown'))
+    chevron:SetSize(Pixel.Scale(FOLD_SIZE), Pixel.Scale(FOLD_SIZE))
+    Painter.Tint(chevron, 'skinLabel')
+    header.chevron = chevron
+    header.text:ClearAllPoints()
+    header.text:SetPoint('LEFT', chevron, 'RIGHT', Pixel.Scale(6), 0)
+    header:EnableMouse(true)
+    header:SetScript('OnMouseUp', HeaderClick)
+    header:SetScript('OnEnter', HeaderEnter)
+    header:SetScript('OnLeave', HeaderLeave)
+    return header
 end
 
 local function PlaceRow(frame, y)
@@ -249,6 +435,23 @@ local function PlaceRow(frame, y)
     frame:SetPoint('TOPLEFT', panel.child, 'TOPLEFT', 0, -y)
     frame:SetPoint('TOPRIGHT', panel.child, 'TOPRIGHT', 0, -y)
     frame:Show()
+end
+
+local function AddHeader(headerIndex, y, info)
+    headerIndex = headerIndex + 1
+    local header = PoolGet(headerPool, headerIndex, CreateHeader, panel.child)
+    header:SetTitle(info.name)
+    header._listIndex, header._folded = info.listIndex, not info.isHeaderExpanded
+    header.chevron:SetRotation(header._folded and math.pi / 2 or 0)
+    header.chevron:SetPoint('LEFT', Pixel.Scale(FOLD_INDENT * info.currencyListDepth), 0)
+    PlaceRow(header, y)
+    return headerIndex, y + HEADER_H + ROW_GAP
+end
+
+local function FlushHeaders(pending, headerIndex, y)
+    for _, info in ipairs(pending) do headerIndex, y = AddHeader(headerIndex, y, info) end
+    wipe(pending)
+    return headerIndex, y
 end
 
 local function QuantityLabel(info, dimHex)
@@ -284,27 +487,33 @@ local function FillRow(row, info, listIndex, dimHex)
     row._unused = info.isTypeUnused
 end
 
+local function IsUnused(info)
+    if info.isTypeUnused then return true end
+    if info.quantity > 0 then return false end
+    return not (info.isAccountTransferable and Warband.HeldElsewhere(info.currencyID))
+end
+
 RefreshContent = function()
     if not panel or not panel:IsShown() then return end
     panel.moneyText:SetText(C_CurrencyInfo.GetCoinTextureString(GetMoney()))
 
     local dimHex = BUI.Hex(Painter.Color('skinLabel'))
     local headerIndex, rowIndex, y = 0, 0, 0
-    local pendingHeader
+    local pending = {}
     for listIndex = 1, C_CurrencyInfo.GetCurrencyListSize() do
         local info = C_CurrencyInfo.GetCurrencyListInfo(listIndex)
         if info and info.isHeader then
-            pendingHeader = info.name
-        elseif info and (searchText == '' or info.name:lower():find(searchText, 1, true))
-            and not (hideUnused and (info.isTypeUnused or info.quantity == 0)) then
-            if pendingHeader then
-                headerIndex = headerIndex + 1
-                local header = PoolGet(headerPool, headerIndex, CreateHeader, panel.child)
-                header:SetTitle(pendingHeader)
-                PlaceRow(header, y)
-                y = y + HEADER_H + ROW_GAP
-                pendingHeader = nil
+            while #pending > 0 and pending[#pending].currencyListDepth >= info.currencyListDepth do pending[#pending] = nil end
+            info.listIndex = listIndex
+            if info.isHeaderExpanded then
+                pending[#pending + 1] = info
+            elseif searchText == '' then
+                headerIndex, y = FlushHeaders(pending, headerIndex, y)
+                headerIndex, y = AddHeader(headerIndex, y, info)
             end
+        elseif info and (searchText == '' or info.name:lower():find(searchText, 1, true))
+            and not (hideUnused and IsUnused(info)) then
+            headerIndex, y = FlushHeaders(pending, headerIndex, y)
             rowIndex = rowIndex + 1
             local row = PoolGet(rowPool, rowIndex, CreateRow, panel.child)
             FillRow(row, info, listIndex, dimHex)
@@ -316,26 +525,16 @@ RefreshContent = function()
     PoolHideFrom(headerPool, headerIndex + 1)
     PoolHideFrom(rowPool, rowIndex + 1)
     panel.child:SetHeight(math.max(1, y))
-    panel.emptyText:SetShown(rowIndex == 0)
+    panel.emptyText:SetShown(rowIndex == 0 and headerIndex == 0)
     panel.emptyText:SetText(searchText ~= '' and 'No matching currencies.' or 'No currencies.')
 end
 
 local QueueRefresh = BUI.Dispatcher.New(RefreshContent)
 
-local function OnWarbandData()
-    ExpandAllCurrencyHeaders()
-    QueueRefresh()
-end
-
-local function ListWarbandCurrencies()
-    if InCombatLockdown() or C_CurrencyInfo.GetCurrencyFilter() == WARBAND_LIST then return end
-    C_CurrencyInfo.SetCurrencyFilter(WARBAND_LIST)
-end
-
 local EVENTS = {
     CURRENCY_DISPLAY_UPDATE = QueueRefresh,
     PLAYER_MONEY = QueueRefresh,
-    ACCOUNT_CHARACTER_CURRENCY_DATA_RECEIVED = OnWarbandData,
+    ACCOUNT_CHARACTER_CURRENCY_DATA_RECEIVED = QueueRefresh,
 }
 
 slide = BUI.SlidePanel.New({
@@ -348,17 +547,45 @@ slide = BUI.SlidePanel.New({
         for event, handler in pairs(EVENTS) do BUI.Events:Register(event, 'CurrencyManager', handler) end
         ListWarbandCurrencies()
         C_CurrencyInfo.RequestCurrencyDataForAccountCharacters()
-        ExpandAllCurrencyHeaders()
         RefreshContent()
         panel.scroll:SetVerticalScroll(0)
     end,
     onClose = function()
         for event in pairs(EVENTS) do BUI.Events:Unregister(event, 'CurrencyManager') end
+        if Warband.fitted and TokenFramePopup:IsShown() then TokenFramePopup:Hide() end
     end,
 })
 
 function BUI.CurrencyManager.Toggle()
     slide.Toggle()
 end
+
+function BUI.CurrencyManager.SheetAction()
+    if not Skin.IsSkinEnabled('currencyManager') or not Warband.Linked() then return end
+    local shown = TokenFrame:IsVisible()
+    if slide.IsOpen() then
+        if shown then return 'click', Warband.Tab(CHARACTER_FRAME_TAB.Character) end
+        return
+    end
+    if shown then return end
+    ListWarbandCurrencies()
+    Warband.Fit()
+    return 'click', Warband.Tab(CHARACTER_FRAME_TAB.Currency)
+end
+
+function BUI.CurrencyManager.LeaveAction()
+    if not Warband.Linked() or not TokenFrame:IsVisible() then return end
+    return 'click', Warband.Tab(CHARACTER_FRAME_TAB.Character)
+end
+
+TokenFrame:HookScript('OnShow', Warband.Defer)
+TokenFrame:HookScript('OnHide', function()
+    if Warband.Linked() then Warband.Fit() else Warband.Unfit() end
+    Warband.Defer()
+end)
+CurrencyTransferMenu:HookScript('OnShow', Warband.OnTransferShown)
+Skin.OnToggle('characterFrame', function(enabled)
+    if not enabled then Warband.Unfit() end
+end)
 
 context.OnDisable(function() slide.Close(true) end)

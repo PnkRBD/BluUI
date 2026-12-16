@@ -185,12 +185,15 @@ local WINDOWS = {
 		frames = { 'CurrencyTransferMenu' },
 		extra = function(frame, context)
 			local content = frame.Content
+			local amount = content.AmountSelector
 			context.FadeArt(content)
 			context.Button(content.ConfirmButton)
 			context.Button(content.CancelButton)
 			context.Dropdown(content.SourceSelector.Dropdown)
-			context.Button(content.AmountSelector.MaxQuantityButton)
-			context.EditBox(content.AmountSelector.InputBox)
+			context.Button(amount.MaxQuantityButton)
+			context.EditBox(amount.InputBox)
+			amount.InputBox:SetHeight(amount.MaxQuantityButton:GetHeight())
+			amount.MaxQuantityButton:SetPoint('RIGHT', amount.InputBox, 'LEFT', -2, 0)
 		end,
 	},
 	{

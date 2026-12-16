@@ -33,9 +33,28 @@ local function RelayLeave()
 	if host and not propagates then RunScript(host, 'OnLeave') end
 end
 
+local function Configure(spec, host)
+	relay:SetAttribute('type1', nil)
+	relay:SetAttribute('type2', nil)
+	local kind, value = spec.action(host)
+	if not kind or not value then return false end
+	local suffix = BUTTON_SUFFIX[spec.button or 'LeftButton']
+	relay:SetAttribute('type' .. suffix, kind)
+	relay:SetAttribute(ACTION_KEY[kind] .. suffix, value)
+	return true
+end
+
+local function RelayPreClick()
+	local host = current
+	if host and specs[host].fresh and not InCombatLockdown() then Configure(specs[host], host) end
+end
+
 local function RelayClick(_, button, down)
 	local host = current
-	if host and not down then RunScript(host, specs[host].forward or 'OnClick', button) end
+	if not host or down then return end
+	local spec = specs[host]
+	RunScript(host, spec.forward or 'OnClick', button)
+	if spec.fresh then SecureRelay.Refresh(host) end
 end
 
 local function RelayDragStart()
@@ -60,6 +79,7 @@ end
 local function Build()
 	relay = CreateFrame('Button', 'BUI_SecureRelay', UIParent, 'SecureActionButtonTemplate, SecureHandlerAttributeTemplate')
 	relay:RegisterForClicks('AnyDown', 'AnyUp')
+	relay:SetAttribute('useOnKeyDown', false)
 	relay:RegisterForDrag('LeftButton')
 	propagates = relay.SetPropagateMouseMotion ~= nil
 	if propagates then relay:SetPropagateMouseMotion(true) end
@@ -67,22 +87,12 @@ local function Build()
 	RegisterAttributeDriver(relay, 'state-combat', '[combat] 1; 0')
 	relay:SetScript('OnEnter', RelayEnter)
 	relay:SetScript('OnLeave', RelayLeave)
+	relay:SetScript('PreClick', RelayPreClick)
 	relay:SetScript('PostClick', RelayClick)
 	relay:SetScript('OnDragStart', RelayDragStart)
 	relay:SetScript('OnDragStop', RelayDragStop)
 	relay:HookScript('OnHide', RelayHidden)
 	relay:Hide()
-end
-
-local function Configure(spec, host)
-	local kind, value = spec.action(host)
-	if not kind or not value then return false end
-	relay:SetAttribute('type1', nil)
-	relay:SetAttribute('type2', nil)
-	local suffix = BUTTON_SUFFIX[spec.button or 'LeftButton']
-	relay:SetAttribute('type' .. suffix, kind)
-	relay:SetAttribute(ACTION_KEY[kind] .. suffix, value)
-	return true
 end
 
 local function Place(spec, host)
@@ -117,6 +127,11 @@ function SecureRelay.Attach(host, spec)
 	if hooked then return end
 	host:HookScript('OnEnter', HostEnter)
 	host:HookScript('OnHide', HostHidden)
+end
+
+function SecureRelay.Refresh(host)
+	if current ~= host or InCombatLockdown() then return end
+	if not Configure(specs[host], host) then Release() end
 end
 
 function SecureRelay.Slash(command)
