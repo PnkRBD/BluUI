@@ -1,4 +1,5 @@
 local BUI = BluUI
+local Layout = BUI.BUILibClient.Layout
 
 local MODULE_KEY = 'buffFrames'
 local WIDE_MENU = 200
@@ -89,11 +90,20 @@ local function AddKind(grid, spec)
 	}, Apply)
 end
 
+local function IsOn()
+	return BUI.IsModuleEnabled(MODULE_KEY)
+end
+
 local function Sections(ui, _, parent, width)
 	fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
-	local grid = BUI.ToolGrid(ui, parent, width, 'Frames', 'Your buff and debuff icons. The eye shows a frame so you can drag it.', COLUMNS)
+	local board = ui.Board(parent, width, { stacked = true, title = 'Frames', description = 'Your buff and debuff icons. The eye shows a frame so you can drag it.' })
+	board:AddTools('Buffs and debuffs', 'Turn the buff and debuff frames on or off', {
+		{ get = IsOn, set = function(value) BUI.SetModuleEnabled(MODULE_KEY, value) end },
+	})
+	local grid = BUI.ToolGrid(ui, parent, width, nil, nil, COLUMNS)
+	Layout.DisableWhen(BUI.OptionsKit.Window(), function() return not IsOn() end, grid.frame, { grid.frame }):SetAllPoints(grid.frame)
 	for _, spec in ipairs(KINDS) do AddKind(grid, spec) end
-	return { grid }
+	return { board, grid }
 end
 
 local function BlacklistSections(ui, _, parent, width, page)
@@ -126,20 +136,10 @@ local ITEMS = {
 local OWNED = {}
 for _, item in ipairs(ITEMS) do OWNED[item.id] = true end
 
-local function IsOn()
-	return BUI.IsModuleEnabled(MODULE_KEY)
-end
-
 BUI.BuffFramesPage = {
 	group = { title = 'Buffs and debuffs', items = ITEMS },
 	Owns = function(id) return OWNED[id] == true end,
-	IsOn = IsOn,
-	EnableTool = function(repaint)
-		return { icon = 'enable', label = 'Buffs and debuffs', tooltip = 'Turn the buff and debuff frames on or off', get = IsOn, set = function(value)
-			BUI.SetModuleEnabled(MODULE_KEY, value)
-			repaint()
-		end }
-	end,
+	Disabled = function(id) return id ~= 'buffFrames' and not IsOn() end,
 	Build = function(ui, shell, parent, width, item, page)
 		if item.id == 'buffBlacklist' then return BlacklistSections(ui, shell, parent, width, page) end
 		return Sections(ui, shell, parent, width)

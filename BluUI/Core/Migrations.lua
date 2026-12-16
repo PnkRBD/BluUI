@@ -698,29 +698,19 @@ function BUI.MigrateProfile(profile)
 
 	local interface = profile.interface
 	if interface then
-		if type(interface.minimapIconPos) == 'table' then
-			local scales = type(interface.minimapIconScale) == 'table' and interface.minimapIconScale or {}
-			local defaultScales = { queue = 0.8, difficulty = 0.9, mail = 0.8, crafting = 0.8, missions = 0.8 }
-			for _, shapePositions in pairs(interface.minimapIconPos) do
-				if type(shapePositions) == 'table' then
-					for key, iconPosition in pairs(shapePositions) do
-						if type(iconPosition) == 'table' and iconPosition.v == 2 then
-							local scale = tonumber(scales[key]) or defaultScales[key] or 0.8
-							if scale > 0 and type(iconPosition[2]) == 'number' and type(iconPosition[3]) == 'number' then
-								iconPosition[2] = iconPosition[2] / scale
-								iconPosition[3] = iconPosition[3] / scale
-							end
-							iconPosition.v = nil
-						end
-					end
-				end
-			end
-		end
 		interface.minimapDockOrder = nil
 		interface.minimapIconFree = nil
 		interface.minimapShape = nil
-		if type(interface.minimapIconPos) == 'table' then
-			interface.minimapIconPos.circle = nil
+		interface.minimapIconSize = nil
+		interface.minimapIconPos = nil
+		interface.minimapIconScale = nil
+		interface.minimapIconBar = nil
+		interface.minimapTextDifficulty = nil
+		interface.minimapTextDifficultyAlign = nil
+		if interface.addonButtons == 'NONE' then interface.addonButtons = 'ICONBAR' end
+		if type(interface.buttonBar) == 'table' then
+			interface.buttonBar.mapIconsFirst = nil
+			interface.buttonBar.groupGap = nil
 		end
 	end
 
@@ -867,7 +857,7 @@ function BUI.MigrateProfile(profile)
 			if type(buttonBar) == 'table' and buttonBar.enabled then
 				interface.addonButtons = 'BAR'
 			elseif interface.drawerEnabled == false then
-				interface.addonButtons = 'NONE'
+				interface.addonButtons = 'ICONBAR'
 			end
 			interface.drawerEnabled = nil
 			if type(buttonBar) == 'table' then buttonBar.enabled = nil end

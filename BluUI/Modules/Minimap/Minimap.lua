@@ -40,21 +40,17 @@ local difficultyEvents = {
 	'CHALLENGE_MODE_START', 'CHALLENGE_MODE_COMPLETED',
 }
 
-local defaultIconScale = { queue = 0.8, difficulty = 0.9, mail = 0.8, crafting = 0.8, missions = 0.8 }
 local FOLIO_BASE = 32
+local FALLBACK_ICON = 24
 local PREVIEW_DIFFICULTY = 'M+10'
-local TEXT_INSET, TEXT_BOX_HEIGHT, DIFFICULTY_FONT_SIZE = 5, 16, 12
+local TEXT_INSET, TEXT_BOX_HEIGHT = 5, 16
 
 local hiddenParent = CreateFrame('Frame', nil, nil, 'ResizeLayoutFrame')
 hiddenParent:Hide()
-local indicatorHolder = CreateFrame('Frame', nil, WoWMinimap, 'ResizeLayoutFrame')
-indicatorHolder:SetPoint('CENTER')
-indicatorHolder:SetSize(1, 1)
 
 local backdropFrame, clockFrame, zoneFrame, difficultyFrame, unlockOverlay
 local clockTicker, alignmentTimer
 local clockUse24h, clockUseServerTime = false, false
-local ghosts, previewing = {}, {}
 
 local function GetConfig()
 	return BUI.GetDB().interface
@@ -106,10 +102,11 @@ local function SuppressBlizzardChrome()
 		zoom:EnableMouse(false)
 	end
 
-	cluster.IndicatorFrame.MailFrame:SetParent(indicatorHolder)
-	cluster.IndicatorFrame.CraftingOrderFrame:SetParent(indicatorHolder)
+	cluster.IndicatorFrame.MailFrame:SetParent(hiddenParent)
+	cluster.IndicatorFrame.CraftingOrderFrame:SetParent(hiddenParent)
+	Park(cluster.InstanceDifficulty)
 
-	local keep = { [WoWMinimap] = true, [cluster.InstanceDifficulty] = true, [_G.ExpansionLandingPageMinimapButton] = true }
+	local keep = { [WoWMinimap] = true, [_G.ExpansionLandingPageMinimapButton] = true }
 	for _, parent in ipairs({ cluster, cluster.MinimapContainer }) do
 		for _, child in pairs({ parent:GetChildren() }) do
 			if not keep[child] then Park(child, true) end
@@ -346,13 +343,19 @@ local function CreateDifficultyText()
 	difficultyFrame:SetSize(Pixel.Scale(60), Pixel.Scale(TEXT_BOX_HEIGHT))
 	difficultyFrame:SetFrameLevel(WoWMinimap:GetFrameLevel() + 10)
 	difficultyFrame.text = difficultyFrame:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(difficultyFrame.text, DIFFICULTY_FONT_SIZE, BUI.GetGlobalFont())
+	Pixel.ApplyFont(difficultyFrame.text, 12, GetTextFont('minimapDifficultyFont'))
 	difficultyFrame:Hide()
 end
 
 local function LettersActive()
+	return not GetConfig().minimapHideDifficulty
+end
+
+function Minimap.RefreshDifficulty()
+	if not difficultyFrame then return end
 	local config = GetConfig()
-	return config.minimapTextDifficulty and not config.minimapHideDifficulty
+	Pixel.ApplyFont(difficultyFrame.text, config.minimapDifficultySize, GetTextFont('minimapDifficultyFont'))
+	PositionText(difficultyFrame, difficultyFrame.text, 'BOTTOMRIGHT', -TEXT_INSET, TEXT_INSET, config.minimapDifficultyX, config.minimapDifficultyY)
 end
 
 local function DifficultyLabel()
@@ -371,7 +374,6 @@ end
 local function UpdateDifficultyText()
 	if not difficultyFrame then return end
 	local label, prefix = DifficultyLabel()
-	if previewing.difficulty then label, prefix = PREVIEW_DIFFICULTY, 'M+' end
 	if not label then
 		difficultyFrame:Hide()
 		return
@@ -388,10 +390,6 @@ function Minimap.DifficultySample()
 	local label, prefix = DifficultyLabel()
 	if not label then label, prefix = PREVIEW_DIFFICULTY, 'M+' end
 	return label, prefixColors[prefix] or DEFAULT_GOLD
-end
-
-local function GetBlizzardDifficultyFrame()
-	return _G.MinimapCluster.InstanceDifficulty
 end
 
 local function GetMailFrame()
@@ -412,37 +410,12 @@ function Minimap.ToggleTextDifficulty(enabled)
 	difficultyFrame:SetShown(enabled)
 
 	if enabled then
+		Minimap.RefreshDifficulty()
 		RegisterEvents('MinimapDiff', difficultyEvents, UpdateDifficultyText)
 		UpdateDifficultyText()
 	else
 		Events:UnregisterAll('MinimapDiff')
 	end
-end
-
-local function GetIndicatorPosition(key)
-	local positions = GetConfig().minimapIconPos
-	local shapePositions = positions.square
-	local position = shapePositions and shapePositions[key]
-	if not position then return nil end
-	if type(position) ~= 'table' or type(position[1]) ~= 'string' or type(position[2]) ~= 'number' or type(position[3]) ~= 'number' then
-		shapePositions[key] = nil
-		return nil
-	end
-	return position
-end
-
-local function SaveIndicatorPosition(key, point, x, y)
-	local positions = GetConfig().minimapIconPos
-	positions.square = positions.square or {}
-	positions.square[key] = { point, x, y }
-end
-
-local function GetIconScale(key)
-	return GetConfig().minimapIconScale[key] or defaultIconScale[key]
-end
-
-local function GetIconSize()
-	return GetConfig().minimapIconSize
 end
 
 local function SizeQueueEye(frame, target)
@@ -454,128 +427,41 @@ local function SizeQueueEye(frame, target)
 	eye:SetScale(target / (frameWidth * frame:GetScale()))
 end
 
-local function SaveDraggedPosition(frame, key)
-	local frameCenterX, frameCenterY = frame:GetCenter()
-	local minimapCenterX, minimapCenterY = WoWMinimap:GetCenter()
-	if not frameCenterX or not minimapCenterX then return end
-
-	local relativeScale = frame:GetEffectiveScale() / WoWMinimap:GetEffectiveScale()
-	local relativeX = (frameCenterX * relativeScale) - minimapCenterX
-	local relativeY = (frameCenterY * relativeScale) - minimapCenterY
-	local halfWidth, halfHeight = WoWMinimap:GetWidth() / 2, WoWMinimap:GetHeight() / 2
-	if relativeX < -halfWidth then relativeX = -halfWidth elseif relativeX > halfWidth then relativeX = halfWidth end
-	if relativeY < -halfHeight then relativeY = -halfHeight elseif relativeY > halfHeight then relativeY = halfHeight end
-	local offsetX, offsetY = relativeX / relativeScale, relativeY / relativeScale
-
-	SaveIndicatorPosition(key, 'CENTER', offsetX, offsetY)
-	BUI.NotifyModuleChange('minimapIndicator')
-	return offsetX, offsetY
-end
-
-local function MakeDraggable(frame, key)
-	if frame._buiDragKey then return end
-	frame._buiDragKey = key
-	frame:SetMovable(true)
-	frame:RegisterForDrag('LeftButton')
-
-	frame:HookScript('OnDragStart', function(self)
-		if self._buiInBar or not IsControlKeyDown() then return end
-		self:StartMoving()
-		self._buiDragging = true
-	end)
-
-	frame:HookScript('OnDragStop', function(self)
-		if not self._buiDragging then return end
-		self:StopMovingOrSizing()
-		self._buiDragging = false
-		local offsetX, offsetY = SaveDraggedPosition(self, self._buiDragKey)
-		if not offsetX then return end
-		self:ClearAllPoints()
-		self:SetPoint('CENTER', WoWMinimap, 'CENTER', offsetX, offsetY)
-	end)
-end
-
-local function ApplyIndicatorPosition(frame, parent, point, x, y)
-	if frame:GetParent() == parent and frame:GetNumPoints() == 1 then
-		local currentPoint, currentRelative, currentRelativePoint, currentX, currentY = frame:GetPoint(1)
-		if currentPoint == point and currentRelative == WoWMinimap and currentRelativePoint == point and currentX == x and currentY == y then
-			return
-		end
-	end
-	if frame:GetParent() ~= parent then frame:SetParent(parent) end
-	frame:ClearAllPoints()
-	frame:SetPoint(point, WoWMinimap, point, x, y)
-end
-
 local indicators = {
 	{
 		key = 'queue',
 		hide = 'minimapHideQueue',
 		Resolve = function() return _G.QueueStatusButton end,
-		squareDefault = { 'BOTTOMLEFT',   5,   5 },
-		raiseFrameLevel = true,
 		atlas = 'groupfinder-eye-single',
-	},
-	{
-		key = 'difficulty',
-		hide = 'minimapHideDifficulty',
-		Resolve = GetBlizzardDifficultyFrame,
-		squareDefault = { 'BOTTOMRIGHT', -5,   5 },
-		icon = 'Interface\\Icons\\INV_Misc_Bone_Skull_02',
 	},
 	{
 		key = 'mail',
 		hide = 'minimapHideMail',
 		Resolve = GetMailFrame,
-		holder = true,
-		squareDefault = { 'TOPLEFT',  5, -30 },
 		icon = 'Interface\\Icons\\INV_Letter_15',
 	},
 	{
 		key = 'crafting',
 		hide = 'minimapHideCrafting',
 		Resolve = GetCraftingOrderFrame,
-		holder = true,
-		squareDefault = { 'TOPLEFT', 28, -30 },
-		raiseFrameLevel = true,
 		icon = 'Interface\\Icons\\Trade_BlackSmithing',
 	},
 	{
 		key = 'missions',
 		hide = 'minimapHideGarrison',
 		Resolve = function() return _G.ExpansionLandingPageMinimapButton end,
-		squareDefault = { 'TOPRIGHT', -5, -30 },
-		raiseFrameLevel = true,
 		icon = 'Interface\\Icons\\INV_Misc_Book_09',
 	},
 }
 
 local function IndicatorHidden(indicator)
-	local interfaceDB = GetConfig()
-	if interfaceDB[indicator.hide] then return true end
-	return indicator.key == 'difficulty' and interfaceDB.minimapTextDifficulty
-end
-
-local function IndicatorParent(indicator)
-	if IndicatorHidden(indicator) then return hiddenParent end
-	return indicator.holder and indicatorHolder or WoWMinimap
-end
-
-local function InBar(indicator)
-	return GetConfig().minimapIconBar[indicator.key] == true and not IndicatorHidden(indicator)
+	return GetConfig()[indicator.hide]
 end
 
 local function FindIndicator(key)
 	for indicatorIndex = 1, #indicators do
 		if indicators[indicatorIndex].key == key then return indicators[indicatorIndex] end
 	end
-end
-
-local function IndicatorPlacement(indicator)
-	local saved = GetIndicatorPosition(indicator.key)
-	if saved then return saved[1], saved[2], saved[3] end
-	local default = indicator.squareDefault
-	return default[1], default[2], default[3]
 end
 
 function Minimap.ApplyIndicatorArt(texture, key)
@@ -590,157 +476,24 @@ function Minimap.ApplyIndicatorArt(texture, key)
 	end
 end
 
-local function GhostFootprint(indicator)
+local function Footprint(indicator, frame)
 	if indicator.key == 'missions' then return FOLIO_BASE, FOLIO_BASE end
-	local frame = indicator.Resolve()
 	local width, height = frame._buiNativeW, frame._buiNativeH
-	if not width then width, height = frame:GetSize() end
-	if width <= 1 or height <= 1 then
-		local size = GetIconSize()
-		return size, size
-	end
+	if width <= 1 or height <= 1 then return FALLBACK_ICON, FALLBACK_ICON end
 	return width, height
 end
 
-local function AtlasSize(texture)
-	local info = C_Texture.GetAtlasInfo(texture:GetAtlas())
-	return info.width, info.height
-end
-
-local ART_SOURCE = {
-	queue = function() return _G.QueueStatusButton.Eye.texture end,
-	mail = function() return GetMailFrame().MailIcon end,
-	crafting = function() return _G.MiniMapCraftingOrderIcon end,
-	difficulty = function() return GetBlizzardDifficultyFrame().Default.Background end,
-	missions = function() return _G.ExpansionLandingPageMinimapButton:GetNormalTexture() end,
-}
-
-local function ArtSize(key)
-	if key == 'queue' then
-		local size = GetIconSize()
-		return size, size
-	end
-	if key == 'missions' then return FOLIO_BASE, FOLIO_BASE end
-	return AtlasSize(ART_SOURCE[key]())
-end
-
-function Minimap.ApplyLiveIndicatorArt(texture, key)
-	texture:SetAtlas(ART_SOURCE[key]():GetAtlas())
-	texture:SetTexCoord(0, 1, 0, 1)
-end
-
-function Minimap.IndicatorLayout(key)
-	local iconScale = GetIconScale(key)
-	local width, height = GhostFootprint(FindIndicator(key))
-	local artWidth, artHeight = ArtSize(key)
-	return width * iconScale, height * iconScale, artWidth * iconScale, artHeight * iconScale
-end
-
-local function CopyArt(ghost, source, layer, sublevel)
-	local texture = ghost:CreateTexture(nil, layer, nil, sublevel)
-	texture:SetAtlas(source:GetAtlas(), true)
-	return texture
-end
-
-local GHOST_ART = {
-	queue = function(ghost)
-		ghost.eye = CopyArt(ghost, ART_SOURCE.queue(), 'ARTWORK')
-		ghost.eye:SetPoint('CENTER')
-	end,
-	mail = function(ghost)
-		CopyArt(ghost, ART_SOURCE.mail(), 'ARTWORK'):SetPoint('CENTER')
-	end,
-	crafting = function(ghost)
-		CopyArt(ghost, ART_SOURCE.crafting(), 'ARTWORK'):SetPoint('CENTER')
-	end,
-	difficulty = function(ghost)
-		local banner = GetBlizzardDifficultyFrame().Default
-		CopyArt(ghost, ART_SOURCE.difficulty(), 'BACKGROUND'):SetPoint('CENTER')
-		CopyArt(ghost, banner.Border, 'ARTWORK'):SetPoint('CENTER')
-		CopyArt(ghost, banner.MythicTexture, 'ARTWORK', 1):SetPoint('TOP', -0.5, -4)
-	end,
-	missions = function(ghost)
-		CopyArt(ghost, ART_SOURCE.missions(), 'ARTWORK'):SetAllPoints()
-	end,
-}
-
-local PositionAllIndicators
-
-local function OnGhostDragStop(ghost)
-	ghost:StopMovingOrSizing()
-	SaveDraggedPosition(ghost, ghost._buiKey)
-	PositionAllIndicators()
-end
-
-local function CreateGhost(indicator)
-	local ghost = CreateFrame('Frame', nil, WoWMinimap)
-	ghost._buiKey = indicator.key
-	ghost:SetFrameLevel(WoWMinimap:GetFrameLevel() + 20)
-	ghost:SetMovable(true)
-	ghost:EnableMouse(true)
-	ghost:RegisterForDrag('LeftButton')
-	GHOST_ART[indicator.key](ghost)
-	ghost:SetScript('OnDragStart', function(self) self:StartMoving() end)
-	ghost:SetScript('OnDragStop', OnGhostDragStop)
-	ghost:Hide()
-	return ghost
-end
-
-local function PlaceGhost(indicator, point, x, y)
-	local ghost = ghosts[indicator.key]
-	if not ghost then return end
-	local shown = previewing[indicator.key] and not (indicator.key == 'difficulty' and LettersActive())
-	ghost:SetShown(shown == true)
-	if not shown then return end
-	local width, height = GhostFootprint(indicator)
-	ghost:SetScale(GetIconScale(indicator.key))
-	ghost:SetSize(width, height)
-	ghost:ClearAllPoints()
-	ghost:SetPoint(point, WoWMinimap, point, x, y)
-	if ghost.eye then ghost.eye:SetScale(indicator.Resolve().Eye:GetScale()) end
-end
-
-local function DifficultyTextAlign(point, x)
-	local align = GetConfig().minimapTextDifficultyAlign
-	if align ~= 'AUTO' then return align end
-	if point:find('LEFT', 1, true) then return 'LEFT' end
-	if point:find('RIGHT', 1, true) then return 'RIGHT' end
-	return x < 0 and 'LEFT' or 'RIGHT'
-end
-
-function Minimap.DifficultyTextAlign()
-	local point, x = IndicatorPlacement(FindIndicator('difficulty'))
-	return DifficultyTextAlign(point, x)
-end
-
-local function PlaceDifficultyText(frame, point, x, y)
-	local align = DifficultyTextAlign(point, x)
-	local iconScale = GetIconScale('difficulty')
-	local width, height = frame._buiNativeW * iconScale, frame._buiNativeH * iconScale
-	local left = point:find('LEFT') and x or point:find('RIGHT') and (x - width) or (x - width / 2)
-	local bottom = point:find('BOTTOM') and y or point:find('TOP') and (y - height) or (y - height / 2)
-	local edge = align == 'LEFT' and left or align == 'RIGHT' and (left + width) or (left + width / 2)
-	difficultyFrame:ClearAllPoints()
-	difficultyFrame:SetPoint(align, WoWMinimap, point, edge, bottom + height / 2)
-	difficultyFrame.text:ClearAllPoints()
-	difficultyFrame.text:SetPoint(align)
-	difficultyFrame.text:SetJustifyH(align)
-end
-
-local function PlaceInBar(indicator)
+local function PlaceInCell(indicator, frame)
 	local cell = indicator.cell
-	if not cell then return end
-
-	local frame = indicator.Resolve()
 	local fit = indicator.cellSize
 	if frame:GetParent() ~= cell.host then frame:SetParent(cell.host) end
-	frame._buiInBar = true
 
-	local width, height = GhostFootprint(indicator)
-	local scale = fit / math.max(width, height)
+	local width, height = Footprint(indicator, frame)
+	local zoomed = fit * BUI.MinimapIconBars.Zoom(indicator.key)
+	local scale = zoomed / math.max(width, height)
 	frame:SetSize(frame._buiNativeW, frame._buiNativeH)
 	if frame:GetScale() ~= scale then frame:SetScale(scale) end
-	if indicator.key == 'queue' then SizeQueueEye(frame, fit) end
+	if indicator.key == 'queue' then SizeQueueEye(frame, zoomed) end
 
 	local point, relativeTo = frame:GetPoint(1)
 	if frame:GetNumPoints() ~= 1 or point ~= 'CENTER' or relativeTo ~= cell then
@@ -749,47 +502,19 @@ local function PlaceInBar(indicator)
 	end
 	frame:SetFrameStrata(cell:GetFrameStrata())
 	frame:SetFrameLevel(cell:GetFrameLevel() + 2)
-
-	local ghost = ghosts[indicator.key]
-	if ghost then ghost:Hide() end
-end
-
-local function LeaveBar(indicator, frame)
-	local parent = IndicatorParent(indicator)
-	frame._buiInBar = nil
-	indicator.cell = nil
-	frame:SetFrameStrata(parent:GetFrameStrata())
-	frame:SetFrameLevel(parent:GetFrameLevel() + 1)
 end
 
 local function PositionIndicator(indicator)
-	if InBar(indicator) then return PlaceInBar(indicator) end
-
 	local frame = indicator.Resolve()
-	if frame._buiInBar then LeaveBar(indicator, frame) end
-
-	local point, x, y = IndicatorPlacement(indicator)
-	ApplyIndicatorPosition(frame, IndicatorParent(indicator), point, x, y)
-	frame:SetSize(frame._buiNativeW, frame._buiNativeH)
-	local iconScale = GetIconScale(indicator.key)
-	if frame:GetScale() ~= iconScale then frame:SetScale(iconScale) end
-	if indicator.key == 'queue' then SizeQueueEye(frame, GetIconSize() * iconScale) end
-	if indicator.raiseFrameLevel then
-		frame:SetFrameLevel(WoWMinimap:GetFrameLevel() + 5)
-	end
-	MakeDraggable(frame, indicator.key)
-	PlaceGhost(indicator, point, x, y)
-
-	if indicator.key == 'difficulty' and difficultyFrame then
-		PlaceDifficultyText(frame, point, x * iconScale, y * iconScale)
-	end
+	if indicator.cell and not IndicatorHidden(indicator) then return PlaceInCell(indicator, frame) end
+	if frame:GetParent() ~= hiddenParent then frame:SetParent(hiddenParent) end
 end
 
 local repositionLock = {}
 
 local function HookSetPoint(frame, key, repositionCallback)
-	local function Reassert(self)
-		if not repositionLock[key] and IsEnabled() and not self._buiDragging then
+	local function Reassert()
+		if not repositionLock[key] and IsEnabled() then
 			repositionLock[key] = true
 			repositionCallback()
 			repositionLock[key] = false
@@ -816,17 +541,26 @@ local function TameLandingButton()
 	hooksecurefunc(button, 'SetSize', Clamp)
 end
 
-Minimap.TEXT_INSET, Minimap.TEXT_BOX_HEIGHT, Minimap.DIFFICULTY_FONT_SIZE = TEXT_INSET, TEXT_BOX_HEIGHT, DIFFICULTY_FONT_SIZE
+Minimap.TEXT_INSET, Minimap.TEXT_BOX_HEIGHT = TEXT_INSET, TEXT_BOX_HEIGHT
 
 local barGuests = {}
+
+local function IsGuest(indicator)
+	return not IndicatorHidden(indicator) and indicator.Resolve():IsShown()
+end
 
 local function SyncBarGuests()
 	wipe(barGuests)
 	for indicatorIndex = 1, #indicators do
 		local indicator = indicators[indicatorIndex]
-		if InBar(indicator) and indicator.Resolve():IsShown() then barGuests[#barGuests + 1] = indicator.guest end
+		indicator.guesting = IsGuest(indicator)
+		if indicator.guesting then
+			barGuests[#barGuests + 1] = indicator.entry
+		else
+			indicator.entry.guest.Park()
+		end
 	end
-	BUI.MinimapButtonBar.SetGuests(barGuests)
+	BUI.MinimapIconBars.SetGuests(barGuests)
 end
 
 local function WatchIndicator(indicator)
@@ -834,24 +568,29 @@ local function WatchIndicator(indicator)
 	frame._buiNativeW, frame._buiNativeH = frame:GetSize()
 	HookSetPoint(frame, indicator.key, function() PositionIndicator(indicator) end)
 
-	indicator.guest = { Place = function(cell, size)
-		indicator.cell, indicator.cellSize = cell, size
-		PositionIndicator(indicator)
-	end }
-	hooksecurefunc(frame, 'Show', SyncBarGuests)
-	hooksecurefunc(frame, 'Hide', SyncBarGuests)
-	hooksecurefunc(frame, 'SetShown', SyncBarGuests)
+	indicator.entry = { key = indicator.key, guest = {
+		Place = function(cell, size)
+			indicator.cell, indicator.cellSize = cell, size
+			PositionIndicator(indicator)
+		end,
+		Park = function()
+			indicator.cell = nil
+			PositionIndicator(indicator)
+		end,
+	} }
+	local function Changed()
+		if IsGuest(indicator) ~= indicator.guesting then SyncBarGuests() end
+	end
+	hooksecurefunc(frame, 'Show', Changed)
+	hooksecurefunc(frame, 'Hide', Changed)
+	hooksecurefunc(frame, 'SetShown', Changed)
 end
 
-function PositionAllIndicators()
+local function PositionAllIndicators()
 	if not IsEnabled() then return end
 	for indicatorIndex = 1, #indicators do
 		local indicator = indicators[indicatorIndex]
-		if not indicator.hooked then
-			indicator.hooked = true
-			WatchIndicator(indicator)
-		end
-		PositionIndicator(indicator)
+		if not indicator.entry then WatchIndicator(indicator) end
 	end
 	TameLandingButton()
 	SyncBarGuests()
@@ -1035,58 +774,7 @@ function Minimap.ApplySettings()
 	local config = GetConfig()
 	if clockFrame      then Pixel.ApplyFont(clockFrame.text,      config.minimapClockSize, GetTextFont('minimapClockFont')) end
 	if zoneFrame       then Pixel.ApplyFont(zoneFrame.text,       config.minimapZoneSize,  GetTextFont('minimapZoneFont')) end
-	if difficultyFrame then Pixel.ApplyFont(difficultyFrame.text, DIFFICULTY_FONT_SIZE, BUI.GetGlobalFont()) end
-end
-
-Minimap.GetIconScale = GetIconScale
-
-function Minimap.SetIconScale(key, scale)
-	local point, x, y = IndicatorPlacement(FindIndicator(key))
-	local ratio = GetIconScale(key) / scale
-	SaveIndicatorPosition(key, point, x * ratio, y * ratio)
-	GetConfig().minimapIconScale[key] = scale
-	if IsEnabled() then PositionAllIndicators() end
-end
-
-function Minimap.GetIndicatorOffset(key)
-	local point, x, y = IndicatorPlacement(FindIndicator(key))
-	local iconScale = GetIconScale(key)
-	return point, x * iconScale, y * iconScale
-end
-
-function Minimap.SetIndicatorOffset(key, point, x, y)
-	local iconScale = GetIconScale(key)
-	SaveIndicatorPosition(key, point, x / iconScale, y / iconScale)
-	if IsEnabled() then PositionAllIndicators() end
-end
-
-function Minimap.PreviewIndicator(key, enabled)
-	previewing[key] = enabled or nil
-	if enabled and not ghosts[key] then ghosts[key] = CreateGhost(FindIndicator(key)) end
-	if not enabled and ghosts[key] then ghosts[key]:Hide() end
-	if key == 'difficulty' and LettersActive() then UpdateDifficultyText() end
-	if IsEnabled() then PositionAllIndicators() end
-end
-
-function Minimap.IsIndicatorPreviewing(key)
-	return previewing[key] == true
-end
-
-function Minimap.IsIndicatorInBar(key)
-	return GetConfig().minimapIconBar[key] == true
-end
-
-function Minimap.SetIndicatorInBar(key, inBar)
-	GetConfig().minimapIconBar[key] = inBar or nil
-	if IsEnabled() then PositionAllIndicators() end
-end
-
-function Minimap.IndicatorShowsInBar(key)
-	return InBar(FindIndicator(key))
-end
-
-function Minimap.ClearIndicatorPreviews()
-	for key in pairs(previewing) do Minimap.PreviewIndicator(key, false) end
+	if difficultyFrame then Pixel.ApplyFont(difficultyFrame.text, config.minimapDifficultySize, GetTextFont('minimapDifficultyFont')) end
 end
 
 local initialized = false
@@ -1102,6 +790,7 @@ function Minimap.Initialize()
 			if width == lastWidth and height == lastHeight then return end
 			lastWidth, lastHeight = width, height
 			UpdateBackdrop()
+			BUI.MinimapIconBars.Refresh()
 		end)
 
 		Events:Register('PLAYER_ENTERING_WORLD', 'MinimapDeferred', function()
