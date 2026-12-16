@@ -189,6 +189,34 @@ function Warband.Pin()
     if relativeTo ~= CharacterFrame then return end
     sheet:ClearAllPoints()
     sheet:SetPoint('TOPLEFT', UIParent, 'BOTTOMLEFT', spot[1], spot[2])
+    Warband.pinned = spot
+    C_Timer.After(0, Warband.Ride)
+end
+
+function Warband.Holding(sheet)
+    local spot = Warband.pinned
+    local _, relativeTo, relativePoint, x, y = sheet:GetPoint(1)
+    if relativeTo == CharacterFrame then return true end
+    return relativeTo == UIParent and relativePoint == 'BOTTOMLEFT' and math.abs(x - spot[1]) < 0.5 and math.abs(y - spot[2]) < 0.5
+end
+
+function Warband.Ride()
+    local spot, sheet = Warband.pinned, Skin.GetCharacterFrame()
+    if not spot or not sheet or not Warband.Holding(sheet) then return end
+    local left, top = CharacterFrame:GetLeft(), CharacterFrame:GetTop()
+    if not left or BUI.Tools.IsSecretValue(left) or BUI.Tools.IsSecretValue(top) then return end
+    local ratio = CharacterFrame:GetEffectiveScale() / sheet:GetEffectiveScale()
+    sheet:ClearAllPoints()
+    sheet:SetPoint('TOPLEFT', CharacterFrame, 'TOPLEFT', spot[1] - left * ratio, spot[2] - top * ratio)
+end
+
+function Warband.Release()
+    local sheet = Warband.pinned and Skin.GetCharacterFrame()
+    if sheet and Warband.Holding(sheet) then
+        sheet:ClearAllPoints()
+        sheet:SetPoint('TOPLEFT', CharacterFrame, 'TOPLEFT', 0, 0)
+    end
+    Warband.pinned = nil
 end
 
 function Warband.Entry(currencyID)
@@ -590,6 +618,7 @@ TokenFrame:HookScript('OnHide', function()
     Warband.Defer()
 end)
 CurrencyTransferMenu:HookScript('OnShow', Warband.OnTransferShown)
+CurrencyTransferMenu:HookScript('OnHide', Warband.Release)
 hooksecurefunc(CurrencyTransferMenu, 'SetPoint', Warband.KeepTransfer)
 Skin.OnToggle('characterFrame', function(enabled)
     if not enabled then Warband.Unfit() end
