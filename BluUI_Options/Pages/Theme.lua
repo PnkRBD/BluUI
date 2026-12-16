@@ -46,7 +46,7 @@ local COLOR_SECTIONS = {
 			{ role = 'page', name = 'Page', sub = 'Behind everything in the window', opacity = true },
 			{ role = 'sidebar', name = 'Sidebar', sub = 'Behind the page list' },
 			{ role = 'sidebarEdge', name = 'Sidebar edge', sub = 'The line beside the page list' },
-			{ role = 'panel', name = 'Panels', sub = 'Tables and grouped settings' },
+			{ role = 'panel', name = 'Panels', sub = 'Tables and grouped settings', opacity = true },
 			{ role = 'card', name = 'Cards', sub = 'Dashboard, help and profile cards' },
 			{ role = 'cardEdge', name = 'Card outline', sub = 'The thin line around each card' },
 			{ role = 'rule', name = 'Lines', sub = 'Between rows and beside the rail' },

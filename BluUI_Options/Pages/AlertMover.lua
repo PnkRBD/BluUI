@@ -84,7 +84,7 @@ end
 
 local function ResetTool(ui, tooltip, isChanged, reset)
 	return { slot = 'icon', reset = true, build = function(parent)
-		local button = ui.IconButton(parent, 'redo', tooltip, reset, 'text', 16, 'accent')
+		local button = ui.IconButton(parent, 'reset', tooltip, reset, 'text', 16, 'accent')
 		ui.Bind(button, function() button:SetShown(isChanged()) end)
 		return button
 	end }

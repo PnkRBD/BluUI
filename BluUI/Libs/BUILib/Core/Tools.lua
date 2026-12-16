@@ -13,10 +13,11 @@ local SWATCH_SIZE = 18
 local CONTROL_HEIGHT = 30
 local POP_WIDTH = 360
 local POP_PAD = 16
-local POP_ROW = 40
+local POP_ROW = 34
 local POP_GROUP = 12
 local POP_TITLE = 24
 local POP_CONTROL = 200
+local POP_SLIDER = 180
 local POP_RADIUS = 8
 local POP_OFFSET = 4
 local POP_DOT = 8
@@ -75,7 +76,7 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 			local current = tool.get()
 			local items = {}
 			for _, entry in ipairs(tool.entries) do
-				items[#items + 1] = { text = entry.text, checked = entry.value == current, callback = function()
+				items[#items + 1] = { title = entry.title, text = entry.text, checked = entry.value == current, callback = function()
 					tool.set(entry.value)
 					if after then after() end
 					window:Repaint()
@@ -131,7 +132,7 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 			y = y + POP_TITLE
 		end
 		local rows = {}
-		for _, option in ipairs(spec.options) do
+		for _, option in ipairs(spec.options or {}) do
 			if option.separator then
 				y = y + POP_GROUP / 2
 				local rule = kit.DottedRule(frame)
@@ -141,7 +142,7 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 			end
 			local row = CreateFrame('Frame', nil, frame)
 			row:SetPoint('TOPLEFT', POP_PAD, -y)
-			local control = kit.Tool(row, option, after)
+			local control = kit.Tool(row, option, after, true)
 			control:SetPoint('RIGHT')
 			local edge, room = control, control:GetWidth()
 			if option.color then
@@ -160,7 +161,12 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 			y = y + POP_ROW
 		end
 		for _, row in ipairs(rows) do row:SetSize(width - POP_PAD * 2, POP_ROW) end
-		frame:SetSize(width, y - (POP_ROW - CONTROL_HEIGHT) / 2 + POP_PAD)
+		if spec.build then
+			frame:SetWidth(width)
+			spec.build(frame, POP_PAD, y, width - POP_PAD * 2)
+		else
+			frame:SetSize(width, y - (POP_ROW - CONTROL_HEIGHT) / 2 + POP_PAD)
+		end
 		local watcher = CreateFrame('Frame')
 		frame:SetScript('OnShow', function(self)
 			if spec.onShow then spec.onShow() end
@@ -197,7 +203,7 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 		Widget.ShowMenuAnimated(active)
 	end
 
-	function kit.Tool(parent, tool, after)
+	function kit.Tool(parent, tool, after, compact)
 		local kind = Kind(tool)
 		if kind == 'custom' then
 			return tool.build(parent)
@@ -221,7 +227,7 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 		elseif kind == 'swatch' then
 			return kit.ColorSwatch(parent, tool, after)
 		elseif kind == 'slider' then
-			return kit.Slider(parent, tool.width or POP_CONTROL, { min = tool.min, max = tool.max, step = tool.step, get = tool.get, set = Changed(tool, after) })
+			return kit.Slider(parent, tool.width or (compact and POP_SLIDER or POP_CONTROL), { min = tool.min, max = tool.max, step = tool.step, get = tool.get, set = Changed(tool, after), compact = compact })
 		elseif kind == 'input' then
 			return kit.Input(parent, tool.width or POP_CONTROL, { placeholder = tool.placeholder, square = tool.square, get = tool.get, set = Changed(tool, after) })
 		end

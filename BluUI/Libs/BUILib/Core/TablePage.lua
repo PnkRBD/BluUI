@@ -15,6 +15,9 @@ local AVATAR_SIZE = 28
 local DROPDOWN_WIDTH = 112
 local SECTION_PAD = 32
 local STACK_PAD = 24
+local CAPTION_SIZE = 10
+local ROW_GAP = 1
+Layout.ROW_GAP = ROW_GAP
 local TITLE_DROP = 2
 local STACK_GAP = 20
 local TABLE_HEAD = 36
@@ -47,9 +50,10 @@ local SWITCH_WIDTH, SWITCH_HEIGHT = 40, 22
 local SLIDER_KNOB = 12
 local SLIDER_TRACK = 4
 local SLIDER_GAP = 6
-local SLIDER_STEP = 20
-local SLIDER_BOX = 52
-local STEP_SIGN = 12
+local SLIDER_STEP = 22
+local SLIDER_BOX = 40
+local COMPACT_HEIGHT = 20
+local STEP_SIGN = 9
 local TOGGLE_SIZE = 22
 local TOGGLE_GAP = 14
 local TOGGLE_INSET = 20
@@ -79,11 +83,10 @@ Layout.TableSection = Section
 function Section:AddRow(search)
 	local row = CreateFrame('Frame', nil, self.panel)
 	row:SetSize(self.panelWidth, ROW_HEIGHT)
-	local rule = self.window:Fill(row, 'rule', 'ARTWORK')
-	rule:SetPoint('TOPLEFT', ROW_INSET, 0)
-	rule:SetPoint('TOPRIGHT', -ROW_INSET, 0)
-	rule:SetHeight(1)
-	self.rows[#self.rows + 1] = { frame = row, rule = rule, search = search:lower() }
+	local stripe = self.window:Fill(row, 'panel')
+	stripe:SetPoint('TOPLEFT')
+	stripe:SetPoint('BOTTOMRIGHT', 0, ROW_GAP)
+	self.rows[#self.rows + 1] = { frame = row, stripe = stripe, search = search:lower() }
 	return row
 end
 
@@ -96,7 +99,6 @@ function Section:Layout(y, query)
 		if match then
 			row.frame:ClearAllPoints()
 			row.frame:SetPoint('TOPLEFT', 0, -panelHeight)
-			row.rule:SetShown(shown > 0)
 			shown = shown + 1
 			panelHeight = panelHeight + row.frame:GetHeight()
 		end
@@ -110,7 +112,6 @@ end
 
 function Section:SetLast(last)
 	self.last = last
-	self.rule:SetShown(not last)
 end
 
 function Section:Place(y, panelHeight)
@@ -187,7 +188,7 @@ function Layout.TableKit(window)
 
 	local function Stepper(parent, plus)
 		local button = CreateFrame('Button', nil, parent)
-		button:SetSize(SLIDER_STEP, CONTROL_HEIGHT)
+		button:SetSize(SLIDER_STEP, SLIDER_STEP)
 		window:Fill(button, 'secondary'):SetAllPoints()
 		Overlay(button)
 		local sign = kit.Glyph(button, plus and 'plus' or 'minus', STEP_SIGN, 'secondaryText')
@@ -207,8 +208,10 @@ function Layout.TableKit(window)
 	end
 
 	function kit.Slider(parent, width, spec)
+		local compact = spec.compact
+		local height = compact and COMPACT_HEIGHT or CONTROL_HEIGHT
 		local frame = CreateFrame('Frame', nil, parent)
-		frame:SetSize(width, CONTROL_HEIGHT)
+		frame:SetSize(width, height)
 		local step = spec.step or 1
 		local decimals, unit = 0, step
 		while math.abs(unit - math.floor(unit + 0.5)) > 0.0001 and decimals < 3 do
@@ -227,9 +230,13 @@ function Layout.TableKit(window)
 		end
 
 		local box = CreateFrame('Frame', nil, frame)
-		box:SetSize(spec.boxWidth or SLIDER_BOX, CONTROL_HEIGHT)
+		box:SetSize(spec.boxWidth or SLIDER_BOX, SLIDER_STEP)
 		box:SetPoint('RIGHT')
-		window:Fill(box, 'input'):SetAllPoints()
+		if compact then
+			kit.Box(box, 'input', 'inputEdge')
+		else
+			window:Fill(box, 'input'):SetAllPoints()
+		end
 		local edit = CreateFrame('EditBox', nil, box)
 		edit:SetAllPoints()
 		edit:SetAutoFocus(false)
@@ -241,13 +248,19 @@ function Layout.TableKit(window)
 
 		local slider = CreateFrame('Slider', nil, frame)
 		slider:SetOrientation('HORIZONTAL')
-		local plus = Stepper(frame, true)
-		plus:SetPoint('RIGHT', box, 'LEFT', -SLIDER_GAP, 0)
-		local minus = Stepper(frame, false)
-		minus:SetPoint('LEFT')
-		slider:SetPoint('LEFT', minus, 'RIGHT', SLIDER_GAP, 0)
-		slider:SetPoint('RIGHT', plus, 'LEFT', -SLIDER_GAP, 0)
-		slider:SetHeight(CONTROL_HEIGHT)
+		local minus, plus
+		if compact then
+			slider:SetPoint('LEFT')
+			slider:SetPoint('RIGHT', box, 'LEFT', -SLIDER_GAP, 0)
+		else
+			plus = Stepper(frame, true)
+			plus:SetPoint('RIGHT', box, 'LEFT', -SLIDER_GAP, 0)
+			minus = Stepper(frame, false)
+			minus:SetPoint('LEFT')
+			slider:SetPoint('LEFT', minus, 'RIGHT', SLIDER_GAP, 0)
+			slider:SetPoint('RIGHT', plus, 'LEFT', -SLIDER_GAP, 0)
+		end
+		slider:SetHeight(height)
 		slider:SetMinMaxValues(spec.min, spec.max)
 		slider:SetValueStep(step)
 		slider:SetObeyStepOnDrag(true)
@@ -283,8 +296,10 @@ function Layout.TableKit(window)
 			Show(value)
 			if userInput then spec.set(value) end
 		end)
-		minus:SetScript('OnClick', function() Set(slider:GetValue() - step) end)
-		plus:SetScript('OnClick', function() Set(slider:GetValue() + step) end)
+		if minus then
+			minus:SetScript('OnClick', function() Set(slider:GetValue() - step) end)
+			plus:SetScript('OnClick', function() Set(slider:GetValue() + step) end)
+		end
 		edit:SetScript('OnEnterPressed', function(self)
 			local typed = tonumber(self:GetText())
 			if typed then Set(typed, true) else Show(Settle(spec.get())) end
@@ -452,6 +467,7 @@ function Layout.TableKit(window)
 			Widget.HideTip()
 		end)
 		button:SetScript('OnClick', function() onClick() end)
+		button.glyph = glyph
 		function button:SetActive(active)
 			self:SetShown(active)
 		end
@@ -768,7 +784,8 @@ function Layout.TableKit(window)
 		local panelX = stacked and 0 or math.floor(width * PANEL_SHARE)
 		local section = setmetatable({ window = window, frame = frame, rows = {}, buttons = {}, panelWidth = width - panelX, pad = pad, headHeight = spec.columns and TABLE_HEAD or nil }, Section)
 
-		local title = kit.Text(frame, spec.title, 13, 'text')
+		local caption = spec.title and (spec.title:find('|', 1, true) and spec.title or spec.title:upper())
+		local title = kit.Text(frame, caption, CAPTION_SIZE, 'muted', nil, 'title')
 		title:SetPoint('TOPLEFT', 0, -(pad + TITLE_DROP))
 
 		for _, buttonSpec in ipairs(spec.buttons or {}) do
@@ -795,7 +812,6 @@ function Layout.TableKit(window)
 
 		local panel = CreateFrame('Frame', nil, frame)
 		panel:SetWidth(section.panelWidth)
-		window:Fill(panel, 'panel'):SetAllPoints()
 		section.panel = panel
 
 		function section:Measure()
@@ -803,7 +819,7 @@ function Layout.TableKit(window)
 			if stacked then
 				for _, button in ipairs(self.buttons) do buttonsWidth = buttonsWidth + button:GetWidth() + BUTTON_GAP end
 			end
-			local leftHeight = TITLE_DROP + kit.Height(title)
+			local leftHeight = spec.title and (TITLE_DROP + kit.Height(title)) or 0
 			if description then
 				description:SetWidth(stacked and (width - buttonsWidth - LEFT_GAP) or math.min(LEFT_WIDTH, panelX - LEFT_GAP))
 				leftHeight = leftHeight + descriptionGap + kit.Height(description)
@@ -818,7 +834,7 @@ function Layout.TableKit(window)
 				leftHeight = leftHeight + 28 + CONTROL_HEIGHT
 			end
 			self.leftHeight = leftHeight
-			self.panelTop = stacked and (pad + leftHeight + STACK_GAP) or pad
+			self.panelTop = stacked and (pad + leftHeight + (leftHeight > 0 and STACK_GAP or 0)) or pad
 			panel:ClearAllPoints()
 			panel:SetPoint('TOPLEFT', panelX, -self.panelTop)
 		end
@@ -833,10 +849,6 @@ function Layout.TableKit(window)
 			underline:SetHeight(1)
 		end
 
-		local rule = kit.DottedRule(frame)
-		rule:SetPoint('BOTTOMLEFT')
-		rule:SetPoint('BOTTOMRIGHT')
-		section.rule = rule
 		return section
 	end
 
@@ -868,27 +880,29 @@ function Layout.TableKit(window)
 	return kit
 end
 
-function Layout.PinnedHead(tab, window, kit, spec, block, onSearch)
+function Layout.PinnedHead(tab, window, kit, spec, block, onSearch, inset)
+	inset = inset or 0
 	local head = CreateFrame('Frame', nil, tab.pinned)
 	head:SetPoint('TOPLEFT')
 	head:SetSize(tab.width, 1)
 	local top = kit.Header(head, spec.icon, spec.title, spec.placeholder, onSearch, spec.tools, spec.back) + HEADER_GAP
 	local rule = kit.DottedRule(head)
-	rule:SetPoint('TOPLEFT', 0, -top)
+	rule:SetPoint('TOPLEFT', inset, -top)
 	rule:SetPoint('TOPRIGHT', 0, -top)
 	top = top + 1
+	local headTop = top
 	if spec.preview then
-		local band = kit.PreviewBand(head, tab.width, spec.preview.height)
-		band:SetPoint('TOPLEFT', 0, -(top + PREVIEW_GAP))
+		local band = kit.PreviewBand(head, tab.width - inset, spec.preview.height)
+		band:SetPoint('TOPLEFT', inset, -(top + PREVIEW_GAP))
 		spec.preview.build(band, kit)
 		top = top + PREVIEW_GAP + spec.preview.height + PREVIEW_GAP
 		local under = kit.DottedRule(head)
-		under:SetPoint('TOPLEFT', 0, -top)
+		under:SetPoint('TOPLEFT', inset, -top)
 		under:SetPoint('TOPRIGHT', 0, -top)
 		top = top + 1
 	end
 	tab:SetPinnedHeight(top)
-	return head, top, Layout.AlignPinned(tab, head, block)
+	return head, top, Layout.AlignPinned(tab, head, block), headTop
 end
 
 function Layout.DisableWhen(window, isDisabled, parent, dims)

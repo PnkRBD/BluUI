@@ -21,17 +21,20 @@ function Layout.RailPage(tab, shell, spec)
 	local page = {}
 	local adapter
 
+	local tall = spec.rail.tall
 	local block = CreateFrame('Frame', nil, tab.child)
 	block:SetWidth(tab.width)
-	local head, top, Align = Layout.PinnedHead(tab, window, kit, spec, block, spec.placeholder and function(text)
+	local head, top, Align, headTop = Layout.PinnedHead(tab, window, kit, spec, block, spec.placeholder and function(text)
 		query = text
 		page:Resize()
-	end)
-	local contentTop = top + (tab.topPadding or Layout.DEFAULT_PADDING) + BLOCK_GAP
+	end, tall and contentX)
+	local padding = (tab.topPadding or Layout.DEFAULT_PADDING) + BLOCK_GAP
+	local contentTop = top + padding
+	local railTop = tall and (headTop + padding) or contentTop
 
 	local railScroll = Controls.ScrollFrame(head, railWidth + SCROLL_PAD * 2, 1, 1, railWidth)
 	railScroll:ClearAllPoints()
-	railScroll:SetPoint('TOPLEFT', -SCROLL_PAD, -(contentTop - SCROLL_PAD))
+	railScroll:SetPoint('TOPLEFT', -SCROLL_PAD, -(railTop - SCROLL_PAD))
 	railScroll:SetPoint('BOTTOM', tab.frame, 'BOTTOM', 0, -SCROLL_PAD)
 	local rail = Layout.Rail(window, railScroll.child, railWidth - RAIL_SCROLL, {
 		style = spec.rail.style,
@@ -58,7 +61,7 @@ function Layout.RailPage(tab, shell, spec)
 	end
 
 	local divider = window:Fill(head, 'rule', 'ARTWORK')
-	divider:SetPoint('TOP', head, 'TOP', 0, -contentTop)
+	divider:SetPoint('TOP', head, 'TOP', 0, tall and 0 or -contentTop)
 	divider:SetPoint('LEFT', head, 'LEFT', railWidth + math.floor(RAIL_GAP / 2), 0)
 	divider:SetPoint('BOTTOM', tab.frame, 'BOTTOM', 0, 0)
 	divider:SetWidth(1)

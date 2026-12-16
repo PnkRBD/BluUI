@@ -5,7 +5,7 @@ local Controls = BUILib.Controls
 local Widget = BUILib.Widget
 local Theme = BUILib.Theme
 
-local TOPBAR_HEIGHT = 52
+local TOPBAR_HEIGHT = 40
 local RAIL_WIDTH = 200
 local NAV_TOP = 22
 local NAV_PITCH = 38
@@ -17,13 +17,16 @@ local PAGE_MIN_HEIGHT = 240
 local FOOTER_GAP = 8
 local GRIP_SIZE = 14
 local NAV_RAIL_INSET = 12
-local PORTRAIT_SIZE = 32
-local BRAND_SIZE = 15
+local BRAND_X = 16
+local BRAND_SIZE = 13
 local BAR_ICON_BOX = 28
 local BAR_ICON_GLYPH = 14
 local BAR_ICON_EDGE = 9
 local CARD_HEAD = 50
 local CARD_PAD = 14
+local BOX_HEIGHT = 44
+local BOX_PAD = 12
+local BOX_GAP = 10
 local BORDER_ACCENT_SCALE = 0.45
 local GRIP_ACCENT_SCALE = 0.85
 local GRIP_IDLE_ALPHA = 0.55
@@ -50,7 +53,7 @@ function Layout.ThemeOverride(theme, role, mode)
 end
 
 function Layout.ThemeChromeColor(theme, role, mode)
-	if role == 'edge' and theme.edgeAccent ~= false and not Layout.ThemeOverride(theme, 'edge', mode) then
+	if role == 'edge' and theme.edgeAccent == true and not Layout.ThemeOverride(theme, 'edge', mode) then
 		local red, green, blue = Theme.GetAccent()
 		return { red * BORDER_ACCENT_SCALE, green * BORDER_ACCENT_SCALE, blue * BORDER_ACCENT_SCALE, 1 }
 	end
@@ -140,17 +143,6 @@ local function BuildChipRail(window, navConfig)
 		end
 	end
 	return buttons, 16 - y
-end
-
-function Layout.PlayerPortrait(texture)
-	local function Refresh() SetPortraitTexture(texture, 'player') end
-	local owner = texture:GetParent()
-	local watcher = CreateFrame('Frame', nil, owner)
-	watcher:RegisterUnitEvent('UNIT_PORTRAIT_UPDATE', 'player')
-	watcher:RegisterEvent('PORTRAITS_UPDATED')
-	watcher:SetScript('OnEvent', Refresh)
-	owner:HookScript('OnShow', Refresh)
-	Refresh()
 end
 
 local function BarIcon(window, parent, glyph, tooltip, onClick)
@@ -415,25 +407,16 @@ function Layout.TitleBar(window, config)
 	window:Fill(bar, 'bar'):SetAllPoints()
 
 	if config.brand ~= false then
-		local portrait = bar:CreateTexture(nil, 'ARTWORK', nil, 2)
-		portrait:SetSize(PORTRAIT_SIZE, PORTRAIT_SIZE)
-		portrait:SetPoint('LEFT', 16, 0)
-		if config.icon then
-			portrait:SetTexture(config.icon)
-		else
-			Layout.PlayerPortrait(portrait)
-		end
-		portrait:SetMask(BUILib.GetLibMedia('circle_mask'))
-
-		local brand = window:Text(bar, Widget.StripColorCodes(config.title or 'BUILib'), BRAND_SIZE, 'barText')
-		brand:SetPoint('LEFT', portrait, 'RIGHT', 12, 0)
+		window:Text(bar, Widget.StripColorCodes(config.title or 'BUILib'), BRAND_SIZE, 'barText'):SetPoint('LEFT', BRAND_X, 0)
 	end
 
 	local close = BarIcon(window, bar, 'x', 'Close', function() window.frame:Hide() end)
 	close:SetPoint('RIGHT', -BAR_ICON_EDGE, 0)
 
 	if config.card then
-		BarIcon(window, bar, 'minus', 'Minimize', function() window:Minimize() end):SetPoint('RIGHT', Widget.Unwrap(close), 'LEFT')
+		local minimize = BarIcon(window, bar, 'minus', 'Minimize', function() window:Minimize() end)
+		minimize:SetPoint('RIGHT', Widget.Unwrap(close), 'LEFT')
+		BarIcon(window, bar, 'shrink', 'Shrink to a small box', function() window:Shrink() end):SetPoint('RIGHT', Widget.Unwrap(minimize), 'LEFT')
 		Layout.MinimizedCard(window, config, Widget.Unwrap(close))
 	end
 
@@ -567,9 +550,40 @@ function Layout.MinimizedCard(window, config, windowClose)
 		card:SetSize(Widget.EvenSize(math.max(x + 7, text + cog:GetWidth() + 117 + CARD_PAD * 2)), CARD_HEAD + 41)
 	end
 
+	local box = CreateFrame('Button', nil, UIParent)
+	box:SetFrameStrata(frame:GetFrameStrata())
+	box:SetFrameLevel(frame:GetFrameLevel())
+	box:SetHeight(BOX_HEIGHT)
+	box:SetMovable(true)
+	box:SetClampedToScreen(true)
+	box:RegisterForDrag('LeftButton')
+	box:SetScript('OnDragStart', box.StartMoving)
+	box:SetScript('OnDragStop', box.StopMovingOrSizing)
+	box:Hide()
+	box._paintOwner = frame
+	local boxEdges, boxBackground = Layout.FrameChrome(box)
+	for _, edge in ipairs(boxEdges) do window:Paint(edge, 'edge') end
+	window:Paint(boxBackground, 'page')
+	kit.Hover(box)
+	box:HookScript('OnEnter', function(self) Widget.ShowTip(self, 'Back to full size') end)
+	box:HookScript('OnLeave', Widget.HideTip)
+	box:SetScript('OnClick', spec.onRestore)
+	local boxLogo = box:CreateTexture(nil, 'ARTWORK')
+	boxLogo:SetSize(28, 28)
+	boxLogo:SetPoint('LEFT', BOX_PAD, 0)
+	boxLogo:SetTexture(config.icon)
+	boxLogo:SetMask(BUILib.GetLibMedia('circle_mask'))
+	local boxTitle = window:Text(box, Widget.StripColorCodes(config.title or 'BUILib'), 12, 'barText')
+	boxTitle:SetPoint('BOTTOMLEFT', boxLogo, 'RIGHT', BOX_GAP, 0)
+	local boxPage = window:Text(box, '', 11, 'muted')
+	boxPage:SetPoint('TOPLEFT', boxTitle, 'BOTTOMLEFT', 0, -1)
+	local grow = kit.Glyph(box, 'resize', 13, 'barIcon')
+	grow:SetPoint('RIGHT', -BOX_PAD, 0)
+
 	frame:HookScript('OnShow', function()
 		minimized = false
 		card:Hide()
+		box:Hide()
 	end)
 	frame:HookScript('OnHide', function()
 		if not minimized then Closed() end
@@ -588,6 +602,23 @@ function Layout.MinimizedCard(window, config, windowClose)
 		card:ClearAllPoints()
 		card:SetPoint('TOPRIGHT', UIParent, 'BOTTOMLEFT', x + 8 + CARD_PAD, y + CARD_HEAD / 2 + 1)
 		card:Show()
+	end
+
+	function window:Shrink()
+		local right, top = frame:GetRight(), frame:GetTop()
+		local page = ''
+		for _, item in ipairs(spec.items()) do
+			if item.current then page = item.label end
+		end
+		boxPage:SetText(page)
+		local text = math.max(boxTitle:GetStringWidth(), boxPage:GetStringWidth())
+		box:SetWidth(Widget.EvenSize(BOX_PAD * 2 + 28 + BOX_GAP + text + BOX_GAP * 2 + grow:GetWidth()))
+		minimized = true
+		frame:Hide()
+		box:SetScale(frame:GetScale())
+		box:ClearAllPoints()
+		box:SetPoint('TOPRIGHT', UIParent, 'BOTTOMLEFT', right, top)
+		box:Show()
 	end
 end
 

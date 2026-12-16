@@ -31,6 +31,7 @@ local GHOST_TINT_ALPHA = 0.3
 local GROUP_INDENT = 20
 local TINT_ALPHA = 0.07
 local COUNT_GAP = 10
+local ROW_GAP = Layout.ROW_GAP
 
 Layout.DRAG_TITLE_X = DRAG_TITLE_X
 
@@ -51,7 +52,6 @@ function Board:AddSwitch(label, get, set, tip, room)
 	local kit = self.kit
 	local cell = CreateFrame('Button', nil, self.panel)
 	cell:SetHeight(CELL_HEIGHT)
-	kit.Hover(cell)
 	local switch = kit.Switch(cell, get, set)
 	switch:SetPoint('LEFT', SWITCH_X, 0)
 	switch.toggle:EnableMouse(false)
@@ -106,7 +106,7 @@ function Board:AddTools(name, sub, tools, after, icon)
 		end,
 	}
 	row.controls = placer.controls
-	return row
+	return row, title, subtitle
 end
 
 local function DragGhost(board)
@@ -115,7 +115,7 @@ local function DragGhost(board)
 	local kit = board.kit
 	local ghost = CreateFrame('Frame', nil, board.panel)
 	ghost:SetFrameLevel(board.panel:GetFrameLevel() + 10)
-	ghost:SetSize(board.panelWidth, DRAG_ROW)
+	ghost:SetSize(board.panelWidth, board.dragRow)
 	kit.Fill(ghost, 'control'):SetAllPoints()
 	ghost.tint = kit.Fill(ghost, 'positive', 'BACKGROUND', 1)
 	ghost.tint:SetAllPoints()
@@ -232,7 +232,15 @@ end
 
 local function PaintGroups(board)
 	local drag, window = board.drag, board.window
-	for _, row in ipairs(drag.rows) do TintRow(row) end
+	local places = {}
+	for _, row in ipairs(drag.rows) do
+		TintRow(row)
+		if row.place then
+			local list = row.dragGroup or drag
+			places[list] = (places[list] or 0) + 1
+			row.place:SetText(places[list])
+		end
+	end
 	local ghost = drag.ghost
 	if not ghost then return end
 	if drag.dragging then
@@ -276,7 +284,7 @@ local function PlaceGhost(board)
 	local _, cursorY = GetCursorPosition()
 	local ghostY = cursorY / board.frame:GetEffectiveScale() + drag.grabOffset - board.panel:GetTop()
 	Motion.To(drag.ghost, 'y', ghostY, 0)
-	return ghostY - DRAG_ROW / 2
+	return ghostY - board.dragRow / 2
 end
 
 local function TrackDrag(board)
@@ -392,22 +400,58 @@ local function EndDrag(board, frame)
 	for _, row in ipairs(drag.dimmed) do Motion.To(row, 'alpha', 1, DROP_TIME, { easing = Ease.outCubic }) end
 end
 
+local function ShowGrip(row, shown)
+	row.grip:SetShown(shown)
+	row.place:SetShown(not shown)
+end
+
+local function WatchGrip(watcher)
+	local drag = watcher.drag
+	local row = drag.gripped
+	if row:IsMouseOver() or drag.dragging == row then return end
+	ShowGrip(row, false)
+	drag.gripped = nil
+	watcher:Hide()
+end
+
+local function Grip(board, row)
+	local drag = board.drag
+	if drag.gripped == row then return end
+	if drag.gripped then ShowGrip(drag.gripped, false) end
+	drag.gripped = row
+	ShowGrip(row, true)
+	drag.watcher:Show()
+end
+
 function Board:DragList(onMove, onDrop)
-	self.drag = { rows = {}, onMove = onMove, onDrop = onDrop }
+	local watcher = CreateFrame('Frame', nil, self.panel)
+	watcher:Hide()
+	watcher:SetScript('OnUpdate', WatchGrip)
+	self.drag = { rows = {}, onMove = onMove, onDrop = onDrop, watcher = watcher }
+	watcher.drag = self.drag
 end
 
 function Board:DragRows()
 	return self.drag.rows
 end
 
+function Board:FilterDragRows(text)
+	self.drag.query = text
+end
+
 function Board:AddDragRow(label, room, sub, icon, group)
 	local kit, drag = self.kit, self.drag
 	local row = Section.AddRow(self, sub and (label .. ' ' .. sub) or label)
-	row:SetHeight(DRAG_ROW)
+	row:SetHeight(self.dragRow)
 	row.dragGroup = group
 	drag.rows[#drag.rows + 1] = row
 	Tint(self, row)
-	kit.Glyph(row, 'grabber', GRABBER_SIZE, 'faint'):SetPoint('LEFT', kit.ROW_INSET, 0)
+	row.grip = kit.Glyph(row, 'grabber', GRABBER_SIZE, 'muted')
+	row.grip:SetPoint('LEFT', kit.ROW_INSET, 0)
+	row.grip:Hide()
+	row.place = kit.Text(row, '', 11, 'muted')
+	row.place:SetPoint('CENTER', row.grip)
+	row:SetScript('OnEnter', function(frame) Grip(self, frame) end)
 	local textX = DragTextX(icon)
 	if icon then
 		row.icon = row:CreateTexture(nil, 'ARTWORK')
@@ -530,6 +574,7 @@ function Board:Layout(y, query)
 	local cellWidth = math.floor(room / columns)
 	local shown, caption = 0, nil
 	local dragging = self.drag and self.drag.dragging
+	local listQuery = self.drag and self.drag.query or ''
 	for _, row in ipairs(self.rows) do
 		local header = row.frame.dragGroup
 		if row.kind == 'caption' then
@@ -539,6 +584,7 @@ function Board:Layout(y, query)
 			row.match = query == '' or row.search:find(query, 1, true) ~= nil
 		else
 			row.match = query == '' or row.search:find(query, 1, true) ~= nil
+			if row.match and listQuery ~= '' and row.frame.place then row.match = row.search:find(listQuery, 1, true) ~= nil end
 			if row.match then
 				shown = shown + 1
 				if header then header.dragEntry.match = true elseif caption then caption.match = true end
@@ -570,8 +616,19 @@ function Board:Layout(y, query)
 	end
 	local top = self.headHeight or (first and first.kind == 'cell' and PAD or 0)
 	local height, column, x = top, 0, CELL_INSET
+	local lines = 0
 	local function Break()
 		if column == 0 then return end
+		lines = lines + 1
+		local band = self.bands[lines]
+		if not band then
+			band = self.window:Fill(self.panel, 'panel')
+			self.bands[lines] = band
+		end
+		band:ClearAllPoints()
+		band:SetPoint('TOPLEFT', 0, -height)
+		band:SetSize(self.panelWidth, CELL_HEIGHT - ROW_GAP)
+		band:Show()
 		height = height + CELL_HEIGHT
 		column, x = 0, CELL_INSET
 	end
@@ -588,7 +645,7 @@ function Board:Layout(y, query)
 			else
 				Break()
 				local indent = IndentOf(row.frame)
-				row.rule:SetShown(height > top)
+				row.stripe:SetShown(row.kind ~= 'caption' and row.kind ~= 'header')
 				row.frame:SetPoint('TOPLEFT', indent, -height)
 				row.frame:SetWidth(self.panelWidth - indent)
 				height = height + row.frame:GetHeight()
@@ -596,6 +653,7 @@ function Board:Layout(y, query)
 		end
 	end
 	Break()
+	for index = lines + 1, #self.bands do self.bands[index]:Hide() end
 	if self.drag then PaintGroups(self) end
 	return self:Place(y, height + (last and last.kind == 'cell' and PAD or 0))
 end
@@ -605,6 +663,8 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit)
 		local board = setmetatable(kit.Section(parent, width, spec), Board)
 		board.kit = kit
 		board.stacked = spec.stacked == true
+		board.dragRow = spec.dragRow or DRAG_ROW
+		board.bands = {}
 		return board
 	end
 end
@@ -619,19 +679,11 @@ local GRID_GAP = 8
 local Grid = setmetatable({}, { __index = Section })
 Grid.__index = Grid
 
-local function FullRule(grid)
-	local rule = grid.rows[#grid.rows].rule
-	rule:ClearAllPoints()
-	rule:SetPoint('TOPLEFT')
-	rule:SetPoint('TOPRIGHT')
-end
-
 function Grid:AddGroup(label)
 	local row = Section.AddRow(self, '')
 	row:SetHeight(GRID_GROUP)
 	self.window:Fill(row, 'gridGroup', 'BACKGROUND', 1):SetAllPoints()
 	self.kit.Text(row, label:upper(), 10, 'muted', nil, 'title'):SetPoint('LEFT', GRID_PAD, 0)
-	FullRule(self)
 	return row
 end
 
@@ -722,7 +774,6 @@ function Grid:AddLine(cells, search)
 			hover:SetScript('OnLeave', Widget.HideTip)
 		end
 	end
-	FullRule(self)
 	return row
 end
 
