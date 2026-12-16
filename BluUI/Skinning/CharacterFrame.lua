@@ -33,7 +33,7 @@ local STATS_W       = 264
 local STATS_GAP     = 22
 local TOP_Y         = -60
 local BOTTOM_PAD    = 12
-local HEADER = { BAR_H = 48, TOP_PAD = 12, SUBTITLE_GAP = 1 }
+local HEADER = { BAR_H = 48, LEVEL_X = 13, LEVEL_SIZE = 30, NAME_SIZE = 16, SPEC_SIZE = 11, NAME_GAP = 6, SUBTITLE_GAP = 1 }
 
 local LEFT_X  = 22
 local MODEL_X = LEFT_X + SLOT_SIZE + MODEL_GAP
@@ -2318,10 +2318,20 @@ local function BuildFrame()
     titleBar.closeBtn.frame:EnableMouse(false)
     BindBlizzardClose(titleBar.closeBtn.frame)
 
+    frame.levelText = titleBar:CreateFontString(nil, 'OVERLAY')
+    Pixel.ApplyFont(frame.levelText, HEADER.LEVEL_SIZE, FONT, '')
+    frame.levelText:SetPoint('LEFT', titleBar, 'LEFT', Pixel.Scale(HEADER.LEVEL_X), 0)
+    Painter.Text(frame.levelText, 'skinText')
+
     frame.titleText:ClearAllPoints()
-    frame.titleText:SetPoint('TOPLEFT', titleBar, 'TOPLEFT', Pixel.Scale(14), Pixel.Scale(-HEADER.TOP_PAD))
+    Pixel.ApplyFont(frame.titleText, HEADER.NAME_SIZE, FONT, '')
+    frame.titleText:SetPoint('BOTTOMLEFT', frame.levelText, 'RIGHT', Pixel.Scale(HEADER.NAME_GAP), 0)
+    Painter.Custom(frame.titleText, function(text)
+        local _, classFile = UnitClass('player')
+        text:SetTextColor(C_ClassColor.GetClassColor(classFile):GetRGB())
+    end)
     frame.subText = frame:CreateFontString(nil, 'OVERLAY')
-    Pixel.ApplyFont(frame.subText, 11, FONT, '')
+    Pixel.ApplyFont(frame.subText, HEADER.SPEC_SIZE, FONT, '')
     frame.subText:SetPoint('TOPLEFT', frame.titleText, 'BOTTOMLEFT', 0, Pixel.Scale(-HEADER.SUBTITLE_GAP))
     Painter.Text(frame.subText, 'skinLabel')
 
@@ -2345,18 +2355,12 @@ local function UpdateSubtitle()
     if not frame then return end
     frame.titleText:SetText(UnitPVPName('player') or UnitName('player'))
     local level = UnitLevel('player')
+    frame.levelText:SetText(IsSecretValue(level) and '' or level)
     local _, classFile = UnitClass('player')
-    local specName
+    local className = LOCALIZED_CLASS_NAMES_MALE[classFile]
     local specIndex = C_SpecializationInfo.GetSpecialization()
-    if specIndex then
-        local _, name = C_SpecializationInfo.GetSpecializationInfo(specIndex)
-        specName = name
-    end
-    local parts = {}
-    if not IsSecretValue(level) then parts[#parts + 1] = 'Level ' .. level end
-    if specName then parts[#parts + 1] = specName end
-    parts[#parts + 1] = LOCALIZED_CLASS_NAMES_MALE[classFile]
-    frame.subText:SetText(table.concat(parts, '  '))
+    local specName = specIndex and select(2, C_SpecializationInfo.GetSpecializationInfo(specIndex))
+    frame.subText:SetText(specName and (specName .. ' ' .. className) or className)
 end
 
 local function RefreshSlots()
