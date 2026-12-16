@@ -142,8 +142,9 @@ local function Park(button)
 	button._buiOriginalFuncs.SetParent(button, parking)
 	button:Hide()
 end
+AddonButtons.Park = Park
 
-function AddonButtons.Dress(button, parent, size, iconSize, borderSize, level)
+function AddonButtons.Dress(button, parent, size, iconSize, borderSize, level, zoom)
 	local original = button._buiOriginalFuncs
 	original.SetParent(button, parent)
 	original.SetScale(button, 1)
@@ -156,7 +157,8 @@ function AddonButtons.Dress(button, parent, size, iconSize, borderSize, level)
 		icon:ClearAllPoints()
 		icon:SetPoint('CENTER')
 		icon:SetSize(iconSize, iconSize)
-		icon:SetTexCoord(ICON_CROP, 1 - ICON_CROP, ICON_CROP, 1 - ICON_CROP)
+		local crop = 0.5 - (0.5 - ICON_CROP) / (zoom or 1)
+		icon:SetTexCoord(crop, 1 - crop, crop, 1 - crop)
 		icon:Show()
 	end
 	local highlight = button.GetHighlightTexture and button:GetHighlightTexture()
@@ -316,6 +318,8 @@ end
 
 function AddonButtons.Entries()
 	local excluded = Config().excluded
+	local live = {}
+	for _, button in ipairs(Sorted(false)) do live[button] = true end
 	local entries = {}
 	for _, button in ipairs(Sorted(true)) do
 		local name = button:GetName()
@@ -325,6 +329,7 @@ function AddonButtons.Entries()
 				label = (name:gsub('^' .. LDB_PREFIX, '')),
 				icon = button._buiIcon and button._buiIcon:GetTexture(),
 				included = not excluded[name],
+				live = live[button] == true,
 			}
 		end
 	end

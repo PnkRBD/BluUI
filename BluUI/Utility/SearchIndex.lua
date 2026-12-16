@@ -91,11 +91,11 @@ local entries = {
 	{ label = "Import", page = "cdm", tab = 9, panel = "Custom bars", keywords = "custom bars import copy character alt duplicate" },
 
 
-	{ label = "Buffs", page = "minimap", tab = 6, panel = "Frames", keywords = "buff aura weapon enchant size rows growth sort timer stack anchor offset font outline swipe edge tooltip cancel right click position" },
-	{ label = "Debuffs", page = "minimap", tab = 6, panel = "Frames", keywords = "debuff aura dispel border size rows growth sort timer stack anchor offset font outline swipe edge tooltip position" },
-	{ label = "Buff blacklist", page = "minimap", tab = 7, panel = "Filters", keywords = "blacklist hide filter buff debuff spell recently seen share unit frames" },
-	{ label = "Pinned debuffs", page = "minimap", tab = 7, panel = "Filters", keywords = "pinned whitelist only show debuffs sated exhaustion bloodlust heroism hero" },
-	{ label = "Pinned buffs", page = "minimap", tab = 7, panel = "Filters", keywords = "pinned whitelist only show buffs" },
+	{ label = "Buffs", page = "minimap", tab = 5, panel = "Frames", keywords = "buff aura weapon enchant size rows growth sort timer stack anchor offset font outline swipe edge tooltip cancel right click position" },
+	{ label = "Debuffs", page = "minimap", tab = 5, panel = "Frames", keywords = "debuff aura dispel border size rows growth sort timer stack anchor offset font outline swipe edge tooltip position" },
+	{ label = "Buff blacklist", page = "minimap", tab = 6, panel = "Filters", keywords = "blacklist hide filter buff debuff spell recently seen share unit frames" },
+	{ label = "Pinned debuffs", page = "minimap", tab = 6, panel = "Filters", keywords = "pinned whitelist only show debuffs sated exhaustion bloodlust heroism hero" },
+	{ label = "Pinned buffs", page = "minimap", tab = 6, panel = "Filters", keywords = "pinned whitelist only show buffs" },
 	{ label = "Player cast bar", page = "castbars", tab = 1, panel = "Player cast bar", keywords = "cast bar player enable unlock position anchor class color spell icon" },
 	{ label = "Bar", page = "castbars", tab = 1, panel = "Player cast bar", keywords = "cast bar color border background texture width height border size strata layer" },
 	{ label = "Text", page = "castbars", tab = 1, panel = "Player cast bar", keywords = "cast bar text size spell name cast target name length latency lag strata offset" },
@@ -143,12 +143,12 @@ local entries = {
 	{ label = "Bloodlust", page = "auras", tab = 1, panel = "General", keywords = "bloodlust heroism time warp primal rage fury of the aspects lust timer alert countdown tts sated exhaustion icon swipe" },
 
 	{ label = "Map", page = "minimap", tab = 1, panel = "Map", keywords = "minimap map enable size pixels scale border width position from right from top unlock move anchor" },
-	{ label = "Indicators", page = "minimap", tab = 2, panel = "Indicators", keywords = "difficulty mail crafting orders garrison mission indicators anchor letters text align folio queue eye button bar" },
+	{ label = "Icons", page = "minimap", tab = 2, panel = "Icons", keywords = "icons icon bars show as drawer button bar flyout pin add corner offset zoom mail crafting orders folio queue eye indicators map icons" },
+	{ label = "Addon buttons", page = "minimap", tab = 2, panel = "Icons", keywords = "addon buttons drawer side tab button bar icon size spacing per line align gap offset show hide order drag search" },
 	{ label = "Clock", page = "minimap", tab = 3, panel = "Text", keywords = "clock 24-hour server time size offset" },
 	{ label = "Zone name", page = "minimap", tab = 3, panel = "Text", keywords = "zone name text size color offset" },
+	{ label = "Difficulty", page = "minimap", tab = 3, panel = "Text", keywords = "difficulty letters instance mythic heroic raid font size offset" },
 	{ label = "Datatext bar", page = "minimap", tab = 4, panel = "Datatext bar", keywords = "datatext minimap bar side gap modules ping fps latency font size color" },
-	{ label = "Addon buttons", page = "minimap", tab = 5, panel = "Addon buttons", keywords = "addon buttons drawer side button bar icon size spacing per line align gap offset map icons mail folio group together apart" },
-	{ label = "Buttons", page = "minimap", tab = 5, panel = "Buttons", keywords = "addon buttons show hide order drag" },
 
 	{ label = "Datatext", page = "datatext", keywords = "datatext info bar module on off enable unlock lock drag eye new bar new panel delete" },
 	{ label = "Position", page = "datatext", panel = "Position", keywords = "anchor x y offset strata frame level align below minimap mirror chat layering" },
@@ -319,7 +319,7 @@ local tabNames = {
 	unitframes = { 'Appearance', 'Tags', 'Player', 'Target', 'Target of target', 'Focus', 'Pet', 'Boss', 'Filters', 'Groups', 'Party', 'Raid', 'Group filters', 'HoT slots' },
 	settings = { 'Appearance', 'Sound', 'Skinning', 'Visibility', 'Modules', 'Help', 'Theme' },
 	qol = { 'Combat', 'Interface', 'Automation', 'Graphics', 'Danger zone', 'Mythic+' },
-	minimap = { 'Map', 'Indicators', 'Clock and zone', 'Datatext bar', 'Drawer and buttons', 'Frames', 'Filters' },
+	minimap = { 'Map', 'Icons', 'Clock and zone', 'Datatext bar', 'Frames', 'Filters' },
 	exportimport = { 'Profiles', 'Export and import', 'Addons', 'Spec profiles' },
 }
 
