@@ -22,10 +22,10 @@ local PREVIEW_TICK = 2
 local MENU_WIDTH = 160
 local OFFSET_RANGE = 250
 local COMBO_WIDTH = 230
-local BAR_WIDTH = 200
 local CORNER_WIDTH = 230
-local LIST_WIDTH = 330
+local LIST_WIDTH = 390
 local LIST_ROW = 38
+local NOTE_HEIGHT = 14
 local PICK_WIDTH = 380
 local PICK_ROW = 32
 local PICK_ROWS = 8
@@ -35,7 +35,8 @@ local STRIP_ICONS = 4
 local STRIP_ICON = 16
 local STRIP_X = 176
 local GAP = 8
-local DASH_HEIGHT = 30
+local DASH = { HEIGHT = 28, PAD = 12, PLUS = 10, GAP = 6, STARTS = { 0, 0.75 } }
+local GHOST = { ALPHA = 0.38, EDGE = { 0.55, 0.55, 0.6 }, INSET = 10, HEIGHT = 24, PAD = 9, GAP = 6, GLYPH = 12 }
 local DOT_TILE = 8
 local TOGGLE_TILE = 26
 local TOGGLE_GAP = 4
@@ -122,6 +123,7 @@ local preview
 local fonts
 local railPage
 local editing = 1
+local showInactive = false
 
 local Window, Repaint = BUI.OptionsKit.Window, BUI.OptionsKit.Repaint
 
@@ -270,6 +272,36 @@ local function SetHidden(entry, hidden)
 	end
 end
 
+local function ShiftBar(bar, x, y)
+	local moveX, moveY = x - bar.offsetX, y - bar.offsetY
+	bar.offsetX, bar.offsetY = x, y
+	if not bar.linked or not Pinning() then return end
+	for _, other in ipairs(Bars()) do
+		if other ~= bar and other.linked then
+			other.offsetX = max(-OFFSET_RANGE, min(OFFSET_RANGE, other.offsetX + moveX))
+			other.offsetY = max(-OFFSET_RANGE, min(OFFSET_RANGE, other.offsetY + moveY))
+		end
+	end
+end
+
+local function TidyLinks()
+	local linked = {}
+	for _, bar in ipairs(Bars()) do
+		if bar.linked then linked[#linked + 1] = bar end
+	end
+	if #linked == 1 then linked[1].linked = nil end
+end
+
+local function SetLinked(index, on)
+	local bars = Bars()
+	bars[index].linked = on or nil
+	if not on then
+		TidyLinks()
+	elseif #bars == 2 then
+		bars[1].linked, bars[2].linked = true, true
+	end
+end
+
 local function Pin(entry, barIndex)
 	if barIndex and entry.hidden then SetHidden(entry, false) end
 	IconBars.Pin({ entry.key }, barIndex)
@@ -298,6 +330,41 @@ local function ConfirmModule(value)
 		end,
 		onCancel = Repaint,
 	})
+end
+
+local function DashEdges(frame)
+	local edges = {}
+	for _, side in ipairs({ 'TOP', 'BOTTOM', 'LEFT', 'RIGHT' }) do
+		local flat = side == 'TOP' or side == 'BOTTOM'
+		for _, start in ipairs(DASH.STARTS) do
+			local edge = frame:CreateTexture(nil, 'BORDER')
+			edge:SetTexture(BUILib.GetLibMedia('dots'), 'REPEAT', 'REPEAT', 'NEAREST')
+			if flat then
+				edge:SetPoint(side .. 'LEFT')
+				edge:SetPoint(side .. 'RIGHT')
+				edge:SetHeight(1)
+			else
+				edge:SetPoint('TOP' .. side)
+				edge:SetPoint('BOTTOM' .. side)
+				edge:SetWidth(1)
+			end
+			edge.flat, edge.start = flat, start
+			edges[#edges + 1] = edge
+		end
+	end
+	return edges
+end
+
+local function SizeDashes(edges, width, height)
+	for _, edge in ipairs(edges) do
+		local start = edge.start
+		local stop = start + (edge.flat and width or height) / DOT_TILE
+		if edge.flat then
+			edge:SetTexCoord(start, stop, 0, 1)
+		else
+			edge:SetTexCoord(start, 0, stop, 0, start, 1, stop, 1)
+		end
+	end
 end
 
 local function BuildPreview(band)
@@ -343,6 +410,40 @@ local function BuildPreview(band)
 	vignette:SetTexture('Interface\\FullScreenTextures\\LowHealth')
 	vignette:SetBlendMode('BLEND')
 	vignette:SetVertexColor(0, 0, 0, 0.45)
+
+	local ghosts = CreateFrame('Button', nil, card)
+	ghosts:SetPoint('TOPLEFT', GHOST.INSET, -GHOST.INSET)
+	ghosts:SetFrameLevel(stage:GetFrameLevel() + 20)
+	local ghostGlyph = ghosts:CreateTexture(nil, 'ARTWORK')
+	Widget.SetGlyph(ghostGlyph, BUILib.GetLibMedia('eye'))
+	ghostGlyph:SetSize(GHOST.GLYPH, GHOST.GLYPH)
+	ghostGlyph:SetPoint('LEFT', GHOST.PAD, 0)
+	local ghostLabel = Window():Text(ghosts, 'Show inactive icons', 11, 'muted')
+	ghostLabel:SetPoint('LEFT', ghostGlyph, 'RIGHT', GHOST.GAP, 0)
+	ghosts:SetSize(Widget.EvenSize(GHOST.PAD * 2 + GHOST.GLYPH + GHOST.GAP + ghostLabel:GetStringWidth()), GHOST.HEIGHT)
+	local ghostEdges = {}
+	for index, side in ipairs({ 'TOP', 'BOTTOM', 'LEFT', 'RIGHT' }) do
+		local edge = Window():Fill(ghosts, 'rule', 'BORDER')
+		if index < 3 then
+			edge:SetPoint(side .. 'LEFT')
+			edge:SetPoint(side .. 'RIGHT')
+			edge:SetHeight(1)
+		else
+			edge:SetPoint('TOP' .. side)
+			edge:SetPoint('BOTTOM' .. side)
+			edge:SetWidth(1)
+		end
+		ghostEdges[index] = edge
+	end
+
+	local function PaintGhosts()
+		for _, edge in ipairs(ghostEdges) do Window():Paint(edge, showInactive and 'accent' or 'rule') end
+		Window():Paint(ghostGlyph, showInactive and 'accent' or 'muted')
+		Window():Paint(ghostLabel, showInactive and 'text' or 'muted')
+	end
+	PaintGhosts()
+	ghosts:SetScript('OnEnter', function(self) Widget.ShowTip(self, 'Also draw the icons that are not on the map right now') end)
+	ghosts:SetScript('OnLeave', Widget.HideTip)
 
 	local hint = card:CreateFontString(nil, 'OVERLAY')
 	Pixel.ApplyFont(hint, 9, FONT, '')
@@ -509,8 +610,9 @@ local function BuildPreview(band)
 			local startX, startY, baseX, baseY = cursorX / effective, cursorY / effective, bar.offsetX, bar.offsetY
 			self:SetScript('OnUpdate', function()
 				local nowX, nowY = GetCursorPosition()
-				bar.offsetX = max(-OFFSET_RANGE, min(OFFSET_RANGE, floor(baseX + (nowX / effective - startX) / uiScale + 0.5)))
-				bar.offsetY = max(-OFFSET_RANGE, min(OFFSET_RANGE, floor(baseY + (nowY / effective - startY) / uiScale + 0.5)))
+				ShiftBar(bar,
+					max(-OFFSET_RANGE, min(OFFSET_RANGE, floor(baseX + (nowX / effective - startX) / uiScale + 0.5))),
+					max(-OFFSET_RANGE, min(OFFSET_RANGE, floor(baseY + (nowY / effective - startY) / uiScale + 0.5))))
 				RefreshBars()
 			end)
 		end)
@@ -535,7 +637,7 @@ local function BuildPreview(band)
 	RefreshBars = function()
 		local config = interfaceDB.iconBars
 		local bars = Bars()
-		local lists, loose = Placement(Live)
+		local lists, loose = Placement(showInactive and Shown or Live)
 		local selected = Pinning() and editing or 1
 		local home = IconBars.Home()
 		local room = Minimap:GetWidth() * Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale()
@@ -564,6 +666,18 @@ local function BuildPreview(band)
 						ApplyArt(tile.icon, entry)
 					else
 						tile.more:SetSize(size * 0.7, size * 0.7)
+					end
+					local ghost = entry ~= nil and not entry.live
+					tile:SetBackdropColor(TILE_COLOR[1], TILE_COLOR[2], TILE_COLOR[3], ghost and 0 or TILE_COLOR[4])
+					tile:SetBackdropBorderColor(0, 0, 0, ghost and 0 or 1)
+					tile.art:SetAlpha(ghost and GHOST.ALPHA or 1)
+					if ghost and not tile.dashes then
+						tile.dashes = DashEdges(tile)
+						for _, edge in ipairs(tile.dashes) do edge:SetVertexColor(GHOST.EDGE[1], GHOST.EDGE[2], GHOST.EDGE[3]) end
+					end
+					if tile.dashes then
+						if ghost then SizeDashes(tile.dashes, size, size) end
+						for _, edge in ipairs(tile.dashes) do edge:SetShown(ghost) end
 					end
 					tile:Show()
 				end
@@ -843,8 +957,16 @@ local function BuildPreview(band)
 		RefreshTextBar()
 	end
 
+	ghosts:SetScript('OnClick', function()
+		showInactive = not showInactive
+		PaintGhosts()
+		card:UpdatePreview()
+	end)
+
 	local ticker
 	card:HookScript('OnShow', function(self)
+		showInactive = false
+		PaintGhosts()
 		self:UpdatePreview()
 		ticker = C_Timer.NewTicker(PREVIEW_TICK, function() self:UpdatePreview() end)
 	end)
@@ -887,9 +1009,17 @@ end
 local function BarCombo(ui)
 	local rows = {}
 	local dirty = false
-	local anchor, host, left, top, inner, addButton
+	local anchor, host, left, top, inner, addButton, note
 	local spec = { width = LIST_WIDTH }
 	local Fill
+
+	local function PaintLine(row)
+		local bar = Bars()[row.index]
+		if not bar then return end
+		Widget.SetGlyph(row.eye.glyph, BUILib.GetLibMedia(bar.hidden and 'hide' or 'eye'))
+		Window():Paint(row.eye.glyph, bar.hidden and 'muted' or 'text')
+		Window():Paint(row.link.glyph, bar.linked and 'accent' or 'muted')
+	end
 
 	local function Close()
 		if anchor.popover then anchor.popover:Hide() end
@@ -923,11 +1053,29 @@ local function BarCombo(ui)
 		row.extra = ui.Text(row, '', 11, 'muted')
 		row.trash = ui.IconButton(row, 'delete', 'Delete this bar, its icons go to the flyout', function()
 			IconBars.Remove(row.index)
+			TidyLinks()
 			if editing > row.index or (editing == row.index and editing > 1) then editing = editing - 1 end
 			dirty = true
 			Fill()
 		end)
 		row.trash:SetPoint('RIGHT', -6, 0)
+		row.eye = ui.IconButton(row, 'eye', 'Show or hide this bar and everything on it', function()
+			local bar = Bars()[row.index]
+			bar.hidden = not bar.hidden or nil
+			IconBars.Refresh()
+			RefreshPreview()
+			dirty = true
+			Fill()
+		end)
+		row.eye:SetPoint('RIGHT', row.trash, 'LEFT', -4, 0)
+		row.eye:HookScript('OnLeave', function() PaintLine(row) end)
+		row.link = ui.IconButton(row, 'link', 'Linked bars move together when you drag or nudge one', function()
+			SetLinked(row.index, not Bars()[row.index].linked)
+			dirty = true
+			Fill()
+		end)
+		row.link:SetPoint('RIGHT', row.eye, 'LEFT', -4, 0)
+		row.link:HookScript('OnLeave', function() PaintLine(row) end)
 		row:SetScript('OnClick', function()
 			editing = row.index
 			dirty = true
@@ -963,10 +1111,18 @@ local function BarCombo(ui)
 			row.extra:SetPoint('LEFT', STRIP_X + min(count, STRIP_ICONS) * (STRIP_ICON + 2) + (count > 0 and 2 or 0), 0)
 			row.extra:SetText(count > STRIP_ICONS and ('+' .. (count - STRIP_ICONS)) or (count == 0 and 'Empty' or ''))
 			row.trash:SetShown(#bars > 1)
+			row.link:SetShown(#bars > 1)
+			PaintLine(row)
 			row:Show()
 			y = y + LIST_ROW
 		end
 		for index = #bars + 1, #rows do rows[index]:Hide() end
+		note:SetShown(#bars > 1)
+		if #bars > 1 then
+			note:ClearAllPoints()
+			note:SetPoint('TOPLEFT', left + 12, -(y + GAP))
+			y = y + GAP + NOTE_HEIGHT
+		end
 		addButton:SetShown(#bars < IconBars.MAX)
 		if addButton:IsShown() then
 			addButton:ClearAllPoints()
@@ -978,6 +1134,7 @@ local function BarCombo(ui)
 
 	spec.build = function(frame, x, y, width)
 		host, left, top, inner = frame, x, y, width
+		note = ui.Text(frame, 'Bars with the chain lit move together.', 11, 'muted')
 		addButton = ui.Button(frame, 'Add a bar', 'secondary', function()
 			local index = IconBars.Add()
 			if index then editing = index end
@@ -994,7 +1151,7 @@ local function BarCombo(ui)
 
 	return { build = function(parent)
 		anchor = CreateFrame('Button', nil, parent)
-		anchor:SetSize(BAR_WIDTH, 30)
+		anchor:SetSize(COMBO_WIDTH, 30)
 		ui.Fill(anchor, 'control'):SetAllPoints()
 		ui.Hover(anchor, true)
 		local label = ui.Text(anchor, '', 12, 'controlText')
@@ -1152,28 +1309,22 @@ local function IconPicker(ui)
 
 	return { slot = 'input', build = function(parent)
 		local button = CreateFrame('Button', nil, parent)
-		button:SetHeight(DASH_HEIGHT)
-		ui.Hover(button)
-		for _, side in ipairs({ 'TOP', 'BOTTOM', 'LEFT', 'RIGHT' }) do
-			local edge = button:CreateTexture(nil, 'BORDER')
-			edge:SetTexture(BUILib.GetLibMedia('dots'), 'REPEAT', 'REPEAT', 'NEAREST')
-			if side == 'TOP' or side == 'BOTTOM' then
-				edge:SetPoint(side .. 'LEFT')
-				edge:SetPoint(side .. 'RIGHT')
-				edge:SetHeight(1)
-				edge:SetHorizTile(true)
-			else
-				edge:SetPoint('TOP' .. side)
-				edge:SetPoint('BOTTOM' .. side)
-				edge:SetWidth(1)
-				edge:SetTexCoord(0, 0, DASH_HEIGHT / DOT_TILE, 0, 0, 1, DASH_HEIGHT / DOT_TILE, 1)
-			end
-			Window():Paint(edge, 'muted')
+		local plus = ui.Glyph(button, 'plus', DASH.PLUS, 'text')
+		plus:SetPoint('LEFT', DASH.PAD, 0)
+		local label = ui.Text(button, 'Add icons', 11, 'text')
+		label:SetPoint('LEFT', DASH.PAD + DASH.PLUS + DASH.GAP, 0)
+		local width = Widget.EvenSize(DASH.PAD * 2 + DASH.PLUS + DASH.GAP + label:GetStringWidth())
+		button:SetSize(width, DASH.HEIGHT)
+		local edges = DashEdges(button)
+		SizeDashes(edges, width, DASH.HEIGHT)
+		local function Tone(edgeRole, textRole)
+			for _, edge in ipairs(edges) do Window():Paint(edge, edgeRole) end
+			Window():Paint(plus, textRole)
+			Window():Paint(label, textRole)
 		end
-		ui.Glyph(button, 'plus', 12, 'text'):SetPoint('LEFT', 12, 0)
-		local label = ui.Text(button, 'Add icons', 12, 'text')
-		label:SetPoint('LEFT', 30, 0)
-		button:SetWidth(Widget.EvenSize(30 + label:GetStringWidth() + 12))
+		Tone('muted', 'text')
+		button:SetScript('OnEnter', function() Tone('accent', 'accent') end)
+		button:SetScript('OnLeave', function() Tone('muted', 'text') end)
 		button:SetScript('OnClick', function(self) ui.Popover(self, spec) end)
 		return button
 	end }
@@ -1219,8 +1370,8 @@ end
 
 local function OffsetTool(bar)
 	return { icon = 'location', tooltip = 'Nudge this bar', title = 'Offsets', options = {
-		Kit.Pixels({ label = 'Horizontal offset', min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1, get = function() return bar().offsetX end, set = function(value) bar().offsetX = value end }),
-		Kit.Pixels({ label = 'Vertical offset', min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1, get = function() return bar().offsetY end, set = function(value) bar().offsetY = value end }),
+		Kit.Pixels({ label = 'Horizontal offset', min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1, get = function() return bar().offsetX end, set = function(value) ShiftBar(bar(), value, bar().offsetY) end }),
+		Kit.Pixels({ label = 'Vertical offset', min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1, get = function() return bar().offsetY end, set = function(value) ShiftBar(bar(), bar().offsetX, value) end }),
 	} }
 end
 
@@ -1230,12 +1381,14 @@ local function BarRows(ui, board, page)
 	local _, loose, _, byKey = Placement(Shown)
 	local entries = BarEntries(bar, byKey, {})
 
-	board:AddTools('Bar', format('%d of %d bars. Pick one to edit it, or drag it on the preview to move it', #bars, IconBars.MAX), {
+	local mates = {}
+	for _, other in ipairs(bars) do
+		if bar.linked and other.linked and other ~= bar then mates[#mates + 1] = other.name end
+	end
+	local about = #mates > 0 and ('Linked: it moves together with ' .. table.concat(mates, ' and '))
+		or format('%d of %d bars. Pick one to edit it, or drag it on the preview to move it', #bars, IconBars.MAX)
+	board:AddTools('Bar', about, {
 		BarCombo(ui),
-		EyeTool(ui, 'Show or hide this bar and everything on it', function() return EditingBar().hidden == true end, function(off)
-			EditingBar().hidden = off or nil
-			IconBars.Refresh()
-		end),
 		{ icon = 'text', size = 11, tooltip = 'Rename this bar', title = 'Rename', options = {
 			{ kind = 'input', label = 'Name', placeholder = 'Bar name', get = function() return EditingBar().name end, set = function(value)
 				value = strtrim(value)
