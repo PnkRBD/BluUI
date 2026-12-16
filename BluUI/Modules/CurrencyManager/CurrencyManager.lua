@@ -321,8 +321,12 @@ local function ShowRowMenu(row)
 end
 
 local RowEnter = function(self)
-    GameTooltip:SetOwner(self, 'ANCHOR_NONE')
-    GameTooltip:SetPoint('TOPRIGHT', self, 'TOPLEFT', -6, 0)
+    if CurrencyTransferMenu:IsShown() then
+        GameTooltip:SetOwner(self, 'ANCHOR_NONE')
+        GameTooltip:SetPoint('TOPRIGHT', self, 'TOPLEFT', -6, 0)
+    else
+        GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
+    end
     GameTooltip:SetCurrencyToken(self._listIndex)
     if self._isTransferable then Warband.AddHolders(GameTooltip, self._currencyID) end
     GameTooltip:Show()
