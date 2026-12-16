@@ -233,12 +233,18 @@ function Warband.AfterClick(row)
 end
 
 function Warband.PlaceTransfer()
-    if not CurrencyTransferMenu:IsShown() then return end
+    if Warband.placing or not CurrencyTransferMenu:IsShown() then return end
     local anchor = panel and panel:IsShown() and panel or Skin.GetCharacterFrame() or CharacterFrame
+    Warband.placing = true
     CurrencyTransferMenu:ClearAllPoints()
     CurrencyTransferMenu:SetPoint('TOPLEFT', anchor, 'TOPRIGHT', Pixel.Scale(Warband.TRANSFER_GAP), 0)
     CurrencyTransferMenu:SetFrameStrata('DIALOG')
     CurrencyTransferMenu:SetClampedToScreen(true)
+    Warband.placing = false
+end
+
+function Warband.KeepTransfer()
+    if Warband.Linked() then Warband.PlaceTransfer() end
 end
 
 function Warband.OnTransferShown()
@@ -584,6 +590,7 @@ TokenFrame:HookScript('OnHide', function()
     Warband.Defer()
 end)
 CurrencyTransferMenu:HookScript('OnShow', Warband.OnTransferShown)
+hooksecurefunc(CurrencyTransferMenu, 'SetPoint', Warband.KeepTransfer)
 Skin.OnToggle('characterFrame', function(enabled)
     if not enabled then Warband.Unfit() end
 end)
