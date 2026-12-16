@@ -1989,13 +1989,14 @@ local function MakeToggleButton(parent, options)
     end)
     button:HookScript('OnLeave', GameTooltip_Hide)
     button:SetScript('OnClick', options.onClick or function() BUI[options.module].Toggle() end)
+    if options.relay then BUI.SecureRelay.Attach(button, { action = BUI.CurrencyManager[options.relay], fresh = true }) end
     return button
 end
 
 local TOGGLES = {
-    { key = 'PortalManager', icon = 'Interface\\Icons\\Spell_Arcane_PortalDalaran', title = 'Portals', module = 'PortalManager' },
-    { key = 'CurrencyManager', icon = 'Interface\\Icons\\INV_Misc_Coin_01', title = 'Currency', module = 'CurrencyManager' },
-    { key = 'ReputationManager', icon = 'Interface\\Icons\\Achievement_Reputation_01', title = 'Reputation', module = 'ReputationManager' },
+    { key = 'PortalManager', icon = 'Interface\\Icons\\Spell_Arcane_PortalDalaran', title = 'Portals', module = 'PortalManager', relay = 'LeaveAction' },
+    { key = 'CurrencyManager', icon = 'Interface\\Icons\\INV_Misc_Coin_01', title = 'Currency', module = 'CurrencyManager', relay = 'SheetAction' },
+    { key = 'ReputationManager', icon = 'Interface\\Icons\\Achievement_Reputation_01', title = 'Reputation', module = 'ReputationManager', relay = 'LeaveAction' },
     { key = 'GreatVault', atlas = 'gficon-chest-evergreen-greatvault-complete', crop = { 0.173, 0.858, 0.093, 0.872 }, title = 'Great Vault', onClick = function() WeeklyRewards_ShowUI() end },
 }
 local toggleButtons = {}
@@ -2314,6 +2315,7 @@ local function BuildFrame()
     local cog = IconButton(frame, 'cog', 'Sheet settings', function() settingsSlide.Toggle() end)
     cog:SetPoint('RIGHT', titleBar.closeBtn.frame, 'LEFT', Pixel.Scale(-4), 0)
     cog:SetFrameLevel(frame:GetFrameLevel() + 10)
+    BUI.SecureRelay.Attach(cog, { action = BUI.CurrencyManager.LeaveAction, fresh = true })
 
     titleBar.closeBtn.frame:EnableMouse(false)
     BindBlizzardClose(titleBar.closeBtn.frame)
