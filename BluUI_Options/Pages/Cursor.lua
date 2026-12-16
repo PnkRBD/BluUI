@@ -7,6 +7,7 @@ local RING_TEXTURE = BUI.C.CURSOR_RING_TEXTURE
 local PAGE_WIDTH = 960
 local MENU_WIDTH = 170
 local SLIDER_WIDTH = 240
+local VISIBILITY_ROOM = 240
 local POINTER_SIZE = 18
 local POINTER_TIP_X, POINTER_TIP_Y = 5, 2
 local GCD_DURATION = 1.2
@@ -16,20 +17,6 @@ local RINGS = {
 	{ key = 'main', name = 'Main ring', about = 'Your primary cursor outline' },
 	{ key = 'inner', name = 'Inner ring', about = 'Sits inside the main ring' },
 	{ key = 'outer', name = 'Outer ring', about = 'Sits outside the main ring' },
-}
-
-local function Scene(label, name)
-	return { label = label, texture = BUI.C.MEDIA_PATH .. 'cursor_preview_' .. name .. '.tga', aspect = 1 }
-end
-
-local BACKGROUNDS = {
-	{ label = 'Dark' },
-	Scene('Jungle ruins', 'jungle'),
-	Scene('Molten', 'molten'),
-	Scene('Fel', 'fel'),
-	Scene('Silvermoon', 'silvermoon'),
-	Scene('Garden', 'garden'),
-	Scene('Void', 'void'),
 }
 
 local BEHAVIORS = {
@@ -232,38 +219,27 @@ local function RingRow(board, ring)
 end
 
 local function CursorBoard(kit, parent, width)
-	local board = kit.Board(parent, width, {
-		stacked = true,
-		title = 'Cursor',
-		description = 'Rings that follow the mouse. The size sets the main ring; the inner and outer rings sit relative to it.',
-	})
-	board:AddTools('Cursor size', 'Diameter of the main ring in pixels', {
-		{ build = function(parent)
-			return kit.Slider(parent, SLIDER_WIDTH, { min = 8, max = 160, step = 1, get = function() return Config().size end, set = function(value)
-				Config().size = value
-				Restyle()
-			end })
-		end },
-	})
-	board:AddTools('Show the rings', 'Always, or only while in combat', {
-		{ build = function(parent)
-			return kit.Select(parent, {
-				icon = 'eye',
-				label = 'Visibility',
-				value = function() return Config().combatOnly and 'In combat only' or 'Always shown' end,
-				items = VisibilityItems,
-			})
-		end },
-	})
+	local board = kit.Board(parent, width, { stacked = true })
+	local half = math.floor(board.panelWidth / 2)
+	local row = board:AddRow('Cursor size', 'Diameter of the main ring in pixels', board.panelWidth - half + SLIDER_WIDTH,
+		'cursor size diameter of the main ring in pixels show the rings always or only while in combat visibility')
+	local slider = kit.Slider(row, SLIDER_WIDTH, { min = 8, max = 160, step = 1, get = function() return Config().size end, set = function(value)
+		Config().size = value
+		Restyle()
+	end })
+	slider:SetPoint('RIGHT', row, 'LEFT', half - kit.ROW_INSET, 0)
+	kit.RowTitle(row, 'Show the rings', 'Always, or only while in combat', half + kit.ROW_INSET, half - kit.ROW_INSET * 2 - VISIBILITY_ROOM)
+	kit.Select(row, {
+		icon = 'eye',
+		label = 'Visibility',
+		value = function() return Config().combatOnly and 'In combat only' or 'Always shown' end,
+		items = VisibilityItems,
+	}):SetPoint('RIGHT', -kit.ROW_INSET, 0)
 	return board
 end
 
 local function RingsBoard(kit, parent, width)
-	local board = BUI.ResetBoard(kit, kit.Board(parent, width, {
-		stacked = true,
-		title = 'Rings',
-		description = 'Main, inner and outer. Each ring has its own behavior, colour, size and layer.',
-	}))
+	local board = BUI.ResetBoard(kit, kit.Board(parent, width, { stacked = true, title = 'Rings' }))
 	for _, ring in ipairs(RINGS) do RingRow(board, ring) end
 	return board
 end
@@ -288,7 +264,6 @@ BUI.PageEngine.RegisterPage('cursor', {
 				title = 'Live preview',
 				caption = 'Move and click here to try it',
 				action = { text = 'Reset to defaults', onClick = Reset },
-				backgrounds = BACKGROUNDS,
 				build = function(stage, kit) preview = BuildPreview(stage, kit) end,
 			},
 		})
