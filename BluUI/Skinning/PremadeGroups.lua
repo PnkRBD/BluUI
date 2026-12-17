@@ -10,6 +10,7 @@ local Pixel = BUI.Pixel
 local PALETTE = Skin.PALETTE
 
 local BUTTON_H = 24
+local SMALL_TEXT_SIZE = 10
 local FRAME = {
 	width = 960, height = 624, slotX = 16, slotY = -116, edge = 12, footerY = 12, scrollPad = 8,
 	sideW = 240, toolbarY = 12,
@@ -214,9 +215,14 @@ local function CountKeys(set)
 	return count
 end
 
+local function TextFont(size)
+	if size <= SMALL_TEXT_SIZE then return BUI.ThemeFontPath('body') end
+	return FONT
+end
+
 local function Text(parent, size, role, justify)
 	local text = parent:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(text, size, FONT, '')
+	Pixel.ApplyFont(text, size, TextFont(size), '')
 	text:SetJustifyH(justify or 'LEFT')
 	text:SetWordWrap(false)
 	Painter.Text(text, role)
