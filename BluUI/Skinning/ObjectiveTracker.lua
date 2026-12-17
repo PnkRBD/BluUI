@@ -190,6 +190,16 @@ local function PanelColor(key, role)
 	return Painter.Color(role)
 end
 
+local function CardTint(settings, flat)
+	local tint = settings.cardTextureColor
+	if tint then return tint[1], tint[2], tint[3] end
+	if flat then
+		local red, green, blue = Painter.Color('skinBackground')
+		return red, green, blue
+	end
+	return CARD_TEXTURE_TINT[1], CARD_TEXTURE_TINT[2], CARD_TEXTURE_TINT[3]
+end
+
 local function ApplyPanelStyle(panel)
 	local settings = GetSettings()
 	local opacity = settings.cardOpacity / 100
@@ -205,15 +215,15 @@ local function ApplyPanelStyle(panel)
 			overlay:SetPoint('BOTTOMRIGHT', panel, 'BOTTOMRIGHT', -inset, inset)
 			panel.__buiCardTexture = overlay
 		end
-		local tint = settings.cardTextureColor or CARD_TEXTURE_TINT
+		local red, green, blue = CardTint(settings, false)
 		overlay:SetTexture(texturePath)
-		overlay:SetVertexColor(tint[1], tint[2], tint[3], opacity)
+		overlay:SetVertexColor(red, green, blue, opacity)
 		overlay:Show()
 		opacity = 0
 	elseif overlay then
 		overlay:Hide()
 	end
-	local red, green, blue = Painter.Color('skinBackground')
+	local red, green, blue = CardTint(settings, true)
 	panel:SetBackdropColor(red, green, blue, opacity)
 	panel:SetBackdropBorderColor(borderRed, borderGreen, borderBlue, borderAlpha)
 end
@@ -1960,8 +1970,8 @@ local function BuildBoards(ui, parent, width)
 		end) }
 	end
 	local function TextureTint()
-		local tint = settings.cardTextureColor or CARD_TEXTURE_TINT
-		return tint[1], tint[2], tint[3], 1
+		local red, green, blue = CardTint(settings, settings.cardTexture == FLAT_TEXTURE_OPTION)
+		return red, green, blue, 1
 	end
 	local function ApplyLines()
 		ApplyCardStyle()
@@ -2003,11 +2013,11 @@ local function BuildBoards(ui, parent, width)
 
 	local panel = BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, title = 'Panel', description = 'The dark card behind the tracker and the lines inside it.' }), 'Reset all')
 	panel:AddTools('Background', 'Texture, tint and opacity', {
-		{ kind = 'swatch', tooltip = 'Texture tint', get = TextureTint, set = function(red, green, blue)
+		{ kind = 'swatch', tooltip = 'Background color', get = TextureTint, set = function(red, green, blue)
 			settings.cardTextureColor = { red, green, blue }
 		end, default = Shipped(function()
-			local tint = factory.cardTextureColor or CARD_TEXTURE_TINT
-			return tint[1], tint[2], tint[3], 1
+			local red, green, blue = CardTint(factory, settings.cardTexture == FLAT_TEXTURE_OPTION)
+			return red, green, blue, 1
 		end) },
 		{ entries = textureItems, get = function() return settings.cardTexture end, set = Store('cardTexture'), default = ShippedValue('cardTexture') },
 		{ tooltip = 'Opacity', title = 'Background', options = {
