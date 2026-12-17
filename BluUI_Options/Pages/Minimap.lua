@@ -330,8 +330,18 @@ local function BuildPreview(band)
 	card:SetAllPoints()
 	local stage = CreateFrame('Frame', nil, card)
 	stage:SetSize(PREVIEW_MAP + 8, PREVIEW_MAP + 8)
-	stage:SetPoint('CENTER')
 	stage:SetFrameLevel(card:GetFrameLevel() + 5)
+
+	local stageShiftX, stageShiftY = 0, 0
+	local function PlaceStage(shiftX, shiftY)
+		stageShiftX, stageShiftY = shiftX, shiftY
+		local left = floor((card:GetWidth() - stage:GetWidth()) / 2 + shiftX + 0.5)
+		local top = floor((card:GetHeight() - stage:GetHeight()) / 2 - shiftY + 0.5)
+		stage:ClearAllPoints()
+		stage:SetPoint('TOPLEFT', card, 'TOPLEFT', left, -top)
+	end
+	PlaceStage(0, 0)
+	card:HookScript('OnSizeChanged', function() PlaceStage(stageShiftX, stageShiftY) end)
 
 	local interfaceDB, scale, uiScale
 
@@ -770,9 +780,8 @@ local function BuildPreview(band)
 		local texts = Datatext.ModuleEnabled() and config.enabled and Datatext.BuildSampleParts(config) or {}
 		local count = #texts
 		for index = count + 1, #textParts do textParts[index]:Hide() end
-		stage:ClearAllPoints()
 		if count == 0 then
-			stage:SetPoint('CENTER')
+			PlaceStage(0, 0)
 			textBar:Hide()
 			return
 		end
@@ -822,7 +831,7 @@ local function BuildPreview(band)
 		local gap = PreviewPixels(config.gap)
 		local inside = config.anchor == 'INSIDE_TOP' or config.anchor == 'INSIDE_BOTTOM'
 		local shift = inside and 0 or -0.5
-		stage:SetPoint('CENTER', card, 'CENTER', shift * anchor.offsetX * (width + gap), shift * anchor.offsetY * (height + gap))
+		PlaceStage(shift * anchor.offsetX * (width + gap), shift * anchor.offsetY * (height + gap))
 		textBar:SetSize(width, height)
 		textBar:ClearAllPoints()
 		textBar:SetPoint(anchor.selfPoint, borderFrame, anchor.minimapPoint, anchor.offsetX * gap, anchor.offsetY * gap)
