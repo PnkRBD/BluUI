@@ -365,7 +365,7 @@ local function TrackedBoard(ui, parent, width, bar, page)
 			x = x + size + TOOL_GAP
 		end
 		if entry.custom then
-			Put(ui.IconButton(row, 'erase', 'Remove ' .. entry.name, function()
+			Put(ui.IconButton(row, 'x', 'Remove ' .. entry.name, function()
 				table.remove(spells, StoredIndex(spells, entry.stored))
 				Apply()
 				RefreshList(page)

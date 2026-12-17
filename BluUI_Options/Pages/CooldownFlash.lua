@@ -73,7 +73,7 @@ local function SpellTools(entry, name)
 		} },
 		{ icon = 'eye', slot = 'toggle', tooltip = 'Flash it now', onClick = function() CooldownFlash.FlashNow(entry.id) end },
 		{ get = function() return entry.enabled == true end, set = function(value) entry.enabled = value end },
-		{ slot = 'erase', icon = 'erase', size = Layout.ERASE_SIZE, hover = 'danger', tooltip = 'Remove ' .. name, onClick = function()
+		{ slot = 'erase', icon = 'x', size = Layout.ERASE_SIZE, hover = 'danger', tooltip = 'Remove ' .. name, onClick = function()
 			CooldownFlash.RemoveSpell(entry.id)
 			RebuildPage()
 		end },

@@ -184,7 +184,7 @@ local function BarTools(config, index)
 	end
 	tools[#tools + 1] = PositionTool(config)
 	tools[#tools + 1] = { get = function() return config.enabled == true end, set = function(value) config.enabled = value end }
-	tools[#tools + 1] = { slot = 'erase', icon = 'erase', size = ERASE_SIZE, hover = 'danger', tooltip = 'Delete ' .. config.name, onClick = function() ConfirmDelete(index) end }
+	tools[#tools + 1] = { slot = 'erase', icon = 'x', size = ERASE_SIZE, hover = 'danger', tooltip = 'Delete ' .. config.name, onClick = function() ConfirmDelete(index) end }
 	return tools
 end
 
@@ -362,7 +362,7 @@ local function DatatextsBoard(ui, parent, width, config, page, after)
 	for _, id in ipairs(active) do
 		local entry = Datatext.Get(id)
 		local row = board:AddDragRow(entry.name, LIST_ROOM + TOGGLE_ROOM + (entry.options and COG_ROOM or 0))
-		ui.IconButton(row, 'erase', 'Take ' .. entry.name .. ' off the bar', function()
+		ui.IconButton(row, 'x', 'Take ' .. entry.name .. ' off the bar', function()
 			config[entry.show] = false
 			after()
 			page:RebuildCurrent()

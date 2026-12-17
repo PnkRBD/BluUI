@@ -99,7 +99,7 @@ local function BlacklistSection(ui, parent, width)
 		icon:SetTexture(spell.icon)
 		icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		ui.RowTitle(spellRow, spell.name, 'Spell ' .. spell.id, ui.NAME_X, NAME_WIDTH)
-		ui.IconButton(spellRow, 'erase', 'Remove ' .. spell.name, function()
+		ui.IconButton(spellRow, 'x', 'Remove ' .. spell.name, function()
 			Config().blacklist[spell.id] = nil
 			RebuildPage()
 		end, 'danger', ERASE_SIZE):SetPoint('RIGHT', -ERASE_INSET, 0)

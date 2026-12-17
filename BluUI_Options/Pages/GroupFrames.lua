@@ -684,7 +684,7 @@ local function HotSpellsBoard(ui, parent, width, page)
 				local color = entry.color
 				return color[1], color[2], color[3], 1
 			end, set = function(red, green, blue) entry.color = { red, green, blue } end },
-			{ slot = 'erase', icon = 'erase', size = BUILib.Layout.ERASE_SIZE, hover = 'danger', tooltip = 'Remove ' .. name, onClick = function()
+			{ slot = 'erase', icon = 'x', size = BUILib.Layout.ERASE_SIZE, hover = 'danger', tooltip = 'Remove ' .. name, onClick = function()
 				table.remove(list, index)
 				Rebuilt()
 			end },

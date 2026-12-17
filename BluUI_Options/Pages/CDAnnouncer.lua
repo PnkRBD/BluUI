@@ -404,7 +404,7 @@ local function CooldownsBoard(ui, parent, width, page)
 			control:SetPoint('RIGHT', -x, 0)
 			x = x + control:GetWidth() + TOOL_GAP
 		end
-		Put(ui.IconButton(row, 'erase', 'Stop announcing ' .. name, function() ConfirmDelete(entry) end, 'danger', ERASE_SIZE))
+		Put(ui.IconButton(row, 'x', 'Stop announcing ' .. name, function() ConfirmDelete(entry) end, 'danger', ERASE_SIZE))
 		Put(ui.Switch(row, function() return entry.enabled ~= false end, function(value)
 			CDAnnouncer.SetSpellEnabled(id, value)
 			RefreshPreview()
