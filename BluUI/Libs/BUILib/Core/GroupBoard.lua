@@ -157,7 +157,7 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 						if text ~= '' then group.name = text end
 					end },
 				} },
-				{ icon = 'erase', size = Layout.ERASE_SIZE, tooltip = 'Delete the group', hover = 'danger', slot = 'toggle', onClick = function() ConfirmDelete(group) end },
+				{ icon = 'x', size = Layout.ERASE_SIZE, tooltip = 'Delete the group', hover = 'danger', slot = 'toggle', onClick = function() ConfirmDelete(group) end },
 				GroupSwitch(group, items),
 			}, Repaint, function() return group.collapsed == true end, function()
 				group.collapsed = not group.collapsed or nil

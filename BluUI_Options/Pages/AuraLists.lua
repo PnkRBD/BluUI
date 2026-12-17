@@ -124,7 +124,7 @@ end
 
 local function SpellRow(board, icon, name, sub, tooltip, onRemove)
 	return board:AddTools(name, sub, {
-		{ slot = 'erase', icon = 'erase', size = ERASE_SIZE, hover = 'danger', tooltip = tooltip, onClick = onRemove },
+		{ slot = 'erase', icon = 'x', size = ERASE_SIZE, hover = 'danger', tooltip = tooltip, onClick = onRemove },
 	}, nil, icon)
 end
 

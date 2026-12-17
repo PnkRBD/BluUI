@@ -1202,7 +1202,7 @@ local function LayoutBoards(ui, parent, width, page)
 					end,
 				})
 			end },
-			{ slot = 'erase', icon = 'erase', size = Layout.ERASE_SIZE, hover = 'danger', tooltip = 'Delete this snapshot', onClick = function()
+			{ slot = 'erase', icon = 'x', size = Layout.ERASE_SIZE, hover = 'danger', tooltip = 'Delete this snapshot', onClick = function()
 				local name = snapshot
 				Modals.Confirm({
 					parent = Window().frame,

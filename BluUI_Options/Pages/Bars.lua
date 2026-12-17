@@ -232,7 +232,7 @@ local function SpellColorsSection(ui, parent, width, unit, page)
 		icon:SetTexture(spell.icon)
 		icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		ui.RowTitle(row, spell.name, 'Spell ' .. spell.id, ui.NAME_X, NAME_WIDTH)
-		ui.IconButton(row, 'erase', 'Remove ' .. spell.name, function()
+		ui.IconButton(row, 'x', 'Remove ' .. spell.name, function()
 			settings.spellColors[spell.id] = nil
 			Apply()
 			page:RebuildCurrent()
