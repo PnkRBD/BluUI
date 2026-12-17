@@ -443,6 +443,14 @@ local function BuildHexBox(center)
 	return hexBox
 end
 
+local function PopoverOf(region)
+	local parent = region:GetParent()
+	while parent do
+		if parent._paintOwner then return parent end
+		parent = parent:GetParent()
+	end
+end
+
 local function Position(frame, anchor)
 	frame:ClearAllPoints()
 	local parentScale = UIParent:GetEffectiveScale()
@@ -456,10 +464,18 @@ local function Position(frame, anchor)
 	local screenWidth = UIParent:GetWidth() * parentScale / scale
 	local screenHeight = UIParent:GetHeight() * parentScale / scale
 	local width, height = frame:GetWidth(), frame:GetHeight()
-	local left = anchor:GetLeft()
-	if left + width > screenWidth - L.SCREEN_MARGIN then left = anchor:GetRight() - width end
-	local top = anchor:GetBottom() - L.ANCHOR_GAP
-	if top - height < L.SCREEN_MARGIN then top = anchor:GetTop() + L.ANCHOR_GAP + height end
+	local left, top
+	local popover = PopoverOf(anchor)
+	if popover then
+		left = popover:GetRight() + L.ANCHOR_GAP
+		if left + width > screenWidth - L.SCREEN_MARGIN then left = popover:GetLeft() - L.ANCHOR_GAP - width end
+		top = popover:GetTop()
+	else
+		left = anchor:GetLeft()
+		if left + width > screenWidth - L.SCREEN_MARGIN then left = anchor:GetRight() - width end
+		top = anchor:GetBottom() - L.ANCHOR_GAP
+		if top - height < L.SCREEN_MARGIN then top = anchor:GetTop() + L.ANCHOR_GAP + height end
+	end
 	left = math.max(L.SCREEN_MARGIN, math.min(left, screenWidth - width - L.SCREEN_MARGIN))
 	top = math.max(height + L.SCREEN_MARGIN, math.min(top, screenHeight - L.SCREEN_MARGIN))
 	frame:SetPoint('TOPLEFT', UIParent, 'BOTTOMLEFT', math.floor(left + 0.5), math.floor(top + 0.5))
