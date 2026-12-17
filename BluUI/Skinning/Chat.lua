@@ -136,7 +136,7 @@ end
 
 local function ApplyChatFont(chatFrame, size)
 	size = size or Config.fontSize
-	chatFrame:SetFont(ResolveFont(), size, Config.fontFlags)
+	BUI.SetFont(chatFrame, ResolveFont(), size, Config.fontFlags)
 	chatFrame:SetIndentedWordWrap(true)
 	SetChatWindowSize(chatFrame:GetID(), size)
 end
@@ -358,7 +358,7 @@ local function Measurer(chat)
 		measure:SetNonSpaceWrap(true)
 		chat._buiMeasure = measure
 	end
-	measure:SetFont(chat:GetFont())
+	BUI.SetFont(measure, chat:GetFont())
 	return measure
 end
 
@@ -509,7 +509,7 @@ local function GetCopyWindow()
 	Skin3.Backdrop(window, { bg = { 0.05, 0.05, 0.05, 0.96 }, border = { 0, 0, 0, 1 } })
 
 	local title = window:CreateFontString(nil, 'OVERLAY')
-	title:SetFont(BUILib.Font, 14, '')
+	BUI.SetFont(title, BUILib.Font, 14, '')
 	title:SetPoint('TOPLEFT', 14, -12)
 	title:SetText('Copy Chat')
 	title:SetTextColor(1, 1, 1)
@@ -518,7 +518,7 @@ local function GetCopyWindow()
 	close:SetSize(22, 22)
 	close:SetPoint('TOPRIGHT', -6, -6)
 	local closeGlyph = close:CreateFontString(nil, 'OVERLAY')
-	closeGlyph:SetFont(BUILib.Font, 18, '')
+	BUI.SetFont(closeGlyph, BUILib.Font, 18, '')
 	closeGlyph:SetPoint('CENTER')
 	closeGlyph:SetText('×')
 	closeGlyph:SetTextColor(0.7, 0.7, 0.7)
@@ -785,7 +785,7 @@ local function StyleTab(tab)
 	StripTabRegions(tab)
 	EnsureTabArt(tab)
 	tab:SetHeight(Config.insetTop)
-	text:SetFont(ResolveFont(), Config.tabFontSize, Config.tabFontFlags)
+	BUI.SetFont(text, ResolveFont(), Config.tabFontSize, Config.tabFontFlags)
 	text:SetWordWrap(false)
 	text:SetJustifyH('CENTER')
 	local chat = tab._buiChat
@@ -876,7 +876,7 @@ local function PositionEditBox(chat)
 end
 
 local function StyleEditBox(editBox)
-	editBox:SetFont(ResolveFont(), Config.editFontSize, '')
+	BUI.SetFont(editBox, ResolveFont(), Config.editFontSize, '')
 	editBox:SetTextColor(1, 1, 1)
 	ApplyShadow(editBox)
 	editBox:SetBackdropColor(EditBoxBGColor())
@@ -1672,7 +1672,7 @@ local function StartTabPulse(tab)
 	if tab._buiPulse or IsTabSelected(tab) then return end
 	local text = tab._buiText
 	local overlay = PulseText(tab)
-	overlay:SetFont(text:GetFont())
+	BUI.SetFont(overlay, text:GetFont())
 	overlay:SetShadowOffset(text:GetShadowOffset())
 	overlay:SetShadowColor(text:GetShadowColor())
 	overlay:SetJustifyH(text:GetJustifyH())

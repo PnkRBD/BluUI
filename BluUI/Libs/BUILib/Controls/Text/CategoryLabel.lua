@@ -9,12 +9,12 @@ function Controls.CategoryLabel(parent, text, width, description)
 	local parentFrame = Widget.Unwrap(parent)
 	local container = CreateFrame("Frame", nil, parentFrame)
 	local label = container:CreateFontString(nil, "OVERLAY")
-	label:SetFont(BUILib.Font, 16, ""); label:SetPoint("TOPLEFT"); label:SetText(text or "Category")
+	BUILib.WriteFont(label, BUILib.Font, 16, ""); label:SetPoint("TOPLEFT"); label:SetText(text or "Category")
 	label:SetTextColor(unpack(Theme.text.primary))
 	local descriptionText, lineY = nil, -22
 	if description then
 		descriptionText = container:CreateFontString(nil, "OVERLAY")
-		descriptionText:SetFont(BUILib.Font, 12, ""); descriptionText:SetPoint("TOPLEFT", 0, -20); descriptionText:SetPoint("RIGHT")
+		BUILib.WriteFont(descriptionText, BUILib.Font, 12, ""); descriptionText:SetPoint("TOPLEFT", 0, -20); descriptionText:SetPoint("RIGHT")
 		descriptionText:SetJustifyH("LEFT"); descriptionText:SetText(description); descriptionText:SetTextColor(unpack(Theme.text.muted)); lineY = -38
 	end
 	local line = Widget.Create(container, 0.08, 0.08, 0.08, 1)

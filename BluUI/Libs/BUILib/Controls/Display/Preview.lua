@@ -26,7 +26,7 @@ function Controls.Preview(parent, title, width, height, bgColor)
 		titleHeight = 28
 
 		local titleText = shell:CreateFontString(nil, "OVERLAY")
-		titleText:SetFont(BUILib.Font, 13, "")
+		BUILib.WriteFont(titleText, BUILib.Font, 13, "")
 		titleText:SetPoint("TOPLEFT", 14, -8)
 		titleText:SetText(title)
 		titleText:SetTextColor(0.9, 0.9, 0.9, 1)

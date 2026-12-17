@@ -48,7 +48,7 @@ end
 local function BuildOptionRow(panel, config, option, columnX, columnWidth, yOffset)
 	local rowHeight = OptionRowHeight(option)
 	local fontString = panel:CreateFontString(nil, "OVERLAY")
-	fontString:SetFont(BUILib.Font, 11, "")
+	BUILib.WriteFont(fontString, BUILib.Font, 11, "")
 	fontString:SetPoint("TOPLEFT", columnX + (option.indent or 0) * 14, -(yOffset + math.floor(rowHeight / 2 - 5)))
 	if (option.indent or 0) > 0 then
 		fontString:SetTextColor(unpack(Theme.text.secondary))

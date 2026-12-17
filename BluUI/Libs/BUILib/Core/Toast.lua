@@ -105,7 +105,7 @@ local function Build(token, text, subtext, color, onClick)
 	dot:SetVertexColor(color[1], color[2], color[3], 1)
 
 	local title = frame:CreateFontString(nil, 'OVERLAY')
-	title:SetFont(BUILib.Font, TITLE_SIZE, '')
+	BUILib.WriteFont(title, BUILib.Font, TITLE_SIZE, '')
 	title:SetPoint('TOPLEFT', PADDING_X + DOT_SIZE + DOT_GAP, -PADDING_Y)
 	title:SetPoint('TOPRIGHT', -PADDING_X, -PADDING_Y)
 	title:SetJustifyH('LEFT')
@@ -115,7 +115,7 @@ local function Build(token, text, subtext, color, onClick)
 
 	if subtext then
 		local sub = frame:CreateFontString(nil, 'OVERLAY')
-		sub:SetFont(BUILib.Font, SUB_SIZE, '')
+		BUILib.WriteFont(sub, BUILib.Font, SUB_SIZE, '')
 		sub:SetPoint('TOPLEFT', title, 'BOTTOMLEFT', 0, -4)
 		sub:SetPoint('TOPRIGHT', title, 'BOTTOMRIGHT', 0, -4)
 		sub:SetJustifyH('LEFT')

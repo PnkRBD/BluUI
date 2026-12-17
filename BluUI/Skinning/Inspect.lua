@@ -102,7 +102,7 @@ end
 
 local function CreateReadout(side)
 	local text = overlay:CreateFontString(nil, 'OVERLAY', nil, 7)
-	text:SetFont(BUILib.Font, READOUT_SIZE, 'OUTLINE')
+	BUI.SetFont(text, BUILib.Font, READOUT_SIZE, 'OUTLINE')
 	text:SetShadowColor(0, 0, 0, 0)
 	text:SetJustifyH(side)
 	text:SetJustifyV('MIDDLE')
@@ -170,17 +170,17 @@ local function CreateSlotLabels(button, info)
 	local labels = { button = button, gems = {} }
 
 	labels.ilvl = overlay:CreateFontString(nil, 'OVERLAY')
-	labels.ilvl:SetFont(BUILib.Font, ILVL_SIZE, '')
+	BUI.SetFont(labels.ilvl, BUILib.Font, ILVL_SIZE, '')
 	labels.ilvl:SetJustifyH(inner)
 	labels.ilvl:SetPoint(inner, button, outer, offsetX, LABEL_LINE_Y)
 
 	labels.track = overlay:CreateFontString(nil, 'OVERLAY')
-	labels.track:SetFont(BUILib.Font, TRACK_SIZE, '')
+	BUI.SetFont(labels.track, BUILib.Font, TRACK_SIZE, '')
 	labels.track:SetJustifyH(inner)
 	labels.track:SetPoint(inner, button, outer, offsetX, 0)
 
 	labels.enchant = overlay:CreateFontString(nil, 'OVERLAY')
-	labels.enchant:SetFont(BUILib.Font, ENCHANT_SIZE, '')
+	BUI.SetFont(labels.enchant, BUILib.Font, ENCHANT_SIZE, '')
 	labels.enchant:SetJustifyH(inner)
 	labels.enchant:SetWordWrap(false)
 	labels.enchant:SetWidth(ENCHANT_NAME_W)

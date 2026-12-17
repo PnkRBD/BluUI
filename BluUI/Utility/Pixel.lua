@@ -281,7 +281,17 @@ function Pixel.SetBackgroundColor(frame, red, green, blue, alpha)
     end
 end
 
-local fontRegistry = setmetatable({}, { __mode = 'k' })
+local fontRegions = setmetatable({}, { __mode = 'k' })
+
+function Pixel.SetFont(region, font, size, flags)
+    fontRegions[region] = true
+    local applied = BUI.ApplySlug(flags)
+    local written = region:SetFont(font, size, applied)
+    BUI.SmoothSlug(region, applied)
+    return written
+end
+BUI.SetFont = Pixel.SetFont
+LibStub('BUILib').fontWriter = Pixel.SetFont
 
 function Pixel.ApplyFont(fontString, size, fontPath, flags)
     if not fontString then return end
@@ -289,20 +299,14 @@ function Pixel.ApplyFont(fontString, size, fontPath, flags)
 
     local font = fontPath or BUI.GetGlobalFont()
     local outline = flags or BUI.GetFontOutline()
-    local entry = fontRegistry[fontString]
-    if entry then
-        entry[1], entry[2], entry[3] = font, size, outline
-    else
-        fontRegistry[fontString] = { font, size, outline }
-    end
+    fontRegions[fontString] = true
     local applied = BUI.ApplySlug(outline)
     local currentFont, currentSize, currentFlags = fontString:GetFont()
     if currentFont == font and currentSize == size and currentFlags == applied then return false end
 
-    if not fontString:SetFont(font, size, applied) then
-        fontString:SetFont(BUI.C.BLIZZARD_FONT, size, applied)
+    if not Pixel.SetFont(fontString, font, size, outline) then
+        Pixel.SetFont(fontString, BUI.C.BLIZZARD_FONT, size, outline)
     end
-    BUI.SmoothSlug(fontString, applied)
 
     fontString:SetShadowColor(0, 0, 0, 0)
     fontString:SetShadowOffset(0, 0)
@@ -347,10 +351,11 @@ do
 end
 
 function BUI.RefreshAllFonts()
-    for fontString, fontData in pairs(fontRegistry) do
-        local applied = BUI.ApplySlug(fontData[3])
-        fontString:SetFont(fontData[1], fontData[2], applied)
-        BUI.SmoothSlug(fontString, applied)
+    for region in pairs(fontRegions) do
+        local font, size, flags = region:GetFont()
+        if font then
+            Pixel.SetFont(region, font, size, flags)
+        end
     end
 end
 

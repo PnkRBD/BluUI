@@ -32,7 +32,7 @@ function Controls.MultiDropdown(parent, label, items, selected, callback, toolti
 	local button = buttonWidget.frame; button:SetPoint("BOTTOMLEFT")
 	local SetButtonHighlighted = Widget.RoundedInput(button)
 	local buttonText = button:CreateFontString(nil, "OVERLAY")
-	buttonText:SetFont(BUILib.Font, 12, "")
+	BUILib.WriteFont(buttonText, BUILib.Font, 12, "")
 	buttonText:SetPoint("LEFT", 10, 0); buttonText:SetPoint("RIGHT", -25, 0)
 	buttonText:SetJustifyH("LEFT"); buttonText:SetTextColor(unpack(Theme.text.primary))
 	local expandIcon = button:CreateTexture(nil, "OVERLAY")
@@ -96,7 +96,7 @@ function Controls.MultiDropdown(parent, label, items, selected, callback, toolti
 		row.icon:Hide()
 
 		row.text = row:CreateFontString(nil, "OVERLAY")
-		row.text:SetFont(BUILib.Font, 11, "")
+		BUILib.WriteFont(row.text, BUILib.Font, 11, "")
 		row.text:SetPoint("LEFT", row.box, "RIGHT", 8, 0)
 		row.text:SetPoint("RIGHT", -6, 0)
 		row.text:SetJustifyH("LEFT")
@@ -152,7 +152,7 @@ function Controls.MultiDropdown(parent, label, items, selected, callback, toolti
 		if actionPool[index] then actionPool[index]:Show(); return actionPool[index] end
 		local row = CreateFrame("Button", nil, scrollChild); row:SetHeight(ROW_HEIGHT)
 		row.text = row:CreateFontString(nil, "OVERLAY")
-		row.text:SetFont(BUILib.Font, 11, "")
+		BUILib.WriteFont(row.text, BUILib.Font, 11, "")
 		row.text:SetPoint("LEFT",  6, 0)
 		row.text:SetPoint("RIGHT", -6, 0)
 		row.text:SetJustifyH("LEFT")

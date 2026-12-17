@@ -74,7 +74,7 @@ function Controls.SettingRow(parent, config)
 	end
 
 	local title = row:CreateFontString(nil, "OVERLAY")
-	if sheet then title:SetFont(BUILib.GetFont(), FONT_SIZE + 1, "") else title:SetFont(BUILib.GetFont(), FONT_SIZE + 2, "OUTLINE") end
+	if sheet then BUILib.WriteFont(title, BUILib.GetFont(), FONT_SIZE + 1, "") else BUILib.WriteFont(title, BUILib.GetFont(), FONT_SIZE + 2, "OUTLINE") end
 	title:SetJustifyH("LEFT")
 	title:SetWidth(textWidth)
 	title:SetText(sheet and (config.title or "") or string.upper(config.title or ""))

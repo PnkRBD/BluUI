@@ -128,7 +128,7 @@ local function StyleLiveTimer(cooldown)
     if not fontString then return end
     local color = config.timerColor
     local anchor = config.timerAnchor
-    fontString:SetFont(BUI.GetGlobalFont(), config.timerSize, 'OUTLINE')
+    BUI.SetFont(fontString, BUI.GetGlobalFont(), config.timerSize, 'OUTLINE')
     fontString:SetTextColor(color.r, color.g, color.b, 1)
     fontString:ClearAllPoints()
     fontString:SetPoint(anchor, overlay.icon.Icon, anchor, Pixel.Scale(config.timerOffsetX), Pixel.Scale(config.timerOffsetY))
@@ -179,7 +179,7 @@ local function ApplyTimerLayout(entry, icon, config)
     local threshold = config.showDecimals and config.decimalThreshold or 0
 
     if entry.timerSize ~= size then
-        fontString:SetFont(BUI.GetGlobalFont(), size, 'OUTLINE')
+        BUI.SetFont(fontString, BUI.GetGlobalFont(), size, 'OUTLINE')
         entry.timerSize = size
         entry.timerR = nil
     end

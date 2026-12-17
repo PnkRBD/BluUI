@@ -22,7 +22,7 @@ function Controls.InfoBox(parent, text, infoType, width)
 	local strip = box:CreateFill("ARTWORK", accentColor[1], accentColor[2], accentColor[3], 0.9)
 	strip:SetWidth(3); strip:SetPoint("TOPLEFT", boxFrame, "TOPLEFT", 1, -1); strip:SetPoint("BOTTOMLEFT", boxFrame, "BOTTOMLEFT", 1, 1)
 	local fontString = boxFrame:CreateFontString(nil, "OVERLAY")
-	fontString:SetFont(BUILib.GetFont(), 11, ""); fontString:SetPoint("TOPLEFT", 3 + padding, -padding); fontString:SetWidth(width - 3 - padding * 2)
+	BUILib.WriteFont(fontString, BUILib.GetFont(), 11, ""); fontString:SetPoint("TOPLEFT", 3 + padding, -padding); fontString:SetWidth(width - 3 - padding * 2)
 	fontString:SetText(text or ""); fontString:SetTextColor(textColor[1], textColor[2], textColor[3], 1)
 	fontString:SetJustifyH("LEFT"); fontString:SetWordWrap(true); fontString:SetSpacing(2)
 	local boxHeight = math.ceil(fontString:GetStringHeight()) + padding * 2

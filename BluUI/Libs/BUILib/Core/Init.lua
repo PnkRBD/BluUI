@@ -12,6 +12,12 @@ BUILib.BUTTON_ROW_HEIGHT = 24
 BUILib.LABEL_OFFSET = 22
 BUILib.TOGGLE_HEIGHT = 22
 
+function BUILib.WriteFont(region, font, size, flags)
+	local writer = BUILib.fontWriter
+	if writer then return writer(region, font, size, flags) end
+	return region:SetFont(font, size, flags)
+end
+
 BUILib.__baseFont = BUILib.__baseFont or 'Fonts\\FRIZQT__.TTF'
 BUILib.mediaPath = ''
 BUILib.libMediaPath = ('Interface\\AddOns\\%s\\Libs\\BUILib\\Media\\'):format(hostAddon)

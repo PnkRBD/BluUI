@@ -28,7 +28,7 @@ function Controls.Stepper(parent, label, value, minValue, maxValue, step, callba
 		button:SetSize(height, height - 2); button:SetPoint(anchor, offset, 0)
 		button:SetBackdrop({bgFile = Widget.WHITE}); button:SetBackdropColor(unpack(Theme.bg.medium))
 		local buttonLabel = button:CreateFontString(nil, "OVERLAY")
-		buttonLabel:SetFont(BUILib.Font, buttonFontSize, ""); buttonLabel:SetPoint("CENTER"); buttonLabel:SetText(text); buttonLabel:SetTextColor(unpack(Theme.text.primary))
+		BUILib.WriteFont(buttonLabel, BUILib.Font, buttonFontSize, ""); buttonLabel:SetPoint("CENTER"); buttonLabel:SetText(text); buttonLabel:SetTextColor(unpack(Theme.text.primary))
 		return button
 	end
 	local minusButton = MakeButton("\226\136\146", "LEFT", 1)
@@ -36,7 +36,7 @@ function Controls.Stepper(parent, label, value, minValue, maxValue, step, callba
 	local valueBox = CreateFrame("EditBox", nil, row.frame)
 	valueBox:SetPoint("LEFT", minusButton, "RIGHT", 2, 0)
 	valueBox:SetPoint("RIGHT", plusButton, "LEFT", -2, 0)
-	valueBox:SetHeight(height - 2); valueBox:SetFont(BUILib.Font, valueFontSize, "")
+	valueBox:SetHeight(height - 2); BUILib.WriteFont(valueBox, BUILib.Font, valueFontSize, "")
 	valueBox:SetTextColor(unpack(Theme.text.primary)); valueBox:SetJustifyH("CENTER")
 	valueBox:SetAutoFocus(false); valueBox:SetMaxLetters(6)
 	if minValue < 0 then

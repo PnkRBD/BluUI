@@ -16,7 +16,7 @@ function PageKit.PageTitle(pageFrame, text, width, options)
 	holder.row = row
 
 	local titleText = row:CreateFontString(nil, "OVERLAY")
-	titleText:SetFont(BUILib.Font, 22, "")
+	BUILib.WriteFont(titleText, BUILib.Font, 22, "")
 	titleText:SetTextColor(1, 1, 1, 1)
 	titleText:SetText(text)
 	holder.text = titleText
@@ -115,7 +115,7 @@ function PageKit.PageTitle(pageFrame, text, width, options)
 	local height = 30
 	if options and options.desc then
 		local descriptionText = holder:CreateFontString(nil, "OVERLAY")
-		descriptionText:SetFont(BUILib.Font, 12, "")
+		BUILib.WriteFont(descriptionText, BUILib.Font, 12, "")
 		descriptionText:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, -1)
 		descriptionText:SetWidth(contentWidth)
 		descriptionText:SetJustifyH("LEFT")

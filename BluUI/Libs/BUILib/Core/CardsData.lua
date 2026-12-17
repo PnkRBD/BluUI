@@ -57,7 +57,7 @@ Layout.CardKitExtensions[#Layout.CardKitExtensions + 1] = function(cards, kit, w
 		fill:SetAllPoints()
 		window:Paint(fill, 'input')
 		box:SetAutoFocus(false)
-		box:SetFont(window.font, 12, '')
+		BUILib.WriteFont(box, window.font, 12, '')
 		window:Paint(box, 'text')
 		window:SetFontRole(box, 'control')
 		box:SetTextInsets(10, 10, 0, 0)

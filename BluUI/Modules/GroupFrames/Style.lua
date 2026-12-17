@@ -264,9 +264,7 @@ local function BuildPower(frame, unit)
 end
 
 local function ApplyText(fontString, parent, textSettings, fontFile)
-	local applied = BUI.ApplySlug(textSettings.outline)
-	fontString:SetFont(fontFile, textSettings.size, applied)
-	BUI.SmoothSlug(fontString, applied)
+	BUI.SetFont(fontString, fontFile, textSettings.size, textSettings.outline)
 	fontString:SetShadowColor(0, 0, 0, 0)
 	fontString:SetShadowOffset(0, 0)
 	fontString:SetJustifyH(Util.JustifyFor(textSettings.anchor))

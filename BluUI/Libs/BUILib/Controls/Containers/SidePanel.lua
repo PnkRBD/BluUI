@@ -92,13 +92,13 @@ function Controls.SidePanel(parent, options)
 	headerIcon:Hide()
 
 	local title = header:CreateFontString(nil, "OVERLAY")
-	title:SetFont(BUILib.Font, 14, "OUTLINE")
+	BUILib.WriteFont(title, BUILib.Font, 14, "OUTLINE")
 	title:SetPoint("LEFT", 12, 0)
 	title:SetTextColor(Theme.text.primary[1], Theme.text.primary[2], Theme.text.primary[3], 1)
 	title:SetText(options.title or "Panel")
 
 	local subtitle = header:CreateFontString(nil, "OVERLAY")
-	subtitle:SetFont(BUILib.Font, 9, "")
+	BUILib.WriteFont(subtitle, BUILib.Font, 9, "")
 	subtitle:SetTextColor(0.6, 0.6, 0.62, 1)
 	subtitle:Hide()
 

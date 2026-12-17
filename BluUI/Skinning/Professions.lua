@@ -286,7 +286,7 @@ local function SkinRankBar(rankBar)
 	local text = rankBar.Rank.Text
 	Skin.TipFace(text, 'body')
 	local font, size = text:GetFont()
-	text:SetFont(font, size, 'OUTLINE')
+	BUI.SetFont(text, font, size, 'OUTLINE')
 	local expansion = rankBar.ExpansionDropdownButton
 	Fade(expansion.Texture)
 	Skin.TipArrow(expansion, true)

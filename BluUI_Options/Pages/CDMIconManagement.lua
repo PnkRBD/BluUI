@@ -529,17 +529,17 @@ local function ShowSlotBlacklistModal(CDM, viewerKey, RefreshIconList, spec)
 	Modals.CreateTitle(dialog, spec.title)
 
 	local info = dialog:CreateFontString(nil, 'OVERLAY')
-	info:SetFont(BUILib.Font, 12, '')
+	BUI.SetFont(info, BUILib.Font, 12, '')
 	info:SetPoint('TOPLEFT', dialog, 'TOPLEFT', Pixel.Scale(30), Pixel.Scale(-52))
 	info:SetText('|cffaaaaaaCurrent:|r ' .. spec.currentName)
 
 	local blHeader = dialog:CreateFontString(nil, 'OVERLAY')
-	blHeader:SetFont(BUILib.Font, 13, 'OUTLINE')
+	BUI.SetFont(blHeader, BUILib.Font, 13, 'OUTLINE')
 	blHeader:SetText('Blacklist')
 	blHeader:SetPoint('TOPLEFT', info, 'BOTTOMLEFT', 0, Pixel.Scale(-16))
 
 	local blHint = dialog:CreateFontString(nil, 'OVERLAY')
-	blHint:SetFont(BUILib.Font, 10, '')
+	BUI.SetFont(blHint, BUILib.Font, 10, '')
 	blHint:SetTextColor(0.55, 0.55, 0.55)
 	blHint:SetText(spec.hint)
 	blHint:SetPoint('TOPLEFT', blHeader, 'BOTTOMLEFT', 0, Pixel.Scale(-4))
@@ -673,13 +673,13 @@ local function ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, Refr
 	previewBorder:SetBackdropBorderColor(BUI.ThemeColor('cardEdge'))
 
 	local nameText = dialog:CreateFontString(nil, 'OVERLAY')
-	nameText:SetFont(BUILib.Font, 14, '')
+	BUI.SetFont(nameText, BUILib.Font, 14, '')
 	nameText:SetPoint('TOPLEFT', preview, 'TOPRIGHT', 12, -2)
 	nameText:SetText(spellName)
 	nameText:SetTextColor(1, 0.82, 0)
 
 	local idText = dialog:CreateFontString(nil, 'OVERLAY')
-	idText:SetFont(BUILib.Font, 11, '')
+	BUI.SetFont(idText, BUILib.Font, 11, '')
 	idText:SetPoint('TOPLEFT', nameText, 'BOTTOMLEFT', 0, -2)
 	idText:SetText('|cff888888ID: ' .. tostring(spellID) .. '|r')
 
@@ -691,7 +691,7 @@ local function ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, Refr
 			local ovIcon = C_Spell.GetSpellTexture(overrideID)
 
 			local ovText = dialog:CreateFontString(nil, 'OVERLAY')
-			ovText:SetFont(BUILib.Font, 10, '')
+			BUI.SetFont(ovText, BUILib.Font, 10, '')
 			ovText:SetPoint('TOPLEFT', idText, 'BOTTOMLEFT', 0, -4)
 			ovText:SetText('|cff55bbffOverrides to:|r')
 
@@ -702,7 +702,7 @@ local function ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, Refr
 			ovPreview:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 
 			local ovNameText = dialog:CreateFontString(nil, 'OVERLAY')
-			ovNameText:SetFont(BUILib.Font, 10, '')
+			BUI.SetFont(ovNameText, BUILib.Font, 10, '')
 			ovNameText:SetPoint('LEFT', ovPreview, 'RIGHT', 4, 0)
 			ovNameText:SetText('|cffffffff' .. ovName .. '|r |cff888888(' .. overrideID .. ')|r')
 
@@ -711,7 +711,7 @@ local function ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, Refr
 	end
 
 	local durLabel = dialog:CreateFontString(nil, 'OVERLAY')
-	durLabel:SetFont(BUILib.Font, 11, '')
+	BUI.SetFont(durLabel, BUILib.Font, 11, '')
 	durLabel:SetPoint('TOPLEFT', lastAnchor == preview and preview or lastAnchor, 'BOTTOMLEFT', lastAnchor == preview and 0 or -12, lastAnchor == preview and -SECTION_GAP or -12)
 	durLabel:SetText('Duration (sec)')
 	durLabel:SetTextColor(0.7, 0.7, 0.7)
@@ -722,13 +722,13 @@ local function ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, Refr
 
 	if autoDur and not existing.duration then
 		local hint = dialog:CreateFontString(nil, 'OVERLAY')
-		hint:SetFont(BUILib.Font, 9, '')
+		BUI.SetFont(hint, BUILib.Font, 9, '')
 		hint:SetPoint('BOTTOMRIGHT', durInput, 'TOPRIGHT', 0, 2)
 		hint:SetText('|cff00ff00auto-detected|r')
 	end
 
 	local iconLabel = dialog:CreateFontString(nil, 'OVERLAY')
-	iconLabel:SetFont(BUILib.Font, 11, '')
+	BUI.SetFont(iconLabel, BUILib.Font, 11, '')
 	iconLabel:SetPoint('TOPLEFT', durLabel, 'TOPLEFT', halfW + 10, 0)
 	iconLabel:SetText('Icon ID (optional)')
 	iconLabel:SetTextColor(0.7, 0.7, 0.7)
@@ -756,7 +756,7 @@ local function ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, Refr
 	local cr, cg, cb, ca = 0.95, 0.95, 0.32, 1
 	if glowColor then cr, cg, cb, ca = glowColor[1], glowColor[2], glowColor[3], glowColor[4] or 1 end
 	local colorLabel = dialog:CreateFontString(nil, 'OVERLAY')
-	colorLabel:SetFont(BUILib.Font, 10, '')
+	BUI.SetFont(colorLabel, BUILib.Font, 10, '')
 	colorLabel:SetText('Color')
 	colorLabel:SetTextColor(0.5, 0.5, 0.5)
 	colorLabel:SetPoint('LEFT', glowCBFrame, 'RIGHT', 10, 0)
@@ -775,7 +775,7 @@ local function ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, Refr
 	threshInput:SetNumeric(true)
 
 	local secLabel = dialog:CreateFontString(nil, 'OVERLAY')
-	secLabel:SetFont(BUILib.Font, 11, '')
+	BUI.SetFont(secLabel, BUILib.Font, 11, '')
 	secLabel:SetText('sec')
 	secLabel:SetTextColor(0.5, 0.5, 0.5)
 
@@ -831,7 +831,7 @@ local function ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, Refr
 	if warningColor then wcr, wcg, wcb, wca = warningColor[1], warningColor[2], warningColor[3], warningColor[4] or 1 end
 
 	local warnColorLabel = dialog:CreateFontString(nil, 'OVERLAY')
-	warnColorLabel:SetFont(BUILib.Font, 10, '')
+	BUI.SetFont(warnColorLabel, BUILib.Font, 10, '')
 	warnColorLabel:SetText('Color')
 	warnColorLabel:SetTextColor(0.5, 0.5, 0.5)
 	warnColorLabel:SetPoint('LEFT', warnCBFrame, 'RIGHT', 10, 0)
@@ -850,7 +850,7 @@ local function ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, Refr
 	warnInput:SetAutoFocus(false)
 
 	local hintText = dialog:CreateFontString(nil, 'OVERLAY')
-	hintText:SetFont(BUILib.Font, 9, '')
+	BUI.SetFont(hintText, BUILib.Font, 9, '')
 	hintText:SetPoint('TOPLEFT', warnInput, 'BOTTOMLEFT', 0, -2)
 	hintText:SetText('|cff888888Tags: [time] = countdown, [name] = spell name|r')
 
@@ -858,13 +858,13 @@ local function ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, Refr
 	local gridTop = hintText
 
 	local fontLabel = dialog:CreateFontString(nil, 'OVERLAY')
-	fontLabel:SetFont(BUILib.Font, 10, '')
+	BUI.SetFont(fontLabel, BUILib.Font, 10, '')
 	fontLabel:SetText('Font')
 	fontLabel:SetTextColor(0.5, 0.5, 0.5)
 	fontLabel:SetPoint('TOPLEFT', gridTop, 'BOTTOMLEFT', 0, -12)
 
 	local soundLabel = dialog:CreateFontString(nil, 'OVERLAY')
-	soundLabel:SetFont(BUILib.Font, 10, '')
+	BUI.SetFont(soundLabel, BUILib.Font, 10, '')
 	soundLabel:SetText('Sound')
 	soundLabel:SetTextColor(0.5, 0.5, 0.5)
 	soundLabel:SetPoint('LEFT', fontLabel, 'LEFT', halfW + 10, 0)
@@ -889,7 +889,7 @@ local function ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, Refr
 	scopeDivider:SetPoint('TOPLEFT', warnFontDDFrame, 'BOTTOMLEFT', 0, -14)
 
 	local scopeHeader = dialog:CreateFontString(nil, 'OVERLAY')
-	scopeHeader:SetFont(BUILib.Font, 13, 'OUTLINE')
+	BUI.SetFont(scopeHeader, BUILib.Font, 13, 'OUTLINE')
 	scopeHeader:SetText('Save Scope')
 	scopeHeader:SetTextColor(1, 1, 1)
 	scopeHeader:SetPoint('TOPLEFT', scopeDivider, 'BOTTOMLEFT', 0, -8)
@@ -1037,13 +1037,13 @@ local function ShowIconOverrideModal(CDM, spellID, viewerSettings, onSaved)
 	previewBorder:SetBackdropBorderColor(BUI.ThemeColor('cardEdge'))
 
 	local nameText = dialog:CreateFontString(nil, 'OVERLAY')
-	nameText:SetFont(BUILib.Font, 14, '')
+	BUI.SetFont(nameText, BUILib.Font, 14, '')
 	nameText:SetPoint('TOPLEFT', preview, 'TOPRIGHT', 12, -2)
 	nameText:SetText(spellName)
 	nameText:SetTextColor(1, 0.82, 0)
 
 	local idText = dialog:CreateFontString(nil, 'OVERLAY')
-	idText:SetFont(BUILib.Font, 11, '')
+	BUI.SetFont(idText, BUILib.Font, 11, '')
 	idText:SetPoint('TOPLEFT', nameText, 'BOTTOMLEFT', 0, -2)
 	idText:SetText('|cff888888ID: ' .. tostring(spellID) .. '|r')
 
@@ -1154,7 +1154,7 @@ local function ShowIconOverrideModal(CDM, spellID, viewerSettings, onSaved)
 			gridHost = CreateFrame('Frame', nil, r)
 			gridHost:SetSize(inputW - 40, 92)
 			statusFS = gridHost:CreateFontString(nil, 'OVERLAY')
-			statusFS:SetFont(BUILib.Font, 10, '')
+			BUI.SetFont(statusFS, BUILib.Font, 10, '')
 			statusFS:SetTextColor(0.55, 0.55, 0.58, 1)
 			statusFS:SetPoint('TOPLEFT', 0, -2)
 			statusFS:SetText(IDLE_HINT)
@@ -1220,18 +1220,18 @@ local function ShowPotionDisplayModal(CDM, itemID, storedValue, viewerSettings, 
 	previewBorder:SetBackdropBorderColor(BUI.ThemeColor('cardEdge'))
 
 	local nameText = dialog:CreateFontString(nil, 'OVERLAY')
-	nameText:SetFont(BUILib.Font, 14, '')
+	BUI.SetFont(nameText, BUILib.Font, 14, '')
 	nameText:SetPoint('TOPLEFT', preview, 'TOPRIGHT', 12, -2)
 	nameText:SetText(itemName)
 	nameText:SetTextColor(1, 0.82, 0)
 
 	local idText = dialog:CreateFontString(nil, 'OVERLAY')
-	idText:SetFont(BUILib.Font, 11, '')
+	BUI.SetFont(idText, BUILib.Font, 11, '')
 	idText:SetPoint('TOPLEFT', nameText, 'BOTTOMLEFT', 0, -2)
 	idText:SetText('|cff888888ID: ' .. itemID .. '|r')
 
 	local help = dialog:CreateFontString(nil, 'OVERLAY')
-	help:SetFont(BUILib.Font, 12, '')
+	BUI.SetFont(help, BUILib.Font, 12, '')
 	help:SetPoint('TOPLEFT', dialog, 'TOPLEFT', PAD, -96)
 	help:SetWidth(inputW)
 	help:SetJustifyH('LEFT')
@@ -1288,7 +1288,7 @@ local function ShowPotionDisplayModal(CDM, itemID, storedValue, viewerSettings, 
 	ghostBadge:SetSize(20, 20)
 	ghostBadge:SetPoint('TOPRIGHT', ghostIcon, 'TOPRIGHT', 7, 5)
 	local ghostLabel = ghost:CreateFontString(nil, 'OVERLAY')
-	ghostLabel:SetFont(BUILib.Font, 11, '')
+	BUI.SetFont(ghostLabel, BUILib.Font, 11, '')
 	ghostLabel:SetPoint('TOPLEFT', 6, -64)
 	ghostLabel:SetPoint('TOPRIGHT', -6, -64)
 	ghostLabel:SetHeight(24)
@@ -1297,7 +1297,7 @@ local function ShowPotionDisplayModal(CDM, itemID, storedValue, viewerSettings, 
 	ghostLabel:SetWordWrap(true)
 	ghostLabel:SetTextColor(0.9, 0.9, 0.9)
 	local ghostID = ghost:CreateFontString(nil, 'OVERLAY')
-	ghostID:SetFont(BUILib.Font, 10, '')
+	BUI.SetFont(ghostID, BUILib.Font, 10, '')
 	ghostID:SetPoint('BOTTOM', 0, 8)
 	ghostID:SetTextColor(0.42, 0.42, 0.42)
 
@@ -1357,18 +1357,18 @@ local function ShowPotionDisplayModal(CDM, itemID, storedValue, viewerSettings, 
 		card.qBadge = qBadge
 
 		local countText = cardFrame:CreateFontString(nil, 'OVERLAY')
-		countText:SetFont(BUILib.Font, 12, 'OUTLINE')
+		BUI.SetFont(countText, BUILib.Font, 12, 'OUTLINE')
 		countText:SetPoint('BOTTOMRIGHT', icon, 'BOTTOMRIGHT', 5, -3)
 		card.countText = countText
 
 		local prioText = cardFrame:CreateFontString(nil, 'OVERLAY')
-		prioText:SetFont(BUILib.Font, 11, '')
+		BUI.SetFont(prioText, BUILib.Font, 11, '')
 		prioText:SetPoint('TOPLEFT', 8, -8)
 		prioText:SetTextColor(0.5, 0.5, 0.5)
 		card.prioText = prioText
 
 		local label = cardFrame:CreateFontString(nil, 'OVERLAY')
-		label:SetFont(BUILib.Font, 11, '')
+		BUI.SetFont(label, BUILib.Font, 11, '')
 		label:SetPoint('TOPLEFT', 6, -64)
 		label:SetPoint('TOPRIGHT', -6, -64)
 		label:SetHeight(24)
@@ -1378,7 +1378,7 @@ local function ShowPotionDisplayModal(CDM, itemID, storedValue, viewerSettings, 
 		card.label = label
 
 		local idText = cardFrame:CreateFontString(nil, 'OVERLAY')
-		idText:SetFont(BUILib.Font, 10, '')
+		BUI.SetFont(idText, BUILib.Font, 10, '')
 		idText:SetPoint('BOTTOM', 0, 8)
 		idText:SetTextColor(0.42, 0.42, 0.42)
 		card.idText = idText
@@ -1863,7 +1863,7 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 	local function Section(title)
 		local frame = CreateFrame('Frame', nil, child)
 		local text = frame:CreateFontString(nil, 'OVERLAY')
-		text:SetFont(BUILib.Font, 10, 'OUTLINE')
+		BUI.SetFont(text, BUILib.Font, 10, 'OUTLINE')
 		text:SetPoint('BOTTOMLEFT', frame, 'BOTTOMLEFT', 0, 7)
 		text:SetText(string.upper(title))
 		text:SetTextColor(ar, ag, ab, 0.95)
@@ -1878,7 +1878,7 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 	local function Row(label, isVisible)
 		local frame = CreateFrame('Frame', nil, child)
 		local text = frame:CreateFontString(nil, 'OVERLAY')
-		text:SetFont(BUILib.Font, 11, '')
+		BUI.SetFont(text, BUILib.Font, 11, '')
 		text:SetPoint('LEFT', frame, 'LEFT', 2, 0)
 		text:SetWidth(LABEL_W - 8)
 		text:SetJustifyH('LEFT')
@@ -1895,7 +1895,7 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 		end
 		function frame:PlaceText(str, gap)
 			local inline = frame:CreateFontString(nil, 'OVERLAY')
-			inline:SetFont(BUILib.Font, 10, '')
+			BUI.SetFont(inline, BUILib.Font, 10, '')
 			inline:SetTextColor(0.6, 0.62, 0.66, 1)
 			inline:SetText(str)
 			inline:SetPoint('LEFT', frame, 'LEFT', frame.cursorX, 0)
@@ -1908,7 +1908,7 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 	local function Note(isVisible)
 		local frame = CreateFrame('Frame', nil, child)
 		local text = frame:CreateFontString(nil, 'OVERLAY')
-		text:SetFont(BUILib.Font, 10, '')
+		BUI.SetFont(text, BUILib.Font, 10, '')
 		text:SetPoint('TOPLEFT', frame, 'TOPLEFT', LABEL_W + 2, 0)
 		text:SetWidth(contentWidth - LABEL_W - 4)
 		text:SetJustifyH('LEFT')
@@ -1944,12 +1944,12 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 	glowHost:SetFrameLevel(header:GetFrameLevel() + 5)
 	glowHost.Icon = preview
 	local nameText = header:CreateFontString(nil, 'OVERLAY')
-	nameText:SetFont(BUILib.Font, 14, '')
+	BUI.SetFont(nameText, BUILib.Font, 14, '')
 	nameText:SetPoint('TOPLEFT', preview, 'TOPRIGHT', 12, -3)
 	nameText:SetText(spellName)
 	nameText:SetTextColor(1, 0.82, 0)
 	local idText = header:CreateFontString(nil, 'OVERLAY')
-	idText:SetFont(BUILib.Font, 11, '')
+	BUI.SetFont(idText, BUILib.Font, 11, '')
 	idText:SetPoint('TOPLEFT', nameText, 'BOTTOMLEFT', 0, -3)
 	local idLine = 'ID ' .. tostring(spellID)
 	if buffSource then
@@ -1975,7 +1975,7 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 	local famY = 48
 	for _, famGroup in ipairs(famGroups) do
 		local stripLabel = header:CreateFontString(nil, 'OVERLAY')
-		stripLabel:SetFont(BUILib.Font, 11, '')
+		BUI.SetFont(stripLabel, BUILib.Font, 11, '')
 		stripLabel:SetTextColor(0.7, 0.7, 0.74, 1)
 		stripLabel:SetText(famGroup.label)
 		stripLabel:SetPoint('LEFT', header, 'TOPLEFT', 0, -(famY + 12))
@@ -2966,7 +2966,7 @@ local function BuildIconManagementContent(container, viewerKey, viewerSettings, 
 	})
 
 	local hint = container.child:CreateFontString(nil, 'OVERLAY')
-	hint:SetFont(BUILib.Font, 10, '')
+	BUI.SetFont(hint, BUILib.Font, 10, '')
 	hint:SetTextColor(0.55, 0.55, 0.55)
 	hint:SetWidth(container.width)
 	hint:SetJustifyH('LEFT')

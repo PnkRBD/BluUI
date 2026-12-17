@@ -163,7 +163,7 @@ function Layout.SidebarPage(parent, config)
 			chip:SetPoint('TOPLEFT', Widget.NAV_CHIP_X, -yOffset)
 			chip:SetLabel(item.label)
 			chip:SetIndent(isChild and CHILD_INDENT * depth or 0)
-			chip.text:SetFont(BUILib.Font, isChild and CHILD_FONT_SIZE or PARENT_FONT_SIZE, '')
+			BUILib.WriteFont(chip.text, BUILib.Font, isChild and CHILD_FONT_SIZE or PARENT_FONT_SIZE, '')
 
 			local holdsSelected = ContainsSelected(item)
 			local isOpen = item.children ~= nil and (expandedItems[item] or holdsSelected) and true or false

@@ -52,7 +52,7 @@ function Controls.SelectableGrid(parent, config)
 
 	for _, column in ipairs(columns) do
 		local columnLabel = header:CreateFontString(nil, "OVERLAY")
-		columnLabel:SetFont(BUILib.GetFont(), 10, ""); columnLabel:SetPoint("LEFT", columnCursorX, 0)
+		BUILib.WriteFont(columnLabel, BUILib.GetFont(), 10, ""); columnLabel:SetPoint("LEFT", columnCursorX, 0)
 		columnLabel:SetWidth(column.width or 100); columnLabel:SetText(column.label or "")
 		columnLabel:SetTextColor(unpack(Theme.text.muted)); columnLabel:SetJustifyH(column.align or "LEFT")
 		columnCursorX = columnCursorX + (column.width or 100)
@@ -170,7 +170,7 @@ function Controls.SelectableGrid(parent, config)
 				local dot = Widget.Create(statusFrame)
 				dot:SetSize(7, 7); dot:SetPoint("LEFT")
 				local statusText = statusFrame:CreateFontString(nil, "OVERLAY")
-				statusText:SetFont(BUILib.GetFont(), 10, ""); statusText:SetPoint("LEFT", dot, "RIGHT", 6, 0)
+				BUILib.WriteFont(statusText, BUILib.GetFont(), 10, ""); statusText:SetPoint("LEFT", dot, "RIGHT", 6, 0)
 
 				if type(value) == "table" then
 					statusText:SetText(string.upper(value.text or ""))
@@ -187,7 +187,7 @@ function Controls.SelectableGrid(parent, config)
 				row._cells[columnIndex] = statusFrame
 			elseif columnType == "accent" then
 				local cell = row:CreateFontString(nil, "OVERLAY")
-				cell:SetFont(BUILib.GetFont(), FONT_SIZE, ""); cell:SetPoint("LEFT", cellX, 0)
+				BUILib.WriteFont(cell, BUILib.GetFont(), FONT_SIZE, ""); cell:SetPoint("LEFT", cellX, 0)
 				cell:SetWidth(columnWidth); cell:SetText(tostring(value))
 				local red, green, blue = Theme.GetAccent()
 				cell:SetTextColor(red, green, blue, 1); cell:SetJustifyH(column.align or "LEFT")
@@ -202,7 +202,7 @@ function Controls.SelectableGrid(parent, config)
 				row._cells[columnIndex] = iconTexture
 			else
 				local cell = row:CreateFontString(nil, "OVERLAY")
-				cell:SetFont(BUILib.GetFont(), FONT_SIZE, ""); cell:SetPoint("LEFT", cellX, 0)
+				BUILib.WriteFont(cell, BUILib.GetFont(), FONT_SIZE, ""); cell:SetPoint("LEFT", cellX, 0)
 				cell:SetWidth(columnWidth); cell:SetText(tostring(value))
 				cell:SetTextColor(unpack(Theme.text.secondary)); cell:SetJustifyH(column.align or "LEFT")
 				row._cells[columnIndex] = cell
