@@ -175,48 +175,18 @@ function Warband.Unfit()
     Warband.fitted = false
 end
 
-function Warband.Hold()
+function Warband.Seat()
     local sheet = Skin.GetCharacterFrame()
-    local _, relativeTo = sheet:GetPoint(1)
-    Warband.spot = relativeTo == CharacterFrame and { sheet:GetLeft(), sheet:GetTop() } or nil
-end
-
-function Warband.Pin()
-    local spot, sheet = Warband.spot, Skin.GetCharacterFrame()
-    Warband.spot = nil
-    if not spot or not sheet then return end
+    if not sheet then return end
     local _, relativeTo = sheet:GetPoint(1)
     if relativeTo ~= CharacterFrame then return end
-    sheet:ClearAllPoints()
-    sheet:SetPoint('TOPLEFT', UIParent, 'BOTTOMLEFT', spot[1], spot[2])
-    Warband.pinned = spot
-    C_Timer.After(0, Warband.Ride)
-end
-
-function Warband.Holding(sheet)
-    local spot = Warband.pinned
-    local _, relativeTo, relativePoint, x, y = sheet:GetPoint(1)
-    if relativeTo == CharacterFrame then return true end
-    return relativeTo == UIParent and relativePoint == 'BOTTOMLEFT' and math.abs(x - spot[1]) < 0.5 and math.abs(y - spot[2]) < 0.5
-end
-
-function Warband.Ride()
-    local spot, sheet = Warband.pinned, Skin.GetCharacterFrame()
-    if not spot or not sheet or not Warband.Holding(sheet) then return end
-    local left, top = CharacterFrame:GetLeft(), CharacterFrame:GetTop()
-    if not left or BUI.Tools.IsSecretValue(left) or BUI.Tools.IsSecretValue(top) then return end
-    local ratio = CharacterFrame:GetEffectiveScale() / sheet:GetEffectiveScale()
-    sheet:ClearAllPoints()
-    sheet:SetPoint('TOPLEFT', CharacterFrame, 'TOPLEFT', spot[1] - left * ratio, spot[2] - top * ratio)
-end
-
-function Warband.Release()
-    local sheet = Warband.pinned and Skin.GetCharacterFrame()
-    if sheet and Warband.Holding(sheet) then
-        sheet:ClearAllPoints()
-        sheet:SetPoint('TOPLEFT', CharacterFrame, 'TOPLEFT', 0, 0)
+    local shift = 0
+    if Warband.Linked() and CurrencyTransferMenu:IsShown() then
+        local room = CurrencyTransferMenu:GetWidth() * CurrencyTransferMenu:GetScale() + (GetUIPanelLayoutAttribute('PANEl_SPACING_X') or 0)
+        shift = room * UIParent:GetEffectiveScale() / sheet:GetEffectiveScale()
     end
-    Warband.pinned = nil
+    sheet:ClearAllPoints()
+    sheet:SetPoint('TOPLEFT', CharacterFrame, 'TOPLEFT', -shift, 0)
 end
 
 function Warband.Entry(currencyID)
@@ -240,7 +210,6 @@ function Warband.RowAction(row)
     local entry = Warband.fitted and Warband.Entry(row._currencyID)
     if not entry then return 'macro', Warband.RELOAD end
     Warband.pick:SetAttribute('clickbutton', entry)
-    Warband.Hold()
     return 'macro', Warband.PICK
 end
 
@@ -273,11 +242,12 @@ end
 
 function Warband.KeepTransfer()
     if Warband.Linked() then Warband.PlaceTransfer() end
+    Warband.Seat()
 end
 
 function Warband.OnTransferShown()
+    Warband.Seat()
     if not Warband.Linked() then return end
-    Warband.Pin()
     if TokenFramePopup:IsShown() then TokenFramePopup:Hide() end
     Warband.PlaceTransfer()
     C_Timer.After(0, Warband.PlaceTransfer)
@@ -622,7 +592,7 @@ TokenFrame:HookScript('OnHide', function()
     Warband.Defer()
 end)
 CurrencyTransferMenu:HookScript('OnShow', Warband.OnTransferShown)
-CurrencyTransferMenu:HookScript('OnHide', Warband.Release)
+CurrencyTransferMenu:HookScript('OnHide', Warband.Seat)
 hooksecurefunc(CurrencyTransferMenu, 'SetPoint', Warband.KeepTransfer)
 Skin.OnToggle('characterFrame', function(enabled)
     if not enabled then Warband.Unfit() end
