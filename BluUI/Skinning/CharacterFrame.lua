@@ -1703,12 +1703,22 @@ RefreshSets = function(followEquipped)
     local equippedHex = BUI.Hex(Painter.Color('positive'))
     local missingHex = BUI.Hex(MISSING_COLOR[1], MISSING_COLOR[2], MISSING_COLOR[3])
     local count = 0
+    local chosenSetID = BUI.db.char.chosenEquipmentSet
     local anyEquipped, selectedStillExists
     for _, setID in ipairs(C_EquipmentSet.GetEquipmentSetIDs()) do
         local name, iconFileID, _, isEquipped, numItems, numEquipped, _, numLost = C_EquipmentSet.GetEquipmentSetInfo(setID)
         if name and name ~= '' then
             count = count + 1
-            if isEquipped then anyEquipped = setID end
+            if isEquipped and not chosenSetID then
+                chosenSetID = setID
+                BUI.db.char.chosenEquipmentSet = setID
+            end
+            local equipped = isEquipped or setID == chosenSetID
+            if setID == chosenSetID then
+                anyEquipped = setID
+            elseif isEquipped and not anyEquipped then
+                anyEquipped = setID
+            end
             if setID == selectedSetID then selectedStillExists = true end
             local row = pane.rows[count] or SET.CreateRow(pane)
             pane.rows[count] = row
@@ -1718,8 +1728,8 @@ RefreshSets = function(followEquipped)
             local assignedSpec = C_EquipmentSet.GetEquipmentSetAssignedSpec(setID)
             local specName = assignedSpec and select(2, C_SpecializationInfo.GetSpecializationInfo(assignedSpec))
             local status
-            row.marker:SetShown(isEquipped)
-            if isEquipped then
+            row.marker:SetShown(equipped)
+            if equipped then
                 status = ('|cff%sEquipped|r'):format(equippedHex)
             elseif numLost > 0 then
                 status = ('|cff%s%d missing|r'):format(missingHex, numLost)
@@ -2623,6 +2633,9 @@ function On.Stats() QueueRefresh('stats', RefreshStats) end
 function On.Sets() QueueRefresh('sets', RefreshSets) end
 function On.FollowEquippedSet() RefreshSets(true) end
 function On.Swap() QueueRefresh('swap', On.FollowEquippedSet) end
+function On.ChosenSet(_, succeeded, setID)
+    if succeeded and setID then BUI.db.char.chosenEquipmentSet = setID end
+end
 function On.Header() QueueRefresh('header', RefreshHeader) end
 function On.Model() QueueRefresh('model', RefreshModel) end
 function On.TitlesRefresh() RefreshTitles(); UpdateSubtitle() end
@@ -2671,6 +2684,7 @@ function On.Listen(open)
 end
 
 BUI.Events:RegisterUnit('KNOWN_TITLES_UPDATE', 'player', 'Skinning.CharacterFrame', On.Titles)
+BUI.Events:Register('EQUIPMENT_SWAP_FINISHED', 'Skinning.CharacterFrame.ChosenSet', On.ChosenSet)
 
 local function ShowSkin()
     if HasConflictingCharSheet() then return end
