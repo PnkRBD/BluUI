@@ -1307,7 +1307,7 @@ local function BarRows(ui, board, page)
 
 	local barRow, _, barAbout = board:AddTools('Bar', BarAbout(), {
 		BarCombo(ui),
-		{ icon = 'text', size = 11, tooltip = 'Rename this bar', title = 'Rename', options = {
+		{ icon = 'text', tooltip = 'Rename this bar', title = 'Rename', options = {
 			{ kind = 'input', label = 'Name', placeholder = 'Bar name', get = function() return EditingBar().name end, set = function(value)
 				value = strtrim(value)
 				if value ~= '' then EditingBar().name = value end
