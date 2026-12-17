@@ -143,8 +143,8 @@ local entries = {
 	{ label = "Bloodlust", page = "auras", tab = 1, panel = "General", keywords = "bloodlust heroism time warp primal rage fury of the aspects lust timer alert countdown tts sated exhaustion icon swipe" },
 
 	{ label = "Map", page = "minimap", tab = 1, panel = "Map", keywords = "minimap map enable size pixels scale border width position from right from top unlock move anchor" },
-	{ label = "Icons", page = "minimap", tab = 2, panel = "Icons", keywords = "icons icon bars show as drawer button bar flyout pin add corner offset zoom mail crafting orders folio queue eye indicators map icons" },
-	{ label = "Addon buttons", page = "minimap", tab = 2, panel = "Icons", keywords = "addon buttons drawer side tab button bar icon size spacing per line align gap offset show hide order drag search" },
+	{ label = "Icons", page = "minimap", tab = 2, panel = "Icons", keywords = "icons icon bars flyout pin add corner inside outside offset link zoom size spacing per line background tile colour color mail crafting orders folio queue eye indicators map icons" },
+	{ label = "Addon buttons", page = "minimap", tab = 2, panel = "Icons", keywords = "addon buttons drawer button bar flyout show hide order drag search" },
 	{ label = "Clock", page = "minimap", tab = 3, panel = "Text", keywords = "clock 24-hour server time size offset" },
 	{ label = "Zone name", page = "minimap", tab = 3, panel = "Text", keywords = "zone name text size color offset" },
 	{ label = "Difficulty", page = "minimap", tab = 3, panel = "Text", keywords = "difficulty letters instance mythic heroic raid font size offset" },

@@ -9,7 +9,6 @@ local LDBIcon = LibStub('LibDBIcon-1.0')
 
 local LDB_PREFIX = 'LibDBIcon10_'
 local OWN_BUTTON = LDB_PREFIX .. BUI.ADDON_NAME
-local UNORDERED_BASE = 100000
 local BORDER_TEXTURE_FILEID = 136430
 local BACKGROUND_TEXTURE_FILEID = 136467
 local ICON_CROP = 0.08
@@ -30,16 +29,14 @@ local ignorePatterns = {
 
 local buttons = {}
 local captured = {}
-local displays = {}
-local mode = 'NONE'
 
 local noop = function() end
 
 local parking = CreateFrame('Frame')
 parking:Hide()
 
-local function Config()
-	return BUI.GetDB().interface.buttonBar
+local function HiddenNames()
+	return BUI.GetDB().interface.iconBars.hidden
 end
 
 local function ShouldIgnore(frame)
@@ -131,20 +128,13 @@ local function FreezeButton(button)
 	button.SetSize, button.SetWidth, button.SetHeight = noop, noop, noop
 end
 
-local function UnfreezeButton(button)
-	for name, originalFunc in pairs(button._buiOriginalFuncs) do
-		button[name] = originalFunc
-	end
-	button._buiOriginalFuncs = nil
-end
-
 local function Park(button)
 	button._buiOriginalFuncs.SetParent(button, parking)
 	button:Hide()
 end
 AddonButtons.Park = Park
 
-function AddonButtons.Dress(button, parent, size, iconSize, borderSize, level, zoom)
+function AddonButtons.Dress(button, parent, size, inset, level, zoom, bordered)
 	local original = button._buiOriginalFuncs
 	original.SetParent(button, parent)
 	original.SetScale(button, 1)
@@ -152,83 +142,57 @@ function AddonButtons.Dress(button, parent, size, iconSize, borderSize, level, z
 	button:SetFrameStrata('MEDIUM')
 	button:SetFrameLevel(level)
 	button:SetAlpha(1)
+
+	local iconSize = size - inset * 2
 	local icon = button._buiIcon
 	if icon then
 		icon:ClearAllPoints()
 		icon:SetPoint('CENTER')
 		icon:SetSize(iconSize, iconSize)
-		local crop = 0.5 - (0.5 - ICON_CROP) / (zoom or 1)
+		local crop = 0.5 - (0.5 - ICON_CROP) / zoom
 		icon:SetTexCoord(crop, 1 - crop, crop, 1 - crop)
 		icon:Show()
 	end
+
 	local highlight = button.GetHighlightTexture and button:GetHighlightTexture()
 	if highlight then
 		highlight:ClearAllPoints()
 		highlight:SetPoint('CENTER')
 		highlight:SetSize(iconSize, iconSize)
 	end
+
 	local border = button._buiBorder
 	border:ClearAllPoints()
 	border:SetPoint('CENTER')
-	border:SetSize(borderSize, borderSize)
-	Pixel.ApplyBorder(border, 1, 0, 0, 0, 1)
+	border:SetSize(size, size)
+	Pixel.ApplyBorder(border, 1, 0, 0, 0, bordered and 1 or 0)
 	border:Show()
 end
 
-local function OrderKey(order, name, captureIndex)
-	for index = 1, #order do
-		if order[index] == name then return index end
-	end
-	return UNORDERED_BASE + captureIndex
-end
-
-local function OwnerHides(button, name)
-	local db = name and name:find('^' .. LDB_PREFIX) and button.db
-	return db and db.hide
-end
-
-local function Sorted(withExcluded)
-	local config = Config()
-	local list, keys = {}, {}
-	for index = 1, #buttons do
-		local button = buttons[index]
-		local name = button:GetName()
-		if withExcluded or not (name == OWN_BUTTON and BUI.IsMinimapButtonHidden() or name and config.excluded[name]) then
-			list[#list + 1] = button
-			keys[button] = name and OrderKey(config.order, name, index) or UNORDERED_BASE + index
-		end
-	end
-	table.sort(list, function(left, right) return keys[left] < keys[right] end)
-	return list
+local function Shown(button, hidden)
+	local name = button:GetName()
+	if not name then return true end
+	if name == OWN_BUTTON and BUI.IsMinimapButtonHidden() then return false end
+	return not hidden[name]
 end
 
 local function Relayout()
-	local display = displays[mode]
-	if not display then return end
-	for index = 1, #buttons do Park(buttons[index]) end
-	display.Layout(Sorted(false))
+	local hidden = HiddenNames()
+	local shown = {}
+	for index = 1, #buttons do
+		local button = buttons[index]
+		Park(button)
+		if Shown(button, hidden) then shown[#shown + 1] = button end
+	end
+	BUI.MinimapIconBars.SetButtons(shown)
 end
+AddonButtons.Refresh = Relayout
 
 local QueueRelayout = BUI.Dispatcher.New(Relayout)
 
 local function CaptureButton(button)
 	if captured[button] or ShouldIgnore(button) then return end
 	captured[button] = true
-
-	local points = {}
-	for pointIndex = 1, button:GetNumPoints() do
-		points[pointIndex] = { button:GetPoint(pointIndex) }
-	end
-	button._buiOriginalState = {
-		parent = button:GetParent(),
-		points = points,
-		strata = button:GetFrameStrata(),
-		level  = button:GetFrameLevel(),
-		scale  = button:GetScale(),
-		alpha  = button:GetAlpha(),
-		width  = button:GetWidth(),
-		height = button:GetHeight(),
-	}
 
 	FreezeButton(button)
 
@@ -238,54 +202,12 @@ local function CaptureButton(button)
 			region:Hide()
 		end
 	end
-	if iconTexture then
-		button._buiIcon = iconTexture
-		button._buiIconCoord = { iconTexture:GetTexCoord() }
-		button._buiIconW, button._buiIconH = iconTexture:GetSize()
-		button._buiIconPoints = {}
-		for pointIndex = 1, iconTexture:GetNumPoints() do button._buiIconPoints[pointIndex] = { iconTexture:GetPoint(pointIndex) } end
-	end
-	button._buiBorder = button._buiBorder or CreateFrame('Frame', nil, button, 'BackdropTemplate')
+	button._buiIcon = iconTexture
+	button._buiBorder = CreateFrame('Frame', nil, button, 'BackdropTemplate')
 
 	Park(button)
 	buttons[#buttons + 1] = button
 	QueueRelayout()
-end
-
-local function ReleaseButton(button)
-	UnfreezeButton(button)
-
-	local original = button._buiOriginalState
-	button:SetParent(original.parent)
-	button:ClearAllPoints()
-	for _, point in ipairs(original.points) do
-		button:SetPoint(unpack(point))
-	end
-	button:SetFrameStrata(original.strata)
-	button:SetFrameLevel(original.level)
-	button:SetScale(original.scale)
-	button:SetAlpha(original.alpha)
-	button:SetSize(original.width, original.height)
-
-	for _, region in pairs({ button:GetRegions() }) do
-		if region:IsObjectType('Texture') then region:Show() end
-	end
-	local iconTexture = button._buiIcon
-	if iconTexture then
-		iconTexture:SetTexCoord(unpack(button._buiIconCoord))
-		iconTexture:SetSize(button._buiIconW, button._buiIconH)
-		iconTexture:ClearAllPoints()
-		for _, point in ipairs(button._buiIconPoints) do iconTexture:SetPoint(unpack(point)) end
-		button._buiIcon, button._buiIconCoord, button._buiIconW, button._buiIconH, button._buiIconPoints = nil, nil, nil, nil, nil
-	end
-	local highlight = button.GetHighlightTexture and button:GetHighlightTexture()
-	if highlight then
-		highlight:ClearAllPoints()
-		highlight:SetAllPoints(button)
-	end
-	button._buiBorder:Hide()
-	button:SetShown(not OwnerHides(button, button:GetName()))
-	button._buiOriginalState = nil
 end
 
 local function ScanChildren(parent)
@@ -300,7 +222,7 @@ local function OnIconCreated(_, button)
 	CaptureButton(button)
 end
 
-local function StartCapture()
+function AddonButtons.Start()
 	LDBIcon.RegisterCallback(AddonButtons, 'LibDBIcon_IconCreated', OnIconCreated)
 	for _, name in ipairs(LDBIcon:GetButtonList()) do
 		CaptureButton(LDBIcon:GetMinimapButton(name))
@@ -309,67 +231,26 @@ local function StartCapture()
 	ScanChildren(_G.MinimapBackdrop)
 end
 
-local function StopCapture()
-	LDBIcon.UnregisterCallback(AddonButtons, 'LibDBIcon_IconCreated')
-	for index = #buttons, 1, -1 do ReleaseButton(buttons[index]) end
-	wipe(buttons)
-	wipe(captured)
-end
-
 function AddonButtons.Entries()
-	local excluded = Config().excluded
-	local live = {}
-	for _, button in ipairs(Sorted(false)) do live[button] = true end
+	local hidden = HiddenNames()
 	local entries = {}
-	for _, button in ipairs(Sorted(true)) do
+	for index = 1, #buttons do
+		local button = buttons[index]
 		local name = button:GetName()
 		if name then
 			entries[#entries + 1] = {
 				id = name,
 				label = (name:gsub('^' .. LDB_PREFIX, '')),
 				icon = button._buiIcon and button._buiIcon:GetTexture(),
-				included = not excluded[name],
-				live = live[button] == true,
+				hidden = hidden[name] == true,
+				live = Shown(button, hidden),
 			}
 		end
 	end
 	return entries
 end
 
-function AddonButtons.SetIncluded(name, included)
-	Config().excluded[name] = (not included) and true or nil
+function AddonButtons.SetHidden(name, hide)
+	HiddenNames()[name] = hide or nil
 	Relayout()
 end
-
-function AddonButtons.SetOrder(names)
-	local order = Config().order
-	wipe(order)
-	for index = 1, #names do order[index] = names[index] end
-	Relayout()
-end
-
-function AddonButtons.Register(key, display)
-	displays[key] = display
-end
-
-function AddonButtons.Refresh()
-	local display = displays[mode]
-	if not display then return end
-	display.Show()
-	Relayout()
-end
-
-function AddonButtons.SetMode(newMode)
-	local previous = displays[mode]
-	if previous and newMode ~= mode then previous.Hide() end
-	local wasCapturing = previous ~= nil
-	mode = newMode
-	if not displays[mode] then
-		if wasCapturing then StopCapture() end
-		return
-	end
-	if not wasCapturing then StartCapture() end
-	AddonButtons.Refresh()
-end
-
-Pixel.OnScaleChange('AddonButtons', AddonButtons.Refresh)

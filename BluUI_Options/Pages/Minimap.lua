@@ -4,7 +4,6 @@ local Controls, Layout, Modals, Widget = BUILib.Controls, BUILib.Layout, BUILib.
 local MinimapModule = BUI.Minimap
 local BuffFramesPage = BUI.BuffFramesPage
 local Datatext = BUI.Datatext
-local ButtonBar = BUI.MinimapButtonBar
 local IconBars = BUI.MinimapIconBars
 local AddonButtons = BUI.AddonButtons
 local Pixel = BUI.Pixel
@@ -23,9 +22,8 @@ local MENU_WIDTH = 160
 local OFFSET_RANGE = 250
 local COMBO_WIDTH = 230
 local CORNER_WIDTH = 230
-local LIST_WIDTH = 390
+local LIST_WIDTH = 420
 local LIST_ROW = 38
-local NOTE_HEIGHT = 14
 local PICK_WIDTH = 380
 local PICK_ROW = 32
 local PICK_ROWS = 8
@@ -38,12 +36,8 @@ local GAP = 8
 local DASH = { HEIGHT = 28, PAD = 12, PLUS = 10, GAP = 6, STARTS = { 0, 0.75 } }
 local GHOST = { ALPHA = 0.38, EDGE = { 0.55, 0.55, 0.6 }, INSET = 10, HEIGHT = 24, PAD = 9, GAP = 6, GLYPH = 12 }
 local DOT_TILE = 8
-local TOGGLE_TILE = 26
-local TOGGLE_GAP = 4
-local TOGGLE_INSET = 3
 local OFF_ALPHA = 0.35
 local MISSING_ICON = 134400
-local TILE_COLOR = { 0.06, 0.06, 0.07, 1 }
 
 local RAIL_GROUPS = {
 	{ title = 'Map', items = {
@@ -58,17 +52,6 @@ local RAIL_GROUPS = {
 }
 local PANE_IDS = { 'map', 'icons', 'text', 'datatext', 'buffFrames', 'buffBlacklist' }
 
-local SIDES = {
-	{ value = 'LEFT', text = 'Left' },
-	{ value = 'RIGHT', text = 'Right' },
-	{ value = 'TOP', text = 'Top' },
-	{ value = 'BOTTOM', text = 'Bottom' },
-}
-local ALIGNS = {
-	{ value = 'START', text = 'Start' },
-	{ value = 'CENTER', text = 'Center' },
-	{ value = 'END', text = 'End' },
-}
 local ANCHORS = {
 	{ value = 'BOTTOM', text = 'Bottom' },
 	{ value = 'TOP', text = 'Top' },
@@ -110,11 +93,6 @@ for _, pair in ipairs({
 	CORNERS[#CORNERS + 1] = { value = pair[1] .. ':' .. pair[2] .. ':OUT', text = PlaceName(pair[1], pair[2], true) }
 end
 local PICK_TABS = { 'All', 'Map icons', 'Addon buttons' }
-local MODES = {
-	{ value = 'ICONBAR', text = 'Icon bars', sub = 'Bars on the map hold what you pin, the rest wait in the flyout' },
-	{ value = 'DRAWER', text = 'Drawer', sub = 'Addon buttons slide out of a tab on the edge of the map' },
-	{ value = 'BAR', text = 'Button bar', sub = 'Addon buttons sit in a row beside the map, always in view' },
-}
 
 local MINIMAP_YARDS = { 466.67, 400, 333.33, 266.67, 200, 133.33 }
 local ADT_TILE = 533.3333333333333
@@ -139,26 +117,10 @@ local function Bars()
 	return IconBars.List()
 end
 
-local function Pinning()
-	return Interface().addonButtons == 'ICONBAR'
-end
-
-local function Mode()
-	local current = Interface().addonButtons
-	for _, mode in ipairs(MODES) do
-		if mode.value == current then return mode end
-	end
-	return MODES[1]
-end
-
 local function EditingBar()
 	local bars = Bars()
 	editing = max(1, min(editing, #bars))
 	return bars[editing]
-end
-
-local function FirstBar()
-	return Bars()[1]
 end
 
 local function CornerText(bar)
@@ -177,11 +139,9 @@ local function Catalog()
 		local entry = { key = def.key, name = def.name, def = def, art = def.art, hidden = interfaceDB[def.hide] == true, live = live[def.key] == true }
 		list[#list + 1], byKey[def.key] = entry, entry
 	end
-	if Pinning() then
-		for _, button in ipairs(AddonButtons.Entries()) do
-			local entry = { key = button.id, name = button.label, art = button.icon or MISSING_ICON, hidden = not button.included, live = live[button.id] == true }
-			list[#list + 1], byKey[button.id] = entry, entry
-		end
+	for _, button in ipairs(AddonButtons.Entries()) do
+		local entry = { key = button.id, name = button.label, art = button.icon or MISSING_ICON, hidden = button.hidden, live = live[button.id] == true }
+		list[#list + 1], byKey[button.id] = entry, entry
 	end
 	return list, byKey
 end
@@ -217,32 +177,20 @@ end
 
 local function Placement(test)
 	local list, byKey = Catalog()
-	local pinning = Pinning()
 	local placed, lists = {}, {}
 	for index, bar in ipairs(Bars()) do
-		local entries = BarEntries(bar, byKey, placed, test)
-		if pinning or index == 1 then
-			lists[index] = entries
-		else
-			lists[index] = {}
-			for _, entry in ipairs(entries) do table.insert(lists[1], entry) end
-		end
+		lists[index] = BarEntries(bar, byKey, placed, test)
 	end
+
 	local loose = 0
 	for _, entry in ipairs(list) do
-		if test(entry) and not placed[entry.key] then
-			if pinning then loose = loose + 1 else table.insert(lists[1], entry) end
-		end
+		if test(entry) and not placed[entry.key] then loose = loose + 1 end
 	end
-	return lists, loose, list, byKey
+	return lists, loose, byKey
 end
 
 local function Bar()
 	return Datatext.GetMinimapDB()
-end
-
-local function Buttons()
-	return Interface().buttonBar
 end
 
 local function RefreshPreview()
@@ -268,14 +216,14 @@ local function SetHidden(entry, hidden)
 		Interface()[entry.def.hide] = hidden
 		MinimapModule.ApplyVisibility()
 	else
-		AddonButtons.SetIncluded(entry.key, not hidden)
+		AddonButtons.SetHidden(entry.key, hidden)
 	end
 end
 
 local function ShiftBar(bar, x, y)
 	local moveX, moveY = x - bar.offsetX, y - bar.offsetY
 	bar.offsetX, bar.offsetY = x, y
-	if not bar.linked or not Pinning() then return end
+	if not bar.linked then return end
 	for _, other in ipairs(Bars()) do
 		if other ~= bar and other.linked then
 			other.offsetX = max(-OFFSET_RANGE, min(OFFSET_RANGE, other.offsetX + moveX))
@@ -569,15 +517,13 @@ local function BuildPreview(band)
 	end
 
 	local barFrames = {}
-	local RefreshBars
+	local DrawBars
 
 	local function BarTile(frame, index)
 		local tile = frame.tiles[index]
 		if tile then return tile end
 		tile = CreateFrame('Frame', nil, frame, 'BackdropTemplate')
 		tile:SetBackdrop({ bgFile = 'Interface\\Buttons\\WHITE8X8', edgeFile = 'Interface\\Buttons\\WHITE8X8', edgeSize = 1 })
-		tile:SetBackdropColor(TILE_COLOR[1], TILE_COLOR[2], TILE_COLOR[3], TILE_COLOR[4])
-		tile:SetBackdropBorderColor(0, 0, 0, 1)
 		local clip = CreateFrame('Frame', nil, tile)
 		clip:SetPoint('TOPLEFT', 1, -1)
 		clip:SetPoint('BOTTOMRIGHT', -1, 1)
@@ -608,12 +554,15 @@ local function BuildPreview(band)
 			local effective = self:GetEffectiveScale()
 			local cursorX, cursorY = GetCursorPosition()
 			local startX, startY, baseX, baseY = cursorX / effective, cursorY / effective, bar.offsetX, bar.offsetY
+			local lists, loose = Placement(showInactive and Shown or Live)
 			self:SetScript('OnUpdate', function()
 				local nowX, nowY = GetCursorPosition()
-				ShiftBar(bar,
-					max(-OFFSET_RANGE, min(OFFSET_RANGE, floor(baseX + (nowX / effective - startX) / uiScale + 0.5))),
-					max(-OFFSET_RANGE, min(OFFSET_RANGE, floor(baseY + (nowY / effective - startY) / uiScale + 0.5))))
-				RefreshBars()
+				local x = max(-OFFSET_RANGE, min(OFFSET_RANGE, floor(baseX + (nowX / effective - startX) / uiScale + 0.5)))
+				local y = max(-OFFSET_RANGE, min(OFFSET_RANGE, floor(baseY + (nowY / effective - startY) / uiScale + 0.5)))
+				if x == bar.offsetX and y == bar.offsetY then return end
+
+				ShiftBar(bar, x, y)
+				DrawBars(lists, loose)
 			end)
 		end)
 		frame:SetScript('OnDragStop', function(self)
@@ -634,21 +583,19 @@ local function BuildPreview(band)
 		return frame
 	end
 
-	RefreshBars = function()
-		local config = interfaceDB.iconBars
+	DrawBars = function(lists, loose)
 		local bars = Bars()
-		local lists, loose = Placement(showInactive and Shown or Live)
-		local selected = Pinning() and editing or 1
 		local home = IconBars.Home()
 		local room = Minimap:GetWidth() * Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale()
 		for index = 1, IconBars.MAX do
 			local bar, entries = bars[index], lists[index]
-			if bar and IconBars.Shows(bar) and (#entries > 0 or index == selected or (index == home and loose > 0)) then
+			if bar and IconBars.Shows(bar) and (#entries > 0 or index == editing or (index == home and loose > 0)) then
 				local frame = BarFrame(index)
 				local more = (index == home and loose > 0) and 1 or 0
 				local count = max(1, #entries + more)
-				local layout = IconBars.Arrange(config, bar, count, Pixel.Scale, room)
+				local layout = IconBars.Arrange(bar, count, Pixel.Scale, room)
 				local size = PreviewPixels(layout.size)
+				local color = bar.tileColor
 				frame:SetSize(max(2, PreviewPixels(layout.width)), max(2, PreviewPixels(layout.height)))
 				frame:ClearAllPoints()
 				frame:SetPoint(layout.corner, mapFrame, layout.mapPoint, PreviewPixels(layout.x), PreviewPixels(layout.y))
@@ -668,8 +615,9 @@ local function BuildPreview(band)
 						tile.more:SetSize(size * 0.7, size * 0.7)
 					end
 					local ghost = entry ~= nil and not entry.live
-					tile:SetBackdropColor(TILE_COLOR[1], TILE_COLOR[2], TILE_COLOR[3], ghost and 0 or TILE_COLOR[4])
-					tile:SetBackdropBorderColor(0, 0, 0, ghost and 0 or 1)
+					local filled = bar.background and not ghost
+					tile:SetBackdropColor(color[1], color[2], color[3], filled and color[4] or 0)
+					tile:SetBackdropBorderColor(0, 0, 0, filled and 1 or 0)
 					tile.art:SetAlpha(ghost and GHOST.ALPHA or 1)
 					if ghost and not tile.dashes then
 						tile.dashes = DashEdges(tile)
@@ -687,6 +635,10 @@ local function BuildPreview(band)
 				barFrames[index]:Hide()
 			end
 		end
+	end
+
+	local function RefreshBars()
+		DrawBars(Placement(showInactive and Shown or Live))
 	end
 
 	local clockLabel = overlay:CreateFontString(nil, 'OVERLAY')
@@ -782,78 +734,6 @@ local function BuildPreview(band)
 		difficultyLabel:SetJustifyH('RIGHT')
 		difficultyLabel:SetShown(not interfaceDB.minimapHideDifficulty)
 		SyncTextDraggers()
-	end
-
-	local drawerTab = CreateFrame('Frame', nil, stage, 'BackdropTemplate')
-	drawerTab:SetFrameLevel(mapFrame:GetFrameLevel() + 12)
-	Pixel.SetTemplate(drawerTab, 0.85, 0.85, 0.85, 1, 0.1, 0.1, 0.1, 1)
-	drawerTab:Hide()
-
-	local function RefreshDrawer()
-		if interfaceDB.addonButtons ~= 'DRAWER' then
-			drawerTab:Hide()
-			return
-		end
-		local width, height, point, x, y = BUI.Drawer.TabLayout(interfaceDB.drawerSide, interfaceDB.drawerX, interfaceDB.drawerY, PreviewPixels)
-		drawerTab:SetSize(max(2, width), max(2, height))
-		drawerTab:ClearAllPoints()
-		drawerTab:SetPoint('CENTER', mapFrame, point, x, y)
-		drawerTab:Show()
-	end
-
-	local barHolder = CreateFrame('Frame', nil, stage)
-	barHolder:SetFrameLevel(mapFrame:GetFrameLevel() + 12)
-	barHolder:Hide()
-	local barProxies = {}
-
-	local function BarProxy(index)
-		local proxy = barProxies[index]
-		if proxy then return proxy end
-		proxy = CreateFrame('Frame', nil, barHolder, 'BackdropTemplate')
-		proxy:SetBackdrop({ bgFile = 'Interface\\Buttons\\WHITE8X8', edgeFile = 'Interface\\Buttons\\WHITE8X8', edgeSize = 1 })
-		proxy:SetBackdropBorderColor(0, 0, 0, 1)
-		proxy.icon = proxy:CreateTexture(nil, 'ARTWORK')
-		proxy.icon:SetPoint('TOPLEFT', 1, -1)
-		proxy.icon:SetPoint('BOTTOMRIGHT', -1, 1)
-		proxy.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		barProxies[index] = proxy
-		return proxy
-	end
-
-	local function RefreshButtonBar()
-		local config = interfaceDB.buttonBar
-		local entries = {}
-		if interfaceDB.addonButtons == 'BAR' then
-			for _, entry in ipairs(AddonButtons.Entries()) do
-				if entry.live then entries[#entries + 1] = entry end
-			end
-		end
-
-		local count = #entries
-		if count == 0 then
-			barHolder:Hide()
-			return
-		end
-
-		local layout = ButtonBar.Arrange(config, count, Pixel.Scale)
-		barHolder:SetSize(PreviewPixels(layout.width), PreviewPixels(layout.height))
-		barHolder:ClearAllPoints()
-		barHolder:SetPoint(layout.point, mapFrame, layout.relativePoint, PreviewPixels(layout.x), PreviewPixels(layout.y))
-
-		local background = config.background
-		local size = PreviewPixels(layout.size)
-		for index = 1, count do
-			local proxy = BarProxy(index)
-			local slot = layout.slots[index]
-			proxy:SetSize(size, size)
-			proxy:SetBackdropColor(background[1], background[2], background[3], background[4])
-			proxy:ClearAllPoints()
-			proxy:SetPoint(layout.corner, barHolder, layout.corner, PreviewPixels(slot[1]), PreviewPixels(slot[2]))
-			proxy.icon:SetTexture(entries[index].icon or MISSING_ICON)
-			proxy:Show()
-		end
-		for index = count + 1, #barProxies do barProxies[index]:Hide() end
-		barHolder:Show()
 	end
 
 	local textBar = CreateFrame('Frame', nil, stage)
@@ -952,8 +832,6 @@ local function BuildPreview(band)
 		ApplyBorder()
 		RefreshBars()
 		PlaceText()
-		RefreshDrawer()
-		RefreshButtonBar()
 		RefreshTextBar()
 	end
 
@@ -1019,6 +897,7 @@ local function BarCombo(ui)
 		Widget.SetGlyph(row.eye.glyph, BUILib.GetLibMedia(bar.hidden and 'hide' or 'eye'))
 		Window():Paint(row.eye.glyph, bar.hidden and 'muted' or 'text')
 		Window():Paint(row.link.glyph, bar.linked and 'accent' or 'muted')
+		Window():Paint(row.flyout.glyph, IconBars.Home() == row.index and 'accent' or 'muted')
 	end
 
 	local function Close()
@@ -1076,6 +955,14 @@ local function BarCombo(ui)
 		end)
 		row.link:SetPoint('RIGHT', row.eye, 'LEFT', -4, 0)
 		row.link:HookScript('OnLeave', function() PaintLine(row) end)
+		row.flyout = ui.IconButton(row, 'more', 'Put the flyout with the rest of your icons on this bar', function()
+			IconBars.SetHome(row.index)
+			RefreshPreview()
+			dirty = true
+			Fill()
+		end)
+		row.flyout:SetPoint('RIGHT', row.link, 'LEFT', -4, 0)
+		row.flyout:HookScript('OnLeave', function() PaintLine(row) end)
 		row:SetScript('OnClick', function()
 			editing = row.index
 			dirty = true
@@ -1112,6 +999,7 @@ local function BarCombo(ui)
 			row.extra:SetText(count > STRIP_ICONS and ('+' .. (count - STRIP_ICONS)) or (count == 0 and 'Empty' or ''))
 			row.trash:SetShown(#bars > 1)
 			row.link:SetShown(#bars > 1)
+			row.flyout:SetShown(#bars > 1)
 			PaintLine(row)
 			row:Show()
 			y = y + LIST_ROW
@@ -1121,7 +1009,7 @@ local function BarCombo(ui)
 		if #bars > 1 then
 			note:ClearAllPoints()
 			note:SetPoint('TOPLEFT', left + 12, -(y + GAP))
-			y = y + GAP + NOTE_HEIGHT
+			y = y + GAP + ui.Height(note)
 		end
 		addButton:SetShown(#bars < IconBars.MAX)
 		if addButton:IsShown() then
@@ -1134,7 +1022,7 @@ local function BarCombo(ui)
 
 	spec.build = function(frame, x, y, width)
 		host, left, top, inner = frame, x, y, width
-		note = ui.Text(frame, 'Bars with the chain lit move together.', 11, 'muted')
+		note = ui.Text(frame, 'Bars with the chain lit move together.\nThe bar with the dots lit holds the flyout.', 11, 'muted')
 		addButton = ui.Button(frame, 'Add a bar', 'secondary', function()
 			local index = IconBars.Add()
 			if index then editing = index end
@@ -1351,12 +1239,6 @@ local function DimWhenOff(ui, icon, isOff)
 	end)
 end
 
-local function ButtonsChanged()
-	AddonButtons.Refresh()
-	ButtonBar.Refresh()
-	RefreshPreview()
-end
-
 local function CornerTool(bar)
 	return { entries = CORNERS, width = CORNER_WIDTH,
 		get = function() return PlaceValue(bar()) end,
@@ -1375,10 +1257,28 @@ local function OffsetTool(bar)
 	} }
 end
 
+local function TileColorTool(bar)
+	return { kind = 'swatch', tooltip = 'Tile colour', opacity = true,
+		get = function()
+			local color = bar().tileColor
+			return color[1], color[2], color[3], color[4]
+		end,
+		set = function(red, green, blue, alpha) bar().tileColor = { red, green, blue, alpha } end }
+end
+
+local function LookTool(bar)
+	return { tooltip = 'Size, spacing, icons per line and background', title = 'Bar look', options = {
+		{ label = 'Icon size', min = 12, max = 40, step = 1, get = function() return bar().size end, set = function(value) bar().size = value end },
+		{ label = 'Spacing', min = 0, max = 10, step = 1, get = function() return bar().spacing end, set = function(value) bar().spacing = value end },
+		{ label = 'Icons per line, 0 wraps where the map ends', min = 0, max = IconBars.MAX_PER_LINE, step = 1, get = function() return bar().perLine end, set = function(value) bar().perLine = value end },
+		{ label = 'Background behind each icon', get = function() return bar().background end, set = function(value) bar().background = value end },
+	} }
+end
+
 local function BarRows(ui, board, page)
 	local bars = Bars()
 	local bar = EditingBar()
-	local _, loose, _, byKey = Placement(Shown)
+	local _, loose, byKey = Placement(Shown)
 	local entries = BarEntries(bar, byKey, {})
 
 	local mates = {}
@@ -1400,6 +1300,8 @@ local function BarRows(ui, board, page)
 		IconPicker(ui),
 		CornerTool(EditingBar),
 		OffsetTool(EditingBar),
+		TileColorTool(EditingBar),
+		LookTool(EditingBar),
 	}, IconBarsChanged)
 
 	if #entries == 0 then
@@ -1434,135 +1336,14 @@ local function BarRows(ui, board, page)
 	end
 end
 
-local function DrawerRow(board)
-	board:AddTools('Drawer', 'The edge of the map its tab sits on', {
-		{ entries = SIDES, width = MENU_WIDTH, get = function() return Interface().drawerSide end, set = function(value) Interface().drawerSide = value end },
-		{ icon = 'location', tooltip = 'Nudge the tab', title = 'Offsets', options = {
-			Kit.Pixels({ label = 'Horizontal offset', min = -300, max = 300, step = 1, get = function() return Interface().drawerX end, set = function(value) Interface().drawerX = value end }),
-			Kit.Pixels({ label = 'Vertical offset', min = -300, max = 300, step = 1, get = function() return Interface().drawerY end, set = function(value) Interface().drawerY = value end }),
-		} },
-	}, ButtonsChanged)
-end
-
-local function ButtonBarRow(board)
-	board:AddTools('Button bar', 'The side of the map it hangs on, and its look', {
-		{ entries = SIDES, width = MENU_WIDTH, get = function() return Buttons().side end, set = function(value) Buttons().side = value end },
-		{ kind = 'swatch', tooltip = 'Tile background', opacity = true,
-			get = function() local color = Buttons().background return color[1], color[2], color[3], color[4] end,
-			set = function(red, green, blue, alpha) Buttons().background = { red, green, blue, alpha } end },
-		{ tooltip = 'Size and spacing', title = 'Button bar', options = {
-			{ label = 'Icon size', min = 12, max = 40, step = 1, get = function() return Buttons().size end, set = function(value) Buttons().size = value end },
-			{ label = 'Spacing', min = -1, max = 10, step = 1, get = function() return Buttons().spacing end, set = function(value) Buttons().spacing = value end },
-			{ label = 'Per line, 0 keeps one line', min = 0, max = 20, step = 1, get = function() return Buttons().perLine end, set = function(value) Buttons().perLine = value end },
-		} },
-		{ icon = 'location', tooltip = 'Align, gap and offsets', title = 'Position', options = {
-			{ label = 'Align', entries = ALIGNS, get = function() return Buttons().align end, set = function(value) Buttons().align = value end },
-			{ label = 'Gap from the map', min = 0, max = 10, step = 1, get = function() return Buttons().gap end, set = function(value) Buttons().gap = value end },
-			Kit.Pixels({ label = 'Horizontal offset', min = -300, max = 300, step = 1, get = function() return Buttons().offsetX end, set = function(value) Buttons().offsetX = value end }),
-			Kit.Pixels({ label = 'Vertical offset', min = -300, max = 300, step = 1, get = function() return Buttons().offsetY end, set = function(value) Buttons().offsetY = value end }),
-		} },
-	}, ButtonsChanged)
-end
-
-local function MapIconTiles(ui)
-	return { slot = 'input', build = function(parent)
-		local holder = CreateFrame('Frame', nil, parent)
-		holder:SetSize(#MAP_ICONS * (TOGGLE_TILE + TOGGLE_GAP) - TOGGLE_GAP, TOGGLE_TILE)
-		for index, def in ipairs(MAP_ICONS) do
-			local tile = CreateFrame('Button', nil, holder)
-			tile:SetSize(TOGGLE_TILE, TOGGLE_TILE)
-			tile:SetPoint('LEFT', (index - 1) * (TOGGLE_TILE + TOGGLE_GAP), 0)
-			ui.Box(tile, 'input', 'inputEdge')
-			local art = tile:CreateTexture(nil, 'ARTWORK')
-			art:SetPoint('TOPLEFT', TOGGLE_INSET, -TOGGLE_INSET)
-			art:SetPoint('BOTTOMRIGHT', -TOGGLE_INSET, TOGGLE_INSET)
-			MinimapModule.ApplyIndicatorArt(art, def.key)
-			DimWhenOff(ui, art, function() return Interface()[def.hide] == true end)
-			tile:SetScript('OnEnter', function(self)
-				Widget.ShowTip(self, def.name .. (Interface()[def.hide] and '  |  Off, click to turn it back on' or '  |  Click to turn it off'))
-			end)
-			tile:SetScript('OnLeave', Widget.HideTip)
-			tile:SetScript('OnClick', function()
-				Interface()[def.hide] = not Interface()[def.hide]
-				MinimapModule.ApplyVisibility()
-				RefreshPreview()
-				Repaint()
-			end)
-		end
-		return holder
-	end }
-end
-
-local function ButtonRows(ui, board, page, title)
-	local entries = AddonButtons.Entries()
-	if #entries == 0 then
-		board:AddRow('No addon buttons yet', 'They appear here as addons add buttons to the minimap')
-		return
-	end
-	local head, _, count = board:AddTools(title, '', {
-		{ build = function(parent)
-			return ui.Search(parent, 'Search buttons...', function(text)
-				board:FilterDragRows(text)
-				page:Resize()
-			end)
-		end },
-	})
-	ui.Bind(head, function()
-		local shown = 0
-		for _, entry in ipairs(entries) do
-			if entry.included then shown = shown + 1 end
-		end
-		count:SetText(format('%d of %d showing. Drag a row to reorder it', shown, #entries))
-	end)
-	board:DragList(function(index, delta, moved)
-		Layout.ShiftBlock(entries, index, delta, moved)
-		page:Resize()
-	end, function()
-		local names = {}
-		for position, entry in ipairs(entries) do names[position] = entry.id end
-		AddonButtons.SetOrder(names)
-		RefreshPreview()
-	end)
-	for _, entry in ipairs(entries) do
-		local row = board:AddDragTools(entry.label, nil, entry.icon or MISSING_ICON, {
-			EyeTool(ui, 'Show or hide this button', function() return not entry.included end, function(off)
-				entry.included = not off
-				AddonButtons.SetIncluded(entry.id, not off)
-			end),
-		})
-		DimWhenOff(ui, row.icon, function() return not entry.included end)
-	end
-end
-
 local function IconsBoards(ui, parent, width, page)
-	local mode = Mode()
 	local board = ui.Board(parent, width, {
 		stacked = true,
 		dragRow = ICON_ROW,
 		title = 'Icons',
-		description = 'Every icon on the map, in one place. Pick how they show, and only that choice has its settings here.',
+		description = 'Bars on and around the map hold the icons you pin, each in its own place. Every other icon waits in the flyout, behind the dots tile on one bar.',
 	})
-	board:AddTools('Show icons as', mode.sub, {
-		{ entries = MODES, width = COMBO_WIDTH, get = function() return Mode().value end, set = function(value)
-			MinimapModule.SetAddonButtons(value)
-			railPage:Rebuild('icons')
-		end },
-		{ tooltip = 'Icon size and spacing on the map', title = 'Icons on the map', options = {
-			{ label = 'Icon size', min = 12, max = 40, step = 1, get = function() return IconConfig().size end, set = function(value) IconConfig().size = value end },
-			{ label = 'Spacing', min = 0, max = 10, step = 1, get = function() return IconConfig().spacing end, set = function(value) IconConfig().spacing = value end },
-		} },
-	}, IconBarsChanged)
-	if mode.value == 'ICONBAR' then
-		BarRows(ui, board, page)
-		return { board }
-	end
-	if mode.value == 'DRAWER' then DrawerRow(board) else ButtonBarRow(board) end
-	board:AddTools('Map icons', 'They stay on the map. Click one to turn it off', {
-		MapIconTiles(ui),
-		CornerTool(FirstBar),
-		OffsetTool(FirstBar),
-	}, IconBarsChanged)
-	ButtonRows(ui, board, page, mode.value == 'DRAWER' and 'In the drawer' or 'On the button bar')
+	BarRows(ui, board, page)
 	return { board }
 end
 
