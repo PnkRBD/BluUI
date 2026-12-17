@@ -3,7 +3,6 @@ local Layout = BUI.BUILibClient.Layout
 
 local MODULE_KEY = 'buffFrames'
 local WIDE_MENU = 200
-local COLUMNS = { { 'Frame', 'name', 130 }, { 'Shows', 'sub' }, { 'Options', 'icon', 140, 'CENTER' }, { '', 'reset', 42, 'CENTER' }, { 'Preview', 'toggle', 60, 'CENTER' }, { 'Enabled', 'switch', 70, 'CENTER' } }
 
 local GROWTH_SIDEWAYS = {
 	{ value = 'LEFT', text = 'Left' },
@@ -42,7 +41,7 @@ local function Apply()
 	BUI.BuffFrames.Refresh()
 end
 
-local function AddKind(grid, spec)
+local function AddKind(board, spec)
 	local db = Config()[spec.key]
 	local behavior = {
 		Option(db, 'Sort by', 'sortMethod', { entries = BUI.BuffFrames.SORT_METHODS, width = WIDE_MENU }),
@@ -54,7 +53,7 @@ local function AddKind(grid, spec)
 		Option(db, 'Tooltips in combat', 'tooltipsInCombat'),
 	}
 	if spec.cancel then behavior[#behavior + 1] = Option(db, 'Right-click a buff to cancel it', 'rightClickCancel', { separator = true }) end
-	grid:AddTools(spec.title, spec.sub, {
+	return board:AddTools(spec.title, spec.sub, {
 		BUI.PositionTool(db, { selfTag = spec.frameName }),
 		{ icon = 'resize', tooltip = 'Size and grid', title = spec.title, options = {
 			Option(db, 'Icon size', 'size', { min = 16, max = 64, step = 1 }),
@@ -82,7 +81,7 @@ local function AddKind(grid, spec)
 			Option(db, 'Stack Y offset', 'countOffsetY', TEXT_OFFSET),
 		} },
 		{ tooltip = 'Sorting, swipe and tooltips', title = spec.title, options = behavior },
-		{ icon = 'eye', tooltip = 'Show the ' .. spec.title:lower() .. ' frame, drag to move', get = function() return db.locked == false end, set = function(value)
+		{ icon = 'eye', tooltip = 'Show the ' .. spec.title:lower() .. ' frame, drag to move', noReset = true, get = function() return db.locked == false end, set = function(value)
 			db.locked = not value
 			Apply()
 		end },
@@ -96,14 +95,15 @@ end
 
 local function Sections(ui, _, parent, width)
 	fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
-	local board = ui.Board(parent, width, { stacked = true, title = 'Frames', description = 'Your buff and debuff icons. The eye shows a frame so you can drag it.' })
+	local board = BUI.FullResetBoard(ui, ui.Board(parent, width, { stacked = true, title = 'Frames', description = 'Your buff and debuff icons. The eye shows a frame so you can drag it.' }))
 	board:AddTools('Buffs and debuffs', 'Turn the buff and debuff frames on or off', {
-		{ get = IsOn, set = function(value) BUI.SetModuleEnabled(MODULE_KEY, value) end },
+		{ get = IsOn, set = function(value) BUI.SetModuleEnabled(MODULE_KEY, value) end, noReset = true },
 	})
-	local grid = BUI.ToolGrid(ui, parent, width, nil, nil, COLUMNS)
-	Layout.DisableWhen(BUI.OptionsKit.Window(), function() return not IsOn() end, grid.frame, { grid.frame }):SetAllPoints(grid.frame)
-	for _, spec in ipairs(KINDS) do AddKind(grid, spec) end
-	return { board, grid }
+	for _, spec in ipairs(KINDS) do
+		local row = AddKind(board, spec)
+		Layout.DisableWhen(BUI.OptionsKit.Window(), function() return not IsOn() end, row, { row }):SetAllPoints(row)
+	end
+	return { board }
 end
 
 local function BlacklistSections(ui, _, parent, width, page)
