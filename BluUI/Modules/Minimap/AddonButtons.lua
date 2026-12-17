@@ -126,13 +126,23 @@ local function FreezeButton(button)
 end
 
 local function Park(button)
+	button._buiOnBar = nil
 	button._buiOriginalFuncs.SetParent(button, parking)
 	button:Hide()
 end
 AddonButtons.Park = Park
 
+local function TooltipByMap(button)
+	if button._buiOnBar then BUI.Minimap.TooltipByMap(button) end
+end
+
 function AddonButtons.Dress(button, parent, size, inset, level, zoom, bordered)
 	local original = button._buiOriginalFuncs
+	if not button._buiTooltipHooked then
+		button._buiTooltipHooked = true
+		button:HookScript('OnEnter', TooltipByMap)
+	end
+	button._buiOnBar = true
 	original.SetParent(button, parent)
 	original.SetScale(button, 1)
 	original.SetSize(button, size, size)
