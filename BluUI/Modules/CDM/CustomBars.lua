@@ -24,6 +24,11 @@ local TEXT_INSETS = {
 	BOTTOMLEFT = { 2, 2 }, BOTTOM = { 0, 2 }, BOTTOMRIGHT = { -2, 2 },
 }
 
+local OUTSIDE_GAP = {
+	TOP = 1, TOPLEFT = 1, TOPRIGHT = 1,
+	BOTTOM = -1, BOTTOMLEFT = -1, BOTTOMRIGHT = -1,
+}
+
 local UNCOPIED = { name = true, posX = true, posY = true, anchorFrame = true, customSpells = true }
 
 local DEFAULTS = {
@@ -89,7 +94,7 @@ local poolCursor = 0
 local awaited = {}
 local collected = {}
 local shown = {}
-local position = {}
+local position = { noGap = true }
 
 local spellsPending, itemsPending, countsPending, usablePending = false, false, false, false
 local everySpell = false
@@ -577,6 +582,8 @@ local function PositionBar(bar, settings)
 	position.anchorOffsetY = settings.anchorOffsetY
 	position.posX = settings.posX
 	position.posY = settings.posY
+	local gap = FollowsFrame(settings) and OUTSIDE_GAP[settings.anchorPoint]
+	if gap then position.anchorOffsetY = settings.anchorOffsetY + gap * Pixel.PixelSize(1) end
 	BUI.Anchor.ApplyPosition(frame, position)
 
 	local anchored = frame._isAnchored
