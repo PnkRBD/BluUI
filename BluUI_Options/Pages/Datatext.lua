@@ -96,6 +96,11 @@ local function BackgroundSwatch(config)
 			config.bgColor = { r = red, g = green, b = blue }
 			config.bgAlpha = alpha
 		end,
+		default = function()
+			local shipped = BUI.FactoryOf(config)
+			local color = shipped and shipped.bgColor
+			if color then return color.r, color.g, color.b, shipped.bgAlpha end
+		end,
 	}
 end
 
@@ -141,7 +146,7 @@ local function TextBarTools(config, fontItems, nameOption)
 	return {
 		Swatch(config, 'Value color', 'colorValue', true),
 		BackgroundSwatch(config),
-		{ entries = fontItems, width = MENU_WIDTH, get = function() return config.font end, set = function(value) config.font = value end },
+		Option(config, nil, 'font', { entries = fontItems, width = MENU_WIDTH }),
 		{ icon = 'text', tooltip = nameOption and 'Name, size and flow' or 'Size and flow', title = 'Text', options = textOptions },
 		{ tooltip = 'Size, border and behavior', title = 'Bar', options = {
 			Option(config, 'Width', 'width', { min = 0, max = 1200, step = 1 }),

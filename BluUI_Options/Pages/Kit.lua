@@ -105,6 +105,11 @@ function Kit.TableColor(db, label, key, opacity)
 		set = function(red, green, blue, alpha)
 			db[key] = opacity and { r = red, g = green, b = blue, a = alpha } or { r = red, g = green, b = blue }
 		end,
+		default = function()
+			local shipped = BUI.FactoryOf(db)
+			local color = shipped and shipped[key]
+			if color then return color.r, color.g, color.b, opacity and color.a or 1 end
+		end,
 	}
 end
 

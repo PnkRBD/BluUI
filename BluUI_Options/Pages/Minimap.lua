@@ -919,12 +919,17 @@ local function BuildPreview(band)
 	return card
 end
 
+local function ShippedMapSize()
+	local scale = BUI.ShippedRead(function() return Interface().minimapScale end)
+	return scale and MinimapModule.SizePixelsAt(scale)
+end
+
 local function MapBoard(ui, parent, width)
-	local board = ui.Board(parent, width, {
+	local board = BUI.FullResetBoard(ui, ui.Board(parent, width, {
 		stacked = true,
 		title = 'Map',
 		description = 'The square minimap: where it sits, how big it is and the frame around it. The eye in the header unlocks the real map to drag it, right-click it there to lock it again.',
-	})
+	}))
 	Switch(board, 'Rotate with you', function() return Interface().rotateMinimap == true end, function(value)
 		Interface().rotateMinimap = value
 		MinimapModule.ToggleRotation(value)
@@ -932,7 +937,7 @@ local function MapBoard(ui, parent, width)
 	Switch(board, 'Hide the BluUI button', BUI.IsMinimapButtonHidden, BUI.SetMinimapButtonHidden)
 	board:AddTools('Size and frame', 'How big the map is and the border around it', {
 		{ tooltip = 'Size and border', title = 'Map', options = {
-			{ label = 'Size in pixels', min = 100, max = 600, step = 1, get = MinimapModule.GetSizePixels, set = MinimapModule.SetSizePixels },
+			{ label = 'Size in pixels', min = 100, max = 600, step = 1, get = MinimapModule.GetSizePixels, set = MinimapModule.SetSizePixels, default = ShippedMapSize },
 			{ label = 'Border width', min = 0, max = 10, step = 1, get = function() return Interface().minimapBorderWidth end, set = MinimapModule.SetBorderWidth },
 		} },
 	}, RefreshPreview)
@@ -1411,11 +1416,11 @@ local function IconsBoards(ui, parent, width, page)
 end
 
 local function TextBoard(ui, parent, width)
-	local board = ui.Board(parent, width, {
+	local board = BUI.FullResetBoard(ui, ui.Board(parent, width, {
 		stacked = true,
 		title = 'Text',
 		description = 'The clock, the zone name and the instance difficulty on the map. Drag them in the preview above, or nudge them from their cogs.',
-	})
+	}))
 	board:AddTools('Clock', 'The time in the corner of the map', {
 		{ kind = 'swatch', tooltip = 'Text color',
 			get = function() local color = Interface().minimapClockColor return color.r, color.g, color.b, 1 end,
@@ -1483,15 +1488,15 @@ local function DatatextBoard(ui, parent, width)
 	local config = Bar()
 	local tools = BUI.DatatextBarTools(config, fonts)
 	tools[#tools + 1] = { icon = 'location', tooltip = 'Where it hangs on the map', title = 'Position', options = {
-		{ label = 'Side of the map', entries = ANCHORS, get = function() return config.anchor end, set = function(value) config.anchor = value end },
-		{ label = 'Gap from the map', min = 0, max = 40, step = 1, get = function() return config.gap end, set = function(value) config.gap = value end },
+		Kit.Option(config, 'Side of the map', 'anchor', { entries = ANCHORS }),
+		Kit.Option(config, 'Gap from the map', 'gap', { min = 0, max = 40, step = 1 }),
 	} }
-	tools[#tools + 1] = { get = function() return config.enabled == true end, set = function(value) config.enabled = value end }
-	local board = ui.Board(parent, width, {
+	tools[#tools + 1] = Kit.Toggle(config, nil, 'enabled')
+	local board = BUI.FullResetBoard(ui, ui.Board(parent, width, {
 		stacked = true,
 		title = 'Datatext bar',
 		description = 'A strip of datatexts attached to the map. It spans the side it hangs on, so width counts on the left and right, height on the top and bottom, and zero fits the text.',
-	})
+	}))
 	board:AddTools('Settings', 'Colors, text, layout and where it sits on the map', tools, ApplyDatatext)
 	return board
 end
