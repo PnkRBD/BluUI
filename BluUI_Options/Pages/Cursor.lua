@@ -9,7 +9,6 @@ local SLIDER_WIDTH = 240
 local VISIBILITY_ROOM = 240
 local POINTER_SIZE = 18
 local POINTER_TIP_X, POINTER_TIP_Y = 5, 2
-local LINK_HEIGHT = 16
 local LINK_GAP = 8
 local GCD_DURATION = 1.2
 local CAST_DURATION = 1.8
@@ -166,23 +165,6 @@ local function SizeOption(label, store, key, min, max)
 	}
 end
 
-local function ResetLink(kit, parent, text, onClick, isShown, place)
-	local link = CreateFrame('Button', nil, parent)
-	link:SetHeight(LINK_HEIGHT)
-	local label = kit.Text(link, text, 11, 'accent')
-	label:SetPoint('LEFT')
-	function link.Refresh()
-		link:SetWidth(math.ceil(label:GetStringWidth()))
-		link:SetShown(isShown())
-		if place then place(link) end
-	end
-	kit.Bind(link, link.Refresh)
-	link:SetScript('OnEnter', function() Window():Paint(label, 'text') end)
-	link:SetScript('OnLeave', function() Window():Paint(label, 'accent') end)
-	link:SetScript('OnClick', onClick)
-	return link
-end
-
 local function SameValues(option)
 	local current1, current2, current3, current4 = option.get()
 	local shipped1, shipped2, shipped3, shipped4 = option.default()
@@ -243,7 +225,7 @@ local function RingRow(kit, board, ring, refreshLinks)
 		link:ClearAllPoints()
 		link:SetPoint('LEFT', title, 'LEFT', math.ceil(title:GetUnboundedStringWidth()) + LINK_GAP, 0)
 	end
-	handle.link = ResetLink(kit, title:GetParent(), 'Reset', ResetRing, handle.IsChanged, BesideTitle)
+	handle.link = BUI.ResetLink(kit, title:GetParent(), 'Reset', ResetRing, handle.IsChanged, BesideTitle)
 	return handle
 end
 
@@ -287,7 +269,7 @@ local function RingsBoard(kit, parent, width)
 		for _, handle in ipairs(handles) do handle.ResetQuietly() end
 		Changed()
 	end
-	resetAll = ResetLink(kit, board.frame, 'Reset all rings', ResetAllRings, AnyChanged)
+	resetAll = BUI.ResetLink(kit, board.frame, 'Reset all rings', ResetAllRings, AnyChanged)
 	resetAll:SetPoint('TOPRIGHT', board.frame, 'TOPRIGHT', 0, -kit.STACK_TITLE_TOP)
 	return board
 end

@@ -63,6 +63,9 @@ BUI.PositionTool = PositionTool
 
 local GRID_ROW_HEIGHT = 40
 local RESET_SLOT = 'reset'
+local RESET_LABEL = 'Back to how BluUI ships it'
+local LINK_HEIGHT = 16
+local LINK_GAP = 8
 
 local factoryOf = setmetatable({}, { __mode = 'k' })
 
@@ -90,25 +93,38 @@ local function ResetTool(ui, tooltip, isChanged, reset)
 	end }
 end
 
-local function RowReset(ui, tools, after, slot)
+local function ResetEntries(tools)
 	local entries = {}
 	for _, tool in ipairs(tools) do
-		if tool.reset then return tools end
 		for _, option in ipairs(tool.options or { tool }) do
 			if option.default then entries[#entries + 1] = option end
 		end
 	end
+	return entries
+end
+
+local function EntriesChanged(entries)
+	for _, option in ipairs(entries) do
+		local a1, a2, a3, a4 = option.get()
+		local d1, d2, d3, d4 = option.default()
+		if a1 ~= d1 or a2 ~= d2 or a3 ~= d3 or a4 ~= d4 then return true end
+	end
+	return false
+end
+
+local function RestoreEntries(entries, after)
+	for _, option in ipairs(entries) do option.set(option.default()) end
+	if after then after() end
+end
+
+local function RowReset(ui, tools, after, slot)
+	for _, tool in ipairs(tools) do
+		if tool.reset then return tools end
+	end
+	local entries = ResetEntries(tools)
 	if #entries == 0 then return tools end
-	local reset = ResetTool(ui, 'Changed from the factory default, click to restore it', function()
-		for _, option in ipairs(entries) do
-			local a1, a2, a3, a4 = option.get()
-			local d1, d2, d3, d4 = option.default()
-			if a1 ~= d1 or a2 ~= d2 or a3 ~= d3 or a4 ~= d4 then return true end
-		end
-		return false
-	end, function()
-		for _, option in ipairs(entries) do option.set(option.default()) end
-		if after then after() end
+	local reset = ResetTool(ui, 'Changed from the factory default, click to restore it', function() return EntriesChanged(entries) end, function()
+		RestoreEntries(entries, after)
 		BUI.PageEngine.window:Repaint()
 	end)
 	reset.slot = slot
@@ -129,8 +145,98 @@ local function ResetRows(ui, section, slot)
 	return section
 end
 
+
+local function ResetLink(ui, parent, text, onClick, isShown, place)
+	local link = CreateFrame('Button', nil, parent)
+	link:SetHeight(LINK_HEIGHT)
+	local label = ui.Text(link, text, 11, 'accent')
+	label:SetPoint('LEFT')
+	function link.Refresh()
+		link:SetWidth(math.ceil(label:GetStringWidth()))
+		link:SetShown(isShown())
+		if place then place(link) end
+	end
+	ui.Bind(link, link.Refresh)
+	link:SetScript('OnEnter', function() BUI.PageEngine.window:Paint(label, 'text') end)
+	link:SetScript('OnLeave', function() BUI.PageEngine.window:Paint(label, 'accent') end)
+	link:SetScript('OnClick', onClick)
+	return link
+end
+
+local function ResetLinkBoard(ui, board, allText)
+	local rows = {}
+	local allLink
+
+	local function RefreshLinks()
+		for _, row in ipairs(rows) do row.link.Refresh() end
+		if allLink then allLink.Refresh() end
+	end
+	local function AnyChanged()
+		for _, row in ipairs(rows) do
+			if EntriesChanged(row.entries) then return true end
+		end
+		return false
+	end
+	local function ResetAll()
+		for _, row in ipairs(rows) do RestoreEntries(row.entries, row.after) end
+		BUI.PageEngine.window:Repaint()
+	end
+
+	local function CanResetAll()
+		return allText ~= nil and board.stacked and #board.buttons == 0
+	end
+
+	local function WithLinks(build, tools, after)
+		for _, tool in ipairs(tools) do
+			if tool.reset then return build(after) end
+		end
+		local entries = ResetEntries(tools)
+		if #entries == 0 then return build(after) end
+
+		local function IsChanged()
+			return EntriesChanged(entries)
+		end
+		local function Reset()
+			RestoreEntries(entries, after)
+			BUI.PageEngine.window:Repaint()
+		end
+		local function AfterChange()
+			if after then after() end
+			RefreshLinks()
+		end
+		for _, tool in ipairs(tools) do
+			if tool.options then
+				tool.options[#tool.options + 1] = { label = RESET_LABEL, text = 'Reset', onClick = Reset, separator = true, disabled = function() return not IsChanged() end }
+			end
+		end
+
+		local row, title, subtitle = build(AfterChange)
+		local function BesideTitle(link)
+			link:ClearAllPoints()
+			link:SetPoint('LEFT', title, 'LEFT', math.ceil(title:GetUnboundedStringWidth()) + LINK_GAP, 0)
+		end
+		rows[#rows + 1] = { entries = entries, after = after, link = ResetLink(ui, title:GetParent(), 'Reset', Reset, IsChanged, BesideTitle) }
+		if #rows == 2 and CanResetAll() then
+			allLink = ResetLink(ui, board.frame, allText, ResetAll, AnyChanged)
+			allLink:SetPoint('TOPRIGHT', board.frame, 'TOPRIGHT', 0, -ui.STACK_TITLE_TOP)
+		end
+		return row, title, subtitle
+	end
+
+	local AddTools, AddDragTools = board.AddTools, board.AddDragTools
+	function board:AddTools(name, sub, tools, after, icon)
+		return WithLinks(function(change) return AddTools(self, name, sub, tools, change, icon) end, tools, after)
+	end
+	if AddDragTools then
+		function board:AddDragTools(label, sub, icon, tools, after, group)
+			return WithLinks(function(change) return AddDragTools(self, label, sub, icon, tools, change, group) end, tools, after)
+		end
+	end
+	return board
+end
+
 local function ResetBoard(ui, board)
-	return ResetRows(ui, board, RESET_SLOT)
+	return ResetLinkBoard(ui, board, 'Reset all')
 end
 
 local function ToolGrid(ui, parent, width, title, description, columns)
@@ -148,4 +254,6 @@ BUI.FactoryOf = FactoryOf
 BUI.SetFactory = SetFactory
 BUI.ResetTool = ResetTool
 BUI.ResetBoard = ResetBoard
+BUI.ResetLink = ResetLink
+BUI.ResetLinkBoard = ResetLinkBoard
 BUI.ToolGrid = ToolGrid
