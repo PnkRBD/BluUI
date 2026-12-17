@@ -116,7 +116,7 @@ local function PaintRole(region, role, alpha)
 end
 
 local function PaintTracker(region, key)
-	local red, green, blue = Tracker.Color(key)
+	local red, green, blue = Tracker.TextColor(key)
 	if region.SetTextColor then
 		region:SetTextColor(red, green, blue)
 	else
@@ -168,6 +168,12 @@ local function ShowBlizzardIcon(owner, shapeAtlas, markAtlas)
 end
 
 local function PaintQuestIcon(owner, entry, followed)
+	if Tracker.Settings().showQuestIcons == false then
+		owner.glyph:Hide()
+		owner.shape:Hide()
+		owner.mark:Hide()
+		return
+	end
 	if entry.glyph then
 		PaintGlyphKind(owner.glyph, entry.glyph)
 		owner.glyph:Show()
@@ -749,8 +755,69 @@ local function HideLines(row, fromIndex)
 	end
 end
 
-local function FillLine(row, line, data, top, width)
+local function PaintLine(line)
+	local data = line.data
+	if data.done then
+		PaintTracker(line.text, 'completed')
+		PaintTracker(line.count, 'completed')
+		PaintTracker(line.tick, 'completed')
+	elseif data.failed then
+		PaintTracker(line.text, 'timeLeft')
+		PaintRole(line.count, 'skinLabel')
+	else
+		PaintTracker(line.text, 'objective')
+		PaintRole(line.count, 'skinLabel')
+	end
+end
+
+local function PaintSummary(row)
+	local entry = row.entry
+	if entry.ready or entry.kind == 'offer' then
+		PaintTracker(row.summary, 'completed')
+	elseif entry.failed then
+		PaintTracker(row.summary, 'timeLeft')
+	else
+		PaintRole(row.summary, 'skinLabel')
+	end
+	PaintRole(row.arrow, 'skinLabel', 0.8)
+end
+
+local function PaintTitle(row)
+	local titleKey = row.entry.ready and 'ready' or 'title'
+	if row:IsMouseOver() then titleKey = 'hover' end
+	PaintTracker(row.title, titleKey)
+end
+
+local function PaintRow(row)
+	PaintTitle(row)
+	if row.summary:IsShown() then PaintSummary(row) end
+	if row.track:IsShown() then PaintTrack(row.track, row.fill) end
+	for _, line in ipairs(row.lines) do
+		if line.text:IsShown() then PaintLine(line) end
+	end
+end
+
+local function PaintCard(card)
+	card:SetBackdropColor(Painter.Color('secondary'))
+	card:SetBackdropBorderColor(Painter.Color('skinBorder'))
+	PaintRole(card.caption, 'skinLabel')
+	PaintTracker(card.title, 'title')
+	PaintRole(card.lineCount, 'skinLabel')
+	PaintTracker(card.line, 'objective')
+	PaintTrack(card.track, card.fill)
+	PaintRole(card.itemSlot, 'skinBorder')
+end
+
+local function PaintSection(section)
+	section.rule:SetVertexColor(Tracker.PanelColor('separatorColor', 'skinLine'))
+	PaintRole(section.label, 'skinLabel')
+	PaintRole(section.count, 'skinLabel', 0.7)
+	PaintRole(section.arrow, 'skinLabel')
+end
+
+local function FillLine(row, line, data, top, width, singleLine)
 	local tickShown = data.done
+	line.text:SetWordWrap(not singleLine)
 	local textLeft = Scaled(TITLE_INSET + (tickShown and TICK_GAP or 0))
 	local inset = FirstLineInset(line.text, Scaled(LINE_HEIGHT))
 
@@ -771,17 +838,8 @@ local function FillLine(row, line, data, top, width)
 	line.tick:SetPoint('LEFT', row, 'TOPLEFT', Scaled(TITLE_INSET), -(top + Scaled(LINE_HEIGHT) / 2))
 	line.tick:SetShown(tickShown)
 
-	if data.done then
-		PaintTracker(line.text, 'completed')
-		PaintTracker(line.count, 'completed')
-		PaintTracker(line.tick, 'completed')
-	elseif data.failed then
-		PaintTracker(line.text, 'timeLeft')
-		PaintRole(line.count, 'skinLabel')
-	else
-		PaintRole(line.text, 'skinText')
-		PaintRole(line.count, 'skinLabel')
-	end
+	line.data = data
+	PaintLine(line)
 
 	return math.max(Scaled(LINE_HEIGHT), line.text:GetStringHeight() + inset * 2)
 end
@@ -792,15 +850,8 @@ local function FillSummary(row, entry, folded, isOpen)
 	if not folded then return 0 end
 
 	row.summary:SetText(Summary(entry))
-	if entry.ready or entry.kind == 'offer' then
-		PaintTracker(row.summary, 'completed')
-	elseif entry.failed then
-		PaintTracker(row.summary, 'timeLeft')
-	else
-		PaintRole(row.summary, 'skinLabel')
-	end
 	row.arrow:SetRotation(isOpen and EXPANDED_ROTATION or 0)
-	PaintRole(row.arrow, 'skinLabel', 0.8)
+	PaintSummary(row)
 	return row.summary:GetStringWidth() + Scaled(TEXT_GAP * 2 + CHEVRON_SIZE)
 end
 
@@ -827,10 +878,11 @@ local function FillLines(row, entry, top, width, isOpen)
 		return 0
 	end
 
+	local singleLine = Tracker.Settings().singleLineObjectives == true
 	local height = Scaled(LINES_TOP_GAP)
 	for index, data in ipairs(entry.lines) do
 		if index > 1 then height = height + Scaled(LINE_GAP) end
-		height = height + FillLine(row, AcquireLine(row, index), data, top + height, width)
+		height = height + FillLine(row, AcquireLine(row, index), data, top + height, width, singleLine)
 	end
 	HideLines(row, #entry.lines + 1)
 	return height
@@ -847,9 +899,9 @@ local function FillRow(row, entry, width)
 	row.title:ClearAllPoints()
 	row.title:SetPoint('TOPLEFT', row, 'TOPLEFT', Scaled(TITLE_INSET), -(Scaled(ROW_TOP_GAP) + titleInset))
 	row.title:SetWidth(width - Scaled(TITLE_INSET) - summaryRoom)
-	row.title:SetWordWrap(not folded)
+	row.title:SetWordWrap(not folded and Tracker.Settings().singleLineTitles ~= true)
 	row.title:SetText(entry.title)
-	PaintTracker(row.title, entry.ready and 'ready' or 'title')
+	PaintTitle(row)
 	local titleHeight = math.max(Scaled(ROW_TITLE_HEIGHT), row.title:GetStringHeight() + titleInset * 2)
 
 	local top = Scaled(ROW_TOP_GAP) + titleHeight
@@ -871,10 +923,6 @@ local function FillCard(card, entry, width)
 	local itemRoom = hasItem and Scaled(CARD_ITEM_SIZE + CARD_ITEM_GAP) or 0
 	local contentWidth = width - Scaled(CARD_PAD * 2) - itemRoom
 
-	card:SetBackdropColor(Painter.Color('secondary'))
-	card:SetBackdropBorderColor(Painter.Color('skinBorder'))
-	PaintRole(card.caption, 'skinLabel')
-
 	local top = Scaled(CARD_PAD + CARD_CAPTION_HEIGHT + CARD_STEP)
 	card.glyph:ClearAllPoints()
 	card.glyph:SetPoint('TOPLEFT', card, 'TOPLEFT', Scaled(CARD_PAD), -(top + Scaled((CARD_TITLE_HEIGHT - GLYPH_SIZE) / 2)))
@@ -885,7 +933,6 @@ local function FillCard(card, entry, width)
 	card.title:SetWidth(contentWidth - Scaled(TITLE_INSET - 2))
 	card.title:SetHeight(Scaled(CARD_TITLE_HEIGHT))
 	card.title:SetText(entry.title)
-	PaintRole(card.title, 'skinTitle')
 
 	top = top + Scaled(CARD_TITLE_HEIGHT + CARD_STEP)
 	local focusLine = FocusLine(entry)
@@ -893,24 +940,21 @@ local function FillCard(card, entry, width)
 	card.lineCount:SetPoint('TOPRIGHT', card, 'TOPLEFT', Scaled(CARD_PAD) + contentWidth, -top)
 	card.lineCount:SetHeight(Scaled(LINE_HEIGHT))
 	card.lineCount:SetText(focusLine and focusLine.countText or '')
-	PaintRole(card.lineCount, 'skinLabel')
 
 	card.line:ClearAllPoints()
 	card.line:SetPoint('TOPLEFT', card, 'TOPLEFT', Scaled(CARD_PAD), -top)
 	card.line:SetPoint('RIGHT', card.lineCount, 'LEFT', -Scaled(TEXT_GAP), 0)
 	card.line:SetHeight(Scaled(LINE_HEIGHT))
 	card.line:SetText(focusLine and focusLine.text or '')
-	PaintRole(card.line, 'skinText')
 
 	top = top + Scaled(LINE_HEIGHT + BAR_GAP)
 	card.track:ClearAllPoints()
 	card.track:SetPoint('TOPLEFT', card, 'TOPLEFT', Scaled(CARD_PAD), -top)
 	card.track:SetSize(contentWidth, Scaled(BAR_HEIGHT))
-	PaintTrack(card.track, card.fill)
 	SetFill(card.fill, contentWidth, Progress(entry))
 
 	card.itemSlot:SetShown(hasItem)
-	PaintRole(card.itemSlot, 'skinBorder')
+	PaintCard(card)
 
 	local height = top + Scaled(BAR_HEIGHT + CARD_PAD)
 	return math.max(height, Scaled(CARD_ITEM_SIZE + CARD_PAD * 2)), hasItem
@@ -1027,12 +1071,9 @@ local function PlaceSection(section, top, inner, showRule, count, isClosed)
 	section:SetPoint('TOPLEFT', List.panel, 'TOPLEFT', Scaled(PAD), -top)
 	section:SetWidth(inner)
 	section.rule:SetShown(showRule)
-	PaintRole(section.rule, 'skinLine')
-	PaintRole(section.label, 'skinLabel')
 	section.count:SetText(count)
-	PaintRole(section.count, 'skinLabel', 0.7)
 	section.arrow:SetRotation(isClosed and 0 or EXPANDED_ROTATION)
-	PaintRole(section.arrow, 'skinLabel')
+	PaintSection(section)
 	section:Show()
 end
 
@@ -1050,15 +1091,20 @@ function List.Refresh()
 
 	local top = 0
 	local header = List.header
-	header:ClearAllPoints()
-	header:SetPoint('TOPLEFT', panel, 'TOPLEFT', 0, -top)
-	header:SetPoint('TOPRIGHT', panel, 'TOPRIGHT', 0, -top)
-	PaintRole(header.title, 'skinTitle')
-	header.collapse.glyph:SetRotation(settings.listCollapsed and 0 or EXPANDED_ROTATION)
-	List.SyncCog()
-	top = top + Scaled(HEADER_HEIGHT)
+	local headerShown = settings.showHeaderRow ~= false
+	header:SetShown(headerShown)
+	if headerShown then
+		header:ClearAllPoints()
+		header:SetPoint('TOPLEFT', panel, 'TOPLEFT', 0, -top)
+		header:SetPoint('TOPRIGHT', panel, 'TOPRIGHT', 0, -top)
+		PaintRole(header.title, 'skinTitle')
+		header.collapse.glyph:SetRotation(settings.listCollapsed and 0 or EXPANDED_ROTATION)
+		List.SyncCog()
+		top = top + Scaled(HEADER_HEIGHT)
+	end
 
 	local sections, focus = CollectEntries()
+	local tracked = focus ~= nil or #sections.campaign + #sections.quests + #sections.crafting > 0
 	List.WatchReagents(#sections.crafting > 0)
 	local card = List.card
 	local rowIndex = 0
@@ -1115,7 +1161,20 @@ function List.Refresh()
 
 	local maxHeight = settings.maxHeight or DEFAULT_MAX_HEIGHT
 	panel:SetHeight(math.min(top + Scaled(PAD / 2), maxHeight))
+	panel:SetShown(tracked and top > 0)
 	List.PlaceItem()
+end
+
+function List.Repaint()
+	local panel = List.panel
+	if not List.enabled or not panel or List.faded or not panel:IsShown() then return end
+	Tracker.ApplyPanelStyle(panel)
+	PaintRole(List.header.title, 'skinTitle')
+	if List.card:IsShown() then PaintCard(List.card) end
+	for _, section in pairs(List.sections) do PaintSection(section) end
+	for _, row in ipairs(List.rows) do
+		if row:IsShown() and row.entry then PaintRow(row) end
+	end
 end
 
 List.RefreshSoon = BUI.Dispatcher.NewDelayed(List.Refresh, REFRESH_DELAY)
