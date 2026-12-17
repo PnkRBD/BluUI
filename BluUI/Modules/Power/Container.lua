@@ -60,6 +60,7 @@ function Container.GetDB()
     local settings = db.stackLab
     if not settings.order then settings.order = { 'primary', 'secondary', 'castbar' } end
     if not settings.attached then settings.attached = { primary = true, secondary = true } end
+    if not settings.offsets then settings.offsets = { primary = 0, secondary = 0, castbar = 0 } end
     return settings
 end
 
@@ -144,16 +145,25 @@ local function MemberBorderPx(key)
     return Pixel.Scale(Pixel.ClampBorder(size))
 end
 
+local function MemberOffset(settings, key)
+    return Pixel.Scale(settings.offsets[key] or 0)
+end
+
 local function LayoutPass(settings, gap, skipCastbar, slots)
     local y, count = 0, 0
     local prevKey, castbarIndex
+    local highest, lowest = 0, 0
     for _, key in ipairs(settings.order) do
         if settings.attached[key] and IsActive(key, settings) and not (skipCastbar and key == 'castbar') then
             if count > 0 and gap == 0 then
                 y = y - math.min(MemberBorderPx(prevKey), MemberBorderPx(key))
             end
-            if slots then slots[key] = -y end
-            y = y + MemberHeight(key) + gap
+            local height = MemberHeight(key)
+            local top = -y + MemberOffset(settings, key)
+            if slots then slots[key] = top end
+            highest = math.max(highest, top)
+            lowest = math.min(lowest, top - height)
+            y = y + height + gap
             count = count + 1
             prevKey = key
             if key == 'castbar' then castbarIndex = count end
@@ -162,7 +172,11 @@ local function LayoutPass(settings, gap, skipCastbar, slots)
         end
     end
     if count > 0 then y = y - gap end
-    return y, count, castbarIndex
+    lowest = math.min(lowest, -y)
+    if slots and highest > 0 then
+        for key, top in pairs(slots) do slots[key] = top - highest end
+    end
+    return highest - lowest, count, castbarIndex
 end
 
 local function MemberVisualWidth(key)
