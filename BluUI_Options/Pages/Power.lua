@@ -664,7 +664,7 @@ local function StackingBoards(ui, parent, width, page)
 			tools[#tools + 1] = Option(settings, nil, 'castbarMode', { entries = CASTBAR_MODES, width = ORDER_WIDTH })
 		end
 		tools[#tools + 1] = { icon = 'location', tooltip = 'Move it up or down', title = MEMBER_TITLES[key], options = {
-			Option(settings.offsets, 'Up or down, up is plus', key, { min = -20, max = 20, step = 1 }),
+			Option(settings.offsets, 'Offset', key, { min = -50, max = 50, step = 1 }),
 		} }
 		local inStack = Toggle(settings.attached, nil, key)
 		inStack.set = function(value) Attach(key, value) end
