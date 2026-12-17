@@ -147,7 +147,7 @@ local entries = {
 	{ label = "Addon buttons", page = "minimap", tab = 2, panel = "Icons", keywords = "addon buttons drawer button bar flyout show hide order drag search" },
 	{ label = "Clock", page = "minimap", tab = 3, panel = "Text", keywords = "clock 24-hour server time size offset" },
 	{ label = "Zone name", page = "minimap", tab = 3, panel = "Text", keywords = "zone name text size color offset" },
-	{ label = "Difficulty", page = "minimap", tab = 3, panel = "Text", keywords = "difficulty letters instance mythic heroic raid font size offset" },
+	{ label = "Difficulty", page = "minimap", tab = 3, panel = "Text", keywords = "difficulty letters icon banner instance mythic heroic raid font size offset" },
 	{ label = "Datatext bar", page = "minimap", tab = 4, panel = "Datatext bar", keywords = "datatext minimap bar side gap modules ping fps latency font size color" },
 
 	{ label = "Datatext", page = "datatext", keywords = "datatext info bar module on off enable unlock lock drag eye new bar new panel delete" },
