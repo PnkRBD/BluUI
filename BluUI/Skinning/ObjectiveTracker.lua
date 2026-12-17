@@ -229,7 +229,11 @@ local function SyncQuestList()
 end
 
 local function RefreshQuestList()
-	if Skin.TrackerList then Skin.TrackerList.RefreshSoon() end
+	if Skin.TrackerList then Skin.TrackerList.Refresh() end
+end
+
+local function RepaintQuestList()
+	if Skin.TrackerList then Skin.TrackerList.Repaint() end
 end
 
 local function TopStripDocked()
@@ -252,6 +256,7 @@ end
 local function ApplyCardStyle()
 	if trackerCard then ApplyPanelStyle(trackerCard) end
 	StyleTopStrip()
+	RepaintQuestList()
 end
 
 local function PaintRule(rule)
@@ -637,6 +642,7 @@ local function ApplyTrackerColors()
 	else
 		RepaintSkinColors()
 	end
+	RepaintQuestList()
 end
 
 local function CropIcon(icon)
@@ -900,7 +906,8 @@ end
 
 local function ApplyTitleWrap()
 	ApplyWrap(wrapAdjustedText.titles, not (Enabled() and SingleLineTitlesEnabled()))
-	ApplyWrap(wrapAdjustedText.objectives, not (Enabled() and GetSettings().singleLineObjectives ~= false))
+	ApplyWrap(wrapAdjustedText.objectives, not (Enabled() and GetSettings().singleLineObjectives == true))
+	RefreshQuestList()
 end
 
 local function TruncateTipText(text)
@@ -1249,6 +1256,7 @@ end
 local function ApplyPoiVisibility()
 	for button in pairs(hiddenPoiButtons) do ApplyPoiButton(button) end
 	QuestGlyphs.Refresh()
+	RefreshQuestList()
 end
 
 local function DecorateHeader(trackerFrame)
@@ -1259,6 +1267,7 @@ local function ApplyHeaderRowVisibility()
 	local trackerFrame = ObjectiveTrackerFrame
 	trackerFrame.Header:SetShown(not Enabled() or GetSettings().showHeaderRow ~= false)
 	DecorateHeader(trackerFrame)
+	RefreshQuestList()
 end
 
 local function Track(element)
@@ -1586,7 +1595,7 @@ local function OnAddBlock(_, block)
 	HideBlizzardTexture(block.HeaderGlow)
 	if block.HeaderText then SkinBlockText(block.HeaderText, 'title', wrapAdjustedText.titles, not SingleLineTitlesEnabled()) end
 	if block.usedLines then
-		local objectiveWrap = GetSettings().singleLineObjectives == false
+		local objectiveWrap = GetSettings().singleLineObjectives ~= true
 		for _, line in pairs(block.usedLines) do SkinLine(line, objectiveWrap) end
 	end
 	local poiButton = block.poiButton
@@ -1871,8 +1880,17 @@ Skin.Tracker = {
 	Color = TrackerColorRGB,
 	HideTip = HideQuestTip,
 	ApplyPanelStyle = ApplyPanelStyle,
+	PanelColor = PanelColor,
 	Sync = ApplyTrackerHidden,
 }
+
+local BLIZZARD_TEXT_STYLES = { title = 'Header', hover = 'HeaderHighlight', objective = 'Normal', completed = 'Complete', ready = 'Complete', timeLeft = 'TimeLeft' }
+
+function Skin.Tracker.TextColor(key)
+	if GetSettings().customColors ~= false then return TrackerColorRGB(key) end
+	local style = OBJECTIVE_TRACKER_COLOR[BLIZZARD_TEXT_STYLES[key]]
+	return style.r, style.g, style.b, 1
+end
 
 function Skin.Tracker.FontSize(role)
 	return GetSettings().fontSize + ROLE_SIZE_DELTA[role]
@@ -1909,10 +1927,37 @@ local function BuildBoards(ui, parent, width)
 			if apply then apply() end
 		end
 	end
+	local factory = BUI.FactoryOf(settings)
+	local function Shipped(read)
+		if factory then return read end
+	end
+	local function ShippedValue(key, fallback)
+		return Shipped(function()
+			local value = factory[key]
+			if value == nil then return fallback end
+			return value
+		end)
+	end
+	local function ShippedOn(key)
+		return Shipped(function() return factory[key] ~= false end)
+	end
+	local function ShippedOff(key)
+		return Shipped(function() return factory[key] == true end)
+	end
+	local function ShippedPanelColor(key, role)
+		return Shipped(function()
+			local color = factory[key]
+			if color then return color[1], color[2], color[3], color[4] or 1 end
+			return Painter.Color(role)
+		end)
+	end
 	local function TrackerSwatch(label, key)
 		return { kind = 'swatch', label = label, get = function() return TrackerColorRGB(key) end, set = function(red, green, blue)
 			settings.colors[key] = { red, green, blue }
-		end }
+		end, default = Shipped(function()
+			local color = factory.colors[key]
+			return color[1], color[2], color[3], 1
+		end) }
 	end
 	local function TextureTint()
 		local tint = settings.cardTextureColor or CARD_TEXTURE_TINT
@@ -1934,14 +1979,14 @@ local function BuildBoards(ui, parent, width)
 	local textureItems = BUI.BuildTextureDropdownItems()
 	table.insert(textureItems, 1, { value = FLAT_TEXTURE_OPTION, text = 'Flat' })
 
-	local text = ui.Board(parent, width, { stacked = true, title = 'Text', description = 'The font on quest titles and objectives, and the colors they use.' })
+	local text = BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, title = 'Text', description = 'The font on quest titles and objectives, and the colors they use.' }), 'Reset all')
 	text:AddTools('Font', 'Typeface, size, outline and line wrapping', {
-		{ entries = fontItems, get = function() return settings.font end, set = Store('font') },
+		{ entries = fontItems, get = function() return settings.font end, set = Store('font'), default = ShippedValue('font') },
 		{ icon = 'text', tooltip = 'Size, outline and wrapping', title = 'Font', options = {
-			{ label = 'Size', min = 8, max = 16, step = 1, get = function() return settings.fontSize end, set = Store('fontSize') },
-			{ label = 'Outlined text', get = OffByDefault('fontOutline'), set = Store('fontOutline') },
-			{ label = 'Single-line titles', separator = true, get = OffByDefault('singleLineTitles'), set = Store('singleLineTitles', ApplyTitleWrap) },
-			{ label = 'Single-line objectives', get = OnByDefault('singleLineObjectives'), set = Store('singleLineObjectives', ApplyTitleWrap) },
+			{ label = 'Size', min = 8, max = 16, step = 1, get = function() return settings.fontSize end, set = Store('fontSize'), default = ShippedValue('fontSize') },
+			{ label = 'Outlined text', get = OffByDefault('fontOutline'), set = Store('fontOutline'), default = ShippedOff('fontOutline') },
+			{ label = 'Single-line titles', separator = true, get = OffByDefault('singleLineTitles'), set = Store('singleLineTitles', ApplyTitleWrap), default = ShippedOff('singleLineTitles') },
+			{ label = 'Single-line objectives', get = OffByDefault('singleLineObjectives'), set = Store('singleLineObjectives', ApplyTitleWrap), default = ShippedOff('singleLineObjectives') },
 		} },
 	}, Guard(ApplyTextSettings))
 	text:AddTools('Colors', "Your own colors for quests and objectives, off keeps Blizzard's", {
@@ -1953,30 +1998,33 @@ local function BuildBoards(ui, parent, width)
 			TrackerSwatch('Ready to turn in', 'ready'),
 			TrackerSwatch('Time left', 'timeLeft'),
 		} },
-		{ get = OnByDefault('customColors'), set = Store('customColors') },
+		{ get = OnByDefault('customColors'), set = Store('customColors'), default = ShippedOn('customColors') },
 	}, Guard(ApplyTrackerColors))
 
-	local panel = ui.Board(parent, width, { stacked = true, title = 'Panel', description = 'The dark card behind the tracker and the lines inside it.' })
+	local panel = BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, title = 'Panel', description = 'The dark card behind the tracker and the lines inside it.' }), 'Reset all')
 	panel:AddTools('Background', 'Texture, tint and opacity', {
 		{ kind = 'swatch', tooltip = 'Texture tint', get = TextureTint, set = function(red, green, blue)
 			settings.cardTextureColor = { red, green, blue }
-		end },
-		{ entries = textureItems, get = function() return settings.cardTexture end, set = Store('cardTexture') },
+		end, default = Shipped(function()
+			local tint = factory.cardTextureColor or CARD_TEXTURE_TINT
+			return tint[1], tint[2], tint[3], 1
+		end) },
+		{ entries = textureItems, get = function() return settings.cardTexture end, set = Store('cardTexture'), default = ShippedValue('cardTexture') },
 		{ tooltip = 'Opacity', title = 'Background', options = {
-			{ label = 'Opacity', min = 0, max = 100, step = 1, get = function() return settings.cardOpacity end, set = Store('cardOpacity') },
+			{ label = 'Opacity', min = 0, max = 100, step = 1, get = function() return settings.cardOpacity end, set = Store('cardOpacity'), default = ShippedValue('cardOpacity') },
 		} },
 	}, ApplyCardStyle)
 	panel:AddTools('Lines', 'Border and separator colors, the switch shows the border', {
 		{ kind = 'swatch', tooltip = 'Border color', opacity = true, get = function() return PanelColor('cardBorderColor', 'skinBorder') end, set = function(red, green, blue, alpha)
 			settings.cardBorderColor = { red, green, blue, alpha }
-		end },
+		end, default = ShippedPanelColor('cardBorderColor', 'skinBorder') },
 		{ kind = 'swatch', tooltip = 'Separator color', opacity = true, get = function() return PanelColor('separatorColor', 'skinLine') end, set = function(red, green, blue, alpha)
 			settings.separatorColor = { red, green, blue, alpha }
-		end },
-		{ get = OnByDefault('cardBorder'), set = Store('cardBorder') },
+		end, default = ShippedPanelColor('separatorColor', 'skinLine') },
+		{ get = OnByDefault('cardBorder'), set = Store('cardBorder'), default = ShippedOn('cardBorder') },
 	}, ApplyLines)
 
-	local quests = ui.Board(parent, width, { stacked = true, title = 'Quests', description = 'What the tracker shows and how it tells you about progress.' })
+	local quests = BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, title = 'Quests', description = 'What the tracker shows and how it tells you about progress.' }), 'Reset all')
 	quests:AddSwitch('Objectives header', OnByDefault('showHeaderRow'), Store('showHeaderRow', ApplyHeaderRowVisibility), 'The Objectives title row above the list')
 	quests:AddSwitch('Compact list', OnByDefault('questList'), Store('questList', function()
 		if Skin.TrackerList then Skin.TrackerList.Sync() end
@@ -1989,7 +2037,7 @@ local function BuildBoards(ui, parent, width)
 		SyncQuestList()
 	end), 'Hide the objective tracker completely')
 	quests:AddTools('Completion sound', 'Plays when a quest is ready to turn in', {
-		{ entries = BUI.BuildSoundDropdownItems(), get = function() return settings.completionSound or 'None' end, set = Store('completionSound') },
+		{ entries = BUI.BuildSoundDropdownItems(), get = function() return settings.completionSound or 'None' end, set = Store('completionSound'), default = ShippedValue('completionSound', 'None') },
 		{ icon = 'play', tooltip = 'Hear it', onClick = function() BUI.PlaySoundByName(settings.completionSound) end },
 	})
 	quests:AddTools('Quest item', "A key for your closest quest's item, the switch adds a button you can drag", {
