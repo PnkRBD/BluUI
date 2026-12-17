@@ -17,6 +17,7 @@ local COLOR_END    = '|r'
 local FALLBACK_TEX = 134400
 local HINT_HEIGHT = 14
 local HINT_GAP = 6
+local ROW_ICON_BOX = 18
 
 local BUFF_CATEGORIES = { Enum.CooldownViewerCategory.TrackedBuff, Enum.CooldownViewerCategory.TrackedBar }
 local BUFF_VIEWERS = { 'BuffIconCooldownViewer', 'BuffBarCooldownViewer' }
@@ -2668,7 +2669,8 @@ local function BuildIconManagementContent(container, viewerKey, viewerSettings, 
 			if entry._isNotDisplayed then
 				if not frame._ndIndicator then
 					local indicator = Widget.Unwrap(Controls.Icon(frame, {
-						size = Pixel.Scale(18),
+						size = Pixel.Scale(ROW_ICON_BOX),
+						iconScale = Layout.TOOL_GLYPH / ROW_ICON_BOX,
 						tooltip = 'Not Displayed \xe2\x80\x94 click for info',
 						onClick = function()
 							Modals.Message({
@@ -2695,7 +2697,7 @@ local function BuildIconManagementContent(container, viewerKey, viewerSettings, 
 			end
 			if isBuffRow or isTrinketRow or isRacialRow or procRowSpellID then
 				if not frame._cogBtn then
-					local cogConfig = { size = Pixel.Scale(18), tooltip = 'Edit' }
+					local cogConfig = { size = Pixel.Scale(ROW_ICON_BOX), iconScale = Layout.TOOL_GLYPH / ROW_ICON_BOX, tooltip = 'Edit' }
 					local cog = Widget.Unwrap(Controls.Icon(frame, cogConfig))
 					cog:SetFrameLevel(frame:GetFrameLevel() + 5)
 					frame._cogBtn = cog

@@ -12,7 +12,6 @@ local PANEL_SAMPLE_MAX = 120
 local CAPTION_GAP = 10
 local MENU_WIDTH = 150
 local ERASE_SIZE = Layout.ERASE_SIZE
-local LABEL_ICON = 16
 local TOOL_GAP = 12
 local LIST_ROOM = ERASE_SIZE
 local COG_ROOM = 22 + TOOL_GAP
@@ -305,7 +304,7 @@ local function DatatextOptions(entry, config)
 end
 
 local function LabelToggle(entry, config, after)
-	return { icon = 'eye', iconSize = LABEL_ICON, tooltip = 'Show "' .. entry.label .. '" before the value', get = function() return not config[entry.hideLabel] end, set = function(value)
+	return { icon = 'eye', tooltip = 'Show "' .. entry.label .. '" before the value', get = function() return not config[entry.hideLabel] end, set = function(value)
 		config[entry.hideLabel] = not value or nil
 		after()
 	end }
