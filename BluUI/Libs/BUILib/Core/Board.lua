@@ -482,7 +482,7 @@ function Board:AddDragTools(label, sub, icon, tools, after, group)
 		end,
 	}
 	row.controls = placer.controls
-	return row
+	return row, title, subtitle
 end
 
 function Board:AddDragHeader(label, sub, tools, after, folded, onFold, tint)
