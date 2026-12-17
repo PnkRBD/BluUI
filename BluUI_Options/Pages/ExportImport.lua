@@ -4,6 +4,7 @@ local Controls, Layout, Modals, Toast, Widget = BUILib.Controls, BUILib.Layout, 
 
 local PAGE_WIDTH = 960
 local DEFAULT_NAME = 'Default'
+local NAME_LETTER_LIMIT = 50
 local MENU_WIDTH = 260
 local NAME_WIDTH = 260
 local SWITCH_NAME_WIDTH = 380
@@ -220,6 +221,7 @@ local function PromptName(config)
         message = config.message,
         defaultText = config.defaultText,
         confirmText = config.confirmText,
+        maxLetters = NAME_LETTER_LIMIT,
         onConfirm = function(text)
             local name = strtrim(text)
             if name == '' or name == config.unchanged then return end

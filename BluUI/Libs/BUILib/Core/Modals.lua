@@ -360,6 +360,7 @@ function Modals.Input(options)
 	local messageText = Modals.CreateMessage(dialog, options.message)
 	local input = Modals.CreateInput(dialog, options.defaultText, dialog:GetWidth() - SIZES.padding * 2)
 	input:SetPoint("TOPLEFT", messageText, "BOTTOMLEFT", 0, OFFSETS.inputY)
+	if options.maxLetters then input:SetMaxLetters(options.maxLetters) end
 
 	local fireOnce = OnceGuard()
 

@@ -225,11 +225,21 @@ local function DecodeImportString(importString)
     return data
 end
 
+local IMPORTED_PROFILE_NAME = "Imported"
+local PROFILE_NAME_LETTER_LIMIT = 50
+
+local function UsableProfileName(name)
+    if type(name) ~= "string" then return IMPORTED_PROFILE_NAME end
+    name = strtrim(name)
+    if name == "" or strlenutf8(name) > PROFILE_NAME_LETTER_LIMIT then return IMPORTED_PROFILE_NAME end
+    return name
+end
+
 local function ImportSettings(importString, forceOverwrite)
     local data, errorMessage = DecodeImportString(importString)
     if not data then return false, errorMessage end
 
-    local profileName = data._profileName or "Imported"
+    local profileName = UsableProfileName(data._profileName)
     local aceDB = BUI.GetAceDB()
     if not aceDB then return false, "Database not available" end
 
