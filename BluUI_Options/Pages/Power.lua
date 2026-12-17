@@ -56,20 +56,11 @@ local SCOPES = {
 	{ value = 'spec', text = 'Per spec' },
 }
 local SCOPE_TAGS = { class = 'CLASS', spec = 'SPEC' }
-local STACK_ORDERS = {
-	{ value = 'primary,secondary,castbar', text = 'Primary, Secondary, Cast bar' },
-	{ value = 'primary,castbar,secondary', text = 'Primary, Cast bar, Secondary' },
-	{ value = 'secondary,primary,castbar', text = 'Secondary, Primary, Cast bar' },
-	{ value = 'secondary,castbar,primary', text = 'Secondary, Cast bar, Primary' },
-	{ value = 'castbar,primary,secondary', text = 'Cast bar, Primary, Secondary' },
-	{ value = 'castbar,secondary,primary', text = 'Cast bar, Secondary, Primary' },
-}
 local CASTBAR_MODES = {
 	{ value = 'collapse', text = 'Collapse when not casting' },
 	{ value = 'hold', text = 'Hold the space when not casting' },
 }
 local STACK_TAGS = { BUI_Castbar_player = true, BUI_PowerBarAny = true }
-local MEMBER_NAMES = { primary = 'Primary power', secondary = 'Secondary power' }
 local KINDS = { primary = 'primary', secondary = 'secondary' }
 local TAB_IDS = { 'primary', 'secondary', 'stacking' }
 
@@ -602,58 +593,20 @@ local function SecondaryBoards(ui, parent, width, page)
 	return boards
 end
 
-local function TextModeMembers(settings, onlyKey)
-	local issues = {}
-	if settings.attached.primary and (not onlyKey or onlyKey == 'primary') then
-		local db = BUI.Power.GetPrimaryDB()
-		if db.enabled and db.source ~= 'none' and not db.barMode then issues[#issues + 1] = 'primary' end
+local MEMBER_TITLES = { primary = 'Primary power', secondary = 'Secondary power', castbar = 'Player cast bar' }
+
+local function MemberAbout(key)
+	if key == 'primary' then
+		return POWER_NAMES[(BUI.ClassPowers.GetPrimaryPowerType())] or 'Whatever your spec runs on'
 	end
-	if settings.attached.secondary and (not onlyKey or onlyKey == 'secondary') then
-		local db = BUI.Power.GetSecondaryDB()
+	if key == 'secondary' then
 		local config = BUI.Power.Secondary.GetDisplayConfig()
-		if db.enabled and config then
-			local textMode
-			if config.id == 'runes' then textMode = db.runeNumberOnly
-			elseif config.mode == 'bar' then textMode = not db[config.prefix .. 'BarMode']
-			else textMode = db[config.prefix .. 'NumberOnly'] end
-			if textMode then issues[#issues + 1] = 'secondary' end
-		end
+		return config and config.label or 'Your class resource'
 	end
-	return issues
+	return 'Your casts'
 end
 
-local function SwitchToBars(issues)
-	for _, key in ipairs(issues) do
-		if key == 'primary' then
-			BUI.Power.GetPrimaryDB().barMode = true
-		else
-			local db = BUI.Power.GetSecondaryDB()
-			local config = BUI.Power.Secondary.GetDisplayConfig()
-			if config.id == 'runes' then db.runeNumberOnly = false
-			elseif config.mode == 'bar' then db[config.prefix .. 'BarMode'] = true
-			else db[config.prefix .. 'NumberOnly'] = false end
-		end
-	end
-end
-
-local function ConfirmBars(issues, onConfirm)
-	local names = {}
-	for index, key in ipairs(issues) do names[index] = MEMBER_NAMES[key] end
-	Modals.Confirm({
-		parent = Window().frame,
-		title = 'Text does not stack',
-		message = table.concat(names, ' and ') .. (#names > 1 and ' are' or ' is') .. ' shown as text, which cannot line up in a stack of bars. Switch to bars and continue?',
-		confirmText = 'Use bars', cancelText = 'Cancel',
-		onConfirm = function()
-			SwitchToBars(issues)
-			onConfirm()
-			RebuildPage()
-		end,
-		onCancel = Repaint,
-	})
-end
-
-local function StackingBoard(ui, parent, width)
+local function StackingBoards(ui, parent, width, page)
 	local Container = BUI.Power.Container
 	local settings = Container.GetDB()
 	local shipped = BUI.ExportImport.FactoryProfile().powerBar.stackLab
@@ -673,49 +626,52 @@ local function StackingBoard(ui, parent, width)
 		if not STACK_TAGS[frame.tag] then frames[#frames + 1] = frame end
 	end
 	local enabled = Toggle(settings, nil, 'enabled')
-	enabled.set = function(value)
-		if value then
-			local issues = TextModeMembers(settings)
-			if #issues > 0 then return ConfirmBars(issues, function() Container.SetEnabled(true) end) end
-		end
-		Container.SetEnabled(value)
-	end
-	board:AddTools('Stack', 'Position, width and gap', {
+	enabled.set = Container.SetEnabled
+	board:AddTools('Stack', 'Position, width and the gap between every bar', {
 		BUI.PositionTool(settings, { frames = frames, matchWidth = true }),
 		{ tooltip = 'Width and gap', title = 'Stack', options = {
 			Option(settings, 'Width', 'width', { min = 60, max = 600, step = 1 }),
-			Option(settings, 'Gap', 'gap', { min = -10, max = 40, step = 1 }),
+			Option(settings, 'Gap between every bar', 'gap', { min = -10, max = 40, step = 1 }),
 			Toggle(settings, 'Match member widths', 'matchWidth'),
 		} },
 		Eye(settings, Container),
 		enabled,
 	}, Apply)
-	board:AddTools('Order', 'Top to bottom', {
-		{ entries = STACK_ORDERS, width = ORDER_WIDTH, get = function() return table.concat(settings.order, ',') end, set = function(value)
-			local order = {}
-			for key in value:gmatch('[^,]+') do order[#order + 1] = key end
-			settings.order = order
-		end, default = function() return table.concat(shipped.order, ',') end },
-	}, Apply)
+
+	local bars = BUI.ResetBoard(ui, ui.Board(parent, width, {
+		stacked = true,
+		title = 'Bars',
+		description = 'Top to bottom, drag a row to change the order. The pin moves one bar up or down on its own, the switch takes it out of the stack.',
+	}))
 	local function Attach(key, value)
-		if value and settings.enabled then
-			settings.attached[key] = true
-			local issues = TextModeMembers(settings, key)
-			if #issues > 0 then
-				settings.attached[key] = false
-				return ConfirmBars(issues, function() settings.attached[key] = true end)
-			end
-		end
 		settings.attached[key] = value
 		Apply()
 	end
-	board:AddSwitch('Primary power bar', function() return settings.attached.primary == true end, function(value) Attach('primary', value) end, 'Whatever your spec runs on')
-	board:AddSwitch('Secondary power bar', function() return settings.attached.secondary == true end, function(value) Attach('secondary', value) end, 'Combo points, holy power, soul shards and the other class resources')
-	board:AddTools('Player cast bar', 'Slot your cast bar into the stack', {
-		Option(settings, nil, 'castbarMode', { entries = CASTBAR_MODES, width = ORDER_WIDTH }),
-		Toggle(settings.attached, nil, 'castbar'),
-	}, Apply)
-	return board
+	local order = {}
+	for index, key in ipairs(settings.order) do order[index] = key end
+	bars:DragList(function(index, delta, count)
+		Layout.ShiftBlock(order, index, delta, count)
+		page:Resize()
+	end, function()
+		local saved = {}
+		for index, key in ipairs(order) do saved[index] = key end
+		settings.order = saved
+		Apply()
+	end)
+	for _, key in ipairs(order) do
+		local tools = {}
+		if key == 'castbar' then
+			tools[#tools + 1] = Option(settings, nil, 'castbarMode', { entries = CASTBAR_MODES, width = ORDER_WIDTH })
+		end
+		tools[#tools + 1] = { icon = 'location', tooltip = 'Move it up or down', title = MEMBER_TITLES[key], options = {
+			Option(settings.offsets, 'Up or down, up is plus', key, { min = -20, max = 20, step = 1 }),
+		} }
+		local inStack = Toggle(settings.attached, nil, key)
+		inStack.set = function(value) Attach(key, value) end
+		tools[#tools + 1] = inStack
+		bars:AddDragTools(MEMBER_TITLES[key], MemberAbout(key), nil, tools, Apply)
+	end
+	return { board, bars }
 end
 
 local function ScopeBoard(ui, parent, width)
@@ -1022,9 +978,16 @@ local function BuildPreview(band, kit)
 		local members = {}
 		for _, key in ipairs(order) do
 			if MemberOn(key) then
+				local memberCount = #members
 				if key == 'castbar' then
 					local castbar = BUI.CastBar.GetSettings('player')
-					members[#members + 1] = { w = castbar.width, h = castbar.height, r = 1, g = 0.72, b = 0.2, frac = 0.55, bg = { 0.12, 0.12, 0.12, 1 }, text = 'Cast' }
+					local red, green, blue = BUI.UnpackColor(castbar.barColor)
+					local classRed, classGreen, classBlue = BUI.Tools.GetUnitClassColor('player')
+					if castbar.useClassColor and classRed then red, green, blue = classRed, classGreen, classBlue end
+					members[#members + 1] = {
+						w = castbar.width, h = castbar.height, r = red, g = green, b = blue, frac = 0.55,
+						bg = { BUI.UnpackColor(castbar.bgColor) }, text = 'Cast',
+					}
 				elseif key == 'primary' then
 					local powerType, isMana = BUI.ClassPowers.GetPrimaryPowerType()
 					if isMana then powerType = PowerType.Mana end
@@ -1033,16 +996,35 @@ local function BuildPreview(band, kit)
 					if not (current and maxValue and maxValue > 0) then current, maxValue = 70, 100 end
 					local fraction = current / maxValue
 					local percent = math.floor(fraction * 100 + 0.5)
-					members[#members + 1] = {
-						w = primaryDb.barWidth, h = primaryDb.barHeight, r = red, g = green, b = blue, frac = fraction,
-						bg = { primaryDb.barBgColorR, primaryDb.barBgColorG, primaryDb.barBgColorB, 1 },
-						text = isMana and (primaryDb.hidePercentSign and tostring(percent) or (percent .. '%')) or tostring(current),
-					}
+					local valueText = isMana and (primaryDb.hidePercentSign and tostring(percent) or (percent .. '%')) or tostring(current)
+					if primaryDb.barMode then
+						members[#members + 1] = {
+							w = primaryDb.barWidth, h = primaryDb.barHeight, r = red, g = green, b = blue, frac = fraction,
+							bg = { primaryDb.barBgColorR, primaryDb.barBgColorG, primaryDb.barBgColorB, 1 },
+							text = valueText,
+						}
+					else
+						members[#members + 1] = {
+							number = true, h = primaryDb.textSize, text = valueText,
+							r = primaryDb.textColorR, g = primaryDb.textColorG, b = primaryDb.textColorB,
+						}
+					end
 				elseif config then
 					local red, green, blue = Secondary.GetBarColor(config)
 					local prefix = config.prefix
 					local current, maxValue = LiveValue(config)
-					if config.mode == 'bar' then
+					local isRunes = config.id == 'runes'
+					local showsNumber
+					if isRunes then showsNumber = secondaryDb.runeNumberOnly
+					elseif config.mode == 'bar' then showsNumber = not secondaryDb[prefix .. 'BarMode']
+					else showsNumber = secondaryDb[prefix .. 'NumberOnly'] end
+					if showsNumber then
+						local textRed, textGreen, textBlue = SecondaryTextColor(secondaryDb, config)
+						members[#members + 1] = {
+							number = true, h = isRunes and secondaryDb.runeTextSize or secondaryDb.textSize,
+							text = tostring(current or 3), r = textRed, g = textGreen, b = textBlue,
+						}
+					elseif config.mode == 'bar' then
 						if not (current and maxValue and maxValue > 0) then current, maxValue = 60, 100 end
 						members[#members + 1] = {
 							w = secondaryDb[prefix .. 'BarWidth'], h = secondaryDb[prefix .. 'BarHeight'],
@@ -1063,6 +1045,7 @@ local function BuildPreview(band, kit)
 						}
 					end
 				end
+				if members[memberCount + 1] then members[memberCount + 1].offset = containerDb.offsets[key] or 0 end
 			end
 		end
 
@@ -1080,7 +1063,7 @@ local function BuildPreview(band, kit)
 		for _, member in ipairs(members) do totalHeight = totalHeight + member.h + gap end
 		local top = totalHeight / 2
 		for index, member in ipairs(members) do
-			local y = top - member.h / 2
+			local y = top - member.h / 2 + member.offset
 			if member.segments then
 				ShowSegments(member.w, member.n, member.h, member.spacing, member.bg, function(segmentIndex)
 					if segmentIndex <= member.cur then return member.r, member.g, member.b end
@@ -1092,6 +1075,14 @@ local function BuildPreview(band, kit)
 				segmentText:ClearAllPoints()
 				segmentText:SetPoint('CENTER', stage, 'CENTER', 0, y)
 				segmentText:Show()
+			elseif member.number then
+				local drawn = StackBar(index)
+				Pixel.ApplyFont(drawn.text, member.h, PreviewFont())
+				drawn.text:SetText(member.text)
+				drawn.text:SetTextColor(member.r, member.g, member.b, 1)
+				drawn.text:ClearAllPoints()
+				drawn.text:SetPoint('CENTER', stage, 'CENTER', 0, y)
+				drawn.text:Show()
 			else
 				local drawn = StackBar(index)
 				drawn.border:SetSize(member.w, member.h)
@@ -1283,7 +1274,7 @@ end
 local function Panes(ui, _, parent, width, item, page)
 	if item.id == 'primary' then return PrimaryBoards(ui, parent, width, page) end
 	if item.id == 'secondary' then return SecondaryBoards(ui, parent, width, page) end
-	if item.id == 'stacking' then return { StackingBoard(ui, parent, width) } end
+	if item.id == 'stacking' then return StackingBoards(ui, parent, width, page) end
 	return { ScopeBoard(ui, parent, width) }
 end
 

@@ -101,7 +101,11 @@ local function Style()
 
     if not db.barMode then
         if db.lowPowerEnabled then lowPowerCurve = Shared.BuildLowPowerCurve(lowPowerCurve, db, db.textColorR, db.textColorG, db.textColorB) else lowPowerCurve = nil end
-        local padding = (Shared.IsAnchoredFor(db, true) or BUI.Power.Container.HasMember('primary')) and 0 or 20
+        if BUI.Power.Container.HasMember('primary') then
+            frame:SetSize(Pixel.Scale(120), db.textSize)
+            return
+        end
+        local padding = Shared.IsAnchoredFor(db, true) and 0 or 20
         frame:SetSize(Pixel.Scale(120 + padding), Pixel.Scale(50 + padding))
         return
     end

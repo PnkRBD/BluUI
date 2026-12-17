@@ -876,6 +876,9 @@ local function Style()
             frameHeight = Pixel.Scale(Setting(prefix, "BarHeight")) + padding
         end
     end
+    if IsStacked() and IsTextActive(config) then
+        frameHeight = config.id == "runes" and db.runeTextSize or db.textSize
+    end
     frame:SetSize(frameWidth, frameHeight)
     ApplyTextStrata()
 end
