@@ -19,6 +19,11 @@ local PREVIEW_HEIGHT = 264
 local PREVIEW_MAP = 200
 local PREVIEW_TICK = 2
 local MENU_WIDTH = 160
+local STYLE_MENU_WIDTH = 100
+local DIFFICULTY_STYLES = {
+	{ value = 'letters', text = 'Letters' },
+	{ value = 'icon', text = 'Icon' },
+}
 local OFFSET_RANGE = 250
 local COMBO_WIDTH = 230
 local CORNER_WIDTH = 230
@@ -674,6 +679,34 @@ local function BuildPreview(band)
 	Pixel.ApplyFont(zoneLabel, 8, FONT, '')
 	local difficultyLabel = overlay:CreateFontString(nil, 'OVERLAY')
 	Pixel.ApplyFont(difficultyLabel, 9, FONT, '')
+	local banner = CreateFrame('Frame', nil, overlay)
+	local bannerBackground = banner:CreateTexture(nil, 'BACKGROUND')
+	bannerBackground:SetPoint('CENTER')
+	local bannerBorder = banner:CreateTexture(nil, 'ARTWORK')
+	bannerBorder:SetPoint('CENTER')
+	local bannerMark = banner:CreateTexture(nil, 'ARTWORK', nil, 1)
+
+	local function CopyAtlas(texture, source)
+		texture:SetAtlas(source:GetAtlas(), true)
+		texture:SetSize(texture:GetWidth() * scale, texture:GetHeight() * scale)
+	end
+
+	local function PlaceBanner(shown)
+		banner:SetShown(shown)
+		if not shown then return end
+
+		local live = _G.MinimapCluster.InstanceDifficulty
+		local art = live.Default
+		CopyAtlas(bannerBackground, art.Background)
+		CopyAtlas(bannerBorder, art.Border)
+		CopyAtlas(bannerMark, art.MythicTexture)
+		bannerMark:ClearAllPoints()
+		bannerMark:SetPoint('TOP', -art.rightPadding / 2 * scale, -art.topPadding * scale)
+		banner:SetSize(live:GetWidth() * scale, live:GetHeight() * scale)
+		banner:ClearAllPoints()
+		local inset = MinimapModule.TEXT_INSET
+		banner:SetPoint('BOTTOMRIGHT', mapFrame, 'BOTTOMRIGHT', (interfaceDB.minimapDifficultyX - inset) * scale, (interfaceDB.minimapDifficultyY + inset) * scale)
+	end
 
 	local textDraggers = {}
 	local PlaceText
@@ -759,7 +792,10 @@ local function BuildPreview(band)
 		difficultyLabel:ClearAllPoints()
 		difficultyLabel:SetPoint('RIGHT', mapFrame, 'BOTTOMRIGHT', (interfaceDB.minimapDifficultyX - inset) * scale, (interfaceDB.minimapDifficultyY + middle) * scale)
 		difficultyLabel:SetJustifyH('RIGHT')
-		difficultyLabel:SetShown(not interfaceDB.minimapHideDifficulty)
+		local showsDifficulty = not interfaceDB.minimapHideDifficulty
+		local showsBanner = interfaceDB.minimapDifficultyStyle == 'icon'
+		difficultyLabel:SetShown(showsDifficulty and not showsBanner)
+		PlaceBanner(showsDifficulty and showsBanner)
 		SyncTextDraggers()
 	end
 
@@ -1420,7 +1456,10 @@ local function TextBoard(ui, parent, width)
 		} },
 		{ get = function() return Interface().minimapZone == true end, set = function(value) Interface().minimapZone = value MinimapModule.ToggleZoneText(value) end },
 	}, RefreshPreview)
-	board:AddTools('Difficulty', 'Letters for the instance you are in, like M+10 or H25', {
+	board:AddTools('Difficulty', 'Letters like M+10 or H25, or the instance banner', {
+		{ entries = DIFFICULTY_STYLES, width = STYLE_MENU_WIDTH,
+			get = function() return Interface().minimapDifficultyStyle end,
+			set = function(value) Interface().minimapDifficultyStyle = value MinimapModule.ToggleTextDifficulty(not Interface().minimapHideDifficulty) end },
 		{ entries = fonts, width = MENU_WIDTH,
 			get = function() return Interface().minimapDifficultyFont end,
 			set = function(value) Interface().minimapDifficultyFont = value MinimapModule.RefreshDifficulty() end },

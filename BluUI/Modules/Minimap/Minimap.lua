@@ -360,7 +360,38 @@ local function UpdateDifficultyText()
 	difficultyFrame:Show()
 end
 
+local placingBanner = false
+local bannerWatched = false
+
+local function PlaceBanner()
+	if not ModuleOn() then return end
+
+	local banner = _G.MinimapCluster.InstanceDifficulty
+	local settings = Settings()
+	placingBanner = true
+	if settings.minimapHideDifficulty or settings.minimapDifficultyStyle ~= 'icon' then
+		Park(banner)
+	else
+		banner:SetParent(WoWMinimap)
+		banner:SetScale(1)
+		banner:SetAlpha(1)
+		PlaceTextFrame(banner, 'BOTTOMRIGHT', -TEXT_INSET, TEXT_INSET, settings.minimapDifficultyX, settings.minimapDifficultyY)
+		banner:SetFrameLevel(WoWMinimap:GetFrameLevel() + 5)
+		banner:Show()
+	end
+	placingBanner = false
+
+	if bannerWatched then return end
+	bannerWatched = true
+	local function Reassert()
+		if not placingBanner then PlaceBanner() end
+	end
+	hooksecurefunc(banner, 'SetPoint', Reassert)
+	hooksecurefunc(banner, 'SetScale', Reassert)
+end
+
 function Minimap.RefreshDifficulty()
+	PlaceBanner()
 	if not difficultyFrame then return end
 
 	local settings = Settings()
@@ -380,11 +411,13 @@ function Minimap.ToggleTextDifficulty(enabled)
 		if difficultyFrame then difficultyFrame:Hide() end
 		return
 	end
-	if not enabled and not difficultyFrame then return end
+	PlaceBanner()
+	local letters = enabled and Settings().minimapDifficultyStyle ~= 'icon'
+	if not letters and not difficultyFrame then return end
 
 	if not difficultyFrame then difficultyFrame = CreateTextFrame('BUI_MinimapDifficulty', 60, 'minimapDifficultyFont') end
-	difficultyFrame:SetShown(enabled)
-	if not enabled then return Events:UnregisterAll('MinimapDiff') end
+	difficultyFrame:SetShown(letters)
+	if not letters then return Events:UnregisterAll('MinimapDiff') end
 
 	Minimap.RefreshDifficulty()
 	ListenAll('MinimapDiff', DIFFICULTY_EVENTS, UpdateDifficultyText)

@@ -386,6 +386,7 @@ BUI.Defaults = {
 			minimapHideCrafting    = false,
 			minimapHideGarrison    = false,
 			minimapHideDifficulty  = false,
+			minimapDifficultyStyle = 'letters',
 			minimapDifficultySize  = 12,
 			minimapDifficultyX     = 0,
 			minimapDifficultyY     = 0,
