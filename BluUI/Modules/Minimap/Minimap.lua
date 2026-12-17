@@ -683,6 +683,10 @@ function Minimap.GetSizePixels()
 	return BUI.Round(WoWMinimap:GetWidth() / Pixel.PixelSizeFor(WoWMinimap, 1))
 end
 
+function Minimap.SizePixelsAt(scale)
+	return BUI.Round(WoWMinimap:GetWidth() / Pixel.PixelSizeFor(WoWMinimap:GetParent(), 1) * scale / 100)
+end
+
 function Minimap.SetSizePixels(pixels)
 	Settings().minimapScale = pixels * Pixel.PixelSizeFor(WoWMinimap:GetParent(), 1) / WoWMinimap:GetWidth() * 100
 	Minimap.ApplyPosition()
