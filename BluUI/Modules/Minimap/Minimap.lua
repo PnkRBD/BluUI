@@ -15,6 +15,7 @@ local SAMPLE_DIFFICULTY = 'M+10'
 local TEXT_INSET = 5
 local TEXT_BOX_HEIGHT = 16
 local SCREEN_OFFSET = -20
+local TOOLTIP_GAP = 2
 
 local ZONE_COLORS = {
 	sanctuary = { 0.41, 0.80, 0.94 },
@@ -556,9 +557,34 @@ local function SyncBarGuests()
 	BUI.MinimapIconBars.SetGuests(barGuests)
 end
 
+local function MapEdge(lowest)
+	local edge = backdropFrame and backdropFrame:IsShown() and backdropFrame or WoWMinimap
+	local textBar = _G.BUI_DatatextMinimap
+	if not textBar or not textBar:IsShown() or not textBar:GetBottom() then return edge end
+	if lowest and textBar:GetBottom() < edge:GetBottom() then return textBar end
+	if not lowest and textBar:GetTop() > edge:GetTop() then return textBar end
+	return edge
+end
+
+function Minimap.TooltipByMap(owner)
+	if not GameTooltip:IsShown() or GameTooltip:GetOwner() ~= owner then return end
+	local _, mapMiddle = WoWMinimap:GetCenter()
+	if not mapMiddle then return end
+	local mapInLowerHalf = mapMiddle * WoWMinimap:GetEffectiveScale() < UIParent:GetTop() * UIParent:GetEffectiveScale() / 2
+	GameTooltip:ClearAllPoints()
+	if mapInLowerHalf then
+		GameTooltip:SetPoint('BOTTOM', MapEdge(false), 'TOP', 0, TOOLTIP_GAP)
+	else
+		GameTooltip:SetPoint('TOP', MapEdge(true), 'BOTTOM', 0, -TOOLTIP_GAP)
+	end
+end
+
 local function WatchIndicator(indicator)
 	local frame = indicator.Resolve()
 	frame._buiNativeW, frame._buiNativeH = frame:GetSize()
+	frame:HookScript('OnEnter', function(self)
+		if indicator.cell then Minimap.TooltipByMap(self) end
+	end)
 
 	local function Reassert()
 		if not indicator.placing then PositionIndicator(indicator) end
