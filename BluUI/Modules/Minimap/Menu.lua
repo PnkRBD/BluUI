@@ -361,7 +361,7 @@ local function AimLists()
 	listOpensLeft = UIParent:GetWidth() - menu:GetRight() < ListWidth() + LIST_GAP
 end
 
-function Menu.Show()
+local function ShowMenu()
 	BUI.Datatext.HideSocial()
 	BuildMenu()
 	Repaint()
@@ -386,7 +386,7 @@ function Menu.Setup()
 	local originalOnMouseUp = minimap:GetScript('OnMouseUp')
 	minimap:SetScript('OnMouseUp', function(self, button, ...)
 		if button == 'RightButton' then
-			Menu.Show()
+			ShowMenu()
 		elseif button == 'MiddleButton' then
 			OpenCalendar()
 		elseif originalOnMouseUp then
