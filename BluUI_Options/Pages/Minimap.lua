@@ -33,9 +33,10 @@ local STRIP_ICONS = 4
 local STRIP_ICON = 16
 local STRIP_X = 176
 local GAP = 8
-local DASH = { HEIGHT = 28, PAD = 12, PLUS = 10, GAP = 6, STARTS = { 0, 0.75 } }
+local ADD_BUTTON = { HEIGHT = 28, PAD = 12, PLUS = 10, GAP = 6 }
+local DASH_LENGTH = 4
+local DASH_STEP = 8
 local GHOST = { ALPHA = 0.38, EDGE = { 0.55, 0.55, 0.6 }, INSET = 10, HEIGHT = 24, PAD = 9, GAP = 6, GLYPH = 12 }
-local DOT_TILE = 8
 local OFF_ALPHA = 0.35
 local MISSING_ICON = 134400
 
@@ -280,39 +281,48 @@ local function ConfirmModule(value)
 	})
 end
 
-local function DashEdges(frame)
-	local edges = {}
-	for _, side in ipairs({ 'TOP', 'BOTTOM', 'LEFT', 'RIGHT' }) do
-		local flat = side == 'TOP' or side == 'BOTTOM'
-		for _, start in ipairs(DASH.STARTS) do
-			local edge = frame:CreateTexture(nil, 'BORDER')
-			edge:SetTexture(BUILib.GetLibMedia('dots'), 'REPEAT', 'REPEAT', 'NEAREST')
-			if flat then
-				edge:SetPoint(side .. 'LEFT')
-				edge:SetPoint(side .. 'RIGHT')
-				edge:SetHeight(1)
-			else
-				edge:SetPoint('TOP' .. side)
-				edge:SetPoint('BOTTOM' .. side)
-				edge:SetWidth(1)
-			end
-			edge.flat, edge.start = flat, start
-			edges[#edges + 1] = edge
-		end
-	end
-	return edges
+local function Dash(frame, index)
+	local dash = frame.dashes[index]
+	if dash then return dash end
+
+	dash = frame:CreateTexture(nil, 'BORDER')
+	dash:SetColorTexture(1, 1, 1, 1)
+	frame.dashes[index] = dash
+	return dash
 end
 
-local function SizeDashes(edges, width, height)
-	for _, edge in ipairs(edges) do
-		local start = edge.start
-		local stop = start + (edge.flat and width or height) / DOT_TILE
-		if edge.flat then
-			edge:SetTexCoord(start, stop, 0, 1)
+local function DashLine(frame, count, corner, length, horizontal)
+	for offset = 0, length - 1, DASH_STEP do
+		count = count + 1
+		local dash = Dash(frame, count)
+		local dashLength = min(DASH_LENGTH, length - offset)
+		dash:ClearAllPoints()
+		if horizontal then
+			dash:SetSize(dashLength, 1)
+			dash:SetPoint(corner, frame, corner, offset, 0)
 		else
-			edge:SetTexCoord(start, 0, stop, 0, start, 1, stop, 1)
+			dash:SetSize(1, dashLength)
+			dash:SetPoint(corner, frame, corner, 0, -offset)
 		end
+		dash:Show()
 	end
+	return count
+end
+
+local function DrawDashes(frame, width, height)
+	if not frame.dashes then frame.dashes = {} end
+
+	local count = DashLine(frame, 0, 'TOPLEFT', width, true)
+	count = DashLine(frame, count, 'BOTTOMLEFT', width, true)
+	count = DashLine(frame, count, 'TOPLEFT', height, false)
+	count = DashLine(frame, count, 'TOPRIGHT', height, false)
+	for index = count + 1, #frame.dashes do frame.dashes[index]:Hide() end
+	return frame.dashes
+end
+
+local function HideDashes(frame)
+	if not frame.dashes then return end
+	for _, dash in ipairs(frame.dashes) do dash:Hide() end
 end
 
 local function BuildPreview(band)
@@ -619,13 +629,10 @@ local function BuildPreview(band)
 					tile:SetBackdropColor(color[1], color[2], color[3], filled and color[4] or 0)
 					tile:SetBackdropBorderColor(0, 0, 0, filled and 1 or 0)
 					tile.art:SetAlpha(ghost and GHOST.ALPHA or 1)
-					if ghost and not tile.dashes then
-						tile.dashes = DashEdges(tile)
-						for _, edge in ipairs(tile.dashes) do edge:SetVertexColor(GHOST.EDGE[1], GHOST.EDGE[2], GHOST.EDGE[3]) end
-					end
-					if tile.dashes then
-						if ghost then SizeDashes(tile.dashes, size, size) end
-						for _, edge in ipairs(tile.dashes) do edge:SetShown(ghost) end
+					if ghost then
+						for _, dash in ipairs(DrawDashes(tile, size, size)) do dash:SetVertexColor(GHOST.EDGE[1], GHOST.EDGE[2], GHOST.EDGE[3]) end
+					else
+						HideDashes(tile)
 					end
 					tile:Show()
 				end
@@ -1197,16 +1204,16 @@ local function IconPicker(ui)
 
 	return { slot = 'input', build = function(parent)
 		local button = CreateFrame('Button', nil, parent)
-		local plus = ui.Glyph(button, 'plus', DASH.PLUS, 'text')
-		plus:SetPoint('LEFT', DASH.PAD, 0)
+		local plus = ui.Glyph(button, 'plus', ADD_BUTTON.PLUS, 'text')
+		plus:SetPoint('LEFT', ADD_BUTTON.PAD, 0)
 		local label = ui.Text(button, 'Add icons', 11, 'text')
-		label:SetPoint('LEFT', DASH.PAD + DASH.PLUS + DASH.GAP, 0)
-		local width = Widget.EvenSize(DASH.PAD * 2 + DASH.PLUS + DASH.GAP + label:GetStringWidth())
-		button:SetSize(width, DASH.HEIGHT)
-		local edges = DashEdges(button)
-		SizeDashes(edges, width, DASH.HEIGHT)
+		label:SetPoint('LEFT', ADD_BUTTON.PAD + ADD_BUTTON.PLUS + ADD_BUTTON.GAP, 0)
+		local width = Widget.EvenSize(ADD_BUTTON.PAD * 2 + ADD_BUTTON.PLUS + ADD_BUTTON.GAP + label:GetStringWidth())
+		button:SetSize(width, ADD_BUTTON.HEIGHT)
+		local dashes = DrawDashes(button, width, ADD_BUTTON.HEIGHT)
+
 		local function Tone(edgeRole, textRole)
-			for _, edge in ipairs(edges) do Window():Paint(edge, edgeRole) end
+			for _, dash in ipairs(dashes) do Window():Paint(dash, edgeRole) end
 			Window():Paint(plus, textRole)
 			Window():Paint(label, textRole)
 		end

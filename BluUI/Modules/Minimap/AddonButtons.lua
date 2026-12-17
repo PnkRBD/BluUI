@@ -13,24 +13,26 @@ local BORDER_TEXTURE_FILEID = 136430
 local BACKGROUND_TEXTURE_FILEID = 136467
 local ICON_CROP = 0.08
 
-local ignoreNames = {
-	GameTimeFrame                     = true,
-	MinimapBackdrop                   = true,
-	TimeManagerClockButton            = true,
-	QueueStatusButton                 = true,
+local IGNORED_NAMES = {
+	GameTimeFrame = true,
+	MinimapBackdrop = true,
+	TimeManagerClockButton = true,
+	QueueStatusButton = true,
 	ExpansionLandingPageMinimapButton = true,
-	AddonCompartmentFrame             = true,
+	AddonCompartmentFrame = true,
 }
 
-local ignorePatterns = {
+local IGNORED_PATTERNS = {
 	'^GatherMatePin%d+$',
 	'^HandyNotes.*Pin$',
 }
 
+local FROZEN_METHODS = { 'SetPoint', 'ClearAllPoints', 'SetParent', 'SetScale', 'SetSize', 'SetWidth', 'SetHeight' }
+
 local buttons = {}
 local captured = {}
 
-local noop = function() end
+local function DoNothing() end
 
 local parking = CreateFrame('Frame')
 parking:Hide()
@@ -42,9 +44,9 @@ end
 local function ShouldIgnore(frame)
 	local name = frame:GetName()
 	if not name then return false end
-	if ignoreNames[name] then return true end
-	for patternIndex = 1, #ignorePatterns do
-		if name:match(ignorePatterns[patternIndex]) then return true end
+	if IGNORED_NAMES[name] then return true end
+	for patternIndex = 1, #IGNORED_PATTERNS do
+		if name:match(IGNORED_PATTERNS[patternIndex]) then return true end
 	end
 	return false
 end
@@ -92,8 +94,8 @@ local function FindIconTexture(button)
 end
 
 local function HasClickHandler(frame)
-	if frame:HasScript('OnClick')     and frame:GetScript('OnClick')     then return true end
-	if frame:HasScript('OnMouseUp')   and frame:GetScript('OnMouseUp')   then return true end
+	if frame:HasScript('OnClick') and frame:GetScript('OnClick') then return true end
+	if frame:HasScript('OnMouseUp') and frame:GetScript('OnMouseUp') then return true end
 	if frame:HasScript('OnMouseDown') and frame:GetScript('OnMouseDown') then return true end
 	return false
 end
@@ -112,20 +114,15 @@ local function LooksLikeButton(frame)
 end
 
 local function FreezeButton(button)
-	button._buiOriginalFuncs = {
-		SetPoint       = button.SetPoint,
-		ClearAllPoints = button.ClearAllPoints,
-		SetParent      = button.SetParent,
-		SetScale       = button.SetScale,
-		SetSize        = button.SetSize,
-		SetWidth       = button.SetWidth,
-		SetHeight      = button.SetHeight,
-	}
 	button:SetFixedFrameStrata(false)
 	button:SetFixedFrameLevel(false)
-	button.SetPoint, button.ClearAllPoints = noop, noop
-	button.SetParent, button.SetScale = noop, noop
-	button.SetSize, button.SetWidth, button.SetHeight = noop, noop, noop
+
+	local original = {}
+	for _, method in ipairs(FROZEN_METHODS) do
+		original[method] = button[method]
+		button[method] = DoNothing
+	end
+	button._buiOriginalFuncs = original
 end
 
 local function Park(button)

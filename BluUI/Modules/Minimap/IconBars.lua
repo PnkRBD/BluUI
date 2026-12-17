@@ -14,16 +14,21 @@ local INSET = 4
 local FLYOUT_COLUMNS = 6
 local FLYOUT_PAD = 6
 local HIDE_DELAY = 0.3
-local MORE_GLYPH = 0.7
+local DOTS_SCALE = 0.7
 local TILE_COLOR = { 0.06, 0.06, 0.07, 1 }
 local FIRST_BAR = { 'queue', 'mail', 'crafting', 'missions' }
 local NEW_BAR_LOOK = { size = 20, spacing = 2, perLine = 0, background = true }
-local CORNERS = {
-	{ 'BOTTOMLEFT', 'RIGHT' }, { 'TOPRIGHT', 'DOWN' }, { 'TOPLEFT', 'DOWN' }, { 'BOTTOMRIGHT', 'UP' }, { 'TOPLEFT', 'RIGHT' }, { 'BOTTOMRIGHT', 'LEFT' },
+local NEW_BAR_PLACES = {
+	{ 'BOTTOMLEFT', 'RIGHT' },
+	{ 'TOPRIGHT', 'DOWN' },
+	{ 'TOPLEFT', 'DOWN' },
+	{ 'BOTTOMRIGHT', 'UP' },
+	{ 'TOPLEFT', 'RIGHT' },
+	{ 'BOTTOMRIGHT', 'LEFT' },
 }
 
-local ACROSS = { BOTTOMLEFT = 'BOTTOMRIGHT', BOTTOMRIGHT = 'BOTTOMLEFT', TOPLEFT = 'TOPRIGHT', TOPRIGHT = 'TOPLEFT' }
-local OVER = { BOTTOMLEFT = 'TOPLEFT', BOTTOMRIGHT = 'TOPRIGHT', TOPLEFT = 'BOTTOMLEFT', TOPRIGHT = 'BOTTOMRIGHT' }
+local MIRROR_LEFT_RIGHT = { BOTTOMLEFT = 'BOTTOMRIGHT', BOTTOMRIGHT = 'BOTTOMLEFT', TOPLEFT = 'TOPRIGHT', TOPRIGHT = 'TOPLEFT' }
+local MIRROR_TOP_BOTTOM = { BOTTOMLEFT = 'TOPLEFT', BOTTOMRIGHT = 'TOPRIGHT', TOPLEFT = 'BOTTOMLEFT', TOPRIGHT = 'BOTTOMRIGHT' }
 
 IconBars.MAX = MAX_BARS
 IconBars.MAX_PER_LINE = MAX_PER_LINE
@@ -32,9 +37,9 @@ local strips = {}
 local guests = {}
 local buttons = {}
 local inFlyout = {}
-local flyout, more, moreGuest
+local flyout, flyoutButton, flyoutGuest
 local flyoutOpen = false
-local idle = 0
+local idleTime = 0
 
 local function Config()
 	return BUI.GetDB().interface.iconBars
@@ -160,41 +165,52 @@ end
 local function BarCorner(bar)
 	local horizontal = bar.grow == 'RIGHT' or bar.grow == 'LEFT'
 	if not bar.outside then return bar.corner, horizontal end
-	return (horizontal and OVER or ACROSS)[bar.corner], horizontal
+	return (horizontal and MIRROR_TOP_BOTTOM or MIRROR_LEFT_RIGHT)[bar.corner], horizontal
+end
+
+local function IconsPerLine(bar, room, step, gap, inset)
+	if bar.perLine > 0 then return bar.perLine end
+
+	local length = room - (bar.outside and 0 or inset * 2)
+	return math.max(1, math.floor((length + gap) / step))
+end
+
+local function Extent(count, size, gap)
+	return math.max(1, count * size + (count - 1) * gap)
 end
 
 function IconBars.Arrange(bar, count, measure, room)
 	local size, gap = measure(bar.size), measure(bar.spacing)
 	local step = size + gap
-	local corner, horizontal = BarCorner(bar)
-	local outside = bar.outside
 	local inset = measure(INSET)
+	local corner, horizontal = BarCorner(bar)
+	local perLine = IconsPerLine(bar, room, step, gap, inset)
 
-	local perLine = bar.perLine
-	if perLine == 0 then perLine = math.max(1, math.floor((room - (outside and 0 or inset * 2) + gap) / step)) end
+	local alongExtent = Extent(math.min(count, perLine), size, gap)
+	local acrossExtent = Extent(math.ceil(count / perLine), size, gap)
+	local directionX = corner:find('RIGHT') and -1 or 1
+	local directionY = corner:find('TOP') and -1 or 1
+	local insetX = (bar.outside and horizontal) and 0 or directionX * inset
+	local insetY = (bar.outside and not horizontal) and 0 or directionY * inset
 
-	local lineCount = math.min(count, perLine)
-	local crossCount = math.ceil(count / perLine)
-	local lineExtent = math.max(1, lineCount * size + (lineCount - 1) * gap)
-	local crossExtent = math.max(1, crossCount * size + (crossCount - 1) * gap)
-	local dirX = corner:find('RIGHT') and -1 or 1
-	local dirY = corner:find('TOP') and -1 or 1
 	local layout = {
 		size = size,
 		corner = corner,
 		mapPoint = bar.corner,
-		width = horizontal and lineExtent or crossExtent,
-		height = horizontal and crossExtent or lineExtent,
-		x = ((outside and horizontal) and 0 or dirX * inset) + measure(bar.offsetX),
-		y = ((outside and not horizontal) and 0 or dirY * inset) + measure(bar.offsetY),
+		width = horizontal and alongExtent or acrossExtent,
+		height = horizontal and acrossExtent or alongExtent,
+		x = insetX + measure(bar.offsetX),
+		y = insetY + measure(bar.offsetY),
 		slots = {},
 	}
+
 	for index = 1, count do
-		local along, across = ((index - 1) % perLine) * step, math.floor((index - 1) / perLine) * step
+		local along = ((index - 1) % perLine) * step
+		local across = math.floor((index - 1) / perLine) * step
 		if horizontal then
-			layout.slots[index] = { along * dirX, across * dirY }
+			layout.slots[index] = { along * directionX, across * directionY }
 		else
-			layout.slots[index] = { across * dirX, along * dirY }
+			layout.slots[index] = { across * directionX, along * directionY }
 		end
 	end
 	return layout
@@ -232,52 +248,61 @@ local function CloseFlyout()
 end
 
 local function WatchFlyout(self, elapsed)
-	if self:IsMouseOver() or more:IsMouseOver() then
-		idle = 0
+	if self:IsMouseOver() or flyoutButton:IsMouseOver() then
+		idleTime = 0
 		return
 	end
-	idle = idle + elapsed
-	if idle >= HIDE_DELAY then CloseFlyout() end
+	idleTime = idleTime + elapsed
+	if idleTime >= HIDE_DELAY then CloseFlyout() end
+end
+
+local function FlyoutGrid(size, gap)
+	local count = #inFlyout
+	local pad = Pixel.Scale(FLYOUT_PAD)
+	local step = size + gap
+	local layout = {
+		size = size,
+		corner = 'TOPLEFT',
+		width = pad * 2 + Extent(math.min(count, FLYOUT_COLUMNS), size, gap),
+		height = pad * 2 + Extent(math.ceil(count / FLYOUT_COLUMNS), size, gap),
+		slots = {},
+	}
+
+	for index = 1, count do
+		local column = (index - 1) % FLYOUT_COLUMNS
+		local row = math.floor((index - 1) / FLYOUT_COLUMNS)
+		layout.slots[index] = { pad + column * step, -(pad + row * step) }
+	end
+	return layout
+end
+
+local function AnchorFlyout(home, gap)
+	local corner, horizontal = BarCorner(home)
+	local top, left = corner:find('TOP'), corner:find('LEFT')
+	local edge = top and 'TOP' or 'BOTTOM'
+	local side = left and 'LEFT' or 'RIGHT'
+	local frame = flyout.frame
+
+	frame:ClearAllPoints()
+	if horizontal then return frame:SetPoint(edge .. side, flyoutButton, (top and 'BOTTOM' or 'TOP') .. side, 0, top and -gap or gap) end
+	frame:SetPoint(edge .. side, flyoutButton, edge .. (left and 'RIGHT' or 'LEFT'), left and gap or -gap, 0)
 end
 
 local function LayoutFlyout()
 	local home = IconBars.List()[IconBars.Home()]
 	local size, gap = Pixel.Scale(home.size), Pixel.Scale(home.spacing)
-	local count = #inFlyout
-	local columns = math.min(count, FLYOUT_COLUMNS)
-	local rows = math.ceil(count / FLYOUT_COLUMNS)
-	local pad = Pixel.Scale(FLYOUT_PAD)
-	local layout = {
-		size = size,
-		corner = 'TOPLEFT',
-		width = pad * 2 + columns * size + (columns - 1) * gap,
-		height = pad * 2 + rows * size + (rows - 1) * gap,
-		slots = {},
-	}
-	for index = 1, count do
-		local column, row = (index - 1) % FLYOUT_COLUMNS, math.floor((index - 1) / FLYOUT_COLUMNS)
-		layout.slots[index] = { pad + column * (size + gap), -(pad + row * (size + gap)) }
-	end
+	local layout = FlyoutGrid(size, gap)
 
-	local frame = flyout.frame
-	local corner, horizontal = BarCorner(home)
-	local top, left = corner:find('TOP'), corner:find('LEFT')
-	local edge, side = top and 'TOP' or 'BOTTOM', left and 'LEFT' or 'RIGHT'
-	frame:SetSize(layout.width, layout.height)
-	frame:ClearAllPoints()
-	if horizontal then
-		frame:SetPoint(edge .. side, more, (top and 'BOTTOM' or 'TOP') .. side, 0, top and -gap or gap)
-	else
-		frame:SetPoint(edge .. side, more, edge .. (left and 'RIGHT' or 'LEFT'), left and gap or -gap, 0)
-	end
+	flyout.frame:SetSize(layout.width, layout.height)
+	AnchorFlyout(home, gap)
 	Fill(flyout, inFlyout, layout, home)
-	frame:Show()
+	flyout.frame:Show()
 end
 
 local function OpenFlyout()
 	if #inFlyout == 0 then return end
 	flyoutOpen = true
-	idle = 0
+	idleTime = 0
 	LayoutFlyout()
 	flyout.frame:SetScript('OnUpdate', WatchFlyout)
 end
@@ -289,23 +314,23 @@ local function Create()
 	flyout.frame:SetClampedToScreen(true)
 	Pixel.SetTemplate(flyout.frame, 0.06, 0.06, 0.06, 0.95, 0.12, 0.12, 0.12, 1)
 
-	more = CreateFrame('Button', nil, UIParent)
-	more:Hide()
-	more.glyph = more:CreateTexture(nil, 'ARTWORK')
-	more.glyph:SetPoint('CENTER')
-	more.glyph:SetTexture(BUILib.GetLibMedia('more'))
-	more:SetScript('OnEnter', OpenFlyout)
-	more:SetScript('OnClick', function()
+	flyoutButton = CreateFrame('Button', nil, UIParent)
+	flyoutButton:Hide()
+	flyoutButton.glyph = flyoutButton:CreateTexture(nil, 'ARTWORK')
+	flyoutButton.glyph:SetPoint('CENTER')
+	flyoutButton.glyph:SetTexture(BUILib.GetLibMedia('more'))
+	flyoutButton:SetScript('OnEnter', OpenFlyout)
+	flyoutButton:SetScript('OnClick', function()
 		if flyoutOpen then CloseFlyout() else OpenFlyout() end
 	end)
-	moreGuest = {
+	flyoutGuest = {
 		Place = function(cell, size)
-			more:SetParent(cell)
-			more:ClearAllPoints()
-			more:SetAllPoints(cell)
-			more:SetFrameLevel(cell:GetFrameLevel() + 3)
-			more.glyph:SetSize(size * MORE_GLYPH, size * MORE_GLYPH)
-			more:Show()
+			flyoutButton:SetParent(cell)
+			flyoutButton:ClearAllPoints()
+			flyoutButton:SetAllPoints(cell)
+			flyoutButton:SetFrameLevel(cell:GetFrameLevel() + 3)
+			flyoutButton.glyph:SetSize(size * DOTS_SCALE, size * DOTS_SCALE)
+			flyoutButton:Show()
 		end,
 	}
 end
@@ -362,7 +387,7 @@ function IconBars.Refresh()
 		if bar then
 			local strip = Strip(index)
 			local list = entries[index]
-			if index == home and #inFlyout > 0 then table.insert(list, 1, moreGuest) end
+			if index == home and #inFlyout > 0 then table.insert(list, 1, flyoutGuest) end
 			local layout = IconBars.Arrange(bar, #list, Pixel.Scale, room)
 			local frame = strip.frame
 			frame:SetSize(layout.width, layout.height)
@@ -376,7 +401,7 @@ function IconBars.Refresh()
 	end
 
 	if #inFlyout == 0 or not home then
-		more:Hide()
+		flyoutButton:Hide()
 		CloseFlyout()
 	elseif flyoutOpen then
 		LayoutFlyout()
@@ -437,19 +462,22 @@ function IconBars.SetHome(barIndex)
 	IconBars.Refresh()
 end
 
+local function FreePlace(bars)
+	local used = {}
+	for _, bar in ipairs(bars) do used[bar.corner .. bar.grow] = true end
+
+	for _, place in ipairs(NEW_BAR_PLACES) do
+		if not used[place[1] .. place[2]] then return place end
+	end
+	return NEW_BAR_PLACES[1]
+end
+
 function IconBars.Add()
 	local bars = IconBars.List()
 	if #bars >= MAX_BARS then return end
-	local used = {}
-	for _, bar in ipairs(bars) do used[bar.corner .. bar.grow] = true end
-	local corner, grow = CORNERS[1][1], CORNERS[1][2]
-	for _, pair in ipairs(CORNERS) do
-		if not used[pair[1] .. pair[2]] then
-			corner, grow = pair[1], pair[2]
-			break
-		end
-	end
-	bars[#bars + 1] = IconBars.FillLook({ name = 'Bar ' .. (#bars + 1), corner = corner, grow = grow, offsetX = 0, offsetY = 0, items = {} })
+
+	local place = FreePlace(bars)
+	bars[#bars + 1] = IconBars.FillLook({ name = 'Bar ' .. (#bars + 1), corner = place[1], grow = place[2], offsetX = 0, offsetY = 0, items = {} })
 	IconBars.Refresh()
 	return #bars
 end
