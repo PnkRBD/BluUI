@@ -55,6 +55,7 @@ local SLIDER_BOX = 40
 local COMPACT_HEIGHT = 20
 local STEP_SIGN = 9
 local TOGGLE_SIZE = 22
+local TOOL_GLYPH = 14
 local TOGGLE_GAP = 14
 local TOGGLE_INSET = 20
 local ENABLE_GAP = 12
@@ -448,7 +449,7 @@ function Layout.TableKit(window)
 	function kit.IconButton(parent, icon, tooltip, onClick, hoverRole, size, idleRole)
 		local button = CreateFrame('Button', nil, parent)
 		button:SetSize(size and math.max(22, size) or 22, 22)
-		local glyph = kit.Glyph(button, icon, size or 14, idleRole or 'text')
+		local glyph = kit.Glyph(button, icon, size or TOOL_GLYPH, idleRole or 'text')
 		glyph:SetPoint('CENTER')
 		button:SetScript('OnEnter', function(self)
 			window:Paint(glyph, hoverRole or 'accent')
@@ -615,7 +616,7 @@ function Layout.TableKit(window)
 		local toggle = Widget.Unwrap(Controls.IconToggle(parent, spec.get(), function(value)
 			spec.set(value)
 			window:Repaint()
-		end, { texture = BUILib.GetLibMedia(spec.icon), tooltip = spec.tooltip, size = TOGGLE_SIZE, iconSize = spec.iconSize }))
+		end, { texture = BUILib.GetLibMedia(spec.icon), tooltip = spec.tooltip, size = TOGGLE_SIZE, iconSize = spec.iconSize or TOOL_GLYPH }))
 		window:Bind(toggle, function() toggle:SetValue(spec.get()) end)
 		return toggle
 	end
