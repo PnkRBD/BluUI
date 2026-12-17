@@ -205,7 +205,6 @@ function IconBars.Arrange(bar, count, measure, room)
 
 	local layout = {
 		size = size,
-		perLine = perLine,
 		corner = corner,
 		mapPoint = bar.corner,
 		width = horizontal and alongExtent or acrossExtent,
