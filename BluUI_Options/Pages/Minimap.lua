@@ -894,7 +894,7 @@ end
 local function BarCombo(ui)
 	local rows = {}
 	local dirty = false
-	local anchor, host, left, top, inner, addButton, note
+	local anchor, host, left, top, inner, addButton
 	local spec = { width = LIST_WIDTH }
 	local Fill
 
@@ -903,8 +903,6 @@ local function BarCombo(ui)
 		if not bar then return end
 		Widget.SetGlyph(row.eye.glyph, BUILib.GetLibMedia(bar.hidden and 'hide' or 'eye'))
 		Window():Paint(row.eye.glyph, bar.hidden and 'muted' or 'text')
-		Window():Paint(row.link.glyph, bar.linked and 'accent' or 'muted')
-		Window():Paint(row.flyout.glyph, IconBars.Home() == row.index and 'accent' or 'muted')
 	end
 
 	local function Close()
@@ -955,21 +953,6 @@ local function BarCombo(ui)
 		end)
 		row.eye:SetPoint('RIGHT', row.trash, 'LEFT', -4, 0)
 		row.eye:HookScript('OnLeave', function() PaintLine(row) end)
-		row.link = ui.IconButton(row, 'link', 'Linked bars move together when you drag or nudge one', function()
-			SetLinked(row.index, not Bars()[row.index].linked)
-			dirty = true
-			Fill()
-		end)
-		row.link:SetPoint('RIGHT', row.eye, 'LEFT', -4, 0)
-		row.link:HookScript('OnLeave', function() PaintLine(row) end)
-		row.flyout = ui.IconButton(row, 'more', 'Put the flyout with the rest of your icons on this bar', function()
-			IconBars.SetHome(row.index)
-			RefreshPreview()
-			dirty = true
-			Fill()
-		end)
-		row.flyout:SetPoint('RIGHT', row.link, 'LEFT', -4, 0)
-		row.flyout:HookScript('OnLeave', function() PaintLine(row) end)
 		row:SetScript('OnClick', function()
 			editing = row.index
 			dirty = true
@@ -1005,19 +988,11 @@ local function BarCombo(ui)
 			row.extra:SetPoint('LEFT', STRIP_X + min(count, STRIP_ICONS) * (STRIP_ICON + 2) + (count > 0 and 2 or 0), 0)
 			row.extra:SetText(count > STRIP_ICONS and ('+' .. (count - STRIP_ICONS)) or (count == 0 and 'Empty' or ''))
 			row.trash:SetShown(#bars > 1)
-			row.link:SetShown(#bars > 1)
-			row.flyout:SetShown(#bars > 1)
 			PaintLine(row)
 			row:Show()
 			y = y + LIST_ROW
 		end
 		for index = #bars + 1, #rows do rows[index]:Hide() end
-		note:SetShown(#bars > 1)
-		if #bars > 1 then
-			note:ClearAllPoints()
-			note:SetPoint('TOPLEFT', left + 12, -(y + GAP))
-			y = y + GAP + ui.Height(note)
-		end
 		addButton:SetShown(#bars < IconBars.MAX)
 		if addButton:IsShown() then
 			addButton:ClearAllPoints()
@@ -1029,7 +1004,6 @@ local function BarCombo(ui)
 
 	spec.build = function(frame, x, y, width)
 		host, left, top, inner = frame, x, y, width
-		note = ui.Text(frame, 'Bars with the chain lit move together.\nThe bar with the dots lit holds the flyout.', 11, 'muted')
 		addButton = ui.Button(frame, 'Add a bar', 'secondary', function()
 			local index = IconBars.Add()
 			if index then editing = index end
@@ -1273,28 +1247,55 @@ local function TileColorTool(bar)
 		set = function(red, green, blue, alpha) bar().tileColor = { red, green, blue, alpha } end }
 end
 
+local function MoveFlyoutAway(index)
+	for other, bar in ipairs(Bars()) do
+		if other ~= index and IconBars.Shows(bar) then
+			IconBars.SetHome(other)
+			return
+		end
+	end
+end
+
+local function SetHoldsFlyout(value)
+	if value then
+		IconBars.SetHome(editing)
+	elseif IconBars.Home() == editing then
+		MoveFlyoutAway(editing)
+	end
+end
+
 local function LookTool(bar)
-	return { tooltip = 'Size, spacing, icons per line and background', title = 'Bar look', options = {
+	local options = {
 		{ label = 'Icon size', min = 12, max = 40, step = 1, get = function() return bar().size end, set = function(value) bar().size = value end },
 		{ label = 'Spacing', min = 0, max = 10, step = 1, get = function() return bar().spacing end, set = function(value) bar().spacing = value end },
 		{ label = 'Icons per line, 0 wraps where the map ends', min = 0, max = IconBars.MAX_PER_LINE, step = 1, get = function() return bar().perLine end, set = function(value) bar().perLine = value end },
 		{ label = 'Background behind each icon', get = function() return bar().background end, set = function(value) bar().background = value end },
-	} }
+	}
+	if #Bars() < 2 then
+		return { tooltip = 'Size, spacing, icons per line and background', title = 'Bar look', options = options }
+	end
+	options[#options + 1] = { label = 'Holds the flyout', get = function() return IconBars.Home() == editing end, set = SetHoldsFlyout }
+	options[#options + 1] = { label = 'Moves with other linked bars', get = function() return bar().linked == true end, set = function(value) SetLinked(editing, value) end }
+	return { tooltip = 'This bar: its look, the flyout and linking', title = 'Bar look', options = options }
 end
 
-local function BarRows(ui, board, page)
+local function BarAbout()
 	local bars = Bars()
 	local bar = EditingBar()
-	local _, loose, byKey = Placement(Shown)
-	local entries = BarEntries(bar, byKey, {})
-
 	local mates = {}
 	for _, other in ipairs(bars) do
 		if bar.linked and other.linked and other ~= bar then mates[#mates + 1] = other.name end
 	end
-	local about = #mates > 0 and ('Linked: it moves together with ' .. table.concat(mates, ' and '))
-		or format('%d of %d bars. Pick one to edit it, or drag it on the preview to move it', #bars, IconBars.MAX)
-	board:AddTools('Bar', about, {
+	if #mates > 0 then return 'Linked: it moves together with ' .. table.concat(mates, ' and ') end
+	return format('%d of %d bars. Pick one to edit it, or drag it on the preview to move it', #bars, IconBars.MAX)
+end
+
+local function BarRows(ui, board, page)
+	local bar = EditingBar()
+	local _, loose, byKey = Placement(Shown)
+	local entries = BarEntries(bar, byKey, {})
+
+	local barRow, _, barAbout = board:AddTools('Bar', BarAbout(), {
 		BarCombo(ui),
 		{ icon = 'text', size = 11, tooltip = 'Rename this bar', title = 'Rename', options = {
 			{ kind = 'input', label = 'Name', placeholder = 'Bar name', get = function() return EditingBar().name end, set = function(value)
@@ -1303,6 +1304,7 @@ local function BarRows(ui, board, page)
 			end },
 		} },
 	}, IconBarsChanged)
+	ui.Bind(barRow, function() barAbout:SetText(BarAbout()) end)
 	board:AddTools('On the bar', format('%d on it, %d in the flyout', #entries, loose), {
 		IconPicker(ui),
 		CornerTool(EditingBar),
