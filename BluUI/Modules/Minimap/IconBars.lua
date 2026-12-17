@@ -182,7 +182,7 @@ end
 
 local function OutsideGap(measure)
 	local borderWidth = math.max(0, BUI.GetDB().interface.minimapBorderWidth or 0)
-	return measure(borderWidth + OUTSIDE_GAP)
+	return measure(borderWidth) + measure(OUTSIDE_GAP)
 end
 
 function IconBars.Arrange(bar, count, measure, room)
@@ -205,6 +205,7 @@ function IconBars.Arrange(bar, count, measure, room)
 
 	local layout = {
 		size = size,
+		perLine = perLine,
 		corner = corner,
 		mapPoint = bar.corner,
 		width = horizontal and alongExtent or acrossExtent,

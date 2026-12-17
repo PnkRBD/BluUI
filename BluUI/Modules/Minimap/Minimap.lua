@@ -418,6 +418,7 @@ local indicators = {
 		Resolve = function() return _G.MinimapCluster.IndicatorFrame.MailFrame end,
 		icon = 'Interface\\Icons\\INV_Letter_15',
 		liveArt = true,
+		artKey = 'MailIcon',
 		OnShow = RestoreMailIcon,
 	},
 	{
@@ -453,10 +454,16 @@ local function ArtRegion(frame)
 	return best, bestSize
 end
 
+local function IndicatorArt(indicator, frame)
+	local region = indicator.artKey and frame[indicator.artKey]
+	if region then return region, math.max(region:GetWidth(), region:GetHeight()) end
+	return ArtRegion(frame)
+end
+
 local function LiveAtlas(indicator)
 	if indicator.key == 'missions' then return _G.ExpansionLandingPageMinimapButton:GetNormalTexture():GetAtlas() end
 	if not indicator.liveArt then return nil end
-	local region = ArtRegion(indicator.Resolve())
+	local region = IndicatorArt(indicator, indicator.Resolve())
 	return region and region:GetAtlas()
 end
 
@@ -486,7 +493,7 @@ function Minimap.IndicatorArtShare(key)
 	local frame = indicator.Resolve()
 	if not frame._buiNativeW then return 1 end
 	local width, height = Footprint(indicator, frame)
-	local _, artSize = ArtRegion(frame)
+	local _, artSize = IndicatorArt(indicator, frame)
 	if artSize <= 0 then return 1 end
 	return math.min(1, artSize / math.max(width, height))
 end
