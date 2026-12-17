@@ -31,7 +31,7 @@ function BUI.FixLegacyValues(targetTable)
 	FixLegacyValues(targetTable, 1)
 end
 
-local PROFILE_MIGRATION_VERSION = 37
+local PROFILE_MIGRATION_VERSION = 38
 
 local AURA_GROUP_KINDS = { 'buffs', 'debuffs', 'bigDef', 'crowdControl' }
 
@@ -1217,6 +1217,18 @@ function BUI.MigrateProfile(profile)
 				if key == 'title' then at = index + 1 end
 			end
 			table.insert(columns, at, 'name')
+		end
+	end
+
+	if not general._trackerListLook then
+		general._trackerListLook = true
+		local skinning = type(profile.skinning) == 'table' and profile.skinning
+		local tracker = skinning and type(rawget(skinning, 'objectivetrackerSettings')) == 'table' and skinning.objectivetrackerSettings
+		if tracker then
+			tracker.font = nil
+			tracker.cardOpacity = nil
+			tracker.cardBorderColor = nil
+			tracker.separatorColor = nil
 		end
 	end
 

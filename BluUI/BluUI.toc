@@ -266,6 +266,7 @@ Skinning\SplashFrame.lua
 Skinning\Chat.lua
 Skinning\WorldMap.lua
 Skinning\ObjectiveTracker.lua
+Skinning\QuestList.lua
 Skinning\PetBattle.lua
 Skinning\BNToast.lua
 Skinning\CooldownManager.lua
