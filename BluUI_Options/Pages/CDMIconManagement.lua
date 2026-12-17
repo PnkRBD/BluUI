@@ -27,6 +27,27 @@ local function HideKeyFor(id, isCustom)
 	return id
 end
 
+local function PlaceRowTail(frame, idRight)
+	local close = Widget.Unwrap(frame.xBtn)
+	close:ClearAllPoints()
+	close:SetPoint('RIGHT', -4, 0)
+	frame.id:ClearAllPoints()
+	frame.id:SetPoint('RIGHT', idRight or -28, 0)
+	frame.name:SetPoint('RIGHT', frame.id, 'LEFT', -8, 0)
+end
+
+local function PlaceCogAfterID(frame, hasClose)
+	local cog = frame._cogBtn
+	cog:ClearAllPoints()
+	if not hasClose then
+		cog:SetPoint('RIGHT', frame, 'RIGHT', Pixel.Scale(-6), 0)
+		PlaceRowTail(frame)
+		return
+	end
+	cog:SetPoint('RIGHT', frame, 'RIGHT', -30, 0)
+	PlaceRowTail(frame, -30 - cog:GetWidth() - 4)
+end
+
 local function ProcSpellIDFor(id)
 	if type(id) == 'number' then return id end
 	return tonumber(id:match('^%d+$'))
@@ -2681,37 +2702,31 @@ local function BuildIconManagementContent(container, viewerKey, viewerSettings, 
 					frame._cogConfig = cogConfig
 				end
 				if isTrinketRow then
-					frame._cogBtn:ClearAllPoints()
-					frame._cogBtn:SetPoint('RIGHT', frame, 'RIGHT', Pixel.Scale(-6), 0)
 					frame._cogConfig.tooltip = 'Edit trinket slot'
 					frame._cogBtn:SetCallback(function()
 						ShowTrinketSlotModal(CDM, viewerSettings, viewerKey, entry.id, RefreshIconList)
 					end)
 				elseif isRacialRow then
-					frame._cogBtn:ClearAllPoints()
-					frame._cogBtn:SetPoint('RIGHT', frame, 'RIGHT', Pixel.Scale(-6), 0)
 					frame._cogConfig.tooltip = 'Edit racial slot'
 					frame._cogBtn:SetCallback(function()
 						ShowRacialSlotModal(CDM, viewerSettings, viewerKey, entry.id, RefreshIconList)
 					end)
 				elseif isBuffRow then
-					frame._cogBtn:ClearAllPoints()
-					frame._cogBtn:SetPoint('RIGHT', frame.id, 'LEFT', Pixel.Scale(-6), 0)
 					frame._cogConfig.tooltip = 'Edit manual buff'
 					frame._cogBtn:SetCallback(function()
 						ShowManualBuffModal(CDM, viewerSettings, viewerKey, entry.id, RefreshIconList)
 					end)
 				else
-					frame._cogBtn:ClearAllPoints()
-					frame._cogBtn:SetPoint('RIGHT', frame.id, 'LEFT', Pixel.Scale(-6), 0)
 					frame._cogConfig.tooltip = 'Settings'
 					frame._cogBtn:SetCallback(function()
 						ShowProcModal(CDM, procRowSpellID, RefreshIconList, nil, viewerSettings)
 					end)
 				end
+				PlaceCogAfterID(frame, entry.removable ~= false)
 				frame._cogBtn:Show()
-			elseif frame._cogBtn then
-				frame._cogBtn:Hide()
+			else
+				if frame._cogBtn then frame._cogBtn:Hide() end
+				PlaceRowTail(frame)
 			end
 		end,
 		onAdd = function(text)
