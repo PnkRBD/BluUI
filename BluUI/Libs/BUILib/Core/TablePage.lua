@@ -86,7 +86,7 @@ function Section:AddRow(search)
 	row:SetSize(self.panelWidth, ROW_HEIGHT)
 	local stripe = self.window:Fill(row, 'panel')
 	stripe:SetPoint('TOPLEFT')
-	stripe:SetPoint('BOTTOMRIGHT', 0, ROW_GAP)
+	stripe:SetPoint('BOTTOMRIGHT')
 	self.rows[#self.rows + 1] = { frame = row, stripe = stripe, search = search:lower() }
 	return row
 end
@@ -101,6 +101,7 @@ function Section:Layout(y, query)
 			row.frame:ClearAllPoints()
 			row.frame:SetPoint('TOPLEFT', 0, -panelHeight)
 			shown = shown + 1
+			row.stripe:SetShown(shown % 2 == 1)
 			panelHeight = panelHeight + row.frame:GetHeight()
 		end
 	end

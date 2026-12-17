@@ -31,7 +31,6 @@ local GHOST_TINT_ALPHA = 0.3
 local GROUP_INDENT = 20
 local TINT_ALPHA = 0.07
 local COUNT_GAP = 10
-local ROW_GAP = Layout.ROW_GAP
 
 Layout.DRAG_TITLE_X = DRAG_TITLE_X
 
@@ -617,6 +616,7 @@ function Board:Layout(y, query)
 	local top = self.headHeight or (first and first.kind == 'cell' and PAD or 0)
 	local height, column, x = top, 0, CELL_INSET
 	local lines = 0
+	local stripes = 0
 	local function Break()
 		if column == 0 then return end
 		lines = lines + 1
@@ -627,8 +627,9 @@ function Board:Layout(y, query)
 		end
 		band:ClearAllPoints()
 		band:SetPoint('TOPLEFT', 0, -height)
-		band:SetSize(self.panelWidth, CELL_HEIGHT - ROW_GAP)
-		band:Show()
+		band:SetSize(self.panelWidth, CELL_HEIGHT)
+		stripes = stripes + 1
+		band:SetShown(stripes % 2 == 1)
 		height = height + CELL_HEIGHT
 		column, x = 0, CELL_INSET
 	end
@@ -645,7 +646,13 @@ function Board:Layout(y, query)
 			else
 				Break()
 				local indent = IndentOf(row.frame)
-				row.stripe:SetShown(row.kind ~= 'caption' and row.kind ~= 'header')
+				if row.kind == 'caption' or row.kind == 'header' then
+					row.stripe:Hide()
+					stripes = 0
+				else
+					stripes = stripes + 1
+					row.stripe:SetShown(stripes % 2 == 1)
+				end
 				row.frame:SetPoint('TOPLEFT', indent, -height)
 				row.frame:SetWidth(self.panelWidth - indent)
 				height = height + row.frame:GetHeight()
