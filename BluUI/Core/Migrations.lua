@@ -31,7 +31,7 @@ function BUI.FixLegacyValues(targetTable)
 	FixLegacyValues(targetTable, 1)
 end
 
-local PROFILE_MIGRATION_VERSION = 36
+local PROFILE_MIGRATION_VERSION = 37
 
 local AURA_GROUP_KINDS = { 'buffs', 'debuffs', 'bigDef', 'crowdControl' }
 
@@ -552,6 +552,69 @@ local function SettleBeastLabel(overlay)
 	overlay.beastOffsetX, overlay.beastOffsetY = offsetX, offsetY
 end
 
+local BUTTON_BAR_PLACES = {
+	LEFT = { 'TOPLEFT', 'DOWN' },
+	RIGHT = { 'TOPRIGHT', 'DOWN' },
+	TOP = { 'TOPLEFT', 'RIGHT' },
+	BOTTOM = { 'BOTTOMLEFT', 'RIGHT' },
+}
+
+local function BarFromButtonBar(buttonBar, hidden)
+	local place = BUTTON_BAR_PLACES[buttonBar.side] or BUTTON_BAR_PLACES.BOTTOM
+	local items = {}
+	if type(buttonBar.order) == 'table' then
+		for _, name in ipairs(buttonBar.order) do
+			if not hidden[name] then items[#items + 1] = name end
+		end
+	end
+
+	local perLine = buttonBar.perLine or 0
+	if perLine == 0 then perLine = BUI.MinimapIconBars.MAX_PER_LINE end
+
+	return BUI.MinimapIconBars.FillLook({
+		name = 'Addon buttons',
+		corner = place[1],
+		grow = place[2],
+		outside = true,
+		offsetX = 0,
+		offsetY = 0,
+		items = items,
+		size = buttonBar.size or 22,
+		spacing = math.max(0, buttonBar.spacing or 1),
+		perLine = perLine,
+		tileColor = type(buttonBar.background) == 'table' and CopyTable(buttonBar.background) or nil,
+	})
+end
+
+local function FoldAddonButtonModes(interface)
+	if type(interface.iconBars) ~= 'table' then interface.iconBars = {} end
+	local iconBars = interface.iconBars
+	iconBars.bars = iconBars.bars or {}
+	iconBars.hidden = iconBars.hidden or {}
+
+	for _, bar in ipairs(iconBars.bars) do
+		bar.size = bar.size or iconBars.size
+		bar.spacing = bar.spacing or iconBars.spacing
+		BUI.MinimapIconBars.FillLook(bar)
+	end
+	iconBars.size, iconBars.spacing = nil, nil
+
+	local buttonBar = interface.buttonBar
+	if type(buttonBar) == 'table' then
+		if type(buttonBar.excluded) == 'table' then
+			for name in pairs(buttonBar.excluded) do iconBars.hidden[name] = true end
+		end
+
+		local bars = BUI.MinimapIconBars.Seed(iconBars)
+		local hadButtonBar = interface.addonButtons == 'BAR' or buttonBar.enabled == true
+		if hadButtonBar and #bars < BUI.MinimapIconBars.MAX then bars[#bars + 1] = BarFromButtonBar(buttonBar, iconBars.hidden) end
+	end
+
+	interface.buttonBar = nil
+	interface.addonButtons = nil
+	interface.drawerSide, interface.drawerX, interface.drawerY, interface.drawerEnabled = nil, nil, nil, nil
+end
+
 function BUI.MigrateProfile(profile)
 	profile.general = profile.general or {}
 	local general = profile.general
@@ -707,12 +770,9 @@ function BUI.MigrateProfile(profile)
 		interface.minimapIconBar = nil
 		interface.minimapTextDifficulty = nil
 		interface.minimapTextDifficultyAlign = nil
-		if interface.addonButtons == 'NONE' then interface.addonButtons = 'ICONBAR' end
-		if type(interface.buttonBar) == 'table' then
-			interface.buttonBar.mapIconsFirst = nil
-			interface.buttonBar.groupGap = nil
-		end
+		FoldAddonButtonModes(interface)
 	end
+	general._addonButtonsMode = nil
 
 	if not general._rangeTagSeeded then
 		general._rangeTagSeeded = true
@@ -846,21 +906,6 @@ function BUI.MigrateProfile(profile)
 		if type(minimapBar) == 'table' and minimapBar.spread ~= nil then
 			if minimapBar.spread == true or (tonumber(minimapBar.spread) or 0) > 0 then minimapBar.align = 'SPREAD' end
 			minimapBar.spread = nil
-		end
-	end
-
-	if not general._addonButtonsMode then
-		general._addonButtonsMode = true
-		local interface = profile.interface
-		if type(interface) == 'table' then
-			local buttonBar = interface.buttonBar
-			if type(buttonBar) == 'table' and buttonBar.enabled then
-				interface.addonButtons = 'BAR'
-			elseif interface.drawerEnabled == false then
-				interface.addonButtons = 'ICONBAR'
-			end
-			interface.drawerEnabled = nil
-			if type(buttonBar) == 'table' then buttonBar.enabled = nil end
 		end
 	end
 

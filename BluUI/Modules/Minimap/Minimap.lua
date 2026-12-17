@@ -740,11 +740,6 @@ function Minimap.ToggleUnlock(unlock)
 	end
 end
 
-function Minimap.SetAddonButtons(mode)
-	GetConfig().addonButtons = mode
-	if IsEnabled() then BUI.AddonButtons.SetMode(mode) end
-end
-
 local function Enable()
 	local interfaceDB = GetConfig()
 
@@ -763,7 +758,7 @@ local function Enable()
 
 	Minimap.ToggleClock(interfaceDB.minimapClock)
 	Minimap.ToggleZoneText(interfaceDB.minimapZone)
-	BUI.AddonButtons.SetMode(interfaceDB.addonButtons)
+	BUI.AddonButtons.Start()
 	Minimap.ToggleTextDifficulty(LettersActive())
 
 	PositionAllIndicators()
