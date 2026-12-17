@@ -24,7 +24,7 @@ function Controls.TextBox(parent, label, initial, callback, tooltip, width, labe
 	local box = boxWidget.frame
 	box:EnableMouse(true)
 	local SetBoxHighlighted = Widget.RoundedInput(box)
-	box:SetAutoFocus(false); box:SetFont(BUILib.Font, 12, "")
+	box:SetAutoFocus(false); BUILib.WriteFont(box, BUILib.Font, 12, "")
 	box:SetTextColor(unpack(Theme.text.primary)); box:SetTextInsets(10, 10, 0, 0)
 	box:SetText(initial or "")
 	if label then

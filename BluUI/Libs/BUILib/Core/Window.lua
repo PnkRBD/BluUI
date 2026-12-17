@@ -319,7 +319,7 @@ function Layout.WindowFrame(config)
 			if fontRole then
 				local path, size, flags = region:GetFont()
 				local wanted = window:FontPath(fontRole)
-				if path ~= wanted then region:SetFont(wanted, size, flags) end
+				if path ~= wanted then BUILib.WriteFont(region, wanted, size, flags) end
 			end
 		else
 			region:SetVertexColor(window:Color(role))
@@ -345,13 +345,13 @@ function Layout.WindowFrame(config)
 	function window:SetFontRole(region, fontRole)
 		fonts[region] = fontRole
 		local _, size, flags = region:GetFont()
-		region:SetFont(self:FontPath(fontRole), size, flags)
+		BUILib.WriteFont(region, self:FontPath(fontRole), size, flags)
 		return region
 	end
 
 	function window:Text(parent, text, size, role, fontRole)
 		local label = parent:CreateFontString(nil, 'OVERLAY')
-		label:SetFont(self.font, size, '')
+		BUILib.WriteFont(label, self.font, size, '')
 		label:SetText(text)
 		fonts[label] = fontRole or FONT_ROLES[role]
 		return self:Paint(label, role)
@@ -719,7 +719,7 @@ function Layout.Window(config)
 	window:SetMinimum('footer', footerWidth + math.max(0, #footerConfig - 1) * FOOTER_GAP + 32 + chromeWidth, 0)
 
 	local versionLabel = rail:CreateFontString(nil, 'OVERLAY')
-	versionLabel:SetFont(BUILib.Font, 12, '')
+	BUILib.WriteFont(versionLabel, BUILib.Font, 12, '')
 	versionLabel:SetPoint('BOTTOMLEFT', 18, 14)
 	versionLabel:SetText('v' .. (config.version or '1.0'))
 

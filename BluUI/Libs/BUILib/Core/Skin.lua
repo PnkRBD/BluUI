@@ -362,7 +362,7 @@ end
 
 local function TabFont(name, size, color)
 	local font = CreateFont(name)
-	font:SetFont(BUILib.Font, size, '')
+	BUILib.WriteFont(font, BUILib.Font, size, '')
 	TintFont(font, color)
 	font:SetShadowColor(0, 0, 0, 0)
 	font:SetShadowOffset(0, 0)

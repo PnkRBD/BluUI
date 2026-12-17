@@ -21,14 +21,14 @@ function Controls.Card(parent, icon, title, description, width, height, clickabl
 	end
 	local titleFontSize = width >= 180 and 14 or 12
 	local titleText = content:CreateFontString(nil, "OVERLAY")
-	titleText:SetFont(BUILib.GetFont(), titleFontSize, ""); titleText:SetWidth(width - 20)
+	BUILib.WriteFont(titleText, BUILib.GetFont(), titleFontSize, ""); titleText:SetWidth(width - 20)
 	titleText:SetPoint("TOP", 0, -yOffset); titleText:SetText(title or "")
 	titleText:SetTextColor(1, 1, 1, 1); titleText:SetJustifyH("CENTER"); titleText:SetWordWrap(true); titleText:SetMaxLines(2)
 	card.title = titleText; yOffset = yOffset + math.ceil(titleText:GetStringHeight()) + 2
 	if description then
 		local descFontSize = width >= 180 and 12 or 10
 		local descText = content:CreateFontString(nil, "OVERLAY")
-		descText:SetFont(BUILib.GetFont(), descFontSize, ""); descText:SetWidth(width - 20)
+		BUILib.WriteFont(descText, BUILib.GetFont(), descFontSize, ""); descText:SetWidth(width - 20)
 		descText:SetPoint("TOP", 0, -yOffset); descText:SetText(description)
 		descText:SetTextColor(unpack(Theme.text.muted)); descText:SetJustifyH("CENTER"); descText:SetWordWrap(true); descText:SetMaxLines(2)
 		card.description = descText

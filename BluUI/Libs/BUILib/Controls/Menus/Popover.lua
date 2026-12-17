@@ -56,7 +56,7 @@ function Controls.Popover(options)
 
 	if hasTitle then
 		local title = frame:CreateFontString(nil, "OVERLAY")
-		title:SetFont(BUILib.Font, 12, "")
+		BUILib.WriteFont(title, BUILib.Font, 12, "")
 		title:SetPoint("TOPLEFT", PADDING, -PADDING)
 		title:SetText(options.title)
 		title:SetTextColor(Theme.text.muted[1], Theme.text.muted[2], Theme.text.muted[3], 1)

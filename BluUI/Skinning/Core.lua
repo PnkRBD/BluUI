@@ -575,7 +575,7 @@ function Skin.TipFont(fontString, kind, scale)
 		Painter.Custom(fontString, PaintHTML)
 		return
 	end
-	fontString:SetFont(BUILib.Font, size, '')
+	BUI.SetFont(fontString, BUILib.Font, size, '')
 	Painter.Text(fontString, role)
 	fontString:SetShadowColor(0, 0, 0, 0)
 	fontString:SetShadowOffset(0, 0)
@@ -588,12 +588,12 @@ local function ButtonFontObjects(scale)
 	local fonts = buttonFonts[size]
 	if not fonts then
 		local normal = CreateFont('BUI_TipButtonFont' .. size)
-		normal:SetFont(BUILib.Font, size, '')
+		BUI.SetFont(normal, BUILib.Font, size, '')
 		Painter.Text(normal, 'skinText')
 		normal:SetShadowColor(0, 0, 0, 0)
 		normal:SetShadowOffset(0, 0)
 		local disabled = CreateFont('BUI_TipButtonFontDisabled' .. size)
-		disabled:SetFont(BUILib.Font, size, '')
+		BUI.SetFont(disabled, BUILib.Font, size, '')
 		Painter.Text(disabled, 'skinLabel')
 		disabled:SetShadowColor(0, 0, 0, 0)
 		disabled:SetShadowOffset(0, 0)
@@ -644,7 +644,7 @@ function Skin.TipFace(fontString, kind, scale)
 		end
 		return
 	end
-	fontString:SetFont(BUILib.Font, size, '')
+	BUI.SetFont(fontString, BUILib.Font, size, '')
 	fontString:SetShadowColor(0, 0, 0, 0)
 	fontString:SetShadowOffset(0, 0)
 end

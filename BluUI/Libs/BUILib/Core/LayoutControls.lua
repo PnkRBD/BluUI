@@ -215,7 +215,7 @@ function Layout.SettingsGrid(tab, def)
 		local cellWidth = span == columnCount and width or columnWidth
 
 		local labelFontString = container:CreateFontString(nil, "OVERLAY")
-		labelFontString:SetFont(font, fontSize, "")
+		BUILib.WriteFont(labelFontString, font, fontSize, "")
 		labelFontString:SetTextColor(unpack(Theme.text.primary))
 		labelFontString:SetText(item.label or "")
 		labelFontString:SetJustifyH("LEFT")
@@ -342,7 +342,7 @@ function Layout.SettingsGrid(tab, def)
 			local cellWidth = span == columnCount and width or columnWidth
 
 			local labelFontString = self:CreateFontString(nil, "OVERLAY")
-			labelFontString:SetFont(font, fontSize, "")
+			BUILib.WriteFont(labelFontString, font, fontSize, "")
 			labelFontString:SetTextColor(unpack(Theme.text.primary))
 			labelFontString:SetText(item.label or "")
 			labelFontString:SetJustifyH("LEFT")
@@ -447,7 +447,7 @@ function Layout.ModuleHeader(tab, opts)
 		end
 
 		local title = header:CreateFontString(nil, 'OVERLAY')
-		title:SetFont(BUILib.Font, 15, '')
+		BUILib.WriteFont(title, BUILib.Font, 15, '')
 		if icon then
 			title:SetPoint('TOPLEFT', icon, 'TOPRIGHT', 10, 0)
 		elseif opts.subtitle then
@@ -460,7 +460,7 @@ function Layout.ModuleHeader(tab, opts)
 
 		if opts.subtitle then
 			local subtitleText = header:CreateFontString(nil, 'OVERLAY')
-			subtitleText:SetFont(BUILib.Font, 11, '')
+			BUILib.WriteFont(subtitleText, BUILib.Font, 11, '')
 			subtitleText:SetPoint('TOPLEFT', title, 'BOTTOMLEFT', 0, -3)
 			subtitleText:SetText(opts.subtitle)
 			subtitleText:SetTextColor(unpack(Theme.text.muted))
@@ -481,7 +481,7 @@ function Layout.ModuleHeader(tab, opts)
 		if rightOf then frame:SetPoint('RIGHT', rightOf, 'LEFT', -18, 0)
 		else frame:SetPoint('TOPRIGHT', header, 'TOPRIGHT', 0, -10) end
 		local label = header:CreateFontString(nil, 'OVERLAY')
-		label:SetFont(BUILib.Font, 11, '')
+		BUILib.WriteFont(label, BUILib.Font, 11, '')
 		label:SetTextColor(unpack(Theme.text.secondary))
 		label:SetText(labelText)
 		label:SetPoint('RIGHT', frame, 'LEFT', -8, 0)
@@ -768,11 +768,11 @@ local function BuildDetailCell(container, x, cellWidth, top, rowHeight, item, wi
 	end
 	local cellRight = x + cellWidth
 	local titleFontString = container:CreateFontString(nil, "OVERLAY")
-	titleFontString:SetFont(BUILib.Font, 13, ""); titleFontString:SetTextColor(unpack(Theme.text.primary)); titleFontString:SetText(item.title or "")
+	BUILib.WriteFont(titleFontString, BUILib.Font, 13, ""); titleFontString:SetTextColor(unpack(Theme.text.primary)); titleFontString:SetText(item.title or "")
 	if item.desc then
 		titleFontString:SetPoint("TOPLEFT", labelX, -(top + 9))
 		local descriptionText = container:CreateFontString(nil, "OVERLAY")
-		descriptionText:SetFont(BUILib.Font, 11, ""); descriptionText:SetTextColor(unpack(Theme.text.muted)); descriptionText:SetText(item.desc)
+		BUILib.WriteFont(descriptionText, BUILib.Font, 11, ""); descriptionText:SetTextColor(unpack(Theme.text.muted)); descriptionText:SetText(item.desc)
 		descriptionText:SetWidth(math.max(40, cellRight - GetDetailControlWidth(item) - 12 - labelX)); descriptionText:SetJustifyH("LEFT")
 		descriptionText:SetPoint("TOPLEFT", labelX, -(top + 27))
 	else
@@ -803,7 +803,7 @@ function Layout.DetailSection(tab, def)
 		tick:SetPoint("TOPLEFT", 2, -4)
 		Theme.RegisterAccentElement(tick, function(element, red, green, blue) element:SetVertexColor(red, green, blue, 1) end)
 		local heading = container:CreateFontString(nil, "OVERLAY")
-		heading:SetFont(BUILib.Font, 12, ""); heading:SetPoint("LEFT", tick, "RIGHT", 8, 0)
+		BUILib.WriteFont(heading, BUILib.Font, 12, ""); heading:SetPoint("LEFT", tick, "RIGHT", 8, 0)
 		heading:SetText(string.upper(def.title)); heading:SetTextColor(unpack(Theme.text.secondary))
 		y = 26
 	end

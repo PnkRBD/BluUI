@@ -75,7 +75,7 @@ local function BuildDatasheetCard(cardWidget, card, config, width, title)
 	local marginHeight = 16
 	if title then
 		local titleText = card:CreateFontString(nil, 'OVERLAY')
-		titleText:SetFont(BUILib.Font, 12, '')
+		BUILib.WriteFont(titleText, BUILib.Font, 12, '')
 		titleText:SetShadowOffset(0, 0)
 		titleText:SetPoint('TOPLEFT', 16, -10)
 		titleText:SetWidth(SHEET.marginWidth - 28)
@@ -86,7 +86,7 @@ local function BuildDatasheetCard(cardWidget, card, config, width, title)
 		card.titleFs = titleText
 
 		local count = card:CreateFontString(nil, 'OVERLAY')
-		count:SetFont(BUILib.Font, 10, '')
+		BUILib.WriteFont(count, BUILib.Font, 10, '')
 		count:SetShadowOffset(0, 0)
 		count:SetPoint('TOPLEFT', titleText, 'BOTTOMLEFT', 0, -4)
 		count:SetTextColor(unpack(Theme.text.muted))
@@ -255,7 +255,7 @@ function Controls.AttachCardDimming(content, card)
 
 		if options.kind == "text" then
 			local label = blocker:CreateFontString(nil, "OVERLAY")
-			label:SetFont(BUILib.Font, options.fontSize or 18, "OUTLINE")
+			BUILib.WriteFont(label, BUILib.Font, options.fontSize or 18, "OUTLINE")
 			label:SetPoint("CENTER")
 			label:SetText(options.text or "Locked")
 			label:SetTextColor(color[1], color[2], color[3], color[4] or 1)
@@ -346,7 +346,7 @@ function Controls.SettingsCard(parent, config)
 		Theme.RegisterAccentElement(accent, function(element, red, green, blue) element:SetVertexColor(red, green, blue, 1) end)
 
 		local titleText = card:CreateFontString(nil, "OVERLAY")
-		titleText:SetFont(BUILib.Font, 13, "OUTLINE")
+		BUILib.WriteFont(titleText, BUILib.Font, 13, "OUTLINE")
 		titleText:SetPoint("LEFT", accent, "RIGHT", 8, 0)
 		titleText:SetText(string.upper(title))
 		titleText:SetTextColor(1, 1, 1, 1)

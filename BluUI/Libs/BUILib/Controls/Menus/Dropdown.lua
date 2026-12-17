@@ -113,7 +113,7 @@ function Controls.Dropdown(parent, label, items, selected, callback, tooltip, wi
 	local buttonIcon = button:CreateTexture(nil, "ARTWORK")
 	buttonIcon:SetSize(ICON_SIZE, ICON_SIZE); buttonIcon:SetPoint("LEFT", BUTTON_ICON_INSET, 0); buttonIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92); buttonIcon:SetShown(iconMode)
 	local buttonText = button:CreateFontString(nil, "OVERLAY")
-	buttonText:SetFont(BUILib.Font, 12, "")
+	BUILib.WriteFont(buttonText, BUILib.Font, 12, "")
 	buttonText:SetPoint("LEFT", iconMode and BUTTON_ICON_TEXT_OFFSET or 10, 0); buttonText:SetPoint("RIGHT", -25, 0)
 	buttonText:SetJustifyH("LEFT"); buttonText:SetTextColor(unpack(Theme.text.primary))
 	local expandIcon = button:CreateTexture(nil, "OVERLAY")
@@ -145,7 +145,7 @@ function Controls.Dropdown(parent, label, items, selected, callback, tooltip, wi
 		if iconMode and icon then buttonIcon:SetTexture(icon); buttonIcon:Show()
 		else buttonIcon:Hide() end
 		local fontPath = GetFontPath(state.value)
-		buttonText:SetFont(fontPath or BUILib.Font, FONT_SIZE, "")
+		BUILib.WriteFont(buttonText, fontPath or BUILib.Font, FONT_SIZE, "")
 	end
 	local function ClearRowPool()
 		for index = #rowPool, 1, -1 do
@@ -161,7 +161,7 @@ function Controls.Dropdown(parent, label, items, selected, callback, tooltip, wi
 			row.bg = row:CreateTexture(nil, "BACKGROUND"); row.bg:SetAllPoints(); row.bg:SetColorTexture(unpack(CLEAR))
 			row.icon = row:CreateTexture(nil, "ARTWORK"); row.icon:SetSize(ICON_SIZE, ICON_SIZE); row.icon:SetPoint("LEFT", ROW_ICON_INSET, 0)
 			row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-			row.text = row:CreateFontString(nil, "OVERLAY"); row.text:SetFont(BUILib.Font, 11, ""); row.text:SetPoint("LEFT", ROW_ICON_TEXT_OFFSET, 0)
+			row.text = row:CreateFontString(nil, "OVERLAY"); BUILib.WriteFont(row.text, BUILib.Font, 11, ""); row.text:SetPoint("LEFT", ROW_ICON_TEXT_OFFSET, 0)
 			row.check = row:CreateTexture(nil, "OVERLAY")
 			row.check:SetTexture(BUILib.GetLibMedia("check"))
 			row.check:SetSize(CHECK_SIZE, CHECK_SIZE); row.check:SetPoint("RIGHT", -10, 0)
@@ -175,7 +175,7 @@ function Controls.Dropdown(parent, label, items, selected, callback, tooltip, wi
 				if rowButton.tip then Widget.HideTip() end
 			end)
 		else
-			row.text = row:CreateFontString(nil, "OVERLAY"); row.text:SetFont(BUILib.Font, 11, ""); row.text:SetPoint("LEFT", 6, 0)
+			row.text = row:CreateFontString(nil, "OVERLAY"); BUILib.WriteFont(row.text, BUILib.Font, 11, ""); row.text:SetPoint("LEFT", 6, 0)
 			row.hl = row:CreateTexture(nil, "BACKGROUND"); row.hl:SetAllPoints(); row.hl:SetColorTexture(unpack(SELECTED)); row.hl:Hide()
 			row.hover = row:CreateTexture(nil, "BACKGROUND", nil, 1)
 			row.hover:SetAllPoints(); row.hover:SetColorTexture(unpack(BUILib.Layout.SOLID_HOVER)); row.hover:Hide()
@@ -214,8 +214,8 @@ function Controls.Dropdown(parent, label, items, selected, callback, tooltip, wi
 			else
 				local isSelected = value == state.value
 				row._selected = isSelected
-				if type(item) == "table" and item.fontPath then row.text:SetFont(item.fontPath, 11, "")
-				else row.text:SetFont(BUILib.Font, 11, "") end
+				if type(item) == "table" and item.fontPath then BUILib.WriteFont(row.text, item.fontPath, 11, "")
+				else BUILib.WriteFont(row.text, BUILib.Font, 11, "") end
 				row.hl:SetShown(isSelected)
 				row.text:SetTextColor(unpack(isSelected and Theme.text.primary or Theme.text.secondary))
 			end

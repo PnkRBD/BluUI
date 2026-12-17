@@ -175,7 +175,7 @@ function Controls.HeroCard(parent, config)
 
 	local title = card:CreateFontString(nil, "OVERLAY")
 	local defaultTitleSize = horizontal and 22 or 13
-	title:SetFont(BUILib.Font, config.titleSize or defaultTitleSize, "OUTLINE")
+	BUILib.WriteFont(title, BUILib.Font, config.titleSize or defaultTitleSize, "OUTLINE")
 	title:SetText(string.upper(config.title or ""))
 	if horizontal then
 
@@ -195,7 +195,7 @@ function Controls.HeroCard(parent, config)
 		statusOuter = Widget.DrawCapsule(statusBadge, { statusColor[1], statusColor[2], statusColor[3], 0.9 }, "BACKGROUND", 0, 0)
 		Widget.DrawCapsule(statusBadge, config.statusBg or { 0.04, 0.045, 0.05, 1 }, "BACKGROUND", 1, 1)
 		statusLabel = statusBadge:CreateFontString(nil, "OVERLAY")
-		statusLabel:SetFont(BUILib.Font, 9, "")
+		BUILib.WriteFont(statusLabel, BUILib.Font, 9, "")
 		statusLabel:SetText(config.statusText)
 		statusLabel:SetPoint("CENTER", 0, 0)
 		statusLabel:SetTextColor(statusColor[1], statusColor[2], statusColor[3], 1)
@@ -214,7 +214,7 @@ function Controls.HeroCard(parent, config)
 
 	if config.subtitle and not compact then
 		local subtitleText = card:CreateFontString(nil, "OVERLAY")
-		subtitleText:SetFont(BUILib.Font, config.subtitleSize or 9, "")
+		BUILib.WriteFont(subtitleText, BUILib.Font, config.subtitleSize or 9, "")
 		subtitleText:SetText(config.subtitle)
 		local subLeftX = showInfoIcon and (infoLeftX + iconSize + 8) or infoLeftX
 		subtitleText:SetPoint("TOPLEFT", subLeftX, infoY - 22)
@@ -228,7 +228,7 @@ function Controls.HeroCard(parent, config)
 	if config.footerLabel or config.footerValue then
 		if inlineFooter then
 			local footerLabel = card:CreateFontString(nil, "OVERLAY")
-			footerLabel:SetFont(BUILib.Font, 9, "")
+			BUILib.WriteFont(footerLabel, BUILib.Font, 9, "")
 			footerLabel:SetText(config.footerLabel or "")
 			if horizontal then
 
@@ -241,7 +241,7 @@ function Controls.HeroCard(parent, config)
 			card._footerLabel = footerLabel
 
 			local footerValue = card:CreateFontString(nil, "OVERLAY")
-			footerValue:SetFont(BUILib.Font, 11, "OUTLINE")
+			BUILib.WriteFont(footerValue, BUILib.Font, 11, "OUTLINE")
 			footerValue:SetText(config.footerValue or "")
 			footerValue:SetPoint("LEFT", footerLabel, "RIGHT", 6, 0)
 			footerValue:SetTextColor(unpack(Theme.text.primary))
@@ -256,14 +256,14 @@ function Controls.HeroCard(parent, config)
 			end
 		else
 			local footerLabel = card:CreateFontString(nil, "OVERLAY")
-			footerLabel:SetFont(BUILib.Font, 9, "")
+			BUILib.WriteFont(footerLabel, BUILib.Font, 9, "")
 			footerLabel:SetText(config.footerLabel or "")
 			footerLabel:SetPoint("BOTTOMLEFT", footerLeftX, 28)
 			footerLabel:SetTextColor(unpack(Theme.text.muted))
 			card._footerLabel = footerLabel
 
 			local footerValue = card:CreateFontString(nil, "OVERLAY")
-			footerValue:SetFont(BUILib.Font, 13, "OUTLINE")
+			BUILib.WriteFont(footerValue, BUILib.Font, 13, "OUTLINE")
 			footerValue:SetText(config.footerValue or "")
 			footerValue:SetPoint("BOTTOMLEFT", footerLeftX, 10)
 			footerValue:SetTextColor(unpack(Theme.text.primary))

@@ -8,7 +8,7 @@ local unpack = unpack
 function Controls.Text(parent, text, size, color)
 	local parentFrame = Widget.Unwrap(parent)
 	local fontString = parentFrame:CreateFontString(nil, "OVERLAY")
-	fontString:SetFont(BUILib.GetFont(), size or DEFAULT_FONT_SIZE, "")
+	BUILib.WriteFont(fontString, BUILib.GetFont(), size or DEFAULT_FONT_SIZE, "")
 	fontString:SetText(text or ""); fontString:SetTextColor(unpack(color or BUILib.Theme.text.primary))
 	return fontString
 end

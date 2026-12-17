@@ -138,7 +138,7 @@ end
 
 function Widget.NavHeader(rail, text, y, x)
 	local header = rail:CreateFontString(nil, 'OVERLAY')
-	header:SetFont(BUILib.Font, 9, 'OUTLINE')
+	BUILib.WriteFont(header, BUILib.Font, 9, 'OUTLINE')
 	header:SetPoint('TOPLEFT', x or HEADER_X, y)
 	header:SetText((text or ''):upper())
 	header:SetTextColor(unpack(Colors(rail).header))
@@ -155,7 +155,7 @@ function Widget.NavChip(rail, label, callback, options)
 	if callback then chip:SetScript('OnClick', callback) end
 
 	local text = chip:CreateFontString(nil, 'OVERLAY', nil, 3)
-	text:SetFont(BUILib.Font, options.fontSize or 12, '')
+	BUILib.WriteFont(text, BUILib.Font, options.fontSize or 12, '')
 	text:SetText(label)
 	text:SetPoint('LEFT', CHIP_TEXT_X + (options.indent or 0), 0)
 	chip.text = text

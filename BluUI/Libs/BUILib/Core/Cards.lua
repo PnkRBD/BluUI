@@ -58,10 +58,10 @@ function Layout.CardKit(window)
 
 	local function Painted(parent, size, tier, paint)
 		local label = parent:CreateFontString(nil, 'OVERLAY')
-		label:SetFont(window:FontPath(tier), size, '')
+		BUILib.WriteFont(label, window:FontPath(tier), size, '')
 		label:SetJustifyH('LEFT')
 		window:Bind(label, function(region)
-			region:SetFont(window:FontPath(tier), size, '')
+			BUILib.WriteFont(region, window:FontPath(tier), size, '')
 			paint(region)
 		end)
 		return label

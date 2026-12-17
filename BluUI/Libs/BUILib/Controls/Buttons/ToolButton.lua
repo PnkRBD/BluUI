@@ -41,7 +41,7 @@ function Controls.ToolButton(parent, options)
 	button.fill = fillTexture
 
 	local label = button:CreateFontString(nil, "OVERLAY")
-	label:SetFont(options.font or BUILib.Font, Option(options, "fontSize"), "")
+	BUILib.WriteFont(label, options.font or BUILib.Font, Option(options, "fontSize"), "")
 	label:SetPoint("CENTER", Option(options, "labelOffsetX"), 0)
 	label:SetJustifyH("LEFT")
 	label:SetText(options.label or "")

@@ -164,7 +164,7 @@ local function SkinSendMail(frame)
 	Shell(scroll)
 	ScrollBar(scroll.ScrollBar)
 	local body = _G.SendMailBodyEditBox
-	body:SetFont(BUILib.Font, BODY_FONT_SIZE, '')
+	BUI.SetFont(body, BUILib.Font, BODY_FONT_SIZE, '')
 	SetColor(body, 'skinText')
 	Skin.TipFont(_G.SendMailMoneyText, 'label')
 	local sendMoney, cod = _G.SendMailSendMoneyButton, _G.SendMailCODButton

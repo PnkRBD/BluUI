@@ -115,7 +115,7 @@ function Controls.Slider(parent, label, minValue, maxValue, value, callback, ind
 	local thumb, recolorThumb = factory(track, accentRed, accentGreen, accentBlue)
 	local valueBox = CreateFrame("EditBox", nil, container, "BackdropTemplate")
 	valueBox:SetSize(46, 22); valueBox:SetPoint("TOP", track, "BOTTOM", 0, -12)
-	valueBox:SetAutoFocus(false); valueBox:SetFont(BUILib.Font, 12, "")
+	valueBox:SetAutoFocus(false); BUILib.WriteFont(valueBox, BUILib.Font, 12, "")
 	valueBox:SetTextColor(1, 1, 1); valueBox:SetJustifyH("CENTER"); valueBox:SetMaxLetters(10)
 	valueBox:SetBackdrop(Widget.BACKDROP)
 	valueBox:SetBackdropColor(unpack(Theme.bg.input)); valueBox:SetBackdropBorderColor(unpack(Theme.border.dark))

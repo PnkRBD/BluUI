@@ -40,7 +40,7 @@ function Controls.DraggableCardGrid(parent, config)
 	local ghostIcon = ghostFrame:CreateTexture(nil, "ARTWORK", nil, 2)
 	ghostIcon:SetSize(16, 16); ghostIcon:SetPoint("TOPLEFT", 14, -13); ghostIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	local ghostLabel = ghostFrame:CreateFontString(nil, "OVERLAY")
-	ghostLabel:SetFont(BUILib.GetFont(), 10, ""); ghostLabel:SetPoint("LEFT", ghostIcon, "RIGHT", 7, 0)
+	BUILib.WriteFont(ghostLabel, BUILib.GetFont(), 10, ""); ghostLabel:SetPoint("LEFT", ghostIcon, "RIGHT", 7, 0)
 	ghostLabel:SetTextColor(unpack(Theme.text.secondary))
 
 	local function GetCardPosition(index)
@@ -109,7 +109,7 @@ function Controls.DraggableCardGrid(parent, config)
 		entry._iconTex = iconTexture
 
 		local labelText = card:CreateFontString(nil, "OVERLAY")
-		labelText:SetFont(BUILib.GetFont(), 10, "")
+		BUILib.WriteFont(labelText, BUILib.GetFont(), 10, "")
 		labelText:SetPoint("LEFT", iconTexture, "RIGHT", 7, 0)
 		labelText:SetPoint("RIGHT", card, "RIGHT", -12, 0)
 		labelText:SetJustifyH("LEFT")
@@ -117,14 +117,14 @@ function Controls.DraggableCardGrid(parent, config)
 		entry._label = labelText
 
 		local valueFontString = card:CreateFontString(nil, "OVERLAY")
-		valueFontString:SetFont(BUILib.GetFont(), 18, "")
+		BUILib.WriteFont(valueFontString, BUILib.GetFont(), 18, "")
 		valueFontString:SetPoint("TOPLEFT", 14, -34)
 		valueFontString:SetJustifyH("LEFT")
 		valueFontString:SetTextColor(0.95, 0.95, 0.95, 1)
 		entry._value = valueFontString
 
 		local percentFontString = card:CreateFontString(nil, "OVERLAY")
-		percentFontString:SetFont(BUILib.GetFont(), 11, "")
+		BUILib.WriteFont(percentFontString, BUILib.GetFont(), 11, "")
 		percentFontString:SetTextColor(unpack(Theme.text.muted))
 		percentFontString:SetText("%")
 		percentFontString:SetPoint("BOTTOMLEFT", valueFontString, "BOTTOMRIGHT", 3, 2)

@@ -535,7 +535,7 @@ function WidgetMethods:CreateText(config)
 	config = config or {}
 	local theme = getTheme()
 	local fontString = self.frame:CreateFontString(nil, config.layer or "OVERLAY")
-	fontString:SetFont(config.font or BUILib.GetFont(), config.size or theme.fontSize, config.outline or "")
+	BUILib.WriteFont(fontString, config.font or BUILib.GetFont(), config.size or theme.fontSize, config.outline or "")
 	fontString:SetShadowOffset(0, 0)
 	fontString:SetTextColor(unpack(config.color or theme.text.primary))
 	if config.text then fontString:SetText(config.text) end
@@ -631,7 +631,7 @@ do
 		tip.fill, tip.edge = Widget.DrawCardShape(tip, TIP_RADIUS, TIP_BLANK, TIP_BLANK, "BACKGROUND", -8, 0)
 
 		tip.label = tip:CreateFontString(nil, "OVERLAY")
-		tip.label:SetFont(BUILib.Font, 11, "")
+		BUILib.WriteFont(tip.label, BUILib.Font, 11, "")
 		tip.label:SetPoint("TOPLEFT", PADDING_X, -PADDING_Y)
 		tip.label:SetPoint("TOPRIGHT", -PADDING_X, -PADDING_Y)
 		tip.label:SetWordWrap(true)
@@ -718,10 +718,10 @@ do
 		if not row then
 			row = {}
 			row.left = tooltip:CreateFontString(nil, "OVERLAY")
-			row.left:SetFont(BUILib.Font, 11, "")
+			BUILib.WriteFont(row.left, BUILib.Font, 11, "")
 			row.left:SetJustifyH("LEFT")
 			row.right = tooltip:CreateFontString(nil, "OVERLAY")
-			row.right:SetFont(BUILib.Font, 11, "")
+			BUILib.WriteFont(row.right, BUILib.Font, 11, "")
 			row.right:SetJustifyH("RIGHT")
 			rowPool[rowIndex] = row
 		end
@@ -734,7 +734,7 @@ do
 		tooltip.label:SetText("")
 		if not tooltip.title then
 			tooltip.title = tooltip:CreateFontString(nil, "OVERLAY")
-			tooltip.title:SetFont(BUILib.Font, 12, "")
+			BUILib.WriteFont(tooltip.title, BUILib.Font, 12, "")
 			tooltip.title:SetPoint("TOPLEFT", PADDING_X, -PADDING_Y)
 			tooltip.titleLine = tooltip:CreateTexture(nil, "BORDER")
 			tooltip.titleLine:SetHeight(1)

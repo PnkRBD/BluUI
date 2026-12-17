@@ -266,7 +266,7 @@ end
 
 function KIT_WINDOW:SetFontRole(region, fontRole)
 	local _, size, flags = region:GetFont()
-	region:SetFont(BUI.ThemeFontPath(fontRole), size, flags)
+	BUI.SetFont(region, BUI.ThemeFontPath(fontRole), size, flags)
 	return region
 end
 

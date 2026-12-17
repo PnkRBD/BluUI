@@ -82,9 +82,9 @@ local function CreateAutocomplete(editBox, searchFunc, onSelect, anchor)
 		local icon = row:CreateTexture(nil, "ARTWORK")
 		icon:SetSize(22, 22); icon:SetPoint("LEFT", 6, 0); icon:SetTexCoord(0.08, 0.92, 0.08, 0.92); row._icon = icon
 		local name = row:CreateFontString(nil, "OVERLAY")
-		name:SetFont(BUILib.Font, 12, ""); name:SetPoint("LEFT", icon, "RIGHT", 8, 0); name:SetTextColor(1, 1, 1); row._name = name
+		BUILib.WriteFont(name, BUILib.Font, 12, ""); name:SetPoint("LEFT", icon, "RIGHT", 8, 0); name:SetTextColor(1, 1, 1); row._name = name
 		local idText = row:CreateFontString(nil, "OVERLAY")
-		idText:SetFont(BUILib.Font, 11, ""); idText:SetPoint("RIGHT", -8, 0); idText:SetTextColor(0.5, 0.5, 0.5); row._id = idText
+		BUILib.WriteFont(idText, BUILib.Font, 11, ""); idText:SetPoint("RIGHT", -8, 0); idText:SetTextColor(0.5, 0.5, 0.5); row._id = idText
 		row:SetScript("OnEnter", function() Widget.SetColor(background, 1, 1, 1, 0.1) end)
 		row:SetScript("OnLeave", function() Widget.SetColor(background, 1, 1, 1, 0) end)
 		row:SetScript("OnClick", function()
@@ -142,7 +142,7 @@ local function CreateInputRow(parent, inputWidth, inputHeight, placeholder, onAd
 
 	local editBox = CreateFrame("EditBox", nil, inputBox)
 	editBox:SetPoint("LEFT", 10, 0); editBox:SetPoint("RIGHT", -10, 0); editBox:SetHeight(20)
-	editBox:SetAutoFocus(false); editBox:SetFont(BUILib.Font, FONT_SIZE, ""); editBox:SetTextColor(unpack(Theme.text.primary))
+	editBox:SetAutoFocus(false); BUILib.WriteFont(editBox, BUILib.Font, FONT_SIZE, ""); editBox:SetTextColor(unpack(Theme.text.primary))
 	editBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 	editBox:SetScript("OnEnter", function() SetInputHovered(true) end)
 	editBox:SetScript("OnLeave", function() if not editBox:HasFocus() then SetInputHovered(false) end end)
@@ -157,7 +157,7 @@ local function CreateInputRow(parent, inputWidth, inputHeight, placeholder, onAd
 	end
 
 	local placeholderText = editBox:CreateFontString(nil, "OVERLAY")
-	placeholderText:SetFont(BUILib.Font, FONT_SIZE, ""); placeholderText:SetPoint("LEFT")
+	BUILib.WriteFont(placeholderText, BUILib.Font, FONT_SIZE, ""); placeholderText:SetPoint("LEFT")
 	placeholderText:SetText(placeholder or ""); placeholderText:SetTextColor(unpack(Theme.text.muted))
 	editBox:SetScript("OnTextChanged", function(self) placeholderText:SetShown(self:GetText() == "") end)
 
@@ -304,7 +304,7 @@ function Controls.ItemList(parent, placeholder, width, height, onAdd, onRemove, 
 		ghostIcon:SetSize(28, 28); ghostIcon:SetPoint("LEFT", ghostIconOffset, 0); ghostIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		ghost._icon = ghostIcon
 		local ghostName = ghost:CreateFontString(nil, "OVERLAY")
-		ghostName:SetFont(BUILib.Font, FONT_SIZE, ""); ghostName:SetPoint("LEFT", ghostIcon, "RIGHT", 10, 0)
+		BUILib.WriteFont(ghostName, BUILib.Font, FONT_SIZE, ""); ghostName:SetPoint("LEFT", ghostIcon, "RIGHT", 10, 0)
 		ghostName:SetTextColor(unpack(Theme.text.primary)); ghost._name = ghostName
 	end
 
@@ -374,13 +374,13 @@ function Controls.ItemList(parent, placeholder, width, height, onAdd, onRemove, 
 		end
 
 		local nameText = row:CreateFontString(nil, "OVERLAY")
-		nameText:SetFont(BUILib.Font, FONT_SIZE, ""); nameText:SetPoint("LEFT", iconBg, "RIGHT", 8, 0)
+		BUILib.WriteFont(nameText, BUILib.Font, FONT_SIZE, ""); nameText:SetPoint("LEFT", iconBg, "RIGHT", 8, 0)
 		nameText:SetPoint("RIGHT", row, "RIGHT", hideID and -32 or -90, 0); nameText:SetJustifyH("LEFT")
 		nameText:SetTextColor(unpack(Theme.text.primary))
 		row.name = nameText
 
 		local idText = row:CreateFontString(nil, "OVERLAY")
-		idText:SetFont(BUILib.Font, 10, ""); idText:SetPoint("RIGHT", -28, 0)
+		BUILib.WriteFont(idText, BUILib.Font, 10, ""); idText:SetPoint("RIGHT", -28, 0)
 		idText:SetTextColor(unpack(Theme.text.muted))
 		row.id = idText
 
@@ -661,7 +661,7 @@ function Controls.SpellColorList(parent, placeholder, width, height, onAdd, onRe
 		iconTexture:SetTexCoord(0.08, 0.92, 0.08, 0.92); row.icon = iconTexture
 
 		local nameText = row:CreateFontString(nil, "OVERLAY")
-		nameText:SetFont(BUILib.Font, FONT_SIZE, ""); nameText:SetPoint("LEFT", iconBg, "RIGHT", 10, 0)
+		BUILib.WriteFont(nameText, BUILib.Font, FONT_SIZE, ""); nameText:SetPoint("LEFT", iconBg, "RIGHT", 10, 0)
 		nameText:SetPoint("RIGHT", row, "RIGHT", -142, 0); nameText:SetJustifyH("LEFT")
 		nameText:SetText(name or "Unknown Spell"); nameText:SetTextColor(unpack(Theme.text.primary)); row.name = nameText
 
@@ -685,7 +685,7 @@ function Controls.SpellColorList(parent, placeholder, width, height, onAdd, onRe
 		end)
 
 		local idText = row:CreateFontString(nil, "OVERLAY")
-		idText:SetFont(BUILib.Font, 10, ""); idText:SetPoint("RIGHT", -36, 0)
+		BUILib.WriteFont(idText, BUILib.Font, 10, ""); idText:SetPoint("RIGHT", -36, 0)
 		idText:SetText("ID: " .. (id or "")); idText:SetTextColor(unpack(Theme.text.muted)); row.id = idText
 
 		local closeButton = Controls.Icon(row, { preset = "close", size = 20, onClick = function() container:RemoveItem(row.data) end })

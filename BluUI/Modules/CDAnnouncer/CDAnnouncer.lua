@@ -237,7 +237,7 @@ end
 local function ApplyFont(fontString, font, size, outline)
     if fontString._font == font and fontString._size == size and fontString._outline == outline then return end
     fontString._font, fontString._size, fontString._outline = font, size, outline
-    fontString:SetFont(font, size, outline)
+    BUI.SetFont(fontString, font, size, outline)
 end
 
 local function GetDisplayParts(entry, info, spellState)

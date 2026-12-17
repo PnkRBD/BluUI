@@ -15,7 +15,7 @@ function Controls.TickEditor(parent, options)
 	backgroundTexture:SetColorTexture(0.13, 0.13, 0.145, 1)
 
 	local hint = track:CreateFontString(nil, "OVERLAY")
-	hint:SetFont(BUILib.GetFont(), 9, "")
+	BUILib.WriteFont(hint, BUILib.GetFont(), 9, "")
 	hint:SetTextColor(0.45, 0.45, 0.48, 1)
 	hint:SetPoint("CENTER")
 	hint:SetText("Click to add a tick")
@@ -26,7 +26,7 @@ function Controls.TickEditor(parent, options)
 	ghost:Hide()
 
 	local label = track:CreateFontString(nil, "OVERLAY")
-	label:SetFont(BUILib.GetFont(), 10, "OUTLINE")
+	BUILib.WriteFont(label, BUILib.GetFont(), 10, "OUTLINE")
 	label:Hide()
 
 	local markers = {}

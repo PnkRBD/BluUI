@@ -41,10 +41,10 @@ function Controls.Tags(parent, label, initial, callback, width, placeholder, sug
 	local editBox = CreateFrame("EditBox", nil, row)
 	editBox:SetPoint("LEFT", icon, "RIGHT", 8, 0); editBox:SetPoint("RIGHT", clearButton.frame, "LEFT", -8, 0)
 	editBox:SetHeight(20); editBox:SetAutoFocus(false)
-	editBox:SetFont(BUILib.Font, FONT_SIZE, ""); editBox:SetTextColor(unpack(Theme.text.primary)); editBox:SetText(state.text)
+	BUILib.WriteFont(editBox, BUILib.Font, FONT_SIZE, ""); editBox:SetTextColor(unpack(Theme.text.primary)); editBox:SetText(state.text)
 
 	local placeholderText = editBox:CreateFontString(nil, "OVERLAY")
-	placeholderText:SetFont(BUILib.Font, FONT_SIZE, ""); placeholderText:SetPoint("LEFT")
+	BUILib.WriteFont(placeholderText, BUILib.Font, FONT_SIZE, ""); placeholderText:SetPoint("LEFT")
 	placeholderText:SetText(placeholder); placeholderText:SetTextColor(unpack(Theme.text.muted))
 	placeholderText:SetShown(state.text == "")
 
@@ -101,11 +101,11 @@ function Controls.Tags(parent, label, initial, callback, width, placeholder, sug
 		item.highlight = highlight
 		local tagColumnWidth = math_floor((dropdownWidth - 4) * 0.42)
 		local itemText = item:CreateFontString(nil, "OVERLAY")
-		itemText:SetFont(BUILib.Font, FONT_SIZE, ""); itemText:SetPoint("LEFT", 10, 0)
+		BUILib.WriteFont(itemText, BUILib.Font, FONT_SIZE, ""); itemText:SetPoint("LEFT", 10, 0)
 		itemText:SetWidth(tagColumnWidth); itemText:SetJustifyH("LEFT"); itemText:SetWordWrap(false)
 		itemText:SetTextColor(unpack(Theme.text.primary)); item.text = itemText
 		local descText = item:CreateFontString(nil, "OVERLAY")
-		descText:SetFont(BUILib.Font, 10, ""); descText:SetPoint("LEFT", 10 + tagColumnWidth + 8, 0)
+		BUILib.WriteFont(descText, BUILib.Font, 10, ""); descText:SetPoint("LEFT", 10 + tagColumnWidth + 8, 0)
 		descText:SetPoint("RIGHT", -10, 0); descText:SetJustifyH("LEFT"); descText:SetWordWrap(false)
 		descText:SetTextColor(unpack(Theme.text.muted)); item.desc = descText
 		item:SetScript("OnEnter", function(self) state.selectedIndex = self.index or itemIndex; UpdateDropdownHighlight() end)
