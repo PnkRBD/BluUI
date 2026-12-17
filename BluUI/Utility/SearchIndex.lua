@@ -190,6 +190,7 @@ local entries = {
 	{ label = "Lifebloom refresh", page = "auras", tab = 3, panel = "Class", keywords = "restoration druid lifebloom refresh" },
 	{ label = "Clearcasting", page = "auras", tab = 3, panel = "Class", keywords = "druid feral restoration clearcasting omen of clarity free proc" },
 	{ label = "Arcane Salvo", page = "auras", tab = 3, panel = "Class", keywords = "arcane mage salvo stacks barrage missiles" },
+	{ label = "Infusion of Light", page = "auras", tab = 3, panel = "Class", keywords = "holy paladin infusion light flash instant judgment proc reminder" },
 
 	{ label = "GCD History", page = "auras", tab = 2, panel = "GCD History", keywords = "gcd history streamer strip enable unlock drag anchor grow direction left right" },
 	{ label = "Icons", page = "auras", tab = 2, panel = "GCD History", keywords = "gcd icon size max icons spacing zoom border size" },
