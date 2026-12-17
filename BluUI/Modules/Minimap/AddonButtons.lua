@@ -181,8 +181,7 @@ local function Relayout()
 	local shown = {}
 	for index = 1, #buttons do
 		local button = buttons[index]
-		Park(button)
-		if Shown(button, hidden) then shown[#shown + 1] = button end
+		if Shown(button, hidden) then shown[#shown + 1] = button else Park(button) end
 	end
 	BUI.MinimapIconBars.SetButtons(shown)
 end
