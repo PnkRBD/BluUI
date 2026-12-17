@@ -143,7 +143,7 @@ function Modals.CreateBase(width, height, bounded, parent)
 	dialog:SetSize(width, height)
 	dialog:SetPoint("CENTER")
 	dialog.window = WindowOf(parent)
-	Surface(dialog, { Paint(dialog, "panel", theme.bg.panel) }, { Paint(dialog, "rule", theme.border.dark) })
+	Surface(dialog, { Paint(dialog, "card", theme.bg.panel) }, { Paint(dialog, "rule", theme.border.dark) })
 	dialog:SetFrameLevel(overlay:GetFrameLevel() + 10)
 	dialog:EnableMouse(true)
 
