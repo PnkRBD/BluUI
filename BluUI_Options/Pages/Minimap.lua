@@ -349,6 +349,13 @@ local function BuildPreview(band)
 		return floor(value * uiScale + 0.5)
 	end
 
+	local function PreviewMeasure(value)
+		if value == 0 then return 0 end
+		local pixels = max(1, PreviewPixels(math.abs(Pixel.Scale(value))))
+		if value < 0 then return -pixels end
+		return pixels
+	end
+
 	local function YardsAtZoom()
 		return MINIMAP_YARDS[Minimap:GetZoom() + 1]
 	end
@@ -532,7 +539,7 @@ local function BuildPreview(band)
 	end
 
 	local function ApplyBorder()
-		local borderWidth = PreviewPixels(max(0, interfaceDB.minimapBorderWidth))
+		local borderWidth = PreviewMeasure(max(0, interfaceDB.minimapBorderWidth))
 		borderFrame:SetSize(PREVIEW_MAP + borderWidth * 2, PREVIEW_MAP + borderWidth * 2)
 	end
 
@@ -613,18 +620,20 @@ local function BuildPreview(band)
 				local frame = BarFrame(index)
 				local more = (index == home and loose > 0) and 1 or 0
 				local count = max(1, #entries + more)
-				local layout = IconBars.Arrange(bar, count, Pixel.Scale, room)
-				local size = PreviewPixels(layout.size)
+				local perLine = IconBars.Arrange(bar, count, Pixel.Scale, room).perLine
+				local previewBar = setmetatable({ perLine = perLine }, { __index = bar })
+				local layout = IconBars.Arrange(previewBar, count, PreviewMeasure, room)
+				local size = layout.size
 				local color = bar.tileColor
-				frame:SetSize(max(2, PreviewPixels(layout.width)), max(2, PreviewPixels(layout.height)))
+				frame:SetSize(max(2, layout.width), max(2, layout.height))
 				frame:ClearAllPoints()
-				frame:SetPoint(layout.corner, mapFrame, layout.mapPoint, PreviewPixels(layout.x), PreviewPixels(layout.y))
+				frame:SetPoint(layout.corner, mapFrame, layout.mapPoint, layout.x, layout.y)
 				for slot = 1, count do
 					local tile = BarTile(frame, slot)
 					local entry = entries[slot - more]
 					tile:SetSize(size, size)
 					tile:ClearAllPoints()
-					tile:SetPoint(layout.corner, frame, layout.corner, PreviewPixels(layout.slots[slot][1]), PreviewPixels(layout.slots[slot][2]))
+					tile:SetPoint(layout.corner, frame, layout.corner, layout.slots[slot][1], layout.slots[slot][2])
 					tile.art:SetShown(entry ~= nil)
 					tile.more:SetShown(slot <= more)
 					if entry then
