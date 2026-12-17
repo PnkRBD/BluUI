@@ -2,7 +2,6 @@ local BUI = BluUI
 local BUILib = BUI.BUILibClient
 local Layout, Modals = BUILib.Layout, BUILib.Modals
 local MouseCursor = BUI.MouseCursor
-local RING_TEXTURE = BUI.C.CURSOR_RING_TEXTURE
 
 local PAGE_WIDTH = 960
 local MENU_WIDTH = 170
@@ -66,25 +65,9 @@ local function BuildPreview(stage, kit)
 	holder:SetPoint('CENTER')
 	local holderLevel = holder:GetFrameLevel()
 
-	local widgets = {}
+	local rings = {}
 	for _, ring in ipairs(RINGS) do
-		local layer = CreateFrame('Frame', nil, holder)
-		layer:SetSize(1, 1)
-		layer:SetPoint('CENTER')
-		local texture = layer:CreateTexture(nil, 'OVERLAY')
-		texture:SetTexture(RING_TEXTURE)
-		texture:SetPoint('CENTER')
-		texture:Hide()
-		local cooldown = CreateFrame('Cooldown', nil, layer)
-		cooldown:SetPoint('CENTER')
-		cooldown:SetSwipeTexture(RING_TEXTURE)
-		cooldown:SetReverse(true)
-		cooldown:SetDrawSwipe(true)
-		cooldown:SetDrawEdge(false)
-		cooldown:SetDrawBling(false)
-		cooldown:SetHideCountdownNumbers(true)
-		cooldown:Hide()
-		widgets[ring.key] = { layer = layer, texture = texture, cooldown = cooldown, kind = 'off' }
+		rings[ring.key] = MouseCursor.NewRing(holder)
 	end
 
 	local pointerLayer = CreateFrame('Frame', nil, holder)
@@ -100,20 +83,14 @@ local function BuildPreview(stage, kit)
 
 	function view:UpdateRing()
 		local config = Config()
-		for _, ring in ipairs(RINGS) do
-			local slot = config.slots[ring.key]
-			local widget = widgets[ring.key]
-			widget.kind = slot.enabled and slot.kind or 'off'
-			widget.texture:Hide()
-			widget.cooldown:Hide()
-			if widget.kind ~= 'off' then
-				widget.layer:SetFrameLevel(holderLevel + slot.zOrder)
-				local diameter = MouseCursor.SlotDiameter(slot)
-				widget.texture:SetSize(diameter, diameter)
-				widget.texture:SetVertexColor(slot.colorR, slot.colorG, slot.colorB, slot.alpha)
-				widget.cooldown:SetSize(diameter, diameter)
-				widget.cooldown:SetSwipeColor(slot.colorR, slot.colorG, slot.colorB, slot.alpha)
-				widget.texture:SetShown(widget.kind == 'static' or (widget.kind == 'click' and held))
+		for key, ring in pairs(rings) do
+			local slot = config.slots[key]
+			ring.kind = slot.enabled and slot.kind or 'none'
+			ring.texture:Hide()
+			ring.cooldown:Hide()
+			if ring.kind ~= 'none' then
+				MouseCursor.StyleRing(ring, slot, holderLevel)
+				ring.texture:SetShown(ring.kind == 'static' or (ring.kind == 'click' and held))
 			end
 		end
 	end
@@ -121,13 +98,12 @@ local function BuildPreview(stage, kit)
 	local function Press(down)
 		held = down
 		local now = GetTime()
-		for _, ring in ipairs(RINGS) do
-			local widget = widgets[ring.key]
-			if widget.kind == 'click' then
-				widget.texture:SetShown(down)
-			elseif down and (widget.kind == 'gcd' or widget.kind == 'cast') then
-				widget.cooldown:Show()
-				widget.cooldown:SetCooldown(now, widget.kind == 'gcd' and GCD_DURATION or CAST_DURATION)
+		for _, ring in pairs(rings) do
+			if ring.kind == 'click' then
+				ring.texture:SetShown(down)
+			elseif down and (ring.kind == 'gcd' or ring.kind == 'cast') then
+				ring.cooldown:Show()
+				ring.cooldown:SetCooldown(now, ring.kind == 'gcd' and GCD_DURATION or CAST_DURATION)
 			end
 		end
 	end
