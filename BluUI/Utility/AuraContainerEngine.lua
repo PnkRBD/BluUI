@@ -12,7 +12,6 @@ local UnitGUID         = UnitGUID
 local UnitExists       = UnitExists
 local UnitCanAssist    = UnitCanAssist
 local UnitIsPlayerControlledOrGroupMember = UnitIsPlayerControlledOrGroupMember
-local GetTime          = GetTime
 local InCombatLockdown = InCombatLockdown
 local IsShiftKeyDown   = IsShiftKeyDown
 local IsSecret         = BUI.Tools.IsSecretValue
@@ -983,15 +982,8 @@ function Engine.BindUnit(container, unit)
 end
 
 function Engine.RebindUnit(container, unit)
-	local now = GetTime()
-	if container._buiRebindTime == now then return end
-	container._buiRebindTime = now
-	Engine.BindUnit(container, nil)
-	Engine.BindUnit(container, unit)
-	if container:IsShown() then
-		container:Hide()
-		container:Show()
-	end
+	if Engine.BindUnit(container, unit) then return end
+	container:UpdateAllAuras()
 end
 
 BUI.Events:Register('PLAYER_REGEN_ENABLED', 'AuraEngine.RestyleDrain', function() BUI.Events:AfterCombatSettled(DrainRestyleQueue, 'AuraEngine.RestyleDrain') end)
