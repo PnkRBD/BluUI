@@ -1286,7 +1286,7 @@ end
 local function LookTool(bar)
 	local options = {
 		{ label = 'Icon size', min = 12, max = 40, step = 1, get = function() return bar().size end, set = function(value) bar().size = value end },
-		{ label = 'Spacing', min = -5, max = 10, step = 1, get = function() return bar().spacing end, set = function(value) bar().spacing = value end },
+		{ label = 'Spacing', min = -10, max = 10, step = 1, get = function() return bar().spacing end, set = function(value) bar().spacing = value end },
 		{ label = 'Icons per line, 0 wraps where the map ends', min = 0, max = IconBars.MAX_PER_LINE, step = 1, get = function() return bar().perLine end, set = function(value) bar().perLine = value end },
 		{ label = 'Background behind each icon', get = function() return bar().background end, set = function(value) bar().background = value end },
 	}
