@@ -348,9 +348,19 @@ local function HoldDraggedPosition(target)
 	return true
 end
 
+local function InPanelLayout(frame)
+	local _, relativeTo = frame:GetPoint(1)
+	return relativeTo == nil or relativeTo == UIParent
+end
+
 local function PanelToLeft(target)
-	if target == GetUIPanel('center') then return GetUIPanel('left') end
-	if target == GetUIPanel('right') then return GetUIPanel('center') or GetUIPanel('doublewide') or GetUIPanel('left') end
+	local neighbour
+	if target == GetUIPanel('center') then
+		neighbour = GetUIPanel('left')
+	elseif target == GetUIPanel('right') then
+		neighbour = GetUIPanel('center') or GetUIPanel('doublewide') or GetUIPanel('left')
+	end
+	if neighbour and InPanelLayout(neighbour) then return neighbour end
 end
 
 local function ScreenRect(frame)
