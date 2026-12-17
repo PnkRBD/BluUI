@@ -625,20 +625,19 @@ local function BuildPreview(band)
 				local frame = BarFrame(index)
 				local more = (index == home and loose > 0) and 1 or 0
 				local count = max(1, #entries + more)
-				local perLine = IconBars.Arrange(bar, count, Pixel.Scale, room).perLine
-				local previewBar = setmetatable({ perLine = perLine }, { __index = bar })
-				local layout = IconBars.Arrange(previewBar, count, PreviewMeasure, room)
-				local size = layout.size
+				local layout = IconBars.Arrange(bar, count, Pixel.Scale, room)
+				local edge = IconBars.Arrange(bar, count, PreviewMeasure, room)
+				local size = PreviewPixels(layout.size)
 				local color = bar.tileColor
-				frame:SetSize(max(2, layout.width), max(2, layout.height))
+				frame:SetSize(max(2, PreviewPixels(layout.width)), max(2, PreviewPixels(layout.height)))
 				frame:ClearAllPoints()
-				frame:SetPoint(layout.corner, mapFrame, layout.mapPoint, layout.x, layout.y)
+				frame:SetPoint(layout.corner, mapFrame, layout.mapPoint, edge.x, edge.y)
 				for slot = 1, count do
 					local tile = BarTile(frame, slot)
 					local entry = entries[slot - more]
 					tile:SetSize(size, size)
 					tile:ClearAllPoints()
-					tile:SetPoint(layout.corner, frame, layout.corner, layout.slots[slot][1], layout.slots[slot][2])
+					tile:SetPoint(layout.corner, frame, layout.corner, PreviewPixels(layout.slots[slot][1]), PreviewPixels(layout.slots[slot][2]))
 					tile.art:SetShown(entry ~= nil)
 					tile.more:SetShown(slot <= more)
 					if entry then
