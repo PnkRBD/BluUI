@@ -11,6 +11,7 @@ BUI.MinimapIconBars = IconBars
 local MAX_BARS = 6
 local MAX_PER_LINE = 40
 local INSET = 4
+local OUTSIDE_GAP = 1
 local FLYOUT_COLUMNS = 6
 local FLYOUT_PAD = 6
 local HIDE_DELAY = 0.3
@@ -179,6 +180,11 @@ local function Extent(count, size, gap)
 	return math.max(1, count * size + (count - 1) * gap)
 end
 
+local function OutsideGap(measure)
+	local borderWidth = math.max(0, BUI.GetDB().interface.minimapBorderWidth or 0)
+	return measure(borderWidth + OUTSIDE_GAP)
+end
+
 function IconBars.Arrange(bar, count, measure, room)
 	local size, gap = measure(bar.size), measure(bar.spacing)
 	local step = size + gap
@@ -190,8 +196,12 @@ function IconBars.Arrange(bar, count, measure, room)
 	local acrossExtent = Extent(math.ceil(count / perLine), size, gap)
 	local directionX = corner:find('RIGHT') and -1 or 1
 	local directionY = corner:find('TOP') and -1 or 1
-	local insetX = (bar.outside and horizontal) and 0 or directionX * inset
-	local insetY = (bar.outside and not horizontal) and 0 or directionY * inset
+	local insetX, insetY = directionX * inset, directionY * inset
+	if bar.outside then
+		local outsideGap = OutsideGap(measure)
+		insetX = horizontal and 0 or directionX * outsideGap
+		insetY = horizontal and directionY * outsideGap or 0
+	end
 
 	local layout = {
 		size = size,
@@ -290,7 +300,7 @@ end
 
 local function LayoutFlyout()
 	local home = IconBars.List()[IconBars.Home()]
-	local size, gap = Pixel.Scale(home.size), Pixel.Scale(home.spacing)
+	local size, gap = Pixel.Scale(home.size), Pixel.Scale(math.max(0, home.spacing))
 	local layout = FlyoutGrid(size, gap)
 
 	flyout.frame:SetSize(layout.width, layout.height)

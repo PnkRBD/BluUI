@@ -619,6 +619,7 @@ local function BuildPreview(band)
 					tile.more:SetShown(slot <= more)
 					if entry then
 						local art = (size - 2) * IconBars.Zoom(entry.key)
+						if entry.def then art = size * IconBars.Zoom(entry.key) * MinimapModule.IndicatorArtShare(entry.key) end
 						tile.art:SetSize(art, art)
 						ApplyArt(tile.icon, entry)
 					else
@@ -1267,7 +1268,7 @@ end
 local function LookTool(bar)
 	local options = {
 		{ label = 'Icon size', min = 12, max = 40, step = 1, get = function() return bar().size end, set = function(value) bar().size = value end },
-		{ label = 'Spacing', min = 0, max = 10, step = 1, get = function() return bar().spacing end, set = function(value) bar().spacing = value end },
+		{ label = 'Spacing', min = -5, max = 10, step = 1, get = function() return bar().spacing end, set = function(value) bar().spacing = value end },
 		{ label = 'Icons per line, 0 wraps where the map ends', min = 0, max = IconBars.MAX_PER_LINE, step = 1, get = function() return bar().perLine end, set = function(value) bar().perLine = value end },
 		{ label = 'Background behind each icon', get = function() return bar().background end, set = function(value) bar().background = value end },
 	}

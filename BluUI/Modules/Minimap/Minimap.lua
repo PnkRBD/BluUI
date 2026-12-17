@@ -416,6 +416,7 @@ local indicators = {
 		hide = 'minimapHideMail',
 		Resolve = function() return _G.MinimapCluster.IndicatorFrame.MailFrame end,
 		icon = 'Interface\\Icons\\INV_Letter_15',
+		liveArt = true,
 		OnShow = RestoreMailIcon,
 	},
 	{
@@ -423,6 +424,7 @@ local indicators = {
 		hide = 'minimapHideCrafting',
 		Resolve = function() return _G.MinimapCluster.IndicatorFrame.CraftingOrderFrame end,
 		icon = 'Interface\\Icons\\Trade_BlackSmithing',
+		liveArt = true,
 	},
 	{
 		key = 'missions',
@@ -439,9 +441,27 @@ local function IndicatorHidden(indicator)
 	return Settings()[indicator.hide]
 end
 
+local function ArtRegion(frame)
+	local best, bestSize = nil, 0
+	for _, region in ipairs({ frame:GetRegions() }) do
+		if region:IsObjectType('Texture') and region:GetDrawLayer() ~= 'HIGHLIGHT' then
+			local size = math.max(region:GetWidth(), region:GetHeight())
+			if size > bestSize then best, bestSize = region, size end
+		end
+	end
+	return best, bestSize
+end
+
+local function LiveAtlas(indicator)
+	if indicator.key == 'missions' then return _G.ExpansionLandingPageMinimapButton:GetNormalTexture():GetAtlas() end
+	if not indicator.liveArt then return nil end
+	local region = ArtRegion(indicator.Resolve())
+	return region and region:GetAtlas()
+end
+
 function Minimap.ApplyIndicatorArt(texture, key)
 	local indicator = indicatorByKey[key]
-	local atlas = indicator.atlas or key == 'missions' and _G.ExpansionLandingPageMinimapButton:GetNormalTexture():GetAtlas()
+	local atlas = indicator.atlas or LiveAtlas(indicator)
 	if atlas then
 		texture:SetAtlas(atlas)
 		return texture:SetTexCoord(0, 1, 0, 1)
@@ -457,6 +477,17 @@ local function Footprint(indicator, frame)
 	local width, height = frame._buiNativeW, frame._buiNativeH
 	if width <= 1 or height <= 1 then return FALLBACK_ICON, FALLBACK_ICON end
 	return width, height
+end
+
+function Minimap.IndicatorArtShare(key)
+	local indicator = indicatorByKey[key]
+	if not indicator or not indicator.liveArt then return 1 end
+	local frame = indicator.Resolve()
+	if not frame._buiNativeW then return 1 end
+	local width, height = Footprint(indicator, frame)
+	local _, artSize = ArtRegion(frame)
+	if artSize <= 0 then return 1 end
+	return math.min(1, artSize / math.max(width, height))
 end
 
 local function PlaceInCell(indicator, frame)
@@ -603,7 +634,9 @@ end
 
 function Minimap.SetBorderWidth(width)
 	Settings().minimapBorderWidth = width
-	if ModuleOn() then UpdateBackdrop() end
+	if not ModuleOn() then return end
+	UpdateBackdrop()
+	BUI.MinimapIconBars.Refresh()
 end
 
 function Minimap.ToggleRotation(enabled)
