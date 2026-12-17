@@ -418,13 +418,16 @@ function Minimap.ToggleTextDifficulty(enabled)
 	end
 end
 
-local function SizeQueueEye(frame, target)
+local function FitQueueEye(frame, target)
 	local eye = frame.Eye
-	local frameWidth = frame:GetWidth()
-	local eyeWidth = eye:GetWidth()
-	if eyeWidth > frameWidth then frameWidth = eyeWidth end
-	if frameWidth <= 1 then return end
-	eye:SetScale(target / (frameWidth * frame:GetScale()))
+	eye:SetFrameLevel(frame:GetFrameLevel() - 1)
+	local width = math.max(frame:GetWidth(), eye:GetWidth())
+	if width <= 1 then return end
+	eye:SetScale(target / (width * frame:GetScale()))
+end
+
+local function RestoreMailIcon(frame)
+	if HasNewMail() and not frame.MailIcon:IsShown() then frame:TryPlayMailNotification() end
 end
 
 local indicators = {
@@ -433,12 +436,14 @@ local indicators = {
 		hide = 'minimapHideQueue',
 		Resolve = function() return _G.QueueStatusButton end,
 		atlas = 'groupfinder-eye-single',
+		Fit = FitQueueEye,
 	},
 	{
 		key = 'mail',
 		hide = 'minimapHideMail',
 		Resolve = GetMailFrame,
 		icon = 'Interface\\Icons\\INV_Letter_15',
+		OnShow = RestoreMailIcon,
 	},
 	{
 		key = 'crafting',
@@ -493,7 +498,6 @@ local function PlaceInCell(indicator, frame)
 	local scale = zoomed / math.max(width, height)
 	frame:SetSize(frame._buiNativeW, frame._buiNativeH)
 	if frame:GetScale() ~= scale then frame:SetScale(scale) end
-	if indicator.key == 'queue' then SizeQueueEye(frame, zoomed) end
 
 	local point, relativeTo = frame:GetPoint(1)
 	if frame:GetNumPoints() ~= 1 or point ~= 'CENTER' or relativeTo ~= cell then
@@ -502,26 +506,18 @@ local function PlaceInCell(indicator, frame)
 	end
 	frame:SetFrameStrata(cell:GetFrameStrata())
 	frame:SetFrameLevel(cell:GetFrameLevel() + 2)
+	if indicator.Fit then indicator.Fit(frame, zoomed) end
 end
 
 local function PositionIndicator(indicator)
+	indicator.placing = true
 	local frame = indicator.Resolve()
-	if indicator.cell and not IndicatorHidden(indicator) then return PlaceInCell(indicator, frame) end
-	if frame:GetParent() ~= hiddenParent then frame:SetParent(hiddenParent) end
-end
-
-local repositionLock = {}
-
-local function HookSetPoint(frame, key, repositionCallback)
-	local function Reassert()
-		if not repositionLock[key] and IsEnabled() then
-			repositionLock[key] = true
-			repositionCallback()
-			repositionLock[key] = false
-		end
+	if indicator.cell and not IndicatorHidden(indicator) then
+		PlaceInCell(indicator, frame)
+	elseif frame:GetParent() ~= hiddenParent then
+		frame:SetParent(hiddenParent)
 	end
-	hooksecurefunc(frame, 'SetPoint', Reassert)
-	hooksecurefunc(frame, 'SetScale', Reassert)
+	indicator.placing = false
 end
 
 local landingTamed = false
@@ -566,7 +562,13 @@ end
 local function WatchIndicator(indicator)
 	local frame = indicator.Resolve()
 	frame._buiNativeW, frame._buiNativeH = frame:GetSize()
-	HookSetPoint(frame, indicator.key, function() PositionIndicator(indicator) end)
+
+	local function Reassert()
+		if not indicator.placing then PositionIndicator(indicator) end
+	end
+	hooksecurefunc(frame, 'SetPoint', Reassert)
+	hooksecurefunc(frame, 'SetScale', Reassert)
+	if indicator.OnShow then frame:HookScript('OnShow', indicator.OnShow) end
 
 	indicator.entry = { key = indicator.key, guest = {
 		Place = function(cell, size)
@@ -588,11 +590,11 @@ end
 
 local function PositionAllIndicators()
 	if not IsEnabled() then return end
+	TameLandingButton()
 	for indicatorIndex = 1, #indicators do
 		local indicator = indicators[indicatorIndex]
 		if not indicator.entry then WatchIndicator(indicator) end
 	end
-	TameLandingButton()
 	SyncBarGuests()
 end
 
@@ -652,16 +654,7 @@ function Minimap.ToggleRotation(enabled)
 	C_CVar.SetCVar('rotateMinimap', enabled and '1' or '0')
 end
 
-local function ReplayMailNotification(element)
-	if element:IsShown() then element:TryPlayMailNotification() end
-end
-
-function Minimap.ApplyVisibility()
-	local mail = GetMailFrame()
-	local mailWasHidden = mail:GetParent() == hiddenParent
-	PositionAllIndicators()
-	if mailWasHidden and mail:GetParent() ~= hiddenParent then ReplayMailNotification(mail) end
-end
+Minimap.ApplyVisibility = PositionAllIndicators
 
 function Minimap.IsUnlocked()
 	return unlockOverlay and unlockOverlay:IsShown()
@@ -684,14 +677,7 @@ local function CreateUnlockOverlay()
 
 	local startX, startY, startCursorX, startCursorY = 0, 0, 0, 0
 
-	unlockOverlay:SetScript('OnDragStart', function(self)
-		startX, startY = Minimap.GetPosition()
-		startCursorX, startCursorY = GetCursorPosition()
-		self.dragging = true
-	end)
-
-	unlockOverlay:SetScript('OnUpdate', function(self)
-		if not self.dragging then return end
+	local function FollowCursor()
 		local cursorX, cursorY = GetCursorPosition()
 		local uiScale = UIParent:GetEffectiveScale()
 		local deltaX = (cursorX - startCursorX) / uiScale
@@ -707,10 +693,16 @@ local function CreateUnlockOverlay()
 		WoWMinimap:ClearAllPoints()
 		WoWMinimap:SetPoint('TOPRIGHT', UIParent, 'TOPRIGHT', newX, newY)
 		UpdateBackdrop()
+	end
+
+	unlockOverlay:SetScript('OnDragStart', function(self)
+		startX, startY = Minimap.GetPosition()
+		startCursorX, startCursorY = GetCursorPosition()
+		self:SetScript('OnUpdate', FollowCursor)
 	end)
 
 	unlockOverlay:SetScript('OnDragStop', function(self)
-		self.dragging = false
+		self:SetScript('OnUpdate', nil)
 		local _, _, _, x, y = WoWMinimap:GetPoint()
 		local interfaceDB = GetConfig()
 		interfaceDB.minimapScreenX = x
@@ -734,7 +726,7 @@ function Minimap.ToggleUnlock(unlock)
 	else
 		if unlockOverlay then
 			unlockOverlay:Hide()
-			unlockOverlay.dragging = false
+			unlockOverlay:SetScript('OnUpdate', nil)
 		end
 		WoWMinimap:SetMovable(false)
 	end
@@ -762,7 +754,6 @@ local function Enable()
 	Minimap.ToggleTextDifficulty(LettersActive())
 
 	PositionAllIndicators()
-	ReplayMailNotification(GetMailFrame())
 end
 
 function Minimap.ApplySettings()
