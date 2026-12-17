@@ -331,7 +331,7 @@ end
 local function Sections(ui, _, parent, width)
 	fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
 	sounds = BUI.BuildSoundDropdownItems()
-	local Hunter, Monk, Druid, Mage = BuffTracking.Hunter, BuffTracking.Monk, BuffTracking.Druid, BuffTracking.Mage
+	local Hunter, Monk, Druid, Mage, Paladin = BuffTracking.Hunter, BuffTracking.Monk, BuffTracking.Druid, BuffTracking.Mage, BuffTracking.Paladin
 	local boards = {}
 	previews = {}
 	local function Board(title, description)
@@ -413,9 +413,11 @@ local function Sections(ui, _, parent, width)
 		TextAlert(Board('Arcane', 'Stack callouts for Arcane. The eye on a row lets you drag it, right-click the text to lock it again.'), {
 			key = 'mageArcaneSalvo', frame = 'BUI_MageArcaneSalvo', title = 'Arcane Salvo', description = 'Live stack count, built by Arcane Missiles and spent by Arcane Barrage', spell = 1242974, textLabel = 'Label',
 		})
+	elseif Paladin.IsHoly() then
+		TextAlert(Board('Holy', 'Reminders for Holy procs.'), { key = 'paladinInfusionOfLight', frame = 'BUI_PaladinInfusionOfLight', title = 'Infusion of Light', description = 'Reminder while your next Flash of Light is instant', spell = 54149 })
 	end
 	if #boards == 0 then
-		Board('Class', 'Trackers for the buffs and procs of your spec.'):AddRow('Nothing for this spec yet', 'Hunters, Mistweaver Monks, Feral and Restoration Druids and Arcane Mages have class trackers')
+		Board('Class', 'Trackers for the buffs and procs of your spec.'):AddRow('Nothing for this spec yet', 'Hunters, Mistweaver Monks, Feral and Restoration Druids, Arcane Mages and Holy Paladins have class trackers')
 	end
 	return boards
 end

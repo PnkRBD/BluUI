@@ -966,6 +966,27 @@ BUI.Defaults = {
 			ttsText           = '',
 		},
 
+		paladinInfusionOfLight = {
+			enabled           = false,
+			showText          = true,
+			showAnchor        = false,
+			centerHorizontally = true,
+			customText        = 'INFUSION',
+			posX              = 0,
+			posY              = -100,
+			anchorFrame       = '',
+			anchorPoint       = 'BOTTOM',
+			anchorOffsetX     = 0,
+			anchorOffsetY     = 0,
+			textSize          = 22,
+			font              = BUI.C.GLOBAL_OPTION,
+			textColor         = { r = 1.0, g = 0.85, b = 0.35, a = 1 },
+			sound             = 'None',
+			playSound         = true,
+			tts               = false,
+			ttsText           = '',
+		},
+
 		mageArcaneSalvo = {
 			enabled           = false,
 			showText          = true,
