@@ -203,12 +203,16 @@ local function BuildPortal(parent, size, id, host)
     return portal
 end
 
-local function CardText(parent, size)
+local function CardText(parent, size, fontPath)
     local text = parent:CreateFontString(nil, 'OVERLAY')
-    Pixel.ApplyFont(text, size, FONT, '')
+    Pixel.ApplyFont(text, size, fontPath or FONT, '')
     text:SetJustifyH('LEFT')
     text:SetWordWrap(false)
     return text
+end
+
+local function DetailText(parent, size)
+    return CardText(parent, size, BUI.ThemeFontPath('body'))
 end
 
 local function Dismiss()
@@ -232,7 +236,7 @@ local function Build()
     close:SetPoint('TOPRIGHT', Pixel.Scale(-8), Pixel.Scale(-8))
     Widget.Unwrap(close)._keepMouseForTooltip = true
 
-    card.kicker = CardText(card, KICKER_SIZE)
+    card.kicker = DetailText(card, KICKER_SIZE)
     card.kicker:SetPoint('TOPLEFT', Pixel.Scale(PAD), -Pixel.Scale(PAD))
     card.kicker:SetWidth(Pixel.Scale(inner - CLOSE_SIZE - 6))
 
@@ -258,7 +262,7 @@ local function Build()
     card.name:SetPoint('BOTTOMLEFT', card.portal, 'RIGHT', Pixel.Scale(BOX_PAD), Pixel.Scale(LINE_GAP / 2))
     card.name:SetWidth(Pixel.Scale(textWidth))
 
-    card.meta = CardText(box, META_SIZE)
+    card.meta = DetailText(box, META_SIZE)
     card.meta:SetPoint('TOPLEFT', card.portal, 'RIGHT', Pixel.Scale(BOX_PAD), -Pixel.Scale(LINE_GAP))
     card.meta:SetWidth(Pixel.Scale(textWidth))
 
@@ -309,7 +313,7 @@ BuildRow = function(index)
     row.name:SetPoint('BOTTOMLEFT', portal, 'RIGHT', Pixel.Scale(ROW_GAP), Pixel.Scale(LINE_GAP / 2))
     row.name:SetWidth(Pixel.Scale(textWidth))
 
-    row.key = CardText(row, LINE_SIZE)
+    row.key = DetailText(row, LINE_SIZE)
     row.key:SetPoint('TOPLEFT', portal, 'RIGHT', Pixel.Scale(ROW_GAP), -Pixel.Scale(LINE_GAP / 2))
     row.key:SetWidth(Pixel.Scale(textWidth))
 
@@ -317,7 +321,7 @@ BuildRow = function(index)
     row.score:SetJustifyH('RIGHT')
     row.score:SetPoint('BOTTOMRIGHT', row, 'RIGHT', -Pixel.Scale(ROW_PAD), Pixel.Scale(LINE_GAP / 2))
 
-    row.best = CardText(row, BEST_SIZE)
+    row.best = DetailText(row, BEST_SIZE)
     row.best:SetJustifyH('RIGHT')
     row.best:SetPoint('TOPRIGHT', row, 'RIGHT', -Pixel.Scale(ROW_PAD), -Pixel.Scale(LINE_GAP / 2))
     return row
