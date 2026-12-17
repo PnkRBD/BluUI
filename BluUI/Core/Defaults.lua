@@ -525,14 +525,13 @@ BUI.Defaults = {
 				cardOpacity    = 98,
 				cardBorder     = true,
 				cardTexture    = 'FLAT',
-				showQuestIcons = false,
-				showDashes     = false,
+				showQuestIcons = true,
 				customColors   = true,
 				colors = {
-					title     = { 1, 0.82, 0.25 },
+					title     = { 0.9, 0.9, 0.93 },
 					hover     = { 1, 1, 1 },
 					objective = { 0.85, 0.85, 0.9 },
-					completed = { 0.45, 0.85, 0.45 },
+					completed = { 0.3, 0.84, 0.52 },
 					ready     = { 0.35, 1, 0.45 },
 					timeLeft  = { 1, 0.45, 0.45 },
 				},
@@ -2161,6 +2160,8 @@ for _, prefix in ipairs({ 'combo', 'vengeanceFrags', 'holy', 'arcane', 'shard', 
 end
 
 BUI.DeprecatedKeys = {
+	['skinning.objectivetrackerSettings.showDashes'] = true,
+	['skinning.objectivetrackerSettings.trackerTrackSpec'] = true,
 	['socialFavoritesOnly']     = true,
 	['weeklyMplusHistoryView']  = true,
 	['bestialWrathOverlay']     = true,

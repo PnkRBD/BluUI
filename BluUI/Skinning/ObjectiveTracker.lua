@@ -25,7 +25,6 @@ local FLASH_SECONDS       = 0.7
 local GLYPH_SIZE          = 10
 local BAR_LABEL_SIZE      = 11
 local HEADER_TEXT_INSET   = 11
-local RULE_GAP            = 8
 local MINIMIZE_SIZE       = 15
 local KEY_TOOL_WIDTH      = 120
 local MODIFIER_KEYS       = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true, LMETA = true, RMETA = true }
@@ -37,6 +36,53 @@ local POI_BUTTON_SCALE    = 0.8
 local POI_ANCHOR_OFFSET_X = -10
 local FLAT_TEXTURE        = 'Interface\\Buttons\\WHITE8X8'
 local CHECK_ATLAS         = 'ui-questtracker-tracker-check'
+
+local HEADER_TITLE = 'Objectives'
+local COUNT_GAP = 6
+local SECTION_COUNT_ALPHA = 0.7
+local GLYPH_ICON_SIZE = 12
+local GLYPH_TEXT_GAP = 7
+local PROGRESS_BAR_HEIGHT = 4
+local PROGRESS_LABEL_GAP = 3
+
+local QUEST_GLYPHS = {
+	campaign = { texture = BUI.C.MEDIA_PATH .. 'tracker_campaign', color = { 0.96, 0.65, 0.14 } },
+	recipe = { texture = BUI.C.MEDIA_PATH .. 'tracker_recipe', color = { 0.71, 0.55, 1 } },
+}
+
+local GLYPH_KIND_BY_TRACKER = {
+	CampaignQuestObjectiveTracker = 'campaign',
+	ProfessionsRecipeTracker = 'recipe',
+}
+
+local QUEST_ICONS = {
+	shapes = {
+		Recurring = 'UI-QuestPoiRecurring-QuestNumber',
+		Important = 'UI-QuestPoiImportant-QuestNumber',
+		Meta = 'UI-QuestPoiWrapper-QuestNumber',
+		Legendary = 'UI-QuestPoiLegendary-QuestNumber',
+	},
+	turnIn = {
+		Recurring = 'UI-QuestPoiRecurring-QuestBangTurnIn',
+		Important = 'UI-QuestPoiImportant-QuestBangTurnIn',
+		Meta = 'UI-QuestPoiWrapper-QuestBangTurnIn',
+		Legendary = 'UI-QuestPoiLegendary-QuestBangTurnIn',
+	},
+	normalShape = 'UI-QuestPoi-QuestNumber',
+	normalTurnIn = 'UI-QuestIcon-TurnIn-Normal',
+	inProgress = 'Quest-In-Progress-Icon-yellow',
+	inProgressFollowed = 'Quest-In-Progress-Icon-Brown',
+	bonusShape = 'worldquest-questmarker-epic',
+	bonusFollowedShape = 'worldquest-questmarker-epic-supertracked',
+	bonusMark = 'Bonus-Objective-Star',
+	followedSuffix = '-SuperTracked',
+	names = {},
+}
+
+local UNCOUNTED_TRACKERS = {
+	ScenarioObjectiveTracker = true,
+	UIWidgetObjectiveTracker = true,
+}
 
 local TRACKER_NAMES = {
 	'ScenarioObjectiveTracker',
@@ -71,23 +117,29 @@ local checkIcons = {}
 local wrapAdjustedText = { titles = {}, objectives = {} }
 local readyQuestIDs = {}
 local readyByQuest, nextReadyByQuest = {}, {}
-local trackerCard, topStrip, headerCounts, headerFilter
+local trackerCard, topStrip
 local trackerSkinned = false
-local trackerStashScale, trackerFadedOut
-local watchedCount, readyCount = 0, 0
+local trackerStashScale, trackerFadedOut, writingTrackerAlpha
+local ReskinSkippedBlocks
+
+local function TrackerOffScreen()
+	return trackerStashScale ~= nil or trackerFadedOut == true
+end
 local fontGeneration = 1
 local pendingMenuQuestID
 local questClassificationLabels
 local styleColorKeys
 local Scenario = {}
-local QuestFilter = {}
 local QuestItem = { POSITION_KEY = 'trackerquestitem', SIZE = 40 }
 local QuestInfo = { WOWHEAD_URL = 'https://www.wowhead.com/%s=%d', previousObjectives = {} }
 local NO_OBJECTIVES = {}
+local LineCounts = { lines = {}, aligned = {} }
+local QuestGlyphs = { glyphs = {} }
+local Sections = { counts = {}, thinBars = {} }
 
 local context = Skin.Define('objectivetracker', {
 	name = 'Objective Tracker',
-	description = 'A dark panel behind the tracker, quest counts and track presets on the header, flat bars and square quest items.',
+	description = 'A dark panel behind the tracker, flat bars and square quest items.',
 	icon = 'Interface\\Icons\\INV_Misc_Book_07',
 	page = 'objectivetracker',
 	newLook = true,
@@ -104,14 +156,15 @@ local function GetSkinFont()
 	if fontName ~= LIBRARY_FONT_OPTION then
 		return sharedMedia:Fetch('font', fontName, true) or FONT
 	end
-	return FONT
+	return BUI.WindowFont() or FONT
 end
 
 local function ApplySkinFont(fontString, role)
 	local entry = restoreFonts[fontString]
 	if not entry then
 		local font, size, flags = fontString:GetFont()
-		entry = { font = font, size = size, flags = flags }
+		local shadowX, shadowY = fontString:GetShadowOffset()
+		entry = { font = font, size = size, flags = flags, shadowX = shadowX, shadowY = shadowY }
 		restoreFonts[fontString] = entry
 	elseif entry.role == role and entry.generation == fontGeneration then
 		return
@@ -119,6 +172,7 @@ local function ApplySkinFont(fontString, role)
 	entry.role, entry.generation = role, fontGeneration
 	local settings = GetSettings()
 	Pixel.ApplyFont(fontString, settings.fontSize + ROLE_SIZE_DELTA[role], GetSkinFont(), settings.fontOutline and 'OUTLINE' or '')
+	fontString:SetShadowOffset(0, 0)
 end
 
 local function SetRawText(fontString, value)
@@ -164,8 +218,22 @@ local function ApplyPanelStyle(panel)
 	panel:SetBackdropBorderColor(borderRed, borderGreen, borderBlue, borderAlpha)
 end
 
+local function ListPanel()
+	local list = Skin.TrackerList
+	if list and list.Active() then return list.panel end
+	return nil
+end
+
+local function SyncQuestList()
+	if Skin.TrackerList then Skin.TrackerList.Sync() end
+end
+
+local function RefreshQuestList()
+	if Skin.TrackerList then Skin.TrackerList.RefreshSoon() end
+end
+
 local function TopStripDocked()
-	return trackerCard and trackerCard:IsShown()
+	return trackerCard ~= nil and trackerCard:IsShown()
 end
 
 local function StyleTopStrip()
@@ -241,6 +309,9 @@ end
 
 local function PlaceTopStrip()
 	if not topStrip then return end
+	local shown = Skin.IsSkinEnabled('questoverlay') and ListPanel() == nil
+	topStrip:SetShown(shown)
+	if not shown then return end
 	local edge = Pixel.PixelSize(1)
 	topStrip:ClearAllPoints()
 	if TopStripDocked() then
@@ -281,17 +352,24 @@ local function TrackerClamp()
 	trackerFrame:SetClampRectInsets(insetLeft, insetRight, insetTop, insetBottom)
 end
 
+local function SetOwnTrackerAlpha(alpha)
+	writingTrackerAlpha = true
+	ObjectiveTrackerFrame:SetAlpha(alpha)
+	writingTrackerAlpha = nil
+end
+
 local function StashTracker(stashed)
 	if stashed == (trackerStashScale ~= nil) then return end
 	local trackerFrame = ObjectiveTrackerFrame
 	if stashed then
 		trackerStashScale = trackerFrame:GetScale()
 		trackerFrame:SetScaleBase(TRACKER_STASH_SCALE)
-		trackerFrame:SetAlpha(0)
+		SetOwnTrackerAlpha(0)
 	else
 		trackerFrame:SetScaleBase(trackerStashScale)
-		trackerFrame:SetAlpha(BUI.Visibility.InPetBattle() and 0 or 1)
+		SetOwnTrackerAlpha((trackerFadedOut or BUI.Visibility.InPetBattle()) and 0 or 1)
 		trackerStashScale = nil
+		ReskinSkippedBlocks()
 	end
 	SyncTrackerCardShown()
 	TrackerClamp()
@@ -299,10 +377,12 @@ end
 
 local function ApplyTrackerHidden()
 	if InCombatLockdown() then
+		PlaceTopStrip()
 		BUI.Events:AfterCombat(ApplyTrackerHidden, 'Skinning.TrackerHidden')
 		return
 	end
-	StashTracker(Enabled() and GetSettings().trackerHidden == true)
+	StashTracker(Enabled() and (GetSettings().trackerHidden == true or ListPanel() ~= nil))
+	PlaceTopStrip()
 end
 
 local function FadeTrackerForPetBattle(active)
@@ -313,10 +393,14 @@ end
 BUI.Visibility.OnPetBattle('ObjectiveTracker', FadeTrackerForPetBattle)
 
 local function OnTrackerAlpha(_, alpha)
-	local fadedOut = not IsSecret(alpha) and alpha == 0 and not trackerStashScale
+	if writingTrackerAlpha or IsSecret(alpha) then return end
+	local fadedOut = alpha == 0
+	if trackerStashScale and not fadedOut then SetOwnTrackerAlpha(0) end
 	if fadedOut == (trackerFadedOut or false) then return end
 	trackerFadedOut = fadedOut or nil
 	SyncTrackerCardShown()
+	if not fadedOut and not trackerStashScale then ReskinSkippedBlocks() end
+	if Skin.TrackerList then Skin.TrackerList.SetFaded(fadedOut) end
 end
 
 local function CreateTrackerCard(trackerFrame)
@@ -342,6 +426,8 @@ local function CreateTrackerCard(trackerFrame)
 		if GetSettings().showHeaderRow == false then header:Hide() end
 	end))
 end
+
+Skin.PlaceTrackerStrip = PlaceTopStrip
 
 function Skin.AttachTrackerStrip(frame)
 	topStrip = frame
@@ -399,7 +485,99 @@ local function IsReadyBlock(block)
 	return questID and readyQuestIDs[questID] == true
 end
 
-local function OnSetStringText(block, fontString, _, _, colorStyle, useHighlight)
+function LineCounts.Split(text)
+	if type(text) ~= 'string' or IsSecret(text) then return nil end
+	local count, rest = text:match('^(%d+/%d+)%s+(.+)$')
+	if count then return count, rest end
+	return text:match('^(%d+%%)%s+(.+)$')
+end
+
+function LineCounts.Paint(count, colorStyle)
+	local key = colorStyle and StyleColorKey(colorStyle)
+	if key ~= 'completed' then
+		count:SetTextColor(Painter.Color('skinLabel'))
+	elseif GetSettings().customColors == false then
+		count:SetTextColor(colorStyle.r, colorStyle.g, colorStyle.b)
+	else
+		count:SetTextColor(TrackerColorRGB('completed'))
+	end
+end
+
+function LineCounts.Ensure(line)
+	local count = line.__buiCount
+	if count then return count end
+	count = line:CreateFontString(nil, 'ARTWORK')
+	count:SetJustifyH('RIGHT')
+	count:SetPoint('TOPRIGHT', line, 'TOPRIGHT', 0, 0)
+	ApplySkinFont(count, 'line')
+	line.__buiCount = count
+	return count
+end
+
+function LineCounts.Clear(line)
+	line.__buiCountRest = nil
+	local count = line.__buiCount
+	if not count then return end
+	count:Hide()
+	line.Text:SetPoint('RIGHT', line, 'RIGHT', 0, 0)
+	LineCounts.lines[line] = nil
+end
+
+function LineCounts.Apply(line, text, colorStyle)
+	local countText, rest = LineCounts.Split(text)
+	if not countText then
+		LineCounts.Clear(line)
+		return
+	end
+
+	local fontString = line.Text
+	local heightBefore = fontString:GetHeight()
+	local count = LineCounts.Ensure(line)
+	count:SetText(countText)
+	LineCounts.Paint(count, colorStyle)
+	count:Show()
+	fontString:SetPoint('RIGHT', count, 'LEFT', -Pixel.Scale(COUNT_GAP), 0)
+	SetRawText(fontString, rest)
+
+	if fontString:GetHeight() > heightBefore + 0.5 then
+		SetRawText(fontString, text)
+		LineCounts.Clear(line)
+		return
+	end
+
+	LineCounts.lines[line] = text
+	line.__buiCountRest = rest
+end
+
+function LineCounts.Sync(line)
+	local text = line.Text:GetText()
+	if text == nil or IsSecret(text) or text == line.__buiCountRest then return end
+	LineCounts.Apply(line, text, line.Text.colorStyle)
+end
+
+function LineCounts.AlignUnderTitle(line)
+	if not line.Dash or line.Icon or LineCounts.aligned[line] then return end
+	LineCounts.aligned[line] = true
+	line.Text:SetPoint('LEFT', line, 'LEFT', 0, 0)
+end
+
+function LineCounts.RestoreAll()
+	for line, fullText in pairs(LineCounts.lines) do
+		SetRawText(line.Text, fullText)
+		LineCounts.Clear(line)
+	end
+	for line in pairs(LineCounts.aligned) do
+		line.Text:SetPoint('LEFT', line.Dash, 'RIGHT', 0, 0)
+		LineCounts.aligned[line] = nil
+	end
+end
+
+local function OnSetStringText(block, fontString, text, _, colorStyle, useHighlight)
+	if TrackerOffScreen() then return end
+	if fontString ~= block.HeaderText then
+		local line = fontString:GetParent()
+		if line and line.Text == fontString then LineCounts.Apply(line, text, colorStyle) end
+	end
 	if GetSettings().customColors == false then return end
 	if fontString == block.HeaderText and IsReadyBlock(block) then
 		fontString:SetTextColor(TrackerColorRGB(useHighlight and 'hover' or 'ready'))
@@ -411,6 +589,7 @@ local function OnSetStringText(block, fontString, _, _, colorStyle, useHighlight
 end
 
 local function OnUpdateHighlight(block)
+	if TrackerOffScreen() then return end
 	if GetSettings().customColors == false then return end
 	local headerText = block.HeaderText
 	if headerText then
@@ -709,7 +888,7 @@ local function InstallMenuHook()
 end
 
 local function SingleLineTitlesEnabled()
-	return GetSettings().singleLineTitles ~= false
+	return GetSettings().singleLineTitles == true
 end
 
 local function ApplyWrap(fontStrings, wrap)
@@ -854,101 +1033,6 @@ local function HideQuestTip()
 	LibWidget.HideTip()
 end
 
-function QuestFilter.HasActive()
-	local spec = GetSettings().trackerTrackSpec
-	return spec ~= nil and spec ~= 'all'
-end
-
-function QuestFilter.Trackable(info)
-	return not info.isHeader and not info.isTask and (not info.isBounty or C_QuestLog.IsComplete(info.questID))
-end
-
-function QuestFilter.Wanted(spec, info, inZoneHeader)
-	if spec == 'all' then return true end
-	if spec == 'zone' then return info.isOnMap or inZoneHeader end
-	if spec == 'campaign' then return (info.campaignID or 0) ~= 0 end
-	if spec == 'daily' then return (info.frequency or 0) >= Enum.QuestFrequency.Daily end
-	if spec == 'ready' then return C_QuestLog.IsComplete(info.questID) end
-end
-
-function QuestFilter.Retrack(spec)
-	if InCombatLockdown() then
-		BUI.Events:AfterCombat(function() QuestFilter.Retrack(spec) end, 'Skinning.TrackerRetrack')
-		return
-	end
-	GetSettings().trackerTrackSpec = spec
-	QuestFilter.UpdateTint()
-	local numEntries = C_QuestLog.GetNumQuestLogEntries()
-	local maxWatches = Constants.QuestWatchConsts.MAX_QUEST_WATCHES
-	local superTracked = C_SuperTrack.GetSuperTrackedQuestID()
-	if not IsShiftKeyDown() then
-		for entryIndex = 1, numEntries do
-			local info = C_QuestLog.GetInfo(entryIndex)
-			if info and info.questID ~= superTracked and QuestFilter.Trackable(info) then C_QuestLog.RemoveQuestWatch(info.questID) end
-		end
-	end
-	local zoneName = GetRealZoneText()
-	local inZoneHeader = false
-	for entryIndex = 1, numEntries do
-		local info = C_QuestLog.GetInfo(entryIndex)
-		if info and not info.isHidden then
-			if info.isHeader then
-				inZoneHeader = info.title == zoneName
-			elseif QuestFilter.Trackable(info) and QuestFilter.Wanted(spec, info, inZoneHeader) then
-				if C_QuestLog.GetNumQuestWatches() >= maxWatches then break end
-				C_QuestLog.AddQuestWatch(info.questID)
-			end
-		end
-	end
-	C_QuestLog.SortQuestWatches()
-end
-
-function QuestFilter.UpdateTint()
-	if not headerFilter then return end
-	if QuestFilter.HasActive() then
-		headerFilter.glyph:SetVertexColor(Painter.Color('skinTitle'))
-	else
-		PaintGlyph(headerFilter.glyph, false)
-	end
-end
-
-function QuestFilter.ShowMenu()
-	local settings = GetSettings()
-	local items = { { title = 'TRACK' } }
-	for _, preset in ipairs({
-		{ spec = 'zone', label = 'Current Zone' },
-		{ spec = 'campaign', label = 'Campaign' },
-		{ spec = 'daily', label = 'Daily & Weekly' },
-		{ spec = 'ready', label = 'Completed' },
-		{ spec = 'all', label = 'All Quests' },
-	}) do
-		local spec = preset.spec
-		items[#items + 1] = {
-			text = preset.label,
-			checked = settings.trackerTrackSpec == spec,
-			callback = function()
-				QuestFilter.Retrack(spec)
-				QuestFilter.ShowMenu()
-				return true
-			end,
-		}
-	end
-	Skin.ContextMenu(items, { width = 180, anchor = headerFilter, point = 'TOPRIGHT', relPt = 'BOTTOMRIGHT', offsetY = -4 })
-end
-
-local function UpdateHeaderCounts()
-	if not headerCounts then return end
-	if watchedCount == 0 then
-		headerCounts:SetText('')
-		return
-	end
-	local text = watchedCount .. ' tracked'
-	if readyCount > 0 then
-		text = ('%s |cff%s\194\183 %d ready|r'):format(text, READY_COUNT_HEX, readyCount)
-	end
-	headerCounts:SetText(text)
-end
-
 function QuestInfo.AnnounceObjectives(questID, previousFinished)
 	local finished = {}
 	for objectiveIndex, objective in ipairs(C_QuestLog.GetQuestObjectives(questID) or {}) do
@@ -972,14 +1056,11 @@ local function RefreshQuestCache()
 	local chime, readyChanged = false, false
 	wipe(readyQuestIDs)
 	wipe(nextReadyByQuest)
-	watchedCount, readyCount = 0, 0
 	for watchIndex = 1, C_QuestLog.GetNumQuestWatches() do
 		local questID = C_QuestLog.GetQuestIDForQuestWatchIndex(watchIndex)
 		if questID then
-			watchedCount = watchedCount + 1
 			local ready = C_QuestLog.IsComplete(questID)
 			if ready then
-				readyCount = readyCount + 1
 				readyQuestIDs[questID] = true
 				if readyByQuest[questID] == false then
 					chime = true
@@ -994,7 +1075,6 @@ local function RefreshQuestCache()
 	end
 	readyByQuest, nextReadyByQuest = nextReadyByQuest, readyByQuest
 	QuestInfo.previousObjectives = objectivesByQuest or NO_OBJECTIVES
-	UpdateHeaderCounts()
 	if readyChanged then RepaintSkinColors() end
 	QuestItem.Update()
 	if chime then BUI.PlaySoundByName(GetSettings().completionSound) end
@@ -1029,7 +1109,130 @@ local function OnQuestProgress(_, questID)
 end
 
 local function DashesVisible()
-	return not Enabled() or GetSettings().showDashes == true
+	return not Enabled()
+end
+
+local function QuestGlyphsWanted()
+	return Enabled() and GetSettings().showQuestIcons ~= false
+end
+
+function QuestGlyphs.ClassificationName(questID)
+	local names = QUEST_ICONS.names
+	if not next(names) then
+		for name in pairs(QUEST_ICONS.shapes) do
+			local value = Enum.QuestClassification[name]
+			if value then names[value] = name end
+		end
+	end
+	return names[C_QuestInfoSystem.GetQuestClassification(questID)]
+end
+
+function QuestGlyphs.IconAtlases(questID, isComplete, followed)
+	if C_QuestLog.IsWorldQuest(questID) then
+		local tagInfo = C_QuestLog.GetQuestTagInfo(questID)
+		if tagInfo then return nil, QuestUtil.GetWorldQuestAtlasInfo(questID, tagInfo, false) end
+	end
+	if C_QuestLog.IsQuestTask(questID) then
+		return followed and QUEST_ICONS.bonusFollowedShape or QUEST_ICONS.bonusShape, QUEST_ICONS.bonusMark
+	end
+
+	local name = QuestGlyphs.ClassificationName(questID)
+	local shape = name and QUEST_ICONS.shapes[name] or QUEST_ICONS.normalShape
+	if followed then shape = shape .. QUEST_ICONS.followedSuffix end
+
+	if isComplete then
+		return shape, name and QUEST_ICONS.turnIn[name] or QUEST_ICONS.normalTurnIn
+	end
+	return shape, followed and QUEST_ICONS.inProgressFollowed or QUEST_ICONS.inProgress
+end
+
+function QuestGlyphs.Kind(block)
+	local tracker = block.parentModule
+	local trackerName = tracker and tracker:GetName()
+	if not trackerName then return nil end
+	return GLYPH_KIND_BY_TRACKER[trackerName]
+end
+
+function QuestGlyphs.Ensure(block)
+	local glyph = block.__buiGlyph
+	if glyph then return glyph end
+	local size = Pixel.Scale(GLYPH_ICON_SIZE)
+	glyph = block:CreateTexture(nil, 'ARTWORK')
+	glyph:SetSize(size, size)
+	glyph:SetPoint('TOPRIGHT', block.HeaderText, 'TOPLEFT', -Pixel.Scale(GLYPH_TEXT_GAP), 0)
+	block.__buiGlyph = glyph
+	QuestGlyphs.glyphs[glyph] = true
+	return glyph
+end
+
+function QuestGlyphs.Apply(block)
+	if not block.HeaderText then return end
+	local wanted = QuestGlyphsWanted()
+	local kind = wanted and QuestGlyphs.Kind(block)
+	local poiButton = block.poiButton
+	if poiButton and hiddenPoiButtons[poiButton] and Enabled() then
+		poiButton:SetAlpha(wanted and not kind and 1 or 0)
+	end
+	if not kind then
+		if block.__buiGlyph then block.__buiGlyph:Hide() end
+		return
+	end
+
+	local look = QUEST_GLYPHS[kind]
+	local glyph = QuestGlyphs.Ensure(block)
+	glyph:SetTexture(look.texture)
+	glyph:SetVertexColor(look.color[1], look.color[2], look.color[3])
+	glyph:Show()
+end
+
+function QuestGlyphs.Refresh()
+	if not Enabled() then
+		for glyph in pairs(QuestGlyphs.glyphs) do glyph:Hide() end
+		return
+	end
+	ForEachTrackedBlock(QuestGlyphs.Apply)
+end
+
+function Sections.CountBlocks(tracker)
+	local count = 0
+	for _, blocks in pairs(tracker.usedBlocks) do
+		for _ in pairs(blocks) do count = count + 1 end
+	end
+	return count
+end
+
+function Sections.PlaceCount(header)
+	local count = Sections.counts[header]
+	if not count then return end
+	local text = header.Text
+	count:ClearAllPoints()
+	count:SetPoint('LEFT', text, 'LEFT', text:GetUnboundedStringWidth() + Pixel.Scale(COUNT_GAP), 0)
+end
+
+function Sections.PaintCount(count)
+	local red, green, blue = Painter.Color('skinLabel')
+	count:SetTextColor(red, green, blue, SECTION_COUNT_ALPHA)
+end
+
+function Sections.Update()
+	if TrackerOffScreen() then return end
+	local firstShown = true
+	for _, tracker in ipairs(ObjectiveTrackerFrame.modules) do
+		local header = tracker.Header
+		local shown = tracker:GetContentsHeight() > 0
+		local rule = header and header.__buiRule
+		if rule then rule:SetShown(shown and not firstShown) end
+
+		local count = header and Sections.counts[header]
+		if count then
+			local counted = not UNCOUNTED_TRACKERS[tracker:GetName()]
+			local blockCount = counted and Sections.CountBlocks(tracker) or 0
+			count:SetText(blockCount > 0 and blockCount or '')
+			Sections.PlaceCount(header)
+		end
+
+		if shown then firstShown = false end
+	end
 end
 
 local function ApplyDashAlpha()
@@ -1037,49 +1240,19 @@ local function ApplyDashAlpha()
 	for dash in pairs(dashFontStrings) do dash:SetAlpha(alpha) end
 end
 
-local function SetPoiButtonVisible(button, visible)
-	button:SetAlpha(visible and 1 or 0)
-	button:EnableMouse(visible)
+local function ApplyPoiButton(button)
+	local skinned = Enabled()
+	button:SetAlpha(skinned and 0 or 1)
+	button:EnableMouse(not skinned or QuestGlyphsWanted())
 end
 
 local function ApplyPoiVisibility()
-	local visible = not Enabled() or GetSettings().showQuestIcons == true
-	for button in pairs(hiddenPoiButtons) do SetPoiButtonVisible(button, visible) end
-end
-
-local function HeaderControls(parent, anchor)
-	local filterButton = CreateFrame('Button', nil, parent)
-	filterButton:SetSize(Pixel.PixelSize(MINIMIZE_SIZE), Pixel.PixelSize(MINIMIZE_SIZE))
-	filterButton:SetPoint('RIGHT', anchor, 'LEFT', -Pixel.Scale(4), 0)
-	local filterGlyph = filterButton:CreateTexture(nil, 'OVERLAY')
-	LibWidget.SetGlyph(filterGlyph, BUILib.GetLibMedia('eye'))
-	filterGlyph:SetPoint('CENTER', 0, 0)
-	filterGlyph:SetSize(Pixel.Scale(GLYPH_SIZE + 2), Pixel.Scale(GLYPH_SIZE + 2))
-	filterButton.glyph = filterGlyph
-	headerFilter = filterButton
-	filterButton:SetScript('OnEnter', function()
-		PaintGlyph(filterGlyph, true)
-	end)
-	filterButton:SetScript('OnLeave', QuestFilter.UpdateTint)
-	filterButton:SetScript('OnClick', QuestFilter.ShowMenu)
-	QuestFilter.UpdateTint()
-
-	headerCounts = parent:CreateFontString(nil, 'ARTWORK')
-	ApplySkinFont(headerCounts, 'line')
-	headerCounts:SetPoint('RIGHT', filterButton, 'LEFT', -Pixel.Scale(8), 0)
-	headerCounts:SetJustifyH('RIGHT')
-	headerCounts:SetTextColor(Painter.Color('skinLabel'))
-	UpdateHeaderCounts()
+	for button in pairs(hiddenPoiButtons) do ApplyPoiButton(button) end
+	QuestGlyphs.Refresh()
 end
 
 local function DecorateHeader(trackerFrame)
-	local header = trackerFrame.Header
-	local enabled = Enabled()
-	if enabled and not headerFilter then HeaderControls(header, header.MinimizeButton) end
-	SetRawText(header.Text, enabled and 'OBJECTIVES' or trackerFrame.headerText)
-	if not headerFilter then return end
-	headerFilter:SetShown(enabled)
-	headerCounts:SetShown(enabled)
+	SetRawText(trackerFrame.Header.Text, Enabled() and HEADER_TITLE or trackerFrame.headerText)
 end
 
 local function ApplyHeaderRowVisibility()
@@ -1151,24 +1324,25 @@ local function SkinMinimizeButton(header)
 	Hook(header, 'SetCollapsed', SetCollapsedGlyph)
 end
 
-local function PlaceHeaderRule(header)
-	local text = header.Text
-	header.__buiRule:SetPoint('LEFT', text, 'LEFT', text:GetUnboundedStringWidth() + Pixel.Scale(RULE_GAP), 0)
-end
-
-local function UpperHeader(header)
-	local text = header.Text
-	local value = text:GetText()
-	if not value or value == header.__buiUpper then return end
-	header.__buiOriginal = value
-	header.__buiUpper = value:upper()
-	SetRawText(text, header.__buiUpper)
-	PlaceHeaderRule(header)
-end
-
 local function OnSetHeader(module)
 	local header = module.Header
-	if header and header.__buiSkinned then UpperHeader(header) end
+	if header and header.__buiSkinned then Sections.PlaceCount(header) end
+end
+
+local function AddSectionParts(header, inset)
+	local rule = Track(header:CreateTexture(nil, 'ARTWORK'))
+	rule:SetHeight(Pixel.PixelSize(1))
+	rule:SetPoint('TOPLEFT', header, 'TOPLEFT', inset, 0)
+	rule:SetPoint('TOPRIGHT', header, 'TOPRIGHT', 0, 0)
+	header.__buiRule = rule
+	rules[rule] = true
+	PaintRule(rule)
+
+	local count = Track(header:CreateFontString(nil, 'ARTWORK'))
+	ApplySkinFont(count, 'line')
+	count:SetJustifyH('LEFT')
+	Sections.PaintCount(count)
+	Sections.counts[header] = count
 end
 
 local function SkinHeader(header, isContainer)
@@ -1184,24 +1358,15 @@ local function SkinHeader(header, isContainer)
 	text:ClearAllPoints()
 	text:SetPoint('LEFT', header, 'LEFT', inset, 0)
 
-	local rule = Track(header:CreateTexture(nil, 'ARTWORK'))
-	rule:SetHeight(Pixel.PixelSize(1))
-	header.__buiRule = rule
-	rules[rule] = true
-	PaintRule(rule)
-
 	if isContainer then
-		rule:SetPoint('BOTTOMLEFT', header, 'BOTTOMLEFT', inset, 0)
-		rule:SetPoint('BOTTOMRIGHT')
 		headerRoles[text] = 'skinTitle'
 		ApplySkinFont(text, 'header')
 	else
-		rule:SetPoint('RIGHT', header.MinimizeButton, 'LEFT', -Pixel.Scale(RULE_GAP), 0)
+		AddSectionParts(header, inset)
 		headerRoles[text] = 'skinLabel'
 		moduleHeaders[header] = true
-		ApplySkinFont(text, 'caption')
-		UpperHeader(header)
-		PlaceHeaderRule(header)
+		ApplySkinFont(text, 'line')
+		Sections.PlaceCount(header)
 	end
 	text:SetTextColor(Painter.Color(headerRoles[text]))
 	SkinMinimizeButton(header)
@@ -1215,14 +1380,51 @@ local function PaintBar(bar)
 	bar:SetStatusBarColor(Painter.Color('skinLabel'))
 end
 
-local function SkinBar(bar)
+local function PaintProgressBar(bar)
+	bar:SetStatusBarColor(Painter.Color('accent'))
+end
+
+local function ProgressTrack(bar)
+	local track = bar:CreateTexture(nil, 'BACKGROUND', nil, -8)
+	track:SetAllPoints(bar)
+	Painter.Fill(track, 'skinBorder')
+	return track
+end
+
+function Sections.ThinBar(bar)
+	if not Sections.thinBars[bar] then Sections.thinBars[bar] = bar:GetHeight() end
+	bar:SetHeight(Pixel.Scale(PROGRESS_BAR_HEIGHT))
+
+	local label = bar.Label
+	if not label then return end
+	ApplySkinFont(label, 'line')
+	label:ClearAllPoints()
+	label:SetPoint('BOTTOMRIGHT', bar, 'TOPRIGHT', 0, Pixel.Scale(PROGRESS_LABEL_GAP))
+	label:SetJustifyH('RIGHT')
+	label:SetTextColor(Painter.Color('skinLabel'))
+end
+
+function Sections.RestoreBars()
+	for bar, height in pairs(Sections.thinBars) do
+		bar:SetHeight(height)
+		local label = bar.Label
+		if label then
+			label:ClearAllPoints()
+			label:SetPoint('CENTER', bar, 'CENTER', 0, -1)
+			label:SetJustifyH('LEFT')
+			label:SetTextColor(1, 1, 1)
+		end
+	end
+end
+
+local function SkinBar(bar, thin)
 	if not bar or bar.__buiSkinned then return end
 	bar.__buiSkinned = true
 
 	LibSkin.StripTextures(bar)
 	bar:SetStatusBarTexture(FLAT_TEXTURE)
-	Painter.Custom(bar, PaintBar)
-	local backdrop = CardBackdrop(bar)
+	Painter.Custom(bar, thin and PaintProgressBar or PaintBar)
+	local backdrop = thin and ProgressTrack(bar) or CardBackdrop(bar)
 	skinnedBars[bar] = backdrop
 	bar:HookScript('OnShow', function(self)
 		backdrop:SetShown(Enabled() and self:IsShown())
@@ -1230,7 +1432,9 @@ local function SkinBar(bar)
 	backdrop:SetShown(Enabled() and bar:IsShown())
 
 	local label = bar.Label
-	if label then
+	if thin then
+		Sections.ThinBar(bar)
+	elseif label then
 		Pixel.ApplyFont(label, BAR_LABEL_SIZE, FONT, 'OUTLINE')
 		label:ClearAllPoints()
 		label:SetPoint('CENTER', bar, 'CENTER', 0, 0)
@@ -1297,7 +1501,7 @@ local function SkinItemButton(button)
 end
 
 local function PaintCheck(icon)
-	if icon.__buiCheck then icon:SetVertexColor(Painter.Color('skinTitle')) end
+	if icon.__buiCheck then icon:SetVertexColor(TrackerColorRGB('completed')) end
 end
 
 local function ShowCheck(icon, atlas)
@@ -1339,6 +1543,8 @@ end
 local function SkinLine(line, wantWrap)
 	SkinCheck(line)
 	SkinBlockText(line.Text, 'line', wrapAdjustedText.objectives, wantWrap)
+	LineCounts.AlignUnderTitle(line)
+	LineCounts.Sync(line)
 	local dash = line.Dash
 	if dash and not dashFontStrings[dash] then
 		dashFontStrings[dash] = true
@@ -1368,6 +1574,7 @@ local function HookBlock(block)
 end
 
 local function OnAddBlock(_, block)
+	if TrackerOffScreen() then return end
 	if block.addedRegions then
 		local raise = not InCombatLockdown()
 		local raisedLevel = block:GetFrameLevel() + 5
@@ -1386,14 +1593,22 @@ local function OnAddBlock(_, block)
 	if poiButton and not hiddenPoiButtons[poiButton] then
 		hiddenPoiButtons[poiButton] = true
 		poiButton:SetScale(POI_BUTTON_SCALE)
-		SetPoiButtonVisible(poiButton, GetSettings().showQuestIcons == true)
+		ApplyPoiButton(poiButton)
 	end
+	QuestGlyphs.Apply(block)
 	if not block.__buiHooked then HookBlock(block) end
+end
+
+function ReskinSkippedBlocks()
+	if not Enabled() then return end
+	ForEachTrackedBlock(function(block) OnAddBlock(nil, block) end)
+	RepaintSkinColors()
+	Sections.Update()
 end
 
 local function OnGetProgressBar(tracker, key)
 	local progressBar = tracker.usedProgressBars[key]
-	if progressBar then SkinBar(progressBar.Bar) end
+	if progressBar then SkinBar(progressBar.Bar, true) end
 end
 
 local function OnGetTimerBar(tracker, key)
@@ -1520,15 +1735,15 @@ end
 local function PaintHeaders()
 	for text, role in pairs(headerRoles) do text:SetTextColor(Painter.Color(role)) end
 	for chevron in pairs(chevrons) do PaintGlyph(chevron, false) end
-	if headerCounts then headerCounts:SetTextColor(Painter.Color('skinLabel')) end
-	QuestFilter.UpdateTint()
+	for _, count in pairs(Sections.counts) do Sections.PaintCount(count) end
 end
 
 local function ApplyTextSettings()
 	fontGeneration = fontGeneration + 1
 	for fontString, entry in pairs(restoreFonts) do ApplySkinFont(fontString, entry.role) end
-	for header in pairs(moduleHeaders) do PlaceHeaderRule(header) end
+	for header in pairs(moduleHeaders) do Sections.PlaceCount(header) end
 	ApplyCardStyle()
+	RefreshQuestList()
 end
 
 local function HookTracker(tracker)
@@ -1549,6 +1764,7 @@ local function InstallTracker(trackerFrame)
 	EventRegistry:RegisterCallback('OnQuestBlockHeader.OnEnter', Guard(OnQuestBlockHeaderEnter), context)
 	Hook(trackerFrame, 'UpdateClampOffsets', TrackerClamp)
 	Hook(trackerFrame, 'Init', DecorateHeader)
+	Hook(trackerFrame, 'Update', Sections.Update)
 	CreateTrackerCard(trackerFrame)
 	EachTracker(HookTracker)
 
@@ -1561,6 +1777,7 @@ local function InstallTracker(trackerFrame)
 		ApplyCardStyle()
 		PaintRules()
 		PaintHeaders()
+		RefreshQuestList()
 	end))
 end
 
@@ -1578,12 +1795,14 @@ local function SkinTracker(trackerFrame)
 	for button in pairs(hiddenPoiButtons) do button:SetScale(POI_BUTTON_SCALE) end
 	for _, texture in ipairs(hiddenTextures) do ReassertHidden(texture) end
 	for icon in pairs(checkIcons) do ShowCheck(icon, icon:GetAtlas()) end
+	for bar in pairs(Sections.thinBars) do Sections.ThinBar(bar) end
 	Scenario.SyncStageBackdrop(ScenarioObjectiveTracker.StageBlock)
 
 	ApplyPoiVisibility()
 	ApplyDashAlpha()
 	ApplyTitleWrap()
 	ApplyTextSettings()
+	Sections.Update()
 	PaintRules()
 	PaintHeaders()
 	ApplyTrackerColors()
@@ -1592,6 +1811,7 @@ local function SkinTracker(trackerFrame)
 	ApplyHeaderRowVisibility()
 	ApplyTrackerHidden()
 	RefreshQuestCacheSoon()
+	SyncQuestList()
 end
 
 local function RestoreTracker()
@@ -1618,15 +1838,14 @@ local function RestoreTracker()
 	for icon in pairs(checkIcons) do RestoreCheck(icon) end
 	for fontString, entry in pairs(restoreFonts) do
 		if entry.font then fontString:SetFont(entry.font, entry.size, entry.flags) end
+		if entry.shadowX then fontString:SetShadowOffset(entry.shadowX, entry.shadowY) end
 		entry.generation = nil
 	end
 	for header, color in pairs(restoreHeaders) do
 		header.Text:SetTextColor(color[1], color[2], color[3], color[4])
-		if header.__buiOriginal then
-			header.Text:SetText(header.__buiOriginal)
-			header.__buiUpper = nil
-		end
 	end
+	LineCounts.RestoreAll()
+	Sections.RestoreBars()
 
 	trackerFrame.NineSlice:SetAlpha(ObjectiveTrackerManager.backgroundAlpha)
 	trackerFrame:UpdateClampOffsets()
@@ -1639,6 +1858,37 @@ local function RestoreTracker()
 	ApplyTrackerHidden()
 	RepaintBlizzardColors()
 	QuestItem.Update()
+	SyncQuestList()
+end
+
+Skin.Tracker = {
+	Settings = GetSettings,
+	Enabled = Enabled,
+	FontPath = GetSkinFont,
+	Glyphs = QUEST_GLYPHS,
+	QuestIconAtlases = QuestGlyphs.IconAtlases,
+	SplitCount = LineCounts.Split,
+	Color = TrackerColorRGB,
+	HideTip = HideQuestTip,
+	ApplyPanelStyle = ApplyPanelStyle,
+	Sync = ApplyTrackerHidden,
+}
+
+function Skin.Tracker.FontSize(role)
+	return GetSettings().fontSize + ROLE_SIZE_DELTA[role]
+end
+
+function Skin.Tracker.FontFlags()
+	return GetSettings().fontOutline and 'OUTLINE' or ''
+end
+
+function Skin.Tracker.ShowQuestTip(owner, questID)
+	OnQuestBlockHeaderEnter(nil, owner, questID, false)
+end
+
+function Skin.Tracker.CardBounds()
+	if not trackerCard or not trackerCard:IsShown() then return nil end
+	return trackerCard:GetRight(), trackerCard:GetTop(), trackerCard:GetWidth()
 end
 
 context.Window('ObjectiveTrackerFrame', { install = InstallTracker, skin = SkinTracker })
@@ -1680,7 +1930,7 @@ local function BuildBoards(ui, parent, width)
 	end
 
 	local fontItems = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
-	table.insert(fontItems, 1, { value = LIBRARY_FONT_OPTION, text = 'Tooltip Font' })
+	table.insert(fontItems, 1, { value = LIBRARY_FONT_OPTION, text = 'Window font' })
 	local textureItems = BUI.BuildTextureDropdownItems()
 	table.insert(textureItems, 1, { value = FLAT_TEXTURE_OPTION, text = 'Flat' })
 
@@ -1690,7 +1940,7 @@ local function BuildBoards(ui, parent, width)
 		{ icon = 'text', tooltip = 'Size, outline and wrapping', title = 'Font', options = {
 			{ label = 'Size', min = 8, max = 16, step = 1, get = function() return settings.fontSize end, set = Store('fontSize') },
 			{ label = 'Outlined text', get = OffByDefault('fontOutline'), set = Store('fontOutline') },
-			{ label = 'Single-line titles', separator = true, get = OnByDefault('singleLineTitles'), set = Store('singleLineTitles', ApplyTitleWrap) },
+			{ label = 'Single-line titles', separator = true, get = OffByDefault('singleLineTitles'), set = Store('singleLineTitles', ApplyTitleWrap) },
 			{ label = 'Single-line objectives', get = OnByDefault('singleLineObjectives'), set = Store('singleLineObjectives', ApplyTitleWrap) },
 		} },
 	}, Guard(ApplyTextSettings))
@@ -1727,19 +1977,17 @@ local function BuildBoards(ui, parent, width)
 	}, ApplyLines)
 
 	local quests = ui.Board(parent, width, { stacked = true, title = 'Quests', description = 'What the tracker shows and how it tells you about progress.' })
-	quests:AddSwitch('Objectives header', OnByDefault('showHeaderRow'), function(value)
-		settings.showHeaderRow = value
-		if value == false then
-			settings.trackerTrackSpec = nil
-			QuestFilter.UpdateTint()
-		end
-		ApplyHeaderRowVisibility()
-	end, 'Quest counts and track presets above the list')
-	quests:AddSwitch('Quest type icons', OffByDefault('showQuestIcons'), Store('showQuestIcons', ApplyPoiVisibility))
-	quests:AddSwitch('Objective dashes', OffByDefault('showDashes'), Store('showDashes', ApplyDashAlpha), 'A dash in front of each objective')
+	quests:AddSwitch('Objectives header', OnByDefault('showHeaderRow'), Store('showHeaderRow', ApplyHeaderRowVisibility), 'The Objectives title row above the list')
+	quests:AddSwitch('Compact list', OnByDefault('questList'), Store('questList', function()
+		if Skin.TrackerList then Skin.TrackerList.Sync() end
+	end), 'One line per quest, the quest you follow on top')
+	quests:AddSwitch('Quest type icons', OnByDefault('showQuestIcons'), Store('showQuestIcons', ApplyPoiVisibility), 'A small mark for campaign, repeating and crafting')
 	quests:AddSwitch('Quest tooltips', OnByDefault('questTooltip'), Store('questTooltip'), 'Quest details when you hover a quest')
 	quests:AddSwitch('Completion messages', OffByDefault('completionMessage'), Store('completionMessage'), 'Say on screen when an objective or quest is done')
-	quests:AddSwitch('Hide the tracker', OffByDefault('trackerHidden'), Store('trackerHidden', ApplyTrackerHidden), 'Hide the objective tracker completely')
+	quests:AddSwitch('Hide the tracker', OffByDefault('trackerHidden'), Store('trackerHidden', function()
+		ApplyTrackerHidden()
+		SyncQuestList()
+	end), 'Hide the objective tracker completely')
 	quests:AddTools('Completion sound', 'Plays when a quest is ready to turn in', {
 		{ entries = BUI.BuildSoundDropdownItems(), get = function() return settings.completionSound or 'None' end, set = Store('completionSound') },
 		{ icon = 'play', tooltip = 'Hear it', onClick = function() BUI.PlaySoundByName(settings.completionSound) end },

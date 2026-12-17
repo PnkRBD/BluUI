@@ -340,10 +340,7 @@ do
 
 	local function CreateOverlayCheckbox(parent, label, dbKey, tooltip)
 		local checkbox = Controls.StampCheckbox(parent, label, false, function(checked)
-			GetDB()[dbKey] = checked
-			UpdateRegistration()
-			local pageSync = Settings._pageToggles and Settings._pageToggles[dbKey]
-			if pageSync then pageSync(checked) end
+			Settings.SetQuestAutomation(dbKey, checked)
 		end, nil, true, tooltip, 'compact')
 		local frame = Widget.Unwrap(checkbox)
 		frame.dbKey = dbKey
@@ -355,20 +352,18 @@ do
 		for _, checkbox in ipairs(overlayCheckboxes) do
 			checkbox:SetValue(db[checkbox.dbKey])
 		end
+		local questList = BUI.Skinning.TrackerList
+		if questList then questList.SyncCog() end
 	end
 
-	local overlayHolder
-
 	local function CreateOverlay()
-		overlayHolder = CreateFrame('Frame', nil, ObjectiveTrackerFrame, 'BackdropTemplate')
-		local holder = overlayHolder
+		local holder = CreateFrame('Frame', nil, ObjectiveTrackerFrame, 'BackdropTemplate')
 		holder:SetHeight(Pixel.Scale(38))
 		local contentInset = BUI.Skinning.AttachTrackerStrip(holder)
-		holder:SetShown(BUI.Skinning.IsSkinEnabled('questoverlay'))
 
 		local items = {
-			{ 'Auto-Accept', 'autoAcceptQuests', 'Accept quests and gossip options. Hold shift to skip.' },
-			{ 'Auto-Complete', 'autoCompleteQuests', 'Turn in quests, taking the best-value reward.' },
+			{ 'Auto-accept', 'autoAcceptQuests', 'Accept quests and gossip options. Hold shift to skip.' },
+			{ 'Auto-complete', 'autoCompleteQuests', 'Turn in quests, taking the best-value reward.' },
 		}
 
 		local previousCheckbox
@@ -395,16 +390,21 @@ do
 	Settings.ToggleAutoAcceptQuests = QuestToggle
 	Settings.ToggleAutoCompleteQuests = QuestToggle
 
+	function Settings.SetQuestAutomation(dbKey, enabled)
+		GetDB()[dbKey] = enabled
+		QuestToggle()
+		local pageSync = Settings._pageToggles and Settings._pageToggles[dbKey]
+		if pageSync then pageSync(enabled) end
+	end
+
 	BUI.Events:OnLogin('QuestOverlaySkin', function()
 		local Skin = BUI.Skinning
 		Skin.RegisterSkin('questoverlay', {
 			name = 'Quest Auto Accept & Complete',
-			description = 'Two checkboxes above the objective tracker: accept quests automatically, and turn them in automatically.',
+			description = 'Accept quests automatically and turn them in automatically, switched from the tracker: in its cog menu, or two checkboxes above Blizzard\'s tracker.',
 			icon = 'Interface\\Icons\\INV_Misc_Note_01',
 		})
-		Skin.OnToggle('questoverlay', function(enabled)
-			if overlayHolder then overlayHolder:SetShown(enabled) end
-		end)
+		Skin.OnToggle('questoverlay', Skin.PlaceTrackerStrip)
 	end)
 end
 
