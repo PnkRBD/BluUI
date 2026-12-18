@@ -45,7 +45,7 @@ function Mage.Initialize()
         auraSpellSet  = SALVO_SPELLS,
         stackDriver   = true,
         getStacks     = GetStacks,
-        getCustomText = Display.LabelWithCount,
+        getCustomText = Display.CountText,
         isActive      = Mage.IsArcane,
         textOnly      = true,
     }).Initialize()
