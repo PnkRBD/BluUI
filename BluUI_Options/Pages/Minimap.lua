@@ -361,6 +361,12 @@ local function BuildPreview(band)
 		return pixels
 	end
 
+	local function OutwardNudge(bar, corner)
+		if not bar.outside then return 0, 0 end
+		if bar.grow == 'RIGHT' or bar.grow == 'LEFT' then return 0, corner:find('TOP') and -1 or 1 end
+		return corner:find('RIGHT') and -1 or 1, 0
+	end
+
 	local function YardsAtZoom()
 		return MINIMAP_YARDS[Minimap:GetZoom() + 1]
 	end
@@ -631,7 +637,8 @@ local function BuildPreview(band)
 				local color = bar.tileColor
 				frame:SetSize(max(2, PreviewPixels(layout.width)), max(2, PreviewPixels(layout.height)))
 				frame:ClearAllPoints()
-				frame:SetPoint(layout.corner, mapFrame, layout.mapPoint, edge.x, edge.y)
+				local nudgeX, nudgeY = OutwardNudge(bar, layout.corner)
+				frame:SetPoint(layout.corner, mapFrame, layout.mapPoint, edge.x + nudgeX, edge.y + nudgeY)
 				for slot = 1, count do
 					local tile = BarTile(frame, slot)
 					local entry = entries[slot - more]
@@ -672,13 +679,17 @@ local function BuildPreview(band)
 		DrawBars(Placement(showInactive and Shown or Live))
 	end
 
-	local clockLabel = overlay:CreateFontString(nil, 'OVERLAY')
+	local textLayer = CreateFrame('Frame', nil, stage)
+	textLayer:SetAllPoints(mapFrame)
+	textLayer:SetFrameLevel(overlay:GetFrameLevel() + 1)
+
+	local clockLabel = textLayer:CreateFontString(nil, 'OVERLAY')
 	Pixel.ApplyFont(clockLabel, 9, FONT, '')
-	local zoneLabel = overlay:CreateFontString(nil, 'OVERLAY')
+	local zoneLabel = textLayer:CreateFontString(nil, 'OVERLAY')
 	Pixel.ApplyFont(zoneLabel, 8, FONT, '')
-	local difficultyLabel = overlay:CreateFontString(nil, 'OVERLAY')
+	local difficultyLabel = textLayer:CreateFontString(nil, 'OVERLAY')
 	Pixel.ApplyFont(difficultyLabel, 9, FONT, '')
-	local banner = CreateFrame('Frame', nil, overlay)
+	local banner = CreateFrame('Frame', nil, textLayer)
 	local bannerBackground = banner:CreateTexture(nil, 'BACKGROUND')
 	bannerBackground:SetPoint('CENTER')
 	local bannerBorder = banner:CreateTexture(nil, 'ARTWORK')
@@ -711,8 +722,8 @@ local function BuildPreview(band)
 	local PlaceText
 
 	local function MakeTextDragger(name, fontString, keyX, keyY, onStop)
-		local button = CreateFrame('Button', nil, overlay)
-		button:SetFrameLevel(overlay:GetFrameLevel() + 5)
+		local button = CreateFrame('Button', nil, textLayer)
+		button:SetFrameLevel(textLayer:GetFrameLevel() + 5)
 		button:SetPoint('CENTER', fontString, 'CENTER')
 		button:RegisterForDrag('LeftButton')
 
@@ -834,24 +845,24 @@ local function BuildPreview(band)
 		local anchor = Datatext.MINIMAP_ANCHORS[config.anchor] or Datatext.MINIMAP_ANCHORS.BOTTOM
 		local side = borderFrame:GetWidth()
 		local fontPath = BUI.GetModuleFont(config)
-		local fontSize = max(6, floor(config.fontSize * scale + 0.5))
+		local fontSize = max(6, floor(config.fontSize * uiScale + 0.5))
 		Pixel.ApplyFont(textSizer, fontSize, fontPath)
 		for index = 1, count do
 			textSizer:SetText(texts[index])
 			textWidths[index] = math.ceil(textSizer:GetStringWidth())
 		end
 
-		local fixedWidth = anchor.fullWidth and side or (config.width > 0 and config.width * scale or nil)
-		local fixedHeight = not anchor.fullWidth and side or (config.height > 0 and config.height * scale or nil)
-		local spacing = config.spacing * scale
-		local lineHeight = (config.fontSize + layout.lineExtra) * scale
+		local fixedWidth = anchor.fullWidth and side or (config.width > 0 and PreviewMeasure(config.width) or nil)
+		local fixedHeight = not anchor.fullWidth and side or (config.height > 0 and PreviewMeasure(config.height) or nil)
+		local spacing = PreviewMeasure(config.spacing)
+		local lineHeight = PreviewMeasure(config.fontSize + layout.lineExtra)
 		local vertical = config.orientation == 'VERTICAL'
 		local width, height
 		if vertical then
-			width, height = Datatext.LayoutColumn(textWidths, count, spacing, layout.columnInset * scale, lineHeight, fixedWidth, fixedHeight, textLayout)
+			width, height = Datatext.LayoutColumn(textWidths, count, spacing, PreviewMeasure(layout.columnInset), lineHeight, fixedWidth, fixedHeight, textLayout)
 		else
-			width = Datatext.LayoutRow(textWidths, count, spacing, layout.rowInset * scale, fixedWidth, config.align, textLayout)
-			height = fixedHeight or layout.rowHeight * scale
+			width = Datatext.LayoutRow(textWidths, count, spacing, PreviewMeasure(layout.rowInset), fixedWidth, config.align, textLayout)
+			height = fixedHeight or PreviewMeasure(layout.rowHeight)
 		end
 
 		local justify = config.align == 'SPREAD' and 'CENTER' or config.align
@@ -872,7 +883,7 @@ local function BuildPreview(band)
 			part:Show()
 		end
 
-		local gap = PreviewPixels(config.gap)
+		local gap = PreviewMeasure(config.gap)
 		local inside = config.anchor == 'INSIDE_TOP' or config.anchor == 'INSIDE_BOTTOM'
 		local shift = inside and 0 or -0.5
 		PlaceStage(shift * anchor.offsetX * (width + gap), shift * anchor.offsetY * (height + gap))
