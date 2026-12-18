@@ -12,7 +12,6 @@ local TITLE_SCALE = 1.3
 local ROW_NAME_SCALE = 1.5
 local HEADER_ART_ALPHA = 0.45
 local DIM_ALPHA = 0.55
-local SLOT_EDGE_PIXELS = 3
 local TYPE_FRAME_KEYS = { 'RaidFrame', 'MythicFrame', 'PVPFrame', 'WorldFrame' }
 
 local context = Skin.Define('greatvault', {
@@ -61,31 +60,10 @@ local function StyleItemFrame(itemFrame)
 	Face(itemFrame.Name)
 end
 
-local function BlackEdges(activity)
-	if activity._buiEdges then return end
-	local edges = {}
-	local thickness = BUI.Pixel.PixelSizeFor(activity, SLOT_EDGE_PIXELS)
-	for edgeIndex = 1, 4 do
-		local edge = context.Own(activity:CreateTexture(nil, 'OVERLAY', nil, 7))
-		FlatTexture(edge, 0, 0, 0, 1)
-		edges[edgeIndex] = edge
-	end
-	edges[1]:SetPoint('TOPLEFT')
-	edges[1]:SetPoint('BOTTOMRIGHT', activity, 'TOPRIGHT', 0, -thickness)
-	edges[2]:SetPoint('BOTTOMLEFT')
-	edges[2]:SetPoint('TOPRIGHT', activity, 'BOTTOMRIGHT', 0, thickness)
-	edges[3]:SetPoint('TOPLEFT', 0, -thickness)
-	edges[3]:SetPoint('BOTTOMRIGHT', activity, 'BOTTOMLEFT', thickness, thickness)
-	edges[4]:SetPoint('TOPRIGHT', 0, -thickness)
-	edges[4]:SetPoint('BOTTOMLEFT', activity, 'BOTTOMRIGHT', -thickness, thickness)
-	activity._buiEdges = edges
-end
-
 local function SkinActivity(activity)
 	local active = activity.unlocked or activity.hasRewards
 	Skin.TipFont(activity.Threshold, active and 'body' or 'label')
 	Skin.TipFont(activity.Progress, active and 'body' or 'label')
-	BlackEdges(activity)
 	if not activity._buiActivity then
 		activity._buiActivity = true
 		Hook(activity.ItemFrame, 'SetDisplayedItem', StyleItemFrame)
