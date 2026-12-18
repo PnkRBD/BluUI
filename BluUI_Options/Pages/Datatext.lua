@@ -315,6 +315,15 @@ local function LabelToggle(entry, config, after)
 	end }
 end
 
+local function OrderChanged(config)
+	if not config.order then return false end
+	local current, standard = Datatext.ResolveOrder(config), Datatext.ResolveOrder({})
+	for index = 1, #standard do
+		if current[index] ~= standard[index] then return true end
+	end
+	return false
+end
+
 local function DatatextsBoard(ui, parent, width, config, page, after)
 	local order = Datatext.ResolveOrder(config)
 	local active, off = {}, {}
@@ -326,14 +335,13 @@ local function DatatextsBoard(ui, parent, width, config, page, after)
 		stacked = true,
 		title = 'Datatexts',
 		description = 'What the bar shows, top to bottom here is left to right on the bar. Drag a row to reorder it.',
-		buttons = {
-			{ text = 'Default order', icon = 'reset', onClick = function()
-				config.order = nil
-				after()
-				page:RebuildCurrent()
-			end },
-		},
 	})
+	local orderLink = BUI.ResetLink(ui, board.frame, 'Default order', function()
+		config.order = nil
+		after()
+		page:RebuildCurrent()
+	end, function() return OrderChanged(config) end)
+	orderLink:SetPoint('TOPRIGHT', board.frame, 'TOPRIGHT', 0, -ui.STACK_TITLE_TOP)
 	if #off > 0 then
 		local row = board:AddRow('Add a datatext', 'It joins the end of the bar', MENU_WIDTH)
 		local dropdown = ui.Dropdown(row, MENU_WIDTH, function()
@@ -351,6 +359,7 @@ local function DatatextsBoard(ui, parent, width, config, page, after)
 			return menu
 		end)
 		dropdown:SetPoint('RIGHT', -ui.ROW_INSET, 0)
+		dropdown.label:SetText('Choose a datatext')
 	end
 	board:DragList(function(index, delta, count)
 		Layout.ShiftBlock(active, index, delta, count)
@@ -363,7 +372,10 @@ local function DatatextsBoard(ui, parent, width, config, page, after)
 		end
 		config.order = order
 		page:Resize()
-	end, after)
+	end, function()
+		after()
+		Repaint()
+	end)
 	for _, id in ipairs(active) do
 		local entry = Datatext.Get(id)
 		local row = board:AddDragRow(entry.name, LIST_ROOM + TOGGLE_ROOM + (entry.options and COG_ROOM or 0))
@@ -388,12 +400,13 @@ BUI.DatatextsBoard = DatatextsBoard
 
 local function SettingsBoard(ui, parent, width, config, index)
 	local isPanel = Datatext.IsPanel(config)
-	local board = ui.Board(parent, width, {
+	if not BUI.FactoryOf(config) then BUI.SetFactory(config, Datatext.NewBarDefaults(config.kind)) end
+	local board = BUI.ResetLinkBoard(ui, ui.Board(parent, width, {
 		stacked = true,
 		title = config.name,
 		description = isPanel and 'A blank backdrop to tuck other frames on. Unlock it with the eye in the header to drag it around, right-click it to lock it again.'
 			or 'A strip of datatexts. Unlock it with the eye in the header to drag it around, right-click it to lock it again.',
-	})
+	}), 'Reset all')
 	board:AddTools('Settings', isPanel and 'Colors, title, size and position' or 'Colors, text, layout, behavior and position', BarTools(config, index), Apply)
 	return board
 end
