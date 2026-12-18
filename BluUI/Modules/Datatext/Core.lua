@@ -47,6 +47,8 @@ local BAR_DEFAULTS = {
     y            = 0,
 }
 
+local PANEL_DEFAULTS = { width = 260, height = 120, bgAlpha = 0.6 }
+
 local function FillDefaults(destination, source)
     for key, default in pairs(source) do
         if type(default) == 'table' then
@@ -187,12 +189,21 @@ function Datatext.AddBar(kind)
         x = 0, y = -40 * (newIndex - 2),
     }
     if kind == 'PANEL' then
-        config.width, config.height, config.bgAlpha = 260, 120, 0.6
+        config.width, config.height, config.bgAlpha = PANEL_DEFAULTS.width, PANEL_DEFAULTS.height, PANEL_DEFAULTS.bgAlpha
     end
     ApplyBarDefaults(config)
     list[newIndex] = config
     Datatext.Apply()
     return newIndex
+end
+
+function Datatext.NewBarDefaults(kind)
+    local defaults = CopyTable(BAR_DEFAULTS)
+    if kind == 'PANEL' then
+        for key, value in pairs(PANEL_DEFAULTS) do defaults[key] = value end
+    end
+    defaults.point, defaults.relPoint, defaults.x, defaults.y = nil, nil, nil, nil
+    return defaults
 end
 
 function Datatext.DeleteBar(index)
