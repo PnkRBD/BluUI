@@ -7,7 +7,7 @@ local Pixel = BUI.Pixel
 local Painter = BUI.Painter
 local Tracker = Skin.Tracker
 
-local List = { rows = {}, sections = {}, texts = {}, open = {}, enabled = false, faded = false, watchingReagents = false, watchingCooldown = false }
+local List = { rows = {}, sections = {}, texts = {}, open = {}, cogs = {}, enabled = false, faded = false, watchingReagents = false, watchingCooldown = false }
 Skin.TrackerList = List
 
 local PAD = 10
@@ -616,13 +616,23 @@ function List.ShowCogMenu(anchor)
 end
 
 function List.SyncCog()
-	local header = List.header
-	if not header then return end
 	local automation = BUI.GetDB().automation
 	local anyOn = automation.autoAcceptQuests == true or automation.autoCompleteQuests == true
-	local dot = header.settings.dot
-	dot:SetShown(QuestAutomationShown() and anyOn)
-	PaintRole(dot, 'accent')
+	for _, cog in ipairs(List.cogs) do
+		cog.dot:SetShown(QuestAutomationShown() and anyOn)
+		PaintRole(cog.dot, 'accent')
+	end
+end
+
+function List.NewCog(parent, title)
+	local cog = NewGlyphButton(parent, COG_TEXTURE, COG_SIZE)
+	cog:SetPoint('LEFT', title, 'RIGHT', Scaled(TEXT_GAP - 3), 0)
+	cog:SetScript('OnClick', List.ShowCogMenu)
+	cog.dot = NewGlyph(cog, DOT_TEXTURE, COG_DOT_SIZE)
+	cog.dot:SetPoint('CENTER', cog.glyph, 'TOPRIGHT', 0, 0)
+	List.cogs[#List.cogs + 1] = cog
+	List.SyncCog()
+	return cog
 end
 
 function List.BuildHeader(panel)
@@ -640,11 +650,7 @@ function List.BuildHeader(panel)
 	header.collapse:SetPoint('RIGHT', header, 'RIGHT', -Scaled(PAD - 3), 0)
 	header.collapse:SetScript('OnClick', List.ToggleAll)
 
-	header.settings = NewGlyphButton(header, COG_TEXTURE, COG_SIZE)
-	header.settings:SetPoint('LEFT', header.title, 'RIGHT', Scaled(TEXT_GAP - 3), 0)
-	header.settings:SetScript('OnClick', List.ShowCogMenu)
-	header.settings.dot = NewGlyph(header.settings, DOT_TEXTURE, COG_DOT_SIZE)
-	header.settings.dot:SetPoint('CENTER', header.settings.glyph, 'TOPRIGHT', 0, 0)
+	List.NewCog(header, header.title)
 
 	List.header = header
 end

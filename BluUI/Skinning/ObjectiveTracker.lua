@@ -117,7 +117,7 @@ local checkIcons = {}
 local wrapAdjustedText = { titles = {}, objectives = {} }
 local readyQuestIDs = {}
 local readyByQuest, nextReadyByQuest = {}, {}
-local trackerCard, topStrip
+local trackerCard, topStrip, trackerCog
 local trackerSkinned = false
 local trackerStashScale, trackerFadedOut, writingTrackerAlpha
 local ReskinSkippedBlocks
@@ -328,6 +328,7 @@ local function UpdateCardAnchors()
 end
 
 local function PlaceTopStrip()
+	if trackerCog then trackerCog:SetShown(ListChosen()) end
 	if not topStrip then return end
 	local shown = Skin.IsSkinEnabled('questoverlay') and not ListChosen()
 	topStrip:SetShown(shown)
@@ -1442,6 +1443,10 @@ local function SkinHeader(header, isContainer)
 	if isContainer then
 		headerRoles[text] = 'skinTitle'
 		ApplySkinFont(text, 'header')
+		if Skin.TrackerList then
+			trackerCog = Skin.TrackerList.NewCog(header, text)
+			PlaceTopStrip()
+		end
 	else
 		AddSectionParts(header, inset)
 		headerRoles[text] = 'skinLabel'
