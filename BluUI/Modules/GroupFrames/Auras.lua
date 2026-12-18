@@ -156,7 +156,7 @@ local function KindStyle(settings, kind)
 		stackPos       = config.stackPos,
 		stackOffsetX   = config.stackOffsetX,
 		stackOffsetY   = config.stackOffsetY,
-		showCd         = true,
+		showCd         = config.showTimer ~= false,
 		cdSize         = config.cdSize,
 		cdPos          = config.cdPos,
 		cdOffsetX      = config.cdOffsetX,

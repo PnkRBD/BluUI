@@ -35,6 +35,7 @@ local function AuraContainer(options)
 		stackPos      = "BOTTOMRIGHT",
 		stackOffsetX  = 0,
 		stackOffsetY  = 0,
+		showTimer     = true,
 		cdSize        = 11,
 		cdPos         = "CENTER",
 		cdOffsetX     = 0,
@@ -103,14 +104,12 @@ local function CommonSettings(sizes)
 		buffs = AuraContainer({
 			enabled = sizes.buffsOn, source = "mine", size = sizes.smallAura,
 			spacing = sizes.auraGap, rowSpacing = sizes.auraGap, max = sizes.buffMax, perRow = sizes.buffMax,
-			growDirection = "RIGHT", anchorPoint = "BOTTOMLEFT", relativePoint = "TOPLEFT",
-			offsetY = 4,
+			growDirection = "LEFT", anchorPoint = "BOTTOMRIGHT", relativePoint = "BOTTOMRIGHT",
 		}),
 		debuffs = AuraContainer({
 			enabled = sizes.debuffsOn, source = "bossmob", size = sizes.smallAura,
 			spacing = sizes.auraGap, rowSpacing = sizes.auraGap, max = sizes.debuffMax, perRow = sizes.debuffMax,
-			growDirection = "LEFT", anchorPoint = "BOTTOMRIGHT", relativePoint = "TOPRIGHT",
-			offsetY = 4,
+			growDirection = "RIGHT", anchorPoint = "BOTTOMLEFT", relativePoint = "BOTTOMLEFT",
 		}),
 		bigDef = AuraContainer({
 			size = sizes.bigDefSize, max = 1, perRow = 1,
@@ -179,7 +178,7 @@ local RAID = CommonSettings({
 	nameOX = 3,
 	smallIcon = 16, markerIcon = 26, rezIcon = 24, readyIcon = 22,
 	combatIcon = 16, badgeSize = 22, iconY = 18,
-	smallAura = 18, auraGap = 1, buffMax = 4, debuffMax = 6, buffsOn = true, debuffsOn = false,
+	smallAura = 18, auraGap = 1, buffMax = 4, debuffMax = 6, buffsOn = true, debuffsOn = true,
 	bigDefSize = 24, bigDefOX = 2, ccSize = 20, ccMax = 3, hotSize = 8,
 	showAuraTooltips = true,
 })
@@ -215,6 +214,8 @@ MergeTable(RAID, {
 	showPwrText     = false,
 	healerOnlyPower = true,
 })
+RAID.debuffs.max = 4
+RAID.buffs.showTimer = false
 
 BUI.Defaults.profile.groupFrames = {
 	enabled            = true,
