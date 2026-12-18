@@ -535,8 +535,8 @@ function WidgetMethods:CreateText(config)
 	config = config or {}
 	local theme = getTheme()
 	local fontString = self.frame:CreateFontString(nil, config.layer or "OVERLAY")
-	BUILib.WriteFont(fontString, config.font or BUILib.GetFont(), config.size or theme.fontSize, config.outline or "")
 	fontString:SetShadowOffset(0, 0)
+	BUILib.WriteFont(fontString, config.font or BUILib.GetFont(), config.size or theme.fontSize, config.outline or "")
 	fontString:SetTextColor(unpack(config.color or theme.text.primary))
 	if config.text then fontString:SetText(config.text) end
 	if config.wrap then fontString:SetWordWrap(true) end

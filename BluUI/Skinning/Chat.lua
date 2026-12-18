@@ -785,6 +785,7 @@ local function StyleTab(tab)
 	StripTabRegions(tab)
 	EnsureTabArt(tab)
 	tab:SetHeight(Config.insetTop)
+	ApplyShadow(text)
 	BUI.SetFont(text, ResolveFont(), Config.tabFontSize, Config.tabFontFlags)
 	text:SetWordWrap(false)
 	text:SetJustifyH('CENTER')
@@ -798,7 +799,6 @@ local function StyleTab(tab)
 	text:ClearAllPoints()
 	text:SetPoint('CENTER', tab, 'CENTER', 0, 0)
 	if tab.conversationIcon then tab.conversationIcon:Hide() end
-	ApplyShadow(text)
 	ApplyTabColor(tab, IsTabSelected(tab))
 	ApplyTabAlpha(tab)
 end
@@ -1672,9 +1672,9 @@ local function StartTabPulse(tab)
 	if tab._buiPulse or IsTabSelected(tab) then return end
 	local text = tab._buiText
 	local overlay = PulseText(tab)
-	BUI.SetFont(overlay, text:GetFont())
 	overlay:SetShadowOffset(text:GetShadowOffset())
 	overlay:SetShadowColor(text:GetShadowColor())
+	BUI.SetFont(overlay, text:GetFont())
 	overlay:SetJustifyH(text:GetJustifyH())
 	overlay:SetWordWrap(false)
 	overlay:SetText(text:GetText())
@@ -1709,8 +1709,8 @@ local function ApplySettings()
 
 	for frameIndex = 1, #skinnedFrames do
 		local chatFrame = skinnedFrames[frameIndex]
-		ApplyChatFont(chatFrame)
 		ApplyShadow(chatFrame)
+		ApplyChatFont(chatFrame)
 		chatFrame:SetClampRectInsets(0, 0, 0, 0)
 		chatFrame:SetFading(Config.msgFade)
 		chatFrame:SetTimeVisible(Config.msgFadeTime)

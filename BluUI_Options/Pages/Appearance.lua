@@ -264,7 +264,7 @@ local function TextSection(ui, parent, width)
 		resetTip = 'Back to the BluUI font', reset = function() SetFont(BUI.C.DEFAULT_FONT) end,
 	})
 	OptionRow(ui, section, width, {
-		name = 'Slug rendering', sub = 'Thicker outline on every BluUI font',
+		name = 'Slug rendering', sub = 'Sharper outlined text',
 		avatar = function(row) return ui.IconAvatar(row, SWATCH_SIZE, 'glow') end,
 		items = OnOff(function() return General().fontSlug end, function(value)
 			General().fontSlug = value

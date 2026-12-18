@@ -283,9 +283,17 @@ end
 
 local fontRegions = setmetatable({}, { __mode = 'k' })
 
+local function HasShadow(region)
+    if not region.GetShadowOffset then return false end
+    local offsetX, offsetY = region:GetShadowOffset()
+    if (offsetX or 0) == 0 and (offsetY or 0) == 0 then return false end
+    local _, _, _, alpha = region:GetShadowColor()
+    return (alpha or 0) > 0
+end
+
 function Pixel.SetFont(region, font, size, flags)
     fontRegions[region] = true
-    local applied = BUI.ApplySlug(flags)
+    local applied = BUI.ApplySlug(flags, HasShadow(region))
     local written = region:SetFont(font, size, applied)
     BUI.SmoothSlug(region, applied)
     return written
@@ -304,12 +312,11 @@ function Pixel.ApplyFont(fontString, size, fontPath, flags)
     local currentFont, currentSize, currentFlags = fontString:GetFont()
     if currentFont == font and currentSize == size and currentFlags == applied then return false end
 
+    fontString:SetShadowColor(0, 0, 0, 0)
+    fontString:SetShadowOffset(0, 0)
     if not Pixel.SetFont(fontString, font, size, outline) then
         Pixel.SetFont(fontString, BUI.C.BLIZZARD_FONT, size, outline)
     end
-
-    fontString:SetShadowColor(0, 0, 0, 0)
-    fontString:SetShadowOffset(0, 0)
     return true
 end
 

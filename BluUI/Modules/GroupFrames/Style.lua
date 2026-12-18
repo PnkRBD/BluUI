@@ -264,9 +264,9 @@ local function BuildPower(frame, unit)
 end
 
 local function ApplyText(fontString, parent, textSettings, fontFile)
-	BUI.SetFont(fontString, fontFile, textSettings.size, textSettings.outline)
 	fontString:SetShadowColor(0, 0, 0, 0)
 	fontString:SetShadowOffset(0, 0)
+	BUI.SetFont(fontString, fontFile, textSettings.size, textSettings.outline)
 	fontString:SetJustifyH(Util.JustifyFor(textSettings.anchor))
 	fontString:SetWordWrap(false)
 	fontString:ClearAllPoints()

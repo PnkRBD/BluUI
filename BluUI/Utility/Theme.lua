@@ -170,12 +170,14 @@ function BUI.GetModuleFont(moduleSettings)
 	return BUI.GetFontByName(moduleSettings and moduleSettings.font)
 end
 
-function BUI.ApplySlug(flags)
+function BUI.ApplySlug(flags, shadowed)
 	flags = (flags or ''):gsub('|?SLUG', '')
 	local general = GetGeneral()
 	if not general or not general.fontSlug then return flags end
+	if shadowed then return flags end
+	if not flags:find('OUTLINE') then return flags end
 	if flags:find('THICKOUTLINE') or flags:find('MONOCHROME') then return flags end
-	return flags == '' and 'SLUG' or (flags .. '|SLUG')
+	return flags .. '|SLUG'
 end
 
 function BUI.SmoothSlug(fontString, flags)
