@@ -16,11 +16,32 @@ function GroupFrames.ConfigSnippet(width, height)
 	]]):format(BUI.Pixel.Scale(width), BUI.Pixel.Scale(height))
 end
 
+local ButtonMethods        = getmetatable(CreateFrame("Button")).__index
+local RawRegisterUnitEvent = ButtonMethods.RegisterUnitEvent
+local RawUnregisterEvent   = ButtonMethods.UnregisterEvent
+
+local function SilenceEvents(child)
+	local unitEvents = child.unitEvents
+	if child._bluSilenced or not unitEvents then return end
+	child._bluSilenced = true
+	for event in pairs(unitEvents) do RawUnregisterEvent(child, event) end
+end
+
+local function WakeEvents(child)
+	if not child._bluSilenced then return end
+	child._bluSilenced = nil
+	local unit = child.__unit
+	if not unit then return end
+	for event in pairs(child.unitEvents) do RawRegisterUnitEvent(child, event, unit, child.__realUnit) end
+end
+
 local function ParkChild(child)
+	SilenceEvents(child)
 	if child._bluAurasBuilt then GroupFrames.RebindAuraUnit(child, nil) end
 end
 
 local function WakeChild(child)
+	WakeEvents(child)
 	if child._bluAurasBuilt then GroupFrames.RebindAuraUnit(child, child.unit) end
 end
 
