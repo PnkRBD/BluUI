@@ -1666,8 +1666,18 @@ local function HookBlock(block)
 	OnUpdateHighlight(block)
 end
 
+local function SkinBlockFonts(block)
+	if block.HeaderText then SkinBlockText(block.HeaderText, 'title', wrapAdjustedText.titles, not SingleLineTitlesEnabled()) end
+	if not block.usedLines then return end
+	local objectiveWrap = GetSettings().singleLineObjectives ~= true
+	for _, line in pairs(block.usedLines) do SkinBlockText(line.Text, 'line', wrapAdjustedText.objectives, objectiveWrap) end
+end
+
 local function OnAddBlock(_, block)
-	if TrackerOffScreen() then return end
+	if TrackerOffScreen() then
+		SkinBlockFonts(block)
+		return
+	end
 	if block.addedRegions then
 		local raise = not InCombatLockdown()
 		local raisedLevel = block:GetFrameLevel() + 5
