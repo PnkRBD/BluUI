@@ -87,6 +87,7 @@ local GROUPS = {
 		{ key = 'druidClearcasting',          name = 'Druid Clearcasting' },
 		{ key = 'mageArcaneSalvo',            name = 'Mage Arcane Salvo' },
 		{ key = 'paladinInfusionOfLight',     name = 'Paladin Infusion of Light' },
+		{ key = 'paladinHandOfDivinity',      name = 'Paladin Hand of Divinity' },
 	}},
 	{ header = 'Layout', sections = {
 		{ key = 'framePositions',  name = 'Frame Positions' },

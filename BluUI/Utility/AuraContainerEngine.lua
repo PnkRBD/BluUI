@@ -826,6 +826,10 @@ local function InitTextButton(driver, button)
 end
 
 local function InitStackButton(driver, button)
+	if not driver.countFormatter then
+		driver.countFormatter = C_StringUtil.CreateNumericRuleFormatter()
+	end
+	driver.countFormatter:SetBreakpoints({ { threshold = 0, format = driver.countFormat or '%d' } })
 	local text = button._buiDriverText
 	if text then
 		driver.style(text, button)
@@ -835,7 +839,7 @@ local function InitStackButton(driver, button)
 	text:SetPoint('CENTER', button, 'CENTER', 0, 0)
 	button._buiDriverText = text
 	driver.style(text, button)
-	button:SetApplicationCount(text, {})
+	button:SetApplicationCount(text, { formatter = driver.countFormatter })
 end
 
 function Engine.SyncAuraCooldownDriver(driver, wanted, spellSet, stamp, width, height, styleCooldown)
@@ -846,7 +850,8 @@ function Engine.SyncAuraTextDriver(driver, wanted, spellSet, stamp, width, heigh
 	SyncButtonDriver(driver, wanted, spellSet, stamp, width, height, InitTextButton, styleText)
 end
 
-function Engine.SyncAuraStackDriver(driver, wanted, spellSet, stamp, width, height, styleText)
+function Engine.SyncAuraStackDriver(driver, wanted, spellSet, stamp, width, height, styleText, countFormat)
+	driver.countFormat = countFormat
 	SyncButtonDriver(driver, wanted, spellSet, stamp, width, height, InitStackButton, styleText)
 end
 

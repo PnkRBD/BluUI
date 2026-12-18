@@ -148,6 +148,20 @@ local function RegisterTrackerEvents()
     BUI.Visibility.Register("BuffTracking", Display.UpdateOpacity, true)
 end
 
+local STACKS_TOKEN = "[stacks]"
+
+local function CountFormat(label)
+    local escaped = label:gsub("%%", "%%%%")
+    local start, stop = escaped:lower():find(STACKS_TOKEN, 1, true)
+    if start then return escaped:sub(1, start - 1) .. "%d" .. escaped:sub(stop + 1) end
+    if escaped == "" then return "%d" end
+    return escaped .. " %d"
+end
+
+local function CountText(settings, stacks)
+    return CountFormat(settings.customText):format(stacks)
+end
+
 local function GetStackColor(stacks, settings)
     if not settings.colorByStacks then
         local color = settings.filledColor
@@ -308,12 +322,10 @@ function Display.CreateTracker(config)
 
     local auraDriver
     local auraStamp
-    local auraLabelWidth, auraDigitWidth = 0, 0
-    local auraLabelOffset = 0
-    local auraShift
+    local auraTextWidth = 0
     local measureText
 
-    local function StyleAuraText(text, button)
+    local function StyleAuraText(text)
         local settings = GetSettings()
         local textColor = settings.textColor
         Pixel.ApplyFont(text, settings.textSize, BUI.GetModuleFont(settings), BUI.GetFontOutline())
@@ -321,24 +333,6 @@ function Display.CreateTracker(config)
             text:SetText(settings.customText)
         end
         text:SetTextColor(textColor.r, textColor.g, textColor.b, 1)
-        if config.stackDriver then
-            local label = button._buiDriverLabel
-            local wanted = settings.customText
-            if wanted ~= "" then
-                if not label then
-                    label = button:CreateFontString(nil, 'OVERLAY')
-                    button._buiDriverLabel = label
-                end
-                Pixel.ApplyFont(label, settings.textSize, BUI.GetModuleFont(settings), BUI.GetFontOutline())
-                label:ClearAllPoints()
-                label:SetPoint('RIGHT', button, 'CENTER', auraLabelOffset, 0)
-                label:SetText(wanted)
-                label:SetTextColor(textColor.r, textColor.g, textColor.b, 1)
-                label:Show()
-            elseif label then
-                label:Hide()
-            end
-        end
     end
 
     local function AuraTextStamp(settings)
@@ -352,19 +346,14 @@ function Display.CreateTracker(config)
         }, "|")
     end
 
-    local function MeasureLabel(settings)
-        local label = settings.customText
-        if label == "" then return 0, 0 end
+    local function MeasureCountText(settings)
         if not measureText then
             measureText = tracker.frame:CreateFontString(nil, "OVERLAY")
             measureText:Hide()
         end
         Pixel.ApplyFont(measureText, settings.textSize, BUI.GetModuleFont(settings), BUI.GetFontOutline())
-        measureText:SetText(label)
-        local labelWidth = measureText:GetStringWidth()
-        measureText:SetText("8")
-        local digitWidth = measureText:GetStringWidth()
-        return labelWidth, digitWidth
+        measureText:SetText(CountText(settings, 8))
+        return measureText:GetStringWidth()
     end
 
     local function RefreshAuraStyle()
@@ -372,7 +361,7 @@ function Display.CreateTracker(config)
         local settings = GetSettings()
         auraStamp = AuraTextStamp(settings)
         if config.stackDriver then
-            auraLabelWidth, auraDigitWidth = MeasureLabel(settings)
+            auraTextWidth = MeasureCountText(settings)
         end
     end
 
@@ -386,25 +375,16 @@ function Display.CreateTracker(config)
         end
         if not auraDriver then auraDriver = Engine.NewAuraDriver(tracker.frame) end
 
-        local sizePixels = GetSettings().textSize * 2
+        local settings = GetSettings()
+        local sizePixels = settings.textSize * 2
         local widthPixels = sizePixels
-        local shift = 0
+        local countFormat
         if config.stackDriver then
-            local gap = Pixel.Scale(5)
-            auraLabelOffset = -(auraDigitWidth * 0.5 + gap)
-            if auraLabelWidth > 0 then
-                widthPixels = sizePixels + (auraLabelWidth + gap) * 2
-                shift = (auraLabelWidth + gap) * 0.5
-            end
+            widthPixels = math.max(sizePixels, auraTextWidth + Pixel.Scale(10))
+            countFormat = CountFormat(settings.customText)
         end
-        syncDriver(auraDriver, true, config.auraSpellSet, auraStamp, widthPixels, sizePixels, StyleAuraText)
-        local container = auraDriver.container
-        if container and auraShift ~= shift then
-            auraShift = shift
-            container:ClearAllPoints()
-            container:SetPoint("CENTER", tracker.frame, "CENTER", shift, 0)
-        end
-        return container ~= nil
+        syncDriver(auraDriver, true, config.auraSpellSet, auraStamp, widthPixels, sizePixels, StyleAuraText, countFormat)
+        return auraDriver.container ~= nil
     end
 
     local function HideAndReset()
@@ -534,12 +514,7 @@ function Display.CreateTracker(config)
     return tracker
 end
 
-local function LabelWithCount(settings, stacks)
-    local label = settings.customText
-    if label ~= "" then return label .. " " .. stacks end
-    return stacks
-end
-Display.LabelWithCount = LabelWithCount
+Display.CountText = CountText
 
 local function AlternateTextWhenNoTip(settings, _, colorStacks)
     if colorStacks == 2 then return settings.customTextAlt end
@@ -550,9 +525,9 @@ local HUNTER_TRACKERS = {
     { settingsKey = "hunterTip",          frameName = "BUI_BuffTrackingHunterTip",          stacks = "GetTipStacks",          isActive = "IsSurvivalHunter",     maxStacks = 3 },
     { settingsKey = "hunterPreciseShots", frameName = "BUI_BuffTrackingHunterPS",           stacks = "GetPreciseShotsStacks", isActive = "IsMarksmanshipHunter", maxStacks = 2, textOnly = true, auraSpellSet = "PreciseShotsSpellSet" },
     { settingsKey = "hunterLockAndLoad",  frameName = "BUI_BuffTrackingHunterLnL",          stacks = "GetLockAndLoadStacks",  isActive = "IsMarksmanshipHunter", maxStacks = 1, textOnly = true, auraSpellSet = "LockAndLoadSpellSet" },
-    { settingsKey = "hunterBulletstorm",  frameName = "BUI_BuffTrackingHunterBS",           stacks = "GetBulletstormStacks",  isActive = "IsMarksmanshipHunter", maxStacks = 2, textOnly = true, customText = LabelWithCount },
+    { settingsKey = "hunterBulletstorm",  frameName = "BUI_BuffTrackingHunterBS",           stacks = "GetBulletstormStacks",  isActive = "IsMarksmanshipHunter", maxStacks = 2, textOnly = true, customText = CountText },
     { settingsKey = "hunterKillCommand",  frameName = "BUI_BuffTrackingHunterKC",           stacks = "GetKillCommandStacks",  isActive = "IsBeastMasteryOrSurvival", maxStacks = 1, textOnly = true, auraSpellSet = "NaturesAllySpellSet" },
-    { settingsKey = "hunterCobraFang",    frameName = "BUI_BuffTrackingHunterCF",           stacks = "GetCobraFangStacks",    isActive = "IsBeastMastery",       maxStacks = 4, textOnly = true, auraSpellSet = "CobraFangSpellSet", stackDriver = true, customText = LabelWithCount },
+    { settingsKey = "hunterCobraFang",    frameName = "BUI_BuffTrackingHunterCF",           stacks = "GetCobraFangStacks",    isActive = "IsBeastMastery",       maxStacks = 4, textOnly = true, auraSpellSet = "CobraFangSpellSet", stackDriver = true, customText = CountText },
     { settingsKey = "hunterRaptorSwipe",  frameName = "BUI_BuffTrackingHunterRS",           stacks = "GetRaptorSwipeStacks",  isActive = "IsSurvivalHunter",     maxStacks = 1, textOnly = true, colorStacks = "GetRaptorSwipeColorStacks", customText = AlternateTextWhenNoTip },
     { settingsKey = "hunterRaptorPrompt", frameName = "BUI_BuffTrackingHunterRaptorPrompt", stacks = "GetRaptorPromptStacks", isActive = "IsSurvivalHunter",     maxStacks = 1, textOnly = true },
     { settingsKey = "hunterChakram",      frameName = "BUI_BuffTrackingHunterChakram",      stacks = "GetChakramStacks",      isActive = "HasMoonlightChakram",  maxStacks = 1, textOnly = true },

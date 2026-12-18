@@ -135,7 +135,9 @@ local function TextAlert(board, spec)
 	spec.position = { selfTag = spec.frame }
 	spec.build = function(db, Board, Refresh)
 		local alert = Board(spec.title, 'What it shows and how it sounds.')
-		local text = { Option(db, spec.textLabel or 'Text', 'customText', { kind = 'input', placeholder = 'Text' }) }
+		local textLabel = spec.textLabel or 'Text'
+		if spec.counted then textLabel = textLabel .. ', [stacks] is the count' end
+		local text = { Option(db, textLabel, 'customText', { kind = 'input', placeholder = 'Text' }) }
 		if spec.altTextLabel then text[#text + 1] = Option(db, spec.altTextLabel, 'customTextAlt', { kind = 'input', placeholder = 'Text' }) end
 		text[#text + 1] = Option(db, 'Text size', 'textSize', { min = 10, max = 48, step = 1 })
 		local tools = { Color(db, 'Text color', 'textColor', true), Font(db), TextTool('Text', text) }
@@ -349,7 +351,7 @@ local function Sections(ui, _, parent, width)
 		local procs = Board('Procs', 'Text callouts for procs and stacks. The eye on a row lets you drag it, right-click the text to lock it again.')
 		TextAlert(procs, { key = 'hunterKillCommand', frame = 'BUI_BuffTrackingHunterKC', title = 'Kill Command', description = 'Text alert when Kill Command procs', spell = 34026 })
 		TextAlert(procs, {
-			key = 'hunterCobraFang', frame = 'BUI_BuffTrackingHunterCF', title = 'Cobra Fang', description = 'Live tier set stack count, spent by Cobra Shot, up to 4', spell = 193455,
+			key = 'hunterCobraFang', frame = 'BUI_BuffTrackingHunterCF', title = 'Cobra Fang', description = 'Live tier set stack count, spent by Cobra Shot, up to 4', spell = 193455, counted = true,
 			refresh = function()
 				RefreshTracker('hunterCobraFang')
 				BUI.CDM.RefreshActiveGlows()
@@ -373,7 +375,7 @@ local function Sections(ui, _, parent, width)
 		local procs = Board('Procs', 'Text callouts for procs. The eye on a row lets you drag it, right-click the text to lock it again.')
 		TextAlert(procs, { key = 'hunterPreciseShots', frame = 'BUI_BuffTrackingHunterPS', title = 'Precise Shots', description = 'Text alert while Precise Shots is active', spell = 260242 })
 		TextAlert(procs, { key = 'hunterLockAndLoad', frame = 'BUI_BuffTrackingHunterLnL', title = 'Lock and Load', description = 'Text alert when Lock and Load procs', spell = 194594 })
-		TextAlert(procs, { key = 'hunterBulletstorm', frame = 'BUI_BuffTrackingHunterBS', title = 'Bulletstorm', description = 'Empowered Aimed Shots left after Rapid Fire', spell = 389019 })
+		TextAlert(procs, { key = 'hunterBulletstorm', frame = 'BUI_BuffTrackingHunterBS', title = 'Bulletstorm', description = 'Empowered Aimed Shots left after Rapid Fire', spell = 389019, counted = true })
 		TextAlert(procs, {
 			key = 'hunterChakram', frame = 'BUI_BuffTrackingHunterChakram', title = 'Moonlight Chakram', description = 'Sentinel reminder when your time to throw Moonlight Chakram after Trueshot is running out', spell = 1264949,
 			textTiming = function(db) return { Seconds(db, 'lastCallSeconds', 'Show at seconds left') } end,
@@ -411,10 +413,12 @@ local function Sections(ui, _, parent, width)
 		TextAlert(Board('Feral', 'Reminders for Feral procs.'), { key = 'druidClearcasting', frame = 'BUI_DruidClearcasting', title = 'Clearcasting', description = 'Text alert while Clearcasting makes your next Shred, Thrash or Swipe free', spell = 135700 })
 	elseif Mage.IsArcane() then
 		TextAlert(Board('Arcane', 'Stack callouts for Arcane. The eye on a row lets you drag it, right-click the text to lock it again.'), {
-			key = 'mageArcaneSalvo', frame = 'BUI_MageArcaneSalvo', title = 'Arcane Salvo', description = 'Live stack count, built by Arcane Missiles and spent by Arcane Barrage', spell = 1242974, textLabel = 'Label',
+			key = 'mageArcaneSalvo', frame = 'BUI_MageArcaneSalvo', title = 'Arcane Salvo', description = 'Live stack count, built by Arcane Missiles and spent by Arcane Barrage', spell = 1242974, textLabel = 'Label', counted = true,
 		})
 	elseif Paladin.IsHoly() then
-		TextAlert(Board('Holy', 'Reminders for Holy procs.'), { key = 'paladinInfusionOfLight', frame = 'BUI_PaladinInfusionOfLight', title = 'Infusion of Light', description = 'Reminder while your next Flash of Light is instant', spell = 54149 })
+		local holy = Board('Holy', 'Reminders for Holy procs.')
+		TextAlert(holy, { key = 'paladinInfusionOfLight', frame = 'BUI_PaladinInfusionOfLight', title = 'Infusion of Light', description = 'Reminder while your next Flash of Light is instant', spell = 54149, counted = true })
+		TextAlert(holy, { key = 'paladinHandOfDivinity', frame = 'BUI_PaladinHandOfDivinity', title = 'Hand of Divinity', description = 'Reminder while your next Holy Light is instant at half mana', spell = 414273, counted = true })
 	end
 	if #boards == 0 then
 		Board('Class', 'Trackers for the buffs and procs of your spec.'):AddRow('Nothing for this spec yet', 'Hunters, Mistweaver Monks, Feral and Restoration Druids, Arcane Mages and Holy Paladins have class trackers')

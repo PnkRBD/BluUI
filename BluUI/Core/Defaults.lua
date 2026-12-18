@@ -988,6 +988,27 @@ BUI.Defaults = {
 			ttsText           = '',
 		},
 
+		paladinHandOfDivinity = {
+			enabled           = false,
+			showText          = true,
+			showAnchor        = false,
+			centerHorizontally = true,
+			customText        = 'HOLY LIGHT',
+			posX              = 0,
+			posY              = -130,
+			anchorFrame       = '',
+			anchorPoint       = 'BOTTOM',
+			anchorOffsetX     = 0,
+			anchorOffsetY     = 0,
+			textSize          = 22,
+			font              = BUI.C.GLOBAL_OPTION,
+			textColor         = { r = 1.0, g = 0.95, b = 0.6, a = 1 },
+			sound             = 'None',
+			playSound         = true,
+			tts               = false,
+			ttsText           = '',
+		},
+
 		mageArcaneSalvo = {
 			enabled           = false,
 			showText          = true,
