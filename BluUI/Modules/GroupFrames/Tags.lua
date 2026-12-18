@@ -32,7 +32,7 @@ local Methods = oUF.Tags.Methods
 local Events  = oUF.Tags.Events
 
 local HEALTH_EVENTS = "UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION"
-local STATUS_EVENTS = "UNIT_CONNECTION PLAYER_FLAGS_CHANGED UNIT_FLAGS"
+local STATUS_EVENTS = "UNIT_CONNECTION PLAYER_FLAGS_CHANGED"
 
 local function SafeBoolean(value)
 	if not CanAccess(value) then return nil end
