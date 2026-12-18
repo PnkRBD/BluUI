@@ -44,7 +44,6 @@ local RAID_MARKER_COORDS = {
 	{0, 0.25, 0, 0.25}, {0.25, 0.5, 0, 0.25}, {0.5, 0.75, 0, 0.25}, {0.75, 1, 0, 0.25},
 	{0, 0.25, 0.25, 0.5}, {0.25, 0.5, 0.25, 0.5}, {0.5, 0.75, 0.25, 0.5}, {0.75, 1, 0.25, 0.5},
 }
-local STAGE_DOT_TILE = 16
 local SAMPLE_HEALTH, SAMPLE_POWER = 75, 60
 local SAMPLE_ABSORB, SAMPLE_HEAL_ABSORB = 15, 10
 local CAST_SPEED = 25
@@ -508,7 +507,6 @@ function UnitFrames.ClearStage(stage)
 		end
 		local plate = plates[frame]
 		plate:Hide()
-		plate.dots:Hide()
 	end
 	wipe(list)
 end
@@ -533,13 +531,9 @@ function UnitFrames.StageInto(stage, kit, unitType, index, maxWidth, maxHeight, 
 		plate = kit.Fill(stage, 'control', 'BACKGROUND')
 		plate:SetPoint('TOPLEFT', frame, 'TOPLEFT')
 		plate:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT')
-		plate.dots = kit.DotGrid(stage, width, height, 'muted')
-		plate.dots:SetAllPoints(plate)
 		plates[frame] = plate
 	end
-	plate.dots:SetTexCoord(0, width / STAGE_DOT_TILE, 0, height / STAGE_DOT_TILE)
 	plate:Show()
-	plate.dots:Show()
 	local list = staged[stage] or {}
 	staged[stage] = list
 	list[#list + 1] = frame

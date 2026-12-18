@@ -40,7 +40,6 @@ local CHOICE_RING = 16
 local CHOICE_RING_INSET = 14
 local CHOICE_CHECK = 9
 local INPUT_RADIUS = 4
-local DOT_TILE = 16
 local DISABLED_ALPHA = 0.35
 local BLOCKER_LEVEL = 20
 local SEARCH_WIDTH, SEARCH_HEIGHT = 224, 34
@@ -729,23 +728,12 @@ function Layout.TableKit(window)
 		end)
 	end
 
-	function kit.DotGrid(parent, width, height, role, layer, subLayer)
-		local dots = parent:CreateTexture(nil, layer or 'BACKGROUND', nil, subLayer or 1)
-		dots:SetTexture(BUILib.GetLibMedia('dotgrid'), 'REPEAT', 'REPEAT')
-		dots:SetTexCoord(0, width / DOT_TILE, 0, height / DOT_TILE)
-		window:Paint(dots, role or 'dots')
-		return dots
-	end
-
 	function kit.PreviewBand(parent, width, height)
 		local band = CreateFrame('Frame', nil, parent)
 		band:SetSize(width, height)
 		local fill, edge = Widget.DrawCardShape(band, PREVIEW_RADIUS, { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, 'BACKGROUND', 0, 0)
 		window:Paint(fill, 'card')
 		window:Paint(edge, 'cardEdge')
-		local dots = kit.DotGrid(band, width - PREVIEW_RADIUS * 2, height - PREVIEW_RADIUS * 2)
-		dots:SetPoint('TOPLEFT', PREVIEW_RADIUS, -PREVIEW_RADIUS)
-		dots:SetPoint('BOTTOMRIGHT', -PREVIEW_RADIUS, PREVIEW_RADIUS)
 		return band
 	end
 

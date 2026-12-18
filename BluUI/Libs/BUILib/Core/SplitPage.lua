@@ -34,7 +34,6 @@ local LIVE_GAP = 10
 local STAGE_TOP = 42
 local STAGE_INSET = 12
 local STAGE_CAPTION = 12
-local DOT_TILE = 16
 local LINK_HEIGHT = 20
 local WHITE = { 1, 1, 1, 1 }
 
@@ -191,13 +190,6 @@ local function PreviewCard(kit, window, parent, width, spec)
 	stage:SetPoint('TOPLEFT', STAGE_INSET, -STAGE_TOP)
 	stage:SetPoint('BOTTOMRIGHT', -STAGE_INSET, STAGE_INSET)
 	stage:SetClipsChildren(true)
-	local dots = stage:CreateTexture(nil, 'BACKGROUND')
-	dots:SetAllPoints()
-	dots:SetTexture(BUILib.GetLibMedia('dotgrid'), 'REPEAT', 'REPEAT')
-	window:Paint(dots, 'dots')
-	stage:SetScript('OnSizeChanged', function(_, stageWidth, stageHeight)
-		dots:SetTexCoord(0, stageWidth / DOT_TILE, 0, stageHeight / DOT_TILE)
-	end)
 
 	if spec.caption then
 		local caption = kit.Text(stage, spec.caption, 12, 'text')
