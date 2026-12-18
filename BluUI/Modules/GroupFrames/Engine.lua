@@ -73,9 +73,21 @@ function GroupFrames.SetHeaderAttribute(header, name, value)
 end
 
 local largeMerged
+local AURA_KINDS = { "buffs", "debuffs", "bigDef", "crowdControl" }
 
 function GroupFrames.InvalidateLargeRaidSettings()
 	largeMerged = nil
+end
+
+local function ScaledAuraConfig(raidConfig, scale)
+	return setmetatable({}, {
+		__index = function(_, key)
+			local value = raidConfig[key]
+			if key == "size" and value then return math.max(1, math.floor(value * scale + 0.5)) end
+			return value
+		end,
+		__newindex = raidConfig,
+	})
 end
 
 function GroupFrames.LargeRaidSettings()
@@ -90,6 +102,12 @@ function GroupFrames.LargeRaidSettings()
 			groupSpacing = largeSettings.groupSpacing,
 			groupsPerRow = largeSettings.groupsPerRow,
 		}, { __index = raidSettings })
+		local widthScale = largeSettings.width / raidSettings.width
+		local heightScale = largeSettings.height / raidSettings.height
+		local auraScale = math.min(widthScale, heightScale)
+		for _, kind in ipairs(AURA_KINDS) do
+			largeMerged[kind] = ScaledAuraConfig(raidSettings[kind], auraScale)
+		end
 	end
 	return largeMerged
 end
