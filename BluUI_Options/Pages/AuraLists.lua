@@ -254,7 +254,11 @@ function AuraLists.Pinned(ui, parent, width, page, options)
 			row:SetScript('OnLeave', Widget.HideTip)
 		end
 	end
-	if #items == 0 then board:AddRow('Nothing pinned', 'Only the rules decide what shows') end
+	if #items == 0 then
+		local hint
+		if not options.noRules then hint = 'Only the rules decide what shows' end
+		board:AddRow('Nothing pinned', hint)
+	end
 	return board
 end
 

@@ -115,12 +115,12 @@ local function BlacklistSections(ui, _, parent, width, page)
 	end
 	return {
 		AuraLists.Pinned(ui, parent, width, page, {
-			polarity = 'HELPFUL', title = 'Pinned buffs', description = 'Shown first on the buff frame.',
+			polarity = 'HELPFUL', title = 'Pinned buffs', description = 'Shown first on the buff frame.', noRules = true,
 			get = function() return settings.pinned.buff end, onChange = PinsChanged,
 			only = OnlySwitch('buff', 'Only show pinned buffs', 'The buff frame shows nothing but your pinned buffs'),
 		}),
 		AuraLists.Pinned(ui, parent, width, page, {
-			polarity = 'HARMFUL', title = 'Pinned debuffs', description = 'Shown first on the debuff frame. Blizzard only lets addons pick out a few debuffs on you, like Sated.', onYou = true,
+			polarity = 'HARMFUL', title = 'Pinned debuffs', description = 'Shown first on the debuff frame. Blizzard only lets addons pick out a few debuffs on you, like Sated.', onYou = true, noRules = true,
 			get = function() return settings.pinned.debuff end, onChange = PinsChanged,
 			only = OnlySwitch('debuff', 'Only show pinned debuffs', 'The debuff frame shows nothing but your pinned debuffs, like Sated'),
 		}),

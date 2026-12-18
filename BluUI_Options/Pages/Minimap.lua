@@ -1531,7 +1531,11 @@ BUI.PageEngine.RegisterPage('minimap', {
 				{ icon = 'enable', tooltip = 'Turn the minimap module on or off, needs a reload', get = function() return BUI.IsModuleEnabled('minimap') end, set = ConfirmModule },
 				{ icon = 'eye', tooltip = 'Unlock the map to drag it, right-click it to lock', get = MinimapModule.IsUnlocked, set = MinimapModule.ToggleUnlock },
 			},
-			preview = { height = PREVIEW_HEIGHT, build = function(band) preview = BuildPreview(band) end },
+			preview = {
+				height = PREVIEW_HEIGHT,
+				build = function(band) preview = BuildPreview(band) end,
+				shown = function(item) return not BuffFramesPage.Owns(item.id) end,
+			},
 			rail = { groups = RAIL_GROUPS, width = RAIL_WIDTH, tall = true },
 			build = Panes,
 		})

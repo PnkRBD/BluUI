@@ -886,18 +886,28 @@ function Layout.PinnedHead(tab, window, kit, spec, block, onSearch, inset)
 	rule:SetPoint('TOPRIGHT', 0, -top)
 	top = top + 1
 	local headTop = top
+	local band, under
 	if spec.preview then
-		local band = kit.PreviewBand(head, tab.width - inset, spec.preview.height)
+		band = kit.PreviewBand(head, tab.width - inset, spec.preview.height)
 		band:SetPoint('TOPLEFT', inset, -(top + PREVIEW_GAP))
 		spec.preview.build(band, kit)
 		top = top + PREVIEW_GAP + spec.preview.height + PREVIEW_GAP
-		local under = kit.DottedRule(head)
+		under = kit.DottedRule(head)
 		under:SetPoint('TOPLEFT', inset, -top)
 		under:SetPoint('TOPRIGHT', 0, -top)
 		top = top + 1
 	end
 	tab:SetPinnedHeight(top)
-	return head, top, Layout.AlignPinned(tab, head, block), headTop
+	local previewTop = top
+	local function ShowPreview(shown)
+		if not band then return headTop end
+		band:SetShown(shown)
+		under:SetShown(shown)
+		local height = shown and previewTop or headTop
+		tab:SetPinnedHeight(height)
+		return height
+	end
+	return head, top, Layout.AlignPinned(tab, head, block), headTop, ShowPreview
 end
 
 function Layout.DisableWhen(window, isDisabled, parent, dims)

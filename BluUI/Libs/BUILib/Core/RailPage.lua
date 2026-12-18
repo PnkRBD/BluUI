@@ -24,7 +24,7 @@ function Layout.RailPage(tab, shell, spec)
 	local tall = spec.rail.tall
 	local block = CreateFrame('Frame', nil, tab.child)
 	block:SetWidth(tab.width)
-	local head, top, Align, headTop = Layout.PinnedHead(tab, window, kit, spec, block, spec.placeholder and function(text)
+	local head, top, Align, headTop, ShowPreview = Layout.PinnedHead(tab, window, kit, spec, block, spec.placeholder and function(text)
 		query = text
 		page:Resize()
 	end, tall and contentX)
@@ -65,6 +65,22 @@ function Layout.RailPage(tab, shell, spec)
 	divider:SetPoint('LEFT', head, 'LEFT', railWidth + math.floor(RAIL_GAP / 2), 0)
 	divider:SetPoint('BOTTOM', tab.frame, 'BOTTOM', 0, 0)
 	divider:SetWidth(1)
+
+	local blocker
+	local function PlaceBlocker()
+		blocker:SetPoint('TOPLEFT', head, 'TOPLEFT', railWidth + math.floor(RAIL_GAP / 2) + 1, -(contentTop - SCROLL_PAD))
+	end
+
+	local function FitPreview()
+		local preview = spec.preview
+		if not preview or not preview.shown then return end
+		contentTop = ShowPreview(preview.shown(current)) + padding
+		if not tall then
+			railScroll:SetPoint('TOPLEFT', -SCROLL_PAD, -(contentTop - SCROLL_PAD))
+			divider:SetPoint('TOP', head, 'TOP', 0, -contentTop)
+		end
+		if blocker then PlaceBlocker() end
+	end
 
 	local content = CreateFrame('Frame', nil, block)
 	content:SetPoint('TOPLEFT', contentX, 0)
@@ -108,6 +124,7 @@ function Layout.RailPage(tab, shell, spec)
 		current = rail.byID[id].item
 		if adapter then adapter.currentTab = adapter.index[id] end
 		rail:Select(id)
+		FitPreview()
 		local pane = panes[id]
 		if not pane then
 			local frame = CreateFrame('Frame', nil, content)
@@ -142,8 +159,8 @@ function Layout.RailPage(tab, shell, spec)
 	tab.frame:GetParent().railPage = page
 	page:Select(spec.rail.selected or rail.entries[1].item.id)
 	if spec.disabled then
-		local blocker = Layout.DisableWhen(window, function() return spec.disabled(current) end, head, { block })
-		blocker:SetPoint('TOPLEFT', head, 'TOPLEFT', railWidth + math.floor(RAIL_GAP / 2) + 1, -(contentTop - SCROLL_PAD))
+		blocker = Layout.DisableWhen(window, function() return spec.disabled(current) end, head, { block })
+		PlaceBlocker()
 		blocker:SetPoint('BOTTOMRIGHT', tab.frame, 'BOTTOMRIGHT')
 	end
 	Layout.Add(tab, block, BLOCK_GAP)
