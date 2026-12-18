@@ -215,6 +215,7 @@ local function SweepChild(child)
 	end
 	if changed then
 		GroupFrames.ApplyTextColors(child, settings)
+		GroupFrames.RewireAuraEvents(child, unit)
 		GroupFrames.MarkAurasDirty(child)
 	end
 	GroupFrames.ReflowAuraVisibility(child)
