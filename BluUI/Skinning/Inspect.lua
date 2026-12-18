@@ -102,8 +102,8 @@ end
 
 local function CreateReadout(side)
 	local text = overlay:CreateFontString(nil, 'OVERLAY', nil, 7)
-	BUI.SetFont(text, BUILib.Font, READOUT_SIZE, 'OUTLINE')
 	text:SetShadowColor(0, 0, 0, 0)
+	BUI.SetFont(text, BUILib.Font, READOUT_SIZE, 'OUTLINE')
 	text:SetJustifyH(side)
 	text:SetJustifyV('MIDDLE')
 	local anchor, corner = _G.InspectPaperDollItemsFrame, 'TOP' .. side
