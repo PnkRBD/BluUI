@@ -32,7 +32,8 @@ local BAR_ICON_SIZE       = 20
 local CARD_PAD_LEFT       = 22
 local CARD_PAD_RIGHT      = 10
 local CARD_PAD_Y          = 6
-local POI_BUTTON_SCALE    = 0.8
+local QUEST_ICON_SIZE     = 20
+local POI_ART_SIZE        = 32
 local POI_ANCHOR_OFFSET_X = -10
 local FLAT_TEXTURE        = 'Interface\\Buttons\\WHITE8X8'
 local CHECK_ATLAS         = 'ui-questtracker-tracker-check'
@@ -1226,6 +1227,12 @@ function QuestGlyphs.IconAtlases(questID, isComplete, followed)
 	return shape, followed and QUEST_ICONS.inProgressFollowed or QUEST_ICONS.inProgress
 end
 
+function QuestGlyphs.ButtonScale(button)
+	local artWidth = button.NormalTexture:GetWidth()
+	if artWidth <= 0 then artWidth = POI_ART_SIZE end
+	return Pixel.Scale(QUEST_ICON_SIZE) / artWidth
+end
+
 function QuestGlyphs.Kind(block)
 	local tracker = block.parentModule
 	local trackerName = tracker and tracker:GetName()
@@ -1678,7 +1685,7 @@ local function OnAddBlock(_, block)
 	local poiButton = block.poiButton
 	if poiButton and not hiddenPoiButtons[poiButton] then
 		hiddenPoiButtons[poiButton] = true
-		poiButton:SetScale(POI_BUTTON_SCALE)
+		poiButton:SetScale(QuestGlyphs.ButtonScale(poiButton))
 		ApplyPoiButton(poiButton)
 	end
 	QuestGlyphs.Apply(block)
@@ -1878,7 +1885,7 @@ local function SkinTracker(trackerFrame)
 
 	for _, element in ipairs(addedElements) do element:Show() end
 	for bar, backdrop in pairs(skinnedBars) do backdrop:SetShown(bar:IsShown()) end
-	for button in pairs(hiddenPoiButtons) do button:SetScale(POI_BUTTON_SCALE) end
+	for button in pairs(hiddenPoiButtons) do button:SetScale(QuestGlyphs.ButtonScale(button)) end
 	for _, texture in ipairs(hiddenTextures) do ReassertHidden(texture) end
 	for icon in pairs(checkIcons) do ShowCheck(icon, icon:GetAtlas()) end
 	for bar in pairs(Sections.thinBars) do Sections.ThinBar(bar) end
@@ -1953,6 +1960,7 @@ Skin.Tracker = {
 	FontPath = GetSkinFont,
 	Glyphs = QUEST_GLYPHS,
 	QuestIconAtlases = QuestGlyphs.IconAtlases,
+	QuestIconSize = QUEST_ICON_SIZE,
 	SplitCount = LineCounts.Split,
 	Color = TrackerColorRGB,
 	HideTip = HideQuestTip,
