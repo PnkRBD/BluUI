@@ -130,38 +130,26 @@ function GroupFrames.ApplyRaidVisibility()
 	if GroupFrames.headers.raidLargeWide then SetHeaderVisibility(GroupFrames.headers.raidLargeWide, WideVisibility("large")) end
 end
 
-local function PendingPrecreate()
-	local pending = {}
-	local raidSettings = GroupFrames.GetDB().raid
-	if UsesWideLayout(raidSettings) then
-		pending[#pending + 1] = { GroupFrames.headers.raidWide, 40 }
-		if LargeRaidConfig() then
-			pending[#pending + 1] = { GroupFrames.headers.raidLargeWide, 40 }
-		end
-		return pending
-	end
-	for groupIndex, header in ipairs(GroupFrames.headers.raid) do
-		if GroupVisibility("base", groupIndex) ~= "hide" then
-			pending[#pending + 1] = { header, RAID_GROUP_SIZE }
+local function PrecreateBank(bank, groups)
+	if not groups then return end
+	for groupIndex, header in ipairs(groups) do
+		if GroupVisibility(bank, groupIndex) ~= "hide" then
+			GroupFrames.PrecreateHeaderChildren(header, RAID_GROUP_SIZE)
 		end
 	end
-	if LargeRaidConfig() and GroupFrames.headers.raidLarge then
-		for groupIndex, header in ipairs(GroupFrames.headers.raidLarge) do
-			if GroupVisibility("large", groupIndex) ~= "hide" then
-				pending[#pending + 1] = { header, RAID_GROUP_SIZE }
-			end
-		end
-	end
-	return pending
 end
 
 function GroupFrames.PrecreateRaid()
 	if not GroupFrames.headers.raid or not GroupFrames.CanBuildChildren() then return end
-	if not GroupFrames.GetDB().raid.enabled then return end
-	local pending = PendingPrecreate()
-	for index = 1, #pending do
-		GroupFrames.PrecreateHeaderChildren(pending[index][1], pending[index][2])
+	local raidSettings = GroupFrames.GetDB().raid
+	if not raidSettings.enabled then return end
+	if UsesWideLayout(raidSettings) then
+		GroupFrames.PrecreateHeaderChildren(GroupFrames.headers.raidWide, 40)
+		if LargeRaidConfig() then GroupFrames.PrecreateHeaderChildren(GroupFrames.headers.raidLargeWide, 40) end
+		return
 	end
+	PrecreateBank("base", GroupFrames.headers.raid)
+	if LargeRaidConfig() then PrecreateBank("large", GroupFrames.headers.raidLarge) end
 end
 
 function GroupFrames.UpdateInstanceClamp()
