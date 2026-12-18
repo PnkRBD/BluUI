@@ -63,7 +63,7 @@ BUI.PositionTool = PositionTool
 
 local GRID_ROW_HEIGHT = 40
 local RESET_SLOT = 'reset'
-local RESET_LABEL = 'Back to how BluUI ships it'
+local RESET_LABEL = 'Defaults'
 local LINK_HEIGHT = 16
 local LINK_GAP = 8
 local SWITCH_LINK_ROOM = 44

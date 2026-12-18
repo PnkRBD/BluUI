@@ -217,7 +217,7 @@ local function RingRow(kit, board, ring, refreshLinks)
 		behaviour, colour,
 		{ tooltip = 'Size and layer', title = ring.name, options = {
 			sizeOffset, layer,
-			{ label = 'Back to how BluUI ships it', text = 'Reset this ring', onClick = ResetRing, separator = true, disabled = function() return not handle.IsChanged() end },
+			{ label = 'Defaults', text = 'Reset this ring', onClick = ResetRing, separator = true, disabled = function() return not handle.IsChanged() end },
 		} },
 		shown,
 	}, refreshLinks)
