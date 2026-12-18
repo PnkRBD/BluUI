@@ -136,6 +136,7 @@ local NO_OBJECTIVES = {}
 local LineCounts = { lines = {}, aligned = {} }
 local QuestGlyphs = { glyphs = {} }
 local Sections = { counts = {}, thinBars = {} }
+local Placement = { home = {} }
 
 local context = Skin.Define('objectivetracker', {
 	name = 'Objective Tracker',
@@ -234,6 +235,10 @@ local function ListPanel()
 	return nil
 end
 
+local function ListChosen()
+	return Enabled() and GetSettings().questList ~= false
+end
+
 local function SyncQuestList()
 	if Skin.TrackerList then Skin.TrackerList.Sync() end
 end
@@ -324,7 +329,7 @@ end
 
 local function PlaceTopStrip()
 	if not topStrip then return end
-	local shown = Skin.IsSkinEnabled('questoverlay') and ListPanel() == nil
+	local shown = Skin.IsSkinEnabled('questoverlay') and not ListChosen()
 	topStrip:SetShown(shown)
 	if not shown then return end
 	local edge = Pixel.PixelSize(1)
@@ -373,6 +378,60 @@ local function SetOwnTrackerAlpha(alpha)
 	writingTrackerAlpha = nil
 end
 
+function Placement.AtList()
+	local position = GetSettings().listPosition
+	local trackerFrame = ObjectiveTrackerFrame
+	local parent = trackerFrame:GetParent()
+	local parentRight, parentTop = parent:GetRight(), parent:GetTop()
+	if not IsFiniteNumber(parentRight) or not IsFiniteNumber(parentTop) then return end
+	local screenScale = UIParent:GetEffectiveScale()
+	local parentScale = parent:GetEffectiveScale()
+	local trackerScale = trackerFrame:GetEffectiveScale()
+	local right = (UIParent:GetRight() + position.x - Pixel.PixelSize(CARD_PAD_RIGHT)) * screenScale
+	local top = (UIParent:GetTop() + position.y - Pixel.PixelSize(CARD_PAD_Y)) * screenScale
+	local offsetX = (right - parentRight * parentScale) / trackerScale
+	local offsetY = (top - parentTop * parentScale) / trackerScale
+	trackerFrame:ClearAllPointsBase()
+	trackerFrame:SetPointBase('TOPRIGHT', parent, 'TOPRIGHT', offsetX, offsetY)
+	Placement.moved = true
+end
+
+function Placement.Restore()
+	local home = Placement.home
+	if not home.point then return end
+	local trackerFrame = ObjectiveTrackerFrame
+	local scale = trackerFrame:GetScale()
+	trackerFrame:ClearAllPointsBase()
+	trackerFrame:SetPointBase(home.point, home.relativeTo, home.relativePoint, home.x / scale, home.y / scale)
+	Placement.moved = nil
+end
+
+function Placement.Apply()
+	if trackerStashScale then return end
+	local atList = ListChosen() and GetSettings().listPosition ~= nil
+	if not atList and not Placement.moved then return end
+	if InCombatLockdown() then
+		BUI.Events:AfterCombat(Placement.Apply, 'Skinning.TrackerPlacement')
+		return
+	end
+	if atList then
+		Placement.AtList()
+	else
+		Placement.Restore()
+	end
+end
+
+function Placement.OnBlizzardPoint(trackerFrame)
+	local point, relativeTo, relativePoint, offsetX, offsetY = trackerFrame:GetPoint(1)
+	if not IsFiniteNumber(offsetX) or not IsFiniteNumber(offsetY) then return end
+	local scale = trackerFrame:GetScale()
+	local home = Placement.home
+	home.point, home.relativeTo, home.relativePoint = point, relativeTo, relativePoint
+	home.x, home.y = offsetX * scale, offsetY * scale
+	Placement.moved = nil
+	Placement.Apply()
+end
+
 local function StashTracker(stashed)
 	if stashed == (trackerStashScale ~= nil) then return end
 	local trackerFrame = ObjectiveTrackerFrame
@@ -382,6 +441,7 @@ local function StashTracker(stashed)
 		SetOwnTrackerAlpha(0)
 	else
 		trackerFrame:SetScaleBase(trackerStashScale)
+		Placement.moved = true
 		SetOwnTrackerAlpha((trackerFadedOut or BUI.Visibility.InPetBattle()) and 0 or 1)
 		trackerStashScale = nil
 		ReskinSkippedBlocks()
@@ -397,6 +457,7 @@ local function ApplyTrackerHidden()
 		return
 	end
 	StashTracker(Enabled() and (GetSettings().trackerHidden == true or ListPanel() ~= nil))
+	Placement.Apply()
 	PlaceTopStrip()
 end
 
@@ -431,6 +492,7 @@ local function CreateTrackerCard(trackerFrame)
 	local nineSlice = trackerFrame.NineSlice
 	Hook(trackerFrame, 'SetCollapsed', UpdateCardAnchors)
 	Hook(trackerFrame, 'SetAlpha', OnTrackerAlpha)
+	Hook(trackerFrame, 'SetPoint', Placement.OnBlizzardPoint)
 	Hook(nineSlice, 'SetPoint', UpdateCardAnchors)
 	Hook(nineSlice, 'SetAlpha', function(self, alpha)
 		if alpha ~= 0 then self:SetAlpha(0) end
@@ -2037,7 +2099,8 @@ local function BuildBoards(ui, parent, width)
 	local quests = BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, title = 'Quests', description = 'What the tracker shows and how it tells you about progress.' }), 'Reset all')
 	quests:AddSwitch('Objectives header', OnByDefault('showHeaderRow'), Store('showHeaderRow', ApplyHeaderRowVisibility), 'The Objectives title row above the list')
 	quests:AddSwitch('Compact list', OnByDefault('questList'), Store('questList', function()
-		if Skin.TrackerList then Skin.TrackerList.Sync() end
+		SyncQuestList()
+		ApplyTrackerHidden()
 	end), 'One line per quest, the quest you follow on top')
 	quests:AddSwitch('Quest type icons', OnByDefault('showQuestIcons'), Store('showQuestIcons', ApplyPoiVisibility), 'A small mark for campaign, repeating and crafting')
 	quests:AddSwitch('Quest tooltips', OnByDefault('questTooltip'), Store('questTooltip'), 'Quest details when you hover a quest')
