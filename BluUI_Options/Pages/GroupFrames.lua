@@ -195,6 +195,7 @@ local function AurasBoards(ui, parent, width, key)
 				Option(settings, 'Stack position', 'stackPos', { entries = BUI.C.ANCHOR_POINT_OPTIONS }),
 				Kit.Pixels(Option(settings, 'Stack horizontal', 'stackOffsetX', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
 				Kit.Pixels(Option(settings, 'Stack vertical', 'stackOffsetY', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
+				Toggle(settings, 'Show timer', 'showTimer'),
 				Option(settings, 'Cooldown size', 'cdSize', { min = 6, max = 24, step = 1 }),
 				Option(settings, 'Cooldown position', 'cdPos', { entries = BUI.C.ANCHOR_POINT_OPTIONS }),
 				Kit.Pixels(Option(settings, 'Cooldown horizontal', 'cdOffsetX', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
