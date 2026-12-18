@@ -704,6 +704,7 @@ local function ApplyMinimapBar()
 
     if not minimapBar then BuildMinimapBar() end
     local frame = minimapBar.frame
+    frame:SetScale(UIParent:GetEffectiveScale() / _G.Minimap:GetEffectiveScale())
     minimapBar._cellWidths = nil
     minimapBar._cellKey = nil
 
@@ -736,7 +737,9 @@ local function ApplyMinimapBar()
 end
 
 function Datatext.AnchorMinimapBar()
-    if Datatext._initialized then ApplyMinimapBar() end
+    if not Datatext._initialized then return end
+    ApplyMinimapBar()
+    if minimapBar then RenderBar(minimapBar) end
 end
 
 local function TooltipOnBar(bar)

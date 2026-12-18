@@ -601,8 +601,9 @@ local function MapEdge(lowest)
 	local edge = backdropFrame and backdropFrame:IsShown() and backdropFrame or WoWMinimap
 	local textBar = _G.BUI_DatatextMinimap
 	if not textBar or not textBar:IsShown() or not textBar:GetBottom() then return edge end
-	if lowest and textBar:GetBottom() < edge:GetBottom() then return textBar end
-	if not lowest and textBar:GetTop() > edge:GetTop() then return textBar end
+	local textScale, edgeScale = textBar:GetEffectiveScale(), edge:GetEffectiveScale()
+	if lowest and textBar:GetBottom() * textScale < edge:GetBottom() * edgeScale then return textBar end
+	if not lowest and textBar:GetTop() * textScale > edge:GetTop() * edgeScale then return textBar end
 	return edge
 end
 
@@ -677,6 +678,7 @@ function Minimap.ApplyPosition()
 	WoWMinimap:ClearAllPoints()
 	BUI.Anchor.PlaceOnPixels(WoWMinimap, 'TOPRIGHT', UIParent, 'TOPRIGHT', x, y)
 	UpdateBackdrop()
+	BUI.Datatext.AnchorMinimapBar()
 end
 
 function Minimap.GetSizePixels()
