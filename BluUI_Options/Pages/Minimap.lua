@@ -364,7 +364,7 @@ local function BuildPreview(band)
 	local function OutwardNudge(bar, corner)
 		if not bar.outside then return 0, 0 end
 		if bar.grow == 'RIGHT' or bar.grow == 'LEFT' then return 0, corner:find('TOP') and -1 or 1 end
-		return corner:find('RIGHT') and -1 or 1, 0
+		return corner:find('RIGHT') and -2 or 2, 0
 	end
 
 	local function YardsAtZoom()
