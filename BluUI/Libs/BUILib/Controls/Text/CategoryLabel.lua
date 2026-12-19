@@ -18,7 +18,7 @@ function Controls.CategoryLabel(parent, text, width, description)
 		descriptionText:SetJustifyH("LEFT"); descriptionText:SetText(description); descriptionText:SetTextColor(unpack(Theme.text.muted)); lineY = -38
 	end
 	local line = Widget.Create(container, 0.08, 0.08, 0.08, 1)
-	line:SetHeight(1); line:SetPoint("TOPLEFT", 0, lineY); line:SetPoint("TOPRIGHT", 0, lineY)
+	Widget.HairlineHeight(line); line:SetPoint("TOPLEFT", 0, lineY); line:SetPoint("TOPRIGHT", 0, lineY)
 	container:SetSize(width, description and 42 or 28)
 	container.label = label; container.line = line; container.desc = descriptionText
 	function container:SetText(newText) label:SetText(newText) end

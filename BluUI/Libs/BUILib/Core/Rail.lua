@@ -125,9 +125,9 @@ function Layout.Rail(window, parent, width, spec)
 
 	if rail.steps then
 		rail.line = window:Fill(frame, 'rule', 'ARTWORK', 0)
-		rail.line:SetWidth(1)
+		BUILib.Widget.HairlineWidth(rail.line)
 		rail.progress = window:Fill(frame, 'accent', 'ARTWORK', 1)
-		rail.progress:SetWidth(1)
+		BUILib.Widget.HairlineWidth(rail.progress)
 	end
 
 	local iconColumn = false

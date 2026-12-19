@@ -64,7 +64,7 @@ function Layout.RailPage(tab, shell, spec)
 	divider:SetPoint('TOP', head, 'TOP', 0, tall and 0 or -contentTop)
 	divider:SetPoint('LEFT', head, 'LEFT', railWidth + math.floor(RAIL_GAP / 2), 0)
 	divider:SetPoint('BOTTOM', tab.frame, 'BOTTOM', 0, 0)
-	divider:SetWidth(1)
+	BUILib.Widget.HairlineWidth(divider)
 
 	local blocker
 	local function PlaceBlocker()

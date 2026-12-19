@@ -50,7 +50,7 @@ function Controls.CompactSlider(parent, label, minVal, maxVal, value, callback, 
 	valueBox:SetSize(editBoxWidth, buttonSize); valueBox:SetPoint("TOPRIGHT", 0, rowTop)
 	valueBox:SetAutoFocus(false); BUILib.WriteFont(valueBox, BUILib.Font, 12, "")
 	valueBox:SetTextColor(1, 1, 1); valueBox:SetJustifyH("CENTER"); valueBox:SetMaxLetters(10)
-	valueBox:SetBackdrop(Widget.BACKDROP); valueBox:SetBackdropColor(unpack(Theme.bg.input)); valueBox:SetBackdropBorderColor(unpack(Theme.border.dark))
+	Widget.HairlineBackdrop(valueBox); valueBox:SetBackdropColor(unpack(Theme.bg.input)); valueBox:SetBackdropBorderColor(unpack(Theme.border.dark))
 
 	local function UpdateThumb(newValue)
 		newValue = math_floor(math_max(minVal, math_min(maxVal, newValue)) / step + 0.5) * step

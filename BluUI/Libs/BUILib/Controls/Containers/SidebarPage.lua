@@ -39,7 +39,7 @@ function Layout.SidebarPage(parent, config)
 	local divider = listFrame:CreateTexture(nil, 'OVERLAY')
 	divider:SetTexture(Widget.WHITE)
 	divider:SetVertexColor(unpack(DIVIDER_COLOR))
-	divider:SetWidth(1)
+	Widget.HairlineWidth(divider)
 	divider:SetPoint('TOPRIGHT')
 	divider:SetPoint('BOTTOMRIGHT')
 

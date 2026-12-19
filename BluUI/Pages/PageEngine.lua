@@ -64,6 +64,7 @@ local function CreateWindow()
 	})
 	window.frame:Hide()
 	window.frame:SetScale(BUI.db.global.windowScale / 100)
+	BUI.BUILibClient.Widget.RefreshHairlines()
 	window:SetContentMinSize(CONTENT_MIN_WIDTH, 0)
 	PageEngine.window = window
 	PageEngine.frame  = window.frame
@@ -108,6 +109,9 @@ function PageEngine.SetWindowScale(percent)
 	frame:ClearAllPoints()
 	frame:SetPoint('CENTER', UIParent, 'BOTTOMLEFT', centerX * ratio, centerY * ratio)
 	BUI.BUILibClient.Widget.PinToPixels(frame)
+	BUI.BUILibClient.Widget.RefreshHairlines()
+	BUI.Pixel.RefreshBorders()
+	PageEngine.MarkPagesStale()
 end
 
 local function BuildPageContent(pageConfig)

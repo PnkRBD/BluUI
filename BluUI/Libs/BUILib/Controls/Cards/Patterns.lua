@@ -145,11 +145,11 @@ function Controls.HeroCard(parent, config)
 	local divider = card:CreateTexture(nil, "OVERLAY")
 	divider:SetColorTexture(1, 1, 1, 0.05)
 	if horizontal then
-		divider:SetWidth(1)
+		Widget.HairlineWidth(divider)
 		divider:SetPoint("TOPLEFT", hero, "TOPRIGHT", 0, -8)
 		divider:SetPoint("BOTTOMLEFT", hero, "BOTTOMRIGHT", 0, 8)
 	else
-		divider:SetHeight(1)
+		Widget.HairlineHeight(divider)
 		divider:SetPoint("TOPLEFT", 8, -heroHeight - 1)
 		divider:SetPoint("TOPRIGHT", -8, -heroHeight - 1)
 	end

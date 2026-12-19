@@ -750,7 +750,7 @@ end
 
 local function Rule(parent)
     local rule = kit.Fill(parent, 'rule', 'ARTWORK')
-    rule:SetHeight(1)
+    Widget.HairlineHeight(rule)
     return rule
 end
 
@@ -820,7 +820,7 @@ local function BuildStats()
         cell.divider = kit.Fill(cell, 'rule', 'ARTWORK')
         cell.divider:SetPoint('TOPLEFT', 0, -DIVIDER_INSET)
         cell.divider:SetPoint('BOTTOMLEFT', 0, DIVIDER_INSET)
-        cell.divider:SetWidth(1)
+        Widget.HairlineWidth(cell.divider)
         strip.cells[#strip.cells + 1] = cell
         return cell
     end

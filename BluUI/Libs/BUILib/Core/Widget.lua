@@ -57,6 +57,7 @@ function Widget.New(parent, frameType, template, config)
 		local border = config.border or theme.border.dark
 		frame:SetBackdropColor(backgroundColor[1], backgroundColor[2], backgroundColor[3], backgroundColor[4] or 1)
 		frame:SetBackdropBorderColor(border[1], border[2], border[3], border[4] or 1)
+		if not config.borderless then Widget.HairlineBackdrop(frame) end
 	end
 	if config.size then frame:SetSize(config.size[1], config.size[2])
 	else
@@ -88,8 +89,91 @@ function Widget.PinToPixels(frame)
 	frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", Widget.SnapX(left, pixel), Widget.SnapY(top, pixel))
 end
 
+local hairlines = setmetatable({}, { __mode = "k" })
+local hairlineBackdrops = {}
+
+function Widget.OnePixel(region)
+	return PixelUtil.GetPixelToUIUnitFactor() / region:GetEffectiveScale()
+end
+
+function Widget.KeepHairline(region, apply)
+	hairlines[region] = apply
+	apply(region, Widget.OnePixel(region))
+end
+
+function Widget.RefreshHairlines()
+	for region, apply in pairs(hairlines) do apply(region, Widget.OnePixel(region)) end
+end
+
+local function SetHairlineHeight(region, pixel)
+	region:SetHeight(pixel)
+end
+
+local function SetHairlineWidth(region, pixel)
+	region:SetWidth(pixel)
+end
+
+function Widget.HairlineHeight(region)
+	Widget.KeepHairline(region, SetHairlineHeight)
+end
+
+function Widget.HairlineWidth(region)
+	Widget.KeepHairline(region, SetHairlineWidth)
+end
+
+local function HairlineBackdropInfo(pixel, edgeOnly)
+	local key = (edgeOnly and "edge" or "full") .. pixel
+	local info = hairlineBackdrops[key]
+	if info then return info end
+	if edgeOnly then
+		info = { edgeFile = WHITE, edgeSize = pixel, hairline = true }
+	else
+		info = { bgFile = WHITE, edgeFile = WHITE, edgeSize = pixel, insets = { left = pixel, right = pixel, top = pixel, bottom = pixel }, hairline = true }
+	end
+	hairlineBackdrops[key] = info
+	return info
+end
+
+local function ApplyHairlineBackdrop(frame, pixel, edgeOnly)
+	local current = frame.backdropInfo
+	if current and current ~= BACKDROP and not current.hairline then return end
+	if not current and frame._buiHairlineBackdrop then return end
+	frame._buiHairlineBackdrop = true
+	local wanted = HairlineBackdropInfo(pixel, edgeOnly)
+	if current == wanted then return end
+	local red, green, blue, alpha = frame:GetBackdropColor()
+	local borderRed, borderGreen, borderBlue, borderAlpha = frame:GetBackdropBorderColor()
+	frame:SetBackdrop(wanted)
+	if red then frame:SetBackdropColor(red, green, blue, alpha) end
+	if borderRed then frame:SetBackdropBorderColor(borderRed, borderGreen, borderBlue, borderAlpha) end
+end
+
+local function ApplyFullHairlineBackdrop(frame, pixel)
+	ApplyHairlineBackdrop(frame, pixel, false)
+end
+
+local function ApplyEdgeHairlineBackdrop(frame, pixel)
+	ApplyHairlineBackdrop(frame, pixel, true)
+end
+
+function Widget.HairlineBackdrop(frame)
+	Widget.KeepHairline(frame, ApplyFullHairlineBackdrop)
+end
+
+function Widget.HairlineEdge(frame)
+	Widget.KeepHairline(frame, ApplyEdgeHairlineBackdrop)
+end
+
+local hairlineScaleWatcher = CreateFrame("Frame")
+hairlineScaleWatcher:RegisterEvent("UI_SCALE_CHANGED")
+hairlineScaleWatcher:RegisterEvent("DISPLAY_SIZE_CHANGED")
+hairlineScaleWatcher:SetScript("OnEvent", Widget.RefreshHairlines)
+
 function Widget.MatchScale(frame, host)
-	frame:SetScale(host:GetEffectiveScale() / frame:GetParent():GetEffectiveScale())
+	local scale = host:GetEffectiveScale() / frame:GetParent():GetEffectiveScale()
+	if frame:GetScale() == scale then return end
+	frame:SetScale(scale)
+	Widget.RefreshHairlines()
 end
 
 local STRATA_ORDER = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
@@ -588,6 +672,7 @@ function Widget.Icon(parent, texture, size, zoom, bordered)
 		container:SetBackdrop(BACKDROP)
 		container:SetBackdropColor(0, 0, 0, 1)
 		container:SetBackdropBorderColor(0, 0, 0, 1)
+		Widget.HairlineBackdrop(container)
 		local icon = container:CreateTexture(nil, "ARTWORK")
 		icon:SetSize(size, size)
 		icon:SetPoint("CENTER")
@@ -737,7 +822,7 @@ do
 			BUILib.WriteFont(tooltip.title, BUILib.Font, 12, "")
 			tooltip.title:SetPoint("TOPLEFT", PADDING_X, -PADDING_Y)
 			tooltip.titleLine = tooltip:CreateTexture(nil, "BORDER")
-			tooltip.titleLine:SetHeight(1)
+			Widget.HairlineHeight(tooltip.titleLine)
 			tooltip.titleLine:SetPoint("TOPLEFT", PADDING_X, -(PADDING_Y + TITLE_BLOCK - 6))
 			tooltip.titleLine:SetPoint("TOPRIGHT", -PADDING_X, -(PADDING_Y + TITLE_BLOCK - 6))
 		end

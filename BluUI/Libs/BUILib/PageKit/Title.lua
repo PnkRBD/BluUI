@@ -127,7 +127,7 @@ function PageKit.PageTitle(pageFrame, text, width, options)
 
 	local divider = holder:CreateTexture(nil, "OVERLAY")
 	divider:SetColorTexture(1, 1, 1, 0.1)
-	divider:SetHeight(1)
+	Widget.HairlineHeight(divider)
 	divider:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, -(height + 6))
 	divider:SetPoint("TOPRIGHT", holder, "TOPRIGHT", 0, -(height + 6))
 	height = height + 7

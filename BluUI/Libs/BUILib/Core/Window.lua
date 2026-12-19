@@ -666,7 +666,7 @@ function Layout.Window(config)
 	window:Fill(rail, 'sidebar'):SetAllPoints()
 
 	local divider = window:Fill(rail, 'sidebarEdge', 'OVERLAY')
-	divider:SetWidth(1)
+	Widget.HairlineWidth(divider)
 	divider:SetPoint('TOPRIGHT')
 	divider:SetPoint('BOTTOMRIGHT', 0, 50)
 

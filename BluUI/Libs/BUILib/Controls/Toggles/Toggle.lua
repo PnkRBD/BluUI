@@ -20,7 +20,7 @@ function Controls.Toggle(parent, label, checked, callback, indentLevel, enabled,
 	container:SetSize(width, TOGGLE_HEIGHT)
 	local track = CreateFrame("Button", nil, container, "BackdropTemplate")
 	track:SetSize(36, TOGGLE_HEIGHT - 4); track:SetPoint("LEFT", indentPixels, 0)
-	track:SetBackdrop(Widget.BACKDROP)
+	Widget.HairlineBackdrop(track)
 	local thumb = track:CreateTexture(nil, "OVERLAY")
 	thumb:SetSize(14, 14); thumb:SetTexture(Widget.WHITE)
 	local labelFontString = Controls.Text(container, label, FONT_SIZE, Theme.text.primary)

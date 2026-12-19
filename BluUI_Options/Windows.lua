@@ -27,6 +27,7 @@ function OptionsWindow.New(id, config)
 		resolveFont = BUI.FetchFont,
 		onWindowCreated = function(window)
 			window.frame:SetScale(BUI.db.global.windowScale / 100)
+			BUILib.Widget.RefreshHairlines()
 			if config.onClosed then
 				window.frame:HookScript('OnHide', config.onClosed)
 			end

@@ -41,7 +41,7 @@ function Controls.Preview(parent, title, width, height, bgColor)
 
 		local divider = shell:CreateTexture(nil, "OVERLAY")
 		divider:SetColorTexture(0.08, 0.08, 0.08, 1)
-		divider:SetHeight(1)
+		Widget.HairlineHeight(divider)
 		divider:SetPoint("TOPLEFT", CORNER_RADIUS, -titleHeight)
 		divider:SetPoint("TOPRIGHT", -CORNER_RADIUS, -titleHeight)
 
@@ -56,11 +56,11 @@ function Controls.Preview(parent, title, width, height, bgColor)
 
 	local horizontalLine = content:CreateTexture(nil, "ARTWORK")
 	horizontalLine:SetTexture(WHITE); horizontalLine:SetVertexColor(1, 1, 1, 0.03)
-	horizontalLine:SetHeight(1); horizontalLine:SetPoint("LEFT"); horizontalLine:SetPoint("RIGHT")
+	Widget.HairlineHeight(horizontalLine); horizontalLine:SetPoint("LEFT"); horizontalLine:SetPoint("RIGHT")
 
 	local verticalLine = content:CreateTexture(nil, "ARTWORK")
 	verticalLine:SetTexture(WHITE); verticalLine:SetVertexColor(1, 1, 1, 0.03)
-	verticalLine:SetWidth(1); verticalLine:SetPoint("TOP"); verticalLine:SetPoint("BOTTOM")
+	Widget.HairlineWidth(verticalLine); verticalLine:SetPoint("TOP"); verticalLine:SetPoint("BOTTOM")
 
 	function shell:GetContent()
 		return content
