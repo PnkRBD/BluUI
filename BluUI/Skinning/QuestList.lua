@@ -25,7 +25,31 @@ local LINES_TOP_GAP = 3
 local TRACK_GAP = 2
 local TRACK_HEIGHT = 2
 local GLYPH_SIZE = 12
-local QUEST_ICON_SIZE = Tracker.QuestIconSize
+local QUEST_ICON_SCALE = Tracker.QuestIconScale
+local SMALL_ICON_FOLDER = 'Interface\\AddOns\\BluUI\\Media\\Textures\\QuestIcons\\'
+local SMALL_ICON_CANVAS = 32
+local SMALL_ICONS = {
+	['ui-questpoi-questnumber'] = true,
+	['ui-questpoi-questnumber-supertracked'] = true,
+	['ui-questpoirecurring-questnumber'] = true,
+	['ui-questpoirecurring-questnumber-supertracked'] = true,
+	['ui-questpoiimportant-questnumber'] = true,
+	['ui-questpoiimportant-questnumber-supertracked'] = true,
+	['ui-questpoiwrapper-questnumber'] = true,
+	['ui-questpoiwrapper-questnumber-supertracked'] = true,
+	['ui-questpoilegendary-questnumber'] = true,
+	['ui-questpoilegendary-questnumber-supertracked'] = true,
+	['quest-in-progress-icon-yellow'] = true,
+	['quest-in-progress-icon-brown'] = true,
+	['ui-questicon-turnin-normal'] = true,
+	['ui-questpoirecurring-questbangturnin'] = true,
+	['ui-questpoiimportant-questbangturnin'] = true,
+	['ui-questpoiwrapper-questbangturnin'] = true,
+	['ui-questpoilegendary-questbangturnin'] = true,
+	['worldquest-questmarker-epic'] = true,
+	['worldquest-questmarker-epic-supertracked'] = true,
+	['bonus-objective-star'] = true,
+}
 local TITLE_INSET = 21
 local CHEVRON_SIZE = 10
 local COG_SIZE = 12
@@ -143,28 +167,35 @@ local function NewQuestIcon(owner)
 	owner.mark:SetPoint('CENTER', owner.glyph, 'CENTER', 0, 0)
 end
 
-local function ShowBlizzardIcon(owner, shapeAtlas, markAtlas)
-	local size = Scaled(QUEST_ICON_SIZE)
-	local shapeWidth = AtlasSize(shapeAtlas)
-	local ratio
-	if shapeWidth then
-		owner.shape:SetAtlas(shapeAtlas)
-		owner.shape:SetSize(size, size)
-		owner.shape:Show()
-		ratio = size / shapeWidth
-	else
-		owner.shape:Hide()
-	end
+local function EvenPixels(size)
+	return math.floor(size * QUEST_ICON_SCALE / 2 + 0.5) * 2
+end
 
-	local markWidth, markHeight = AtlasSize(markAtlas)
-	if not markWidth then
-		owner.mark:Hide()
+local function ShowScaledAtlas(texture, atlas)
+	local width, height = AtlasSize(atlas)
+	if not width then
+		texture:Hide()
 		return
 	end
-	ratio = ratio or size / math.max(markWidth, markHeight)
-	owner.mark:SetAtlas(markAtlas)
-	owner.mark:SetSize(markWidth * ratio, markHeight * ratio)
-	owner.mark:Show()
+
+	texture:SetAtlas(atlas)
+	texture:SetSize(Scaled(EvenPixels(width)), Scaled(EvenPixels(height)))
+	texture:Show()
+end
+
+local function ShowIconPiece(texture, atlas)
+	local name = atlas and atlas:lower()
+	if not SMALL_ICONS[name] then return ShowScaledAtlas(texture, atlas) end
+
+	texture:SetTexture(SMALL_ICON_FOLDER .. name)
+	texture:SetTexCoord(0, 1, 0, 1)
+	texture:SetSize(Scaled(SMALL_ICON_CANVAS), Scaled(SMALL_ICON_CANVAS))
+	texture:Show()
+end
+
+local function ShowBlizzardIcon(owner, shapeAtlas, markAtlas)
+	ShowIconPiece(owner.shape, shapeAtlas)
+	ShowIconPiece(owner.mark, markAtlas)
 end
 
 local function PaintQuestIcon(owner, entry, followed)
