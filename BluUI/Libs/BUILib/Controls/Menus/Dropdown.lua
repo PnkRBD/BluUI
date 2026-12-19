@@ -153,8 +153,8 @@ function Controls.Dropdown(parent, items, selected, onSelect, tooltip, width)
 
 	local function ShowValue()
 		local item = FindItem(items, value)
-		buttonText:SetText(item and item.text or value or '')
 		BUILib.WriteFont(buttonText, item and item.fontPath or BUILib.Font, BUILib.FONT_SIZE, '')
+		buttonText:SetText(item and item.text or value or '')
 	end
 
 	local function Choose(newValue)
