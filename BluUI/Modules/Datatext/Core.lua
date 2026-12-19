@@ -19,7 +19,7 @@ local BAR_DEFAULTS = {
     colorValue   = { r = 0, g = 0.9019608497619629, b = 0.4313725829124451, a = 1 },
     spacing      = 12,
     bgAlpha      = 0,
-    bgColor      = { r = 0, g = 0, b = 0 },
+    bgColor      = { r = 0.068, g = 0.068, b = 0.08 },
     border       = false,
     borderColor  = { r = 0.2, g = 0.2, b = 0.24, a = 1 },
     orientation  = 'HORIZONTAL',
