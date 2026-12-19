@@ -330,7 +330,7 @@ end
 local function PaintCard()
     local Skin, Premade = BUI.Skinning, BUI.Premade
     local Look, shades = Premade.Look, Premade.BESIDE
-    local fill = Look.Shade(WINDOW_FILL, shades.window)
+    local fill = Look.Shade(WINDOW_FILL, shades.background)
     local edge = Look.Shade(FRAME_EDGE, shades.edge)
     Look.Shade(STRIPE_FILL, shades.stripe)
     card.fill:SetVertexColor(fill[1], fill[2], fill[3], fill[4])

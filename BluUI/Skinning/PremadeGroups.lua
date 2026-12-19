@@ -27,7 +27,7 @@ local LEVEL = { popover = 40 }
 local BESIDE = {
 	barTop = 54, square = 44, squareGap = 4, groupGap = 10, rowGap = 20, nameSize = 12, fullName = 90, namePad = 6,
 	filtersW = 96, tagPad = 8, crossSize = 9, tagGap = 6, tagRoom = 280, searchW = 220,
-	window = 0.72, stripe = 0.92, edge = 2, faint = 0.5,
+	window = 0.72, stripe = 0.92, edge = 2, faint = 0.5, background = 0.85,
 }
 BESIDE.chipsTop = BESIDE.barTop + BESIDE.square + BESIDE.rowGap
 local POP = {
@@ -2736,11 +2736,17 @@ end
 
 Look.CLEAR = { 0, 0, 0, 0 }
 Look.window, Look.stripe, Look.frame, Look.accent, Look.faint = {}, {}, {}, {}, { 0, 0, 0, 0 }
+Look.background = {}
 
 function Look.Shade(target, factor)
 	local panel = PALETTE.panel
 	target[1], target[2], target[3], target[4] = panel[1] * factor, panel[2] * factor, panel[3] * factor, panel[4]
 	return target
+end
+
+function Look.DefaultBackground()
+	local fill = Look.Shade(Look.background, BESIDE.background)
+	return fill[1], fill[2], fill[3], fill[4]
 end
 
 function Look.Rest(control)

@@ -10,6 +10,10 @@ local PANEL_GAP = 6
 
 local hoverPanels = {}
 
+local function PaintDefaultBackground(fill)
+    fill:SetVertexColor(BUI.Premade.Look.DefaultBackground())
+end
+
 local function FadeOut(panel)
     if not panel:IsShown() or panel._fadingOut then return end
     panel._fadingOut = true
@@ -67,7 +71,7 @@ function Datatext.CreateHoverPanel(name, width)
     panel:SetFrameLevel(200)
     panel:SetClampedToScreen(true)
     panel.fill, panel.edge = Widget.DrawSquareShape(panel, { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, 'BACKGROUND', 0, Pixel.PixelSize(1))
-    Painter.Tint(panel.fill, 'skinBackground')
+    Painter.Custom(panel.fill, PaintDefaultBackground)
     Painter.Tint(panel.edge, 'skinBorder')
     panel:EnableMouse(true)
     panel:Hide()
