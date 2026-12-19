@@ -215,14 +215,18 @@ local function CountKeys(set)
 	return count
 end
 
+local function DescriptionFont()
+	return BUI.ThemeFontPath('body')
+end
+
 local function TextFont(size)
-	if size <= SMALL_TEXT_SIZE then return BUI.ThemeFontPath('body') end
+	if size <= SMALL_TEXT_SIZE then return DescriptionFont() end
 	return FONT
 end
 
-local function Text(parent, size, role, justify)
+local function Text(parent, size, role, justify, font)
 	local text = parent:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(text, size, TextFont(size), '')
+	Pixel.ApplyFont(text, size, font or TextFont(size), '')
 	text:SetJustifyH(justify or 'LEFT')
 	text:SetWordWrap(false)
 	Painter.Text(text, role)
@@ -2048,6 +2052,7 @@ end
 
 function Strip.DropdownButton(parent, width, kind)
 	local button = Skin.SmallButton(parent, width, BUTTON_H, '')
+	Pixel.ApplyFont(button.label, 11, DescriptionFont(), '')
 	button.label:ClearAllPoints()
 	button.label:SetPoint('LEFT', Pixel.Scale(SIDE.pad), 0)
 	button.label:SetPoint('RIGHT', Pixel.Scale(-SIDE.pad * 2), 0)
@@ -2213,7 +2218,7 @@ function Strip.Caret(parent, text, size)
 	Painter.Fill(caret, 'skinTitle')
 	caret.text = text
 	caret.measure = parent:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(caret.measure, size, FONT, '')
+	Pixel.ApplyFont(caret.measure, size, DescriptionFont(), '')
 	caret.measure:Hide()
 	caret.blink = caret:CreateAnimationGroup()
 	caret.blink:SetLooping('REPEAT')
@@ -2388,7 +2393,7 @@ local function BuildSearchField(frame, parent, right)
 	divider:SetWidth(pixel)
 	divider:SetPoint('TOPLEFT')
 	divider:SetPoint('BOTTOMLEFT')
-	go.label = Text(go, 11, 'skinText', 'CENTER')
+	go.label = Text(go, 11, 'skinText', 'CENTER', DescriptionFont())
 	go.label:SetPoint('CENTER')
 	go.label:SetText(SEARCH)
 	go:SetScript('OnClick', Search)
@@ -2412,10 +2417,10 @@ local function BuildSearchField(frame, parent, right)
 	clear:Hide()
 	frame.searchClear = clear
 
-	frame.searchText = Text(slot, 12, 'skinTitle')
+	frame.searchText = Text(slot, 12, 'skinTitle', nil, DescriptionFont())
 	frame.searchText:SetPoint('LEFT', glyph, 'RIGHT', Pixel.Scale(BAR.searchInset), 0)
 	frame.searchText:SetPoint('RIGHT', clear, 'LEFT', Pixel.Scale(-BAR.searchInset), 0)
-	frame.searchHint = Text(slot, 11, 'skinLabel')
+	frame.searchHint = Text(slot, 11, 'skinLabel', nil, DescriptionFont())
 	frame.searchHint:SetPoint('LEFT', glyph, 'RIGHT', Pixel.Scale(BAR.searchInset), 0)
 	frame.searchHint:SetPoint('RIGHT', clear, 'LEFT', Pixel.Scale(-BAR.searchInset), 0)
 	frame.searchHint:SetText(BAR.hint)
@@ -2435,7 +2440,7 @@ local function BuildToolbar(main)
 		finder.roleButtons[index] = button
 		previous = button
 	end
-	local roleLabel = Text(main, 11, 'skinLabel', 'RIGHT')
+	local roleLabel = Text(main, 11, 'skinLabel', 'RIGHT', DescriptionFont())
 	roleLabel:SetPoint('RIGHT', previous, 'LEFT', Pixel.Scale(-BAR.gap), 0)
 	roleLabel:SetText('Sign up as')
 	finder.roleLabel = roleLabel
@@ -2446,10 +2451,12 @@ local function BuildToolbar(main)
 	local sortDropdown = Skin.CreateDropdown(main, SORT_ITEMS, OnSort, BAR.sortW)
 	sortDropdown:SetPoint('RIGHT', finder.searchSlot, 'LEFT', Pixel.Scale(-BAR.gap), 0)
 	sortDropdown.label:SetText(SortLabel(Settings().sort, SORT_ITEMS))
+	Pixel.ApplyFont(sortDropdown.label, 11, DescriptionFont(), '')
 	finder.sortDropdown = sortDropdown
 	local raidSort = Skin.CreateDropdown(main, Mode.SORTS, Mode.Sort, BAR.sortW)
 	raidSort:SetPoint('RIGHT', finder.searchSlot, 'LEFT', Pixel.Scale(-BAR.gap), 0)
 	raidSort.label:SetText(SortLabel(Settings().raidSort, Mode.SORTS))
+	Pixel.ApplyFont(raidSort.label, 11, DescriptionFont(), '')
 	raidSort:Hide()
 	finder.raidSort = raidSort
 end
@@ -2467,14 +2474,16 @@ local function BuildMain(frame)
 	frame.scroll:HookScript('OnVerticalScroll', OnListScroll)
 	frame.emptyText = Skin.CreateEmptyText(main, frame.listArea)
 
-	frame.appText = Text(main, 11, 'skinLabel')
+	frame.appText = Text(main, 11, 'skinLabel', nil, DescriptionFont())
 	frame.appText:SetPoint('LEFT', main, 'BOTTOMLEFT', Pixel.Scale(FRAME.edge), Pixel.Scale(FRAME.footerY + BUTTON_H / 2))
 	frame.startButton = Skin.SmallButton(main, BAR.startPad * 2, BUTTON_H, '')
+	Pixel.ApplyFont(frame.startButton.label, 11, DescriptionFont(), '')
 	frame.startButton:SetPoint('BOTTOMRIGHT', Pixel.Scale(-FRAME.edge), Pixel.Scale(FRAME.footerY))
 	frame.startButton:SetScript('OnClick', Strip.StartGroup)
 	frame.startButton:HookScript('OnEnter', ShowActionTooltip)
 	frame.startButton:HookScript('OnLeave', GameTooltip_Hide)
 	frame.backButton = Skin.SmallButton(main, BAR.startPad * 2, BUTTON_H, 'Back')
+	Pixel.ApplyFont(frame.backButton.label, 11, DescriptionFont(), '')
 	frame.backButton:SetPoint('RIGHT', frame.startButton, 'LEFT', -Pixel.Scale(BAR.gap), 0)
 	frame.backButton:SetScript('OnClick', Strip.Back)
 end
