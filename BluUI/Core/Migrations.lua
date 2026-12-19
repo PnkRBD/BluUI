@@ -31,7 +31,7 @@ function BUI.FixLegacyValues(targetTable)
 	FixLegacyValues(targetTable, 1)
 end
 
-local PROFILE_MIGRATION_VERSION = 38
+local PROFILE_MIGRATION_VERSION = 39
 
 local AURA_GROUP_KINDS = { 'buffs', 'debuffs', 'bigDef', 'crowdControl' }
 
@@ -456,6 +456,19 @@ local function RetireClassicPowerStacks(profile)
 	if type(profile.powerVariants) ~= 'table' then return end
 	for _, variant in pairs(profile.powerVariants) do
 		if type(variant) == 'table' then RetireClassicPowerStack(variant.powerBar, variant.secondaryPower) end
+	end
+end
+
+local function LowerPowerText(secondary)
+	if type(secondary) ~= 'table' then return end
+	if rawget(secondary, 'textStrata') == 'HIGH' then secondary.textStrata = 'MEDIUM' end
+end
+
+local function LowerPowerTexts(profile)
+	LowerPowerText(rawget(profile, 'secondaryPower'))
+	if type(profile.powerVariants) ~= 'table' then return end
+	for _, variant in pairs(profile.powerVariants) do
+		if type(variant) == 'table' then LowerPowerText(variant.secondaryPower) end
 	end
 end
 
@@ -1230,6 +1243,11 @@ function BUI.MigrateProfile(profile)
 			tracker.cardBorderColor = nil
 			tracker.separatorColor = nil
 		end
+	end
+
+	if not general._powerTextUnderWindows then
+		general._powerTextUnderWindows = true
+		LowerPowerTexts(profile)
 	end
 
 	general._buiMigrationVersion = PROFILE_MIGRATION_VERSION
