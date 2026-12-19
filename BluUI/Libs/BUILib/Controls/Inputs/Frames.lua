@@ -62,7 +62,7 @@ function Controls.Frames(parent, label, initial, callback, width, hint, suggesti
 	searchPlaceholder:SetText(hint or "Search..."); searchPlaceholder:SetTextColor(unpack(Theme.text.muted))
 
 	local divider = panel:CreateTexture(nil, "ARTWORK")
-	divider:SetHeight(1); divider:SetPoint("TOPLEFT", searchRow, "BOTTOMLEFT", 0, -1)
+	Widget.HairlineHeight(divider); divider:SetPoint("TOPLEFT", searchRow, "BOTTOMLEFT", 0, -1)
 	divider:SetPoint("TOPRIGHT", searchRow, "BOTTOMRIGHT", 0, -1)
 	divider:SetColorTexture(unpack(Theme.border.input))
 

@@ -60,15 +60,15 @@ local function BuildDatasheetCard(cardWidget, card, config, width, title)
 	margin:SetPoint('BOTTOMLEFT', 0, 0)
 	margin:SetWidth(SHEET.marginWidth)
 	local divider = Fill(card, Theme.border.default)
-	divider:SetWidth(1)
+	Widget.HairlineWidth(divider)
 	divider:SetPoint('TOP', card, 'TOPLEFT', SHEET.marginWidth, 0)
 	divider:SetPoint('BOTTOM', card, 'BOTTOMLEFT', SHEET.marginWidth, 0)
 	local topRule = Fill(card, Theme.border.default)
-	topRule:SetHeight(1)
+	Widget.HairlineHeight(topRule)
 	topRule:SetPoint('TOPLEFT', 0, 0)
 	topRule:SetPoint('TOPRIGHT', 0, 0)
 	local bottomRule = Fill(card, Theme.border.default)
-	bottomRule:SetHeight(1)
+	Widget.HairlineHeight(bottomRule)
 	bottomRule:SetPoint('BOTTOMLEFT', 0, 0)
 	bottomRule:SetPoint('BOTTOMRIGHT', 0, 0)
 
@@ -118,7 +118,7 @@ local function BuildDatasheetCard(cardWidget, card, config, width, title)
 		local line = hairlines[index]
 		if not line then
 			line = Fill(body, SHEET.hairline)
-			line:SetHeight(1)
+			Widget.HairlineHeight(line)
 			hairlines[index] = line
 		end
 		return line

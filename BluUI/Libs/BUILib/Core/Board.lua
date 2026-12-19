@@ -798,7 +798,7 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 		local underline = window:Fill(panel, 'rule', 'ARTWORK')
 		underline:SetPoint('TOPLEFT', 0, -(GRID_HEAD - 1))
 		underline:SetPoint('TOPRIGHT', 0, -(GRID_HEAD - 1))
-		underline:SetHeight(1)
+		Widget.HairlineHeight(underline)
 		grid.columns = {}
 		local x = 0
 		for index, column in ipairs(spec.columns) do
@@ -813,7 +813,7 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 				local divider = window:Fill(panel, 'rule', 'ARTWORK')
 				divider:SetPoint('TOPLEFT', x, 0)
 				divider:SetPoint('BOTTOMLEFT', x, 0)
-				divider:SetWidth(1)
+				Widget.HairlineWidth(divider)
 			end
 			x = x + columnWidth
 		end

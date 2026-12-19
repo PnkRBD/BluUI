@@ -39,7 +39,7 @@ function PageKit.Row(parent, yOffset, label, control)
 			local hairline = row:CreateTexture(nil, "BORDER")
 			hairline:SetTexture(Widget.WHITE)
 			hairline:SetVertexColor(unpack(sheet.hairline))
-			hairline:SetHeight(1)
+			Widget.HairlineHeight(hairline)
 			hairline:SetPoint("TOPLEFT", 0, 3)
 			hairline:SetPoint("TOPRIGHT", 0, 3)
 		end

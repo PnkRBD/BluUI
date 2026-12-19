@@ -318,16 +318,16 @@ function Layout.TableKit(window)
 		for index = 1, 4 do edges[index] = window:Fill(frame, edgeRole, 'BACKGROUND', 1) end
 		edges[1]:SetPoint('TOPLEFT')
 		edges[1]:SetPoint('TOPRIGHT')
-		edges[1]:SetHeight(1)
+		Widget.HairlineHeight(edges[1])
 		edges[2]:SetPoint('BOTTOMLEFT')
 		edges[2]:SetPoint('BOTTOMRIGHT')
-		edges[2]:SetHeight(1)
+		Widget.HairlineHeight(edges[2])
 		edges[3]:SetPoint('TOPLEFT')
 		edges[3]:SetPoint('BOTTOMLEFT')
-		edges[3]:SetWidth(1)
+		Widget.HairlineWidth(edges[3])
 		edges[4]:SetPoint('TOPRIGHT')
 		edges[4]:SetPoint('BOTTOMRIGHT')
-		edges[4]:SetWidth(1)
+		Widget.HairlineWidth(edges[4])
 	end
 
 	function kit.Input(parent, width, spec)
@@ -715,7 +715,7 @@ function Layout.TableKit(window)
 
 	function kit.DottedRule(parent, role, layer, subLayer)
 		local rule = parent:CreateTexture(nil, layer or 'ARTWORK', nil, subLayer or 0)
-		rule:SetHeight(1)
+		Widget.HairlineHeight(rule)
 		return window:Bind(rule, function(region)
 			if window:Separators() == 'solid' then
 				region:SetTexture(Widget.WHITE)
@@ -829,7 +829,7 @@ function Layout.TableKit(window)
 			local underline = window:Fill(panel, 'rule', 'ARTWORK')
 			underline:SetPoint('TOPLEFT', ROW_INSET, -(TABLE_HEAD - 1))
 			underline:SetPoint('TOPRIGHT', -ROW_INSET, -(TABLE_HEAD - 1))
-			underline:SetHeight(1)
+			Widget.HairlineHeight(underline)
 		end
 
 		return section

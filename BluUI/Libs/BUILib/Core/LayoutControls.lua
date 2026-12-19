@@ -192,7 +192,7 @@ function Layout.SettingsGrid(tab, def)
 
 			if def.separators and rowIndex > 0 then
 				local separator = container:CreateTexture(nil, "BACKGROUND")
-				separator:SetHeight(1)
+				Widget.HairlineHeight(separator)
 				separator:SetPoint("TOPLEFT", 0, -currentY)
 				separator:SetPoint("TOPRIGHT", 0, -currentY)
 				separator:SetColorTexture(0.06, 0.06, 0.06, 1)
@@ -279,7 +279,7 @@ function Layout.SettingsGrid(tab, def)
 			if firstRow then
 				local separatorX = columnIndex * (columnWidth + def.gapX) - math.floor(def.gapX / 2)
 				local separator = container:CreateTexture(nil, "BACKGROUND")
-				separator:SetWidth(1)
+				Widget.HairlineWidth(separator)
 				local topY = firstRow.top + pad
 				local bottomY = lastRow.bottom
 				if lastRow == rowExtents[#rowExtents] then bottomY = bottomY - pad end
@@ -382,7 +382,7 @@ function Layout.SettingsGrid(tab, def)
 			for columnIndex = 1, columnCount - 1 do
 				local separatorX = columnIndex * (columnWidth + gridDef.gapX) - math.floor(gridDef.gapX / 2)
 				local separator = self:CreateTexture(nil, "BACKGROUND")
-				separator:SetWidth(1)
+				Widget.HairlineWidth(separator)
 				separator:SetPoint("TOP", self, "TOPLEFT", separatorX, -(gridDef.title and 28 or 0) - pad)
 				separator:SetPoint("BOTTOM", self, "TOPLEFT", separatorX, -(y - pad))
 				separator:SetColorTexture(0.15, 0.15, 0.15, 1)
@@ -468,7 +468,7 @@ function Layout.ModuleHeader(tab, opts)
 	end
 
 	local separator = header:CreateTexture(nil, 'BACKGROUND')
-	separator:SetHeight(1)
+	Widget.HairlineHeight(separator)
 	separator:SetPoint('BOTTOMLEFT', 0, 0)
 	separator:SetPoint('BOTTOMRIGHT', 0, 0)
 	separator:SetColorTexture(unpack(Theme.border.default))
@@ -832,7 +832,7 @@ function Layout.DetailSection(tab, def)
 			end
 			if columnCount == 2 and #row == 2 then
 				local verticalSeparator = container:CreateTexture(nil, "BACKGROUND")
-				verticalSeparator:SetWidth(1); verticalSeparator:SetColorTexture(1, 1, 1, 0.05)
+				Widget.HairlineWidth(verticalSeparator); verticalSeparator:SetColorTexture(1, 1, 1, 0.05)
 				verticalSeparator:SetPoint("TOP", container, "TOPLEFT", cellWidth + columnGap / 2, -(y + 6))
 				verticalSeparator:SetPoint("BOTTOM", container, "TOPLEFT", cellWidth + columnGap / 2, -(y + rowHeight - 6))
 			end
@@ -840,7 +840,7 @@ function Layout.DetailSection(tab, def)
 		y = y + rowHeight
 		if rowIndex < #rows then
 			local separator = container:CreateTexture(nil, "BACKGROUND")
-			separator:SetHeight(1); separator:SetColorTexture(1, 1, 1, 0.05)
+			Widget.HairlineHeight(separator); separator:SetColorTexture(1, 1, 1, 0.05)
 			separator:SetPoint("TOPLEFT", 6, -y); separator:SetPoint("TOPRIGHT", -6, -y)
 		end
 	end

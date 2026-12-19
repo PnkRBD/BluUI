@@ -79,7 +79,7 @@ function Controls.SelectableList(parent, options)
 	top = top + 20
 
 	local headerRule = panel:CreateTexture(nil, "ARTWORK")
-	headerRule:SetTexture(Widget.WHITE); headerRule:SetVertexColor(1, 1, 1, 0.08); headerRule:SetHeight(1)
+	headerRule:SetTexture(Widget.WHITE); headerRule:SetVertexColor(1, 1, 1, 0.08); Widget.HairlineHeight(headerRule)
 	headerRule:SetPoint("TOPLEFT", PADDING, -top)
 	headerRule:SetPoint("TOPRIGHT", -PADDING, -top)
 	top = top + 6
@@ -144,7 +144,7 @@ function Controls.SelectableList(parent, options)
 
 		if index < #items then
 			local rowRule = panel:CreateTexture(nil, "ARTWORK")
-			rowRule:SetTexture(Widget.WHITE); rowRule:SetVertexColor(1, 1, 1, 0.04); rowRule:SetHeight(1)
+			rowRule:SetTexture(Widget.WHITE); rowRule:SetVertexColor(1, 1, 1, 0.04); Widget.HairlineHeight(rowRule)
 			rowRule:SetPoint("TOPLEFT", PADDING, -top)
 			rowRule:SetPoint("TOPRIGHT", -PADDING, -top)
 		end
@@ -155,7 +155,7 @@ function Controls.SelectableList(parent, options)
 
 		if not options.hideSummary then
 			local footerRule = panel:CreateTexture(nil, "ARTWORK")
-			footerRule:SetTexture(Widget.WHITE); footerRule:SetVertexColor(1, 1, 1, 0.06); footerRule:SetHeight(1)
+			footerRule:SetTexture(Widget.WHITE); footerRule:SetVertexColor(1, 1, 1, 0.06); Widget.HairlineHeight(footerRule)
 			footerRule:SetPoint("TOPLEFT", PADDING, -top)
 			footerRule:SetPoint("TOPRIGHT", -PADDING, -top)
 			top = top + 18

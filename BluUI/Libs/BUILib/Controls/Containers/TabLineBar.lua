@@ -104,7 +104,7 @@ function Controls.TabLineBar(parent, tabs, selected, callback, width)
 	container:SetSize(width, totalHeight)
 
 	local baseLine = Widget.Create(container, unpack(Theme.border.default))
-	baseLine:SetHeight(1)
+	Widget.HairlineHeight(baseLine)
 	baseLine:SetPoint("BOTTOMLEFT")
 	baseLine:SetPoint("BOTTOMRIGHT")
 

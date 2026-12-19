@@ -69,7 +69,7 @@ Controls.ShowDragDropPicker = ShowDragDropPicker
 local function CreateAutocomplete(editBox, searchFunc, onSelect, anchor)
 	local dropdown = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
 	dropdown:SetFrameStrata(BUILib.GetPopupStrata()); dropdown:SetFrameLevel(BUILib.GetPopupLevel())
-	dropdown:SetBackdrop(Widget.BACKDROP); dropdown:SetBackdropColor(0.12, 0.12, 0.12, 0.98)
+	Widget.HairlineBackdrop(dropdown); dropdown:SetBackdropColor(0.12, 0.12, 0.12, 0.98)
 	dropdown:SetBackdropBorderColor(0.4, 0.4, 0.4, 1); dropdown:Hide()
 	dropdown:SetScript("OnShow", function() BUILib._popupCount = (BUILib._popupCount or 0) + 1 end)
 	dropdown:SetScript("OnHide", function() BUILib._popupCount = math.max(0, (BUILib._popupCount or 0) - 1) end)

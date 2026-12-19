@@ -61,7 +61,7 @@ end
 function Skin.Backdrop(frame, options)
 	options = options or {}
 	if not frame.SetBackdrop then Mixin(frame, BackdropTemplateMixin) end
-	frame:SetBackdrop(Widget.BACKDROP)
+	Widget.HairlineBackdrop(frame)
 	local backgroundColor = options.bg or Theme.bg.dark
 	local border = options.border or Theme.border.light
 	frame:SetBackdropColor(backgroundColor[1], backgroundColor[2], backgroundColor[3], backgroundColor[4] or 1)

@@ -296,17 +296,22 @@ local function Dash(frame, index)
 	return dash
 end
 
-local function DashLine(frame, count, corner, length, horizontal)
-	for offset = 0, length - 1, DASH_STEP do
+local function InsetByPixel(region, pixel)
+	region:SetPoint('TOPLEFT', pixel, -pixel)
+	region:SetPoint('BOTTOMRIGHT', -pixel, pixel)
+end
+
+local function DashLine(frame, count, corner, length, horizontal, pixel)
+	for offset = 0, length - pixel, DASH_STEP * pixel do
 		count = count + 1
 		local dash = Dash(frame, count)
-		local dashLength = min(DASH_LENGTH, length - offset)
+		local dashLength = min(DASH_LENGTH * pixel, length - offset)
 		dash:ClearAllPoints()
 		if horizontal then
-			dash:SetSize(dashLength, 1)
+			dash:SetSize(dashLength, pixel)
 			dash:SetPoint(corner, frame, corner, offset, 0)
 		else
-			dash:SetSize(1, dashLength)
+			dash:SetSize(pixel, dashLength)
 			dash:SetPoint(corner, frame, corner, 0, -offset)
 		end
 		dash:Show()
@@ -317,10 +322,11 @@ end
 local function DrawDashes(frame, width, height)
 	if not frame.dashes then frame.dashes = {} end
 
-	local count = DashLine(frame, 0, 'TOPLEFT', width, true)
-	count = DashLine(frame, count, 'BOTTOMLEFT', width, true)
-	count = DashLine(frame, count, 'TOPLEFT', height, false)
-	count = DashLine(frame, count, 'TOPRIGHT', height, false)
+	local pixel = Widget.OnePixel(frame)
+	local count = DashLine(frame, 0, 'TOPLEFT', width, true, pixel)
+	count = DashLine(frame, count, 'BOTTOMLEFT', width, true, pixel)
+	count = DashLine(frame, count, 'TOPLEFT', height, false, pixel)
+	count = DashLine(frame, count, 'TOPRIGHT', height, false, pixel)
 	for index = count + 1, #frame.dashes do frame.dashes[index]:Hide() end
 	return frame.dashes
 end
@@ -348,23 +354,23 @@ local function BuildPreview(band)
 	PlaceStage(0, 0)
 	card:HookScript('OnSizeChanged', function() PlaceStage(stageShiftX, stageShiftY) end)
 
-	local interfaceDB, scale, uiScale
+	local interfaceDB, scale, uiScale, pixel
 
 	local function PreviewPixels(value)
-		return floor(value * uiScale + 0.5)
+		return floor(value * uiScale / pixel + 0.5) * pixel
 	end
 
 	local function PreviewMeasure(value)
 		if value == 0 then return 0 end
-		local pixels = max(1, PreviewPixels(math.abs(Pixel.Scale(value))))
+		local pixels = max(pixel, PreviewPixels(math.abs(Pixel.Scale(value))))
 		if value < 0 then return -pixels end
 		return pixels
 	end
 
 	local function OutwardNudge(bar, corner)
 		if not bar.outside then return 0, 0 end
-		if bar.grow == 'RIGHT' or bar.grow == 'LEFT' then return 0, corner:find('TOP') and -1 or 1 end
-		return corner:find('RIGHT') and -2 or 2, 0
+		if bar.grow == 'RIGHT' or bar.grow == 'LEFT' then return 0, (corner:find('TOP') and -1 or 1) * pixel end
+		return (corner:find('RIGHT') and -2 or 2) * pixel, 0
 	end
 
 	local function YardsAtZoom()
@@ -413,11 +419,11 @@ local function BuildPreview(band)
 		if index < 3 then
 			edge:SetPoint(side .. 'LEFT')
 			edge:SetPoint(side .. 'RIGHT')
-			edge:SetHeight(1)
+			Widget.HairlineHeight(edge)
 		else
 			edge:SetPoint('TOP' .. side)
 			edge:SetPoint('BOTTOM' .. side)
-			edge:SetWidth(1)
+			Widget.HairlineWidth(edge)
 		end
 		ghostEdges[index] = edge
 	end
@@ -561,10 +567,9 @@ local function BuildPreview(band)
 		local tile = frame.tiles[index]
 		if tile then return tile end
 		tile = CreateFrame('Frame', nil, frame, 'BackdropTemplate')
-		tile:SetBackdrop({ bgFile = 'Interface\\Buttons\\WHITE8X8', edgeFile = 'Interface\\Buttons\\WHITE8X8', edgeSize = 1 })
+		Widget.HairlineBackdrop(tile)
 		local clip = CreateFrame('Frame', nil, tile)
-		clip:SetPoint('TOPLEFT', 1, -1)
-		clip:SetPoint('BOTTOMRIGHT', -1, 1)
+		Widget.KeepHairline(clip, InsetByPixel)
 		clip:SetClipsChildren(true)
 		tile.art = CreateFrame('Frame', nil, clip)
 		tile.art:SetPoint('CENTER')
@@ -635,7 +640,7 @@ local function BuildPreview(band)
 				local edge = IconBars.Arrange(bar, count, PreviewMeasure, room)
 				local size = PreviewPixels(layout.size)
 				local color = bar.tileColor
-				frame:SetSize(max(2, PreviewPixels(layout.width)), max(2, PreviewPixels(layout.height)))
+				frame:SetSize(max(2 * pixel, PreviewPixels(layout.width)), max(2 * pixel, PreviewPixels(layout.height)))
 				frame:ClearAllPoints()
 				local nudgeX, nudgeY = OutwardNudge(bar, layout.corner)
 				frame:SetPoint(layout.corner, mapFrame, layout.mapPoint, edge.x + nudgeX, edge.y + nudgeY)
@@ -900,6 +905,7 @@ local function BuildPreview(band)
 		interfaceDB = Interface()
 		scale = PREVIEW_MAP / Minimap:GetWidth()
 		uiScale = scale * UIParent:GetEffectiveScale() / Minimap:GetEffectiveScale()
+		pixel = Widget.OnePixel(stage)
 		ApplyMapSnapshot()
 		ApplyBorder()
 		RefreshBars()

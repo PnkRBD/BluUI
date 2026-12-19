@@ -80,7 +80,7 @@ Layout.CardKitExtensions[#Layout.CardKitExtensions + 1] = function(cards, kit, w
 		local rule = kit.Fill(card, 'rule', 'ARTWORK')
 		rule:SetPoint('TOPLEFT', 1, -HEADER)
 		rule:SetPoint('TOPRIGHT', -1, -HEADER)
-		rule:SetHeight(1)
+		Widget.HairlineHeight(rule)
 		return HEADER
 	end
 
@@ -97,7 +97,7 @@ Layout.CardKitExtensions[#Layout.CardKitExtensions + 1] = function(cards, kit, w
 		local rule = kit.Fill(footer, 'rule', 'ARTWORK')
 		rule:SetPoint('TOPLEFT')
 		rule:SetPoint('TOPRIGHT')
-		rule:SetHeight(1)
+		Widget.HairlineHeight(rule)
 		local caption = kit.Text(footer, note:upper(), 9, 'faint')
 		caption:SetPoint('LEFT', PAD, 0)
 		local anchor
@@ -247,7 +247,7 @@ Layout.CardKitExtensions[#Layout.CardKitExtensions + 1] = function(cards, kit, w
 		cards.Title(card, spec.title)
 		local line = kit.Fill(card, 'rule', 'ARTWORK')
 		line:SetPoint('TOPLEFT', PAD + 3, -56)
-		line:SetWidth(1)
+		Widget.HairlineWidth(line)
 		card.rows = {}
 		for index = 1, count do
 			local rowY = 48 + (index - 1) * FEED_ROW

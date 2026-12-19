@@ -27,14 +27,14 @@ function Controls.SelectableGrid(parent, config)
 	headerBg:SetAllPoints(); headerBg:SetDrawLayer("BACKGROUND")
 
 	local headerBorder = Widget.Create(header, 0.08, 0.08, 0.08, 1)
-	headerBorder:SetPoint("BOTTOMLEFT"); headerBorder:SetPoint("BOTTOMRIGHT"); headerBorder:SetHeight(1)
+	headerBorder:SetPoint("BOTTOMLEFT"); headerBorder:SetPoint("BOTTOMRIGHT"); Widget.HairlineHeight(headerBorder)
 
 	local selectAllCheck
 	local columnCursorX = 8
 	if selectable then
 		local selectAllBox = CreateFrame("Button", nil, header, "BackdropTemplate")
 		selectAllBox:SetSize(16, 16); selectAllBox:SetPoint("LEFT", columnCursorX, 0)
-		selectAllBox:SetBackdrop(Widget.BACKDROP)
+		Widget.HairlineBackdrop(selectAllBox)
 		selectAllBox:SetBackdropColor(unpack(Theme.bg.input)); selectAllBox:SetBackdropBorderColor(unpack(Theme.border.input))
 
 		selectAllCheck = Widget.Create(selectAllBox)
@@ -133,7 +133,7 @@ function Controls.SelectableGrid(parent, config)
 		if selectable then
 			local checkBox = CreateFrame("Button", nil, row, "BackdropTemplate")
 			checkBox:SetSize(16, 16); checkBox:SetPoint("LEFT", cellX, 0)
-			checkBox:SetBackdrop(Widget.BACKDROP)
+			Widget.HairlineBackdrop(checkBox)
 			checkBox:SetBackdropColor(unpack(Theme.bg.input)); checkBox:SetBackdropBorderColor(unpack(Theme.border.input))
 
 			local checkTexture = Widget.Create(checkBox)
@@ -211,7 +211,7 @@ function Controls.SelectableGrid(parent, config)
 		end
 
 		local border = Widget.Create(row, 0.06, 0.06, 0.06, 0.5)
-		border:SetPoint("BOTTOMLEFT"); border:SetPoint("BOTTOMRIGHT"); border:SetHeight(1)
+		border:SetPoint("BOTTOMLEFT"); border:SetPoint("BOTTOMRIGHT"); Widget.HairlineHeight(border)
 
 		row:SetScript("OnEnter", function() Widget.SetColor(hoverBg, 0.08, 0.08, 0.1, 0.4) end)
 		row:SetScript("OnLeave", function() Widget.SetColor(hoverBg, 0.08, 0.08, 0.1, 0) end)

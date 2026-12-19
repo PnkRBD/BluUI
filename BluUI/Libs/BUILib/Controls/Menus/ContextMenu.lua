@@ -196,7 +196,7 @@ end
 local function MakeSeparator(parent)
 	local line = parent:CreateTexture(nil, "ARTWORK")
 	line:SetTexture(WHITE)
-	line:SetHeight(1)
+	Widget.HairlineHeight(line)
 	return line
 end
 

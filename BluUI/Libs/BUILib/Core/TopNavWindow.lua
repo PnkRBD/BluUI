@@ -76,7 +76,7 @@ function Layout.TopNavWindow(config)
 		local edge = window:Fill(sidebar, 'sidebarEdge', 'ARTWORK')
 		edge:SetPoint('TOPRIGHT', 0, -INSET)
 		edge:SetPoint('BOTTOMRIGHT', 0, footerHeight + INSET)
-		edge:SetWidth(1)
+		Widget.HairlineWidth(edge)
 		window.sidebar = sidebar
 	end
 
@@ -123,7 +123,7 @@ function Layout.TopNavWindow(config)
 		local footerRule = window:Fill(footer, 'rule', 'ARTWORK')
 		footerRule:SetPoint('TOPLEFT', INSET, 0)
 		footerRule:SetPoint('TOPRIGHT', -INSET, 0)
-		footerRule:SetHeight(1)
+		Widget.HairlineHeight(footerRule)
 		if config.version then
 			window.footerVersion = window:Text(footer, 'v' .. config.version, 12, 'faint')
 			window.footerVersion:SetPoint('LEFT', INSET, 0)

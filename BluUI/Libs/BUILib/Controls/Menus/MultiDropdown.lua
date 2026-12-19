@@ -79,7 +79,7 @@ function Controls.MultiDropdown(parent, label, items, selected, callback, toolti
 
 		row.box = CreateFrame("Frame", nil, row, "BackdropTemplate")
 		row.box:SetSize(14, 14)
-		row.box:SetBackdrop(Widget.BACKDROP)
+		Widget.HairlineBackdrop(row.box)
 		row.box:SetBackdropColor(unpack(Theme.bg.input))
 		row.box:SetBackdropBorderColor(unpack(Theme.border.input))
 		row.box:SetPoint("LEFT", 6, 0)
@@ -199,7 +199,7 @@ function Controls.MultiDropdown(parent, label, items, selected, callback, toolti
 			divider:ClearAllPoints()
 			divider:SetPoint("TOPLEFT",  4, -offsetY - 2)
 			divider:SetPoint("TOPRIGHT", -4, -offsetY - 2)
-			divider:SetHeight(1)
+			Widget.HairlineHeight(divider)
 			divider:Show()
 			offsetY = offsetY + 5
 		end

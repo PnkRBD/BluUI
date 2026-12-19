@@ -431,7 +431,7 @@ local function SkinnedMock(kit, parent)
 	local line = mock:CreateTexture(nil, 'BORDER')
 	line:SetPoint('TOPLEFT', 8, -27)
 	line:SetPoint('TOPRIGHT', -8, -27)
-	line:SetHeight(1)
+	BUILib.Widget.HairlineHeight(line)
 	line:SetColorTexture(1, 1, 1, 0.1)
 	MockRows(mock, function(row, rowText, rowIndex)
 		if rowIndex == 1 then
@@ -727,7 +727,7 @@ local function Theme(kit, shell, parent, width, _, page)
 			local rule = kit.Fill(row, 'cardEdge', 'ARTWORK')
 			rule:SetPoint('TOPLEFT', TILE_PAD, 0)
 			rule:SetPoint('TOPRIGHT', -TILE_PAD, 0)
-			rule:SetHeight(1)
+			BUILib.Widget.HairlineHeight(rule)
 		end
 	end
 	y = y + #rows * THEME_ROW_HEIGHT + FOOTER_GAP

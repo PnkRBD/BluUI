@@ -23,7 +23,7 @@ function PageKit.PreviewBand(pageFrame, width, height, top, noDivider)
 	if not noDivider then
 		local divider = pinned:CreateTexture(nil, "OVERLAY")
 		divider:SetColorTexture(1, 1, 1, 0.1)
-		divider:SetHeight(1)
+		BUILib.Widget.HairlineHeight(divider)
 		divider:SetPoint("BOTTOMLEFT")
 		divider:SetPoint("BOTTOMRIGHT")
 	end
@@ -67,7 +67,7 @@ function PageKit.TabBand(pageFrame, width, top)
 	band:SetFrameLevel((pageFrame:GetFrameLevel() or 0) + 30)
 	local divider = band:CreateTexture(nil, "OVERLAY")
 	divider:SetColorTexture(1, 1, 1, 0.1)
-	divider:SetHeight(1)
+	BUILib.Widget.HairlineHeight(divider)
 	divider:SetPoint("BOTTOMLEFT")
 	divider:SetPoint("BOTTOMRIGHT")
 	band.bottom = (top or 0) + PageKit.TAB_H + PageKit.GAP

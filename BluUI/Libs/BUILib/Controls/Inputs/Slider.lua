@@ -117,7 +117,7 @@ function Controls.Slider(parent, label, minValue, maxValue, value, callback, ind
 	valueBox:SetSize(46, 22); valueBox:SetPoint("TOP", track, "BOTTOM", 0, -12)
 	valueBox:SetAutoFocus(false); BUILib.WriteFont(valueBox, BUILib.Font, 12, "")
 	valueBox:SetTextColor(1, 1, 1); valueBox:SetJustifyH("CENTER"); valueBox:SetMaxLetters(10)
-	valueBox:SetBackdrop(Widget.BACKDROP)
+	Widget.HairlineBackdrop(valueBox)
 	valueBox:SetBackdropColor(unpack(Theme.bg.input)); valueBox:SetBackdropBorderColor(unpack(Theme.border.dark))
 	valueBox:SetScript("OnEnter", function(editBox)
 		if not state.locked then editBox:SetBackdropBorderColor(Theme.GetAccent()) end
