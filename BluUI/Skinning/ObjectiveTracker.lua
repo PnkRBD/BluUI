@@ -196,7 +196,7 @@ local function CardTint(settings, flat)
 	local tint = settings.cardTextureColor
 	if tint then return tint[1], tint[2], tint[3] end
 	if flat then
-		local red, green, blue = Painter.Color('skinBackground')
+		local red, green, blue = BUI.Premade.Look.DefaultBackground()
 		return red, green, blue
 	end
 	return CARD_TEXTURE_TINT[1], CARD_TEXTURE_TINT[2], CARD_TEXTURE_TINT[3]

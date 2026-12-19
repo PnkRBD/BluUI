@@ -168,6 +168,7 @@ local function OpenList(row)
 		point = listOpensLeft and 'TOPRIGHT' or 'TOPLEFT',
 		relPt = listOpensLeft and 'TOPLEFT' or 'TOPRIGHT',
 		offsetX = listOpensLeft and -LIST_GAP or LIST_GAP, offsetY = 0,
+		surface = 'defaultBackground',
 	})
 end
 
@@ -256,7 +257,7 @@ local function RefreshCalendar()
 end
 
 local function Repaint()
-	menu.fill:SetVertexColor(BUI.ThemeColor('skinBackground'))
+	menu.fill:SetVertexColor(BUI.Premade.Look.DefaultBackground())
 	menu.edge:SetVertexColor(BUI.ThemeColor('skinBorder'))
 	menu.rule:SetColorTexture(BUI.ThemeColor('skinBorder'))
 	PaintText(menu.zone, 'skinLabel', ZONE_SIZE)

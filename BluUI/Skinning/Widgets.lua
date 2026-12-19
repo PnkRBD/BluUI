@@ -218,6 +218,7 @@ end
 local MENU_THEME = {}
 
 function MENU_THEME:Color(role)
+	if role == 'defaultBackground' then return BUI.Premade.Look.DefaultBackground() end
 	return BUI.ThemeColor(role)
 end
 
