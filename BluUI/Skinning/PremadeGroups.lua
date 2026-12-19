@@ -2394,10 +2394,10 @@ local function SearchFieldEnter(slot)
 	Pixel.SetBorderColor(slot, unpack(Skin.HoverColor()))
 end
 
-local function BuildSearchField(frame, parent)
+local function BuildSearchField(frame, parent, right)
 	local slot = CreateFrame('Button', nil, parent, 'BackdropTemplate')
 	slot:SetSize(Pixel.Scale(BESIDE.searchW), Pixel.Scale(BUTTON_H))
-	slot:SetPoint('TOPLEFT', Pixel.Scale(FRAME.edge), Pixel.Scale(-FRAME.toolbarY))
+	slot:SetPoint('RIGHT', right, 'LEFT', Pixel.Scale(-BAR.gap), 0)
 	Skin.PaintBackdrop(slot, PALETTE.card)
 	slot:SetScript('OnClick', FocusSearchBox)
 	slot:SetScript('OnEnter', SearchFieldEnter)
@@ -2448,17 +2448,15 @@ local function BuildToolbar(main)
 	roleLabel:SetPoint('RIGHT', previous, 'LEFT', Pixel.Scale(-BAR.gap), 0)
 	roleLabel:SetText('Sign up as')
 	finder.roleLabel = roleLabel
-	BuildSearchField(finder, main)
 	local searchButton = Strip.GlyphButton(main, 'reload', 'Search again', Search)
-	searchButton:SetPoint('LEFT', finder.searchSlot, 'RIGHT', Pixel.Scale(BAR.gap), 0)
+	searchButton:SetPoint('RIGHT', roleLabel, 'LEFT', Pixel.Scale(-BAR.searchBoxGap), 0)
 	finder.searchButton = searchButton
+	BuildSearchField(finder, main, searchButton)
 	local sortDropdown = Skin.CreateDropdown(main, SORT_ITEMS, OnSort, BAR.sortW)
-	sortDropdown:SetPoint('RIGHT', roleLabel, 'LEFT', Pixel.Scale(-BAR.searchBoxGap), 0)
 	sortDropdown.label:SetText(SortLabel(Settings().sort, SORT_ITEMS))
 	Pixel.ApplyFont(sortDropdown.label, 11, DescriptionFont(), '')
 	finder.sortDropdown = sortDropdown
 	local raidSort = Skin.CreateDropdown(main, Mode.SORTS, Mode.Sort, BAR.sortW)
-	raidSort:SetPoint('RIGHT', roleLabel, 'LEFT', Pixel.Scale(-BAR.searchBoxGap), 0)
 	raidSort.label:SetText(SortLabel(Settings().raidSort, Mode.SORTS))
 	Pixel.ApplyFont(raidSort.label, 11, DescriptionFont(), '')
 	raidSort:Hide()
@@ -2608,7 +2606,9 @@ function Bar.Build(frame)
 	view.filters = Strip.DropdownButton(view, BESIDE.filtersW, 'filters')
 	view.filters.below = true
 	view.filters.label:SetText('Filters')
-	view.filters:SetPoint('LEFT', frame.searchButton, 'RIGHT', Pixel.Scale(BAR.gap), 0)
+	view.filters:SetPoint('TOPLEFT', Pixel.Scale(FRAME.edge), -Pixel.Scale(BESIDE.chipsTop))
+	frame.sortDropdown:SetPoint('LEFT', view.filters, 'RIGHT', Pixel.Scale(BAR.gap), 0)
+	frame.raidSort:SetPoint('LEFT', view.filters, 'RIGHT', Pixel.Scale(BAR.gap), 0)
 	view.tags = {}
 	view.bodyTop = BESIDE.chipsTop - FRAME.toolbarY
 	return view
@@ -2729,7 +2729,7 @@ function Bar.Paint()
 	for _, square in ipairs(view.squares) do Bar.PaintSquare(square) end
 
 	local list = Bar.TagList()
-	local room, used, previous = Pixel.Scale(BESIDE.tagRoom), 0, view.filters
+	local room, used, previous = Pixel.Scale(BESIDE.tagRoom), 0, finder.sortDropdown
 	for index, info in ipairs(list) do
 		local tag = view.tags[index] or Bar.Tag(view)
 		view.tags[index] = tag
