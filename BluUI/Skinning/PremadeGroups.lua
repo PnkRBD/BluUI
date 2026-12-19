@@ -247,20 +247,21 @@ end
 
 local Tally = {
 	KEY = 'Skinning.PremadeGroups.Tally',
-	STATUS = { declined = 'declined', declined_full = 'declined', timedout = 'expired' },
+	STATUS = { applied = 'applied', declined = 'declined', declined_full = 'declined', timedout = 'expired' },
 }
 
 function Tally.Counts()
 	local char = BUI.db.char
-	if not char.premadeTally then char.premadeTally = { declined = 0, expired = 0 } end
+	if not char.premadeTally then char.premadeTally = {} end
 	return char.premadeTally
 end
 
 function Tally.Count(_, _, newStatus, oldStatus)
 	local key = Tally.STATUS[newStatus]
-	if not key or oldStatus ~= 'applied' then return end
+	if not key or oldStatus == newStatus then return end
+	if key ~= 'applied' and oldStatus ~= 'applied' then return end
 	local counts = Tally.Counts()
-	counts[key] = counts[key] + 1
+	counts[key] = (counts[key] or 0) + 1
 end
 
 function Tally.Listen(enabled)
@@ -275,9 +276,16 @@ function Tally.ClearOnLogin(_, isInitialLogin)
 	if isInitialLogin then BUI.db.char.premadeTally = nil end
 end
 
+function Tally.Number(count)
+	return '|cff' .. BUI.Hex(Painter.Color('skinTitle')) .. (count or 0) .. '|r'
+end
+
 function Tally.Text()
 	local counts = Tally.Counts()
-	return ('Declined %d  ·  Expired %d'):format(counts.declined, counts.expired)
+	local applied = Tally.Number(counts.applied)
+	local declined = Tally.Number(counts.declined)
+	local expired = Tally.Number(counts.expired)
+	return ('Applied %s  ·  Declined %s  ·  Expired %s'):format(applied, declined, expired)
 end
 
 local function AvailableRoles()
