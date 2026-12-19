@@ -81,12 +81,15 @@ local function SkinAlert(frame)
 	if loot then Skin.TipCount(loot.Count) end
 end
 
+local function SquareProfessionIcon(frame)
+	if not frame.tradeSkillID then return end
+
+	frame.Icon:SetMask('')
+	CropIcon(frame.Icon)
+end
+
 local function RefreshAlert(frame)
 	HideKeys(frame, RESHOWN_KEYS)
-	if frame.tradeSkillID then
-		frame.Icon:SetMask('')
-		CropIcon(frame.Icon)
-	end
 	if frame.hyperlink then Skin.SetIconEdgeItemQuality(AlertIcon(frame), frame.hyperlink) end
 	local shield = frame.Shield
 	if shield then Face(shield.Points) end
@@ -94,6 +97,8 @@ end
 
 local function OnAlertAdded(_, frame)
 	if frame:IsForbidden() then return end
+
+	SquareProfessionIcon(frame)
 	if not skinned[frame] then
 		skinned[frame] = true
 		SkinAlert(frame)
