@@ -19,14 +19,14 @@ FRAME.listBottom = FRAME.footerY + BUTTON_H + 8
 FRAME.listTop = FRAME.toolbarY + BUTTON_H + 2
 local STRIP = { top = 44, header = 18, divider = 10 }
 local SIDE = { pad = 12, header = 18, section = 16, ratingW = 70, toggleH = 24, toggleGap = 4, serversH = 28 }
-local BAR = { gap = 6, sortW = 130, searchW = 72, refreshGlyph = 14, startPad = 14, searchBoxGap = 12, autoComplete = 'DIALOG',
+local BAR = { gap = 6, sortW = 130, refreshGlyph = 14, startPad = 14, searchBoxGap = 12, autoComplete = 'DIALOG',
 	hint = 'Search +10, 10-15 or a dungeon', raidHint = 'Search raid groups', completeGap = 2, searchGlyph = 13, searchInset = 10, clearSize = 10, caretH = 14, blink = 0.5,
 }
 local ROW = { pad = 4, inset = 6, columnGap = 8, actionPad = 4, mark = 3, signWait = 3, noteLift = 0.4, statusGap = 6, slot = 18, slotGap = 2, role = 24, roleIcon = 18, roleGap = 4, coverLevel = 10, coverSize = 14, countIcon = 12 }
 local LEVEL = { popover = 40 }
 local BESIDE = {
 	barTop = 54, square = 44, squareGap = 4, groupGap = 10, rowGap = 20, nameSize = 12, fullName = 90, namePad = 6,
-	filtersW = 96, tagPad = 8, crossSize = 9, tagGap = 6, tagRoom = 280, searchW = 220,
+	filtersW = 96, tagPad = 8, crossSize = 9, tagGap = 6, tagRoom = 210, searchW = 290,
 	window = 0.72, stripe = 0.92, edge = 2, faint = 0.5, background = 0.85,
 }
 BESIDE.chipsTop = BESIDE.barTop + BESIDE.square + BESIDE.rowGap
@@ -2360,45 +2360,15 @@ local function SearchFieldEnter(slot)
 	Pixel.SetBorderColor(slot, unpack(Skin.HoverColor()))
 end
 
-local function SearchGoEnter(button)
-	button.lit:Show()
-	Painter.Text(button.label, 'skinTitle')
-end
-
-local function SearchGoLeave(button)
-	button.lit:Hide()
-	Painter.Text(button.label, 'skinText')
-end
-
-local function BuildSearchField(frame, parent, right)
-	local pixel = Pixel.PixelSize(1)
+local function BuildSearchField(frame, parent)
 	local slot = CreateFrame('Button', nil, parent, 'BackdropTemplate')
 	slot:SetSize(Pixel.Scale(BESIDE.searchW), Pixel.Scale(BUTTON_H))
-	slot:SetPoint('RIGHT', right, 'LEFT', Pixel.Scale(-BAR.gap), 0)
+	slot:SetPoint('TOPLEFT', Pixel.Scale(FRAME.edge), Pixel.Scale(-FRAME.toolbarY))
 	Skin.PaintBackdrop(slot, PALETTE.card)
 	slot:SetScript('OnClick', FocusSearchBox)
 	slot:SetScript('OnEnter', SearchFieldEnter)
 	slot:SetScript('OnLeave', MirrorSearchText)
 	frame.searchSlot = slot
-
-	local go = CreateFrame('Button', nil, slot)
-	go:SetPoint('TOPRIGHT', -pixel, -pixel)
-	go:SetPoint('BOTTOMRIGHT', -pixel, pixel)
-	go:SetWidth(Pixel.Scale(BAR.searchW))
-	go.lit = go:CreateTexture(nil, 'BACKGROUND')
-	go.lit:SetAllPoints()
-	Skin.SelectedTexture(go.lit, ALPHA.lit)
-	go.lit:Hide()
-	local divider = Rule(go)
-	divider:SetWidth(pixel)
-	divider:SetPoint('TOPLEFT')
-	divider:SetPoint('BOTTOMLEFT')
-	go.label = Text(go, 11, 'skinText', 'CENTER', DescriptionFont())
-	go.label:SetPoint('CENTER')
-	go.label:SetText(SEARCH)
-	go:SetScript('OnClick', Search)
-	go:SetScript('OnEnter', SearchGoEnter)
-	go:SetScript('OnLeave', SearchGoLeave)
 
 	local glyph = slot:CreateTexture(nil, 'ARTWORK')
 	glyph:SetAtlas('common-search-magnifyingglass')
@@ -2408,7 +2378,7 @@ local function BuildSearchField(frame, parent, right)
 
 	local clear = CreateFrame('Button', nil, slot)
 	clear:SetSize(Pixel.Scale(BAR.clearSize), Pixel.Scale(BAR.clearSize))
-	clear:SetPoint('RIGHT', go, 'LEFT', Pixel.Scale(-BAR.searchInset), 0)
+	clear:SetPoint('RIGHT', Pixel.Scale(-BAR.searchInset), 0)
 	clear.glyph = clear:CreateTexture(nil, 'ARTWORK')
 	clear.glyph:SetAllPoints()
 	BUILib.Widget.SetGlyph(clear.glyph, BUILib.GetLibMedia('x'))
@@ -2444,17 +2414,17 @@ local function BuildToolbar(main)
 	roleLabel:SetPoint('RIGHT', previous, 'LEFT', Pixel.Scale(-BAR.gap), 0)
 	roleLabel:SetText('Sign up as')
 	finder.roleLabel = roleLabel
+	BuildSearchField(finder, main)
 	local searchButton = Strip.GlyphButton(main, 'reload', 'Search again', Search)
-	searchButton:SetPoint('RIGHT', roleLabel, 'LEFT', Pixel.Scale(-BAR.searchBoxGap), 0)
+	searchButton:SetPoint('LEFT', finder.searchSlot, 'RIGHT', Pixel.Scale(BAR.gap), 0)
 	finder.searchButton = searchButton
-	BuildSearchField(finder, main, searchButton)
 	local sortDropdown = Skin.CreateDropdown(main, SORT_ITEMS, OnSort, BAR.sortW)
-	sortDropdown:SetPoint('RIGHT', finder.searchSlot, 'LEFT', Pixel.Scale(-BAR.gap), 0)
+	sortDropdown:SetPoint('RIGHT', roleLabel, 'LEFT', Pixel.Scale(-BAR.searchBoxGap), 0)
 	sortDropdown.label:SetText(SortLabel(Settings().sort, SORT_ITEMS))
 	Pixel.ApplyFont(sortDropdown.label, 11, DescriptionFont(), '')
 	finder.sortDropdown = sortDropdown
 	local raidSort = Skin.CreateDropdown(main, Mode.SORTS, Mode.Sort, BAR.sortW)
-	raidSort:SetPoint('RIGHT', finder.searchSlot, 'LEFT', Pixel.Scale(-BAR.gap), 0)
+	raidSort:SetPoint('RIGHT', roleLabel, 'LEFT', Pixel.Scale(-BAR.searchBoxGap), 0)
 	raidSort.label:SetText(SortLabel(Settings().raidSort, Mode.SORTS))
 	Pixel.ApplyFont(raidSort.label, 11, DescriptionFont(), '')
 	raidSort:Hide()
@@ -2604,7 +2574,7 @@ function Bar.Build(frame)
 	view.filters = Strip.DropdownButton(view, BESIDE.filtersW, 'filters')
 	view.filters.below = true
 	view.filters.label:SetText('Filters')
-	view.filters:SetPoint('TOPLEFT', Pixel.Scale(FRAME.edge), -Pixel.Scale(BESIDE.chipsTop))
+	view.filters:SetPoint('LEFT', frame.searchButton, 'RIGHT', Pixel.Scale(BAR.gap), 0)
 	view.tags = {}
 	view.bodyTop = BESIDE.chipsTop - FRAME.toolbarY
 	return view
