@@ -1250,7 +1250,7 @@ BUI.Defaults = {
 
 		secondaryPower = {
 			enabled            = true,
-			textStrata         = 'HIGH',
+			textStrata         = 'MEDIUM',
 			tickMarks          = {},
 			formOverrides      = {},
 			tickMarkColor      = { 1, 1, 1, 0.6 },
