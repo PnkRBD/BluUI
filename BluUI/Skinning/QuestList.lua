@@ -631,6 +631,13 @@ local function QuestAutomationShown()
 	return Skin.IsSkinEnabled('questoverlay')
 end
 
+local function OpenTrackerOptions()
+	if not BUI.PageEngine.EnsureLoaded() then return end
+
+	BUI.PageEngine.Show()
+	BUI.PageEngine.NavigateToID('objectivetracker')
+end
+
 function List.ShowCogMenu(anchor)
 	local folded = QuestsFolded()
 	local items = {
@@ -644,6 +651,8 @@ function List.ShowCogMenu(anchor)
 		items[#items + 1] = QuestAutomationItem('Auto-accept', 'autoAcceptQuests')
 		items[#items + 1] = QuestAutomationItem('Auto-complete', 'autoCompleteQuests')
 	end
+	items[#items + 1] = { separator = true }
+	items[#items + 1] = { text = 'Options', callback = OpenTrackerOptions }
 	Skin.ContextMenu(items, { width = 180, anchor = anchor, point = 'TOPLEFT', relPt = 'BOTTOMLEFT', offsetY = -4, surface = MENU_SURFACE })
 end
 
