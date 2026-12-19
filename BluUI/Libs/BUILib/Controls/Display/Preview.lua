@@ -50,7 +50,7 @@ function Controls.Preview(parent, title, width, height, bgColor)
 
 	local content = CreateFrame("Frame", nil, shell)
 	content:SetPoint("TOPLEFT", 1, -(titleHeight + 1))
-	content:SetPoint("BOTTOMRIGHT", -1, 1)
+	Widget.PixelPoint(content, "BOTTOMRIGHT", nil, nil, -1, 1)
 	content:SetClipsChildren(false)
 	shell.content = content
 

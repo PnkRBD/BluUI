@@ -106,12 +106,12 @@ function Controls.HeroCard(parent, config)
 	end
 	local hero = CreateFrame("Frame", nil, card)
 	if horizontal then
-		hero:SetPoint("TOPLEFT", 1, -1)
-		hero:SetPoint("BOTTOMLEFT", 1, 1)
+		Widget.PixelPoint(hero, "TOPLEFT", nil, nil, 1, -1)
+		Widget.PixelPoint(hero, "BOTTOMLEFT", nil, nil, 1, 1)
 		hero:SetWidth(heroWidth)
 	else
-		hero:SetPoint("TOPLEFT", 1, -1)
-		hero:SetPoint("TOPRIGHT", -1, -1)
+		Widget.PixelPoint(hero, "TOPLEFT", nil, nil, 1, -1)
+		Widget.PixelPoint(hero, "TOPRIGHT", nil, nil, -1, -1)
 		hero:SetHeight(heroHeight)
 	end
 	if config.heroBg then

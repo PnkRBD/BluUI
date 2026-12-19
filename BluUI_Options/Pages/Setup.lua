@@ -604,15 +604,15 @@ local function StyleSwatch(kit, tile, style)
 	end
 	local fill = swatch:CreateTexture(nil, 'ARTWORK')
 	fill:SetTexture(BUILib.Widget.WHITE)
-	fill:SetPoint('TOPLEFT', 1, -1)
-	fill:SetPoint('BOTTOMLEFT', 1, 1)
+	BUILib.Widget.PixelPoint(fill, 'TOPLEFT', nil, nil, 1, -1)
+	BUILib.Widget.PixelPoint(fill, 'BOTTOMLEFT', nil, nil, 1, 1)
 	fill:SetWidth((SWATCH_WIDTH - 2) * 0.72)
 	fill:SetVertexColor(red, green, blue, style.glass and 0.45 or 1)
 	local background = style.uf.bgColor
 	local rest = swatch:CreateTexture(nil, 'ARTWORK')
 	rest:SetTexture(BUILib.Widget.WHITE)
 	rest:SetPoint('TOPLEFT', fill, 'TOPRIGHT')
-	rest:SetPoint('BOTTOMRIGHT', -1, 1)
+	BUILib.Widget.PixelPoint(rest, 'BOTTOMRIGHT', nil, nil, -1, 1)
 	rest:SetVertexColor(background[1], background[2], background[3], background[4])
 end
 

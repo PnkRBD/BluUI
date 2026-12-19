@@ -667,8 +667,8 @@ local function ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, Refr
 	preview:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 
 	local previewBorder = CreateFrame('Frame', nil, dialog, 'BackdropTemplate')
-	previewBorder:SetPoint('TOPLEFT', preview, 'TOPLEFT', -1, 1)
-	previewBorder:SetPoint('BOTTOMRIGHT', preview, 'BOTTOMRIGHT', 1, -1)
+	Widget.PixelPoint(previewBorder, 'TOPLEFT', preview, 'TOPLEFT', -1, 1)
+	Widget.PixelPoint(previewBorder, 'BOTTOMRIGHT', preview, 'BOTTOMRIGHT', 1, -1)
 	Widget.HairlineEdge(previewBorder)
 	previewBorder:SetBackdropBorderColor(BUI.ThemeColor('cardEdge'))
 
@@ -1031,8 +1031,8 @@ local function ShowIconOverrideModal(CDM, spellID, viewerSettings, onSaved)
 	preview:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 
 	local previewBorder = CreateFrame('Frame', nil, dialog, 'BackdropTemplate')
-	previewBorder:SetPoint('TOPLEFT', preview, 'TOPLEFT', -1, 1)
-	previewBorder:SetPoint('BOTTOMRIGHT', preview, 'BOTTOMRIGHT', 1, -1)
+	Widget.PixelPoint(previewBorder, 'TOPLEFT', preview, 'TOPLEFT', -1, 1)
+	Widget.PixelPoint(previewBorder, 'BOTTOMRIGHT', preview, 'BOTTOMRIGHT', 1, -1)
 	Widget.HairlineEdge(previewBorder)
 	previewBorder:SetBackdropBorderColor(BUI.ThemeColor('cardEdge'))
 
@@ -1214,8 +1214,8 @@ local function ShowPotionDisplayModal(CDM, itemID, storedValue, viewerSettings, 
 	preview:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 
 	local previewBorder = CreateFrame('Frame', nil, dialog, 'BackdropTemplate')
-	previewBorder:SetPoint('TOPLEFT', preview, 'TOPLEFT', -1, 1)
-	previewBorder:SetPoint('BOTTOMRIGHT', preview, 'BOTTOMRIGHT', 1, -1)
+	Widget.PixelPoint(previewBorder, 'TOPLEFT', preview, 'TOPLEFT', -1, 1)
+	Widget.PixelPoint(previewBorder, 'BOTTOMRIGHT', preview, 'BOTTOMRIGHT', 1, -1)
 	Widget.HairlineEdge(previewBorder)
 	previewBorder:SetBackdropBorderColor(BUI.ThemeColor('cardEdge'))
 
@@ -1934,8 +1934,8 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 	preview:SetTexture(defaultIcon)
 	preview:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 	local previewBorder = CreateFrame('Frame', nil, header, 'BackdropTemplate')
-	previewBorder:SetPoint('TOPLEFT', preview, 'TOPLEFT', -1, 1)
-	previewBorder:SetPoint('BOTTOMRIGHT', preview, 'BOTTOMRIGHT', 1, -1)
+	Widget.PixelPoint(previewBorder, 'TOPLEFT', preview, 'TOPLEFT', -1, 1)
+	Widget.PixelPoint(previewBorder, 'BOTTOMRIGHT', preview, 'BOTTOMRIGHT', 1, -1)
 	Widget.HairlineEdge(previewBorder)
 	previewBorder:SetBackdropBorderColor(BUI.ThemeColor('cardEdge'))
 	local glowHost = CreateFrame('Frame', nil, header)

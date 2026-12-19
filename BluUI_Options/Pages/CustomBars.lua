@@ -498,8 +498,8 @@ local function BuildPreview(band, kit)
 			if not frame then
 				frame = CreateFrame('Frame', nil, self)
 				frame.texture = frame:CreateTexture(nil, 'ARTWORK')
-				frame.texture:SetPoint('TOPLEFT', 1, -1)
-				frame.texture:SetPoint('BOTTOMRIGHT', -1, 1)
+				BUILib.Widget.PixelPoint(frame.texture, 'TOPLEFT', nil, nil, 1, -1)
+				BUILib.Widget.PixelPoint(frame.texture, 'BOTTOMRIGHT', nil, nil, -1, 1)
 				pool[index] = frame
 			end
 			local column, row = (index - 1) % perRow, math.floor((index - 1) / perRow)
