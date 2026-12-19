@@ -31,7 +31,7 @@ function BUI.FixLegacyValues(targetTable)
 	FixLegacyValues(targetTable, 1)
 end
 
-local PROFILE_MIGRATION_VERSION = 39
+local PROFILE_MIGRATION_VERSION = 40
 
 local AURA_GROUP_KINDS = { 'buffs', 'debuffs', 'bigDef', 'crowdControl' }
 
@@ -470,6 +470,43 @@ local function LowerPowerTexts(profile)
 	for _, variant in pairs(profile.powerVariants) do
 		if type(variant) == 'table' then LowerPowerText(variant.secondaryPower) end
 	end
+end
+
+local FLASH_LOOK = { 'textSize', 'font', 'textColor', 'sound', 'playSound', 'tts', 'posX', 'centerHorizontally', 'anchorFrame', 'anchorPoint', 'anchorOffsetX' }
+
+local function MatchHolyLightToFlash(profile)
+	local flash = rawget(profile, 'paladinInfusionOfLight')
+	if type(flash) ~= 'table' or rawget(flash, 'enabled') ~= true then return end
+
+	local holy = rawget(profile, 'paladinHandOfDivinity')
+	if type(holy) ~= 'table' then
+		holy = {}
+		profile.paladinHandOfDivinity = holy
+	end
+	if rawget(holy, 'enabled') ~= nil then return end
+
+	local flashDefaults = BUI.Defaults.profile.paladinInfusionOfLight
+
+	local function FlashValue(key)
+		local saved = rawget(flash, key)
+		local default = flashDefaults[key]
+		if type(default) ~= 'table' then
+			if saved == nil then return default end
+			return saved
+		end
+
+		local merged = CopyTable(default)
+		if type(saved) == 'table' then
+			for field, value in pairs(saved) do merged[field] = value end
+		end
+		return merged
+	end
+
+	holy.enabled = true
+	for _, key in ipairs(FLASH_LOOK) do
+		holy[key] = FlashValue(key)
+	end
+	holy.posY = FlashValue('posY') - FlashValue('textSize') - 8
 end
 
 local function SettleMoveFramesMode(moveFrames)
@@ -1248,6 +1285,11 @@ function BUI.MigrateProfile(profile)
 	if not general._powerTextUnderWindows then
 		general._powerTextUnderWindows = true
 		LowerPowerTexts(profile)
+	end
+
+	if not general._holyLightLikeFlash then
+		general._holyLightLikeFlash = true
+		MatchHolyLightToFlash(profile)
 	end
 
 	general._buiMigrationVersion = PROFILE_MIGRATION_VERSION
