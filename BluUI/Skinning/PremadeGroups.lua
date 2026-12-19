@@ -19,7 +19,7 @@ FRAME.listBottom = FRAME.footerY + BUTTON_H + 8
 FRAME.listTop = FRAME.toolbarY + BUTTON_H + 2
 local STRIP = { top = 44, header = 18, divider = 10 }
 local SIDE = { pad = 12, header = 18, section = 16, ratingW = 70, toggleH = 24, toggleGap = 4, serversH = 28 }
-local BAR = { gap = 6, sortW = 130, refreshGlyph = 14, startPad = 14, searchBoxGap = 12, autoComplete = 'DIALOG',
+local BAR = { gap = 6, sortW = 130, countdownW = 28, refreshGlyph = 14, startPad = 14, searchBoxGap = 12, autoComplete = 'DIALOG',
 	hint = 'Search +10, 10-15 or a dungeon', raidHint = 'Search raid groups', completeGap = 2, searchGlyph = 13, searchInset = 10, clearSize = 10, caretH = 14, blink = 0.5,
 }
 local ROW = { pad = 4, inset = 6, columnGap = 8, actionPad = 4, mark = 3, signWait = 3, noteLift = 0.4, statusGap = 6, slot = 18, slotGap = 2, role = 24, roleIcon = 18, roleGap = 4, coverLevel = 10, coverSize = 14, countIcon = 12 }
@@ -742,6 +742,41 @@ local function Search()
 	RefreshContent()
 end
 
+local AutoSearch = { SECONDS = 30, dueAt = 0 }
+
+function AutoSearch.Paint()
+	local text = finder.autoText
+	if not Settings().autoSearch then
+		text:SetText('')
+		text:SetWidth(0)
+		return
+	end
+	local left = math.max(0, math.ceil(AutoSearch.dueAt - GetTime()))
+	text:SetWidth(Pixel.Scale(BAR.countdownW))
+	text:SetText(left .. 's')
+end
+
+function AutoSearch.Restart()
+	AutoSearch.dueAt = GetTime() + AutoSearch.SECONDS
+	AutoSearch.Paint()
+end
+
+function AutoSearch.Stop()
+	if AutoSearch.ticker then AutoSearch.ticker:Cancel() end
+	AutoSearch.ticker = nil
+end
+
+function AutoSearch.Start()
+	AutoSearch.Stop()
+	AutoSearch.Restart()
+	if Settings().autoSearch then AutoSearch.ticker = C_Timer.NewTicker(1, AutoSearch.Paint) end
+end
+
+function AutoSearch.OnInput()
+	if not Settings().autoSearch or searching or GetTime() < AutoSearch.dueAt then return end
+	Search()
+end
+
 local function RealmText(realm)
 	if not Realms().flagged[realm] then return realm end
 	return '|cff' .. BUI.Hex(BUI.ThemeColor('danger')) .. realm .. '|r'
@@ -1270,8 +1305,10 @@ local function OnLiveEvent(event, resultID)
 	if event == 'LFG_LIST_SEARCH_RESULTS_RECEIVED' then
 		searching, searched, resortPending = false, true, true
 		wipe(entryByID)
+		AutoSearch.Restart()
 	elseif event == 'LFG_LIST_SEARCH_FAILED' then
 		searching, searchFailed = false, true
+		AutoSearch.Restart()
 	elseif event == 'LFG_LIST_APPLICATION_STATUS_UPDATED' and entry then
 		entry.dirty = true
 	elseif event == 'PLAYER_ROLES_ASSIGNED' and not Settings().groupFit then
@@ -2444,8 +2481,11 @@ local function BuildToolbar(main)
 	roleLabel:SetPoint('RIGHT', previous, 'LEFT', Pixel.Scale(-BAR.gap), 0)
 	roleLabel:SetText('Sign up as')
 	finder.roleLabel = roleLabel
+	local countdown = Text(main, 11, 'skinLabel', 'CENTER', DescriptionFont())
+	countdown:SetPoint('RIGHT', roleLabel, 'LEFT', Pixel.Scale(-BAR.searchBoxGap), 0)
+	finder.autoText = countdown
 	local searchButton = Strip.GlyphButton(main, 'reload', 'Search again', Search)
-	searchButton:SetPoint('RIGHT', roleLabel, 'LEFT', Pixel.Scale(-BAR.searchBoxGap), 0)
+	searchButton:SetPoint('RIGHT', countdown, 'LEFT')
 	finder.searchButton = searchButton
 	BuildSearchField(finder, main, searchButton)
 	local sortDropdown = Skin.CreateDropdown(main, SORT_ITEMS, OnSort, BAR.sortW)
@@ -2470,7 +2510,13 @@ local function BuildMain(frame)
 	frame.listArea:SetPoint('BOTTOMRIGHT', Pixel.Scale(FRAME.scrollPad - FRAME.edge), Pixel.Scale(FRAME.listBottom))
 	frame.scroll, frame.child = Skin.CreateScrollArea(frame.listArea, LAYOUTS.regular.height, FRAME.scrollPad)
 	frame.scroll:HookScript('OnVerticalScroll', OnListScroll)
+	frame.scroll:HookScript('OnMouseWheel', AutoSearch.OnInput)
 	frame.emptyText = Skin.CreateEmptyText(main, frame.listArea)
+
+	local keys = CreateFrame('Frame', nil, main)
+	keys:EnableKeyboard(true)
+	keys:SetPropagateKeyboardInput(true)
+	keys:SetScript('OnKeyDown', AutoSearch.OnInput)
 
 	frame.tallyText = Text(main, 11, 'skinLabel', nil, DescriptionFont())
 	frame.tallyText:SetPoint('LEFT', main, 'BOTTOMLEFT', Pixel.Scale(FRAME.edge), Pixel.Scale(FRAME.footerY + BUTTON_H / 2))
@@ -2850,10 +2896,12 @@ local function Open()
 	for _, row in ipairs(rows) do PlaceColumns(row, 0) end
 	resortPending = true
 	RefreshContent()
+	AutoSearch.Start()
 end
 
 local function CloseWindow(now)
 	BUI.Events:UnregisterAll('Skinning.PremadeGroups')
+	AutoSearch.Stop()
 	ReturnSearchBox()
 	if not finder then return end
 	HidePanel()
@@ -2940,6 +2988,10 @@ end
 
 local SQUARE_ALIGN = { { value = 'left', text = 'Left' }, { value = 'center', text = 'Center' }, { value = 'wide', text = 'Wide' } }
 
+function Panel.RestartAutoSearch()
+	if finder and finder:IsShown() then AutoSearch.Start() end
+end
+
 function Panel.RefreshPortals()
 	BUI.PortalManager.RefreshStrip()
 end
@@ -2952,6 +3004,15 @@ context.info.settings = {
 	LookOption('Show playstyle', 'showPlaystyle'),
 	LookOption('Show listing age', 'showAge'),
 	LookOption('Show leader best run', 'showBest'),
+	{
+		label = 'Auto search',
+		separator = true,
+		get = function() return Settings().autoSearch end,
+		set = function(value)
+			Settings().autoSearch = value
+			Panel.RestartAutoSearch()
+		end,
+	},
 }
 
 function Panel.SettingOn(check)
@@ -2991,6 +3052,10 @@ Panel.SECTIONS.cog = {
 			{ key = 'showAge', label = 'Show listing age', apply = ApplyLook },
 			{ key = 'showBest', label = 'Show leader best run', apply = ApplyLook },
 		},
+	},
+	{
+		title = 'Search', column = 1, onClick = Panel.ToggleSetting, isOn = Panel.SettingOn,
+		items = { { key = 'autoSearch', label = 'Auto search', apply = Panel.RestartAutoSearch } },
 	},
 	{
 		title = 'Portals', column = 2, onClick = Panel.ToggleSetting, isOn = Panel.SettingOn,

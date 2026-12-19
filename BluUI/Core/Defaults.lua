@@ -1598,6 +1598,7 @@ BUI.Defaults = {
 			showPlaystyle      = true,
 			showAge            = true,
 			showBest           = true,
+			autoSearch         = true,
 			hasLust            = false,
 			groupFit           = false,
 			comp               = 'any',
