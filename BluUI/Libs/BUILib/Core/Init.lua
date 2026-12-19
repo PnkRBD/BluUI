@@ -9,7 +9,6 @@ BUILib.FONT_SIZE = 11
 BUILib.CONTROL_HEIGHT = 36
 BUILib.ROW_HEIGHT = 28
 BUILib.BUTTON_ROW_HEIGHT = 24
-BUILib.LABEL_OFFSET = 22
 BUILib.TOGGLE_HEIGHT = 22
 
 function BUILib.WriteFont(region, font, size, flags)
@@ -52,22 +51,12 @@ function BUILib.SetDefaultClient(client)
 	BUILib.__activeClient  = client
 end
 
-function BUILib.ClientOf(frame)
-	while frame do
-		if frame.__bui3client then return frame.__bui3client end
-		frame = frame.GetParent and frame:GetParent()
-	end
-	return BUILib.GetActiveClient()
-end
-
 function BUILib.GetLibMedia(filename) return BUILib.GetActiveClient().libMediaPath .. filename end
 function BUILib.GetFont()             return BUILib.GetActiveClient().font or BUILib.__baseFont end
 
 setmetatable(BUILib, { __index = function(_, key)
 	if key == "Font" then return BUILib.GetFont() end
 end })
-
-function BUILib.SetFont(path)      BUILib.__defaultClient.font = path end
 
 local function makeClientView(realTable, client)
 	return setmetatable({}, { __index = function(_, key)
@@ -82,7 +71,7 @@ local function makeClientView(realTable, client)
 end
 
 local CLIENT_VIEWS = {
-	Controls = true, Layout = true, PageKit = true, Widget = true,
+	Controls = true, Layout = true, Widget = true,
 	Theme = true, Colors = true, Modals = true, Toast = true,
 }
 
@@ -96,7 +85,6 @@ function BUILib.NewClient(name, config)
 	client.GetLibMedia    = function(filename) return client.libMediaPath .. filename end
 	client.GetPopupStrata = function() return client.popupStrata or 'FULLSCREEN_DIALOG' end
 	client.GetPopupLevel  = function() return (client.popupLevel or 200) + 100 end
-	client.GetPopupParent = function() return client.popupParent end
 	client.SetPopupParent = function(frame)
 		client.popupStrata = frame:GetFrameStrata()
 		client.popupLevel  = frame:GetFrameLevel()
@@ -130,15 +118,6 @@ BUILib.Layout = BUILib.Layout or {}
 BUILib.Modals = BUILib.Modals or {}
 BUILib.Toast = BUILib.Toast or {}
 
-function BUILib.SetCardStyle(style)
-	local previous = BUILib.__cardStyle
-	BUILib.__cardStyle = style
-	return previous
-end
-
-function BUILib.GetCardStyle() return BUILib.__cardStyle end
-function BUILib.IsDatasheet() return BUILib.__cardStyle == 'datasheet' end
-
 function BUILib.SetPopupParent(frame)
 	local client = BUILib.GetActiveClient()
 	client.popupStrata = frame:GetFrameStrata()
@@ -148,4 +127,3 @@ end
 
 function BUILib.GetPopupStrata() return BUILib.GetActiveClient().popupStrata or 'FULLSCREEN_DIALOG' end
 function BUILib.GetPopupLevel() return (BUILib.GetActiveClient().popupLevel or 200) + 100 end
-function BUILib.GetPopupParent() return BUILib.GetActiveClient().popupParent end

@@ -1,4 +1,4 @@
-local BUILib = LibStub("BUILib")
+local BUILib = LibStub('BUILib')
 if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
 local Layout = BUILib.Layout
@@ -92,7 +92,7 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 		local swatch = kit.Swatch(parent, SWATCH_SIZE, function(self)
 			local red, green, blue, alpha = tool.get()
 			Controls.OpenColorPicker({
-				r = red, g = green, b = blue, a = alpha, hasOpacity = tool.opacity, anchorTo = self,
+				r = red, g = green, b = blue, a = alpha, hasOpacity = tool.opacity == true, anchorTo = self,
 				callback = function(newRed, newGreen, newBlue, newAlpha, cancelled)
 					if cancelled then tool.set(red, green, blue, alpha) else tool.set(newRed, newGreen, newBlue, newAlpha) end
 					if after then after() end
@@ -144,15 +144,15 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 			row:SetPoint('TOPLEFT', POP_PAD, -y)
 			local control = kit.Tool(row, option, after, true)
 			control:SetPoint('RIGHT')
-			local edge, room = control, control:GetWidth()
+			local leftmost, room = control, control:GetWidth()
 			if option.color then
 				local dot = kit.Disc(row, POP_DOT, option.color)
 				dot:SetPoint('RIGHT', control, 'LEFT', -LABEL_GAP, 0)
-				edge, room = dot, room + LABEL_GAP + POP_DOT
+				leftmost, room = dot, room + LABEL_GAP + POP_DOT
 			end
 			local label = kit.Text(row, option.label, 12, 'text')
 			label:SetPoint('LEFT')
-			label:SetPoint('RIGHT', edge, 'LEFT', -LABEL_GAP, 0)
+			label:SetPoint('RIGHT', leftmost, 'LEFT', -LABEL_GAP, 0)
 			label:SetJustifyH('LEFT')
 			label:SetWordWrap(false)
 			width = math.max(width, math.ceil(label:GetUnboundedStringWidth()) + LABEL_GAP + room + POP_PAD * 2)

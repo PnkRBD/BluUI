@@ -407,7 +407,7 @@ local function CreateBuyRow(parent)
 	buyButton:SetPoint('RIGHT', row, 'RIGHT', Pixel.Scale(-8), 0)
 	row.buyButton = buyButton
 
-	row.stepper = Controls.Stepper(row, nil, 0, 0, MAX_QTY, 1, function(value) row.qty = value end, 75, 22)
+	row.stepper = Controls.Stepper(row, 0, 0, MAX_QTY, 1, function(value) row.qty = value end, 75, 22)
 	row.stepper:ClearAllPoints()
 	row.stepper:SetPoint('RIGHT', buyButton, 'LEFT', Pixel.Scale(-6), 0)
 	local stepperFrame = Widget.Unwrap(row.stepper)

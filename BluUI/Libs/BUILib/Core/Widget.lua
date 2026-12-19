@@ -235,33 +235,6 @@ end
 
 function Widget.Unwrap(widgetOrFrame) return type(widgetOrFrame) == "table" and widgetOrFrame.frame or widgetOrFrame end
 
-local HOVER_FADE_SPEED = 5
-
-function Widget.HoverFade(frame, host)
-	host = Widget.Unwrap(host)
-	frame:SetAlpha(0)
-	frame._fadeCurrent, frame._fadeTarget = 0, 0
-	local function Tick(self, deltaTime)
-		local currentAlpha, targetAlpha = self._fadeCurrent, self._fadeTarget
-		if currentAlpha < targetAlpha then currentAlpha = math.min(targetAlpha, currentAlpha + HOVER_FADE_SPEED * deltaTime)
-		elseif currentAlpha > targetAlpha then currentAlpha = math.max(targetAlpha, currentAlpha - HOVER_FADE_SPEED * deltaTime) end
-		self._fadeCurrent = currentAlpha
-		self:SetAlpha(currentAlpha)
-		if currentAlpha == targetAlpha then self:SetScript("OnUpdate", nil) end
-	end
-	local function UpdateTarget()
-		if frame:IsMouseOver() then frame._fadeTarget = 1.0
-		elseif host:IsMouseOver() then frame._fadeTarget = 0.5
-		else frame._fadeTarget = 0.0 end
-		if frame._fadeCurrent ~= frame._fadeTarget then frame:SetScript("OnUpdate", Tick) end
-	end
-	host:EnableMouse(true)
-	host:HookScript("OnEnter", UpdateTarget)
-	host:HookScript("OnLeave", UpdateTarget)
-	frame:HookScript("OnEnter", UpdateTarget)
-	frame:HookScript("OnLeave", UpdateTarget)
-end
-
 local MENU_ANIM_DURATION = 0.12
 function Widget.ShowMenuAnimated(menu)
 	menu:Show()
@@ -567,30 +540,6 @@ function WidgetMethods:SetTooltip(text, anchor)
 	local frame = self.frame
 	frame:HookScript("OnEnter", function(hoveredFrame) Widget.ShowTip(hoveredFrame, text, {anchor = tipAnchor}) end)
 	frame:HookScript("OnLeave", function() Widget.HideTip() end)
-	return self
-end
-
-function WidgetMethods:SetHover(normalBg, hoverBg)
-	self._normalBg = normalBg
-	self._hoverBg = hoverBg
-	local frame = self.frame
-	local watcher
-	local function ClearHover()
-		if watcher then watcher:SetScript("OnUpdate", nil) end
-		frame:SetBackdropColor(unpack(normalBg))
-		if self.accentLine then self.accentLine:SetAlpha(0) end
-	end
-	self.ClearHover = ClearHover
-	frame:HookScript("OnEnter", function(hoveredFrame)
-		hoveredFrame:SetBackdropColor(unpack(hoverBg))
-		if self.accentLine then self.accentLine:SetAlpha(1) end
-		watcher = watcher or CreateFrame("Frame", nil, hoveredFrame)
-		watcher:SetScript("OnUpdate", function()
-			if not frame:IsMouseOver() then ClearHover() end
-		end)
-	end)
-	frame:HookScript("OnLeave", ClearHover)
-	frame:HookScript("OnHide", ClearHover)
 	return self
 end
 

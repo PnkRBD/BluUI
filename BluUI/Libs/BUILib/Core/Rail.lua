@@ -48,12 +48,11 @@ local function ListButton(window, kit, parent, item, width, iconColumn)
 	button.label:SetWordWrap(false)
 	button.count = kit.Text(button, '', 11, 'faint')
 	button.count:SetPoint('RIGHT', -ITEM_INSET, 0)
-	if item.disabled then button:EnableMouse(false) end
 
 	function button:SetState(selected, count)
 		fill:SetShown(selected)
 		bar:SetShown(selected)
-		local role = selected and 'text' or (item.disabled and 'faint' or 'muted')
+		local role = selected and 'text' or 'muted'
 		window:Paint(self.label, role)
 		if self.icon then window:Paint(self.icon, role) end
 		if self.texture then

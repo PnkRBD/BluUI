@@ -39,7 +39,6 @@ local function RefreshButtons(scale)
             if button then
                 local active = (preset.key == "Custom") and isCustom or (preset.key == matched)
                 button:SetActive(active)
-                if button.SetFlashing then button:SetFlashing(scale == nil) end
             end
         end
     end
@@ -92,14 +91,12 @@ function Scale.GetFooterButtons()
         buttonDefinitions[#buttonDefinitions + 1] = {
             key = preset.key,
             text = preset.label,
-            width = preset.key == "Custom" and 90 or 120,
-            roundedIndicator = true,
+            indicator = true,
         }
     end
     buttonDefinitions[#buttonDefinitions + 1] = {
         key = "finish",
         text = "Finish & Reload",
-        width = 140,
         callback = BUI.Reload,
     }
     return buttonDefinitions

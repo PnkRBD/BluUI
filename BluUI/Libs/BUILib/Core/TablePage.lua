@@ -1,4 +1,4 @@
-local BUILib = LibStub("BUILib")
+local BUILib = LibStub('BUILib')
 if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
 local Layout = BUILib.Layout
@@ -181,7 +181,7 @@ function Layout.TableKit(window)
 	end
 
 	function kit.Switch(parent, get, set)
-		local switch = Widget.Unwrap(Controls.SwitchToggle(parent, nil, get(), set, nil, nil, nil, SWITCH_WIDTH, SWITCH_HEIGHT))
+		local switch = Widget.Unwrap(Controls.SwitchToggle(parent, get(), set, SWITCH_WIDTH, SWITCH_HEIGHT))
 		local function Refresh() switch:SetValue(get()) end
 		window:Bind(switch, Refresh)
 		switch.Refresh = Refresh
@@ -475,9 +475,9 @@ function Layout.TableKit(window)
 	end
 
 	function kit.Swatch(parent, size, onClick)
-		local swatch = CreateFrame(onClick and 'Button' or 'Frame', nil, parent)
+		local swatch = CreateFrame('Button', nil, parent)
 		swatch:SetSize(size, size)
-		if onClick then swatch:SetScript('OnClick', onClick) end
+		swatch:SetScript('OnClick', onClick)
 		kit.Fill(swatch, 'rule', 'ARTWORK', 0):SetAllPoints()
 		swatch.fill = SwatchFill(swatch, 'ARTWORK', 1)
 		Widget.PixelPoint(swatch.fill, 'TOPLEFT', nil, nil, 1, -1)
@@ -701,8 +701,8 @@ function Layout.TableKit(window)
 		return y + TAB_HEIGHT + 1, Select
 	end
 
-	function kit.DottedRule(parent, role, layer, subLayer)
-		local rule = parent:CreateTexture(nil, layer or 'ARTWORK', nil, subLayer or 0)
+	function kit.DottedRule(parent)
+		local rule = parent:CreateTexture(nil, 'ARTWORK')
 		Widget.HairlineHeight(rule)
 		return window:Bind(rule, function(region)
 			if window:Separators() == 'solid' then
@@ -712,7 +712,7 @@ function Layout.TableKit(window)
 				region:SetTexture(BUILib.GetLibMedia('dots'), 'REPEAT', 'REPEAT', 'NEAREST')
 				region:SetHorizTile(true)
 			end
-			region:SetVertexColor(window:Color(role or 'dots'))
+			region:SetVertexColor(window:Color('dots'))
 		end)
 	end
 
@@ -833,7 +833,7 @@ function Layout.TableKit(window)
 		local reset = kit.IconButton(row, 'reset', 'Back to default', spec.reset)
 		reset:SetPoint('RIGHT', -(ROW_INSET - 2), 0)
 		local dropdown
-		dropdown = kit.Dropdown(row, spec.dropdownWidth or DROPDOWN_WIDTH, function() return spec.items(dropdown) end)
+		dropdown = kit.Dropdown(row, DROPDOWN_WIDTH, function() return spec.items(dropdown) end)
 		dropdown:SetPoint('RIGHT', reset, 'LEFT', -10, 0)
 		kit.Bind(row, function()
 			local red, green, blue, alpha = spec.get()
@@ -841,7 +841,7 @@ function Layout.TableKit(window)
 			swatch.fill:SetVertexColor(red, green, blue, alpha)
 			hex:SetText(Hex(red, green, blue))
 			opacity:SetText(Percent(alpha))
-			dropdown.label:SetText(custom and 'Custom' or spec.defaultLabel or 'Default')
+			dropdown.label:SetText(custom and 'Custom' or 'Default')
 			reset:SetActive(custom)
 		end)
 		return row
@@ -851,7 +851,7 @@ function Layout.TableKit(window)
 	return kit
 end
 
-function Layout.PinnedHead(tab, window, kit, spec, block, onSearch, inset)
+function Layout.PinnedHead(tab, kit, spec, block, onSearch, inset)
 	inset = inset or 0
 	local head = CreateFrame('Frame', nil, tab.pinned)
 	head:SetPoint('TOPLEFT')
@@ -918,7 +918,7 @@ function Layout.TablePage(tab, shell, spec)
 	local panes, labels = {}, {}
 	local page = { tabContents = {}, currentTab = 1 }
 	local Resize, selectTab
-	local _, _, Align = Layout.PinnedHead(tab, shell.window, kit, spec, block, function(text)
+	local _, _, Align = Layout.PinnedHead(tab, kit, spec, block, function(text)
 		query = text
 		Resize()
 	end)

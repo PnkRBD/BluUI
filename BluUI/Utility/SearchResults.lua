@@ -26,7 +26,7 @@ local function CreateDropdown(parent)
 	dropdown:EnableMouse(true)
 	dropdown:Hide()
 
-	local scroll = BUILib.Controls.ScrollFrame(dropdown, nil, nil, 100)
+	local scroll = BUILib.Controls.ScrollFrame(dropdown)
 	scroll:SetPoint('TOPLEFT', Pixel.Scale(4), Pixel.Scale(-4))
 	scroll:SetPoint('BOTTOMRIGHT', Pixel.Scale(-4), Pixel.Scale(4))
 	dropdown._child = scroll.child

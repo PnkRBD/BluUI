@@ -341,7 +341,7 @@ do
 	local function CreateOverlayCheckbox(parent, label, dbKey, tooltip)
 		local checkbox = Controls.StampCheckbox(parent, label, false, function(checked)
 			Settings.SetQuestAutomation(dbKey, checked)
-		end, nil, true, tooltip, 'compact')
+		end, tooltip, 'compact')
 		local frame = Widget.Unwrap(checkbox)
 		frame.dbKey = dbKey
 		return frame

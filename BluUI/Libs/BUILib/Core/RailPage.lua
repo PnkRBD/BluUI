@@ -24,7 +24,7 @@ function Layout.RailPage(tab, shell, spec)
 	local tall = spec.rail.tall
 	local block = CreateFrame('Frame', nil, tab.child)
 	block:SetWidth(tab.width)
-	local head, top, Align, headTop, ShowPreview = Layout.PinnedHead(tab, window, kit, spec, block, spec.placeholder and function(text)
+	local head, top, Align, headTop, ShowPreview = Layout.PinnedHead(tab, kit, spec, block, spec.placeholder and function(text)
 		query = text
 		page:Resize()
 	end, tall and contentX)
@@ -32,7 +32,7 @@ function Layout.RailPage(tab, shell, spec)
 	local contentTop = top + padding
 	local railTop = tall and (headTop + padding) or contentTop
 
-	local railScroll = Controls.ScrollFrame(head, railWidth + SCROLL_PAD * 2, 1, 1, railWidth)
+	local railScroll = Controls.ScrollFrame(head, railWidth + SCROLL_PAD * 2, 1, railWidth)
 	railScroll:ClearAllPoints()
 	railScroll:SetPoint('TOPLEFT', -SCROLL_PAD, -(railTop - SCROLL_PAD))
 	railScroll:SetPoint('BOTTOM', tab.frame, 'BOTTOM', 0, -SCROLL_PAD)

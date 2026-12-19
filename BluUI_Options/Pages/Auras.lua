@@ -570,7 +570,7 @@ BUI.PageEngine.RegisterPage('auras', {
 	OnBuild = function(pageFrame)
 		fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
 		sounds = BUI.BuildSoundDropdownItems()
-		local page = Layout.Page(pageFrame, nil, PAGE_WIDTH)
+		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		local enabled = BUI.IsModuleEnabled('auras')
 		local handle = Layout.TablePage(page:GetTab(1), { window = Window() }, {
 			icon = 'glow',

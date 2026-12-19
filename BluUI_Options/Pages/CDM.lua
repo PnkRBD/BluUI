@@ -1324,7 +1324,7 @@ BUI.PageEngine.RegisterPage('cdm', {
 	icon = 'wheel',
 	OnBuild = function(pageFrame)
 		fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
-		local page = Layout.Page(pageFrame, nil, PAGE_WIDTH)
+		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		local tab = page:GetTab(1)
 		local enabled = BUI.IsModuleEnabled('cdm')
 		CustomBarsPage.Prepare(fonts)

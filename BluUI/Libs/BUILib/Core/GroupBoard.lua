@@ -1,4 +1,4 @@
-local BUILib = LibStub("BUILib")
+local BUILib = LibStub('BUILib')
 if not BUILib.__loadChildren then return end
 local Layout = BUILib.Layout
 local Modals = BUILib.Modals

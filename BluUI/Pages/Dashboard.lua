@@ -1552,7 +1552,7 @@ local function BuildDashboard(pageFrame)
     window = BUI.PageEngine.window
     kit = Layout.TableKit(window)
     cardKit = Layout.CardKit(window)
-    local page = Layout.Page(pageFrame, nil, PAGE_WIDTH)
+    local page = Layout.Page(pageFrame, PAGE_WIDTH)
     local tab = page:GetTab(1)
     block = CreateFrame('Frame', nil, tab.child)
     block:SetWidth(PAGE_WIDTH)

@@ -1,4 +1,4 @@
-local BUILib = LibStub("BUILib")
+local BUILib = LibStub('BUILib')
 if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
 local Theme = BUILib.Theme
@@ -7,38 +7,34 @@ local Widget = BUILib.Widget
 local ShowMenu = Widget.ShowMenuAnimated
 local HideMenu = Widget.HideMenuAnimated
 
-local PADDING_X   = 6
-local PADDING_Y   = 6
-local ROW_HEIGHT  = 28
+local PADDING_X = 6
+local PADDING_Y = 6
+local ROW_HEIGHT = 28
 local TITLE_HEIGHT = 24
-local TITLE_GAP   = 1
+local TITLE_GAP = 1
 local SEPARATOR_HEIGHT = 11
 local SEPARATOR_INSET = 8
-local ICON_SIZE   = 14
+local ICON_SIZE = 14
 local ICON_COLUMN = 22
-local TEXT_INSET  = 10
-local CHECK_SIZE  = 12
-local CHECK_GAP   = 8
-local FONT_SIZE   = 12
+local TEXT_INSET = 10
+local CHECK_SIZE = 12
+local CHECK_GAP = 8
+local FONT_SIZE = 12
 local TITLE_FONT_SIZE = 11
 local SUBTLE_FONT_SIZE = 11
-local DEFAULT_WIDTH = 230
-local MAX_WIDTH   = 360
-local MAX_ROWS    = 12
+local MAX_WIDTH = 360
+local MAX_ROWS = 12
 local MENU_RADIUS = 8
-local ROW_RADIUS  = 6
+local ROW_RADIUS = 6
 local SELECTED_ALPHA = 0.12
 local CONTROL_SELECTED = { 1, 1, 1, 0.06 }
 local CONTROL_LINE = { 1, 1, 1, 0.1 }
 local TRACK_WIDTH = 4
 local TRACK_INSET = 4
-local SHADOWS     = { { inset = -2, radius = 10, alpha = 0.3 }, { inset = -6, radius = 14, alpha = 0.12 } }
-local WHITE       = "Interface\\Buttons\\WHITE8x8"
-local SOLID       = { 1, 1, 1, 1 }
-local CLEAR       = { 0, 0, 0, 0 }
-local STATIC_CHECK = { texture = "Interface\\RaidFrame\\ReadyCheck-Ready", color = { 1, 1, 1, 1 } }
-
-local unpack = unpack
+local SHADOWS = { { inset = -2, radius = 10, alpha = 0.3 }, { inset = -6, radius = 14, alpha = 0.12 } }
+local SOLID = { 1, 1, 1, 1 }
+local CLEAR = { 0, 0, 0, 0 }
+local STATIC_CHECK = { texture = 'Interface\\RaidFrame\\ReadyCheck-Ready', color = { 1, 1, 1, 1 } }
 
 local activeMenu
 local menuBuilds = 0
@@ -80,35 +76,35 @@ local function CleanTitle(title)
 end
 
 local function MakeRow(parent)
-	local row = CreateFrame("Button", nil, parent)
+	local row = CreateFrame('Button', nil, parent)
 	row:SetHeight(ROW_HEIGHT)
-	row.round = Widget.DrawCardShape(row, ROW_RADIUS, SOLID, CLEAR, "BACKGROUND", 0, 0)
+	row.round = Widget.DrawCardShape(row, ROW_RADIUS, SOLID, CLEAR, 'BACKGROUND', 0, 0)
 	row.round:Hide()
-	row.flat = row:CreateTexture(nil, "BACKGROUND")
-	row.flat:SetTexture(WHITE)
+	row.flat = row:CreateTexture(nil, 'BACKGROUND')
+	row.flat:SetTexture(Widget.WHITE)
 	row.flat:SetAllPoints()
 	row.flat:Hide()
 
-	row.icon = row:CreateTexture(nil, "ARTWORK")
+	row.icon = row:CreateTexture(nil, 'ARTWORK')
 	row.icon:SetSize(ICON_SIZE, ICON_SIZE)
-	row.icon:SetPoint("LEFT", TEXT_INSET, 0)
+	row.icon:SetPoint('LEFT', TEXT_INSET, 0)
 	row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	row.icon:Hide()
 
-	row.check = row:CreateTexture(nil, "OVERLAY")
+	row.check = row:CreateTexture(nil, 'OVERLAY')
 	row.check:SetSize(CHECK_SIZE, CHECK_SIZE)
-	row.check:SetPoint("RIGHT", -TEXT_INSET, 0)
+	row.check:SetPoint('RIGHT', -TEXT_INSET, 0)
 	row.check:Hide()
 
-	row.sub = row:CreateFontString(nil, "OVERLAY")
-	row.sub:SetJustifyH("RIGHT")
-	row.sub:SetPoint("RIGHT", -(TEXT_INSET + CHECK_SIZE + CHECK_GAP), 0)
+	row.sub = row:CreateFontString(nil, 'OVERLAY')
+	row.sub:SetJustifyH('RIGHT')
+	row.sub:SetPoint('RIGHT', -(TEXT_INSET + CHECK_SIZE + CHECK_GAP), 0)
 	row.sub:Hide()
 
-	row.text = row:CreateFontString(nil, "OVERLAY")
-	row.text:SetJustifyH("LEFT")
+	row.text = row:CreateFontString(nil, 'OVERLAY')
+	row.text:SetJustifyH('LEFT')
 	row.text:SetWordWrap(false)
-	row.text:SetPoint("RIGHT", -(TEXT_INSET + CHECK_SIZE + CHECK_GAP), 0)
+	row.text:SetPoint('RIGHT', -(TEXT_INSET + CHECK_SIZE + CHECK_GAP), 0)
 	return row
 end
 
@@ -135,19 +131,19 @@ local function ShowCheck(row, item, palette)
 end
 
 local function ShowSub(row, item)
-	local hasSub = item.sub ~= nil and item.sub ~= ""
+	local hasSub = item.sub ~= nil and item.sub ~= ''
 	row.sub:SetShown(hasSub)
 	if hasSub then row.sub:SetText(item.sub) end
 end
 
-local function BindRow(row, item, onSelect, palette, textX)
+local function BindRow(row, item, palette, textX)
 	row.round:Hide()
 	row.flat:Hide()
 	row.hl = palette.square and row.flat or row.round
-	BUILib.WriteFont(row.text, item.fontPath or palette.font, FONT_SIZE, "")
-	BUILib.WriteFont(row.sub, palette.font, SUBTLE_FONT_SIZE, "")
-	row.text:SetPoint("LEFT", textX, 0)
-	row.text:SetText(item.text or "")
+	BUILib.WriteFont(row.text, item.fontPath or palette.font, FONT_SIZE, '')
+	BUILib.WriteFont(row.sub, palette.font, SUBTLE_FONT_SIZE, '')
+	row.text:SetPoint('LEFT', textX, 0)
+	row.text:SetText(item.text or '')
 	row.icon:SetShown(item.icon ~= nil)
 	if item.icon then Widget.SetGlyph(row.icon, item.icon) end
 	ShowCheck(row, item, palette)
@@ -158,20 +154,21 @@ local function BindRow(row, item, onSelect, palette, textX)
 		row.text:SetTextColor(unpack(palette.disabled))
 		row.sub:SetTextColor(unpack(palette.disabled))
 		row:EnableMouse(false)
-		row:SetScript("OnEnter", nil); row:SetScript("OnLeave", nil); row:SetScript("OnClick", nil)
+		row:SetScript('OnEnter', nil)
+		row:SetScript('OnLeave', nil)
+		row:SetScript('OnClick', nil)
 		return
 	end
 
 	row:EnableMouse(true)
 	row.text:SetTextColor(unpack(item.color or palette.text))
 	row.sub:SetTextColor(unpack(palette.muted))
-	row:SetScript("OnEnter", function() PaintRow(row, palette, true) end)
-	row:SetScript("OnLeave", function() PaintRow(row, palette, false) end)
-	row:SetScript("OnClick", function()
+	row:SetScript('OnEnter', function() PaintRow(row, palette, true) end)
+	row:SetScript('OnLeave', function() PaintRow(row, palette, false) end)
+	row:SetScript('OnClick', function()
 		local build = menuBuilds
 		local keepOpen = false
 		if item.callback then keepOpen = item.callback(item) == true end
-		if onSelect then onSelect(item) end
 		if not keepOpen then
 			CloseActive()
 			return
@@ -184,18 +181,18 @@ local function BindRow(row, item, onSelect, palette, textX)
 end
 
 local function MakeTitle(parent)
-	local wrap = CreateFrame("Frame", nil, parent)
+	local wrap = CreateFrame('Frame', nil, parent)
 	wrap:SetHeight(TITLE_HEIGHT)
-	wrap.text = wrap:CreateFontString(nil, "OVERLAY")
-	wrap.text:SetJustifyH("LEFT")
+	wrap.text = wrap:CreateFontString(nil, 'OVERLAY')
+	wrap.text:SetJustifyH('LEFT')
 	wrap.text:SetWordWrap(false)
-	wrap.text:SetPoint("RIGHT", -TEXT_INSET, 0)
+	wrap.text:SetPoint('RIGHT', -TEXT_INSET, 0)
 	return wrap
 end
 
 local function MakeSeparator(parent)
-	local line = parent:CreateTexture(nil, "ARTWORK")
-	line:SetTexture(WHITE)
+	local line = parent:CreateTexture(nil, 'ARTWORK')
+	line:SetTexture(Widget.WHITE)
 	Widget.HairlineHeight(line)
 	return line
 end
@@ -209,44 +206,44 @@ local checkFrame
 
 local function EnsureMenu()
 	if sharedMenu then return sharedMenu end
-	local menu = CreateFrame("Frame", nil, UIParent)
+	local menu = CreateFrame('Frame', nil, UIParent)
 	menu:SetClampedToScreen(true)
 	menu:EnableMouse(true)
 	menu:Hide()
 	for index, shadow in ipairs(SHADOWS) do
-		menuShadows[index] = Widget.DrawCardShape(menu, shadow.radius, { 0, 0, 0, shadow.alpha }, CLEAR, "BACKGROUND", -8 + index, shadow.inset)
+		menuShadows[index] = Widget.DrawCardShape(menu, shadow.radius, { 0, 0, 0, shadow.alpha }, CLEAR, 'BACKGROUND', -8 + index, shadow.inset)
 	end
-	menuFill, menuEdge = Widget.DrawCardShape(menu, MENU_RADIUS, SOLID, SOLID, "BACKGROUND", 0, 0)
-	menuSquare = menu:CreateTexture(nil, "BACKGROUND")
-	menuSquare:SetTexture(WHITE)
+	menuFill, menuEdge = Widget.DrawCardShape(menu, MENU_RADIUS, SOLID, SOLID, 'BACKGROUND', 0, 0)
+	menuSquare = menu:CreateTexture(nil, 'BACKGROUND')
+	menuSquare:SetTexture(Widget.WHITE)
 	menuSquare:SetAllPoints()
 
-	scrollFrame = CreateFrame("ScrollFrame", nil, menu)
-	scrollFrame:SetPoint("TOPLEFT")
-	scrollFrame:SetPoint("BOTTOMRIGHT")
-	scrollChild = CreateFrame("Frame", nil, scrollFrame)
+	scrollFrame = CreateFrame('ScrollFrame', nil, menu)
+	scrollFrame:SetPoint('TOPLEFT')
+	scrollFrame:SetPoint('BOTTOMRIGHT')
+	scrollChild = CreateFrame('Frame', nil, scrollFrame)
 	scrollFrame:SetScrollChild(scrollChild)
 
-	scrollTrack = CreateFrame("Frame", nil, menu)
+	scrollTrack = CreateFrame('Frame', nil, menu)
 	scrollTrack:SetWidth(TRACK_WIDTH)
-	scrollTrack:SetPoint("TOPRIGHT", -TRACK_INSET, -PADDING_Y)
-	scrollTrack:SetPoint("BOTTOMRIGHT", -TRACK_INSET, PADDING_Y)
-	scrollTrack.fill = scrollTrack:CreateTexture(nil, "BACKGROUND")
-	scrollTrack.fill:SetTexture(WHITE)
+	scrollTrack:SetPoint('TOPRIGHT', -TRACK_INSET, -PADDING_Y)
+	scrollTrack:SetPoint('BOTTOMRIGHT', -TRACK_INSET, PADDING_Y)
+	scrollTrack.fill = scrollTrack:CreateTexture(nil, 'BACKGROUND')
+	scrollTrack.fill:SetTexture(Widget.WHITE)
 	scrollTrack.fill:SetAllPoints()
 	scrollTrack:Hide()
-	scrollThumb = CreateFrame("Frame", nil, scrollTrack)
+	scrollThumb = CreateFrame('Frame', nil, scrollTrack)
 	scrollThumb:SetWidth(TRACK_WIDTH)
-	scrollThumb:SetPoint("TOP")
-	scrollThumb.fill = scrollThumb:CreateTexture(nil, "ARTWORK")
-	scrollThumb.fill:SetTexture(WHITE)
+	scrollThumb:SetPoint('TOP')
+	scrollThumb.fill = scrollThumb:CreateTexture(nil, 'ARTWORK')
+	scrollThumb.fill:SetTexture(Widget.WHITE)
 	scrollThumb.fill:SetAllPoints()
 	scrollThumb:Hide()
 	scrollLogic = Widget.ScrollLogic(scrollFrame, scrollChild, scrollTrack, scrollThumb, { step = ROW_HEIGHT * 2, draggable = true })
 	menu:EnableMouseWheel(true)
-	menu:SetScript("OnMouseWheel", function(_, delta) scrollLogic.DoScroll(delta) end)
+	menu:SetScript('OnMouseWheel', function(_, delta) scrollLogic.DoScroll(delta) end)
 
-	menu:SetScript("OnShow", function(self) self:Raise() end)
+	menu:SetScript('OnShow', function(self) self:Raise() end)
 	sharedMenu = menu
 	return menu
 end
@@ -277,9 +274,8 @@ end
 
 function Controls.ContextMenu(items, options)
 	menuBuilds = menuBuilds + 1
-	options = options or {}
 	local palette = Palette(options.window, options.surface)
-	local width = math.min(options.width or DEFAULT_WIDTH, MAX_WIDTH)
+	local width = math.min(options.width, MAX_WIDTH)
 
 	local menu = EnsureMenu()
 	local alreadyShown = menu:IsShown() and activeMenu == menu
@@ -334,8 +330,8 @@ function Controls.ContextMenu(items, options)
 			local line = GetSeparator(separatorIndex)
 			local separatorY = y - math.floor(SEPARATOR_HEIGHT / 2)
 			line:ClearAllPoints()
-			line:SetPoint("BOTTOMLEFT", scrollChild, "TOPLEFT", PADDING_X + SEPARATOR_INSET, separatorY)
-			line:SetPoint("BOTTOMRIGHT", scrollChild, "TOPRIGHT", -(PADDING_X + SEPARATOR_INSET + trackSpace), separatorY)
+			line:SetPoint('BOTTOMLEFT', scrollChild, 'TOPLEFT', PADDING_X + SEPARATOR_INSET, separatorY)
+			line:SetPoint('BOTTOMRIGHT', scrollChild, 'TOPRIGHT', -(PADDING_X + SEPARATOR_INSET + trackSpace), separatorY)
 			line:SetVertexColor(unpack(palette.line))
 			line:Show()
 			y = y - SEPARATOR_HEIGHT
@@ -343,12 +339,12 @@ function Controls.ContextMenu(items, options)
 			titleIndex = titleIndex + 1
 			local wrap = GetTitle(titleIndex)
 			wrap:SetWidth(innerWidth)
-			BUILib.WriteFont(wrap.text, palette.font, TITLE_FONT_SIZE, "")
+			BUILib.WriteFont(wrap.text, palette.font, TITLE_FONT_SIZE, '')
 			wrap.text:SetTextColor(unpack(palette.muted))
-			wrap.text:SetPoint("LEFT", textX, 0)
+			wrap.text:SetPoint('LEFT', textX, 0)
 			wrap.text:SetText(CleanTitle(item.text or item.title))
 			wrap:ClearAllPoints()
-			wrap:SetPoint("TOPLEFT", PADDING_X, y)
+			wrap:SetPoint('TOPLEFT', PADDING_X, y)
 			wrap:Show()
 			y = y - TITLE_HEIGHT
 			if items[itemIndex + 1] then y = y - TITLE_GAP end
@@ -357,8 +353,8 @@ function Controls.ContextMenu(items, options)
 			local row = GetRow(rowIndex)
 			row:SetWidth(innerWidth)
 			row:ClearAllPoints()
-			row:SetPoint("TOPLEFT", PADDING_X, y)
-			BindRow(row, item, options.onSelect, palette, textX)
+			row:SetPoint('TOPLEFT', PADDING_X, y)
+			BindRow(row, item, palette, textX)
 			row:Show()
 			y = y - ROW_HEIGHT
 		end
@@ -372,43 +368,43 @@ function Controls.ContextMenu(items, options)
 	Widget.LiftAbove(menu, host)
 	menu:ClearAllPoints()
 	if options.anchor and not options.atCursor then
-		menu:SetPoint(options.point or "TOPLEFT", options.anchor, options.relPt or "BOTTOMLEFT",
+		menu:SetPoint(options.point or 'TOPLEFT', options.anchor, options.relPt or 'BOTTOMLEFT',
 			options.offsetX or 0, options.offsetY or -2)
 	else
 		local cursorX, cursorY = GetCursorPosition()
 		local scale = menu:GetEffectiveScale()
-		menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", cursorX / scale, cursorY / scale)
+		menu:SetPoint('TOPLEFT', UIParent, 'BOTTOMLEFT', cursorX / scale, cursorY / scale)
 	end
 	Widget.PinToPixels(menu)
 
-	if not checkFrame then checkFrame = CreateFrame("Frame") end
-	local armed = not (IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton"))
+	if not checkFrame then checkFrame = CreateFrame('Frame') end
+	local armed = not (IsMouseButtonDown('LeftButton') or IsMouseButtonDown('RightButton'))
 	local anchor = not options.atCursor and options.anchor
 	local anchorTop = anchor and anchor:GetTop()
-	checkFrame:SetScript("OnUpdate", function(self)
+	checkFrame:SetScript('OnUpdate', function(self)
 		if not menu:IsShown() then
-			self:SetScript("OnUpdate", nil)
+			self:SetScript('OnUpdate', nil)
 			return
 		end
 		if (host and not host:IsVisible()) or Widget.AnchorMoved(anchor, anchorTop) then
-			self:SetScript("OnUpdate", nil)
+			self:SetScript('OnUpdate', nil)
 			CloseActive()
 			return
 		end
-		local mouseDown = IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton")
+		local mouseDown = IsMouseButtonDown('LeftButton') or IsMouseButtonDown('RightButton')
 		if not armed then
 			if not mouseDown then armed = true end
 			return
 		end
 		if mouseDown and not menu:IsMouseOver() then
-			self:SetScript("OnUpdate", nil)
+			self:SetScript('OnUpdate', nil)
 			CloseActive()
 		end
 	end)
 
 	menu._onClose = options.onClose
-	menu:SetScript("OnHide", function(self)
-		checkFrame:SetScript("OnUpdate", nil)
+	menu:SetScript('OnHide', function(self)
+		checkFrame:SetScript('OnUpdate', nil)
 		if activeMenu == self then activeMenu = nil end
 		local onClose = self._onClose
 		self._onClose = nil

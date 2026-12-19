@@ -1061,7 +1061,7 @@ BUI.PageEngine.RegisterPage('unitframes', {
 		for _, item in ipairs(BUI.GroupFramesPage.items) do GROUP_PANE[item.id] = true end
 		local settings = Settings()
 		local module = UnitFrames()
-		local page = Layout.Page(pageFrame, nil, PAGE_WIDTH)
+		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		local tab = page:GetTab(1)
 		local enabled = settings.enabled == true
 		local rail

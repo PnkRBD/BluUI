@@ -119,7 +119,7 @@ BUI.PageEngine.RegisterPage('cooldownFlash', {
 	OnBuild = function(pageFrame)
 		fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
 		sounds = BUI.BuildSoundDropdownItems()
-		local page = Layout.Page(pageFrame, nil, PAGE_WIDTH)
+		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		Layout.TablePage(page:GetTab(1), { window = Window() }, {
 			icon = 'glow',
 			title = 'Cooldown Flash',

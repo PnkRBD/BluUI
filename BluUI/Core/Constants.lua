@@ -19,7 +19,6 @@ BUI.C.WINDOW_FONT        = 'Expressway'
 BUI.C.DEFAULT_TEXTURE    = 'Solid'
 BUI.C.GLOBAL_OPTION      = 'GLOBAL'
 
-BUI.C.PAGE_CONTENT_W     = 804
 BUI.C.ANCHOR_POINT_OPTIONS = {
 	{ value = 'TOPLEFT',     text = 'Top Left'     },
 	{ value = 'TOP',         text = 'Top Center'   },

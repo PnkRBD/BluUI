@@ -1,4 +1,4 @@
-local BUILib = LibStub("BUILib")
+local BUILib = LibStub('BUILib')
 if not BUILib.__loadChildren then return end
 local Layout = BUILib.Layout
 local Widget = BUILib.Widget
@@ -53,13 +53,13 @@ function Board:AddSwitch(label, get, set, tip, room)
 	cell:SetHeight(CELL_HEIGHT)
 	local switch = kit.Switch(cell, get, set)
 	switch:SetPoint('LEFT', SWITCH_X, 0)
-	switch.toggle:EnableMouse(false)
+	switch.track:EnableMouse(false)
 	cell.label = kit.Text(cell, label, 12, 'text')
 	cell.label:SetPoint('LEFT', LABEL_X, 0)
 	cell.label:SetPoint('RIGHT', -(LABEL_INSET + (room or 0)), 0)
 	cell.label:SetWordWrap(false)
 	cell.room = room or 0
-	cell:SetScript('OnClick', function() switch.toggle:Click() end)
+	cell:SetScript('OnClick', function() switch.track:Click() end)
 	if tip then
 		cell:HookScript('OnEnter', function(self) Widget.ShowTip(self, tip) end)
 		cell:HookScript('OnLeave', Widget.HideTip)
@@ -291,7 +291,7 @@ local function TrackDrag(board)
 	local centre = PlaceGhost(board)
 	local rows = drag.rows
 	local over, first, last
-	for index, row in ipairs(rows) do
+	for _, row in ipairs(rows) do
 		if row:IsShown() then
 			local top = SlotOf(row)
 			if centre <= top and centre >= top - row:GetHeight() then over = row end

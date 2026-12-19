@@ -19,7 +19,7 @@ local function RegisterSkinPage(id, title, icon)
 		OnBuild = function(pageFrame)
 			local Skin = BUI.Skinning
 			local info = Skin.GetSkinRegistry()[id]
-			local page = Layout.Page(pageFrame, nil, PAGE_WIDTH)
+			local page = Layout.Page(pageFrame, PAGE_WIDTH)
 			local tools = {}
 			if info.reset then
 				tools[#tools + 1] = { text = 'Reset', onClick = function()

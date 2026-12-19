@@ -637,7 +637,7 @@ BUI.PageEngine.RegisterPage('actionbars', {
 	buttonText = 'Action Bars',
 	icon = 'dashboard',
 	OnBuild = function(pageFrame)
-		local page = Layout.Page(pageFrame, nil, PAGE_WIDTH)
+		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		local tab = page:GetTab(1)
 		local enabled = BUI.IsModuleEnabled('actionBars')
 		local rail

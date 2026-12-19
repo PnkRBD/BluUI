@@ -12,18 +12,14 @@ local windows = {}
 
 function OptionsWindow.New(id, config)
 	local shell = Layout.Shell({
-		chrome = 'topnav',
-		title = config.title,
-		icon = BUI.C.ICON_PATH,
 		brand = config.brand,
-		version = BUI.Version,
 		width = WINDOW_WIDTH, height = WINDOW_HEIGHT,
 		minWidth = WINDOW_WIDTH, minHeight = WINDOW_HEIGHT,
 		pageWidth = PAGE_WIDTH,
 		strata = 'FULLSCREEN_DIALOG', frameLevel = 200,
 		globalName = config.globalName,
 		resizable = false,
-		clampedToScreen = false,
+		theme = BUI.GetDB().windowTheme,
 		resolveFont = BUI.FetchFont,
 		onWindowCreated = function(window)
 			window.frame:SetScale(BUI.db.global.windowScale / 100)
@@ -45,8 +41,7 @@ function OptionsWindow.New(id, config)
 			end
 		end,
 	})
-	shell.memory.theme = BUI.GetDB().windowTheme
-	shell:AddPage(id, { title = config.title, icon = config.icon, hidden = true, build = config.build })
+	shell:AddPage(id, { build = config.build })
 	windows[id] = { shell = shell, onOpen = config.onOpen }
 	return shell
 end

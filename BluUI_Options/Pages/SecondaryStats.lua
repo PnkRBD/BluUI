@@ -112,7 +112,7 @@ BUI.PageEngine.RegisterPage('secondaryStats', {
 	hidden = true,
 	navParent = 'auras',
 	OnBuild = function(pageFrame)
-		local page = Layout.Page(pageFrame, nil, PAGE_WIDTH)
+		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		Layout.TablePage(page:GetTab(1), { window = Window() }, {
 			icon = 'glow',
 			title = 'Secondary Stats',

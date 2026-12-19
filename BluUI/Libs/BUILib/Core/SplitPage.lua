@@ -1,4 +1,4 @@
-local BUILib = LibStub("BUILib")
+local BUILib = LibStub('BUILib')
 if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
 local Layout = BUILib.Layout
@@ -41,40 +41,29 @@ local Stack = {}
 
 function Stack:Add(item)
 	self.items[#self.items + 1] = item
-	return item
 end
 
-local function Matches(item, query)
-	return item.search ~= nil and item.search:find(query, 1, true) ~= nil
-end
-
-function Stack:Filter(query, forced)
-	local any = false
+function Stack:Filter(query)
 	for _, item in ipairs(self.items) do
-		local shown = forced or query == '' or Matches(item, query)
-		if item.Filter then shown = item:Filter(query, shown) or shown end
-		item.filtered = not shown
-		any = any or shown
+		item.filtered = not (item:Filter(query) or query == '')
 	end
-	return any
 end
 
 function Stack:Measure(width)
-	local inner = width - self.left - self.right
-	local y, placed = self.top, false
+	local y, placed = 0, false
 	for _, item in ipairs(self.items) do
 		item:SetShown(not item.filtered)
 		if not item.filtered then
-			if placed then y = y + self.gap end
-			local height = item.Measure and item:Measure(inner) or item:GetHeight()
+			if placed then y = y + BLOCK_GAP end
+			local height = item:Measure()
 			item:ClearAllPoints()
-			item:SetPoint('TOPLEFT', self.left, -y)
-			item:SetSize(inner, height)
+			item:SetPoint('TOPLEFT', 0, -y)
+			item:SetSize(width, height)
 			y = y + height
 			placed = true
 		end
 	end
-	return y + self.bottom
+	return y
 end
 
 local function AccentTint(alpha)
@@ -85,13 +74,6 @@ local function AccentTint(alpha)
 end
 
 Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window)
-	function kit.Stack(frame, left, top, right, bottom, gap)
-		Mixin(frame, Stack)
-		frame.items = {}
-		frame.left, frame.top, frame.right, frame.bottom, frame.gap = left, top, right, bottom, gap
-		return frame
-	end
-
 	function kit.BoardItem(parent, width, build)
 		local item = CreateFrame('Frame', nil, parent)
 		local board = build(kit, item, width)
@@ -114,6 +96,7 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 		button:SetHeight(SELECT_HEIGHT)
 		local edge = Widget.DrawOutline(button, INSET_RADIUS, WHITE, 'BACKGROUND', 1)
 		window:Paint(edge, 'cardEdge')
+
 		kit.Glyph(button, spec.icon, SELECT_ICON, 'text'):SetPoint('LEFT', SELECT_PAD, 0)
 		local x = SELECT_PAD + SELECT_ICON + SELECT_GAP
 		local label = kit.Text(button, spec.label, 12, 'text')
@@ -124,14 +107,10 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 		local value = kit.Text(button, '', 12, 'text')
 		value:SetPoint('LEFT', divider, 'RIGHT', SELECT_GAP, 0)
 		local chevron = kit.Glyph(button, 'dropdown', SELECT_CHEVRON, 'muted')
-		if spec.stretch then
-			chevron:SetPoint('RIGHT', -SELECT_PAD, 0)
-		else
-			chevron:SetPoint('LEFT', value, 'RIGHT', SELECT_CHEVRON_GAP, 0)
-		end
+		chevron:SetPoint('LEFT', value, 'RIGHT', SELECT_CHEVRON_GAP, 0)
+
 		window:Bind(button, function()
 			value:SetText(spec.value())
-			if spec.stretch then return end
 			button:SetWidth(math.ceil(x + label:GetStringWidth() + SELECT_GAP * 2 + 1 + value:GetStringWidth() + SELECT_CHEVRON_GAP + SELECT_CHEVRON + SELECT_PAD))
 		end)
 		button:SetScript('OnEnter', function()
@@ -161,12 +140,14 @@ local function Header(kit, window, head, spec, onSearch)
 	window:Paint(badgeFill, AccentTint(BADGE_FILL_ALPHA))
 	window:Paint(badgeEdge, AccentTint(BADGE_EDGE_ALPHA))
 	kit.Glyph(badge, spec.icon, ICON_SIZE, 'text', 'OVERLAY'):SetPoint('CENTER')
+
 	local title = kit.Text(head, spec.title, 22, 'text')
 	title:SetPoint('TOPLEFT', TITLE_X, -1)
-	if spec.subtitle then kit.Text(head, spec.subtitle, 12, 'muted'):SetPoint('TOPLEFT', title, 'BOTTOMLEFT') end
+	kit.Text(head, spec.subtitle, 12, 'muted'):SetPoint('TOPLEFT', title, 'BOTTOMLEFT')
+
 	local search = kit.Search(head, spec.placeholder, onSearch)
 	search:SetPoint('TOPRIGHT', 0, -(BADGE_SIZE - search:GetHeight()) / 2)
-	if not spec.enable then return end
+
 	local switch = kit.Switch(head, spec.enable.get, function(value)
 		spec.enable.set(value)
 		window:Repaint()
@@ -191,24 +172,20 @@ local function PreviewCard(kit, window, parent, width, spec)
 	stage:SetPoint('BOTTOMRIGHT', -STAGE_INSET, STAGE_INSET)
 	stage:SetClipsChildren(true)
 
-	if spec.caption then
-		local caption = kit.Text(stage, spec.caption, 12, 'text')
-		caption:SetShadowColor(0, 0, 0, 0.9)
-		caption:SetShadowOffset(1, -1)
-		caption:SetPoint('BOTTOM', 0, STAGE_CAPTION)
-	end
+	local caption = kit.Text(stage, spec.caption, 12, 'text')
+	caption:SetShadowColor(0, 0, 0, 0.9)
+	caption:SetShadowOffset(1, -1)
+	caption:SetPoint('BOTTOM', 0, STAGE_CAPTION)
 
-	if spec.action then
-		local button = CreateFrame('Button', nil, card)
-		button:SetHeight(LINK_HEIGHT)
-		button:SetPoint('RIGHT', card, 'TOPRIGHT', -CARD_PAD, -LIVE_Y)
-		local label = kit.Text(button, spec.action.text, 11, 'muted')
-		label:SetPoint('RIGHT')
-		window:Bind(button, function() button:SetWidth(math.ceil(label:GetStringWidth())) end)
-		button:SetScript('OnEnter', function() window:Paint(label, 'text') end)
-		button:SetScript('OnLeave', function() window:Paint(label, 'muted') end)
-		button:SetScript('OnClick', spec.action.onClick)
-	end
+	local button = CreateFrame('Button', nil, card)
+	button:SetHeight(LINK_HEIGHT)
+	button:SetPoint('RIGHT', card, 'TOPRIGHT', -CARD_PAD, -LIVE_Y)
+	local label = kit.Text(button, spec.action.text, 11, 'muted')
+	label:SetPoint('RIGHT')
+	window:Bind(button, function() button:SetWidth(math.ceil(label:GetStringWidth())) end)
+	button:SetScript('OnEnter', function() window:Paint(label, 'text') end)
+	button:SetScript('OnLeave', function() window:Paint(label, 'muted') end)
+	button:SetScript('OnClick', spec.action.onClick)
 
 	spec.build(stage, kit)
 	return card
@@ -222,9 +199,10 @@ function Layout.SplitPage(tab, shell, spec)
 	block:SetWidth(width)
 
 	PreviewCard(kit, window, block, width, spec.preview)
-	local main = kit.Stack(CreateFrame('Frame', nil, block), 0, 0, 0, 0, BLOCK_GAP)
+	local main = Mixin(CreateFrame('Frame', nil, block), Stack)
+	main.items = {}
 	for _, item in ipairs(spec.build(kit, main, width)) do main:Add(item) end
-	if spec.disabled then Layout.DisableWhen(window, spec.disabled, block, { block }):SetAllPoints() end
+	Layout.DisableWhen(window, spec.disabled, block, { block }):SetAllPoints()
 
 	local query = ''
 	local head = CreateFrame('Frame', nil, tab.pinned)
@@ -239,18 +217,12 @@ function Layout.SplitPage(tab, shell, spec)
 	tab:SetPinnedHeight(HEAD_HEIGHT + HEAD_GAP)
 	local Align = Layout.AlignPinned(tab, head, block)
 
-	local function LastShown(stack)
-		for index = #stack.items, 1, -1 do
-			local item = stack.items[index]
-			if not item.filtered then return item end
-		end
-	end
-
 	local function MarkLast()
-		local last = LastShown(main)
+		local last
 		for _, item in ipairs(main.items) do
-			if item.SetLast then item:SetLast(item == last) end
+			if not item.filtered then last = item end
 		end
+		for _, item in ipairs(main.items) do item:SetLast(item == last) end
 	end
 
 	local function Resize()

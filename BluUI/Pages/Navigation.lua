@@ -11,7 +11,7 @@ local SECTIONS = {
 
 function Navigation.Apply()
 	local engine = BUI.PageEngine
-	engine.buttons = engine.window:SetNavStyle(nil, {
+	engine.buttons = engine.window:SetNavStyle({
 		pageOrder = engine.pageOrder,
 		pages     = engine.pages,
 		showPage  = engine.ShowPage,

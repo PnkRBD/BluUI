@@ -1042,10 +1042,8 @@ end
 local BUILDERS = { welcome = Welcome, profile = Profile, scale = Scale, skins = Skins, theme = Theme, bars = Bars, finish = Finish }
 
 BUI.OptionsWindow.New('setup', {
-	title = 'Setup BluUI',
 	brand = false,
 	modal = true,
-	icon = 'check',
 	globalName = 'BluUISetupFrame',
 	onOpen = function(shell)
 		RemoveLeftoverProfiles()

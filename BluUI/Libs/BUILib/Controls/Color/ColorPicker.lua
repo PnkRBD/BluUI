@@ -1,67 +1,42 @@
-local BUILib = LibStub("BUILib")
+local BUILib = LibStub('BUILib')
 if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
 local Theme = BUILib.Theme
 local Widget = BUILib.Widget
 
-local L = {
-	WIDTH = 272,
-	PAD = 14,
-	WHEEL = 200,
-	WHEEL_INNER = 52,
-	WHEEL_CROP = 28 / 256,
-	WHEEL_OUTER = 97,
-	READOUT_HEIGHT = 18,
-	READOUT_GAP = 6,
-	READOUT_BOX = 46,
-	CENTER_DISC = 96,
-	HEX_WIDTH = 120,
-	HEX_SIZE = 18,
-	VALUE_WIDTH = 60,
-	VALUE_HEIGHT = 18,
-	SWATCH_LABEL_SIZE = 18,
-	KNOB_SIZE = 14,
-	CROSS_SIZE = 14,
-	CROSS_ARM = 2,
-	TITLE_HEIGHT = 20,
-	TITLE_SIZE = 13,
-	PILL_WIDTH = 28,
-	PILL_HEIGHT = 14,
-	SLIDER_HEIGHT = 32,
-	SLIDER_GAP = 6,
-	TRACK_HEIGHT = 8,
-	TRACK_RADIUS = 4,
-	ROW_HEIGHT = 28,
-	DOT_SIZE = 16,
-	DOT_GAP = 2,
-	DOT_COUNT = 13,
-	LABEL_HEIGHT = 14,
-	GAP = 12,
-	BUTTON_WIDTH = 80,
-	BUTTON_GAP = 8,
-	ANCHOR_GAP = 8,
-	SCREEN_MARGIN = 8,
-	FADE_SECONDS = 0.12,
-	REOPEN_GUARD = 0.5,
+local SIZE = {
+	width = 272,
+	pad = 14,
+	wheel = 200,
+	wheelInner = 52,
+	wheelOuter = 97,
+	wheelCrop = 28 / 256,
+	readoutHeight = 18,
+	readoutGap = 6,
+	readoutBox = 46,
+	knob = 14,
+	cross = 14,
+	crossArm = 2,
+	sliderHeight = 32,
+	sliderGap = 6,
+	trackRadius = 4,
+	rowHeight = 28,
+	dot = 16,
+	dotCount = 13,
+	labelHeight = 14,
+	gap = 12,
+	anchorGap = 8,
+	screenMargin = 8,
 }
-L.INNER = L.WIDTH - L.PAD * 2
+SIZE.inner = SIZE.width - SIZE.pad * 2
 
-local C = {
-	SURFACE = { 0.055, 0.06, 0.068, 0.98 },
-	EDGE = { 0.19, 0.2, 0.23, 1 },
-	TRACK = { 0.14, 0.15, 0.175, 1 },
-	TEXT = { 0.93, 0.94, 0.95, 1 },
-	LABEL = { 0.5, 0.53, 0.58, 1 },
-	HINT = { 0.36, 0.38, 0.42, 1 },
-	CLEAR = { 0, 0, 0, 0 },
-	WHITE = { 1, 1, 1, 1 },
-	BLACK = { 0, 0, 0, 1 },
-	DOT_EDGE = { 0.02, 0.022, 0.026, 1 },
-	DOT_RING = { 1, 1, 1, 0.95 },
-	SECONDARY = { 0.16, 0.17, 0.2, 1 },
-	SECONDARY_TEXT = { 0.86, 0.88, 0.9, 1 },
-	BUTTON_HOVER = { 1, 1, 1, 0.1 },
-	KNOB_SHADOW = { 0, 0, 0, 0.5 },
+local COLOR = {
+	edge = { 0.19, 0.2, 0.23, 1 },
+	text = { 0.93, 0.94, 0.95, 1 },
+	label = { 0.5, 0.53, 0.58, 1 },
+	hint = { 0.36, 0.38, 0.42, 1 },
+	dotEdge = { 0.02, 0.022, 0.026, 1 },
+	knobShadow = { 0, 0, 0, 0.5 },
 }
 
 local CLASS_ORDER = {
@@ -69,138 +44,136 @@ local CLASS_ORDER = {
 	'MAGE', 'MONK', 'PALADIN', 'PRIEST', 'ROGUE',
 	'SHAMAN', 'WARLOCK', 'WARRIOR',
 }
-local CLASS_LABEL = {
-	DEATHKNIGHT = 'Death Knight', DEMONHUNTER = 'Demon Hunter', DRUID = 'Druid',
-	EVOKER = 'Evoker', HUNTER = 'Hunter', MAGE = 'Mage', MONK = 'Monk',
-	PALADIN = 'Paladin', PRIEST = 'Priest', ROGUE = 'Rogue', SHAMAN = 'Shaman',
-	WARLOCK = 'Warlock', WARRIOR = 'Warrior',
-}
+
+local UNDERLINE_POINT = { RIGHT = 'BOTTOMRIGHT', CENTER = 'BOTTOM' }
+
+local recentColors = {}
+local picker
+local lastClosedAnchor, lastClosedTime
 
 local function HSVtoRGB(hue, saturation, value)
 	if saturation == 0 then return value, value, value end
+
 	hue = hue * 6
 	local sector = math.floor(hue)
 	local fraction = hue - sector
 	local low = value * (1 - saturation)
 	local falling = value * (1 - saturation * fraction)
 	local rising = value * (1 - saturation * (1 - fraction))
-	if sector == 0 then return value, rising, low
-	elseif sector == 1 then return falling, value, low
-	elseif sector == 2 then return low, value, rising
-	elseif sector == 3 then return low, falling, value
-	elseif sector == 4 then return rising, low, value
-	else return value, low, falling end
+
+	if sector == 0 then return value, rising, low end
+	if sector == 1 then return falling, value, low end
+	if sector == 2 then return low, value, rising end
+	if sector == 3 then return low, falling, value end
+	if sector == 4 then return rising, low, value end
+	return value, low, falling
 end
 
 local function RGBtoHSV(red, green, blue)
-	local maxChannel, minChannel = math.max(red, green, blue), math.min(red, green, blue)
-	local delta = maxChannel - minChannel
-	local hue, saturation, value = 0, 0, maxChannel
-	if maxChannel ~= 0 then
-		saturation = delta / maxChannel
-		if delta ~= 0 then
-			if maxChannel == red then hue = ((green - blue) / delta) % 6
-			elseif maxChannel == green then hue = (blue - red) / delta + 2
-			else hue = (red - green) / delta + 4 end
-			hue = hue / 6
-			if hue < 0 then hue = hue + 1 end
-		end
+	local maxChannel = math.max(red, green, blue)
+	local delta = maxChannel - math.min(red, green, blue)
+	if maxChannel == 0 then return 0, 0, maxChannel end
+	if delta == 0 then return 0, 0, maxChannel end
+
+	local hue
+	if maxChannel == red then
+		hue = ((green - blue) / delta) % 6
+	elseif maxChannel == green then
+		hue = (blue - red) / delta + 2
+	else
+		hue = (red - green) / delta + 4
 	end
-	return hue, saturation, value
+	return (hue / 6) % 1, delta / maxChannel, maxChannel
+end
+
+local function Byte(fraction)
+	return math.floor(fraction * 255 + 0.5)
 end
 
 local function RGBtoHex(red, green, blue)
-	return ('%02X%02X%02X'):format(math.floor(red * 255 + 0.5), math.floor(green * 255 + 0.5), math.floor(blue * 255 + 0.5))
+	return ('%02X%02X%02X'):format(Byte(red), Byte(green), Byte(blue))
 end
 
 local function HexToRGB(text)
 	local hex = text:match('^%s*#?(%x%x%x%x%x%x)%s*$')
 	if not hex then return nil end
-	return tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255
-end
 
-local function ClassColor(class)
-	local classColor = RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
-	if classColor then return classColor.r, classColor.g, classColor.b end
-	return 1, 1, 1
+	return tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255
 end
 
 local function Same(color, red, green, blue)
 	return math.abs(color[1] - red) < 0.01 and math.abs(color[2] - green) < 0.01 and math.abs(color[3] - blue) < 0.01
 end
 
-function Controls.SetColorPickerDB(getter) Controls.__pickerDBGetter = getter end
-
 local function Favorites()
-	local client = BUILib.GetActiveClient()
-	local dbGetter = client.getDB or Controls.__pickerDBGetter
-	local db = dbGetter and dbGetter()
-	if not db or not db.general then return {} end
-	local stored = db.general.colorPickerFavorites or {}
-	local keys, list = {}, {}
+	local general = Theme.GetDBGetter()().general
+	local stored = general.colorPickerFavorites or {}
+
+	local keys = {}
 	for key in pairs(stored) do
-		if type(key) == 'number' then keys[#keys + 1] = key end
+		if type(key) == 'number' then table.insert(keys, key) end
 	end
 	table.sort(keys)
-	for _, key in ipairs(keys) do list[#list + 1] = stored[key] end
-	db.general.colorPickerFavorites = list
+
+	local list = {}
+	for _, key in ipairs(keys) do table.insert(list, stored[key]) end
+	general.colorPickerFavorites = list
 	return list
 end
 
-local function Recent()
-	local client = BUILib.GetActiveClient()
-	client.__colorPickerRecent = client.__colorPickerRecent or {}
-	return client.__colorPickerRecent
-end
-
 local function AddRecent(red, green, blue, alpha)
-	local recent = Recent()
-	for index = #recent, 1, -1 do
-		if Same(recent[index], red, green, blue) then table.remove(recent, index) end
+	for index = #recentColors, 1, -1 do
+		if Same(recentColors[index], red, green, blue) then table.remove(recentColors, index) end
 	end
-	table.insert(recent, 1, { red, green, blue, alpha })
-	recent[L.DOT_COUNT + 1] = nil
+	table.insert(recentColors, 1, { red, green, blue, alpha })
+	recentColors[SIZE.dotCount + 1] = nil
 end
 
 local function Solid(parent, layer, subLevel)
-	local texture = parent:CreateTexture(nil, layer, nil, subLevel or 0)
+	local texture = parent:CreateTexture(nil, layer, nil, subLevel)
 	texture:SetTexture(Widget.WHITE)
 	return texture
 end
 
-local EDGES = { { 'TOPLEFT', 'TOPRIGHT', 'SetHeight' }, { 'BOTTOMLEFT', 'BOTTOMRIGHT', 'SetHeight' }, { 'TOPLEFT', 'BOTTOMLEFT', 'SetWidth' }, { 'TOPRIGHT', 'BOTTOMRIGHT', 'SetWidth' } }
+local EDGES = {
+	{ 'TOPLEFT', 'TOPRIGHT', Widget.HairlineHeight },
+	{ 'BOTTOMLEFT', 'BOTTOMRIGHT', Widget.HairlineHeight },
+	{ 'TOPLEFT', 'BOTTOMLEFT', Widget.HairlineWidth },
+	{ 'TOPRIGHT', 'BOTTOMRIGHT', Widget.HairlineWidth },
+}
 
 local function Panel(parent, fillColor, edgeColor, layer, subLevel)
 	local fill = Solid(parent, layer, subLevel)
 	fill:SetAllPoints()
 	fill:SetVertexColor(unpack(fillColor))
+
 	for _, side in ipairs(EDGES) do
-		local edge = Solid(parent, layer, (subLevel or 0) + 1)
+		local edge = Solid(parent, layer, subLevel + 1)
 		edge:SetPoint(side[1])
 		edge:SetPoint(side[2])
-		edge[side[3]](edge, 1)
+		side[3](edge)
 		edge:SetVertexColor(unpack(edgeColor))
 	end
 	return fill
 end
 
-local function Disc(parent, size, layer, subLevel)
-	local disc = parent:CreateTexture(nil, layer or 'OVERLAY', nil, subLevel or 0)
+local function Disc(parent, size, subLevel)
+	local disc = parent:CreateTexture(nil, 'OVERLAY', nil, subLevel)
 	disc:SetTexture(BUILib.GetLibMedia('smoothdisc'))
 	disc:SetSize(size, size)
 	disc:SetPoint('CENTER')
 	return disc
 end
 
-local function Square(parent, size, layer, subLevel)
-	local square = Solid(parent, layer, subLevel)
+local function Square(parent, size, subLevel)
+	local square = Solid(parent, 'ARTWORK', subLevel)
 	square:SetSize(size, size)
 	square:SetPoint('CENTER')
 	return square
 end
 
-local function Checker(parent, layer, subLevel)
-	local texture = parent:CreateTexture(nil, layer or 'BACKGROUND', nil, subLevel or 0)
+local function Checker(parent)
+	local texture = parent:CreateTexture(nil, 'BACKGROUND', nil, 0)
 	texture:SetTexture(BUILib.GetLibMedia('checker'), 'REPEAT', 'REPEAT', 'NEAREST')
 	texture:SetHorizTile(true)
 	texture:SetVertTile(true)
@@ -209,25 +182,27 @@ end
 
 local function Knob(parent)
 	local knob = CreateFrame('Frame', nil, parent)
-	knob:SetSize(L.KNOB_SIZE, L.KNOB_SIZE)
+	knob:SetSize(SIZE.knob, SIZE.knob)
 	knob:SetFrameLevel(parent:GetFrameLevel() + 5)
-	Disc(knob, L.KNOB_SIZE + 2, 'OVERLAY', 0):SetVertexColor(unpack(C.KNOB_SHADOW))
-	Disc(knob, L.KNOB_SIZE, 'OVERLAY', 1):SetVertexColor(1, 1, 1, 1)
-	knob.fill = Disc(knob, L.KNOB_SIZE - 4, 'OVERLAY', 2)
+
+	Disc(knob, SIZE.knob + 2, 0):SetVertexColor(unpack(COLOR.knobShadow))
+	Disc(knob, SIZE.knob, 1):SetVertexColor(1, 1, 1, 1)
+	knob.fill = Disc(knob, SIZE.knob - 4, 2)
 	return knob
 end
 
 local function Cross(parent)
 	local cross = CreateFrame('Frame', nil, parent)
-	cross:SetSize(L.CROSS_SIZE, L.CROSS_SIZE)
+	cross:SetSize(SIZE.cross, SIZE.cross)
 	cross:SetFrameLevel(parent:GetFrameLevel() + 5)
-	for _, arm in ipairs({ { L.CROSS_SIZE + 2, L.CROSS_ARM + 2 }, { L.CROSS_ARM + 2, L.CROSS_SIZE + 2 } }) do
+
+	local arms = { { SIZE.cross, SIZE.crossArm }, { SIZE.crossArm, SIZE.cross } }
+	for _, arm in ipairs(arms) do
 		local shadow = Solid(cross, 'OVERLAY', 0)
-		shadow:SetSize(arm[1], arm[2])
+		shadow:SetSize(arm[1] + 2, arm[2] + 2)
 		shadow:SetPoint('CENTER')
-		shadow:SetVertexColor(unpack(C.KNOB_SHADOW))
-	end
-	for _, arm in ipairs({ { L.CROSS_SIZE, L.CROSS_ARM }, { L.CROSS_ARM, L.CROSS_SIZE } }) do
+		shadow:SetVertexColor(unpack(COLOR.knobShadow))
+
 		local bar = Solid(cross, 'OVERLAY', 1)
 		bar:SetSize(arm[1], arm[2])
 		bar:SetPoint('CENTER')
@@ -238,55 +213,53 @@ end
 local function Label(parent, text, color, size)
 	local label = parent:CreateFontString(nil, 'OVERLAY')
 	BUILib.WriteFont(label, BUILib.Font, size or 10, '')
-	label:SetTextColor(color[1], color[2], color[3], color[4])
+	label:SetTextColor(unpack(color))
 	label:SetText(text)
 	return label
 end
 
 local function Caption(parent, text)
-	return Label(parent, text:upper(), C.LABEL)
+	return Label(parent, text:upper(), COLOR.label)
 end
 
 local function DottedRule(parent)
 	local rule = parent:CreateTexture(nil, 'ARTWORK')
 	rule:SetTexture(BUILib.GetLibMedia('dots'), 'REPEAT', 'REPEAT', 'NEAREST')
 	rule:SetHorizTile(true)
-	rule:SetSize(L.INNER, 1)
-	rule:SetVertexColor(unpack(C.EDGE))
+	rule:SetWidth(SIZE.inner)
+	Widget.HairlineHeight(rule)
+	rule:SetVertexColor(unpack(COLOR.edge))
 	return rule
 end
 
-local function Link(parent, text, onClick, plain)
+local function Link(parent, text, onClick)
 	local link = CreateFrame('Button', nil, parent)
-	local label = Label(link, text, C.LABEL)
+	local label = Label(link, text, COLOR.text)
 	label:SetPoint('RIGHT')
-	link:SetSize(math.ceil(label:GetStringWidth()), L.LABEL_HEIGHT)
-	link.label = label
+	link:SetSize(math.ceil(label:GetStringWidth()), SIZE.labelHeight)
+
 	local function Paint()
-		local hovered = link:IsMouseOver()
-		if plain then
-			if hovered then label:SetTextColor(Theme.GetAccent()) else label:SetTextColor(unpack(C.TEXT)) end
-		elseif link.active or hovered then
-			label:SetTextColor(1, 1, 1, 1)
-		else
+		if link:IsMouseOver() then
 			label:SetTextColor(Theme.GetAccent())
+		else
+			label:SetTextColor(unpack(COLOR.text))
 		end
 	end
-	link.Paint = Paint
-	Paint()
+
 	link:SetScript('OnEnter', Paint)
 	link:SetScript('OnLeave', Paint)
-	link:SetScript('OnClick', function() onClick() end)
+	link:SetScript('OnClick', onClick)
 	Theme.RegisterAccentElement(label, Paint)
 	return link
 end
 
 local function Draggable(region, onMove)
 	region:EnableMouse(true)
-	region:SetScript('OnMouseDown', function(self)
+	region:SetScript('OnMouseDown', function()
 		onMove()
-		self:SetScript('OnUpdate', function(dragged)
-			if IsMouseButtonDown('LeftButton') then onMove() else dragged:SetScript('OnUpdate', nil) end
+		region:SetScript('OnUpdate', function()
+			if IsMouseButtonDown('LeftButton') then return onMove() end
+			region:SetScript('OnUpdate', nil)
 		end)
 	end)
 end
@@ -299,35 +272,37 @@ local function CursorOffset(region)
 end
 
 local function CursorFraction(region)
-	local scale = region:GetEffectiveScale()
-	local cursorX = GetCursorPosition()
-	return math.max(0, math.min(1, (cursorX / scale - region:GetLeft()) / region:GetWidth()))
+	local cursorX = GetCursorPosition() / region:GetEffectiveScale()
+	return math.clamp((cursorX - region:GetLeft()) / region:GetWidth(), 0, 1)
 end
 
 local function Dot(parent)
 	local dot = CreateFrame('Button', nil, parent)
-	dot:SetSize(L.DOT_SIZE, L.DOT_SIZE)
+	dot:SetSize(SIZE.dot, SIZE.dot)
 	dot:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
-	local ring = Square(dot, L.DOT_SIZE + 2, 'ARTWORK', 0)
-	ring:SetVertexColor(unpack(C.DOT_RING))
+
+	local ring = Square(dot, SIZE.dot + 2, 0)
+	ring:SetVertexColor(1, 1, 1, 0.95)
 	ring:Hide()
-	local edge = Square(dot, L.DOT_SIZE, 'ARTWORK', 1)
-	edge:SetVertexColor(unpack(C.DOT_EDGE))
-	local fill = Square(dot, L.DOT_SIZE - 2, 'ARTWORK', 2)
+	Square(dot, SIZE.dot, 1):SetVertexColor(unpack(COLOR.dotEdge))
+	local fill = Square(dot, SIZE.dot - 2, 2)
+
 	function dot:SetColor(color)
 		self.color = color
 		if color then fill:SetVertexColor(color[1], color[2], color[3], 1) end
 	end
+
 	function dot:SetActive(active)
 		self.active = active
 		ring:SetShown(active)
 	end
-	dot:SetScript('OnEnter', function(self)
+
+	dot:SetScript('OnEnter', function()
 		ring:Show()
-		if self.tooltip then Widget.ShowTip(self, self.tooltip) end
+		if dot.tooltip then Widget.ShowTip(dot, dot.tooltip) end
 	end)
-	dot:SetScript('OnLeave', function(self)
-		ring:SetShown(self.active)
+	dot:SetScript('OnLeave', function()
+		ring:SetShown(dot.active)
 		Widget.HideTip()
 	end)
 	return dot
@@ -335,108 +310,95 @@ end
 
 local function Pill(parent)
 	local pill = CreateFrame('Button', nil, parent)
-	pill:SetSize(L.PILL_WIDTH, L.PILL_HEIGHT)
-	pill.fill = Panel(pill, C.WHITE, C.DOT_EDGE, 'ARTWORK', 0)
+	pill:SetSize(28, 14)
+	pill.fill = Panel(pill, { 1, 1, 1, 1 }, COLOR.dotEdge, 'ARTWORK', 0)
 	return pill
 end
 
 local function Button(parent, text, onClick)
 	local button = CreateFrame('Button', nil, parent)
-	button:SetSize(L.BUTTON_WIDTH, L.ROW_HEIGHT)
-	button.fill = Panel(button, C.SECONDARY, C.CLEAR, 'BACKGROUND', 0)
+	button:SetSize(80, SIZE.rowHeight)
+
+	button.fill = Solid(button, 'BACKGROUND', 0)
+	button.fill:SetAllPoints()
+	button.fill:SetVertexColor(0.16, 0.17, 0.2, 1)
+
 	local hover = Solid(button, 'BACKGROUND', 2)
 	hover:SetAllPoints()
-	hover:SetVertexColor(unpack(C.BUTTON_HOVER))
+	hover:SetVertexColor(1, 1, 1, 0.1)
 	hover:Hide()
+
 	button.label = button:CreateFontString(nil, 'OVERLAY')
 	BUILib.WriteFont(button.label, BUILib.Font, 12, '')
 	button.label:SetPoint('CENTER')
 	button.label:SetText(text)
+
 	button:SetScript('OnEnter', function() hover:Show() end)
 	button:SetScript('OnLeave', function() hover:Hide() end)
-	button:SetScript('OnClick', function() onClick() end)
+	button:SetScript('OnClick', onClick)
 	return button
 end
 
-local function ValueBox(parent, width, justify, tooltip)
+local function UnderlinedBox(parent, width, height, fontSize, justify)
 	local box = CreateFrame('EditBox', nil, parent)
-	box:SetSize(width, L.VALUE_HEIGHT)
-	box:SetHitRectInsets(-8, -4, -4, -2)
+	box:SetSize(width, height)
 	box:SetAutoFocus(false)
-	BUILib.WriteFont(box, BUILib.Font, 12, '')
+	BUILib.WriteFont(box, BUILib.Font, fontSize, '')
 	box:SetJustifyH(justify)
-	box:SetTextColor(unpack(C.TEXT))
-	box.underline = Solid(box, 'ARTWORK')
-	box.underline:SetPoint(justify == 'RIGHT' and 'BOTTOMRIGHT' or justify == 'LEFT' and 'BOTTOMLEFT' or 'BOTTOM')
+	box:SetTextColor(unpack(COLOR.text))
+
+	box.underline = Solid(box, 'ARTWORK', 0)
+	box.underline:SetPoint(UNDERLINE_POINT[justify])
 	Widget.HairlineHeight(box.underline)
 	box.underline:Hide()
+
 	local measure = box:CreateFontString(nil, 'ARTWORK')
-	BUILib.WriteFont(measure, BUILib.Font, 12, '')
+	BUILib.WriteFont(measure, BUILib.Font, fontSize, '')
 	measure:Hide()
-	box:SetScript('OnTextChanged', function(self)
-		measure:SetText(self:GetText())
-		self.underline:SetWidth(math.max(8, math.ceil(measure:GetStringWidth())))
+
+	box:SetScript('OnTextChanged', function()
+		measure:SetText(box:GetText())
+		box.underline:SetWidth(math.max(8, math.ceil(measure:GetStringWidth())))
 	end)
+	box:SetScript('OnEscapePressed', box.ClearFocus)
+	box:SetScript('OnEditFocusGained', function()
+		box.underline:SetVertexColor(Theme.GetAccent())
+		box.underline:Show()
+		box:HighlightText()
+	end)
+	return box
+end
+
+local function ValueBox(parent, width, justify, tooltip)
+	local box = UnderlinedBox(parent, width, 18, 12, justify)
+	box:SetHitRectInsets(-8, -4, -4, -2)
 	Widget.Tooltip(box, tooltip)
-	box:SetScript('OnEscapePressed', function(self) self:ClearFocus() end)
-	box:SetScript('OnEditFocusGained', function(self)
-		self.underline:SetVertexColor(Theme.GetAccent())
-		self.underline:Show()
-		self:HighlightText()
-	end)
 	return box
 end
 
 local function Slider(parent, spec)
 	local row = CreateFrame('Frame', nil, parent)
-	row:SetSize(L.INNER, L.SLIDER_HEIGHT)
+	row:SetSize(SIZE.inner, SIZE.sliderHeight)
 	row.spec = spec
-	row.label = Label(row, spec.label, C.TEXT, 11)
-	row.label:SetPoint('TOPLEFT')
-	row.value = ValueBox(row, L.VALUE_WIDTH, 'RIGHT', 'Click to type a value')
+
+	local label = Label(row, spec.label, COLOR.text, 11)
+	label:SetPoint('TOPLEFT')
+	row.value = ValueBox(row, 60, 'RIGHT', 'Click to type a value')
 	row.value:SetPoint('TOPRIGHT', 0, 2)
+
 	local track = CreateFrame('Frame', nil, row)
-	track:SetSize(L.INNER, L.TRACK_HEIGHT)
+	track:SetSize(SIZE.inner, 8)
 	track:SetPoint('BOTTOMLEFT')
 	if spec.alpha then
 		local checker = Checker(track)
-		checker:SetPoint('TOPLEFT', L.TRACK_RADIUS, 0)
-		checker:SetPoint('BOTTOMRIGHT', -L.TRACK_RADIUS, 0)
+		checker:SetPoint('TOPLEFT', SIZE.trackRadius, 0)
+		checker:SetPoint('BOTTOMRIGHT', -SIZE.trackRadius, 0)
 	end
-	row.pieces = Widget.DrawRoundedRect(track, L.TRACK_RADIUS, C.TRACK, 'ARTWORK', 0, 0)
+
+	row.pieces = Widget.DrawRoundedRect(track, SIZE.trackRadius, { 0.14, 0.15, 0.175, 1 }, 'ARTWORK', 0, 0)
 	row.track = track
 	row.knob = Knob(track)
 	return row
-end
-
-local function BuildHexBox(center)
-	local hexBox = CreateFrame('EditBox', nil, center)
-	hexBox:SetSize(L.HEX_WIDTH, 24)
-	hexBox:SetPoint('CENTER', 0, -8)
-	hexBox:SetAutoFocus(false)
-	hexBox:SetMaxLetters(7)
-	BUILib.WriteFont(hexBox, BUILib.Font, L.HEX_SIZE, '')
-	hexBox:SetJustifyH('CENTER')
-	hexBox:SetTextColor(unpack(C.TEXT))
-	local underline = Solid(hexBox, 'ARTWORK')
-	underline:SetPoint('BOTTOM')
-	Widget.HairlineHeight(underline)
-	local measure = hexBox:CreateFontString(nil, 'ARTWORK')
-	BUILib.WriteFont(measure, BUILib.Font, L.HEX_SIZE, '')
-	measure:Hide()
-	hexBox:SetScript('OnTextChanged', function(self)
-		measure:SetText(self:GetText())
-		underline:SetWidth(math.max(8, math.ceil(measure:GetStringWidth())))
-	end)
-	underline:Hide()
-	hexBox.underline = underline
-	hexBox:SetScript('OnEditFocusGained', function(self)
-		underline:SetVertexColor(Theme.GetAccent())
-		underline:Show()
-		self:HighlightText()
-	end)
-	hexBox:SetScript('OnEscapePressed', function(self) self:ClearFocus() end)
-	return hexBox
 end
 
 local function PopoverOf(region)
@@ -450,73 +412,99 @@ end
 local function Position(frame, anchor)
 	frame:ClearAllPoints()
 	local parentScale = UIParent:GetEffectiveScale()
-	local host = anchor or BUILib.GetPopupParent()
-	local scale = host and host:GetEffectiveScale() or parentScale
+	local scale = anchor:GetEffectiveScale()
 	frame:SetScale(scale / parentScale)
-	if not anchor then
-		frame:SetPoint('CENTER', host or UIParent, 'CENTER')
-		return
-	end
+
 	local screenWidth = UIParent:GetWidth() * parentScale / scale
 	local screenHeight = UIParent:GetHeight() * parentScale / scale
-	local width, height = frame:GetWidth(), frame:GetHeight()
+	local width = frame:GetWidth()
+	local height = frame:GetHeight()
+	local margin = SIZE.screenMargin
 	local left, top
+
 	local popover = PopoverOf(anchor)
 	if popover then
-		left = popover:GetRight() + L.ANCHOR_GAP
-		if left + width > screenWidth - L.SCREEN_MARGIN then left = popover:GetLeft() - L.ANCHOR_GAP - width end
+		left = popover:GetRight() + SIZE.anchorGap
+		if left + width > screenWidth - margin then left = popover:GetLeft() - SIZE.anchorGap - width end
 		top = popover:GetTop()
 	else
 		left = anchor:GetLeft()
-		if left + width > screenWidth - L.SCREEN_MARGIN then left = anchor:GetRight() - width end
-		top = anchor:GetBottom() - L.ANCHOR_GAP
-		if top - height < L.SCREEN_MARGIN then top = anchor:GetTop() + L.ANCHOR_GAP + height end
+		if left + width > screenWidth - margin then left = anchor:GetRight() - width end
+		top = anchor:GetBottom() - SIZE.anchorGap
+		if top - height < margin then top = anchor:GetTop() + SIZE.anchorGap + height end
 	end
-	left = math.max(L.SCREEN_MARGIN, math.min(left, screenWidth - width - L.SCREEN_MARGIN))
-	top = math.max(height + L.SCREEN_MARGIN, math.min(top, screenHeight - L.SCREEN_MARGIN))
+
+	left = math.max(margin, math.min(left, screenWidth - width - margin))
+	top = math.max(height + margin, math.min(top, screenHeight - margin))
 	frame:SetPoint('TOPLEFT', UIParent, 'BOTTOMLEFT', math.floor(left + 0.5), math.floor(top + 0.5))
 end
 
-local picker
-local lastClosedAnchor, lastClosedTime
+local function Percent(fraction)
+	return math.floor(fraction * 100 + 0.5) .. '%'
+end
+
+local function FromPercent(text)
+	local number = tonumber(text:match('%d+%.?%d*'))
+	return number and number / 100
+end
+
+local function ByteText(fraction)
+	return tostring(Byte(fraction))
+end
+
+local function FromByte(text)
+	local number = tonumber(text:match('%d+'))
+	return number and number / 255
+end
+
+local function Degrees(fraction)
+	return math.floor(fraction * 360 + 0.5) .. '°'
+end
+
+local function FromDegrees(text)
+	local number = tonumber(text:match('%d+%.?%d*'))
+	return number and (number / 360) % 1
+end
 
 local function BuildPicker()
 	local frame = CreateFrame('Frame', 'BUILibColorPicker', UIParent)
-	frame:SetWidth(L.WIDTH)
+	frame:SetWidth(SIZE.width)
 	frame:EnableMouse(true)
 	frame:Hide()
-	Panel(frame, C.SURFACE, C.EDGE, 'BACKGROUND', 0)
+	Panel(frame, { 0.055, 0.06, 0.068, 0.98 }, COLOR.edge, 'BACKGROUND', 0)
 
-	local title = Label(frame, 'Color', C.TEXT, L.TITLE_SIZE)
+	local title = Label(frame, 'Color', COLOR.text, 13)
 	local after = Pill(frame)
 	local before = Pill(frame)
 	Widget.Tooltip(before, 'Back to the color you started with')
 
 	local wheel = CreateFrame('Frame', nil, frame)
-	wheel:SetSize(L.WHEEL, L.WHEEL)
+	wheel:SetSize(SIZE.wheel, SIZE.wheel)
 	local ring = wheel:CreateTexture(nil, 'ARTWORK')
 	ring:SetTexture(BUILib.GetLibMedia('wheel'))
 	ring:SetAllPoints()
-	ring:SetTexCoord(L.WHEEL_CROP, 1 - L.WHEEL_CROP, L.WHEEL_CROP, 1 - L.WHEEL_CROP)
+	ring:SetTexCoord(SIZE.wheelCrop, 1 - SIZE.wheelCrop, SIZE.wheelCrop, 1 - SIZE.wheelCrop)
 	local wheelKnob = Cross(wheel)
 
 	local center = CreateFrame('Frame', nil, wheel)
-	center:SetSize(L.CENTER_DISC, L.CENTER_DISC)
+	center:SetSize(96, 96)
 	center:SetPoint('CENTER')
 	center:EnableMouse(true)
-	local swatchLabel = Label(center, 'COLOR', C.LABEL, L.SWATCH_LABEL_SIZE)
+
+	local swatchLabel = Label(center, 'COLOR', COLOR.label, 18)
 	swatchLabel:SetPoint('CENTER', 0, 16)
-	local hexBox = BuildHexBox(center)
+
+	local hexBox = UnderlinedBox(center, 120, 24, 18, 'CENTER')
+	hexBox:SetPoint('CENTER', 0, -8)
+	hexBox:SetMaxLetters(7)
+
 	local copy = CreateFrame('Button', nil, center)
-	local copyLabel = Label(copy, 'Copy', C.TEXT)
+	local copyLabel = Label(copy, 'Copy', COLOR.text)
 	copyLabel:SetPoint('CENTER')
-	copy:SetSize(math.ceil(copyLabel:GetStringWidth()), L.LABEL_HEIGHT)
+	copy:SetSize(math.ceil(copyLabel:GetStringWidth()), SIZE.labelHeight)
 	copy:SetPoint('CENTER', 0, -26)
 	copy:SetScript('OnClick', function() hexBox:SetFocus() end)
 	Widget.Tooltip(copy, 'Selects the hex so Ctrl+C copies it')
-
-	frame.h, frame.s, frame.v, frame.a = 0, 1, 1, 1
-	frame.hasOpacity = true
 
 	local function Current()
 		return HSVtoRGB(frame.h, frame.s, frame.v)
@@ -526,142 +514,195 @@ local function BuildPicker()
 		local rgb = { Current() }
 		rgb[channel] = fraction
 		local hue, saturation, value = RGBtoHSV(rgb[1], rgb[2], rgb[3])
-		frame.h = saturation > 0 and hue or frame.h
-		frame.s, frame.v = saturation, value
+		if saturation > 0 then frame.h = hue end
+		frame.s = saturation
+		frame.v = value
 	end
 
-	local function Percent(fraction) return math.floor(fraction * 100 + 0.5) .. '%' end
-	local function Byte(fraction) return tostring(math.floor(fraction * 255 + 0.5)) end
-	local function FromPercent(text) local number = tonumber(text:match('%d+%.?%d*')) return number and number / 100 end
-	local function FromByte(text) local number = tonumber(text:match('%d+')) return number and number / 255 end
+	local black = { 0, 0, 0, 1 }
+	local brightEnd = { 0, 0, 0, 1 }
+	local clearEnd = { 0, 0, 0, 0 }
+	local solidEnd = { 0, 0, 0, 1 }
 
-	local brightEnd, clearEnd, solidEnd = { 0, 0, 0, 1 }, { 0, 0, 0, 0 }, { 0, 0, 0, 1 }
 	local specs = {
-		{ label = 'Brightness', get = function() return frame.v end, set = function(x) frame.v = x end, text = Percent, parse = FromPercent,
+		{
+			label = 'Brightness',
+			get = function() return frame.v end,
+			set = function(value) frame.v = value end,
+			text = Percent,
+			parse = FromPercent,
 			ends = function()
 				brightEnd[1], brightEnd[2], brightEnd[3] = HSVtoRGB(frame.h, frame.s, 1)
-				return C.BLACK, brightEnd
-			end },
-		{ label = 'Opacity', alpha = true, get = function() return frame.a end, set = function(x) frame.a = x end, text = Percent, parse = FromPercent,
+				return black, brightEnd
+			end,
+		},
+		{
+			label = 'Opacity',
+			alpha = true,
+			get = function() return frame.a end,
+			set = function(value) frame.a = value end,
+			text = Percent,
+			parse = FromPercent,
 			ends = function()
 				local red, green, blue = Current()
 				clearEnd[1], clearEnd[2], clearEnd[3] = red, green, blue
 				solidEnd[1], solidEnd[2], solidEnd[3] = red, green, blue
 				return clearEnd, solidEnd
-			end },
+			end,
+		},
 	}
+
 	local sliders = {}
 	for index, spec in ipairs(specs) do sliders[index] = Slider(frame, spec) end
 
-	local function Degrees(fraction) return math.floor(fraction * 360 + 0.5) .. '°' end
-	local function FromDegrees(text) local number = tonumber(text:match('%d+%.?%d*')) return number and (number / 360) % 1 end
 	local readouts = CreateFrame('Frame', nil, frame)
-	readouts:SetSize(L.INNER, L.READOUT_HEIGHT * 2 + L.READOUT_GAP)
+	readouts:SetSize(SIZE.inner, SIZE.readoutHeight * 2 + SIZE.readoutGap)
+
 	local readoutSpecs = {
-		{ label = 'H', tooltip = 'Hue, the angle around the ring. Click to type a value in degrees.', get = function() return frame.h end, set = function(x) frame.h = x end, text = Degrees, parse = FromDegrees },
-		{ label = 'S', tooltip = 'Saturation, how far the color sits from white. Click to type a percentage.', get = function() return frame.s end, set = function(x) frame.s = x end, text = Percent, parse = FromPercent },
-		{ label = 'V', tooltip = 'Value, how bright the color is. Click to type a percentage.', get = function() return frame.v end, set = function(x) frame.v = x end, text = Percent, parse = FromPercent },
+		{
+			label = 'H',
+			tooltip = 'Hue, the angle around the ring. Click to type a value in degrees.',
+			get = function() return frame.h end,
+			set = function(value) frame.h = value end,
+			text = Degrees,
+			parse = FromDegrees,
+		},
+		{
+			label = 'S',
+			tooltip = 'Saturation, how far the color sits from white. Click to type a percentage.',
+			get = function() return frame.s end,
+			set = function(value) frame.s = value end,
+			text = Percent,
+			parse = FromPercent,
+		},
+		{
+			label = 'V',
+			tooltip = 'Value, how bright the color is. Click to type a percentage.',
+			get = function() return frame.v end,
+			set = function(value) frame.v = value end,
+			text = Percent,
+			parse = FromPercent,
+		},
 	}
-	for channel, entry in ipairs({ { 'R', 'Red' }, { 'G', 'Green' }, { 'B', 'Blue' } }) do
-		readoutSpecs[#readoutSpecs + 1] = { label = entry[1], tooltip = entry[2] .. ', 0 to 255. Click to type a value.', get = function() return (select(channel, Current())) end, set = function(x) SetChannel(channel, x) end, text = Byte, parse = FromByte }
+	for channel, names in ipairs({ { 'R', 'Red' }, { 'G', 'Green' }, { 'B', 'Blue' } }) do
+		table.insert(readoutSpecs, {
+			label = names[1],
+			tooltip = names[2] .. ', 0 to 255. Click to type a value.',
+			get = function() return (select(channel, Current())) end,
+			set = function(value) SetChannel(channel, value) end,
+			text = ByteText,
+			parse = FromByte,
+		})
 	end
-	local column = L.INNER / 3
+
+	local column = SIZE.inner / 3
 	for index, spec in ipairs(readoutSpecs) do
-		local label = Label(readouts, spec.label, C.LABEL, 11)
-		local groupWidth = label:GetStringWidth() + 6 + L.READOUT_BOX
-		local slot, row = (index - 1) % 3, math.floor((index - 1) / 3)
-		label:SetPoint('TOPLEFT', math.floor((slot + 0.5) * column - groupWidth / 2), -(row * (L.READOUT_HEIGHT + L.READOUT_GAP) + 2))
-		spec.box = ValueBox(readouts, L.READOUT_BOX, 'CENTER', spec.tooltip)
+		local label = Label(readouts, spec.label, COLOR.label, 11)
+		local labelWidth = label:GetStringWidth()
+		local groupWidth = labelWidth + 6 + SIZE.readoutBox
+		local slot = (index - 1) % 3
+		local row = math.floor((index - 1) / 3)
+		label:SetPoint('TOPLEFT', math.floor((slot + 0.5) * column - groupWidth / 2), -(row * (SIZE.readoutHeight + SIZE.readoutGap) + 2))
+
+		spec.box = ValueBox(readouts, SIZE.readoutBox, 'CENTER', spec.tooltip)
 		spec.box:SetPoint('LEFT', label, 'RIGHT', 6, 0)
-		spec.box:SetHitRectInsets(-(label:GetStringWidth() + 10), -4, -4, -2)
+		spec.box:SetHitRectInsets(-(labelWidth + 10), -4, -4, -2)
 	end
 
 	local adjustCaption = Caption(frame, 'Adjust')
-
 	local rule = DottedRule(frame)
 
 	local sections = {}
-	local function Section(caption, count)
+	local function Section(caption)
 		local dots = {}
-		for index = 1, count do dots[index] = Dot(frame) end
+		for index = 1, SIZE.dotCount do dots[index] = Dot(frame) end
 		local section = { label = Caption(frame, caption), dots = dots }
-		sections[#sections + 1] = section
+		table.insert(sections, section)
 		return section
 	end
-	local saved = Section('Saved', L.DOT_COUNT)
-	local recent = Section('Recent', L.DOT_COUNT)
-	local classes = Section('Class colors', L.DOT_COUNT)
+
+	local saved = Section('Saved')
+	local recent = Section('Recent')
+	local classes = Section('Class colors')
 	for index, token in ipairs(CLASS_ORDER) do
-		local red, green, blue = ClassColor(token)
-		classes.dots[index]:SetColor({ red, green, blue, 1 })
-		classes.dots[index].tooltip = CLASS_LABEL[token]
+		local dot = classes.dots[index]
+		dot:SetColor({ RAID_CLASS_COLORS[token]:GetRGB() })
+		dot.tooltip = LOCALIZED_CLASS_NAMES_MALE[token]
 	end
-	saved.hint = Label(frame, 'Nothing saved yet', C.HINT)
-	recent.hint = Label(frame, 'Colors you pick show up here', C.HINT)
+	saved.hint = Label(frame, 'Nothing saved yet', COLOR.hint)
+	recent.hint = Label(frame, 'Colors you pick show up here', COLOR.hint)
 
 	local function Render(notify)
 		local red, green, blue = Current()
+
 		local angle = frame.h * 2 * math.pi
-		local radius = L.WHEEL_INNER + frame.s * (L.WHEEL_OUTER - L.WHEEL_INNER)
+		local radius = SIZE.wheelInner + frame.s * (SIZE.wheelOuter - SIZE.wheelInner)
 		wheelKnob:ClearAllPoints()
 		wheelKnob:SetPoint('CENTER', wheel, 'CENTER', math.cos(angle) * radius, math.sin(angle) * radius)
+
 		for _, spec in ipairs(readoutSpecs) do
 			if not spec.box:HasFocus() then spec.box:SetText(spec.text(spec.get())) end
 		end
+
 		for _, slider in ipairs(sliders) do
 			if slider:IsShown() then
 				local spec = slider.spec
 				local fraction = spec.get()
-				local low, high = spec.ends()
-				Widget.PaintGradientRect(slider.track, slider.pieces, 'HORIZONTAL', low, high)
+				Widget.PaintGradientRect(slider.track, slider.pieces, 'HORIZONTAL', spec.ends())
 				slider.knob:ClearAllPoints()
-				slider.knob:SetPoint('CENTER', slider.track, 'LEFT', fraction * L.INNER, 0)
+				slider.knob:SetPoint('CENTER', slider.track, 'LEFT', fraction * SIZE.inner, 0)
 				slider.knob.fill:SetVertexColor(red, green, blue, spec.alpha and frame.a or 1)
 				if not slider.value:HasFocus() then slider.value:SetText(spec.text(fraction)) end
 			end
 		end
-		local original = frame.original
-		before.fill:SetVertexColor(original[1], original[2], original[3], original[4])
+
+		before.fill:SetVertexColor(unpack(frame.original))
 		after.fill:SetVertexColor(red, green, blue, frame.a)
 		swatchLabel:SetTextColor(red, green, blue, 1)
 		if not hexBox:HasFocus() then hexBox:SetText('#' .. RGBtoHex(red, green, blue)) end
+
 		for _, section in ipairs(sections) do
 			for _, dot in ipairs(section.dots) do
 				dot:SetActive(dot.color ~= nil and Same(dot.color, red, green, blue))
 			end
 		end
-		if notify and frame.callback then frame.callback(red, green, blue, frame.a, false, 'preview') end
+
+		if notify then frame.callback(red, green, blue, frame.a, false, 'preview') end
 	end
 	frame.Render = Render
 
 	local function SetColor(red, green, blue, alpha)
 		local hue, saturation, value = RGBtoHSV(red, green, blue)
-		frame.h = saturation > 0 and hue or frame.h
-		frame.s, frame.v = saturation, value
-		frame.a = frame.hasOpacity and (alpha or 1) or 1
+		if saturation > 0 then frame.h = hue end
+		frame.s = saturation
+		frame.v = value
+		frame.a = frame.hasOpacity and alpha or 1
 		Render(true)
 	end
 
 	Draggable(wheel, function()
-		local dx, dy = CursorOffset(wheel)
-		frame.h = (math.atan2(dy, dx) / (2 * math.pi)) % 1
-		frame.s = math.max(0, math.min(1, (math.sqrt(dx * dx + dy * dy) - L.WHEEL_INNER) / (L.WHEEL_OUTER - L.WHEEL_INNER)))
+		local offsetX, offsetY = CursorOffset(wheel)
+		local distance = math.sqrt(offsetX * offsetX + offsetY * offsetY)
+		frame.h = (math.atan2(offsetY, offsetX) / (2 * math.pi)) % 1
+		frame.s = math.clamp((distance - SIZE.wheelInner) / (SIZE.wheelOuter - SIZE.wheelInner), 0, 1)
 		Render(true)
 	end)
+
 	local function Typed(box, spec)
-		box:SetScript('OnEnterPressed', function(self)
-			local fraction = spec.parse(self:GetText())
-			self:ClearFocus()
-			if fraction then
-				spec.set(math.max(0, math.min(1, fraction)))
-				Render(true)
-			end
+		box:SetScript('OnEnterPressed', function()
+			local fraction = spec.parse(box:GetText())
+			box:ClearFocus()
+			if not fraction then return end
+
+			spec.set(math.clamp(fraction, 0, 1))
+			Render(true)
 		end)
-		box:SetScript('OnEditFocusLost', function(self)
-			self.underline:Hide()
+		box:SetScript('OnEditFocusLost', function()
+			box.underline:Hide()
 			Render()
 		end)
 	end
+
 	for _, slider in ipairs(sliders) do
 		Draggable(slider.track, function()
 			slider.spec.set(CursorFraction(slider.track))
@@ -673,13 +714,13 @@ local function BuildPicker()
 
 	before:SetScript('OnClick', function() SetColor(unpack(frame.original)) end)
 
-	hexBox:SetScript('OnEnterPressed', function(self)
-		local red, green, blue = HexToRGB(self:GetText())
-		self:ClearFocus()
+	hexBox:SetScript('OnEnterPressed', function()
+		local red, green, blue = HexToRGB(hexBox:GetText())
+		hexBox:ClearFocus()
 		if red then SetColor(red, green, blue, frame.a) end
 	end)
-	hexBox:SetScript('OnEditFocusLost', function(self)
-		self.underline:Hide()
+	hexBox:SetScript('OnEditFocusLost', function()
+		hexBox.underline:Hide()
 		Render()
 	end)
 
@@ -690,83 +731,79 @@ local function BuildPicker()
 			dot:SetShown(favorites[index] ~= nil)
 		end
 		saved.hint:SetShown(#favorites == 0)
-		saved.link:SetShown(#favorites < L.DOT_COUNT)
+		saved.link:SetShown(#favorites < SIZE.dotCount)
 	end
 
 	local function RefreshRecent()
-		local colors = Recent()
 		for index, dot in ipairs(recent.dots) do
-			dot:SetColor(colors[index])
-			dot:SetShown(colors[index] ~= nil)
+			dot:SetColor(recentColors[index])
+			dot:SetShown(recentColors[index] ~= nil)
 		end
-		recent.hint:SetShown(#colors == 0)
-		recent.link:SetShown(#colors > 0)
+		recent.hint:SetShown(#recentColors == 0)
+		recent.link:SetShown(#recentColors > 0)
 	end
 
 	saved.link = Link(frame, 'Save this color', function()
-		local favorites = Favorites()
 		local red, green, blue = Current()
-		favorites[#favorites + 1] = { red, green, blue, frame.a }
+		table.insert(Favorites(), { red, green, blue, frame.a })
 		RefreshSaved()
 		Render()
-	end, true)
+	end)
 	recent.link = Link(frame, 'Clear', function()
-		wipe(Recent())
+		wipe(recentColors)
 		RefreshRecent()
 		Render()
-	end, true)
+	end)
 
 	for _, dot in ipairs(classes.dots) do
-		dot:SetScript('OnClick', function(self) SetColor(self.color[1], self.color[2], self.color[3], frame.a) end)
+		dot:SetScript('OnClick', function() SetColor(dot.color[1], dot.color[2], dot.color[3], frame.a) end)
 	end
 	for index, dot in ipairs(saved.dots) do
 		dot.tooltip = 'Right-click to remove'
-		dot:SetScript('OnClick', function(self, button)
-			if button == 'RightButton' then
-				table.remove(Favorites(), index)
-				Widget.HideTip()
-				RefreshSaved()
-				Render()
-			else
-				SetColor(unpack(self.color))
-			end
+		dot:SetScript('OnClick', function(_, mouseButton)
+			if mouseButton ~= 'RightButton' then return SetColor(unpack(dot.color)) end
+
+			table.remove(Favorites(), index)
+			Widget.HideTip()
+			RefreshSaved()
+			Render()
 		end)
 	end
 	for _, dot in ipairs(recent.dots) do
-		dot:SetScript('OnClick', function(self) SetColor(unpack(self.color)) end)
+		dot:SetScript('OnClick', function() SetColor(unpack(dot.color)) end)
 	end
 
 	local function Finish()
 		local red, green, blue = Current()
 		AddRecent(red, green, blue, frame.a)
 		frame.confirmed = true
-		if frame.callback then frame.callback(red, green, blue, frame.a, false, 'commit') end
+		frame.callback(red, green, blue, frame.a, false, 'commit')
 		frame:Hide()
 	end
 	frame.Finish = Finish
 
 	local cancel = Button(frame, 'Cancel', function() frame:Hide() end)
-	cancel.label:SetTextColor(unpack(C.SECONDARY_TEXT))
+	cancel.label:SetTextColor(0.86, 0.88, 0.9, 1)
 	local done = Button(frame, 'Done', Finish)
+
 	local function PaintDone(_, red, green, blue)
 		done.fill:SetVertexColor(red, green, blue, 1)
 		done.label:SetTextColor(Theme.ReadableOn(red, green, blue))
 	end
 	PaintDone(nil, Theme.GetAccent())
 	Theme.RegisterAccentElement(done, PaintDone)
-	done:SetPoint('BOTTOMRIGHT', -L.PAD, L.PAD)
-	cancel:SetPoint('RIGHT', done, 'LEFT', -L.BUTTON_GAP, 0)
+	done:SetPoint('BOTTOMRIGHT', -SIZE.pad, SIZE.pad)
+	cancel:SetPoint('RIGHT', done, 'LEFT', -8, 0)
 
 	local watcher = CreateFrame('Frame', nil, frame)
 	watcher:SetScript('OnUpdate', function()
-		if frame.anchor and not frame.anchor:IsVisible() then
-			Finish()
-			return
-		end
+		if not frame.anchor:IsVisible() then return Finish() end
+
 		local down = IsMouseButtonDown('LeftButton') or IsMouseButtonDown('RightButton')
 		if down and not frame.wasDown and not frame:IsMouseOver() then
-			if frame.anchor and frame.anchor:IsMouseOver() then
-				lastClosedAnchor, lastClosedTime = frame.anchor, GetTime()
+			if frame.anchor:IsMouseOver() then
+				lastClosedAnchor = frame.anchor
+				lastClosedTime = GetTime()
 			end
 			Finish()
 		end
@@ -774,101 +811,111 @@ local function BuildPicker()
 	end)
 
 	frame:SetScript('OnHide', function()
-		if not frame.confirmed and frame.cancel then frame.cancel() end
-		frame.confirmed, frame.cancel, frame.callback, frame.anchor = nil, nil, nil, nil
+		if not frame.confirmed then frame.cancel() end
+		frame.confirmed = nil
+		frame.cancel = nil
+		frame.callback = nil
+		frame.anchor = nil
 	end)
 
 	local function Place(top, region, x)
 		region:ClearAllPoints()
-		region:SetPoint('TOPLEFT', x or L.PAD, -top)
+		region:SetPoint('TOPLEFT', x or SIZE.pad, -top)
 	end
 
 	local function PlaceRight(top, region)
 		region:ClearAllPoints()
-		region:SetPoint('TOPRIGHT', frame, 'TOPLEFT', L.PAD + L.INNER, -top)
+		region:SetPoint('TOPRIGHT', frame, 'TOPLEFT', SIZE.pad + SIZE.inner, -top)
 	end
 
 	function frame.Layout()
-		local y = L.PAD
+		local y = SIZE.pad
 		Place(y + 3, title)
 		PlaceRight(y + 3, after)
 		before:ClearAllPoints()
 		before:SetPoint('RIGHT', after, 'LEFT', -4, 0)
-		y = y + L.TITLE_HEIGHT + L.GAP
-		Place(y, wheel, L.PAD + math.floor((L.INNER - L.WHEEL) / 2))
-		y = y + L.WHEEL + 6
+
+		y = y + 20 + SIZE.gap
+		Place(y, wheel, SIZE.pad + math.floor((SIZE.inner - SIZE.wheel) / 2))
+		y = y + SIZE.wheel + 6
 		Place(y, readouts)
-		y = y + readouts:GetHeight() + L.GAP
+		y = y + readouts:GetHeight() + SIZE.gap
 		Place(y, adjustCaption)
-		y = y + L.LABEL_HEIGHT + 6
+		y = y + SIZE.labelHeight + 6
+
 		for _, slider in ipairs(sliders) do
-			local spec = slider.spec
-			local shown = not spec.alpha or frame.hasOpacity
+			local shown = not slider.spec.alpha or frame.hasOpacity
 			slider:SetShown(shown)
 			if shown then
 				Place(y, slider)
-				y = y + L.SLIDER_HEIGHT + L.SLIDER_GAP
+				y = y + SIZE.sliderHeight + SIZE.sliderGap
 			end
 		end
-		y = y + L.GAP - L.SLIDER_GAP
+
+		y = y + SIZE.gap - SIZE.sliderGap
 		Place(y, rule)
-		y = y + 1 + L.GAP
+		y = y + 1 + SIZE.gap
+
 		for _, section in ipairs(sections) do
 			Place(y, section.label)
 			if section.link then PlaceRight(y, section.link) end
-			y = y + L.LABEL_HEIGHT + 4
+			y = y + SIZE.labelHeight + 4
+
 			for index, dot in ipairs(section.dots) do
 				dot:ClearAllPoints()
-				dot:SetPoint('TOPLEFT', L.PAD + (index - 1) * (L.DOT_SIZE + L.DOT_GAP), -y)
+				dot:SetPoint('TOPLEFT', SIZE.pad + (index - 1) * (SIZE.dot + 2), -y)
 			end
 			if section.hint then
 				section.hint:ClearAllPoints()
-				section.hint:SetPoint('LEFT', frame, 'TOPLEFT', L.PAD, -(y + L.DOT_SIZE / 2))
+				section.hint:SetPoint('LEFT', frame, 'TOPLEFT', SIZE.pad, -(y + SIZE.dot / 2))
 			end
-			y = y + L.DOT_SIZE + L.GAP
+			y = y + SIZE.dot + SIZE.gap
 		end
-		frame:SetHeight(y + 2 + L.ROW_HEIGHT + L.PAD)
+
+		frame:SetHeight(y + 2 + SIZE.rowHeight + SIZE.pad)
 		RefreshSaved()
 		RefreshRecent()
 	end
 
-	local fade = frame:CreateAnimationGroup()
-	local fadeIn = fade:CreateAnimation('Alpha')
+	frame.fade = frame:CreateAnimationGroup()
+	local fadeIn = frame.fade:CreateAnimation('Alpha')
 	fadeIn:SetFromAlpha(0)
 	fadeIn:SetToAlpha(1)
-	fadeIn:SetDuration(L.FADE_SECONDS)
+	fadeIn:SetDuration(0.12)
 	fadeIn:SetSmoothing('OUT')
-	frame.fade = fade
 
 	table.insert(UISpecialFrames, 'BUILibColorPicker')
 	return frame
 end
 
-function Controls.OpenColorPicker(opts)
-	opts = opts or {}
-	if opts.anchorTo and opts.anchorTo == lastClosedAnchor and GetTime() - lastClosedTime < L.REOPEN_GUARD then
+function Controls.OpenColorPicker(options)
+	local anchor = options.anchorTo
+	if anchor == lastClosedAnchor and GetTime() - lastClosedTime < 0.5 then
 		lastClosedAnchor = nil
 		return
 	end
-	if not picker then picker = BuildPicker() end
+
+	picker = picker or BuildPicker()
 	if picker:IsShown() then picker.Finish() end
 
-	picker.hasOpacity = opts.hasOpacity ~= false
-	local red, green, blue = opts.r or 1, opts.g or 1, opts.b or 1
-	local alpha = picker.hasOpacity and (opts.a or 1) or 1
+	local red, green, blue = options.r, options.g, options.b
+	local hasOpacity = options.hasOpacity ~= false
+	local alpha = hasOpacity and (options.a or 1) or 1
+
+	picker.hasOpacity = hasOpacity
 	picker.original = { red, green, blue, alpha }
 	picker.h, picker.s, picker.v = RGBtoHSV(red, green, blue)
 	picker.a = alpha
-	picker.callback = opts.callback
-	picker.cancel = opts.callback and function() opts.callback(red, green, blue, alpha, true, 'cancel') end
-	picker.anchor = opts.anchorTo
+	picker.callback = options.callback
+	picker.cancel = function() options.callback(red, green, blue, alpha, true, 'cancel') end
+	picker.anchor = anchor
 	picker.wasDown = IsMouseButtonDown('LeftButton') or IsMouseButtonDown('RightButton')
 
 	picker.Layout()
 	picker.Render()
 	picker:SetFrameStrata(BUILib.GetPopupStrata())
 	picker:SetFrameLevel(BUILib.GetPopupLevel())
-	Position(picker, opts.anchorTo)
+	Position(picker, anchor)
 	picker:Show()
 	picker:Raise()
 	picker.fade:Play()

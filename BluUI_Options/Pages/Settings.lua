@@ -57,7 +57,7 @@ BUI.PageEngine.RegisterPage("settings", {
 	title = "Settings",
 	icon = 'cog',
 	OnBuild = function(pageFrame)
-		local page = Layout.Page(pageFrame, nil, PAGE_WIDTH)
+		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		local rail = Layout.RailPage(page:GetTab(1), { window = BUI.PageEngine.window }, {
 			icon = 'cog',
 			title = 'Settings',
