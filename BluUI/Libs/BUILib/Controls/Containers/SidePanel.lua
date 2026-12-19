@@ -57,8 +57,8 @@ function Controls.SidePanel(parent, options)
 	place(width)
 
 	local header = CreateFrame("Frame", nil, panel)
-	header:SetPoint("TOPLEFT", 1, -1)
-	header:SetPoint("TOPRIGHT", -1, -1)
+	Widget.PixelPoint(header, "TOPLEFT", nil, nil, 1, -1)
+	Widget.PixelPoint(header, "TOPRIGHT", nil, nil, -1, -1)
 	header:SetHeight(40)
 
 	header:EnableMouse(true)

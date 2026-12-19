@@ -101,8 +101,37 @@ function Widget.KeepHairline(region, apply)
 	apply(region, Widget.OnePixel(region))
 end
 
+local pixelPoints = setmetatable({}, { __mode = "k" })
+
+local function ApplyPixelPoints(region, pixel)
+	for _, anchor in ipairs(pixelPoints[region]) do
+		region:SetPoint(anchor.point, anchor.relativeTo, anchor.relativePoint, anchor.x * pixel, anchor.y * pixel)
+	end
+end
+
+function Widget.PixelPoint(region, point, relativeTo, relativePoint, x, y)
+	local anchors = pixelPoints[region]
+	if not anchors then
+		anchors = {}
+		pixelPoints[region] = anchors
+	end
+	local anchor
+	for _, existing in ipairs(anchors) do
+		if existing.point == point then anchor = existing end
+	end
+	if not anchor then
+		anchor = { point = point }
+		anchors[#anchors + 1] = anchor
+	end
+	anchor.relativeTo = relativeTo or region:GetParent()
+	anchor.relativePoint = relativePoint or point
+	anchor.x, anchor.y = x, y
+	ApplyPixelPoints(region, Widget.OnePixel(region))
+end
+
 function Widget.RefreshHairlines()
 	for region, apply in pairs(hairlines) do apply(region, Widget.OnePixel(region)) end
+	for region in pairs(pixelPoints) do ApplyPixelPoints(region, Widget.OnePixel(region)) end
 end
 
 local function SetHairlineHeight(region, pixel)

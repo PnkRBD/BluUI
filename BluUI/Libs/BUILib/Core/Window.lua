@@ -84,8 +84,8 @@ function Layout.FrameChrome(frame)
 		edges[index] = edge
 	end
 	local background = frame:CreateTexture(nil, 'BACKGROUND', nil, 1)
-	background:SetPoint('TOPLEFT', 1, -1)
-	background:SetPoint('BOTTOMRIGHT', -1, 1)
+	Widget.PixelPoint(background, 'TOPLEFT', nil, nil, 1, -1)
+	Widget.PixelPoint(background, 'BOTTOMRIGHT', nil, nil, -1, 1)
 	background:SetTexture(Widget.WHITE)
 	return edges, background
 end
@@ -400,8 +400,8 @@ end
 
 function Layout.TitleBar(window, config)
 	local bar = CreateFrame('Frame', nil, window.frame)
-	bar:SetPoint('TOPLEFT', 1, -1)
-	bar:SetPoint('TOPRIGHT', -1, -1)
+	Widget.PixelPoint(bar, 'TOPLEFT', nil, nil, 1, -1)
+	Widget.PixelPoint(bar, 'TOPRIGHT', nil, nil, -1, -1)
 	bar:SetHeight(TOPBAR_HEIGHT)
 	window:DragWith(bar)
 	window:Fill(bar, 'bar'):SetAllPoints()
@@ -660,7 +660,7 @@ function Layout.Window(config)
 
 	local rail = CreateFrame('Frame', nil, frame)
 	rail:SetPoint('TOPLEFT', 1, -TOPBAR_HEIGHT - 1)
-	rail:SetPoint('BOTTOMLEFT', 1, 1)
+	Widget.PixelPoint(rail, 'BOTTOMLEFT', nil, nil, 1, 1)
 	rail:SetWidth(sidebarWidth)
 	window.sidebar = rail
 	window:Fill(rail, 'sidebar'):SetAllPoints()

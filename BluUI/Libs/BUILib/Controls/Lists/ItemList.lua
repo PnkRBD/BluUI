@@ -669,7 +669,7 @@ function Controls.SpellColorList(parent, placeholder, width, height, onAdd, onRe
 		swatch:SetSize(24, 24); swatch:SetPoint("RIGHT", -110, 0)
 		local swatchBorder = Widget.Create(swatch, 0, 0, 0, 1); swatchBorder:SetAllPoints()
 		local swatchTexture = Widget.Create(swatch, color[1], color[2], color[3], 1)
-		swatchTexture:SetDrawLayer("ARTWORK"); swatchTexture:SetPoint("TOPLEFT", 1, -1); swatchTexture:SetPoint("BOTTOMRIGHT", -1, 1)
+		swatchTexture:SetDrawLayer("ARTWORK"); Widget.PixelPoint(swatchTexture, "TOPLEFT", nil, nil, 1, -1); Widget.PixelPoint(swatchTexture, "BOTTOMRIGHT", nil, nil, -1, 1)
 		row.swatch = swatchTexture; row.color = color
 
 		swatch:SetScript("OnClick", function()

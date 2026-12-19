@@ -492,8 +492,8 @@ function Layout.TableKit(window)
 		if onClick then swatch:SetScript('OnClick', onClick) end
 		kit.Fill(swatch, 'rule', 'ARTWORK', 0):SetAllPoints()
 		swatch.fill = SwatchFill(swatch, 'ARTWORK', 1)
-		swatch.fill:SetPoint('TOPLEFT', 1, -1)
-		swatch.fill:SetPoint('BOTTOMRIGHT', -1, 1)
+		Widget.PixelPoint(swatch.fill, 'TOPLEFT', nil, nil, 1, -1)
+		Widget.PixelPoint(swatch.fill, 'BOTTOMRIGHT', nil, nil, -1, 1)
 		return swatch
 	end
 
@@ -502,11 +502,11 @@ function Layout.TableKit(window)
 		swatch:SetSize(size, size)
 		kit.Fill(swatch, 'rule', 'ARTWORK', 0):SetAllPoints()
 		swatch.left = SwatchFill(swatch, 'ARTWORK', 1)
-		swatch.left:SetPoint('TOPLEFT', 1, -1)
-		swatch.left:SetPoint('BOTTOMRIGHT', swatch, 'BOTTOM', 0, 1)
+		Widget.PixelPoint(swatch.left, 'TOPLEFT', nil, nil, 1, -1)
+		Widget.PixelPoint(swatch.left, 'BOTTOMRIGHT', swatch, 'BOTTOM', 0, 1)
 		swatch.right = SwatchFill(swatch, 'ARTWORK', 1)
-		swatch.right:SetPoint('TOPLEFT', swatch, 'TOP', 0, -1)
-		swatch.right:SetPoint('BOTTOMRIGHT', -1, 1)
+		Widget.PixelPoint(swatch.right, 'TOPLEFT', swatch, 'TOP', 0, -1)
+		Widget.PixelPoint(swatch.right, 'BOTTOMRIGHT', nil, nil, -1, 1)
 		return swatch
 	end
 

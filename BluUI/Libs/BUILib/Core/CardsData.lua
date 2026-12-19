@@ -86,8 +86,8 @@ Layout.CardKitExtensions[#Layout.CardKitExtensions + 1] = function(cards, kit, w
 
 	function cards.Footer(card, height, note, buttons)
 		local footer = CreateFrame('Frame', nil, card)
-		footer:SetPoint('BOTTOMLEFT', 1, 1)
-		footer:SetPoint('BOTTOMRIGHT', -1, 1)
+		Widget.PixelPoint(footer, 'BOTTOMLEFT', nil, nil, 1, 1)
+		Widget.PixelPoint(footer, 'BOTTOMRIGHT', nil, nil, -1, 1)
 		footer:SetHeight(height)
 		for _, piece in ipairs(Widget.DrawRoundedRect(footer, RADIUS - 1, { 1, 1, 1, 1 }, 'BACKGROUND', 0, 0)) do window:Paint(piece, 'input') end
 		local square = kit.Fill(footer, 'input', 'BACKGROUND', 1)

@@ -41,7 +41,7 @@ function Controls.CompactSlider(parent, label, minVal, maxVal, value, callback, 
 
 	local accentRed, accentGreen, accentBlue = Theme.GetAccent()
 	local fill = track:CreateTexture(nil, "ARTWORK")
-	fill:SetPoint("TOPLEFT", 1, -1); fill:SetHeight(2); fill:SetColorTexture(accentRed, accentGreen, accentBlue, 1)
+	Widget.PixelPoint(fill, "TOPLEFT", nil, nil, 1, -1); fill:SetHeight(2); fill:SetColorTexture(accentRed, accentGreen, accentBlue, 1)
 
 	local thumb = Widget.New(track, "Frame", nil, {size = {10, 14}}).frame
 	thumb:SetBackdropColor(accentRed, accentGreen, accentBlue, 1); thumb:SetBackdropBorderColor(accentRed * 0.7, accentGreen * 0.7, accentBlue * 0.7, 1)

@@ -20,7 +20,7 @@ function Controls.SelectableGrid(parent, config)
 	local container = containerWidget.frame
 
 	local header = CreateFrame("Frame", nil, container)
-	header:SetPoint("TOPLEFT", 1, -1); header:SetPoint("TOPRIGHT", -1, -1)
+	Widget.PixelPoint(header, "TOPLEFT", nil, nil, 1, -1); Widget.PixelPoint(header, "TOPRIGHT", nil, nil, -1, -1)
 	header:SetHeight(headerHeight)
 
 	local headerBg = Widget.Create(header, 0.045, 0.05, 0.055, 1)
