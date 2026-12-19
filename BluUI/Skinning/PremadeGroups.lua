@@ -1986,20 +1986,20 @@ function Panel.PickRating(check)
 end
 
 Panel.FILTER_SECTIONS = {
-	{ title = LFG_LIST_DIFFICULTY, items = DIFFICULTIES, onClick = Panel.ToggleChoice, isOn = Panel.FilterOn, column = 1, row = 1 },
-	{ title = GROUP_FINDER_FILTER_PLAYSTYLE, items = PLAYSTYLES, onClick = Panel.ToggleChoice, isOn = Panel.FilterOn, column = 2, row = 1 },
-	{ title = 'Damage type', items = Comp.damageChoices, onClick = Panel.ToggleComp, isOn = Panel.CompOn, column = 3, row = 1 },
-	{ title = 'Damage dealers', items = Comp.reachChoices, onClick = Panel.ToggleComp, isOn = Panel.CompOn, column = 1, row = 2 },
-	{ title = 'Leader score', items = Panel.RATINGS, onClick = Panel.PickRating, isOn = Panel.RatingOn, column = 2, row = 2 },
-	{ title = LFG_LIST_REQUIRE, items = REQUIRE, onClick = Panel.ToggleRequire, require = true, column = 3, row = 2 },
+	{ title = LFG_LIST_DIFFICULTY, items = DIFFICULTIES, onClick = Panel.ToggleChoice, isOn = Panel.FilterOn, column = 1 },
+	{ title = GROUP_FINDER_FILTER_PLAYSTYLE, items = PLAYSTYLES, onClick = Panel.ToggleChoice, isOn = Panel.FilterOn, column = 2 },
+	{ title = 'Damage type', items = Comp.damageChoices, onClick = Panel.ToggleComp, isOn = Panel.CompOn, column = 3 },
+	{ title = 'Damage dealers', items = Comp.reachChoices, onClick = Panel.ToggleComp, isOn = Panel.CompOn, column = 1 },
+	{ title = 'Leader score', items = Panel.RATINGS, onClick = Panel.PickRating, isOn = Panel.RatingOn, column = 2 },
+	{ title = LFG_LIST_REQUIRE, items = REQUIRE, onClick = Panel.ToggleRequire, require = true, column = 3 },
 }
 
 Panel.SECTIONS = {
 	filters = Panel.FILTER_SECTIONS,
 	raidFilters = {
-		{ title = LFG_LIST_DIFFICULTY, items = Mode.DIFFICULTIES, onClick = Panel.ToggleChoice, isOn = Panel.FilterOn, column = 1, row = 1 },
-		{ title = GROUP_FINDER_FILTER_PLAYSTYLE, items = PLAYSTYLES, onClick = Panel.ToggleChoice, isOn = Panel.FilterOn, column = 2, row = 1 },
-		{ title = LFG_LIST_REQUIRE, items = Mode.REQUIRE, onClick = Panel.ToggleRequire, require = true, column = 3, row = 1 },
+		{ title = LFG_LIST_DIFFICULTY, items = Mode.DIFFICULTIES, onClick = Panel.ToggleChoice, isOn = Panel.FilterOn, column = 1 },
+		{ title = GROUP_FINDER_FILTER_PLAYSTYLE, items = PLAYSTYLES, onClick = Panel.ToggleChoice, isOn = Panel.FilterOn, column = 2 },
+		{ title = LFG_LIST_REQUIRE, items = Mode.REQUIRE, onClick = Panel.ToggleRequire, require = true, column = 3 },
 	},
 }
 
@@ -2015,31 +2015,29 @@ function Panel.RefreshFilters(pop)
 end
 
 function Panel.BuildFilters(kind)
-	local columnW = POP.filterColW
-	local pop = Panel.Popover(kind, POP.pad * 2 + columnW * 3 + POP.filterGap * 2, 'TOPLEFT', 'BOTTOMLEFT', 0, -POP.gap)
-	local sections, tallest = Panel.SECTIONS[kind], {}
-	for _, section in ipairs(sections) do
-		tallest[section.row] = math.max(tallest[section.row] or 0, #section.items)
-	end
-	local tops, bottom = {}, POP.pad
-	for row, count in ipairs(tallest) do
-		tops[row] = bottom + (row > 1 and POP.filterGap or 0)
-		bottom = tops[row] + POP.filterHead + count * POP.checkRow
-	end
+	local columnW, sections = POP.filterColW, Panel.SECTIONS[kind]
+	local columns = 0
+	for _, section in ipairs(sections) do columns = math.max(columns, section.column) end
+	local pop = Panel.Popover(kind, POP.pad * 2 + columnW * columns + POP.filterGap * (columns - 1), 'TOPLEFT', 'BOTTOMLEFT', 0, -POP.gap)
 
 	pop.groups = {}
+	local bottoms, bottom = {}, POP.pad
 	for _, section in ipairs(sections) do
-		local x, y = POP.pad + (section.column - 1) * (columnW + POP.filterGap), tops[section.row]
+		local x = POP.pad + (section.column - 1) * (columnW + POP.filterGap)
+		local y = bottoms[section.column] and bottoms[section.column] + POP.filterGap or POP.pad
 		Panel.Header(pop, section.title, x + POP.rowInset, y)
 		local rule = Rule(pop)
 		rule:SetSize(Pixel.Scale(columnW - POP.rowInset * 2), Pixel.PixelSize(1))
 		rule:SetPoint('TOPLEFT', Pixel.Scale(x + POP.rowInset), Pixel.Scale(-(y + POP.headRule)))
-		local checks = Panel.ChecksFor(pop, section.items, columnW, x, y + POP.filterHead, section.onClick)
+		local checks, sectionBottom = Panel.ChecksFor(pop, section.items, columnW, x, y + POP.filterHead, section.onClick)
 		pop.groups[#pop.groups + 1] = { checks = checks, isOn = section.isOn, require = section.require }
+		bottoms[section.column] = sectionBottom
+		bottom = math.max(bottom, sectionBottom)
 	end
 
-	local servers = Panel.LinkButton(pop, 'Servers, regions and languages', Panel.OpenServers)
-	servers:SetPoint('TOPLEFT', Pixel.Scale(POP.pad + POP.rowInset), Pixel.Scale(-(bottom + POP.section)))
+	local link = Panel.LINKS[kind]
+	local linkButton = Panel.LinkButton(pop, link.label, link.onClick)
+	linkButton:SetPoint('TOPLEFT', Pixel.Scale(POP.pad + POP.rowInset), Pixel.Scale(-(bottom + POP.section)))
 	pop:SetHeight(Pixel.Scale(bottom + POP.section + POP.header + POP.pad))
 	pop.Refresh = Panel.RefreshFilters
 	return pop
@@ -2060,6 +2058,13 @@ function Panel.OpenColumns()
 end
 
 Panel.BUILDERS = { servers = Panel.BuildServerTabs, columns = Panel.BuildColumns, filters = Panel.BuildFilters, raidFilters = Panel.BuildFilters }
+
+Panel.SERVERS_LINK = { label = 'Servers, regions and languages', onClick = Panel.OpenServers }
+Panel.LINKS = {
+	filters = Panel.SERVERS_LINK,
+	raidFilters = Panel.SERVERS_LINK,
+	cog = { label = 'Row layout', onClick = Panel.OpenColumns },
+}
 
 local function HidePanel()
 	if not openPanel then return end
@@ -2308,24 +2313,6 @@ end
 local PortalOptions = {
 	icons = function() return Settings().portals end,
 	levels = function() return Settings().portalLevels end,
-	settings = {
-		{
-			label = 'Show portals',
-			get = function() return Settings().portals end,
-			set = function(value)
-				Settings().portals = value
-				BUI.PortalManager.RefreshStrip()
-			end,
-		},
-		{
-			label = 'Best key on icons',
-			get = function() return Settings().portalLevels end,
-			set = function(value)
-				Settings().portalLevels = value
-				BUI.PortalManager.RefreshStrip()
-			end,
-		},
-	},
 }
 
 local function SyncPortals()
@@ -2816,7 +2803,6 @@ ApplyLayout = function()
 	end
 	Look.Paint()
 	for _, row in ipairs(rows) do PlaceColumns(row, 0) end
-	HidePanel()
 	resortPending = true
 	RefreshContent()
 end
@@ -2834,9 +2820,10 @@ local function BuildFrame()
 
 	local cog = BUILib.Controls.Icon(frame.titleBar, {
 		icon = 'cog', size = 20, iconScale = 0.7, idleColor = { Painter.Color('skinLabel') },
-		tooltip = 'Options', title = 'Premade Groups', width = 230, options = Strip.COG,
+		tooltip = 'Options', onClick = Panel.OpenPanel,
 	}).frame
 	cog:SetPoint('RIGHT', frame.titleBar.closeBtn.frame, 'LEFT', Pixel.Scale(-6), 0)
+	cog.kind = 'cog'
 	local home = BUILib.Controls.Icon(frame.titleBar, {
 		texture = BUI.C.ICON_PATH, size = 18, idleColor = { 1, 1, 1, 0.8 }, hoverColor = { 1, 1, 1, 1 },
 		tooltip = 'BluUI dashboard', onClick = Strip.OpenDashboard,
@@ -2953,6 +2940,10 @@ end
 
 local SQUARE_ALIGN = { { value = 'left', text = 'Left' }, { value = 'center', text = 'Center' }, { value = 'wide', text = 'Wide' } }
 
+function Panel.RefreshPortals()
+	BUI.PortalManager.RefreshStrip()
+end
+
 context.info.settings = {
 	LookOption('Scale', 'scale', { min = 0.8, max = 1.4, step = 0.05 }),
 	LookOption('Compact rows', 'compact'),
@@ -2963,16 +2954,57 @@ context.info.settings = {
 	LookOption('Show leader best run', 'showBest'),
 }
 
-Strip.COG = {
-	PortalOptions.settings[1], PortalOptions.settings[2],
-	LookOption('Compact rows', 'compact', { separator = true }),
-	LookOption('Top icons', 'squareAlign', { kind = 'dropdown', items = SQUARE_ALIGN, controlWidth = 90 }),
-	LookOption('Show server', 'showServer', { separator = true }),
-	LookOption('Show playstyle', 'showPlaystyle'),
-	LookOption('Show listing age', 'showAge'),
-	LookOption('Show leader best run', 'showBest'),
-	{ kind = 'action', label = 'Row layout', text = 'Edit', run = Panel.OpenColumns, separator = true },
+function Panel.SettingOn(check)
+	return Settings()[check.item.key] == true
+end
+
+function Panel.ToggleSetting(check)
+	local settings, item = Settings(), check.item
+	settings[item.key] = not settings[item.key]
+	item.apply()
+	check:GetParent():Refresh()
+end
+
+function Panel.AlignOn(check)
+	return Settings().squareAlign == check.item.key
+end
+
+function Panel.PickAlign(check)
+	Settings().squareAlign = check.item.key
+	ApplyLook()
+	check:GetParent():Refresh()
+end
+
+function Panel.BuildCog(kind)
+	local pop = Panel.BuildFilters(kind)
+	pop.point, pop.relativePoint = 'TOPRIGHT', 'BOTTOMRIGHT'
+	return pop
+end
+
+Panel.SECTIONS.cog = {
+	{
+		title = 'Rows', column = 1, onClick = Panel.ToggleSetting, isOn = Panel.SettingOn,
+		items = {
+			{ key = 'compact', label = 'Compact rows', apply = ApplyLook },
+			{ key = 'showServer', label = 'Show server', apply = ApplyLook },
+			{ key = 'showPlaystyle', label = 'Show playstyle', apply = ApplyLook },
+			{ key = 'showAge', label = 'Show listing age', apply = ApplyLook },
+			{ key = 'showBest', label = 'Show leader best run', apply = ApplyLook },
+		},
+	},
+	{
+		title = 'Portals', column = 2, onClick = Panel.ToggleSetting, isOn = Panel.SettingOn,
+		items = {
+			{ key = 'portals', label = 'Show portals', apply = Panel.RefreshPortals },
+			{ key = 'portalLevels', label = 'Best key on icons', apply = Panel.RefreshPortals },
+		},
+	},
+	{
+		title = 'Top icons', column = 2, onClick = Panel.PickAlign, isOn = Panel.AlignOn,
+		items = { { key = 'left', label = 'Left' }, { key = 'center', label = 'Center' }, { key = 'wide', label = 'Wide' } },
+	},
 }
+Panel.BUILDERS.cog = Panel.BuildCog
 
 BUI.Premade = {
 	context = context, Settings = Settings, Text = Text, Rule = Rule, Panel = Panel, Strip = Strip, Comp = Comp,
