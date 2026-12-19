@@ -187,8 +187,6 @@ local function BuildDatasheetCard(cardWidget, card, config, width, title)
 		self.frame.layoutHeight = totalHeight
 	end
 
-	function content:SetBuilder(builder) self._builder = builder end
-
 	function content:Clear()
 		for _, child in ipairs({ self.child:GetChildren() }) do
 			if child ~= self._topAnchor then
@@ -202,116 +200,12 @@ local function BuildDatasheetCard(cardWidget, card, config, width, title)
 		self.lastMargin = 0
 	end
 
-	function content:Rebuild()
-		self:Clear()
-		if self._builder then self._builder(self) end
-		self:Refresh()
-	end
-
-	Controls.AttachCardDimming(content, card)
 	Layout.ApplyContentMixin(content)
 	content.lastControl = topAnchor
 	card.content = content
 	card:SetHeight(marginHeight)
 	card.layoutHeight = marginHeight
 	return cardWidget, content
-end
-
-local DEFAULT_DIM_OVERLAY = {
-	kind = "icon",
-	icon = BUILib.GetLibMedia('lock'),
-	size = 20,
-	color = {0.45, 0.45, 0.45, 0.85},
-}
-
-function Controls.AttachCardDimming(content, card)
-	function content:SetDimmedOverlay(options)
-		self._dimOverlayOpts = options
-		if self._dimBlocker then
-			self._dimBlocker:Hide()
-			self._dimBlocker = nil
-		end
-	end
-
-	local function BuildDimBlocker(self, cardFrame)
-		local options = self._dimOverlayOpts or DEFAULT_DIM_OVERLAY
-
-		local blocker = CreateFrame("Button", nil, cardFrame)
-		blocker:SetAllPoints()
-		blocker:SetFrameLevel(cardFrame:GetFrameLevel() + 50)
-		blocker:EnableMouse(true)
-		blocker:EnableMouseWheel(true)
-		blocker:SetScript("OnMouseDown", function() end)
-		blocker:SetScript("OnMouseWheel", function() end)
-		blocker:SetIgnoreParentAlpha(true)
-		blocker:SetAlpha(0)
-		blocker:Hide()
-
-		if options.kind == "none" then
-			return blocker
-		end
-
-		local color = options.color or DEFAULT_DIM_OVERLAY.color
-
-		if options.kind == "text" then
-			local label = blocker:CreateFontString(nil, "OVERLAY")
-			BUILib.WriteFont(label, BUILib.Font, options.fontSize or 18, "OUTLINE")
-			label:SetPoint("CENTER")
-			label:SetText(options.text or "Locked")
-			label:SetTextColor(color[1], color[2], color[3], color[4] or 1)
-			blocker.label = label
-		else
-			local icon = blocker:CreateTexture(nil, "OVERLAY")
-			local size = options.size or DEFAULT_DIM_OVERLAY.size
-			if options.atlas then
-				icon:SetAtlas(options.atlas)
-			elseif options.icon then
-				icon:SetTexture(options.icon)
-			else
-				icon:SetAtlas(DEFAULT_DIM_OVERLAY.atlas)
-			end
-			icon:SetSize(size, size)
-			icon:SetPoint("CENTER")
-			icon:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
-			blocker.icon = icon
-		end
-
-		return blocker
-	end
-
-	function content:SetDimmed(state)
-		if state == self._dimmed then return end
-		self._dimmed = state
-
-		local cardFrame = self.frame
-		local cardTarget = state and 0.35 or 1
-		local cardFrom = cardFrame:GetAlpha() or 1
-
-		if not self._dimBlocker then self._dimBlocker = BuildDimBlocker(self, cardFrame) end
-
-		local blocker = self._dimBlocker
-		local labelTarget = state and 1 or 0
-		local labelFrom = blocker:GetAlpha() or 0
-		blocker:Show()
-
-		local elapsed = 0
-		local DURATION = 0.18
-		if not self._dimAnimFrame then self._dimAnimFrame = CreateFrame("Frame") end
-		self._dimAnimFrame:SetScript("OnUpdate", function(animFrame, deltaTime)
-			elapsed = elapsed + deltaTime
-			local progress = elapsed / DURATION
-			if progress >= 1 then
-				cardFrame:SetAlpha(cardTarget)
-				blocker:SetAlpha(labelTarget)
-				if labelTarget == 0 then blocker:Hide() end
-				animFrame:SetScript("OnUpdate", nil)
-			else
-				local eased = 1 - (1 - progress) * (1 - progress)
-				cardFrame:SetAlpha(cardFrom + (cardTarget - cardFrom) * eased)
-				blocker:SetAlpha(labelFrom + (labelTarget - labelFrom) * eased)
-			end
-		end)
-	end
 end
 
 function Controls.SettingsCard(parent, config)
@@ -390,10 +284,6 @@ function Controls.SettingsCard(parent, config)
 		self.frame.layoutHeight = totalHeight
 	end
 
-	function content:SetBuilder(builder)
-		self._builder = builder
-	end
-
 	function content:Clear()
 		for _, child in ipairs({self.child:GetChildren()}) do
 			if child ~= self._topAnchor then
@@ -409,13 +299,6 @@ function Controls.SettingsCard(parent, config)
 		self.lastMargin = 0
 	end
 
-	function content:Rebuild()
-		self:Clear()
-		if self._builder then self._builder(self) end
-		self:Refresh()
-	end
-
-	Controls.AttachCardDimming(content, card)
 	Layout.ApplyContentMixin(content)
 	content.lastControl = topAnchor
 

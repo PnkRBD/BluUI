@@ -355,10 +355,7 @@ function Widget.DrawRoundedRect(frame, radius, color, drawLayer, subLayer, inset
 	right:SetPoint("TOPRIGHT", -inset, -(inset + cornerSize))
 	right:SetPoint("BOTTOMRIGHT", -inset, inset + cornerSize)
 
-	if ringOnly then
-		textures.ringOnly = true
-		return textures
-	end
+	if ringOnly then return textures end
 
 	local center = piece(WHITE_TEX)
 	center:SetPoint("TOPLEFT", inset + ringRadius, -(inset + ringRadius))
@@ -450,40 +447,6 @@ function Widget.DrawOutline(frame, radius, color, drawLayer, subLayer, inset)
 
 	ApplySlicedShape(outline, BUILib.GetLibMedia("outline" .. shapeRadius), shapeRadius, color, inset)
 	return outline
-end
-
-function Widget.DrawCapsule(frame, color, drawLayer, subLayer, inset)
-	inset = inset or 0
-	local capWidth = math.floor((frame:GetHeight() - inset * 2) / 2 + 0.5)
-	local texturePath = BUILib.GetLibMedia("capsule")
-	local colorRed, colorGreen, colorBlue, colorAlpha = color[1], color[2], color[3], color[4] or 1
-
-	local left = frame:CreateTexture(nil, drawLayer, nil, subLayer)
-	left:SetTexture(texturePath)
-	left:SetTexCoord(0, 0.25, 0, 1)
-	left:SetPoint("TOPLEFT", inset, -inset)
-	left:SetPoint("BOTTOMLEFT", inset, inset)
-	left:SetWidth(capWidth)
-
-	local right = frame:CreateTexture(nil, drawLayer, nil, subLayer)
-	right:SetTexture(texturePath)
-	right:SetTexCoord(0.75, 1, 0, 1)
-	right:SetPoint("TOPRIGHT", -inset, -inset)
-	right:SetPoint("BOTTOMRIGHT", -inset, inset)
-	right:SetWidth(capWidth)
-
-	local center = frame:CreateTexture(nil, drawLayer, nil, subLayer)
-	center:SetTexture(texturePath)
-	center:SetTexCoord(0.25, 0.75, 0, 1)
-	center:SetPoint("TOPLEFT", left, "TOPRIGHT", 0, 0)
-	center:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT", 0, 0)
-
-	local textures = {left, center, right}
-	for _, texture in ipairs(textures) do
-		texture:SetVertexColor(colorRed, colorGreen, colorBlue, colorAlpha)
-		PrepShapeTexture(texture)
-	end
-	return textures
 end
 
 function Widget.SetRectColor(textures, red, green, blue, alpha)
@@ -585,14 +548,6 @@ function Widget.RoundedInput(frame, radius, fillColor, borderColor)
 	return SetHighlighted, borderShape, fillShape
 end
 
-function Widget.SetRectRing(textures, red, green, blue, alpha)
-	alpha = alpha or 1
-	local lastRingPiece = textures.ringOnly and #textures or #textures - 1
-	for textureIndex = 1, lastRingPiece do
-		textures[textureIndex]:SetVertexColor(red, green, blue, alpha)
-	end
-end
-
 function WidgetMethods:SetPoint(point, relativeTo, ...)
 	if type(relativeTo) == "table" and relativeTo.frame then relativeTo = relativeTo.frame end
 	self.frame:SetPoint(point, relativeTo, ...)
@@ -636,11 +591,6 @@ function WidgetMethods:SetHover(normalBg, hoverBg)
 	end)
 	frame:HookScript("OnLeave", ClearHover)
 	frame:HookScript("OnHide", ClearHover)
-	return self
-end
-
-function WidgetMethods:RegisterAccent(updateFn)
-	getTheme().RegisterAccentElement(self.frame, updateFn)
 	return self
 end
 

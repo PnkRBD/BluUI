@@ -6,12 +6,9 @@ local Widget = BUILib.Widget
 local FONT_SIZE = BUILib.FONT_SIZE
 
 local floor, max, min = math.floor, math.max, math.min
-local pi = math.pi
 local select, unpack, tostring = select, unpack, tostring
 
-local ThumbFactories = {}
-
-ThumbFactories.rect = function(track, accentRed, accentGreen, accentBlue)
+local function Thumb(track, accentRed, accentGreen, accentBlue)
 	local thumbWidget = Widget.New(track, "Frame", nil, {size = {12, 18}})
 	local thumb = thumbWidget.frame
 	thumb:SetBackdropColor(accentRed, accentGreen, accentBlue, 1)
@@ -22,77 +19,13 @@ ThumbFactories.rect = function(track, accentRed, accentGreen, accentBlue)
 	end
 end
 
-ThumbFactories.diamond = function(track, accentRed, accentGreen, accentBlue)
-	local thumb = CreateFrame("Frame", nil, track)
-	thumb:SetSize(16, 16)
-	local fill = thumb:CreateTexture(nil, "OVERLAY")
-	fill:SetTexture(Widget.WHITE)
-	fill:SetSize(11, 11)
-	fill:SetPoint("CENTER")
-	fill:SetRotation(pi / 4)
-	fill:SetVertexColor(accentRed, accentGreen, accentBlue, 1)
-	return thumb, function(red, green, blue)
-		fill:SetVertexColor(red, green, blue, 1)
-	end
-end
-
-ThumbFactories.notch = function(track, accentRed, accentGreen, accentBlue)
-	local thumb = CreateFrame("Frame", nil, track)
-	thumb:SetSize(14, 22)
-	local body = thumb:CreateTexture(nil, "OVERLAY")
-	body:SetTexture(Widget.WHITE)
-	body:SetVertexColor(accentRed, accentGreen, accentBlue, 1)
-	body:SetPoint("TOPLEFT")
-	body:SetPoint("TOPRIGHT")
-	body:SetHeight(15)
-	local tip = thumb:CreateTexture(nil, "OVERLAY")
-	tip:SetTexture(Widget.WHITE)
-	tip:SetVertexColor(accentRed, accentGreen, accentBlue, 1)
-	tip:SetSize(14, 7)
-	tip:SetPoint("TOP", body, "BOTTOM", 0, 0)
-	if tip.SetVertexOffset then
-		tip:SetVertexOffset(2, 7, 0)
-		tip:SetVertexOffset(4, -7, 0)
-	end
-	return thumb, function(red, green, blue)
-		body:SetVertexColor(red, green, blue, 1)
-		tip:SetVertexColor(red, green, blue, 1)
-	end
-end
-
-ThumbFactories.ellipse = function(track, accentRed, accentGreen, accentBlue)
-	local thumb = CreateFrame("Frame", nil, track)
-	thumb:SetSize(20, 16)
-	local fill = thumb:CreateTexture(nil, "OVERLAY")
-	fill:SetTexture(BUILib.GetLibMedia('ellipse'))
-	fill:SetAllPoints()
-	fill:SetVertexColor(accentRed, accentGreen, accentBlue, 1)
-	return thumb, function(red, green, blue)
-		fill:SetVertexColor(red, green, blue, 1)
-	end
-end
-
-ThumbFactories.circle = function(track, accentRed, accentGreen, accentBlue)
-	local thumb = CreateFrame("Frame", nil, track)
-	thumb:SetSize(14, 14)
-	local fill = thumb:CreateTexture(nil, "OVERLAY")
-	fill:SetTexture(BUILib.GetLibMedia('smoothdisc'))
-	fill:SetAllPoints()
-	fill:SetVertexColor(accentRed, accentGreen, accentBlue, 1)
-	return thumb, function(red, green, blue)
-		fill:SetVertexColor(red, green, blue, 1)
-	end
-end
-
-function Controls.Slider(parent, label, minValue, maxValue, value, callback, indentLevel, locked, tooltip, step, width, titleAlign, config)
-	config = config or {}
+function Controls.Slider(parent, label, minValue, maxValue, value, callback, indentLevel, locked, tooltip, step, width, titleAlign)
 	width = width or 280
 	titleAlign = titleAlign or "middle"
 	local indentPx = (indentLevel or 0) * 20
 	step = step or 1
 	value = value or minValue or 0
 	minValue = minValue or 0; maxValue = maxValue or 100
-	local thumbType = config.thumbType or 'rect'
 	local parentFrame = Widget.Unwrap(parent)
 	local container = CreateFrame("Frame", nil, parentFrame)
 	container:SetSize(width, 70)
@@ -111,8 +44,7 @@ function Controls.Slider(parent, label, minValue, maxValue, value, callback, ind
 		labelText:SetPoint("TOPRIGHT", container, "TOPRIGHT", 0, 0); labelText:SetJustifyH("RIGHT")
 	else labelText:SetPoint("BOTTOM", track, "TOP", 0, 12) end
 	local accentRed, accentGreen, accentBlue = Theme.GetAccent()
-	local factory = ThumbFactories[thumbType] or ThumbFactories.rect
-	local thumb, recolorThumb = factory(track, accentRed, accentGreen, accentBlue)
+	local thumb, recolorThumb = Thumb(track, accentRed, accentGreen, accentBlue)
 	local valueBox = CreateFrame("EditBox", nil, container, "BackdropTemplate")
 	valueBox:SetSize(46, 22); valueBox:SetPoint("TOP", track, "BOTTOM", 0, -12)
 	valueBox:SetAutoFocus(false); BUILib.WriteFont(valueBox, BUILib.Font, 12, "")

@@ -153,10 +153,6 @@ local function Recent()
 	return client.__colorPickerRecent
 end
 
-function Controls.ColorPickerSwatches()
-	return Favorites(), Recent()
-end
-
 local function AddRecent(red, green, blue, alpha)
 	local recent = Recent()
 	for index = #recent, 1, -1 do

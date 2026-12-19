@@ -193,15 +193,6 @@ function Widget.NavChip(rail, label, callback, options)
 		end
 	end
 
-	function chip:SetLabel(newLabel)
-		text:SetText(newLabel)
-	end
-
-	function chip:SetIndent(indent)
-		text:ClearAllPoints()
-		text:SetPoint('LEFT', CHIP_TEXT_X + (indent or 0), 0)
-	end
-
 	Track(rail, '_navChips', chip)
 	chip:Repaint()
 	return chip
@@ -212,19 +203,5 @@ function Widget.NavChipDisable(chip)
 	chip.selected = false
 	chip:SetScript('OnClick', nil)
 	chip:EnableMouse(false)
-	chip:Repaint()
-end
-
-function Widget.NavChipEnable(chip, callback)
-	chip.disabled = nil
-	chip:EnableMouse(true)
-	chip:SetScript('OnClick', callback)
-	chip:Repaint()
-end
-
-function Widget.NavChipMute(chip)
-	chip.disabled = true
-	chip.selected = false
-	chip:SetScript('OnClick', nil)
 	chip:Repaint()
 end

@@ -4,7 +4,6 @@ local Controls = BUILib.Controls
 local Theme = BUILib.Theme
 local Widget = BUILib.Widget
 local WidgetLib = BUILib.Widget
-local unpack = unpack
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 
 local CORNER_RADIUS = 10
@@ -61,15 +60,6 @@ function Controls.Preview(parent, title, width, height, bgColor)
 	local verticalLine = content:CreateTexture(nil, "ARTWORK")
 	verticalLine:SetTexture(WHITE); verticalLine:SetVertexColor(1, 1, 1, 0.03)
 	Widget.HairlineWidth(verticalLine); verticalLine:SetPoint("TOP"); verticalLine:SetPoint("BOTTOM")
-
-	function shell:GetContent()
-		return content
-	end
-
-	function shell:ShowCrosshair(show)
-		horizontalLine:SetShown(show)
-		verticalLine:SetShown(show)
-	end
 
 	shell.layoutHeight = height
 

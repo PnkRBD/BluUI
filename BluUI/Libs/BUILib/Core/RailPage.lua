@@ -103,10 +103,6 @@ function Layout.RailPage(tab, shell, spec)
 		return height + BOTTOM_GAP
 	end
 
-	function page:RefreshRail()
-		rail:Refresh()
-	end
-
 	function page:Resize()
 		local height = Place()
 		block:SetHeight(height)
