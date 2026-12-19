@@ -598,7 +598,6 @@ function Listing.Paint()
 	button.blocker = Listing.Problem(activity)
 	button:SetAlpha((button.blocker or form.working) and ALPHA.dimmed or 1)
 	button.label:SetText(Listing.ListLabel())
-	button:SetBackdropColor(BUILib.Theme.GetAccent())
 	for _, control in ipairs({ button, listing.back }) do
 		control:SetWidth(control.label:GetUnboundedStringWidth() + Pixel.Scale(BAR.startPad * 2))
 		Look.Rest(control)

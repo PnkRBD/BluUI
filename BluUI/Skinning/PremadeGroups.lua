@@ -2748,7 +2748,7 @@ function Bar.Paint()
 end
 
 Look.CLEAR = { 0, 0, 0, 0 }
-Look.window, Look.stripe, Look.frame, Look.accent, Look.faint = {}, {}, {}, {}, { 0, 0, 0, 0 }
+Look.window, Look.stripe, Look.frame, Look.faint = {}, {}, {}, { 0, 0, 0, 0 }
 Look.background = {}
 
 function Look.Shade(target, factor)
@@ -2791,10 +2791,6 @@ function Look.Paint()
 	finder:SetBackdropBorderColor(frameEdge[1], frameEdge[2], frameEdge[3], frameEdge[4])
 	for _, control in ipairs(finder.lookControls) do Look.Rest(control) end
 	Look.Rest(finder.searchSlot)
-	local accent = Look.accent
-	accent[1], accent[2], accent[3] = BUILib.Theme.GetAccent()
-	accent[4] = 1
-	finder.startButton:SetBackdropColor(accent[1], accent[2], accent[3], accent[4])
 end
 
 ApplyLayout = function()
