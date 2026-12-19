@@ -245,6 +245,41 @@ local function SavedRoles()
 	return char.premadeRoles
 end
 
+local Tally = {
+	KEY = 'Skinning.PremadeGroups.Tally',
+	STATUS = { declined = 'declined', declined_full = 'declined', timedout = 'expired' },
+}
+
+function Tally.Counts()
+	local char = BUI.db.char
+	if not char.premadeTally then char.premadeTally = { declined = 0, expired = 0 } end
+	return char.premadeTally
+end
+
+function Tally.Count(_, _, newStatus, oldStatus)
+	local key = Tally.STATUS[newStatus]
+	if not key or oldStatus ~= 'applied' then return end
+	local counts = Tally.Counts()
+	counts[key] = counts[key] + 1
+end
+
+function Tally.Listen(enabled)
+	if enabled then
+		BUI.Events:Register('LFG_LIST_APPLICATION_STATUS_UPDATED', Tally.KEY, Tally.Count)
+	else
+		BUI.Events:Unregister('LFG_LIST_APPLICATION_STATUS_UPDATED', Tally.KEY)
+	end
+end
+
+function Tally.ClearOnLogin(_, isInitialLogin)
+	if isInitialLogin then BUI.db.char.premadeTally = nil end
+end
+
+function Tally.Text()
+	local counts = Tally.Counts()
+	return ('Declined %d  ·  Expired %d'):format(counts.declined, counts.expired)
+end
+
 local function AvailableRoles()
 	local tank, healer, damage = C_LFGList.GetAvailableRoles()
 	return { TANK = tank, HEALER = healer, DAMAGER = damage }
@@ -1186,8 +1221,7 @@ RefreshContent = function()
 	local blocker = SignUpBlocker(chosen)
 	PopulateRows(finder.child, blocker, settings)
 	Strip.PaintStart()
-	local _, active = C_LFGList.GetNumApplications()
-	finder.appText:SetText(('Apps: %d/%d'):format(active, MAX_APPLICATIONS))
+	finder.tallyText:SetText(Tally.Text())
 	finder.emptyText:SetShown(#entries == 0)
 	finder.emptyText:SetText(EmptyMessage())
 	if openPanel then openPanel:Refresh() end
@@ -2444,8 +2478,8 @@ local function BuildMain(frame)
 	frame.scroll:HookScript('OnVerticalScroll', OnListScroll)
 	frame.emptyText = Skin.CreateEmptyText(main, frame.listArea)
 
-	frame.appText = Text(main, 11, 'skinLabel', nil, DescriptionFont())
-	frame.appText:SetPoint('LEFT', main, 'BOTTOMLEFT', Pixel.Scale(FRAME.edge), Pixel.Scale(FRAME.footerY + BUTTON_H / 2))
+	frame.tallyText = Text(main, 11, 'skinLabel', nil, DescriptionFont())
+	frame.tallyText:SetPoint('LEFT', main, 'BOTTOMLEFT', Pixel.Scale(FRAME.edge), Pixel.Scale(FRAME.footerY + BUTTON_H / 2))
 	frame.startButton = Skin.SmallButton(main, BAR.startPad * 2, BUTTON_H, '')
 	Pixel.ApplyFont(frame.startButton.label, 11, DescriptionFont(), '')
 	frame.startButton:SetPoint('BOTTOMRIGHT', Pixel.Scale(-FRAME.edge), Pixel.Scale(FRAME.footerY))
@@ -2895,6 +2929,9 @@ context.Window('LFGListFrame', {
 context.OnDisable(function()
 	if finder and finder:IsShown() then CloseWindow(true) end
 end)
+
+Skin.OnToggle('premadegroups', Tally.Listen)
+BUI.Events:Once('PLAYER_ENTERING_WORLD', Tally.KEY, Tally.ClearOnLogin)
 
 local function LookOption(label, key, extra)
 	local option = {
