@@ -110,7 +110,6 @@ function Controls.TabLineBar(parent, tabs, selected, callback, width)
 
 	UpdateAll()
 
-	function container:GetSelected() return state.selected end
 	function container:SetSelected(index) state.selected = index; UpdateAll() end
 	function container:SetCallback(newCallback) callback = newCallback end
 

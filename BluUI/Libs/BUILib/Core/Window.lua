@@ -269,10 +269,6 @@ function Layout.WindowFrame(config)
 		Widget.SetRectColor(borderEdges, border[1], border[2], border[3], border[4])
 	end
 
-	function window:GetBorderColor()
-		return borderEdges[1]:GetVertexColor()
-	end
-
 	local roles = setmetatable({}, { __mode = 'k' })
 	local fonts = setmetatable({}, { __mode = 'k' })
 	local theme = {}

@@ -63,10 +63,6 @@ local function ResolveContainerWidth(width, label, indentPixels, trackWidth)
 	return math.max(width or (label and 200 or trackWidth), trackWidth + indentPixels)
 end
 
-function Controls.StatusToggle(parent, label, checked, callback, indentLevel, enabled, tooltip)
-	return Controls.SwitchToggle(parent, label, checked, callback, indentLevel, enabled, tooltip, 44, 22)
-end
-
 local STAMP_PRESETS = {
 	mini    = { box = 14 },
 	small   = { box = 18 },

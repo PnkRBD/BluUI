@@ -434,10 +434,6 @@ function Board:DragRows()
 	return self.drag.rows
 end
 
-function Board:FilterDragRows(text)
-	self.drag.query = text
-end
-
 function Board:AddDragRow(label, room, sub, icon, group)
 	local kit, drag = self.kit, self.drag
 	local row = Section.AddRow(self, sub and (label .. ' ' .. sub) or label)
@@ -532,16 +528,6 @@ function Board:AddDragHeader(label, sub, tools, after, folded, onFold, tint)
 	end)
 	row:SetScript('OnDragStop', function(frame) EndDrag(self, frame) end)
 	return row, title, count
-end
-
-function Board:Move(frame, delta)
-	for index, row in ipairs(self.rows) do
-		if row.frame == frame then
-			local other = self.rows[index + delta]
-			if other then self.rows[index], self.rows[index + delta] = other, row end
-			return
-		end
-	end
 end
 
 local function CellWidth(cell)

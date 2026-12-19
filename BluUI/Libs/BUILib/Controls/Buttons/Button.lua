@@ -105,13 +105,11 @@ function Controls.Button(parent, text, width, callback, tooltipOrOptions, accent
 			else button:SetBackdropColor(unpack(disabledColor)) end
 		end
 	end
-	function button:SetFillColor(red, green, blue, alpha) if fillRect then Widget.SetShapeColor(fillRect, red, green, blue, alpha) end end
 	function button:SetBorderColor(red, green, blue, alpha) if borderRect then Widget.SetShapeColor(borderRect, red, green, blue, alpha) end end
 	function button:SetActive(isActive)
 		state.active = isActive and true or false
 		UpdateIndicator()
 	end
-	function button:GetActive() return state.active end
 	function button:SetFlashing(isFlashing)
 		state.flashing = isFlashing and true or false
 		UpdateIndicator()

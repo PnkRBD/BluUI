@@ -106,11 +106,6 @@ function Shell:Rebuild()
 	self:Open(current)
 end
 
-function Shell:SetChrome(chrome)
-	self:Store().chrome = chrome
-	self:Rebuild()
-end
-
 function Shell:ApplyTheme()
 	if self.window then self.window:ApplyTheme(self:Theme()) end
 end

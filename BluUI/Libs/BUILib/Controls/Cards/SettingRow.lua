@@ -247,18 +247,6 @@ function Controls.SettingRow(parent, config)
 			self._RenderSwitch()
 		end
 	end
-	function row:SetRowEnabled(isEnabled)
-		state.disabled = not isEnabled
-		self:SetAlpha(isEnabled and 1 or 0.45)
-		if not isEnabled and not self._blocker then
-			local blocker = CreateFrame("Frame", nil, self)
-			blocker:SetAllPoints()
-			blocker:SetFrameLevel(self:GetFrameLevel() + 60)
-			blocker:EnableMouse(true)
-			self._blocker = blocker
-		end
-		if self._blocker then self._blocker:SetShown(not isEnabled) end
-	end
 
 	row.title = title
 	local wrapped = Widget.Wrap(row)

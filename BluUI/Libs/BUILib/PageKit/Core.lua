@@ -11,21 +11,6 @@ PageKit.TAB_H   = 88
 PageKit.TAB_GAP = 12
 
 local SHEET_ROW_PITCH, SHEET_ROW_TOP = 32, 8
-local HINT_WIDTH, HINT_HEIGHT = 48, 24
-local HINT_TIP_X, HINT_DROP = 39, 3
-local HINT_TAIL_X, HINT_TAIL_Y = -1, 19
-
-function PageKit.CardHeight(rows)
-	if BUILib.IsDatasheet() then return SHEET_ROW_TOP * 2 + rows * SHEET_ROW_PITCH end
-	return 40 + rows * 40
-end
-
-function PageKit.AddSettingRow(tab, config, gap)
-	config.width = tab.width
-	local row = BUILib.Controls.SettingRow(tab.child, config)
-	BUILib.Layout.Add(tab, row, gap or 8)
-	return row
-end
 
 function PageKit.Row(parent, yOffset, label, control)
 	local row = CreateFrame("Frame", nil, parent)
@@ -62,39 +47,6 @@ function PageKit.Row(parent, yOffset, label, control)
 		controlFrame:ClearAllPoints(); controlFrame:SetParent(row); controlFrame:SetPoint("RIGHT", 0, 0)
 	end
 	return row
-end
-
-function PageKit.AttachLeft(control, target, gap)
-	local controlFrame = Widget.Unwrap(control)
-	controlFrame:ClearAllPoints()
-	controlFrame:SetPoint("RIGHT", Widget.Unwrap(target), "LEFT", -(gap or 8), 0)
-	return control
-end
-
-function PageKit.HintArrow(target, label)
-	local hint = CreateFrame("Frame", nil, target:GetParent())
-	hint:SetSize(HINT_WIDTH, HINT_HEIGHT)
-	hint:SetPoint("TOPLEFT", target, "BOTTOM", -HINT_TIP_X, -HINT_DROP)
-	local arrowTexture = hint:CreateTexture(nil, "OVERLAY")
-	arrowTexture:SetAllPoints()
-	arrowTexture:SetTexture(BUILib.GetLibMedia("arrow"))
-	arrowTexture:SetVertexColor(1, 1, 1, 0.9)
-	local labelText = hint:CreateFontString(nil, "OVERLAY")
-	BUILib.WriteFont(labelText, BUILib.Font, 13, "")
-	labelText:SetPoint("RIGHT", hint, "TOPLEFT", HINT_TAIL_X, -HINT_TAIL_Y)
-	labelText:SetTextColor(1, 1, 1, 0.9)
-	labelText:SetText(label)
-	return hint
-end
-
-function PageKit.PopRow(panel, yOffset, label, control)
-	local labelText = panel:CreateFontString(nil, "OVERLAY")
-	BUILib.WriteFont(labelText, BUILib.Font, 11, "")
-	labelText:SetPoint("LEFT", panel, "TOPLEFT", 0, -yOffset)
-	labelText:SetTextColor(0.85, 0.85, 0.88, 1)
-	labelText:SetText(label)
-	local controlFrame = Widget.Unwrap(control)
-	controlFrame:ClearAllPoints(); controlFrame:SetPoint("RIGHT", panel, "TOPRIGHT", 0, -yOffset)
 end
 
 function PageKit.RowGrid(tab, gridOptions)
@@ -172,63 +124,6 @@ function PageKit.RowGrid(tab, gridOptions)
 		yOffset = yOffset + rowHeight + gap
 		Sync()
 		return row
-	end
-
-	function grid:SyncDim(enabled)
-		local dim = not enabled
-		container:SetAlpha(dim and 0.35 or 1)
-		if not container._blocker then
-			local blocker = CreateFrame("Frame", nil, container)
-			blocker:SetAllPoints()
-			blocker:SetFrameLevel(container:GetFrameLevel() + 60)
-			blocker:EnableMouse(true)
-			blocker:Hide()
-			container._blocker = blocker
-		end
-		container._blocker:SetShown(dim and true or false)
-	end
-
-	return grid
-end
-
-function PageKit.CheckGrid(tab, gridOptions)
-	gridOptions = gridOptions or {}
-	local columnCount = gridOptions.columns or 3
-	local gap = gridOptions.gap or 10
-	local rowHeight = gridOptions.rowHeight or 28
-	local width = tab.width or 640
-	local colWidth = math.floor((width - gap * (columnCount - 1)) / columnCount)
-
-	local container = CreateFrame("Frame", nil, tab.child)
-	container:SetWidth(width)
-	container:SetHeight(1)
-	container.layoutHeight = 1
-	BUILib.Layout.Add(tab, container, 8)
-
-	local cellCount = 0
-	local lastHeight = 1
-
-	local function Sync()
-		local lineCount = math.ceil(cellCount / columnCount)
-		local totalHeight = math.max(lineCount * rowHeight, 1)
-		container:SetHeight(totalHeight)
-		container.layoutHeight = totalHeight
-		tab:AddY(totalHeight - lastHeight)
-		lastHeight = totalHeight
-	end
-
-	local grid = {}
-
-	function grid:Add(label, checked, callback, tooltip)
-		local column = cellCount % columnCount
-		local line = math.floor(cellCount / columnCount)
-		cellCount = cellCount + 1
-		local cell = BUILib.Controls.StampCheckbox(container, label, checked, callback, nil, true, tooltip, "small")
-		local cellFrame = cell.frame or cell
-		cellFrame:ClearAllPoints()
-		cellFrame:SetPoint("TOPLEFT", container, "TOPLEFT", column * (colWidth + gap), -(line * rowHeight) - math.floor((rowHeight - (cellFrame:GetHeight() or 18)) / 2))
-		Sync()
-		return cell
 	end
 
 	return grid

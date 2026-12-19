@@ -147,13 +147,6 @@ function Controls.Dropdown(parent, label, items, selected, callback, tooltip, wi
 		local fontPath = GetFontPath(state.value)
 		BUILib.WriteFont(buttonText, fontPath or BUILib.Font, FONT_SIZE, "")
 	end
-	local function ClearRowPool()
-		for index = #rowPool, 1, -1 do
-			local row = rowPool[index]
-			row:Hide(); row:SetParent(nil)
-			rowPool[index] = nil
-		end
-	end
 	local function GetRow(index)
 		if rowPool[index] then rowPool[index]:SetHeight(rowHeight); rowPool[index]:Show(); return rowPool[index] end
 		local row = CreateFrame("Button", nil, scrollChild); row:SetHeight(rowHeight)
@@ -246,13 +239,6 @@ function Controls.Dropdown(parent, label, items, selected, callback, tooltip, wi
 	UpdateButtonDisplay()
 	function container:GetValue() return state.value end
 	function container:SetValue(value) state.value = value; UpdateButtonDisplay() end
-	function container:SetItems(newItems)
-		state.items = newItems; iconMode = HasIcons(); rowHeight = iconMode and ICON_ROW_HEIGHT or ROW_HEIGHT
-		ClearRowPool()
-		buttonIcon:SetShown(iconMode); buttonText:SetPoint("LEFT", iconMode and BUTTON_ICON_TEXT_OFFSET or 10, 0)
-		buttonText:SetTextColor(unpack(Theme.text.primary))
-		UpdateButtonDisplay()
-	end
 	local nativeSetWidth = container.SetWidth
 	function container:SetWidth(newWidth)
 		state.width = newWidth; nativeSetWidth(container, newWidth)
