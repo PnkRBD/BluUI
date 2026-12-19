@@ -27,7 +27,7 @@ Theme.sidebar = {
 
 Theme.window = {
 	dark = {
-		background = {0.049, 0.049, 0.058, 0.97},
+		background = {0.068, 0.068, 0.08, 0.97},
 		titleBar   = {0, 0, 0, 0},
 		sidebar    = {0, 0, 0, 0},
 		divider    = {0.136, 0.136, 0.16, 1},

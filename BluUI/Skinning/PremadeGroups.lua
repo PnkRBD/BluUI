@@ -27,7 +27,7 @@ local LEVEL = { popover = 40 }
 local BESIDE = {
 	barTop = 54, square = 44, squareGap = 4, groupGap = 10, rowGap = 20, nameSize = 12, fullName = 90, namePad = 6,
 	filtersW = 96, tagPad = 8, crossSize = 9, tagGap = 6, tagRoom = 210, searchW = 290,
-	window = 0.72, stripe = 0.92, edge = 2, faint = 0.5, background = 0.85,
+	window = 1, stripe = 1.28, edge = 2, faint = 0.5, background = 1,
 }
 BESIDE.chipsTop = BESIDE.barTop + BESIDE.square + BESIDE.rowGap
 local POP = {

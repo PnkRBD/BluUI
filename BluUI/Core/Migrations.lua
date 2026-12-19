@@ -31,7 +31,7 @@ function BUI.FixLegacyValues(targetTable)
 	FixLegacyValues(targetTable, 1)
 end
 
-local PROFILE_MIGRATION_VERSION = 40
+local PROFILE_MIGRATION_VERSION = 41
 
 local AURA_GROUP_KINDS = { 'buffs', 'debuffs', 'bigDef', 'crowdControl' }
 
@@ -473,6 +473,18 @@ local function LowerPowerTexts(profile)
 end
 
 local FLASH_LOOK = { 'textSize', 'font', 'textColor', 'sound', 'playSound', 'tts', 'posX', 'centerHorizontally', 'anchorFrame', 'anchorPoint', 'anchorOffsetX' }
+
+local function LiftDarkTrackerCard(profile)
+	local skinning = rawget(profile, 'skinning')
+	local tracker = type(skinning) == 'table' and rawget(skinning, 'objectivetrackerSettings')
+	local tint = type(tracker) == 'table' and rawget(tracker, 'cardTextureColor')
+	if type(tint) ~= 'table' then return end
+
+	local window = BUI.BUILibClient.Layout.DefaultColor('skinBackground', 'dark')
+	if tint[1] < window[1] and tint[2] < window[2] and tint[3] < window[3] then
+		tracker.cardTextureColor = nil
+	end
+end
 
 local function MatchHolyLightToFlash(profile)
 	local flash = rawget(profile, 'paladinInfusionOfLight')
@@ -1290,6 +1302,11 @@ function BUI.MigrateProfile(profile)
 	if not general._holyLightLikeFlash then
 		general._holyLightLikeFlash = true
 		MatchHolyLightToFlash(profile)
+	end
+
+	if not general._trackerCardLikeWindows then
+		general._trackerCardLikeWindows = true
+		LiftDarkTrackerCard(profile)
 	end
 
 	general._buiMigrationVersion = PROFILE_MIGRATION_VERSION
