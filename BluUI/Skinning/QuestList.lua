@@ -191,9 +191,10 @@ end
 
 local function ApplyAllFonts()
 	local key = FontKey()
-	if List.fontKey == key then return end
+	if List.fontKey == key then return false end
 	List.fontKey = key
 	for fontString, role in pairs(List.texts) do ApplyText(fontString, role) end
+	return true
 end
 
 local function NewLine(text, countText, have, need, done)
@@ -1086,7 +1087,7 @@ end
 function List.Refresh()
 	local panel = List.panel
 	if not List.enabled or not panel or List.faded then return end
-	ApplyAllFonts()
+	local fontsChanged = ApplyAllFonts()
 	List.waitingForItems = nil
 
 	local settings = Tracker.Settings()
@@ -1169,6 +1170,7 @@ function List.Refresh()
 	panel:SetHeight(math.min(top + Scaled(PAD / 2), maxHeight))
 	panel:SetShown(tracked and top > 0)
 	List.PlaceItem()
+	if fontsChanged then List.RefreshSoon() end
 end
 
 function List.Repaint()
@@ -1248,6 +1250,7 @@ function List.Sync()
 		if not List.faded then
 			List.Wire()
 			List.Refresh()
+			List.RefreshSoon()
 		end
 	else
 		List.Unwire()
@@ -1272,6 +1275,7 @@ function List.SetFaded(faded)
 	end
 	List.Wire()
 	List.Refresh()
+	List.RefreshSoon()
 end
 
 local function FadeForPetBattle(active)
