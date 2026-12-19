@@ -1081,7 +1081,8 @@ function Strip.FillTitle(row, entry, settings)
 	local info = entry.info
 	local dungeon, title = entry.activity.label, info.name
 	local bare = info.censored or not title or IsSecret(title)
-	row.nameText:SetText(bare and dungeon or (dungeon .. '  ' .. Strip.NoteColour() .. title .. '|r'))
+	local note = '|cff' .. BUI.Hex(Painter.Color('skinLabel'))
+	row.nameText:SetText(bare and dungeon or (dungeon .. '  ' .. note .. title .. '|r'))
 	row.subText:SetText(Strip.Subtitle(entry, settings))
 end
 
