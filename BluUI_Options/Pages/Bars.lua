@@ -318,7 +318,7 @@ BUI.PageEngine.RegisterPage('castbars', {
 	OnBuild = function(pageFrame)
 		fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
 		textures = BUI.BuildTextureDropdownItems(BUI.C.GLOBAL_OPTION)
-		local page = Layout.Page(pageFrame, nil, PAGE_WIDTH)
+		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		local tab = page:GetTab(1)
 		local rail
 		rail = Layout.RailPage(tab, { window = Window() }, {

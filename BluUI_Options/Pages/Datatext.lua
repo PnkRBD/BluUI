@@ -456,7 +456,7 @@ BUI.PageEngine.RegisterPage('datatext', {
 	icon = 'text',
 	OnBuild = function(pageFrame)
 		fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
-		local page = Layout.Page(pageFrame, nil, PAGE_WIDTH)
+		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		Current()
 		local rail
 		rail = Layout.RailPage(page:GetTab(1), { window = Window() }, {

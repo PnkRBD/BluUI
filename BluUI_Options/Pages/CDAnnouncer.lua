@@ -595,7 +595,7 @@ BUI.PageEngine.RegisterPage('cdAnnouncer', {
 		sounds = BUI.BuildSoundDropdownItems()
 		cachedID = nil
 		local cfg = Config()
-		local page = Layout.Page(pageFrame, nil, PAGE_WIDTH)
+		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		local tab = page:GetTab(1)
 		local rail
 		rail = Layout.RailPage(tab, { window = Window() }, {

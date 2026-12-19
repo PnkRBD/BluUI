@@ -1293,7 +1293,7 @@ BUI.PageEngine.RegisterPage('power', {
 	icon = 'power',
 	OnBuild = function(pageFrame)
 		fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
-		local page = Layout.Page(pageFrame, nil, PAGE_WIDTH)
+		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		local tab = page:GetTab(1)
 		local enabled = BUI.IsModuleEnabled('power')
 		local rail

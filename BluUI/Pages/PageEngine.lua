@@ -50,9 +50,8 @@ local function CreateWindow()
 		icon         = BUI.C.ICON_PATH,
 		minWidth     = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT, pageWidth = 960,
 		version      = BUI.Version, sidebarWidth = 220,
-		strata       = 'FULLSCREEN_DIALOG', frameLevel = 200, escapable = true,
+		strata       = 'FULLSCREEN_DIALOG', frameLevel = 200,
 		globalName   = 'BluUIFrame', footerButtons = BUI.Scale.GetFooterButtons(),
-		clampedToScreen = false,
 		theme        = BUI.GetDB().windowTheme,
 		resolveFont  = BUI.FetchFont,
 		card         = {

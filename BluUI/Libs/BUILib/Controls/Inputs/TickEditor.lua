@@ -1,202 +1,225 @@
-local BUILib = LibStub("BUILib")
+local BUILib = LibStub('BUILib')
 if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
 local Theme = BUILib.Theme
 local Widget = BUILib.Widget
 
 function Controls.TickEditor(parent, options)
-	options = options or {}
-	local track = CreateFrame("Button", nil, Widget.Unwrap(parent))
+	local track = CreateFrame('Button', nil, Widget.Unwrap(parent))
 	track:SetSize(220, 24)
-	track:RegisterForClicks("LeftButtonUp")
+	track:RegisterForClicks('LeftButtonUp')
 
-	local backgroundTexture = track:CreateTexture(nil, "BACKGROUND")
-	backgroundTexture:SetAllPoints()
-	backgroundTexture:SetColorTexture(0.13, 0.13, 0.145, 1)
+	local background = track:CreateTexture(nil, 'BACKGROUND')
+	background:SetAllPoints()
+	background:SetColorTexture(0.13, 0.13, 0.145, 1)
 
-	local hint = track:CreateFontString(nil, "OVERLAY")
-	BUILib.WriteFont(hint, BUILib.GetFont(), 9, "")
+	local hint = track:CreateFontString(nil, 'OVERLAY')
+	BUILib.WriteFont(hint, BUILib.GetFont(), 9, '')
 	hint:SetTextColor(0.45, 0.45, 0.48, 1)
-	hint:SetPoint("CENTER")
-	hint:SetText("Click to add a tick")
+	hint:SetPoint('CENTER')
+	hint:SetText('Click to add a tick')
 
-	local ghost = track:CreateTexture(nil, "ARTWORK")
+	local ghost = track:CreateTexture(nil, 'ARTWORK')
 	ghost:SetColorTexture(1, 1, 1, 1)
 	ghost:SetWidth(2)
 	ghost:Hide()
 
-	local label = track:CreateFontString(nil, "OVERLAY")
-	BUILib.WriteFont(label, BUILib.GetFont(), 10, "OUTLINE")
+	local label = track:CreateFontString(nil, 'OVERLAY')
+	BUILib.WriteFont(label, BUILib.GetFont(), 10, 'OUTLINE')
 	label:Hide()
 
 	local markers = {}
-	local dragIndex
+	local draggedIndex
 	local hovering = false
+	local DrawMarkers
 
-	local function LineColor()
-		if options.color then return options.color() end
-		return 1, 1, 1, 0.6
+	local function PercentX(percent)
+		return track:GetWidth() * percent / 100
 	end
 
 	local function CursorPercent()
-		local scale = track:GetEffectiveScale()
-		local x = GetCursorPosition() / scale - (track:GetLeft() or 0)
-		local width = track:GetWidth()
-		if not width or width <= 0 then return 50 end
-		return math.max(1, math.min(99, math.floor(x / width * 100 + 0.5)))
+		local x = GetCursorPosition() / track:GetEffectiveScale() - track:GetLeft()
+		local percent = math.floor(x / track:GetWidth() * 100 + 0.5)
+		return math.clamp(percent, 1, 99)
 	end
 
 	local function PlaceLine(region, percent)
-		local x = (track:GetWidth() or 0) * percent / 100
+		local x = PercentX(percent)
 		region:ClearAllPoints()
-		region:SetPoint("TOP", track, "TOPLEFT", x, 0)
-		region:SetPoint("BOTTOM", track, "BOTTOMLEFT", x, 0)
+		region:SetPoint('TOP', track, 'TOPLEFT', x, 0)
+		region:SetPoint('BOTTOM', track, 'BOTTOMLEFT', x, 0)
 	end
 
 	local function ShowLabel(percent, red, green, blue)
-		label:SetText(percent .. "%")
-		label:SetTextColor(red or 1, green or 1, blue or 1, 1)
+		local x = PercentX(percent)
+		label:SetText(percent .. '%')
+		label:SetTextColor(red, green, blue, 1)
 		label:ClearAllPoints()
-		local x = (track:GetWidth() or 0) * percent / 100
 
 		if percent > 85 then
-			label:SetPoint("RIGHT", track, "LEFT", x - 6, 0)
+			label:SetPoint('RIGHT', track, 'LEFT', x - 6, 0)
 		else
-			label:SetPoint("LEFT", track, "LEFT", x + 6, 0)
+			label:SetPoint('LEFT', track, 'LEFT', x + 6, 0)
 		end
 		label:Show()
 	end
 
-	local function StartDriver()
-		track:SetScript("OnUpdate", track.Driver)
+	local function HoveredMarker()
+		for _, marker in ipairs(markers) do
+			if marker:IsShown() and marker:IsMouseOver() then return marker end
+		end
 	end
 
-	local function StopDriver()
-		if not dragIndex and not hovering then
-			track:SetScript("OnUpdate", nil)
+	local function FollowCursor()
+		if draggedIndex then
+			local list = options.get()
+			local percent = CursorPercent()
+			if list[draggedIndex] ~= percent then
+				list[draggedIndex] = percent
+				DrawMarkers()
+				options.onChange()
+			end
+
+			local red, green, blue = Theme.GetAccent()
+			ShowLabel(percent, red, green, blue)
+			ghost:Hide()
+			return
+		end
+
+		if not track:IsMouseOver() then
 			ghost:Hide()
 			label:Hide()
+			return
 		end
+
+		local marker = HoveredMarker()
+		if marker then
+			ghost:Hide()
+			ShowLabel(options.get()[marker.index], 1, 1, 1)
+			return
+		end
+
+		local percent = CursorPercent()
+		local red, green, blue = Theme.GetAccent()
+		PlaceLine(ghost, percent)
+		ghost:SetVertexColor(red, green, blue, 0.6)
+		ghost:Show()
+		ShowLabel(percent, red, green, blue)
 	end
 
-	local function Layout()
+	local function StartFollowing()
+		track:SetScript('OnUpdate', FollowCursor)
+	end
+
+	local function StopFollowing()
+		if draggedIndex or hovering then return end
+
+		track:SetScript('OnUpdate', nil)
+		ghost:Hide()
+		label:Hide()
+	end
+
+	local function Commit()
 		local list = options.get()
-		local lineWidth = math.max(2, (options.width and options.width()) or 1)
-		local red, green, blue, alpha = LineColor()
-		for tickIndex = 1, #list do
-			local marker = markers[tickIndex]
-			if not marker then
-				marker = CreateFrame("Button", nil, track)
-				marker:SetWidth(12)
-				marker:RegisterForClicks("RightButtonUp")
-				marker:RegisterForDrag("LeftButton")
-				marker.line = marker:CreateTexture(nil, "ARTWORK")
-				marker.line:SetColorTexture(1, 1, 1, 1)
-				marker.line:SetPoint("TOP")
-				marker.line:SetPoint("BOTTOM")
-				marker:SetScript("OnClick", function(self, buttonName)
-					if buttonName == "RightButton" and not dragIndex then
-						table.remove(options.get(), self.index)
-						track.Commit()
-					end
-				end)
-				marker:SetScript("OnDragStart", function(self)
-					dragIndex = self.index
-					StartDriver()
-				end)
-				marker:SetScript("OnDragStop", function()
-					dragIndex = nil
-					track.Commit()
-					StopDriver()
-				end)
-				marker:SetScript("OnEnter", function(self)
-					hovering = true
-					StartDriver()
-					local accentRed, accentGreen, accentBlue = Theme.GetAccent()
-					self.line:SetVertexColor(accentRed, accentGreen, accentBlue, 1)
-					if Widget.ShowTip then Widget.ShowTip(self, "Drag to move, right-click to remove") end
-				end)
-				marker:SetScript("OnLeave", function(self)
-					hovering = track:IsMouseOver()
-					StopDriver()
-					local lineRed, lineGreen, lineBlue, lineAlpha = LineColor()
-					self.line:SetVertexColor(lineRed, lineGreen, lineBlue, lineAlpha or 0.6)
-					if Widget.HideTip then Widget.HideTip() end
-				end)
-				markers[tickIndex] = marker
-			end
-			marker.index = tickIndex
+		table.sort(list)
+		for index = #list, 2, -1 do
+			if list[index] == list[index - 1] then table.remove(list, index) end
+		end
+
+		options.onChange()
+		DrawMarkers()
+	end
+
+	local function RemoveMarker(marker)
+		if draggedIndex then return end
+
+		table.remove(options.get(), marker.index)
+		Commit()
+	end
+
+	local function StartDrag(marker)
+		draggedIndex = marker.index
+		StartFollowing()
+	end
+
+	local function StopDrag()
+		draggedIndex = nil
+		Commit()
+		StopFollowing()
+	end
+
+	local function MarkerEnter(marker)
+		local red, green, blue = Theme.GetAccent()
+		hovering = true
+		StartFollowing()
+		marker.line:SetVertexColor(red, green, blue, 1)
+		Widget.ShowTip(marker, 'Drag to move, right-click to remove')
+	end
+
+	local function MarkerLeave(marker)
+		hovering = track:IsMouseOver()
+		StopFollowing()
+		marker.line:SetVertexColor(options.color())
+		Widget.HideTip()
+	end
+
+	local function NewMarker()
+		local marker = CreateFrame('Button', nil, track)
+		marker:SetWidth(12)
+		marker:RegisterForClicks('RightButtonUp')
+		marker:RegisterForDrag('LeftButton')
+
+		marker.line = marker:CreateTexture(nil, 'ARTWORK')
+		marker.line:SetColorTexture(1, 1, 1, 1)
+		marker.line:SetPoint('TOP')
+		marker.line:SetPoint('BOTTOM')
+
+		marker:SetScript('OnClick', RemoveMarker)
+		marker:SetScript('OnDragStart', StartDrag)
+		marker:SetScript('OnDragStop', StopDrag)
+		marker:SetScript('OnEnter', MarkerEnter)
+		marker:SetScript('OnLeave', MarkerLeave)
+		return marker
+	end
+
+	function DrawMarkers()
+		local list = options.get()
+		local lineWidth = math.max(2, options.width())
+		local red, green, blue, alpha = options.color()
+
+		for index, percent in ipairs(list) do
+			local marker = markers[index] or NewMarker()
+			markers[index] = marker
+			marker.index = index
 			marker.line:SetWidth(lineWidth)
-			marker.line:SetVertexColor(red, green, blue, alpha or 0.6)
-			PlaceLine(marker, list[tickIndex] or 0)
+			marker.line:SetVertexColor(red, green, blue, alpha)
+			PlaceLine(marker, percent)
 			marker:Show()
 		end
-		for markerIndex = #list + 1, #markers do markers[markerIndex]:Hide() end
+
+		for index = #list + 1, #markers do markers[index]:Hide() end
 		hint:SetShown(#list == 0)
 	end
 
-	function track.Commit()
-		local list = options.get()
-		table.sort(list)
-		for tickIndex = #list, 2, -1 do
-			if list[tickIndex] == list[tickIndex - 1] then table.remove(list, tickIndex) end
-		end
-		if options.onChange then options.onChange() end
-		Layout()
-	end
-
-	function track.Driver()
-		if dragIndex then
-			local list = options.get()
-			local percent = CursorPercent()
-			if list[dragIndex] ~= percent then
-				list[dragIndex] = percent
-				Layout()
-				if options.onChange then options.onChange() end
-			end
-			local accentRed, accentGreen, accentBlue = Theme.GetAccent()
-			ShowLabel(percent, accentRed, accentGreen, accentBlue)
-			ghost:Hide()
-		elseif track:IsMouseOver() then
-			local hoveredMarker
-			for markerIndex = 1, #markers do
-				if markers[markerIndex]:IsShown() and markers[markerIndex]:IsMouseOver() then hoveredMarker = markers[markerIndex]; break end
-			end
-			if hoveredMarker then
-				ghost:Hide()
-				ShowLabel(options.get()[hoveredMarker.index] or 0, 1, 1, 1)
-			else
-				local percent = CursorPercent()
-				local accentRed, accentGreen, accentBlue = Theme.GetAccent()
-				PlaceLine(ghost, percent)
-				ghost:SetVertexColor(accentRed, accentGreen, accentBlue, 0.6)
-				ghost:Show()
-				ShowLabel(percent, accentRed, accentGreen, accentBlue)
-			end
-		else
-			ghost:Hide()
-			label:Hide()
-		end
-	end
-
-	track:SetScript("OnEnter", function()
+	track:SetScript('OnEnter', function()
 		hovering = true
-		StartDriver()
+		StartFollowing()
 	end)
-	track:SetScript("OnLeave", function()
+	track:SetScript('OnLeave', function()
 		hovering = false
-		StopDriver()
+		StopFollowing()
 	end)
-	track:SetScript("OnClick", function()
+	track:SetScript('OnClick', function()
 		local list = options.get()
 		local percent = CursorPercent()
-		for _, value in ipairs(list) do if value == percent then return end end
-		list[#list + 1] = percent
-		track.Commit()
-	end)
-	track:SetScript("OnSizeChanged", Layout)
+		if tContains(list, percent) then return end
 
-	track.Refresh = Layout
-	Layout()
+		table.insert(list, percent)
+		Commit()
+	end)
+	track:SetScript('OnSizeChanged', DrawMarkers)
+
+	track.Refresh = DrawMarkers
+	DrawMarkers()
 	return Widget.Wrap(track)
 end

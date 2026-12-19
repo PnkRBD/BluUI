@@ -1226,7 +1226,7 @@ local function IconPicker(ui)
 			tab = index
 			Fill()
 		end) + GAP
-		scroll = Widget.Unwrap(Controls.ScrollFrame(frame, width, PICK_ROW * PICK_ROWS + 8, 1, width - 16))
+		scroll = Widget.Unwrap(Controls.ScrollFrame(frame, width, PICK_ROW * PICK_ROWS + 8, width - 16))
 		scroll:SetPoint('TOPLEFT', x, -y)
 		empty = ui.Text(scroll.child, 'Nothing matches.', 12, 'muted', width - 32)
 		empty:SetPoint('TOPLEFT', 8, -10)
@@ -1532,7 +1532,7 @@ BUI.PageEngine.RegisterPage('minimap', {
 	icon = 'minimap',
 	OnBuild = function(pageFrame)
 		fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
-		local page = Layout.Page(pageFrame, nil, PAGE_WIDTH)
+		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		local enabled = BUI.IsModuleEnabled('minimap')
 		local rail
 		rail = Layout.RailPage(page:GetTab(1), { window = Window() }, {

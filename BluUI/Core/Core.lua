@@ -71,7 +71,6 @@ BUI.BUILibClient = BUILib.NewClient('BluUI', {
 	default   = true,
 })
 BUI.Modals = BUI.BUILibClient.Modals
-BUILib.Controls.SetColorPickerDB(BUI.GetDB)
 BUI.Version = C_AddOns.GetAddOnMetadata(ADDON_NAME, 'Version')
 
 local reloadRefused = false
@@ -226,8 +225,6 @@ function Addon:OnInitialize()
 
 	BUI.db = AceDB:New('BluUI_DB', BUI.Defaults, true)
 
-	BUI.BUILibClient.SetCardStyle('datasheet')
-
 	if isNewChar and BUI.db.global.defaultProfile then
 		local target = BUI.db.global.defaultProfile
 		if target ~= BUI.db:GetCurrentProfile() then
@@ -256,8 +253,6 @@ function Addon:OnEnable()
 	BUI.Pixel.Sync()
 	BUI.ApplyScale()
 	BUI.BUILibClient.SetFont(BUI.WindowFont())
-
-	BUI.BUILibClient.defaultWidth = BUI.C.PAGE_CONTENT_W
 	BUI.BUILibClient.bodyFont = BUI.GetGlobalFont()
 
 	bootedModules = {}
@@ -268,8 +263,6 @@ function Addon:OnEnable()
 	if BUI.IsModuleEnabled('groupFrames') then BUI.GroupFrames.Initialize() end
 	if BUI.IsModuleEnabled('cdm') then BUI.CDM.Initialize() end
 	if BUI.IsModuleEnabled('castBars') then C_Timer.After(0.1, BUI.CastBar.RefreshAll) end
-
-	BUI.BUILibClient.Layout.SetStyle(BUI.db.global.layoutStyle)
 
 	local function ReassertBUILib()
 		BUILib.SetDefaultClient(BUI.BUILibClient)

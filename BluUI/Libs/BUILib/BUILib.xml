@@ -4,7 +4,6 @@
     <Script file="Core\Theme.lua"/>
     <Script file="Core\Widget.lua"/>
     <Script file="Core\Glyphs.lua"/>
-    <Script file="Core\NavChip.lua"/>
     <Script file="Core\Skin.lua"/>
     <Script file="Core\Layout.lua"/>
     <Script file="Core\Modals.lua"/>
@@ -12,39 +11,24 @@
 
     <Script file="Controls\Buttons\Button.lua"/>
     <Script file="Controls\Buttons\Icon.lua"/>
-    <Script file="Controls\Buttons\ToolButton.lua"/>
     <Script file="Controls\Text\Text.lua"/>
-    <Script file="Controls\Toggles\Toggle.lua"/>
     <Script file="Controls\Toggles\ToggleVariants.lua"/>
-    <Script file="Controls\Inputs\Slider.lua"/>
-    <Script file="Controls\Inputs\CompactSlider.lua"/>
     <Script file="Controls\Inputs\Stepper.lua"/>
     <Script file="Controls\Inputs\TextBox.lua"/>
     <Script file="Controls\Menus\Dropdown.lua"/>
     <Script file="Controls\Menus\ContextMenu.lua"/>
     <Script file="Controls\Menus\Popover.lua"/>
-    <Script file="Controls\Text\CategoryLabel.lua"/>
-    <Script file="Controls\Text\InfoBox.lua"/>
     <Script file="Controls\Color\ColorSwatch.lua"/>
     <Script file="Controls\Inputs\TickEditor.lua"/>
     <Script file="Controls\Containers\ScrollFrame.lua"/>
-    <Script file="Controls\Display\Preview.lua"/>
 
     <Script file="Controls\Inputs\SearchBox.lua"/>
-    <Script file="Controls\Inputs\Tags.lua"/>
-    <Script file="Controls\Inputs\Frames.lua"/>
     <Script file="Controls\Containers\TabLineBar.lua"/>
-    <Script file="Controls\Cards\Card.lua"/>
     <Script file="Controls\Color\ColorPicker.lua"/>
 
-    <Script file="Controls\Cards\SettingsCard.lua"/>
     <Script file="Controls\Cards\SettingRow.lua"/>
     <Script file="Controls\Lists\ItemList.lua"/>
 
-    <Script file="Core\LayoutControls.lua"/>
-    <Script file="PageKit\Core.lua"/>
-    <Script file="PageKit\Locks.lua"/>
-    <Script file="PageKit\Bands.lua"/>
     <Script file="Core\Window.lua"/>
     <Script file="Core\TopNavWindow.lua"/>
     <Script file="Core\TablePage.lua"/>

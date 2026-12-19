@@ -273,7 +273,7 @@ local function ShowPresetDialog(preset)
 	local summary = Modals.CreateMessage(dialog, '', 'LEFT', title, -6)
 	local listWidth = DIALOG_WIDTH - DIALOG_PAD * 2
 	local boardWidth = listWidth - SCROLL_ROOM
-	local list = Controls.ScrollFrame(dialog, listWidth, DIALOG_HEIGHT - LIST_TOP - LIST_BOTTOM, 1, boardWidth)
+	local list = Controls.ScrollFrame(dialog, listWidth, DIALOG_HEIGHT - LIST_TOP - LIST_BOTTOM, boardWidth)
 	Widget.Unwrap(list):SetPoint('TOPLEFT', DIALOG_PAD, -LIST_TOP)
 
 	local picked, switches, differs = {}, {}, {}
@@ -756,7 +756,7 @@ BUI.PageEngine.RegisterPage('qol', {
 	buttonText = 'Quality of life',
 	icon = 'plus',
 	OnBuild = function(pageFrame)
-		local page = Layout.Page(pageFrame, nil, PAGE_WIDTH)
+		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		local rail = Layout.RailPage(page:GetTab(1), { window = Window() }, {
 			icon = 'plus',
 			title = 'Quality of life',

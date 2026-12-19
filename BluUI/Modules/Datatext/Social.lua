@@ -761,7 +761,7 @@ local function BuildSocialPanel()
         panel.scroll:UpdateScroll()
     end)
 
-    local scroll = Controls.ScrollFrame(panel, Pixel.Scale(initialContainerWidth), Pixel.Scale(SOCIAL_MAX_ROWS * SOCIAL_ROW_HEIGHT + 4), nil, Pixel.Scale(initialChildWidth)).frame
+    local scroll = Controls.ScrollFrame(panel, Pixel.Scale(initialContainerWidth), Pixel.Scale(SOCIAL_MAX_ROWS * SOCIAL_ROW_HEIGHT + 4), Pixel.Scale(initialChildWidth)).frame
     scroll:ClearAllPoints()
     scroll:SetPoint('TOPLEFT', Pixel.Scale(8), Pixel.Scale(-44))
     panel.scroll = scroll

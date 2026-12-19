@@ -567,9 +567,11 @@ local function ShowSlotBlacklistModal(CDM, viewerKey, RefreshIconList, spec)
 	curBtnFrame:SetPoint('TOPLEFT', blHint, 'BOTTOMLEFT', 0, Pixel.Scale(-8))
 	if not spec.currentID then curBtnFrame:SetEnabled(false) end
 
-	blList = Controls.ItemList(dialog, nil, 340, 140, nil, function(row)
-		SetBlacklisted(row.id, nil)
-	end, nil, nil, false, nil, true)
+	blList = Controls.ItemList(dialog, {
+		width = 340,
+		height = 140,
+		onRemove = function(row) SetBlacklisted(row.id, nil) end,
+	})
 	blList.frame:SetPoint('TOPLEFT', curBtnFrame, 'BOTTOMLEFT', 0, Pixel.Scale(-8))
 	RebuildBlList()
 
@@ -795,7 +797,7 @@ local function ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, Refr
 		FitHeight()
 	end
 
-	local glowModeDD = Controls.Dropdown(dialog, nil, {
+	local glowModeDD = Controls.Dropdown(dialog, {
 		{ value = 'always', text = 'Whole Buff' },
 		{ value = 'below', text = 'Only While Expiring' },
 		{ value = 'above', text = 'Only While Fresh' },
@@ -810,7 +812,7 @@ local function ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, Refr
 	for _, def in ipairs(CDM.GLOW_TYPES) do
 		table.insert(glowStyleOptions, { value = def.id, text = def.name })
 	end
-	local glowStyleDD = Controls.Dropdown(dialog, nil, glowStyleOptions, glowStyle, function(val)
+	local glowStyleDD = Controls.Dropdown(dialog, glowStyleOptions, glowStyle, function(val)
 		glowStyle = val
 	end, nil, halfW)
 	local glowStyleDDFrame = glowStyleDD.frame
@@ -869,14 +871,14 @@ local function ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, Refr
 	soundLabel:SetTextColor(0.5, 0.5, 0.5)
 	soundLabel:SetPoint('LEFT', fontLabel, 'LEFT', halfW + 10, 0)
 
-	local warnFontDD = Controls.Dropdown(dialog, nil, BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION), warningFont or BUI.C.GLOBAL_OPTION, function(val)
+	local warnFontDD = Controls.Dropdown(dialog, BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION), warningFont or BUI.C.GLOBAL_OPTION, function(val)
 		warningFont = val ~= BUI.C.GLOBAL_OPTION and val or nil
 	end, nil, halfW)
 	local warnFontDDFrame = warnFontDD.frame
 	warnFontDDFrame:SetPoint('TOPLEFT', fontLabel, 'BOTTOMLEFT', 0, -2)
 
 	local warningSound = existingWarning.sound
-	local warnSoundDD = Controls.Dropdown(dialog, nil, SOUND_OPTIONS, warningSound or 0, function(val)
+	local warnSoundDD = Controls.Dropdown(dialog, SOUND_OPTIONS, warningSound or 0, function(val)
 		warningSound = val ~= 0 and val or nil
 		if val and val ~= 0 then PlaySound(val, 'Master') end
 	end, nil, halfW)
@@ -2042,7 +2044,7 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 	Section('Trigger')
 
 	local rowTrigger = Row('When')
-	local triggerDD = Controls.Dropdown(rowTrigger, nil, {
+	local triggerDD = Controls.Dropdown(rowTrigger, {
 		{ value = 'proc', text = 'It procs' },
 		{ value = 'appear', text = 'Its own buff is active' },
 		{ value = 'watch', text = 'Another buff is active' },
@@ -2055,7 +2057,7 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 	rowTrigger:Place(triggerDD, 300)
 
 	local rowWatch = Row('Buff to watch', function() return trigVal == 'watch' end)
-	local watchBox = Controls.TextBox(rowWatch, nil, watchText, nil, 'Only buffs shown in Buff Icons or Buff Bars can fire this alert.', 300)
+	local watchBox = Controls.TextBox(rowWatch, watchText, nil, 'Only buffs shown in Buff Icons or Buff Bars can fire this alert.', 300)
 	rowWatch:Place(watchBox, 300)
 	watchEdit = Widget.Unwrap(watchBox).editbox
 
@@ -2094,7 +2096,7 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 
 	local rowLight = Row('Light up', function() return trigVal ~= 'proc' end)
 	local cooldownLabel = legacyTargetID and ((C_Spell.GetSpellName(legacyTargetID) or 'Target') .. "'s icon") or "This spell's icon"
-	local lightDD = Controls.Dropdown(rowLight, nil, {
+	local lightDD = Controls.Dropdown(rowLight, {
 		{ value = 'cooldown', text = cooldownLabel },
 		{ value = '', text = "The buff's icon" },
 		{ value = 'both', text = 'Both icons' },
@@ -2106,7 +2108,7 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 	for _, def in ipairs(CDM.GLOW_TYPES) do
 		styleOptions[#styleOptions + 1] = { value = def.id, text = def.name }
 	end
-	local styleDD = Controls.Dropdown(rowStyle, nil, styleOptions, styleVal, function(val)
+	local styleDD = Controls.Dropdown(rowStyle, styleOptions, styleVal, function(val)
 		styleVal = val
 		RefreshGlowPreview()
 	end, nil, 160)
@@ -2137,7 +2139,7 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 	rowStyle:Place(colorCheck, colorCheckFrame:GetWidth())
 
 	local rowSpeed = Row('Speed')
-	local speedStep = Controls.Stepper(rowSpeed, nil, speedVal, 25, 400, 25, function(v)
+	local speedStep = Controls.Stepper(rowSpeed, speedVal, 25, 400, 25, function(v)
 		speedVal = v
 		RefreshGlowPreview()
 	end, 88, 24)
@@ -2146,20 +2148,20 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 
 	local rowPixel = Row('Pixel glow')
 	rowPixel:PlaceText('Lines')
-	local linesStep = Controls.Stepper(rowPixel, nil, linesVal, 4, 16, 1, function(v)
+	local linesStep = Controls.Stepper(rowPixel, linesVal, 4, 16, 1, function(v)
 		linesVal = v
 		RefreshGlowPreview()
 	end, 72, 24)
 	rowPixel:Place(linesStep, 72, 14)
 	rowPixel:PlaceText('Thickness')
-	local thickStep = Controls.Stepper(rowPixel, nil, thickVal, 1, 5, 1, function(v)
+	local thickStep = Controls.Stepper(rowPixel, thickVal, 1, 5, 1, function(v)
 		thickVal = v
 		RefreshGlowPreview()
 	end, 72, 24)
 	rowPixel:Place(thickStep, 72)
 
 	local rowWhile = Row('Glow while', function() return trigVal ~= 'proc' end)
-	local whileDD = Controls.Dropdown(rowWhile, nil, {
+	local whileDD = Controls.Dropdown(rowWhile, {
 		{ value = 'always', text = 'The buff is up' },
 		{ value = 'below', text = 'The buff is expiring' },
 		{ value = 'above', text = 'The buff is fresh' },
@@ -2171,23 +2173,23 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 
 	local rowTiming = Row('Timing', function() return trigVal ~= 'proc' and glowModeVal ~= 'always' end)
 	rowTiming:PlaceText('Threshold')
-	local threshStep = Controls.Stepper(rowTiming, nil, glowThreshVal, 1, 30, 1, function(v) glowThreshVal = v end, 72, 24)
+	local threshStep = Controls.Stepper(rowTiming, glowThreshVal, 1, 30, 1, function(v) glowThreshVal = v end, 72, 24)
 	rowTiming:Place(threshStep, 72, 4)
 	rowTiming:PlaceText('s', 14)
 	rowTiming:PlaceText('Duration')
-	local durStep = Controls.Stepper(rowTiming, nil, durVal, 0, 120, 1, function(v) durVal = v end, 72, 24)
+	local durStep = Controls.Stepper(rowTiming, durVal, 0, 120, 1, function(v) durVal = v end, 72, 24)
 	rowTiming:Place(durStep, 72, 4)
 	rowTiming:PlaceText(autoDur and ('s (auto ' .. autoDur .. ')') or 's')
 
 	Section('Alerts')
 
 	local rowMsg = Row('Message')
-	local msgToggle = Controls.Toggle(rowMsg, nil, msgOn, function(v)
+	local msgToggle = Controls.Toggle(rowMsg, msgOn, function(v)
 		msgOn = v
 		Refresh()
-	end, 0, true, 'Show this text on the icon while the alert is active.', 40)
+	end, 'Show this text on the icon while the alert is active.', 40)
 	rowMsg:Place(msgToggle, 40, 10)
-	local msgBox = Controls.TextBox(rowMsg, nil, msgTextVal, function(t) msgTextVal = t end, nil, 300)
+	local msgBox = Controls.TextBox(rowMsg, msgTextVal, function(t) msgTextVal = t end, nil, 300)
 	rowMsg:Place(msgBox, 300)
 	local msgEdit = Widget.Unwrap(msgBox).editbox
 	msgEdit:HookScript('OnTextChanged', function(box)
@@ -2196,13 +2198,13 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 	end)
 
 	local rowMsgStyle = Row('Message style', function() return msgOn end)
-	local posDD = Controls.Dropdown(rowMsgStyle, nil, CDM.PROC_MSG_POSITIONS, msgAnchorVal, function(val)
+	local posDD = Controls.Dropdown(rowMsgStyle, CDM.PROC_MSG_POSITIONS, msgAnchorVal, function(val)
 		msgAnchorVal = val
 		RefreshMsgPreview()
 	end, nil, 120)
 	rowMsgStyle:Place(posDD, 120)
 	rowMsgStyle:PlaceText('Size')
-	local sizeStep = Controls.Stepper(rowMsgStyle, nil, msgSizeVal, 8, 32, 1, function(v)
+	local sizeStep = Controls.Stepper(rowMsgStyle, msgSizeVal, 8, 32, 1, function(v)
 		msgSizeVal = v
 		RefreshMsgPreview()
 	end, 72, 24)
@@ -2236,25 +2238,25 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 
 	local rowMsgOffset = Row('Message offset', function() return msgOn end)
 	rowMsgOffset:PlaceText('X')
-	local offXStep = Controls.Stepper(rowMsgOffset, nil, msgOffXVal, -200, 200, 1, function(v)
+	local offXStep = Controls.Stepper(rowMsgOffset, msgOffXVal, -200, 200, 1, function(v)
 		msgOffXVal = v
 		RefreshMsgPreview()
 	end, 84, 24)
 	rowMsgOffset:Place(offXStep, 84, 14)
 	rowMsgOffset:PlaceText('Y')
-	local offYStep = Controls.Stepper(rowMsgOffset, nil, msgOffYVal, -200, 200, 1, function(v)
+	local offYStep = Controls.Stepper(rowMsgOffset, msgOffYVal, -200, 200, 1, function(v)
 		msgOffYVal = v
 		RefreshMsgPreview()
 	end, 84, 24)
 	rowMsgOffset:Place(offYStep, 84)
 
 	local rowTTS = Row('Text-to-speech')
-	local ttsToggle = Controls.Toggle(rowTTS, nil, ttsOn, function(v) ttsOn = v end, 0, true, nil, 40)
+	local ttsToggle = Controls.Toggle(rowTTS, ttsOn, function(v) ttsOn = v end, nil, 40)
 	rowTTS:Place(ttsToggle, 40, 10)
 	rowTTS:PlaceText('Speaks the message aloud when the alert fires.')
 
 	local rowSound = Row('Sound')
-	local soundDD = Controls.Dropdown(rowSound, nil, SOUND_OPTIONS, soundVal, function(val)
+	local soundDD = Controls.Dropdown(rowSound, SOUND_OPTIONS, soundVal, function(val)
 		soundVal = val
 		if val and val ~= 0 then PlaySound(val, 'Master') end
 	end, nil, 220)
@@ -2268,7 +2270,7 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 		local currentOverride = overrides[spellID]
 		initialIconText = currentOverride and tostring(currentOverride) or ''
 		local rowIcon = Row('Override texture')
-		local iconBox = Controls.TextBox(rowIcon, nil, initialIconText, nil, nil, 300)
+		local iconBox = Controls.TextBox(rowIcon, initialIconText, nil, nil, 300)
 		rowIcon:Place(iconBox, 300)
 		iconEdit = Widget.Unwrap(iconBox).editbox
 		iconEdit:HookScript('OnTextChanged', function(self)
@@ -2747,7 +2749,7 @@ local function BuildIconManagementContent(container, viewerKey, viewerSettings, 
 				local _, itemSpellID = C_Item.GetItemSpell(num)
 				Controls.ShowDragDropPicker(nil, num, itemSpellID or num,
 					function(selType, selID) DoAdd(selID, selType == 'item') end,
-					nil, nil, true
+					true
 				)
 				return
 			end
@@ -3085,20 +3087,20 @@ function BUI.BuildCDMIconManagementTab(tab, db)
 		return content
 	end
 
-	local grid = BUILib.PageKit.RowGrid(tab)
-	grid:Add({
-		spanFull = true,
+	local viewerRow = Controls.SettingRow(tab.child, {
+		width = tab.width,
 		title = 'Viewer',
 		description = 'Each viewer keeps its own icon list.',
 		controlWidth = 130,
 		control = function(row)
-			return Controls.Dropdown(row, nil, viewerItems, activeIdx, function(val)
+			return Controls.Dropdown(row, viewerItems, activeIdx, function(val)
 				activeIdx = val
 				BUI._cdmViewerIdx = val
 				ShowViewer(val)
 			end, nil, 120)
 		end,
 	})
+	Layout.Add(tab, Widget.Unwrap(viewerRow), 8)
 
 	dropdownAnchor = tab.lastControl
 	listH = math.max(200, tab.frame:GetHeight() - 270)

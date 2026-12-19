@@ -1,122 +1,120 @@
-local BUILib = LibStub("BUILib")
+local BUILib = LibStub('BUILib')
 if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
 local Theme = BUILib.Theme
 local Widget = BUILib.Widget
 
-function Controls.TabLineBar(parent, tabs, selected, callback, width)
-	width = width or 400
-	local ROW_HEIGHT = 32
-	local SHRINK = 12
-	local parentFrame = Widget.Unwrap(parent)
-	local container = CreateFrame("Frame", nil, parentFrame)
+local ROW_HEIGHT = 32
+local LINE_SHRINK = 12
+
+function Controls.TabLineBar(parent, names, selected, onSelect, width)
+	local container = CreateFrame('Frame', nil, Widget.Unwrap(parent))
+	container:SetSize(width, ROW_HEIGHT)
+
 	local buttons = {}
-	local state = {selected = selected or 1}
+	local sliding = false
 
 	local function LineTarget(index, button)
-		if index ~= state.selected then return 0 end
-		if button._hover then return button._w end
-		return math.max(2, Widget.EvenSize(button._w - SHRINK))
+		if index ~= selected then return 0 end
+		if button.hovered then return button.fullWidth end
+
+		return math.max(2, Widget.EvenSize(button.fullWidth - LINE_SHRINK))
 	end
 
-	local animating = false
-	local function StartLineAnim()
-		if animating then return end
-		animating = true
-		container:SetScript("OnUpdate", function(_, deltaTime)
-			local lerpFactor = 1 - math.exp(-16 * deltaTime)
-			local settled = true
-			for index, button in ipairs(buttons) do
-				local target = LineTarget(index, button)
-				local newWidth = button._lw + (target - button._lw) * lerpFactor
-				if math.abs(target - newWidth) < 0.5 then newWidth = target else settled = false end
-				button._lw = newWidth
-				if newWidth < 0.5 then
-					button.indicator:Hide()
-				else
-					button.indicator:SetWidth(newWidth)
-					button.indicator:Show()
-				end
-			end
-			if settled then
-				animating = false
-				container:SetScript("OnUpdate", nil)
-			end
-		end)
-	end
+	local function SlideLines(_, elapsed)
+		local step = 1 - math.exp(-16 * elapsed)
+		local settled = true
 
-	local function UpdateAll()
 		for index, button in ipairs(buttons) do
-			if index == state.selected then
+			local target = LineTarget(index, button)
+			local lineWidth = math.lerp(button.lineWidth, target, step)
+			if math.abs(target - lineWidth) < 0.5 then
+				lineWidth = target
+			else
+				settled = false
+			end
+
+			button.lineWidth = lineWidth
+			if lineWidth < 0.5 then
+				button.line:Hide()
+			else
+				button.line:SetWidth(lineWidth)
+				button.line:Show()
+			end
+		end
+
+		if not settled then return end
+		sliding = false
+		container:SetScript('OnUpdate', nil)
+	end
+
+	local function Paint()
+		for index, button in ipairs(buttons) do
+			if index == selected then
 				button.text:SetTextColor(unpack(Theme.text.primary))
-			elseif button._hover then
+			elseif button.hovered then
 				button.text:SetTextColor(unpack(Theme.text.secondary))
 			else
 				button.text:SetTextColor(unpack(Theme.text.muted))
 			end
 		end
-		StartLineAnim()
+
+		if sliding then return end
+		sliding = true
+		container:SetScript('OnUpdate', SlideLines)
 	end
 
-	local x, row = 0, 0
-	for tabIndex, tabInfo in ipairs(tabs) do
-		local tabText = type(tabInfo) == "table" and tabInfo.text or tabInfo
-		local button = CreateFrame("Button", nil, container)
+	local x = 0
+	for index, name in ipairs(names) do
+		local button = CreateFrame('Button', nil, container)
 		button:SetHeight(ROW_HEIGHT)
-		button.text = button:CreateFontString(nil, "OVERLAY")
-		BUILib.WriteFont(button.text, BUILib.Font, 13, "")
-		button.text:SetPoint("CENTER", 0, 2)
-		button.text:SetText(tabText)
+
+		button.text = button:CreateFontString(nil, 'OVERLAY')
+		BUILib.WriteFont(button.text, BUILib.Font, 13, '')
+		button.text:SetPoint('CENTER', 0, 2)
+		button.text:SetText(name)
 		button.text:SetTextColor(unpack(Theme.text.muted))
-		local textWidth = Widget.EvenSize(button.text:GetStringWidth() + 24)
 
-		if x + textWidth > width and x > 0 then
-			x = 0
-			row = row + 1
-		end
-		button:SetWidth(textWidth)
-		button:SetPoint("TOPLEFT", x, -row * ROW_HEIGHT)
-		x = x + textWidth
-		button._w, button._lw = textWidth, 0
-		button.indicator = Widget.CreateAccent(button)
-		button.indicator:SetHeight(2)
-		button.indicator:SetPoint("BOTTOM")
-		button.indicator:SetWidth(1)
-		button.indicator:Hide()
-		button:SetScript("OnClick", function()
-			state.selected = tabIndex
-			UpdateAll()
-			if callback then callback(tabIndex, tabInfo) end
+		button.fullWidth = Widget.EvenSize(button.text:GetStringWidth() + 24)
+		button.lineWidth = 0
+		button:SetWidth(button.fullWidth)
+		button:SetPoint('TOPLEFT', x, 0)
+		x = x + button.fullWidth
+
+		button.line = Widget.CreateAccent(button)
+		button.line:SetHeight(2)
+		button.line:SetWidth(1)
+		button.line:SetPoint('BOTTOM')
+		button.line:Hide()
+
+		button:SetScript('OnClick', function()
+			selected = index
+			Paint()
+			onSelect(index)
 		end)
-		button:SetScript("OnEnter", function()
-			button._hover = true
-			UpdateAll()
+		button:SetScript('OnEnter', function()
+			button.hovered = true
+			Paint()
 		end)
-		button:SetScript("OnLeave", function()
-			button._hover = nil
-			UpdateAll()
+		button:SetScript('OnLeave', function()
+			button.hovered = nil
+			Paint()
 		end)
-		buttons[tabIndex] = button
+
+		buttons[index] = button
 	end
-
-	local totalRows = row + 1
-	local totalHeight = totalRows * ROW_HEIGHT
-	container:SetSize(width, totalHeight)
 
 	local baseLine = Widget.Create(container, unpack(Theme.border.default))
 	Widget.HairlineHeight(baseLine)
-	baseLine:SetPoint("BOTTOMLEFT")
-	baseLine:SetPoint("BOTTOMRIGHT")
+	baseLine:SetPoint('BOTTOMLEFT')
+	baseLine:SetPoint('BOTTOMRIGHT')
 
-	UpdateAll()
+	Paint()
 
-	function container:SetSelected(index) state.selected = index; UpdateAll() end
-	function container:SetCallback(newCallback) callback = newCallback end
+	function container:SetSelected(index)
+		selected = index
+		Paint()
+	end
 
-	Theme.RegisterAccentElement(container, function(_, red, green, blue)
-		for _, button in ipairs(buttons) do Widget.SetColor(button.indicator, red, green, blue, 1) end
-	end)
-
-	container._buttons = buttons
 	return Widget.Wrap(container)
 end

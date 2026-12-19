@@ -456,7 +456,7 @@ BUI.PageEngine.RegisterPage('classAlert', {
 			end },
 		}
 		if current.eye then tools[#tools + 1] = current.eye(db, Refresh, current) end
-		local page = Layout.Page(pageFrame, nil, PAGE_WIDTH)
+		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		Layout.TablePage(page:GetTab(1), { window = Window() }, {
 			icon = 'glow',
 			title = current.title,

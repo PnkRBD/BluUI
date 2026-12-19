@@ -305,30 +305,32 @@ function BUI.AuraRuleEditor(parent, options)
 					rules.hidden[id] = hide or nil
 					if next(rules.hidden) == nil then rules.hidden = nil end
 				end
-				list = Controls.ItemList(panel, nil, panel.width, 176,
-					nil,
-					function(row)
+				list = Controls.ItemList(panel, {
+					width = panel.width,
+					height = 176,
+					onRemove = function(row)
 						for ruleIndex = 1, #rules do
 							if rules[ruleIndex] == row.id then table.remove(rules, ruleIndex); break end
 						end
 						SetHidden(row.id, false)
 						Push()
 					end,
-					nil, nil,
-					true,
-					function(data)
+					orderable = true,
+					onReorder = function(data)
 						for ruleIndex = #rules, 1, -1 do rules[ruleIndex] = nil end
 						for dataIndex = 1, #data do rules[dataIndex] = data[dataIndex].id end
 						Push()
 					end,
-					true,
-					{ hideID = true, showCheckbox = true, onCheckboxChange = function(id, shown)
+					hideID = true,
+					showCheckbox = true,
+					onCheckboxChange = function(id, shown)
 						SetHidden(id, not shown)
 						Push()
-					end })
+					end,
+				})
 				list:SetPoint('TOPLEFT', 0, -34)
 				Fill()
-				local addDropdown = Controls.Dropdown(panel, nil, AuraRules.DropdownItems(options.polarity, options.withoutSorts), nil, function(value)
+				local addDropdown = Controls.Dropdown(panel, AuraRules.DropdownItems(options.polarity, options.withoutSorts), nil, function(value)
 					for ruleIndex = 1, #rules do
 						if rules[ruleIndex] == value then return end
 					end
