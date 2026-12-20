@@ -474,25 +474,6 @@ end
 
 local FLASH_LOOK = { 'textSize', 'font', 'textColor', 'sound', 'playSound', 'tts', 'posX', 'centerHorizontally', 'anchorFrame', 'anchorPoint', 'anchorOffsetX' }
 
-local function LiftDarkTrackerCard(profile)
-	local skinning = rawget(profile, 'skinning')
-	local tracker = type(skinning) == 'table' and rawget(skinning, 'objectivetrackerSettings')
-	local tint = type(tracker) == 'table' and rawget(tracker, 'cardTextureColor')
-	if type(tint) ~= 'table' then return end
-
-	local window = BUI.BUILibClient.Layout.DefaultColor('skinBackground', 'dark')
-	if tint[1] < window[1] and tint[2] < window[2] and tint[3] < window[3] then
-		tracker.cardTextureColor = nil
-	end
-end
-
-local function SeeThroughTrackerCard(profile)
-	local skinning = rawget(profile, 'skinning')
-	local tracker = type(skinning) == 'table' and rawget(skinning, 'objectivetrackerSettings')
-	local opacity = type(tracker) == 'table' and rawget(tracker, 'cardOpacity')
-	if type(opacity) == 'number' and opacity > 97 then tracker.cardOpacity = nil end
-end
-
 local function MatchHolyLightToFlash(profile)
 	local flash = rawget(profile, 'paladinInfusionOfLight')
 	if type(flash) ~= 'table' or rawget(flash, 'enabled') ~= true then return end
@@ -1289,18 +1270,6 @@ function BUI.MigrateProfile(profile)
 		end
 	end
 
-	if not general._trackerListLook then
-		general._trackerListLook = true
-		local skinning = type(profile.skinning) == 'table' and profile.skinning
-		local tracker = skinning and type(rawget(skinning, 'objectivetrackerSettings')) == 'table' and skinning.objectivetrackerSettings
-		if tracker then
-			tracker.font = nil
-			tracker.cardOpacity = nil
-			tracker.cardBorderColor = nil
-			tracker.separatorColor = nil
-		end
-	end
-
 	if not general._powerTextUnderWindows then
 		general._powerTextUnderWindows = true
 		LowerPowerTexts(profile)
@@ -1309,16 +1278,6 @@ function BUI.MigrateProfile(profile)
 	if not general._holyLightLikeFlash then
 		general._holyLightLikeFlash = true
 		MatchHolyLightToFlash(profile)
-	end
-
-	if not general._trackerCardLikeWindows then
-		general._trackerCardLikeWindows = true
-		LiftDarkTrackerCard(profile)
-	end
-
-	if not general._trackerSeeThroughLikeWindows then
-		general._trackerSeeThroughLikeWindows = true
-		SeeThroughTrackerCard(profile)
 	end
 
 	general._buiMigrationVersion = PROFILE_MIGRATION_VERSION
