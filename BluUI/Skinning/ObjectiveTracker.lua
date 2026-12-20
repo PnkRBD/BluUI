@@ -446,7 +446,9 @@ local function StashTracker(stashed)
 		Placement.moved = true
 		SetOwnTrackerAlpha((trackerFadedOut or BUI.Visibility.InPetBattle()) and 0 or 1)
 		trackerStashScale = nil
+		LibWidget.RefreshHairlines()
 		ReskinSkippedBlocks()
+		Scenario.FitStageText(ScenarioObjectiveTracker.StageBlock.Stage)
 	end
 	SyncTrackerCardShown()
 	TrackerClamp()
@@ -1565,6 +1567,8 @@ local function SkinStageBlock()
 	ApplySkinFont(stageBlock.CompleteLabel, 'header')
 	stageBlock.Stage:SetTextColor(TrackerColorRGB('title'))
 	stageBlock.Name:SetTextColor(TrackerColorRGB('title'))
+	Hook(stageBlock.Stage, 'ScaleTextToFit', Scenario.FitStageText)
+	Scenario.FitStageText(stageBlock.Stage)
 end
 
 local function IsItemButton(region)
@@ -1726,6 +1730,18 @@ Scenario.stageTextKeys = { 'Stage', 'Name', 'CompleteLabel' }
 Scenario.backdropInset = 1
 Scenario.headerBackdropPad = 4
 Scenario.stageBackdropPad = 8
+Scenario.stageTextFloor = 70
+Scenario.stageTextStep = 5
+
+function Scenario.FitStageText(stage)
+	if trackerStashScale then return end
+	local percent = 100
+	stage:SetTextScale(percent / 100)
+	while stage:IsTruncated() and percent > Scenario.stageTextFloor do
+		percent = percent - Scenario.stageTextStep
+		stage:SetTextScale(percent / 100)
+	end
+end
 
 function Scenario.FitHeaderBackdrop(widget, backdrop)
 	local bottom = widget:GetBottom()
