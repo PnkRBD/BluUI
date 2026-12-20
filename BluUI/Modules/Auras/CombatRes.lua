@@ -115,11 +115,13 @@ local function Refresh()
     if not active then
         BUI.Scheduler.SetUpdateEnabled("CombatRes", false)
         frame:Hide()
+        cooldown:Clear()
+        swipeStart = nil
         return
     end
+    frame:Show()
     Paint()
     Tick()
-    frame:Show()
     BUI.Scheduler.SetUpdateEnabled("CombatRes", readyAt ~= nil)
 end
 
@@ -140,6 +142,7 @@ local function Build()
 
     cooldown = CreateFrame("Cooldown", nil, tile, "CooldownFrameTemplate")
     cooldown:SetAllPoints(icon)
+    cooldown:SetDrawSwipe(true)
     cooldown:SetDrawEdge(false)
     cooldown:SetDrawBling(false)
     cooldown:SetHideCountdownNumbers(true)
