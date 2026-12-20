@@ -239,6 +239,7 @@ BUI.Defaults = {
 			useClassColorTheme    = true,
 			themeColor            = { 0.8313726186752319, 0, 0.3725490272045136, 1 },
 			minimapButton         = { hide = false },
+			lootButton            = { hide = false },
 			font                  = BUI.C.DEFAULT_FONT,
 			fontSlug              = false,
 			texture               = BUI.C.DEFAULT_TEXTURE,
@@ -396,7 +397,7 @@ BUI.Defaults = {
 			minimapClockFont = BUI.C.GLOBAL_OPTION,
 			minimapZoneFont = BUI.C.GLOBAL_OPTION,
 			minimapDifficultyFont = BUI.C.GLOBAL_OPTION,
-			iconBars = { bars = {}, seeded = false, zoom = { missions = 150 }, hidden = {} },
+			iconBars = { bars = {}, seeded = false, zoom = { missions = 150, LibDBIcon10_BluUILoot = 85 }, hidden = {} },
 			fasterMovieSkip        = true,
 			easyItemDestroy        = true,
 			hideTalkingFrame       = true,
@@ -1615,6 +1616,17 @@ BUI.Defaults = {
 			},
 			portals            = true,
 			portalLevels       = true,
+		},
+
+		mythicLoot = {
+			compactRows        = true,
+			slotNames          = true,
+			upgrades           = true,
+			fadeOthers         = true,
+			upgradesOnly       = true,
+			emptyBoxes         = true,
+			emptyDungeons      = true,
+			premadeLink        = true,
 		},
 
 		keystoneReminder = {

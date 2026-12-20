@@ -204,6 +204,7 @@ end
 local toolActions = {
 	{ label = 'Settings', hint = SLASH_BUI1,   texture = BUI.C.ICON_PATH,    onClick = function() BUI.PageEngine.Toggle() end },
 	{ label = 'Calendar', dynamic = true,      onClick = nop, relay = CALENDAR_RELAY },
+	{ label = 'Mythic+ loot', hint = '/bui ml', texture = BUI.C.MEDIA_PATH .. 'crown_16', onClick = function() BUI.MythicLoot.Toggle() end },
 	{ label = 'Reload',   hint = SLASH_BUIRL1, texture = LibMedia('reload'), tint = true, onClick = BUI.Reload, relay = RELOAD_RELAY },
 }
 

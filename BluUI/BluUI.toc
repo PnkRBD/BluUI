@@ -232,6 +232,7 @@ Skinning\Friends.lua
 Skinning\GroupFinder.lua
 Skinning\PremadeGroups.lua
 Skinning\PremadeListing.lua
+Skinning\MythicLoot.lua
 Skinning\QueuePopups.lua
 Skinning\InstanceAbandon.lua
 Skinning\Mail.lua

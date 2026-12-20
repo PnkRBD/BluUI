@@ -1710,10 +1710,11 @@ function Panel.PaintLanguages(holder)
 	end
 end
 
-function Panel.Popover(kind, width, point, relativePoint, offsetX, offsetY)
-	local pop = CreateFrame('Frame', nil, finder, 'BackdropTemplate')
+function Panel.Popover(kind, width, point, relativePoint, offsetX, offsetY, parent)
+	parent = parent or finder
+	local pop = CreateFrame('Frame', nil, parent, 'BackdropTemplate')
 	pop:SetWidth(Pixel.Scale(width))
-	pop:SetFrameLevel(finder:GetFrameLevel() + LEVEL.popover)
+	pop:SetFrameLevel(parent:GetFrameLevel() + LEVEL.popover)
 	Skin.PaintBackdrop(pop, PALETTE.panel)
 	pop:EnableMouse(true)
 	pop:Hide()
@@ -2051,11 +2052,11 @@ function Panel.RefreshFilters(pop)
 	end
 end
 
-function Panel.BuildFilters(kind)
+function Panel.BuildFilters(kind, parent)
 	local columnW, sections = POP.filterColW, Panel.SECTIONS[kind]
 	local columns = 0
 	for _, section in ipairs(sections) do columns = math.max(columns, section.column) end
-	local pop = Panel.Popover(kind, POP.pad * 2 + columnW * columns + POP.filterGap * (columns - 1), 'TOPLEFT', 'BOTTOMLEFT', 0, -POP.gap)
+	local pop = Panel.Popover(kind, POP.pad * 2 + columnW * columns + POP.filterGap * (columns - 1), 'TOPLEFT', 'BOTTOMLEFT', 0, -POP.gap, parent)
 
 	pop.groups = {}
 	local bottoms, bottom = {}, POP.pad
@@ -2073,9 +2074,12 @@ function Panel.BuildFilters(kind)
 	end
 
 	local link = Panel.LINKS[kind]
-	local linkButton = Panel.LinkButton(pop, link.label, link.onClick)
-	linkButton:SetPoint('TOPLEFT', Pixel.Scale(POP.pad + POP.rowInset), Pixel.Scale(-(bottom + POP.section)))
-	pop:SetHeight(Pixel.Scale(bottom + POP.section + POP.header + POP.pad))
+	if link then
+		local linkButton = Panel.LinkButton(pop, link.label, link.onClick)
+		linkButton:SetPoint('TOPLEFT', Pixel.Scale(POP.pad + POP.rowInset), Pixel.Scale(-(bottom + POP.section)))
+		bottom = bottom + POP.section + POP.header
+	end
+	pop:SetHeight(Pixel.Scale(bottom + POP.pad))
 	pop.Refresh = Panel.RefreshFilters
 	return pop
 end
@@ -2421,6 +2425,14 @@ end
 function Strip.OpenDashboard()
 	BUI.PageEngine.Show()
 	BUI.PageEngine.NavigateToID('dashboard')
+end
+
+function Strip.PlaceLootLink()
+	if not finder then return end
+	local shown = BUI.GetDB().mythicLoot.premadeLink ~= false
+	finder.lootLink:SetShown(shown)
+	finder.homeIcon:ClearAllPoints()
+	finder.homeIcon:SetPoint('RIGHT', shown and finder.lootLink or finder.cogIcon, 'LEFT', Pixel.Scale(shown and -9 or -6), 0)
 end
 
 local function SearchFieldEnter(slot)
@@ -2870,11 +2882,17 @@ local function BuildFrame()
 	}).frame
 	cog:SetPoint('RIGHT', frame.titleBar.closeBtn.frame, 'LEFT', Pixel.Scale(-6), 0)
 	cog.kind = 'cog'
+	local loot = BUILib.Controls.Icon(frame.titleBar, {
+		texture = BUI.C.MEDIA_PATH .. 'crown_16', size = 16, idleColor = { 1, 1, 1, 0.8 }, hoverColor = { 1, 1, 1, 1 },
+		tooltip = 'Mythic+ loot', onClick = function() BUI.MythicLoot.Toggle() end,
+	}).frame
+	loot:SetPoint('RIGHT', cog, 'LEFT', Pixel.Scale(-6), 0)
 	local home = BUILib.Controls.Icon(frame.titleBar, {
 		texture = BUI.C.ICON_PATH, size = 18, idleColor = { 1, 1, 1, 0.8 }, hoverColor = { 1, 1, 1, 1 },
 		tooltip = 'BluUI dashboard', onClick = Strip.OpenDashboard,
 	}).frame
-	home:SetPoint('RIGHT', cog, 'LEFT', Pixel.Scale(-6), 0)
+	frame.lootLink, frame.homeIcon, frame.cogIcon = loot, home, cog
+	Strip.PlaceLootLink()
 
 	BuildMain(frame)
 	Bar.Build(frame)
@@ -3080,7 +3098,7 @@ BUI.Premade = {
 	end,
 	BUTTON_H = BUTTON_H, FRAME = FRAME, STRIP = STRIP, SIDE = SIDE, BAR = BAR, ROW = ROW, POP = POP, ALPHA = ALPHA,
 	ROLES = ROLES, ROLE_ATLAS = ROLE_ATLAS, ROLE_NAMES = ROLE_NAMES, SLOT_ROLES = SLOT_ROLES, SLOT_RANK = SLOT_RANK,
-	PLAYSTYLES = PLAYSTYLES, DUNGEON_CATEGORY = DUNGEON_CATEGORY, FALLBACK_ICON = FALLBACK_ICON,
+	PLAYSTYLES = PLAYSTYLES, DUNGEON_CATEGORY = DUNGEON_CATEGORY, RAID_CATEGORY = RAID_CATEGORY, FALLBACK_ICON = FALLBACK_ICON,
 	CENSORED_TITLE = CENSORED_TITLE, MENU_W = MENU_W, ALL = ALL, ANY = ANY, BlockerTip = ShowActionTooltip,
 	REGIONS = REGIONS, Realms = Realms, RealmText = RealmText, ServersSummary = ServersSummary,
 	ToggleHidden = ToggleHidden, ToggleFlagged = ToggleFlagged,

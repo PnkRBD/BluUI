@@ -17,6 +17,7 @@ local help = {
 	{ '/bui ?', 'this help' },
 	{ '/bui install', 'run the setup wizard' },
 	{ '/bui keybind', 'toggle action bar keybind mode (hover a button, press a key)' },
+	{ '/bui ml', 'open/close Mythic+ loot' },
 	{ '/bui scale reset', 'put the interface scale back to pixel perfect for your screen' },
 	{ '/cdm', "toggle Blizzard's Cooldown Viewer settings" },
 	{ '/rl', 'reload the UI' },
@@ -59,6 +60,7 @@ local commands = {
 	keybind = function() BUI.ActionBars.ToggleKeybindMode() end,
 	kb = function() BUI.ActionBars.ToggleKeybindMode() end,
 	party = function() BUI.Auras.KeystoneReminder.ToggleTest() end,
+	ml = function() BUI.MythicLoot.Toggle() end,
 }
 
 function CM:Slash(msg)
