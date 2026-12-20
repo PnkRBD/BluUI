@@ -556,7 +556,7 @@ local function OnRowEnter(row)
 	local entry = row.entry
 	if not entry then return end
 	PaintTracker(row.title, 'hover')
-	if entry.kind == 'quest' then Tracker.ShowQuestTip(row, entry.id) end
+	if entry.kind == 'quest' then Tracker.ShowQuestTip(row, entry.id, Scaled(PAD)) end
 end
 
 local function OnRowLeave(row)
@@ -722,7 +722,7 @@ function List.BuildCard(panel)
 
 	card:SetScript('OnClick', OnEntryClick)
 	card:SetScript('OnEnter', function(self)
-		if self.entry and self.entry.kind == 'quest' then Tracker.ShowQuestTip(self, self.entry.id) end
+		if self.entry and self.entry.kind == 'quest' then Tracker.ShowQuestTip(self, self.entry.id, Scaled(PAD)) end
 	end)
 	card:SetScript('OnLeave', Tracker.HideTip)
 
