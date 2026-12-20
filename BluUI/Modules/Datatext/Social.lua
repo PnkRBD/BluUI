@@ -768,6 +768,39 @@ local function OpenFriendFilters(button)
     BUI.Skinning.ContextMenu(items, { anchor = button, width = Pixel.Scale(190), point = 'TOPRIGHT', relPt = 'BOTTOMRIGHT', offsetY = -Pixel.Scale(2) })
 end
 
+local FILTER_BUTTON_RISE = 30
+local FILTER_ICONS = {
+    { name = 'Big funnel', media = 'filter_funnel', size = 11 },
+    { name = 'Outline funnel', media = 'filter_outline', size = 11 },
+    { name = 'Lines', media = 'filter_lines', size = 11 },
+    { name = 'Sliders', media = 'filter_sliders', size = 11 },
+    { name = 'Eye', media = 'eye', size = 11 },
+    { name = 'Small funnel', media = 'filter', size = 13 },
+}
+
+local function ShowFilterIcon(button)
+    local choice = FILTER_ICONS[BUI.GetDB().socialFilterIcon] or FILTER_ICONS[1]
+    button:SetSize(choice.size, choice.size)
+    BUILib.Widget.SetGlyph(button.icon, LibMedia(choice.media))
+end
+
+local function NextFilterIcon(button)
+    local profile = BUI.GetDB()
+    local current = profile.socialFilterIcon or 1
+    local following = current % #FILTER_ICONS + 1
+    profile.socialFilterIcon = following
+    ShowFilterIcon(button)
+    BUI.Print(('Filter icon %d of %d: %s'):format(following, #FILTER_ICONS, FILTER_ICONS[following].name))
+end
+
+local function OnFilterButtonClick(button, mouseButton)
+    if mouseButton == 'RightButton' then
+        NextFilterIcon(button)
+        return
+    end
+    OpenFriendFilters(button)
+end
+
 local function BuildSocialPanel()
     if socialPanel then return end
     local initialPanelWidth, initialContainerWidth, initialChildWidth = SocialWidths(GUILD_COLS)
@@ -781,7 +814,8 @@ local function BuildSocialPanel()
         tooltip = 'Filter', onClick = OpenFriendFilters,
     }).frame
     panel.filterButton:SetFrameLevel(panel:GetFrameLevel() + 10)
-    panel.filterButton:SetPoint('TOPRIGHT', Pixel.Scale(-12), Pixel.Scale(-8))
+    panel.filterButton:SetScript('OnClick', OnFilterButtonClick)
+    ShowFilterIcon(panel.filterButton)
 
     local scroll = Controls.ScrollFrame(panel, Pixel.Scale(initialContainerWidth), Pixel.Scale(SOCIAL_MAX_ROWS * SOCIAL_ROW_HEIGHT + 4), Pixel.Scale(initialChildWidth)).frame
     scroll:ClearAllPoints()
@@ -789,6 +823,7 @@ local function BuildSocialPanel()
     panel.scroll = scroll
     panel.listChild = scroll.child
     panel.scrollFrame = scroll.scrollFrame
+    panel.filterButton:SetPoint('RIGHT', scroll.scrollFrame, 'TOPRIGHT', 0, Pixel.Scale(FILTER_BUTTON_RISE))
 
     panel.header = {}
     for columnIndex = 1, 7 do
