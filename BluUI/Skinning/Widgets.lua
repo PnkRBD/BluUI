@@ -50,6 +50,75 @@ function Skin.SmallButton(parent, width, height, label)
 	return button
 end
 
+local TRACK_GAP = 2
+
+function Skin.PaintToggle(button)
+	button.block:SetShown(button.on)
+	if button.on then
+		Painter.Text(button.label, 'skinBackground')
+	elseif button:IsMouseOver() then
+		Painter.Text(button.label, 'skinTitle')
+	else
+		Painter.Text(button.label, 'skinLabel')
+	end
+end
+
+local function AddBlock(button)
+	local inset = Pixel.PixelSize(1) + Pixel.Scale(TRACK_GAP)
+	button.block = button:CreateTexture(nil, 'BACKGROUND', nil, 1)
+	button.block:SetPoint('TOPLEFT', inset, -inset)
+	button.block:SetPoint('BOTTOMRIGHT', -inset, inset)
+	Painter.Fill(button.block, 'skinTitle')
+	button:HookScript('OnEnter', Skin.PaintToggle)
+	button:HookScript('OnLeave', Skin.PaintToggle)
+end
+
+function Skin.ToggleButton(parent, width, height, label)
+	local button = Skin.SmallButton(parent, width, height, label)
+	AddBlock(button)
+	Skin.PaintToggle(button)
+	return button
+end
+
+local function NewSegment(holder, label)
+	local segment = CreateFrame('Button', nil, holder)
+	segment.label = segment:CreateFontString(nil, 'OVERLAY')
+	Pixel.ApplyFont(segment.label, 11, FONT, '')
+	segment.label:SetPoint('CENTER')
+	segment.label:SetText(label)
+	AddBlock(segment)
+	Skin.PaintToggle(segment)
+	return segment
+end
+
+function Skin.Segments(parent, width, height, labels, onPick)
+	local holder = CreateFrame('Frame', nil, parent)
+	holder:SetSize(Pixel.Scale(width), Pixel.Scale(height))
+	PaintBackdrop(holder, PALETTE.panel)
+	holder.segments = {}
+
+	function holder.Select(index)
+		for segmentIndex, segment in ipairs(holder.segments) do
+			segment.on = segmentIndex == index
+			Skin.PaintToggle(segment)
+		end
+	end
+
+	for index, label in ipairs(labels) do
+		local segment = NewSegment(holder, label)
+		local left = Pixel.Scale(width * (index - 1) / #labels)
+		local right = Pixel.Scale(width * index / #labels)
+		segment:SetPoint('TOPLEFT', left, 0)
+		segment:SetSize(right - left, Pixel.Scale(height))
+		segment:SetScript('OnClick', function()
+			holder.Select(index)
+			onPick(index)
+		end)
+		holder.segments[index] = segment
+	end
+	return holder
+end
+
 local THUMB_IDLE  = { 0.35, 0.35, 0.35, 0.8 }
 local THUMB_HOVER = { 0.5,  0.5,  0.5,  0.9 }
 local TRACK_BG    = { 0.08, 0.08, 0.08, 0.5 }
