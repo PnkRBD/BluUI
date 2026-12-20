@@ -29,7 +29,7 @@ local IGNORED_PATTERNS = {
 
 local FROZEN_METHODS = { 'SetPoint', 'ClearAllPoints', 'SetParent', 'SetScale', 'SetSize', 'SetWidth', 'SetHeight' }
 local CLICK_SCRIPTS = { 'OnMouseDown', 'OnMouseUp', 'OnClick' }
-local MENU_WIDTH = 110
+local MENU_WIDTH = 64
 
 local buttons = {}
 local captured = {}
@@ -136,7 +136,7 @@ local function ShowMenu(button)
 	else
 		items[1] = { text = 'Add', callback = function() iconBars.Pin({ name }, iconBars.Home()) end }
 	end
-	BUI.Skinning.ContextMenu(items, { anchor = button, atCursor = true, width = Pixel.Scale(MENU_WIDTH) })
+	BUI.Skinning.ContextMenu(items, { anchor = button, atCursor = true, width = Pixel.Scale(MENU_WIDTH), compact = true })
 end
 
 local function GuardScript(button, script)

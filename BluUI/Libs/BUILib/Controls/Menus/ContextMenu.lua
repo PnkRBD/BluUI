@@ -10,6 +10,7 @@ local HideMenu = Widget.HideMenuAnimated
 local PADDING_X = 6
 local PADDING_Y = 6
 local ROW_HEIGHT = 28
+local COMPACT_ROW_HEIGHT = 22
 local TITLE_HEIGHT = 24
 local TITLE_GAP = 1
 local SEPARATOR_HEIGHT = 11
@@ -136,13 +137,14 @@ local function ShowSub(row, item)
 	if hasSub then row.sub:SetText(item.sub) end
 end
 
-local function BindRow(row, item, palette, textX)
+local function BindRow(row, item, palette, textX, textRight)
 	row.round:Hide()
 	row.flat:Hide()
 	row.hl = palette.square and row.flat or row.round
 	BUILib.WriteFont(row.text, item.fontPath or palette.font, FONT_SIZE, '')
 	BUILib.WriteFont(row.sub, palette.font, SUBTLE_FONT_SIZE, '')
 	row.text:SetPoint('LEFT', textX, 0)
+	row.text:SetPoint('RIGHT', -textRight, 0)
 	row.text:SetText(item.text or '')
 	row.icon:SetShown(item.icon ~= nil)
 	if item.icon then Widget.SetGlyph(row.icon, item.icon) end
@@ -276,6 +278,7 @@ function Controls.ContextMenu(items, options)
 	menuBuilds = menuBuilds + 1
 	local palette = Palette(options.window, options.surface)
 	local width = math.min(options.width, MAX_WIDTH)
+	local rowHeight = options.compact and COMPACT_ROW_HEIGHT or ROW_HEIGHT
 
 	local menu = EnsureMenu()
 	local alreadyShown = menu:IsShown() and activeMenu == menu
@@ -288,7 +291,7 @@ function Controls.ContextMenu(items, options)
 	end
 	HidePools()
 
-	local totalHeight, hasIcons = PADDING_Y, false
+	local totalHeight, hasIcons, hasMarks = PADDING_Y, false, false
 	for itemIndex, item in ipairs(items) do
 		if item.separator then
 			totalHeight = totalHeight + SEPARATOR_HEIGHT
@@ -297,12 +300,14 @@ function Controls.ContextMenu(items, options)
 			local nextItem = items[itemIndex + 1]
 			if nextItem and not nextItem.separator then totalHeight = totalHeight + TITLE_GAP end
 		else
-			totalHeight = totalHeight + ROW_HEIGHT
+			totalHeight = totalHeight + rowHeight
 			if item.icon then hasIcons = true end
+			if item.checked ~= nil or item.sub then hasMarks = true end
 		end
 	end
 	totalHeight = totalHeight + PADDING_Y
 	local textX = hasIcons and (TEXT_INSET + ICON_COLUMN) or TEXT_INSET
+	local textRight = hasMarks and (TEXT_INSET + CHECK_SIZE + CHECK_GAP) or TEXT_INSET
 
 	local visibleHeight = math.min(totalHeight, PADDING_Y * 2 + MAX_ROWS * ROW_HEIGHT)
 	local trackSpace = totalHeight > visibleHeight and (TRACK_WIDTH + TRACK_INSET * 2) or 0
@@ -351,12 +356,12 @@ function Controls.ContextMenu(items, options)
 		else
 			rowIndex = rowIndex + 1
 			local row = GetRow(rowIndex)
-			row:SetWidth(innerWidth)
+			row:SetSize(innerWidth, rowHeight)
 			row:ClearAllPoints()
 			row:SetPoint('TOPLEFT', PADDING_X, y)
-			BindRow(row, item, palette, textX)
+			BindRow(row, item, palette, textX, textRight)
 			row:Show()
-			y = y - ROW_HEIGHT
+			y = y - rowHeight
 		end
 	end
 	scrollLogic.Stop()
