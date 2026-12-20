@@ -6,6 +6,7 @@ local Skin = BUI.Skinning
 
 local ANCHOR_KEY = 'alerts'
 local ANCHOR_DEFAULT_Y = 180
+local STACK_GAP = 10
 local FACE_DEPTH = 2
 local ICON_KEYS = { 'Icon', 'dungeonTexture', 'QuestTexture' }
 local PART_KEYS = { 'Icon', 'Shield', 'lootItem' }
@@ -139,6 +140,33 @@ context.Window('AlertFrame', {
 
 context.OnDisable(function() wipe(skinned) end)
 
+local function GrowsDown()
+	local config = BUI.GetDB().alerts
+	return config.positioned == true and config.posY > 0
+end
+
+local function StackDown(container)
+	if not GrowsDown() then return end
+	local base = container.baseAnchorFrame
+	local previous
+	for _, subSystem in ipairs(container.alertFrameSubSystems) do
+		local pool = subSystem.alertFramePool
+		if pool then
+			for frame in pool:EnumerateActive() do
+				if not frame:IsForbidden() then
+					frame:ClearAllPoints()
+					if previous then
+						frame:SetPoint('TOP', previous, 'BOTTOM', 0, -STACK_GAP)
+					else
+						frame:SetPoint('BOTTOM', base, 'TOP', 0, STACK_GAP)
+					end
+					previous = frame
+				end
+			end
+		end
+	end
+end
+
 Skin.ToastAnchors.Register({
 	key = ANCHOR_KEY,
 	label = 'ALERT FRAMES',
@@ -152,5 +180,8 @@ Skin.ToastAnchors.Register({
 		frame:ClearAllPoints()
 		frame:SetAllPoints(anchor)
 	end,
-	hooks = function(reapply) hooksecurefunc(_G.AlertFrame, 'UpdateAnchors', reapply) end,
+	hooks = function(reapply)
+		hooksecurefunc(_G.AlertFrame, 'UpdateAnchors', reapply)
+		hooksecurefunc(_G.AlertFrame, 'UpdateAnchors', StackDown)
+	end,
 })
