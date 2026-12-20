@@ -12,13 +12,14 @@ local ORDERS_ADDON = 'Blizzard_ProfessionsCustomerOrders'
 local PANEL = {
 	width = 344, gap = 4, edge = 12, titleH = 36, topGap = 10, boxH = 30, boxIcon = 18, trackGap = 8, listGap = 8,
 	rowH = 46, icon = 28, textGap = 9, lineGap = 4, pipW = 20, pipH = 16, pipGap = 2, needGap = 8,
-	footerH = 112, buyH = 32, footerGap = 8, bar = 2,
+	footerH = 112, buyH = 32, buyGap = 6, footerGap = 8, bar = 2,
 }
 local ROW_CONTROL = { size = 16, glyph = 10, tickScale = 0.75, starRoom = 24 }
 local FORM_CONTROL = { width = 136, buttonW = 104, height = 22, font = 11, tick = 12, tickGap = 8, gap = 4 }
 local SAVED_BUTTON = { width = 76, gap = 8 }
 local OPENER = { width = 132, height = 22, inset = 6, rise = 13 }
 local MENU_W = 280
+local BUY_ALL_TIP = 'Buys what every saved recipe is missing, one item per click. Roll the mouse wheel over it to go faster.'
 local QUOTE_WAIT = 10
 local PRICE_TICK = 0.25
 local PRICE_WAIT = 4
@@ -526,6 +527,45 @@ function Panel.PaintFooter(views)
 	return nextView
 end
 
+function Panel.AllViews()
+	local all = {}
+	for _, entry in ipairs(Saved.List()) do
+		local views = Materials.Views(entry)
+		for _, view in ipairs(views) do
+			view.entry = entry
+			all[#all + 1] = view
+		end
+	end
+	return all
+end
+
+function Panel.PaintBuyAll()
+	local panel = Panel.frame
+	local total, left, nextView = 0, 0, nil
+	for _, view in ipairs(Panel.AllViews()) do
+		if view.standing == 'pricing' then Prices.Ask(view.itemID) end
+		if view.standing == 'ready' then
+			total = total + view.cost
+			left = left + 1
+			nextView = nextView or view
+		end
+	end
+	Panel.nextAllView = nextView
+	Panel.allTotal = total
+	panel.buyAll.label:SetText(left > 0 and ('Buy all (%d)'):format(left) or 'Buy all')
+	local canBuy = nextView ~= nil and not Purchase.state
+	panel.buyAll:SetEnabled(canBuy)
+	Painter.Text(panel.buyAll.label, canBuy and 'skinText' or 'skinLabel')
+end
+
+function Panel.BuyAllTip(button)
+	local lines = { BUY_ALL_TIP }
+	if Panel.allTotal and Panel.allTotal > 0 then
+		lines[#lines + 1] = 'All saved recipes: ' .. MoneyText(Panel.allTotal)
+	end
+	BUILib.Widget.ShowTip(button, table.concat(lines, '\n'))
+end
+
 function Panel.PaintTrack(entry, rankCount)
 	local panel = Panel.frame
 	for count, track in pairs(panel.tracks) do
@@ -574,6 +614,7 @@ function Panel.Paint()
 	local views, rankCount = Materials.Views(entry)
 	Panel.PaintTrack(entry, rankCount)
 	local nextView = Panel.PaintFooter(views)
+	Panel.PaintBuyAll()
 
 	local rowHeight = Pixel.Scale(PANEL.rowH)
 	for index, view in ipairs(views) do
@@ -602,6 +643,20 @@ function Panel.OnBuy()
 		Panel.Paint()
 		return
 	end
+	Purchase.Start(view)
+	Panel.Paint()
+end
+
+function Panel.OnBuyAll()
+	if Purchase.state then return end
+	local view = Panel.nextAllView
+	if not view then return end
+	if view.cost > GetMoney() then
+		Purchase.note = 'Not enough gold.'
+		Panel.Paint()
+		return
+	end
+	Panel.pickedSpellID = view.entry.spellID
 	Purchase.Start(view)
 	Panel.Paint()
 end
@@ -653,15 +708,28 @@ function Panel.BuildFooter(panel, innerWidth)
 	Painter.Fill(line, 'skinBorder')
 
 	local edge = Pixel.Scale(PANEL.edge)
-	panel.buy = Skin.SmallButton(footer, innerWidth, PANEL.buyH, 'Buy')
+	local buttonWidth = (innerWidth - PANEL.buyGap) / 2
+	panel.buy = Skin.SmallButton(footer, buttonWidth, PANEL.buyH, 'Buy')
 	Pixel.ApplyFont(panel.buy.label, 13, BodyFont(), '')
 	panel.buy:SetPoint('BOTTOMLEFT', edge, edge)
 	panel.buy:SetScript('OnClick', Panel.OnBuy)
+	panel.buy:EnableMouseWheel(true)
+	panel.buy:SetScript('OnMouseWheel', Panel.OnBuy)
+
+	panel.buyAll = Skin.SmallButton(footer, buttonWidth, PANEL.buyH, 'Buy all')
+	Pixel.ApplyFont(panel.buyAll.label, 13, BodyFont(), '')
+	panel.buyAll:SetPoint('BOTTOMRIGHT', -edge, edge)
+	panel.buyAll:SetScript('OnClick', Panel.OnBuyAll)
+	panel.buyAll:EnableMouseWheel(true)
+	panel.buyAll:SetScript('OnMouseWheel', Panel.OnBuyAll)
+	panel.buyAll:SetMotionScriptsWhileDisabled(true)
+	panel.buyAll:HookScript('OnEnter', Panel.BuyAllTip)
+	panel.buyAll:HookScript('OnLeave', BUILib.Widget.HideTip)
 
 	panel.next = Text(footer, 11, 'skinLabel', 'LEFT', BodyFont())
 	panel.next:SetPoint('BOTTOMLEFT', panel.buy, 'TOPLEFT', 0, Pixel.Scale(PANEL.footerGap))
 	panel.progress = Text(footer, 11, 'skinLabel', 'RIGHT', BodyFont())
-	panel.progress:SetPoint('BOTTOMRIGHT', panel.buy, 'TOPRIGHT', 0, Pixel.Scale(PANEL.footerGap))
+	panel.progress:SetPoint('BOTTOMRIGHT', panel.buyAll, 'TOPRIGHT', 0, Pixel.Scale(PANEL.footerGap))
 	panel.next:SetPoint('BOTTOMRIGHT', panel.progress, 'BOTTOMLEFT', -Pixel.Scale(PANEL.footerGap), 0)
 
 	local totalLabel = Text(footer, 12, 'skinLabel', 'LEFT', BodyFont())
