@@ -138,6 +138,15 @@ local LineCounts = { lines = {}, aligned = {} }
 local QuestGlyphs = { glyphs = {} }
 local Sections = { counts = {}, thinBars = {} }
 local Placement = { home = {} }
+local Dock = {
+	blockerLevel = 50,
+	listLevel = 60,
+	hidden = {
+		'CampaignQuestObjectiveTracker', 'QuestObjectiveTracker', 'AdventureObjectiveTracker', 'AchievementObjectiveTracker',
+		'MonthlyActivitiesObjectiveTracker', 'InitiativeTasksObjectiveTracker', 'ProfessionsRecipeTracker', 'BonusObjectiveTracker',
+		'WorldQuestObjectiveTracker',
+	},
+}
 
 local context = Skin.Define('objectivetracker', {
 	name = 'Objective Tracker',
@@ -292,17 +301,36 @@ local function IsFiniteNumber(value)
 	return value == value and value ~= math.huge and value ~= -math.huge
 end
 
+function Dock.Hides(module)
+	if not Dock.active then return false end
+	for _, name in ipairs(Dock.hidden) do
+		if _G[name] == module then return true end
+	end
+	return false
+end
+
+function Dock.HiddenHeight(trackerFrame)
+	local total = 0
+	for _, module in ipairs(trackerFrame.modules) do
+		local contentsHeight = module:GetContentsHeight()
+		if contentsHeight > 0 and Dock.Hides(module) then
+			total = total + contentsHeight + module.bottomSpacing + trackerFrame.moduleSpacing
+		end
+	end
+	return total
+end
+
 local function GetLaidOutTrackerHeight(trackerFrame)
 	local total, shownModules = 0, 0
 	for _, module in ipairs(trackerFrame.modules) do
 		local contentsHeight = module:GetContentsHeight()
-		if contentsHeight > 0 then
+		if contentsHeight > 0 and not Dock.Hides(module) then
 			if shownModules > 0 then total = total + trackerFrame.moduleSpacing end
 			total = total + contentsHeight + module.bottomSpacing
 			shownModules = shownModules + 1
 		end
 	end
-	if shownModules == 0 then return 0 end
+	if shownModules == 0 then return Dock.active and trackerFrame.topModulePadding or 0 end
 	return trackerFrame.topModulePadding + total + trackerFrame.bottomModulePadding
 end
 
@@ -326,6 +354,50 @@ local function UpdateCardAnchors()
 	else
 		trackerCard:SetHeight(GetLaidOutTrackerHeight(trackerFrame) + padY * 2 + stripHeight)
 	end
+	Dock.Fit()
+end
+
+function Dock.Blocker()
+	if Dock.blocker then return Dock.blocker end
+	local blocker = CreateFrame('Frame', nil, UIParent)
+	blocker:EnableMouse(true)
+	blocker:Hide()
+	Dock.blocker = blocker
+	return blocker
+end
+
+function Dock.Fit()
+	if not trackerCard then return end
+	local trackerFrame = ObjectiveTrackerFrame
+	local list = Skin.TrackerList
+	if Dock.active and list then list.RefreshSoon() end
+	local height = 0
+	if Dock.active and trackerCard:IsShown() and not trackerFrame:IsCollapsed() then height = Dock.HiddenHeight(trackerFrame) end
+	if height <= 0 then
+		if Dock.blocker then Dock.blocker:Hide() end
+		return
+	end
+	local blocker = Dock.Blocker()
+	blocker:SetFrameStrata(trackerFrame:GetFrameStrata())
+	blocker:SetFrameLevel(trackerFrame:GetFrameLevel() + Dock.blockerLevel)
+	blocker:ClearAllPoints()
+	blocker:SetPoint('TOPLEFT', trackerCard, 'BOTTOMLEFT')
+	blocker:SetPoint('TOPRIGHT', trackerCard, 'BOTTOMRIGHT')
+	blocker:SetHeight(height)
+	blocker:Show()
+end
+
+function Dock.Set(docked)
+	docked = docked == true
+	if docked == (Dock.active == true) then return Dock.Fit() end
+	Dock.active = docked
+	for _, name in ipairs(Dock.hidden) do
+		local module = _G[name]
+		if module then module:SetAlpha(docked and 0 or 1) end
+	end
+	UpdateCardAnchors()
+	local list = Skin.TrackerList
+	if list then list.Dock() end
 end
 
 local function PlaceTopStrip()
@@ -493,7 +565,11 @@ local function ApplyTrackerHidden()
 		BUI.Events:AfterCombat(ApplyTrackerHidden, 'Skinning.TrackerHidden')
 		return
 	end
-	StashTracker(Enabled() and (GetSettings().trackerHidden == true or ListPanel() ~= nil))
+	local hidden = GetSettings().trackerHidden == true
+	local listUp = ListPanel() ~= nil
+	local docked = trackerCard ~= nil and Enabled() and listUp and not hidden and C_Scenario.IsInScenario()
+	StashTracker(Enabled() and (hidden or (listUp and not docked)))
+	Dock.Set(docked)
 	Placement.Apply()
 	PlaceTopStrip()
 end
@@ -2027,6 +2103,9 @@ Skin.Tracker = {
 	ApplyPanelStyle = ApplyPanelStyle,
 	PanelColor = PanelColor,
 	Sync = ApplyTrackerHidden,
+	Docked = function() return Dock.active == true end,
+	Card = function() return trackerCard end,
+	DOCK_LIST_LEVEL = Dock.listLevel,
 }
 
 local BLIZZARD_TEXT_STYLES = { title = 'Header', hover = 'HeaderHighlight', objective = 'Normal', completed = 'Complete', ready = 'Complete', timeLeft = 'TimeLeft' }
