@@ -16,6 +16,8 @@ local PANEL = {
 }
 local ROW_CONTROL = { size = 16, glyph = 10, tickScale = 0.75, starRoom = 24 }
 local FORM_CONTROL = { width = 136, buttonW = 104, height = 22, font = 11, tick = 12, tickGap = 8, gap = 4 }
+local CRAFTING_DROP = 10
+local PROFESSIONS_ADDON = 'Blizzard_Professions'
 local SAVED_BUTTON = { width = 76, gap = 8 }
 local OPENER = { width = 132, height = 22, inset = 6, rise = 13 }
 local MENU_W = 280
@@ -48,6 +50,7 @@ local Prices = { asked = {}, ready = {}, queue = {}, tries = {} }
 local Purchase = {}
 local Panel = { rows = {}, bought = {} }
 local Orders = { controls = setmetatable({}, { __mode = 'k' }) }
+local Crafting = {}
 local Live = {}
 
 local function BodyFont()
@@ -982,14 +985,18 @@ function Orders.PaintRow(row)
 	control.remove:SetShown(saved)
 end
 
-function Orders.FormOption(form)
-	local order = form.order
-	if not order or not order.spellID or order.isRecraft then return nil end
-	local schematic = C_TradeSkillUI.GetRecipeSchematic(order.spellID, false)
+function Saved.OptionFor(spellID)
+	local schematic = C_TradeSkillUI.GetRecipeSchematic(spellID, false)
 	if not schematic then return nil end
 	local itemID = schematic.outputItemID
 	local quality = itemID and C_Item.GetItemQualityByID(itemID)
-	return { spellID = order.spellID, itemID = itemID, itemName = schematic.name, quality = quality, icon = schematic.icon }
+	return { spellID = spellID, itemID = itemID, itemName = schematic.name, quality = quality, icon = schematic.icon }
+end
+
+function Orders.FormOption(form)
+	local order = form.order
+	if not order or not order.spellID or order.isRecraft then return nil end
+	return Saved.OptionFor(order.spellID)
 end
 
 function Orders.PaintForm()
@@ -1062,11 +1069,41 @@ function Orders.Install()
 	Orders.Refresh()
 end
 
+function Crafting.Option()
+	local info = Crafting.form:GetRecipeInfo()
+	if not info or not info.recipeID or info.isRecraft then return nil end
+	return Saved.OptionFor(info.recipeID)
+end
+
+function Crafting.Paint()
+	local control = Crafting.control
+	if not control then return end
+	local option = Crafting.Option()
+	control:SetShown(option ~= nil)
+	if not option then return end
+	Orders.PaintControl(control, option, Saved.Find(option.spellID) ~= nil)
+end
+
+function Crafting.Install()
+	if Crafting.control then return end
+	local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
+	local form = page and page.SchematicForm
+	if not form then return end
+	Crafting.form = form
+	local control = Orders.NewControl(form, FORM_CONTROL)
+	control:SetPoint('TOPRIGHT', form.TrackRecipeCheckbox.Text, 'BOTTOMRIGHT', 0, -Pixel.Scale(CRAFTING_DROP))
+	Crafting.control = control
+	hooksecurefunc(form, 'Init', Crafting.Paint)
+	Crafting.Paint()
+end
+
 function Recipes.Changed()
 	Orders.Refresh()
+	Crafting.Paint()
 	Panel.Refresh()
 end
 
 BUI.Events:Register('AUCTION_HOUSE_SHOW', OWNER, Panel.OnAuctionShow)
 BUI.Events:Register('AUCTION_HOUSE_CLOSED', OWNER, Panel.OnAuctionClosed)
 EventUtil.ContinueOnAddOnLoaded(ORDERS_ADDON, Orders.Install)
+EventUtil.ContinueOnAddOnLoaded(PROFESSIONS_ADDON, Crafting.Install)
