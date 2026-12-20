@@ -333,9 +333,35 @@ local function FlyoutGrid(size, gap)
 	return layout
 end
 
+local function StartsLow(wantLow, low, high, span, limit)
+	local fitsFromLow = low + span <= limit
+	local fitsFromHigh = high - span >= 0
+	if wantLow and not fitsFromLow and fitsFromHigh then return false end
+	if not wantLow and not fitsFromHigh and fitsFromLow then return true end
+	return wantLow
+end
+
 local function AnchorFlyout(home, gap)
 	local corner, horizontal = BarCorner(home)
-	local top, left = corner:find('TOP'), corner:find('LEFT')
+	local top, left = corner:find('TOP') ~= nil, corner:find('LEFT') ~= nil
+	local buttonLeft = flyoutButton:GetLeft()
+	if buttonLeft then
+		local screenScale = UIParent:GetEffectiveScale()
+		local buttonScale = flyoutButton:GetEffectiveScale() / screenScale
+		local flyoutScale = flyout.frame:GetEffectiveScale() / screenScale
+		if horizontal then
+			local width = flyout.frame:GetWidth() * flyoutScale
+			local low = buttonLeft * buttonScale
+			local high = flyoutButton:GetRight() * buttonScale
+			left = StartsLow(left, low, high, width, UIParent:GetWidth())
+		else
+			local height = flyout.frame:GetHeight() * flyoutScale
+			local low = flyoutButton:GetBottom() * buttonScale
+			local high = flyoutButton:GetTop() * buttonScale
+			local fromBottom = StartsLow(not top, low, high, height, UIParent:GetHeight())
+			top = not fromBottom
+		end
+	end
 	local edge = top and 'TOP' or 'BOTTOM'
 	local side = left and 'LEFT' or 'RIGHT'
 	local frame = flyout.frame
