@@ -359,6 +359,9 @@ BUI.Defaults = {
 		guildTooltipRanks = false,
 
 		socialAdvancedView = false,
+		socialInGameOnly = false,
+		socialFavoritesOnly = false,
+		socialHideApp = false,
 
 		socialCollapsedSections = {},
 

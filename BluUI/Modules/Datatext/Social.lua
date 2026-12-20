@@ -214,6 +214,8 @@ local CLIENT_NAMES = {
     Pro = 'Overwatch', S1 = 'StarCraft', S2 = 'StarCraft II',
     Hero = 'Heroes', DST2 = 'Destiny 2', GRY = 'Warcraft III',
 }
+local APP_CLIENTS = { [''] = true, App = true, BSAp = true }
+
 local function ClientName(code)
     if code == '' then return 'App' end
     return CLIENT_NAMES[code] or code
@@ -351,6 +353,7 @@ local function GatherFriends()
                     classFile = info.className and CLASS_TOKEN[info.className],
                     faction = playerFaction,
                     status = statusText,
+                    inGame = true,
                 },
                 sortName = info.name,
                 cols = FriendCells(showTag,
@@ -379,6 +382,7 @@ local function GatherFriends()
                         faction = faction,
                         status = statusText,
                         favorite = accountInfo.isFavorite,
+                        inGame = true,
                     },
                     sortName = gameAccount.characterName,
                     cols = FriendCells(showTag,
@@ -393,7 +397,7 @@ local function GatherFriends()
             else
                 local statusText = StatusOf(accountInfo.isAFK, accountInfo.isDND)
                 list[#list + 1] = {
-                    member = { isBNet = true, bnetName = bnetName, battleTag = battleTagText, gameAccountID = gameAccount.gameAccountID, status = statusText, favorite = accountInfo.isFavorite },
+                    member = { isBNet = true, bnetName = bnetName, battleTag = battleTagText, gameAccountID = gameAccount.gameAccountID, status = statusText, favorite = accountInfo.isFavorite, appOnly = APP_CLIENTS[gameAccount.clientProgram] == true },
                     sortName = showTag and battleTagText or bnetName,
                     sortBlank = showTag,
                     cols = FriendCells(showTag,
@@ -409,6 +413,14 @@ local function GatherFriends()
         end
     end
     return list
+end
+
+local function FriendShown(member)
+    local profile = BUI.GetDB()
+    if profile.socialInGameOnly and not member.inGame then return false end
+    if profile.socialFavoritesOnly and not member.favorite then return false end
+    if profile.socialHideApp and member.appOnly then return false end
+    return true
 end
 
 local function SetRowColumns(row, specs, values)
@@ -565,9 +577,12 @@ end
 RenderSocial = function()
     local panel = socialPanel
     local specs = panel.specs
-    panel.title:SetText((panel.kind == 'guild' and 'Guild' or 'Friends') .. '  ' .. Tinted('skinLabel', '(' .. #panel.data .. ')'))
     local data = {}
-    for entryIndex = 1, #panel.data do data[entryIndex] = panel.data[entryIndex] end
+    for entryIndex = 1, #panel.data do
+        local entry = panel.data[entryIndex]
+        if panel.kind == 'guild' or FriendShown(entry.member) then data[#data + 1] = entry end
+    end
+    panel.title:SetText((panel.kind == 'guild' and 'Guild' or 'Friends') .. '  ' .. Tinted('skinLabel', '(' .. #data .. ')'))
 
     if panel.sortCol and specs[panel.sortCol] then
         local sortColumn, direction = panel.sortCol, panel.sortDir
@@ -712,15 +727,38 @@ local function RequestKeystones()
     if IsInGroup() then keystoneLib.Request('PARTY') end
 end
 
-local function PaintInputBox(frame)
-    local inputRed, inputGreen, inputBlue = Role('skinBackground')
-    local edgeRed, edgeGreen, edgeBlue = Role('skinBorder')
-    Pixel.SetTemplate(frame, inputRed, inputGreen, inputBlue, 1, edgeRed, edgeGreen, edgeBlue, 1)
-end
-
 local function PaintKeyLine(fontString)
     fontString:SetTextColor(Role('skinLabel'))
     fontString:SetText(Tinted('skinText', 'Left-Click') .. ' Whisper   ' .. Tinted('skinText', 'Shift-Click') .. ' Who   ' .. Tinted('skinText', 'Right-Click') .. ' Invite')
+end
+
+local FRIEND_FILTERS = {
+    { key = 'socialInGameOnly', text = 'In game' },
+    { key = 'socialFavoritesOnly', text = 'Favorites' },
+    { key = 'socialHideApp', text = 'Hide app and mobile' },
+    { separator = true },
+    { key = 'socialAdvancedView', text = 'Favorites first' },
+}
+
+local function ToggleFriendFilter(item)
+    item.checked = not item.checked
+    BUI.GetDB()[item.key] = item.checked
+    RenderSocial()
+    socialPanel.scroll:UpdateScroll()
+    return true
+end
+
+local function OpenFriendFilters(button)
+    local profile = BUI.GetDB()
+    local items = {}
+    for _, filter in ipairs(FRIEND_FILTERS) do
+        if filter.separator then
+            items[#items + 1] = { separator = true }
+        else
+            items[#items + 1] = { text = filter.text, key = filter.key, checked = profile[filter.key] == true, callback = ToggleFriendFilter }
+        end
+    end
+    BUI.Skinning.ContextMenu(items, { anchor = button, width = Pixel.Scale(190), point = 'TOPRIGHT', relPt = 'BOTTOMRIGHT', offsetY = -Pixel.Scale(2) })
 end
 
 local function BuildSocialPanel()
@@ -731,35 +769,12 @@ local function BuildSocialPanel()
     panel.measureString = panel:CreateFontString(nil, 'OVERLAY')
     Datatext.PanelText(panel.measureString, 11)
 
-    panel.advancedToggle = CreateFrame('Button', nil, panel)
-    panel.advancedToggle:SetFrameLevel(panel:GetFrameLevel() + 10)
-    panel.advancedToggle:SetHeight(Pixel.Scale(14))
-    panel.advancedToggle:SetPoint('TOPRIGHT', Pixel.Scale(-10), Pixel.Scale(-7))
-    local advancedBox = CreateFrame('Frame', nil, panel.advancedToggle, 'BackdropTemplate')
-    advancedBox:SetSize(Pixel.Scale(12), Pixel.Scale(12))
-    advancedBox:SetPoint('RIGHT')
-    Painter.Custom(advancedBox, PaintInputBox)
-    panel.advancedCheck = advancedBox:CreateTexture(nil, 'OVERLAY')
-    panel.advancedCheck:SetSize(Pixel.Scale(10), Pixel.Scale(10))
-    panel.advancedCheck:SetPoint('CENTER')
-    panel.advancedCheck:SetTexture(LibMedia('check'))
-    Painter.Tint(panel.advancedCheck, 'skinText')
-    panel.advancedCheck:Hide()
-    local advancedLabel = panel.advancedToggle:CreateFontString(nil, 'OVERLAY')
-    Datatext.PanelText(advancedLabel, 10)
-    advancedLabel:SetText('Advanced')
-    advancedLabel:SetPoint('RIGHT', advancedBox, 'LEFT', -Pixel.Scale(5), 0)
-    Painter.Text(advancedLabel, 'skinLabel')
-    panel.advancedToggle:SetWidth(Pixel.Scale(19) + advancedLabel:GetStringWidth())
-    panel.advancedToggle:SetScript('OnEnter', function() advancedLabel:SetTextColor(Role('skinText')) end)
-    panel.advancedToggle:SetScript('OnLeave', function() advancedLabel:SetTextColor(Role('skinLabel')) end)
-    panel.advancedToggle:SetScript('OnClick', function()
-        local profile = BUI.GetDB()
-        profile.socialAdvancedView = not profile.socialAdvancedView
-        panel.advancedCheck:SetShown(profile.socialAdvancedView)
-        RenderSocial()
-        panel.scroll:UpdateScroll()
-    end)
+    panel.filterButton = Controls.Icon(panel, {
+        texture = LibMedia('filter'), size = 16, idleColor = { Role('skinLabel') }, hoverColor = { Role('skinText') },
+        tooltip = 'Filter', onClick = OpenFriendFilters,
+    }).frame
+    panel.filterButton:SetFrameLevel(panel:GetFrameLevel() + 10)
+    panel.filterButton:SetPoint('TOPRIGHT', Pixel.Scale(-8), Pixel.Scale(-6))
 
     local scroll = Controls.ScrollFrame(panel, Pixel.Scale(initialContainerWidth), Pixel.Scale(SOCIAL_MAX_ROWS * SOCIAL_ROW_HEIGHT + 4), Pixel.Scale(initialChildWidth)).frame
     scroll:ClearAllPoints()
@@ -848,8 +863,7 @@ local function OpenSocialPanel(anchor, kind)
     else
         panel.sortCol, panel.sortDir = nil, 1
     end
-    panel.advancedToggle:SetShown(kind ~= 'guild')
-    panel.advancedCheck:SetShown(BUI.GetDB().socialAdvancedView)
+    panel.filterButton:SetShown(kind ~= 'guild')
 
     local measureText = panel.measureString
     local contentRight = 0
