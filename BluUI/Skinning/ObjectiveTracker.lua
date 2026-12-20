@@ -132,7 +132,7 @@ local questClassificationLabels
 local styleColorKeys
 local Scenario = {}
 local QuestItem = { POSITION_KEY = 'trackerquestitem', SIZE = 40 }
-local QuestInfo = { WOWHEAD_URL = 'https://www.wowhead.com/%s=%d', previousObjectives = {} }
+local QuestInfo = { WOWHEAD_URL = 'https://www.wowhead.com/%s=%d', previousObjectives = {}, TIP_GAP = 8 }
 local NO_OBJECTIVES = {}
 local LineCounts = { lines = {}, aligned = {} }
 local QuestGlyphs = { glyphs = {} }
@@ -1190,7 +1190,7 @@ function QuestInfo.MetaLine(questID)
 	return table.concat(parts, ' \194\183 ')
 end
 
-local function OnQuestBlockHeaderEnter(_, block, questID, isInGroup)
+local function OnQuestBlockHeaderEnter(_, block, questID, isInGroup, edgeInset)
 	if GetSettings().questTooltip == false or isInGroup or not block or not questID then return end
 	local title = C_QuestLog.GetTitleForQuestID(questID)
 	if not title then return end
@@ -1218,7 +1218,9 @@ local function OnQuestBlockHeaderEnter(_, block, questID, isInGroup)
 	if #rows == 0 then return end
 
 	local anchorSide = block:GetCenter() < UIParent:GetWidth() / 2 and 'RIGHT' or 'LEFT'
-	LibWidget.ShowTipRows(block, title, rows, { anchor = anchorSide })
+	local cardPad = anchorSide == 'LEFT' and CARD_PAD_LEFT or CARD_PAD_RIGHT
+	local inset = edgeInset or Pixel.PixelSize(cardPad)
+	LibWidget.ShowTipRows(block, title, rows, { anchor = anchorSide, gap = inset + QuestInfo.TIP_GAP })
 end
 
 local function HideQuestTip()
@@ -2124,8 +2126,8 @@ function Skin.Tracker.FontFlags()
 	return GetSettings().fontOutline and 'OUTLINE' or ''
 end
 
-function Skin.Tracker.ShowQuestTip(owner, questID)
-	OnQuestBlockHeaderEnter(nil, owner, questID, false)
+function Skin.Tracker.ShowQuestTip(owner, questID, edgeInset)
+	OnQuestBlockHeaderEnter(nil, owner, questID, false, edgeInset)
 end
 
 function Skin.Tracker.CardBounds()

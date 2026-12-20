@@ -663,6 +663,8 @@ do
 		return tip
 	end
 
+	local TIP_GAP = 6
+
 	local function PositionTip(tooltip, owner, config)
 		local window = config and config.window
 		Widget.SetShapeColor(tooltip.fill, TipColor(window, "page"))
@@ -670,14 +672,15 @@ do
 		Widget.MatchScale(tooltip, owner)
 		tooltip:ClearAllPoints()
 		local anchor = config and config.anchor
+		local gap = config and config.gap or TIP_GAP
 		if anchor == "RIGHT" then
-			tooltip:SetPoint("LEFT", owner, "RIGHT", 6, 0)
+			tooltip:SetPoint("LEFT", owner, "RIGHT", gap, 0)
 		elseif anchor == "LEFT" then
-			tooltip:SetPoint("RIGHT", owner, "LEFT", -6, 0)
+			tooltip:SetPoint("RIGHT", owner, "LEFT", -gap, 0)
 		elseif anchor == "BOTTOM" then
-			tooltip:SetPoint("TOP", owner, "BOTTOM", 0, -6)
+			tooltip:SetPoint("TOP", owner, "BOTTOM", 0, -gap)
 		else
-			tooltip:SetPoint("BOTTOM", owner, "TOP", 0, 6)
+			tooltip:SetPoint("BOTTOM", owner, "TOP", 0, gap)
 		end
 		Widget.PinToPixels(tooltip)
 		tooltip:Raise()
