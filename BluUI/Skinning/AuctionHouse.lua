@@ -327,8 +327,22 @@ local function SkinFrame(frame)
 	SkinMultisell(_G.AuctionHouseMultisellProgressFrame)
 end
 
+local CATEGORY_LEVELS = { category = 1, subCategory = 2, subSubCategory = 3 }
+
+local function PickedCategory(level)
+	local list = AuctionHouseFrame and AuctionHouseFrame.CategoriesList
+	if not list then return false end
+	local _, subCategory, subSubCategory = list:GetSelectedCategory()
+	if level == 1 then return subCategory == nil end
+	if level == 2 then return subSubCategory == nil end
+	return true
+end
+
 local function OnCategoryButton(button, info)
-	Skin.TipCategoryButton(context, button, info.type == 'category' and CATEGORY_SCALE or nil)
+	local level = CATEGORY_LEVELS[info.type] or 1
+	local selected = info.selected == true
+	local picked = selected and PickedCategory(level)
+	Skin.FlatCategoryButton(context, button, level, selected, picked, level == 1 and CATEGORY_SCALE or nil)
 end
 
 local function FitToCard(texture)
@@ -413,4 +427,5 @@ context.Window('AuctionHouseFrame', { skin = SkinFrame, show = RefreshFrame, ins
 context.OnDisable(function()
 	local frame = _G.AuctionHouseFrame
 	if frame then frame.AuctionsFrame._buiTabsSkinned = nil end
+	Skin.HideFlatCategories(context)
 end)
