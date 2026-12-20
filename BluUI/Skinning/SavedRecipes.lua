@@ -14,7 +14,8 @@ local PANEL = {
 	rowH = 46, icon = 28, textGap = 9, lineGap = 4, pipW = 20, pipH = 16, pipGap = 2, needGap = 8,
 	footerH = 112, buyH = 32, footerGap = 8, bar = 2,
 }
-local ROW_CONTROL = { width = 170, saveW = 84, removeW = 62, height = 18, gap = 8, tick = 10, tickGap = 4, starRoom = 24, columnGap = 10 }
+local ROW_CONTROL = { size = 16, glyph = 10, tickScale = 0.75, starRoom = 24 }
+local FORM_CONTROL = { width = 136, buttonW = 104, height = 22, font = 11, tick = 12, tickGap = 8, gap = 4 }
 local SAVED_BUTTON = { width = 76, gap = 8 }
 local OPENER = { width = 132, height = 22, inset = 6, rise = 13 }
 local MENU_W = 280
@@ -64,7 +65,7 @@ local function QualityColour(quality)
 end
 
 local function RecipeColour(entry)
-	local quality = entry.quality or C_Item.GetItemQualityByID(entry.itemID)
+	local quality = entry.quality or (entry.itemID and C_Item.GetItemQualityByID(entry.itemID))
 	return QualityColour(quality)
 end
 
@@ -84,7 +85,7 @@ function Saved.Add(option)
 	if Saved.Find(option.spellID) then return end
 	local list = Saved.List()
 	list[#list + 1] = {
-		spellID = option.spellID, itemID = option.itemID, name = option.itemName, quality = option.quality, lineRanks = {},
+		spellID = option.spellID, itemID = option.itemID, name = option.itemName, quality = option.quality, icon = option.icon, lineRanks = {},
 	}
 	Recipes.Changed()
 end
@@ -567,7 +568,8 @@ function Panel.Paint()
 	local red, green, blue = RecipeColour(entry)
 	panel.recipe.label:SetText(entry.name)
 	panel.recipe.label:SetTextColor(red, green, blue)
-	panel.recipe.icon:SetTexture(C_Item.GetItemIconByID(entry.itemID))
+	local itemIcon = entry.itemID and C_Item.GetItemIconByID(entry.itemID)
+	panel.recipe.icon:SetTexture(itemIcon or entry.icon)
 
 	local views, rankCount = Materials.Views(entry)
 	Panel.PaintTrack(entry, rankCount)
@@ -824,31 +826,77 @@ function Orders.OnButton(button)
 	end
 end
 
-function Orders.NewControl(row)
-	local control = CreateFrame('Frame', nil, row)
-	control:SetSize(Pixel.Scale(ROW_CONTROL.width), Pixel.Scale(ROW_CONTROL.height))
-	control:SetFrameLevel(row:GetFrameLevel() + 5)
+function Orders.NewControl(parent, look)
+	local control = CreateFrame('Frame', nil, parent)
+	control:SetSize(Pixel.Scale(look.width), Pixel.Scale(look.height))
+	control:SetFrameLevel(parent:GetFrameLevel() + 5)
 
-	control.button = Skin.SmallButton(control, ROW_CONTROL.saveW, ROW_CONTROL.height, '')
-	Pixel.ApplyFont(control.button.label, 10, BodyFont(), '')
+	control.button = Skin.SmallButton(control, look.buttonW, look.height, '')
+	Pixel.ApplyFont(control.button.label, look.font, BodyFont(), '')
 	control.button:SetPoint('RIGHT')
 	control.button:SetScript('OnClick', Orders.OnButton)
 
-	control.savedText = Text(control, 10, 'skinText', 'RIGHT', BodyFont())
-	control.savedText:SetText('Saved')
-	control.savedText:SetPoint('RIGHT', control.button, 'LEFT', -Pixel.Scale(ROW_CONTROL.gap), 0)
 	control.tick = control:CreateTexture(nil, 'OVERLAY')
 	control.tick:SetTexture(BUILib.GetLibMedia('check'))
-	control.tick:SetSize(Pixel.Scale(ROW_CONTROL.tick), Pixel.Scale(ROW_CONTROL.tick))
-	control.tick:SetPoint('RIGHT', control.savedText, 'LEFT', -Pixel.Scale(ROW_CONTROL.tickGap), 0)
+	control.tick:SetSize(Pixel.Scale(look.tick), Pixel.Scale(look.tick))
+	control.tick:SetPoint('RIGHT', control.button, 'LEFT', -Pixel.Scale(look.tickGap), 0)
 	Painter.Tint(control.tick, 'skinText')
 	return control
 end
 
-function Orders.Reach(row)
-	local extraCell = row.cells and row.cells[2]
-	if not extraCell then return ROW_CONTROL.starRoom end
-	return extraCell:GetWidth() + ROW_CONTROL.columnGap
+function Orders.PaintControl(control, option, saved)
+	control.option, control.isSaved = option, saved
+	control.button.label:SetText(saved and 'Remove' or 'Save recipe')
+	Painter.Text(control.button.label, saved and 'skinText' or 'skinLabel')
+	control.tick:SetShown(saved)
+end
+
+function Orders.OnAddEnter(button)
+	Painter.Tint(button.glyph, 'skinText')
+	BUILib.Widget.ShowTip(button, 'Save recipe')
+end
+
+function Orders.OnAddLeave(button)
+	Painter.Tint(button.glyph, 'skinLabel')
+	BUILib.Widget.HideTip()
+end
+
+function Orders.OnRemoveEnter(button)
+	BUILib.Widget.SetGlyph(button.icon, BUILib.GetLibMedia('x'))
+end
+
+function Orders.OnRemoveLeave(button)
+	BUILib.Widget.SetGlyph(button.icon, BUILib.GetLibMedia('check'))
+end
+
+function Orders.NewRowControl(row)
+	local control = CreateFrame('Frame', nil, row)
+	local size = Pixel.Scale(ROW_CONTROL.size)
+	control:SetSize(size, size)
+	control:SetFrameLevel(row:GetFrameLevel() + 5)
+	control:SetPoint('RIGHT', row, 'RIGHT', -ROW_CONTROL.starRoom, 0)
+
+	local add = Skin.SmallButton(control, ROW_CONTROL.size, ROW_CONTROL.size, '')
+	add:SetAllPoints()
+	add.glyph = add:CreateTexture(nil, 'OVERLAY')
+	BUILib.Widget.SetGlyph(add.glyph, BUILib.GetLibMedia('plus'))
+	add.glyph:SetSize(Pixel.Scale(ROW_CONTROL.glyph), Pixel.Scale(ROW_CONTROL.glyph))
+	add.glyph:SetPoint('CENTER')
+	Painter.Tint(add.glyph, 'skinLabel')
+	add:SetScript('OnClick', Orders.OnButton)
+	add:HookScript('OnEnter', Orders.OnAddEnter)
+	add:HookScript('OnLeave', Orders.OnAddLeave)
+	control.add = add
+
+	local remove = BUILib.Controls.Icon(control, {
+		icon = 'check', size = ROW_CONTROL.size, iconScale = ROW_CONTROL.tickScale, idleColor = { Painter.Color('skinText') },
+		hoverColor = { Painter.Color('skinText') }, tooltip = 'Remove', onClick = Orders.OnButton,
+	}).frame
+	remove:SetAllPoints()
+	remove:HookScript('OnEnter', Orders.OnRemoveEnter)
+	remove:HookScript('OnLeave', Orders.OnRemoveLeave)
+	control.remove = remove
+	return control
 end
 
 function Orders.PaintRow(row)
@@ -856,20 +904,41 @@ function Orders.PaintRow(row)
 	if not option or not option.spellID then return end
 	local control = Orders.controls[row]
 	if not control then
-		control = Orders.NewControl(row)
+		control = Orders.NewRowControl(row)
 		Orders.controls[row] = control
 	end
 	local saved = Saved.Find(option.spellID) ~= nil
-	local reach = Orders.Reach(row)
-	if control.option == option and control.isSaved == saved and control.reach == reach then return end
-	control.option, control.isSaved, control.reach = option, saved, reach
+	if control.option == option and control.isSaved == saved then return end
+	control.option, control.isSaved = option, saved
+	control.add:SetShown(not saved)
+	control.remove:SetShown(saved)
+end
 
-	control:ClearAllPoints()
-	control:SetPoint('RIGHT', row, 'RIGHT', -reach, 0)
-	control.button.label:SetText(saved and 'Remove' or 'Save recipe')
-	control.button:SetWidth(Pixel.Scale(saved and ROW_CONTROL.removeW or ROW_CONTROL.saveW))
-	control.savedText:SetShown(saved)
-	control.tick:SetShown(saved)
+function Orders.FormOption(form)
+	local order = form.order
+	if not order or not order.spellID or order.isRecraft then return nil end
+	local schematic = C_TradeSkillUI.GetRecipeSchematic(order.spellID, false)
+	if not schematic then return nil end
+	local itemID = schematic.outputItemID
+	local quality = itemID and C_Item.GetItemQualityByID(itemID)
+	return { spellID = order.spellID, itemID = itemID, itemName = schematic.name, quality = quality, icon = schematic.icon }
+end
+
+function Orders.PaintForm()
+	local control = Orders.formControl
+	if not control then return end
+	local option = Orders.FormOption(Orders.form)
+	control:SetShown(option ~= nil)
+	if not option then return end
+	Orders.PaintControl(control, option, Saved.Find(option.spellID) ~= nil)
+end
+
+function Orders.BuildFormControl(form)
+	local control = Orders.NewControl(form, FORM_CONTROL)
+	control:SetPoint('LEFT', form.BackButton, 'RIGHT', Pixel.Scale(FORM_CONTROL.gap), 0)
+	Orders.form = form
+	Orders.formControl = control
+	hooksecurefunc(form, 'Init', Orders.PaintForm)
 end
 
 function Orders.PaintSavedButton()
@@ -911,6 +980,7 @@ function Orders.Refresh()
 	if not Orders.installed then return end
 	Orders.Sweep()
 	Orders.PaintSavedButton()
+	Orders.PaintForm()
 end
 
 function Orders.Install()
@@ -919,6 +989,7 @@ function Orders.Install()
 	if not page then return end
 	Orders.installed = true
 	Orders.BuildSavedButton(page.SearchBar)
+	Orders.BuildFormControl(ProfessionsCustomerOrdersFrame.Form)
 	hooksecurefunc(page.RecipeList.ScrollBox, 'Update', Orders.Sweep)
 	Orders.Refresh()
 end
