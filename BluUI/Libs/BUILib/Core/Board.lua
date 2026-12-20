@@ -18,6 +18,7 @@ local PACK_GAP = 24
 local CAPTION_HEIGHT = 28
 local CAPTION_Y = 10
 local PLAIN_ROW = 44
+local COMPACT_ROW = 38
 local CONTROL_GAP = 12
 local ICON_SIZE = 24
 local DRAG_ROW = 44
@@ -71,7 +72,8 @@ end
 function Board:AddRow(name, sub, room, search)
 	local kit = self.kit
 	local row = Section.AddRow(self, search or (sub and (name .. ' ' .. sub) or name))
-	if not sub then row:SetHeight(PLAIN_ROW) end
+	if self.compact then sub = nil end
+	if not sub then row:SetHeight(self.compact and COMPACT_ROW or PLAIN_ROW) end
 	local title, subtitle = kit.RowTitle(row, name, sub, kit.ROW_INSET, room and (self.panelWidth - kit.ROW_INSET * 2 - room - CONTROL_GAP))
 	return row, title, subtitle
 end
@@ -79,6 +81,10 @@ end
 function Board:AddTools(name, sub, tools, after, icon)
 	local kit = self.kit
 	local row = Section.AddRow(self, sub and (name .. ' ' .. sub) or name)
+	if self.compact then
+		sub = nil
+		row:SetHeight(COMPACT_ROW)
+	end
 	local x = kit.ROW_INSET
 	if icon then
 		local texture = row:CreateTexture(nil, 'ARTWORK')
@@ -656,6 +662,7 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit)
 		local board = setmetatable(kit.Section(parent, width, spec), Board)
 		board.kit = kit
 		board.stacked = spec.stacked == true
+		board.compact = spec.compact == true
 		board.dragRow = spec.dragRow or DRAG_ROW
 		board.bands = {}
 		return board
