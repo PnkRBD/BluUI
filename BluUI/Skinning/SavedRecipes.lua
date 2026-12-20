@@ -16,6 +16,7 @@ local PANEL = {
 }
 local ROW_CONTROL = { width = 170, saveW = 84, removeW = 62, height = 18, gap = 8, tick = 10, tickGap = 4, starRoom = 24, columnGap = 10 }
 local SAVED_BUTTON = { width = 76, gap = 8 }
+local OPENER = { width = 132, height = 22, inset = 6, rise = 13 }
 local MENU_W = 280
 local QUOTE_WAIT = 10
 local PRICE_TICK = 0.25
@@ -700,19 +701,47 @@ function Panel.Dock()
 	panel:SetFrameStrata(auction:GetFrameStrata())
 end
 
-function Panel.Refresh()
-	if not Panel.atAuctionHouse or Panel.dismissed then return end
-	if not AuctionHouseFrame then return end
-	if not Panel.frame then
-		if #Saved.List() == 0 then return end
-		Panel.Build()
-	end
+function Panel.Open()
+	if not Panel.frame then Panel.Build() end
 	Panel.Dock()
 	Panel.frame:Show()
 	Panel.Paint()
 end
 
-Panel.RefreshSoon = BUI.Dispatcher.New(Panel.Refresh)
+function Panel.Refresh()
+	if not Panel.atAuctionHouse or Panel.dismissed then return end
+	if not AuctionHouseFrame then return end
+	local shown = Panel.frame ~= nil and Panel.frame:IsShown()
+	if not shown and #Saved.List() == 0 then return end
+	Panel.Open()
+end
+
+function Panel.Toggle()
+	if Panel.frame and Panel.frame:IsShown() then
+		Panel.Dismiss()
+		return
+	end
+	Panel.dismissed = false
+	Panel.Open()
+end
+
+function Panel.BuildOpener()
+	if Panel.opener then return end
+	local auction = AuctionHouseFrame
+	local opener = Skin.SmallButton(auction.SearchBar, OPENER.width, OPENER.height, 'Saved recipes')
+	Pixel.ApplyFont(opener.label, 11, BodyFont(), '')
+	opener:SetPoint('BOTTOMLEFT', auction.CategoriesList, 'TOPLEFT', OPENER.inset, OPENER.rise)
+	opener:SetScript('OnClick', Panel.Toggle)
+	Panel.opener = opener
+end
+
+function Panel.OnAuctionReady()
+	if not Panel.atAuctionHouse or not AuctionHouseFrame then return end
+	Panel.BuildOpener()
+	Panel.Refresh()
+end
+
+Panel.ReadySoon = BUI.Dispatcher.New(Panel.OnAuctionReady)
 
 function Live.COMMODITY_SEARCH_RESULTS_UPDATED(itemID)
 	Prices.Arrived(itemID)
@@ -770,7 +799,7 @@ function Panel.OnAuctionShow()
 	wipe(Panel.bought)
 	Prices.Forget()
 	for _, event in ipairs(LIVE_EVENTS) do BUI.Events:Register(event, OWNER, OnLiveEvent) end
-	Panel.RefreshSoon()
+	Panel.ReadySoon()
 end
 
 function Panel.OnAuctionClosed()
