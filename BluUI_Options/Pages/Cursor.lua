@@ -61,9 +61,10 @@ local function Reset()
 end
 
 local function BuildPreview(stage, kit)
+	local card = stage:GetParent()
 	local holder = CreateFrame('Frame', nil, stage)
 	holder:SetSize(1, 1)
-	holder:SetPoint('CENTER')
+	holder:SetPoint('CENTER', card, 'CENTER')
 	local holderLevel = holder:GetFrameLevel()
 
 	local rings = {}
@@ -121,7 +122,7 @@ local function BuildPreview(stage, kit)
 		self:SetScript('OnUpdate', nil)
 		lastX, lastY = nil, nil
 		if held then Press(false) end
-		holder:SetPoint('CENTER', self, 'CENTER')
+		holder:SetPoint('CENTER', card, 'CENTER')
 		pointer:Show()
 	end
 
