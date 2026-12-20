@@ -423,6 +423,39 @@ function Placement.Apply()
 	end
 end
 
+function Placement.DragStep(handle)
+	local scale = UIParent:GetEffectiveScale()
+	local cursorX, cursorY = GetCursorPosition()
+	local position = GetSettings().listPosition
+	position.x = handle.startX + (cursorX - handle.cursorX) / scale
+	position.y = handle.startY + (cursorY - handle.cursorY) / scale
+	Placement.AtList()
+end
+
+function Placement.StartDrag(handle)
+	local position = GetSettings().listPosition
+	if InCombatLockdown() or not position or not ListChosen() then return end
+	handle.cursorX, handle.cursorY = GetCursorPosition()
+	handle.startX, handle.startY = position.x, position.y
+	handle:SetScript('OnUpdate', Placement.DragStep)
+end
+
+function Placement.StopDrag(handle)
+	handle:SetScript('OnUpdate', nil)
+	local list = Skin.TrackerList
+	if list and list.panel then list.Place() end
+end
+
+function Placement.DragHandle(header)
+	local handle = CreateFrame('Frame', nil, header)
+	handle:SetAllPoints()
+	handle:SetFrameLevel(header:GetFrameLevel())
+	handle:EnableMouse(true)
+	handle:RegisterForDrag('LeftButton')
+	handle:SetScript('OnDragStart', Placement.StartDrag)
+	handle:SetScript('OnDragStop', Placement.StopDrag)
+end
+
 function Placement.OnBlizzardPoint(trackerFrame)
 	local point, relativeTo, relativePoint, offsetX, offsetY = trackerFrame:GetPoint(1)
 	if not IsFiniteNumber(offsetX) or not IsFiniteNumber(offsetY) then return end
@@ -1456,6 +1489,7 @@ local function SkinHeader(header, isContainer)
 			trackerCog = Skin.TrackerList.NewCog(header, text)
 			PlaceTopStrip()
 		end
+		Placement.DragHandle(header)
 	else
 		AddSectionParts(header, inset)
 		headerRoles[text] = 'skinLabel'
