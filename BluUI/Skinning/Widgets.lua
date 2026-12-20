@@ -119,6 +119,8 @@ function Skin.CreateScrollArea(parent, rowHeight, padding)
 	hooksecurefunc(child, 'SetHeight', function(_, height)
 		contentHeight = height
 		UpdateRange(scroll:GetWidth())
+		local maxScroll = MaxScroll()
+		if scroll:GetVerticalScroll() > maxScroll then scroll:SetVerticalScroll(maxScroll) end
 	end)
 
 	local DragUpdate = function() ApplyScrollPct(CursorToScrollPct()) end
