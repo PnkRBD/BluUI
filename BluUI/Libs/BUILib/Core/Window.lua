@@ -21,9 +21,6 @@ local BAR_ICON_GLYPH = 14
 local BAR_ICON_EDGE = 9
 local CARD_HEAD = 50
 local CARD_PAD = 14
-local BOX_HEIGHT = 44
-local BOX_PAD = 12
-local BOX_GAP = 10
 local BORDER_ACCENT_SCALE = 0.45
 local GRIP_ACCENT_SCALE = 0.85
 local GRIP_IDLE_ALPHA = 0.55
@@ -369,7 +366,6 @@ function Layout.TitleBar(window, config)
 	if config.card then
 		local minimize = BarIcon(window, bar, 'minus', 'Minimize', function() window:Minimize() end)
 		minimize:SetPoint('RIGHT', Widget.Unwrap(close), 'LEFT')
-		BarIcon(window, bar, 'shrink', 'Shrink to a small box', function() window:Shrink() end):SetPoint('RIGHT', Widget.Unwrap(minimize), 'LEFT')
 		Layout.MinimizedCard(window, config, Widget.Unwrap(close))
 	end
 
@@ -503,40 +499,9 @@ function Layout.MinimizedCard(window, config, windowClose)
 		card:SetSize(Widget.EvenSize(math.max(x + 7, text + cog:GetWidth() + 117 + CARD_PAD * 2)), CARD_HEAD + 41)
 	end
 
-	local box = CreateFrame('Button', nil, UIParent)
-	box:SetFrameStrata(frame:GetFrameStrata())
-	box:SetFrameLevel(frame:GetFrameLevel())
-	box:SetHeight(BOX_HEIGHT)
-	box:SetMovable(true)
-	box:SetClampedToScreen(true)
-	box:RegisterForDrag('LeftButton')
-	box:SetScript('OnDragStart', box.StartMoving)
-	box:SetScript('OnDragStop', box.StopMovingOrSizing)
-	box:Hide()
-	box._paintOwner = frame
-	local boxEdges, boxBackground = Layout.FrameChrome(box)
-	for _, edge in ipairs(boxEdges) do window:Paint(edge, 'edge') end
-	window:Paint(boxBackground, 'page')
-	kit.Hover(box)
-	box:HookScript('OnEnter', function(self) Widget.ShowTip(self, 'Back to full size') end)
-	box:HookScript('OnLeave', Widget.HideTip)
-	box:SetScript('OnClick', spec.onRestore)
-	local boxLogo = box:CreateTexture(nil, 'ARTWORK')
-	boxLogo:SetSize(28, 28)
-	boxLogo:SetPoint('LEFT', BOX_PAD, 0)
-	boxLogo:SetTexture(config.icon)
-	boxLogo:SetMask(BUILib.GetLibMedia('circle_mask'))
-	local boxTitle = window:Text(box, Widget.StripColorCodes(config.title), 12, 'barText')
-	boxTitle:SetPoint('BOTTOMLEFT', boxLogo, 'RIGHT', BOX_GAP, 0)
-	local boxPage = window:Text(box, '', 11, 'muted')
-	boxPage:SetPoint('TOPLEFT', boxTitle, 'BOTTOMLEFT', 0, -1)
-	local grow = kit.Glyph(box, 'resize', 13, 'barIcon')
-	grow:SetPoint('RIGHT', -BOX_PAD, 0)
-
 	frame:HookScript('OnShow', function()
 		minimized = false
 		card:Hide()
-		box:Hide()
 	end)
 	frame:HookScript('OnHide', function()
 		if not minimized then Closed() end
@@ -557,22 +522,6 @@ function Layout.MinimizedCard(window, config, windowClose)
 		card:Show()
 	end
 
-	function window:Shrink()
-		local right, top = frame:GetRight(), frame:GetTop()
-		local page = ''
-		for _, item in ipairs(spec.items()) do
-			if item.current then page = item.label end
-		end
-		boxPage:SetText(page)
-		local text = math.max(boxTitle:GetStringWidth(), boxPage:GetStringWidth())
-		box:SetWidth(Widget.EvenSize(BOX_PAD * 2 + 28 + BOX_GAP + text + BOX_GAP * 2 + grow:GetWidth()))
-		minimized = true
-		frame:Hide()
-		box:SetScale(frame:GetScale())
-		box:ClearAllPoints()
-		box:SetPoint('TOPRIGHT', UIParent, 'BOTTOMLEFT', right, top)
-		box:Show()
-	end
 end
 
 function Layout.ReservePage(window, pageWidth, sidebarWidth, footerHeight)
