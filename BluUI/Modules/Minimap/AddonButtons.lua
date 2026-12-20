@@ -136,6 +136,11 @@ local function TooltipByMap(button)
 	if button._buiOnBar then BUI.Minimap.TooltipByMap(button) end
 end
 
+local function KeepCrop(icon)
+	local crop = icon._buiCrop
+	if crop then icon:SetTexCoord(crop, 1 - crop, crop, 1 - crop) end
+end
+
 function AddonButtons.Dress(button, parent, size, inset, level, zoom, bordered)
 	local original = button._buiOriginalFuncs
 	if not button._buiTooltipHooked then
@@ -156,8 +161,12 @@ function AddonButtons.Dress(button, parent, size, inset, level, zoom, bordered)
 		icon:ClearAllPoints()
 		icon:SetPoint('CENTER')
 		icon:SetSize(iconSize, iconSize)
-		local crop = 0.5 - (0.5 - ICON_CROP) / zoom
-		icon:SetTexCoord(crop, 1 - crop, crop, 1 - crop)
+		icon._buiCrop = 0.5 - (0.5 - ICON_CROP) / zoom
+		KeepCrop(icon)
+		if icon.UpdateCoord and not icon._buiCropHooked then
+			icon._buiCropHooked = true
+			hooksecurefunc(icon, 'UpdateCoord', KeepCrop)
+		end
 		icon:Show()
 	end
 
