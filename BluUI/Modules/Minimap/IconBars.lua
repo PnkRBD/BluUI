@@ -181,9 +181,8 @@ local function Extent(count, size, gap)
 	return math.max(1, count * size + (count - 1) * gap)
 end
 
-local function OutsideGap(measure)
-	local borderWidth = math.max(0, BUI.GetDB().interface.minimapBorderWidth or 0)
-	return measure(borderWidth) + measure(OUTSIDE_GAP)
+local function MapBorder(measure)
+	return measure(math.max(0, BUI.GetDB().interface.minimapBorderWidth or 0))
 end
 
 function IconBars.Arrange(bar, count, measure, room)
@@ -199,9 +198,10 @@ function IconBars.Arrange(bar, count, measure, room)
 	local directionY = corner:find('TOP') and -1 or 1
 	local insetX, insetY = directionX * inset, directionY * inset
 	if bar.outside then
-		local outsideGap = OutsideGap(measure)
-		insetX = horizontal and 0 or directionX * outsideGap
-		insetY = horizontal and directionY * outsideGap or 0
+		local border = MapBorder(measure)
+		local away = border + measure(OUTSIDE_GAP)
+		insetX = horizontal and -directionX * border or directionX * away
+		insetY = horizontal and directionY * away or -directionY * border
 	end
 
 	local layout = {
