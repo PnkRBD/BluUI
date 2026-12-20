@@ -18,13 +18,17 @@ local ROW_CONTROL = { width = 170, saveW = 84, removeW = 62, height = 18, gap = 
 local SAVED_BUTTON = { width = 76, gap = 8 }
 local MENU_W = 280
 local QUOTE_WAIT = 10
+local PRICE_TICK = 0.25
+local PRICE_WAIT = 4
+local PRICE_TRIES = 2
 local NEXT_ROW_ALPHA = 0.05
 local DONE_ALPHA = 0.45
 local BOUGHT_COLOUR = { 0.44, 0.82, 0.55 }
 local TRADEABLE_BINDS = { [Enum.ItemBind.None] = true, [Enum.ItemBind.OnEquip] = true, [Enum.ItemBind.OnUse] = true }
 local PRICE_SORTS = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
 local LIVE_EVENTS = {
-	'COMMODITY_SEARCH_RESULTS_UPDATED', 'ITEM_SEARCH_RESULTS_UPDATED', 'AUCTION_HOUSE_THROTTLED_SYSTEM_READY',
+	'COMMODITY_SEARCH_RESULTS_UPDATED', 'COMMODITY_SEARCH_RESULTS_ADDED', 'COMMODITY_SEARCH_RESULTS_RECEIVED',
+	'ITEM_SEARCH_RESULTS_UPDATED', 'ITEM_SEARCH_RESULTS_ADDED', 'AUCTION_HOUSE_THROTTLED_SYSTEM_READY',
 	'COMMODITY_PRICE_UPDATED', 'COMMODITY_PRICE_UNAVAILABLE', 'COMMODITY_PRICE_UNAVAILABLE_SELF_FOUND',
 	'COMMODITY_PURCHASE_SUCCEEDED', 'COMMODITY_PURCHASE_FAILED', 'BAG_UPDATE_DELAYED', 'GET_ITEM_INFO_RECEIVED',
 }
@@ -37,7 +41,7 @@ BUI.SavedRecipes = Recipes
 
 local Saved = {}
 local Materials = {}
-local Prices = { asked = {}, ready = {}, queue = {} }
+local Prices = { asked = {}, ready = {}, queue = {}, tries = {} }
 local Purchase = {}
 local Panel = { rows = {}, bought = {} }
 local Orders = { controls = setmetatable({}, { __mode = 'k' }) }
@@ -178,31 +182,70 @@ function Materials.Views(entry)
 	return views, rankCount
 end
 
-function Prices.Pump()
-	if not Panel.atAuctionHouse then return end
-	if #Prices.queue == 0 then return end
-	if not C_AuctionHouse.IsThrottledMessageSystemReady() then return end
-	local itemID = table.remove(Prices.queue, 1)
+function Prices.StopTicker()
+	if Prices.ticker then Prices.ticker:Cancel() end
+	Prices.ticker = nil
+end
+
+function Prices.StartTicker()
+	if Prices.ticker then return end
+	Prices.ticker = C_Timer.NewTicker(PRICE_TICK, Prices.Pump)
+end
+
+function Prices.Send(itemID)
+	Prices.inFlight = itemID
+	Prices.sentAt = GetTime()
+	Prices.tries[itemID] = (Prices.tries[itemID] or 0) + 1
 	local itemKey = C_AuctionHouse.MakeItemKey(itemID)
 	C_AuctionHouse.SendSearchQuery(itemKey, PRICE_SORTS, false)
+end
+
+function Prices.GiveUpWaiting()
+	local itemID = Prices.inFlight
+	Prices.inFlight = nil
+	if Prices.tries[itemID] < PRICE_TRIES then
+		table.insert(Prices.queue, 1, itemID)
+		return
+	end
+	Prices.Arrived(itemID)
+end
+
+function Prices.Pump()
+	if not Panel.atAuctionHouse then
+		Prices.StopTicker()
+		return
+	end
+	if Prices.inFlight then
+		if GetTime() - Prices.sentAt < PRICE_WAIT then return end
+		Prices.GiveUpWaiting()
+	end
+	if #Prices.queue == 0 then
+		Prices.StopTicker()
+		return
+	end
+	if not C_AuctionHouse.IsThrottledMessageSystemReady() then return end
+	Prices.Send(table.remove(Prices.queue, 1))
 end
 
 function Prices.Ask(itemID)
 	if Prices.asked[itemID] then return end
 	Prices.asked[itemID] = true
 	Prices.queue[#Prices.queue + 1] = itemID
+	Prices.StartTicker()
 	Prices.Pump()
 end
 
 function Prices.AskAgain(itemID)
 	Prices.asked[itemID] = nil
 	Prices.ready[itemID] = nil
+	Prices.tries[itemID] = nil
 	Prices.Ask(itemID)
 end
 
 function Prices.Arrived(itemID)
 	if not Prices.asked[itemID] then return end
 	Prices.ready[itemID] = true
+	if Prices.inFlight == itemID then Prices.inFlight = nil end
 	Panel.PaintSoon()
 end
 
@@ -223,9 +266,12 @@ function Prices.Cost(itemID, quantity)
 end
 
 function Prices.Forget()
+	Prices.StopTicker()
+	Prices.inFlight = nil
 	wipe(Prices.asked)
 	wipe(Prices.ready)
 	wipe(Prices.queue)
+	wipe(Prices.tries)
 end
 
 function Purchase.End(note)
@@ -467,7 +513,7 @@ function Panel.PaintFooter(views)
 		end
 	end
 	Panel.nextView = nextView
-	panel.total:SetText(MoneyText(total))
+	panel.total:SetText(total > 0 and MoneyText(total) or '')
 	local words, progress = Panel.NextWords(views, nextView, boughtCount, forSaleCount)
 	panel.next:SetText(words)
 	panel.progress:SetText(progress)
@@ -672,9 +718,17 @@ function Live.COMMODITY_SEARCH_RESULTS_UPDATED(itemID)
 	Prices.Arrived(itemID)
 end
 
+Live.COMMODITY_SEARCH_RESULTS_ADDED = Live.COMMODITY_SEARCH_RESULTS_UPDATED
+
+function Live.COMMODITY_SEARCH_RESULTS_RECEIVED()
+	if Prices.inFlight then Prices.Arrived(Prices.inFlight) end
+end
+
 function Live.ITEM_SEARCH_RESULTS_UPDATED(itemKey)
 	Prices.Arrived(itemKey.itemID)
 end
+
+Live.ITEM_SEARCH_RESULTS_ADDED = Live.ITEM_SEARCH_RESULTS_UPDATED
 
 function Live.AUCTION_HOUSE_THROTTLED_SYSTEM_READY()
 	Prices.Pump()
