@@ -1709,6 +1709,88 @@ function Skin.TipCategoryButton(context, button, scale)
 	Skin.TipButtonFonts(button, scale)
 end
 
+local FLAT_CATEGORY = { textLeft = { 8, 24, 36 }, guideLeft = { 13, 25 }, bar = 2, hoverAlpha = 0.06, pickedAlpha = 0.07 }
+local flatCategoryParts = setmetatable({}, { __mode = 'k' })
+
+local function FlatCategoryLine(button, role)
+	return Keep(Painter.Fill(button:CreateTexture(nil, 'ARTWORK'), role))
+end
+
+local function FlatCategoryParts(button)
+	local parts = flatCategoryParts[button]
+	if parts then return parts end
+	parts = { guides = {} }
+	parts.hover = Keep(button:CreateTexture(nil, 'HIGHLIGHT'))
+	parts.hover:SetAllPoints()
+	Skin.FlatTexture(parts.hover, 1, 1, 1, FLAT_CATEGORY.hoverAlpha)
+	parts.fill = Keep(button:CreateTexture(nil, 'BACKGROUND'))
+	parts.fill:SetAllPoints()
+	Skin.FlatTexture(parts.fill, 1, 1, 1, FLAT_CATEGORY.pickedAlpha)
+	parts.bar = FlatCategoryLine(button, 'skinTitle')
+	parts.bar:SetPoint('TOPLEFT')
+	parts.bar:SetPoint('BOTTOMLEFT')
+	parts.bar:SetWidth(FLAT_CATEGORY.bar)
+	for depth, x in ipairs(FLAT_CATEGORY.guideLeft) do
+		local guide = FlatCategoryLine(button, 'skinBorder')
+		guide:SetPoint('TOPLEFT', x, 0)
+		guide:SetPoint('BOTTOMLEFT', x, 0)
+		PixelUtil.SetWidth(guide, 1, 1)
+		parts.guides[depth] = guide
+	end
+	parts.rule = FlatCategoryLine(button, 'skinBorder')
+	parts.rule:SetPoint('LEFT')
+	parts.rule:SetPoint('RIGHT')
+	PixelUtil.SetHeight(parts.rule, 1, 1)
+	flatCategoryParts[button] = parts
+	return parts
+end
+
+local function HideFlatCategoryParts(parts)
+	parts.hover:Hide()
+	parts.fill:Hide()
+	parts.bar:Hide()
+	parts.rule:Hide()
+	for _, guide in ipairs(parts.guides) do guide:Hide() end
+end
+
+function Skin.HideFlatCategory(button)
+	local parts = flatCategoryParts[button]
+	if parts then HideFlatCategoryParts(parts) end
+end
+
+function Skin.HideFlatCategories(context)
+	for _, parts in pairs(flatCategoryParts) do
+		if parts.context == context then HideFlatCategoryParts(parts) end
+	end
+end
+
+function Skin.FlatCategoryRule(context, button)
+	local parts = FlatCategoryParts(button)
+	parts.context = context
+	HideFlatCategoryParts(parts)
+	parts.rule:Show()
+end
+
+function Skin.FlatCategoryButton(context, button, level, selected, picked, scale)
+	local parts = FlatCategoryParts(button)
+	parts.context = context
+	HideFlatCategoryParts(parts)
+	for _, key in ipairs(CATEGORY_ART) do
+		local texture = button[key]
+		context.Fade(texture)
+		texture:SetAlpha(0)
+	end
+	Skin.HideTipShell(button)
+	Skin.TipButtonFonts(button, scale)
+	if level > 1 and not selected then button:SetNormalFontObject(button:GetDisabledFontObject()) end
+	button.Text:SetJustifyH('LEFT')
+	button.Text:SetPoint('LEFT', button, 'LEFT', FLAT_CATEGORY.textLeft[level], 0)
+	parts.hover:Show()
+	parts.fill:SetShown(picked)
+	parts.bar:SetShown(picked)
+	for depth, guide in ipairs(parts.guides) do guide:SetShown(level > depth) end
+end
+
 function Skin.TipRoleButton(context, button)
 	if not button or button._buiRole then return end
 	button._buiRole = true

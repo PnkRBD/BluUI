@@ -42,12 +42,8 @@ local SPELL = { SIZE = 36, LABEL_GAP = 8, LABEL_WIDTH = 100, SLOT_GAP = 12, COLU
 SPELL.SLOT = SPELL.SIZE + SPELL.LABEL_GAP + SPELL.LABEL_WIDTH
 BOOK.TEXT_WIDTH = BOOK.CARD_WIDTH - BOOK.PAD * 2 - SPELL.SLOT * 2 - SPELL.SLOT_GAP - SPELL.COLUMN_GAP
 local UNLEARN_GAP = 8
-local MENU = {
-	textLeft = { 8, 24, 36 }, guideLeft = { 13, 25 }, recraftLeft = 4, bar = 2, pickedAlpha = 0.07,
-	art = { 'NormalTexture', 'Lines', 'SelectedTexture', 'HighlightTexture' },
-}
+local RECRAFT_TEXT_LEFT = 4
 
-local menuParts = setmetatable({}, { __mode = 'k' })
 local templatesInstalled = false
 local waitingForWidth = false
 local bookLaidOut = false
@@ -476,39 +472,6 @@ local function SkinProfessionsFrame(frame)
 	SkinOrderView(frame.OrdersPage.OrderView)
 end
 
-local function MenuLine(button, role)
-	return Keep(BUI.Painter.Fill(button:CreateTexture(nil, 'ARTWORK'), role))
-end
-
-local function MenuParts(button)
-	local parts = menuParts[button]
-	if parts then return parts end
-	parts = { guides = {} }
-	parts.hover = Keep(button:CreateTexture(nil, 'HIGHLIGHT'))
-	parts.hover:SetAllPoints()
-	FlatTexture(parts.hover, 1, 1, 1, ROW_HOVER_ALPHA)
-	parts.fill = Keep(button:CreateTexture(nil, 'BACKGROUND'))
-	parts.fill:SetAllPoints()
-	FlatTexture(parts.fill, 1, 1, 1, MENU.pickedAlpha)
-	parts.bar = MenuLine(button, 'skinTitle')
-	parts.bar:SetPoint('TOPLEFT')
-	parts.bar:SetPoint('BOTTOMLEFT')
-	parts.bar:SetWidth(MENU.bar)
-	for depth, x in ipairs(MENU.guideLeft) do
-		local guide = MenuLine(button, 'skinBorder')
-		guide:SetPoint('TOPLEFT', x, 0)
-		guide:SetPoint('BOTTOMLEFT', x, 0)
-		PixelUtil.SetWidth(guide, 1, 1)
-		parts.guides[depth] = guide
-	end
-	parts.rule = MenuLine(button, 'skinBorder')
-	parts.rule:SetPoint('LEFT')
-	parts.rule:SetPoint('RIGHT')
-	PixelUtil.SetHeight(parts.rule, 1, 1)
-	menuParts[button] = parts
-	return parts
-end
-
 local function MenuLevel(info)
 	if not info then return 1 end
 	if info.type == Enum.CraftingOrderCustomerCategoryType.Secondary then return 2 end
@@ -523,50 +486,26 @@ local function MenuPicked(button, level)
 	return true
 end
 
-local function HideMenuParts(parts)
-	parts.hover:Hide()
-	parts.fill:Hide()
-	parts.bar:Hide()
-	parts.rule:Hide()
-	for _, guide in ipairs(parts.guides) do guide:Hide() end
-end
-
 local function OnCategoryButton(button)
 	if not Enabled() then return end
-	local parts = MenuParts(button)
-	HideMenuParts(parts)
 	if button.isSpacer then
 		Skin.HideTipShell(button)
 		Fade(button.SpacerLine)
-		parts.rule:Show()
+		Skin.FlatCategoryRule(context, button)
 		return
 	end
 	local info = button.categoryInfo
 	if not info then
+		Skin.HideFlatCategory(button)
 		Skin.TipCategoryButton(context, button, CATEGORY_TITLE_SCALE)
 		button.Text:SetJustifyH('CENTER')
-		button.Text:SetPoint('LEFT', button, 'LEFT', MENU.recraftLeft, 0)
+		button.Text:SetPoint('LEFT', button, 'LEFT', RECRAFT_TEXT_LEFT, 0)
 		return
 	end
-
 	local level = MenuLevel(info)
 	local selected = button.SelectedTexture:IsShown()
 	local picked = selected and MenuPicked(button, level)
-	for _, key in ipairs(MENU.art) do
-		local texture = button[key]
-		Fade(texture)
-		texture:SetAlpha(0)
-	end
-	Skin.HideTipShell(button)
-	Skin.TipButtonFonts(button, level == 1 and CATEGORY_TITLE_SCALE or nil)
-	if level > 1 and not selected then button:SetNormalFontObject(button:GetDisabledFontObject()) end
-	button.Text:SetJustifyH('LEFT')
-	button.Text:SetPoint('LEFT', button, 'LEFT', MENU.textLeft[level], 0)
-
-	parts.hover:Show()
-	parts.fill:SetShown(picked)
-	parts.bar:SetShown(picked)
-	for depth, guide in ipairs(parts.guides) do guide:SetShown(level > depth) end
+	Skin.FlatCategoryButton(context, button, level, selected, picked, level == 1 and CATEGORY_TITLE_SCALE or nil)
 end
 
 local function SkinSearchBar(bar)
@@ -807,6 +746,4 @@ context.Window('ProfessionsCustomerOrdersFrame', {
 	end,
 })
 
-context.OnDisable(function()
-	for _, parts in pairs(menuParts) do HideMenuParts(parts) end
-end)
+context.OnDisable(function() Skin.HideFlatCategories(context) end)
