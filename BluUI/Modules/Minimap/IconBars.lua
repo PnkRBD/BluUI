@@ -15,6 +15,7 @@ local OUTSIDE_GAP = 1
 local FLYOUT_COLUMNS = 6
 local FLYOUT_PAD = 6
 local HIDE_DELAY = 0.3
+local OVERLAP_SLACK = 0.5
 local DOTS_SCALE = 0.7
 local TILE_COLOR = { 0.06, 0.06, 0.07, 1 }
 local FIRST_BAR = { 'queue', 'mail', 'crafting', 'missions' }
@@ -226,6 +227,56 @@ function IconBars.Arrange(bar, count, measure, room)
 	return layout
 end
 
+local function BarBox(layout, mapWidth, mapHeight)
+	local x = (layout.mapPoint:find('RIGHT') and mapWidth or 0) + layout.x
+	local y = (layout.mapPoint:find('TOP') and mapHeight or 0) + layout.y
+	local left = layout.corner:find('RIGHT') and x - layout.width or x
+	local bottom = layout.corner:find('TOP') and y - layout.height or y
+	return { left = left, bottom = bottom, right = left + layout.width, top = bottom + layout.height }
+end
+
+local function Overlap(box, other)
+	local apartAcross = box.left >= other.right - OVERLAP_SLACK or box.right <= other.left + OVERLAP_SLACK
+	local apartUp = box.bottom >= other.top - OVERLAP_SLACK or box.top <= other.bottom + OVERLAP_SLACK
+	return not apartAcross and not apartUp
+end
+
+local function BackUp(box, other, grow, gap)
+	local across, up = 0, 0
+	if grow == 'DOWN' then
+		up = other.top + gap - box.bottom
+	elseif grow == 'UP' then
+		up = other.bottom - gap - box.top
+	elseif grow == 'RIGHT' then
+		across = other.left - gap - box.right
+	else
+		across = other.right + gap - box.left
+	end
+	box.left, box.right = box.left + across, box.right + across
+	box.bottom, box.top = box.bottom + up, box.top + up
+	return across, up
+end
+
+function IconBars.Settle(bars, layouts, mapWidth, mapHeight)
+	local placed = {}
+	for index, bar in ipairs(bars) do
+		local layout = layouts[index]
+		if layout and #layout.slots > 0 then
+			local box = BarBox(layout, mapWidth, mapHeight)
+			local gap = Pixel.Scale(bar.spacing)
+			layout.movedX, layout.movedY = 0, 0
+			for _, other in ipairs(placed) do
+				if Overlap(box, other) then
+					local across, up = BackUp(box, other, bar.grow, gap)
+					layout.movedX, layout.movedY = layout.movedX + across, layout.movedY + up
+				end
+			end
+			layout.x, layout.y = layout.x + layout.movedX, layout.y + layout.movedY
+			placed[#placed + 1] = box
+		end
+	end
+end
+
 local function Stow(entry)
 	if entry.GetObjectType then AddonButtons.Park(entry) else entry.Park() end
 end
@@ -391,14 +442,18 @@ function IconBars.Refresh()
 	local bars = IconBars.List()
 	local entries = Compose(bars)
 	local home = IconBars.Home()
-	local room = WoWMinimap:GetWidth() * WoWMinimap:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	local mapScale = WoWMinimap:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	local room = WoWMinimap:GetWidth() * mapScale
+	if home and #inFlyout > 0 then table.insert(entries[home], 1, flyoutGuest) end
+	local layouts = {}
+	for index, bar in ipairs(bars) do layouts[index] = IconBars.Arrange(bar, #entries[index], Pixel.Scale, room) end
+	IconBars.Settle(bars, layouts, room, WoWMinimap:GetHeight() * mapScale)
 	for index = 1, MAX_BARS do
 		local bar = bars[index]
 		if bar then
 			local strip = Strip(index)
 			local list = entries[index]
-			if index == home and #inFlyout > 0 then table.insert(list, 1, flyoutGuest) end
-			local layout = IconBars.Arrange(bar, #list, Pixel.Scale, room)
+			local layout = layouts[index]
 			local frame = strip.frame
 			frame:SetSize(layout.width, layout.height)
 			frame:ClearAllPoints()

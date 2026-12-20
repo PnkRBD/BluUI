@@ -629,15 +629,25 @@ local function BuildPreview(band)
 	DrawBars = function(lists, loose)
 		local bars = Bars()
 		local home = IconBars.Home()
-		local room = Minimap:GetWidth() * Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale()
+		local mapScale = Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale()
+		local room = Minimap:GetWidth() * mapScale
+		local counts, layouts = {}, {}
+		for index, bar in ipairs(bars) do
+			local more = (index == home and loose > 0) and 1 or 0
+			local drawn = IconBars.Shows(bar) and (#lists[index] > 0 or index == editing or more > 0)
+			counts[index] = drawn and max(1, #lists[index] + more) or 0
+			if drawn then layouts[index] = IconBars.Arrange(bar, counts[index], Pixel.Scale, room) end
+		end
+		IconBars.Settle(bars, layouts, room, Minimap:GetHeight() * mapScale)
 		for index = 1, IconBars.MAX do
 			local bar, entries = bars[index], lists[index]
-			if bar and IconBars.Shows(bar) and (#entries > 0 or index == editing or (index == home and loose > 0)) then
+			if bar and counts[index] > 0 then
 				local frame = BarFrame(index)
 				local more = (index == home and loose > 0) and 1 or 0
-				local count = max(1, #entries + more)
-				local layout = IconBars.Arrange(bar, count, Pixel.Scale, room)
+				local count = counts[index]
+				local layout = layouts[index]
 				local edge = IconBars.Arrange(bar, count, PreviewMeasure, room)
+				edge.x, edge.y = edge.x + PreviewPixels(layout.movedX), edge.y + PreviewPixels(layout.movedY)
 				local size = PreviewPixels(layout.size)
 				local color = bar.tileColor
 				frame:SetSize(max(2 * pixel, PreviewPixels(layout.width)), max(2 * pixel, PreviewPixels(layout.height)))
