@@ -226,6 +226,7 @@ Skinning\Menus.lua
 Skinning\GameMenu.lua
 Skinning\ReadyCheck.lua
 Skinning\StaticPopup.lua
+Skinning\Tooltip.lua
 Skinning\GroupLoot.lua
 Skinning\LootHistory.lua
 Skinning\Friends.lua

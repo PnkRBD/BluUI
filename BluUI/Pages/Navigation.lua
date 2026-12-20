@@ -3,7 +3,7 @@ local Navigation = {}
 BUI.Nav = Navigation
 
 local SECTIONS = {
-	{header = 'General',  ids = {'dashboard', 'cursor', 'minimap', 'datatext', 'markers', 'auras'}},
+	{header = 'General',  ids = {'dashboard', 'cursor', 'minimap', 'datatext', 'tooltips', 'markers', 'auras'}},
 	{header = 'Combat',   ids = {'actionbars', 'power', 'cdm', 'castbars', 'unitframes'}},
 	{header = 'Quality of life', ids = {'qol'}},
 	{header = 'System',   ids = {'settings', 'exportimport'}},

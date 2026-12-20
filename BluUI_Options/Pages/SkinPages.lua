@@ -10,12 +10,15 @@ local function BackToSkins()
 	BUI.PageEngine.NavigateToTab('settings', 'skinning')
 end
 
-local function RegisterSkinPage(id, title, icon)
+local function RegisterSkinPage(id, title, icon, inSidebar)
+	local back = { label = 'skins', onClick = BackToSkins }
+	if inSidebar then back = nil end
 	BUI.PageEngine.RegisterPage(id, {
 		title = title,
 		buttonText = title,
-		hidden = true,
-		navParent = 'settings',
+		icon = inSidebar and icon or nil,
+		hidden = not inSidebar,
+		navParent = not inSidebar and 'settings' or nil,
 		OnBuild = function(pageFrame)
 			local Skin = BUI.Skinning
 			local info = Skin.GetSkinRegistry()[id]
@@ -31,15 +34,22 @@ local function RegisterSkinPage(id, title, icon)
 				Skin.SetSkinEnabled(id, value)
 				if not value then BUI.SkinningPage.ConfirmReload(info) end
 			end }
-			Layout.TablePage(page:GetTab(1), { window = Window() }, {
+			local spec = {
 				icon = icon,
 				title = title,
 				placeholder = 'Search ' .. title:lower() .. ' settings...',
 				disabled = function() return not Skin.IsSkinEnabled(id) end,
-				back = { label = 'skins', onClick = BackToSkins },
+				back = back,
 				tools = tools,
-				tabs = { { label = title, build = function(ui, _, parent, width) return info.buildBoards(ui, parent, width) end } },
-			})
+			}
+			if info.rail then
+				spec.rail = { groups = info.rail.groups }
+				spec.build = function(ui, _, parent, width, item) return info.buildBoards(ui, parent, width, item) end
+				Layout.RailPage(page:GetTab(1), { window = Window() }, spec)
+			else
+				spec.tabs = { { label = title, build = function(ui, _, parent, width) return info.buildBoards(ui, parent, width) end } }
+				Layout.TablePage(page:GetTab(1), { window = Window() }, spec)
+			end
 			page:AutoRefresh()
 		end,
 	})
@@ -47,3 +57,4 @@ end
 
 RegisterSkinPage('chat', 'Chat', 'chat')
 RegisterSkinPage('objectivetracker', 'Objective Tracker', 'order')
+RegisterSkinPage('tooltips', 'Tooltips', 'chat', true)
