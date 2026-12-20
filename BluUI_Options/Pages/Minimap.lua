@@ -367,12 +367,6 @@ local function BuildPreview(band)
 		return pixels
 	end
 
-	local function OutwardNudge(bar, corner)
-		if not bar.outside then return 0, 0 end
-		if bar.grow == 'RIGHT' or bar.grow == 'LEFT' then return 0, (corner:find('TOP') and -1 or 1) * pixel end
-		return (corner:find('RIGHT') and -2 or 2) * pixel, 0
-	end
-
 	local function YardsAtZoom()
 		return MINIMAP_YARDS[Minimap:GetZoom() + 1]
 	end
@@ -652,8 +646,7 @@ local function BuildPreview(band)
 				local color = bar.tileColor
 				frame:SetSize(max(2 * pixel, PreviewPixels(layout.width)), max(2 * pixel, PreviewPixels(layout.height)))
 				frame:ClearAllPoints()
-				local nudgeX, nudgeY = OutwardNudge(bar, layout.corner)
-				frame:SetPoint(layout.corner, mapFrame, layout.mapPoint, edge.x + nudgeX, edge.y + nudgeY)
+				frame:SetPoint(layout.corner, mapFrame, layout.mapPoint, edge.x, edge.y)
 				for slot = 1, count do
 					local tile = BarTile(frame, slot)
 					local entry = entries[slot - more]
