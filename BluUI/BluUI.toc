@@ -240,6 +240,7 @@ Skinning\Journeys.lua
 Skinning\Collections.lua
 Skinning\DressUp.lua
 Skinning\Professions.lua
+Skinning\SavedRecipes.lua
 Skinning\Spellbook.lua
 Skinning\Achievements.lua
 Skinning\Calendar.lua
