@@ -754,6 +754,41 @@ function List.BuildSection(panel, key)
 	List.sections[key] = section
 end
 
+local Guests = { gap = 8, level = 5, taken = {} }
+
+function Guests.Header()
+	local tracker = ProfessionsRecipeTracker
+	return tracker and tracker.Header
+end
+
+function Guests.Take(frame, header, section)
+	local points = {}
+	for index = 1, frame:GetNumPoints() do points[index] = { frame:GetPoint(index) } end
+	Guests.taken[frame] = { parent = header, points = points }
+	frame:SetParent(section)
+	frame:ClearAllPoints()
+	frame:SetPoint('RIGHT', section.arrow, 'LEFT', -Scaled(Guests.gap), 0)
+	frame:SetFrameLevel(section:GetFrameLevel() + Guests.level)
+end
+
+function Guests.Dock()
+	local header = Guests.Header()
+	local section = List.sections.crafting
+	if not header or not section then return end
+	for _, child in ipairs({ header:GetChildren() }) do
+		if child ~= header.MinimizeButton and not child:IsForbidden() then Guests.Take(child, header, section) end
+	end
+end
+
+function Guests.Release()
+	for frame, saved in pairs(Guests.taken) do
+		frame:SetParent(saved.parent)
+		frame:ClearAllPoints()
+		for _, point in ipairs(saved.points) do frame:SetPoint(unpack(point)) end
+	end
+	wipe(Guests.taken)
+end
+
 function List.AcquireRow(index)
 	local row = List.rows[index]
 	if row then return row end
@@ -1231,6 +1266,7 @@ function List.Refresh()
 	panel:SetHeight(math.min(top + Scaled(PAD / 2), maxHeight))
 	panel:SetShown(tracked and top > 0)
 	List.PlaceItem()
+	Guests.Dock()
 	if fontsChanged then List.RefreshSoon() end
 end
 
@@ -1322,6 +1358,7 @@ function List.Sync()
 		List.Unwire()
 		if List.panel then List.panel:Hide() end
 		List.PlaceItem()
+		Guests.Release()
 	end
 	Tracker.Sync()
 end
