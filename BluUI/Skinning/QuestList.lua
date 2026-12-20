@@ -641,19 +641,20 @@ local function OpenTrackerOptions()
 end
 
 function List.ShowCogMenu(anchor)
-	local folded = QuestsFolded()
-	local items = {
-		{ title = 'Quests' },
-		{ text = 'Show every objective', checked = not folded, callback = function() List.SetQuestView('full') end },
-		{ text = 'Fold each quest', checked = folded, callback = function() List.SetQuestView('folded') end },
-	}
+	local items = {}
+	if List.enabled then
+		local folded = QuestsFolded()
+		items[#items + 1] = { title = 'Quests' }
+		items[#items + 1] = { text = 'Show every objective', checked = not folded, callback = function() List.SetQuestView('full') end }
+		items[#items + 1] = { text = 'Fold each quest', checked = folded, callback = function() List.SetQuestView('folded') end }
+	end
 	if QuestAutomationShown() then
-		items[#items + 1] = { separator = true }
+		if #items > 0 then items[#items + 1] = { separator = true } end
 		items[#items + 1] = { title = 'Quest givers' }
 		items[#items + 1] = QuestAutomationItem('Auto-accept', 'autoAcceptQuests')
 		items[#items + 1] = QuestAutomationItem('Auto-complete', 'autoCompleteQuests')
 	end
-	items[#items + 1] = { separator = true }
+	if #items > 0 then items[#items + 1] = { separator = true } end
 	items[#items + 1] = { text = 'Options', callback = OpenTrackerOptions }
 	Skin.ContextMenu(items, { width = 180, anchor = anchor, point = 'TOPLEFT', relPt = 'BOTTOMLEFT', offsetY = -4, surface = MENU_SURFACE })
 end
