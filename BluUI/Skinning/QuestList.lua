@@ -16,6 +16,8 @@ local SECTION_HEIGHT = 28
 local SECTION_LABEL_LIFT = 6
 local SECTION_ARROW_LIFT = 7
 local REFRESH_DELAY = 0.2
+local PANEL_STRATA = 'LOW'
+local PANEL_LEVEL = 5
 local ROW_TITLE_HEIGHT = 16
 local ROW_TOP_GAP = 3
 local ROW_BOTTOM_GAP = 6
@@ -1081,8 +1083,8 @@ end
 
 function List.Build()
 	local panel = CreateFrame('Frame', 'BUI_QuestList', UIParent, 'BackdropTemplate')
-	panel:SetFrameStrata('LOW')
-	panel:SetFrameLevel(5)
+	panel:SetFrameStrata(PANEL_STRATA)
+	panel:SetFrameLevel(PANEL_LEVEL)
 	panel:SetClampedToScreen(true)
 	panel:SetMovable(true)
 	panel:SetClipsChildren(true)
@@ -1109,8 +1111,26 @@ function List.Place()
 	end
 	local panel = List.panel
 	panel:ClearAllPoints()
+	if Tracker.Docked() then
+		local card, trackerFrame = Tracker.Card(), ObjectiveTrackerFrame
+		local overlap = Pixel.PixelSize(1)
+		panel:SetFrameStrata(trackerFrame:GetFrameStrata())
+		panel:SetFrameLevel(trackerFrame:GetFrameLevel() + Tracker.DOCK_LIST_LEVEL)
+		panel:SetPoint('TOPLEFT', card, 'BOTTOMLEFT', 0, overlap)
+		panel:SetPoint('TOPRIGHT', card, 'BOTTOMRIGHT', 0, overlap)
+		return
+	end
+	panel:SetFrameStrata(PANEL_STRATA)
+	panel:SetFrameLevel(PANEL_LEVEL)
 	panel:SetPoint('TOPRIGHT', UIParent, 'TOPRIGHT', position.x, position.y)
 	panel:SetWidth(position.width or DEFAULT_WIDTH)
+end
+
+function List.Dock()
+	if not List.enabled or not List.panel then return end
+	List.Place()
+	List.Refresh()
+	List.RefreshSoon()
 end
 
 local function PlaceSection(section, top, inner, showRule, count, isClosed)
@@ -1138,7 +1158,7 @@ function List.Refresh()
 
 	local top = 0
 	local header = List.header
-	local headerShown = settings.showHeaderRow ~= false
+	local headerShown = settings.showHeaderRow ~= false and not Tracker.Docked()
 	header:SetShown(headerShown)
 	if headerShown then
 		header:ClearAllPoints()
@@ -1271,14 +1291,16 @@ end
 local function Wanted()
 	if not Tracker.Enabled() then return false end
 	local settings = Tracker.Settings()
-	if settings.questList == false or settings.trackerHidden == true then return false end
-	return not C_Scenario.IsInScenario()
+	return settings.questList ~= false and settings.trackerHidden ~= true
 end
 
 function List.Sync()
 	local wanted = Wanted()
 	if wanted == List.enabled then
-		if wanted then List.RefreshSoon() end
+		if wanted then
+			Tracker.Sync()
+			List.RefreshSoon()
+		end
 		return
 	end
 
