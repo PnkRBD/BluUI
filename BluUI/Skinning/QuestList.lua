@@ -1292,7 +1292,10 @@ end
 local function Wanted()
 	if not Tracker.Enabled() then return false end
 	local settings = Tracker.Settings()
-	return settings.questList ~= false and settings.trackerHidden ~= true
+	if settings.questList == false or settings.trackerHidden == true then return false end
+	if C_ChallengeMode.IsChallengeModeActive() then return false end
+	local _, _, difficulty = GetInstanceInfo()
+	return difficulty ~= DifficultyUtil.ID.DungeonChallenge
 end
 
 function List.Sync()
