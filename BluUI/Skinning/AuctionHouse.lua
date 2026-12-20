@@ -80,6 +80,8 @@ local function HoldMoney(display)
 	end
 end
 
+Skin.HoldMoneyFont = HoldMoney
+
 local function BarInset(control)
 	return (control:GetHeight() - CONTROL_HEIGHT) / 2
 end

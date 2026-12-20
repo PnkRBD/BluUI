@@ -566,6 +566,8 @@ end
 local function SkinCustomerFrame(frame)
 	Chrome(frame)
 	FadeKeys(frame, CUSTOMER_FRAME_ART)
+	Shell(frame.MoneyFrameBorder)
+	Skin.HoldMoneyFont(frame.MoneyFrameBorder.MoneyFrame)
 	Skin.RegisterTabStrip(frame, frame.Tabs, context)
 	Skin.RefreshTabStrip(frame)
 	SkinBrowseOrders(frame.BrowseOrders)
