@@ -740,9 +740,16 @@ local FRIEND_FILTERS = {
     { key = 'socialAdvancedView', text = 'Favorites first' },
 }
 
+local function PaintFilterButton()
+    local profile = BUI.GetDB()
+    local filtering = profile.socialInGameOnly or profile.socialFavoritesOnly or profile.socialHideApp
+    socialPanel.filterButton:SetIdleColor(Role(filtering and 'skinText' or 'skinLabel'))
+end
+
 local function ToggleFriendFilter(item)
     item.checked = not item.checked
     BUI.GetDB()[item.key] = item.checked
+    PaintFilterButton()
     RenderSocial()
     socialPanel.scroll:UpdateScroll()
     return true
@@ -758,7 +765,7 @@ local function OpenFriendFilters(button)
             items[#items + 1] = { text = filter.text, key = filter.key, checked = profile[filter.key] == true, callback = ToggleFriendFilter }
         end
     end
-    BUI.Skinning.ContextMenu(items, { anchor = button, width = Pixel.Scale(190), point = 'TOPLEFT', relPt = 'BOTTOMLEFT', offsetY = -Pixel.Scale(2) })
+    BUI.Skinning.ContextMenu(items, { anchor = button, width = Pixel.Scale(190), point = 'TOPRIGHT', relPt = 'BOTTOMRIGHT', offsetY = -Pixel.Scale(2) })
 end
 
 local function BuildSocialPanel()
@@ -770,11 +777,11 @@ local function BuildSocialPanel()
     Datatext.PanelText(panel.measureString, 11)
 
     panel.filterButton = Controls.Icon(panel, {
-        texture = LibMedia('filter'), size = 14, idleColor = { Role('skinLabel') }, hoverColor = { Role('skinText') },
+        texture = LibMedia('filter'), size = 13, idleColor = { Role('skinLabel') }, hoverColor = { Role('skinText') },
         tooltip = 'Filter', onClick = OpenFriendFilters,
     }).frame
     panel.filterButton:SetFrameLevel(panel:GetFrameLevel() + 10)
-    panel.filterButton:SetPoint('LEFT', panel.title, 'RIGHT', Pixel.Scale(8), 0)
+    panel.filterButton:SetPoint('TOPRIGHT', Pixel.Scale(-12), Pixel.Scale(-8))
 
     local scroll = Controls.ScrollFrame(panel, Pixel.Scale(initialContainerWidth), Pixel.Scale(SOCIAL_MAX_ROWS * SOCIAL_ROW_HEIGHT + 4), Pixel.Scale(initialChildWidth)).frame
     scroll:ClearAllPoints()
@@ -864,6 +871,7 @@ local function OpenSocialPanel(anchor, kind)
         panel.sortCol, panel.sortDir = nil, 1
     end
     panel.filterButton:SetShown(kind ~= 'guild')
+    PaintFilterButton()
 
     local measureText = panel.measureString
     local contentRight = 0
