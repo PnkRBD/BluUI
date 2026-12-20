@@ -10,7 +10,6 @@ BUI.MinimapIconBars = IconBars
 
 local MAX_BARS = 6
 local MAX_PER_LINE = 40
-local INSET = 4
 local OUTSIDE_GAP = 1
 local FLYOUT_COLUMNS = 6
 local FLYOUT_PAD = 6
@@ -170,11 +169,9 @@ local function BarCorner(bar)
 	return (horizontal and MIRROR_TOP_BOTTOM or MIRROR_LEFT_RIGHT)[bar.corner], horizontal
 end
 
-local function IconsPerLine(bar, room, step, gap, inset)
+local function IconsPerLine(bar, room, step, gap)
 	if bar.perLine > 0 then return bar.perLine end
-
-	local length = room - (bar.outside and 0 or inset * 2)
-	return math.max(1, math.floor((length + gap) / step))
+	return math.max(1, math.floor((room + gap) / step))
 end
 
 local function Extent(count, size, gap)
@@ -188,15 +185,14 @@ end
 function IconBars.Arrange(bar, count, measure, room)
 	local size, gap = measure(bar.size), measure(bar.spacing)
 	local step = size + gap
-	local inset = measure(INSET)
 	local corner, horizontal = BarCorner(bar)
-	local perLine = IconsPerLine(bar, room, step, gap, inset)
+	local perLine = IconsPerLine(bar, room, step, gap)
 
 	local alongExtent = Extent(math.min(count, perLine), size, gap)
 	local acrossExtent = Extent(math.ceil(count / perLine), size, gap)
 	local directionX = corner:find('RIGHT') and -1 or 1
 	local directionY = corner:find('TOP') and -1 or 1
-	local insetX, insetY = directionX * inset, directionY * inset
+	local insetX, insetY = 0, 0
 	if bar.outside then
 		local border = MapBorder(measure)
 		local away = border + measure(OUTSIDE_GAP)
