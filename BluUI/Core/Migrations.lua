@@ -31,7 +31,7 @@ function BUI.FixLegacyValues(targetTable)
 	FixLegacyValues(targetTable, 1)
 end
 
-local PROFILE_MIGRATION_VERSION = 42
+local PROFILE_MIGRATION_VERSION = 43
 
 local AURA_GROUP_KINDS = { 'buffs', 'debuffs', 'bigDef', 'crowdControl' }
 
@@ -473,6 +473,24 @@ local function LowerPowerTexts(profile)
 end
 
 local FLASH_LOOK = { 'textSize', 'font', 'textColor', 'sound', 'playSound', 'tts', 'posX', 'centerHorizontally', 'anchorFrame', 'anchorPoint', 'anchorOffsetX' }
+
+local BAR_ICONS = { 'LibDBIcon10_BluUI', 'LibDBIcon10_BluUILoot' }
+
+local function PinBarIcons(profile)
+	local interface = rawget(profile, 'interface')
+	local iconBars = type(interface) == 'table' and rawget(interface, 'iconBars')
+	local bars = type(iconBars) == 'table' and rawget(iconBars, 'bars')
+	local first = type(bars) == 'table' and bars[1]
+	if type(first) ~= 'table' or type(first.items) ~= 'table' then return end
+
+	local placed = {}
+	for _, bar in ipairs(bars) do
+		for _, key in ipairs(bar.items or {}) do placed[key] = true end
+	end
+	for _, key in ipairs(BAR_ICONS) do
+		if not placed[key] then first.items[#first.items + 1] = key end
+	end
+end
 
 local function MatchHolyLightToFlash(profile)
 	local flash = rawget(profile, 'paladinInfusionOfLight')
@@ -1278,6 +1296,11 @@ function BUI.MigrateProfile(profile)
 	if not general._holyLightLikeFlash then
 		general._holyLightLikeFlash = true
 		MatchHolyLightToFlash(profile)
+	end
+
+	if not general._lootIconsOnBar then
+		general._lootIconsOnBar = true
+		PinBarIcons(profile)
 	end
 
 	general._buiMigrationVersion = PROFILE_MIGRATION_VERSION
