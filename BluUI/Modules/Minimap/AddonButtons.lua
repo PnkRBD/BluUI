@@ -28,6 +28,8 @@ local IGNORED_PATTERNS = {
 }
 
 local FROZEN_METHODS = { 'SetPoint', 'ClearAllPoints', 'SetParent', 'SetScale', 'SetSize', 'SetWidth', 'SetHeight' }
+local CLICK_SCRIPTS = { 'OnMouseDown', 'OnMouseUp', 'OnClick' }
+local MENU_WIDTH = 110
 
 local buttons = {}
 local captured = {}
@@ -125,6 +127,36 @@ local function FreezeButton(button)
 	button._buiOriginalFuncs = original
 end
 
+local function ShowMenu(button)
+	local name = button:GetName()
+	local iconBars = BUI.MinimapIconBars
+	local items = {}
+	if iconBars.BarOf(name) then
+		items[1] = { text = 'Hide', callback = function() iconBars.Pin({ name }, nil) end }
+	else
+		items[1] = { text = 'Add', callback = function() iconBars.Pin({ name }, iconBars.Home()) end }
+	end
+	BUI.Skinning.ContextMenu(items, { anchor = button, atCursor = true, width = Pixel.Scale(MENU_WIDTH) })
+end
+
+local function GuardScript(button, script)
+	local own = button:GetScript(script)
+	button:SetScript(script, function(self, mouseButton, ...)
+		if mouseButton ~= 'RightButton' then
+			if own then own(self, mouseButton, ...) end
+			return
+		end
+		if script == 'OnMouseUp' then ShowMenu(self) end
+	end)
+end
+
+local function GuardRightClick(button)
+	if button:IsProtected() or not button:GetName() then return end
+	for _, script in ipairs(CLICK_SCRIPTS) do
+		if button:HasScript(script) then GuardScript(button, script) end
+	end
+end
+
 local function Park(button)
 	button._buiOnBar = nil
 	button._buiOriginalFuncs.SetParent(button, parking)
@@ -210,6 +242,7 @@ local function CaptureButton(button)
 	captured[button] = true
 
 	FreezeButton(button)
+	GuardRightClick(button)
 
 	local iconTexture = FindIconTexture(button)
 	for _, region in pairs({ button:GetRegions() }) do
