@@ -185,7 +185,7 @@ local function Placement(test)
 	local list, byKey = Catalog()
 	local placed, lists = {}, {}
 	for index, bar in ipairs(Bars()) do
-		lists[index] = BarEntries(bar, byKey, placed, test)
+		lists[index] = BarEntries(bar, byKey, placed, function(entry) return test(entry) and not IconBars.Parked(bar, entry.key) end)
 	end
 
 	local loose = 0
@@ -1194,7 +1194,8 @@ local function IconPicker(ui)
 				row.icon:SetDesaturated(entry.hidden)
 				row.icon:SetAlpha(entry.hidden and 0.35 or 1)
 				row.name:SetText(entry.name)
-				row.where:SetText(entry.hidden and 'Hidden' or barIndex == editing and 'On this bar' or barIndex and bars[barIndex].name or 'In the flyout')
+				local parked = barIndex ~= nil and IconBars.Parked(bars[barIndex], entry.key)
+				row.where:SetText(entry.hidden and 'Hidden' or parked and 'In the flyout' or barIndex == editing and 'On this bar' or barIndex and bars[barIndex].name or 'In the flyout')
 				row.check:SetShown(barIndex == editing)
 				Widget.SetGlyph(row.eyeGlyph, BUILib.GetLibMedia(entry.hidden and 'hide' or 'eye'))
 				row:Show()
@@ -1384,7 +1385,11 @@ local function BarRows(ui, board, page)
 		} },
 	}, IconBarsChanged)
 	ui.Bind(barRow, function() barAbout:SetText(BarAbout()) end)
-	board:AddTools('On the bar', format('%d on it, %d in the flyout', #entries, loose), {
+	local parkedCount = 0
+	for _, entry in ipairs(entries) do
+		if IconBars.Parked(bar, entry.key) then parkedCount = parkedCount + 1 end
+	end
+	board:AddTools('On the bar', format('%d on it, %d in the flyout', #entries - parkedCount, loose), {
 		IconPicker(ui),
 		CornerTool(EditingBar),
 		OffsetTool(EditingBar),
@@ -1409,12 +1414,17 @@ local function BarRows(ui, board, page)
 		IconBarsChanged()
 	end)
 	for _, entry in ipairs(entries) do
+		local parked = IconBars.Parked(bar, entry.key)
 		local row = board:AddDragTools(entry.name, nil, entry.art, {
+			{ text = parked and 'In the flyout' or 'On this bar', tooltip = parked and 'Put it back on this bar' or 'Send it to the flyout and keep its place here', onClick = function()
+				IconBars.Park(bar, entry.key, not parked)
+				SelectBar(editing)
+			end },
 			{ tooltip = 'Icon settings', title = entry.name, options = {
 				{ label = 'Zoom in percent', min = 50, max = 200, step = 5, get = function() return IconConfig().zoom[entry.key] or 100 end, set = function(value) IconConfig().zoom[entry.key] = value end },
 			} },
 			EyeTool(ui, 'Show or hide this icon everywhere', function() return entry.hidden end, function(off) SetHidden(entry, off) end),
-			{ icon = 'x', tooltip = 'Send it to the flyout', onClick = function()
+			{ icon = 'x', tooltip = 'Take it off this bar', onClick = function()
 				Pin(entry, nil)
 				SelectBar(editing)
 			end },

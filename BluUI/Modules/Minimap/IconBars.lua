@@ -414,7 +414,7 @@ local function Compose(bars)
 		local list = {}
 		for _, key in ipairs(bars[barIndex].items) do
 			local entry = byKey[key]
-			if entry and not placed[key] then
+			if entry and not placed[key] and not IconBars.Parked(bars[barIndex], key) then
 				placed[key] = true
 				if shows then list[#list + 1] = entry else Stow(entry) end
 			end
@@ -508,11 +508,24 @@ function IconBars.Pin(keys, barIndex)
 		for position = #bar.items, 1, -1 do
 			if moving[bar.items[position]] then table.remove(bar.items, position) end
 		end
+		if bar.parked then
+			for _, key in ipairs(keys) do bar.parked[key] = nil end
+		end
 	end
 	local target = barIndex and bars[barIndex]
 	if target then
 		for _, key in ipairs(keys) do target.items[#target.items + 1] = key end
 	end
+	IconBars.Refresh()
+end
+
+function IconBars.Parked(bar, key)
+	return bar.parked ~= nil and bar.parked[key] == true
+end
+
+function IconBars.Park(bar, key, parked)
+	if not bar.parked then bar.parked = {} end
+	bar.parked[key] = parked or nil
 	IconBars.Refresh()
 end
 
