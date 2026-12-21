@@ -62,6 +62,7 @@ local LEVEL_COLOURS = {
 }
 local GUILD_COLOUR = { 0.72, 0.62, 1 }
 local GUILD_LINE_SEARCH = 4
+local MOUNT_AURA_SEARCH = 40
 local PAGE_GROUPS = {
 	{ title = 'General', items = {
 		{ id = 'text', label = 'Font', icon = 'text' },
@@ -359,6 +360,42 @@ function Unit.AddRole(tooltip, unit)
 	if name then Unit.AddLine(tooltip, 'Role', name) end
 end
 
+function Unit.MountOf(unit)
+	for index = 1, MOUNT_AURA_SEARCH do
+		local aura = C_UnitAuras.GetAuraDataByIndex(unit, index, 'HELPFUL')
+		if not aura or issecrettable(aura) then return nil end
+		local spellID = aura.spellId
+		if IsSecret(spellID) then return nil end
+		local mountID = C_MountJournal.GetMountFromSpell(spellID)
+		if mountID then return mountID end
+	end
+	return nil
+end
+
+function Unit.AddMount(tooltip, unit)
+	if InCombatLockdown() then return end
+	local mountID = Unit.MountOf(unit)
+	if not mountID then return end
+	local name, _, icon, _, _, _, _, _, _, _, isCollected = C_MountJournal.GetMountInfoByID(mountID)
+	if not name then return end
+	local text = ('|T%s:0|t %s'):format(icon, name)
+	if not isCollected then
+		local red, green, blue = Painter.Color('skinLabel')
+		text = ('%s |cff%02x%02x%02x(not collected)|r'):format(text, math.floor(red * 255), math.floor(green * 255), math.floor(blue * 255))
+	end
+	Unit.AddLine(tooltip, 'Mount', text)
+end
+
+function Unit.AddMythicScore(tooltip, unit)
+	local summary = C_PlayerInfo.GetPlayerMythicPlusRatingSummary(unit)
+	if not summary or issecrettable(summary) then return end
+	local score = summary.currentSeasonScore
+	if IsSecret(score) or type(score) ~= 'number' or score <= 0 then return end
+	local colour = C_ChallengeMode.GetDungeonScoreRarityColor(score)
+	local text = colour and colour:WrapTextInColorCode(tostring(score)) or tostring(score)
+	Unit.AddLine(tooltip, 'Mythic+ score', text)
+end
+
 function Unit.ShowGuildRank(tooltip, unit)
 	local guildName, rankName = GetGuildInfo(unit)
 	if IsSecret(guildName) or IsSecret(rankName) or not guildName or not rankName then return end
@@ -496,6 +533,8 @@ function Unit.Decorate(tooltip, data)
 	if settings.showRole then Unit.AddRole(tooltip, unit) end
 	if settings.showTarget then Unit.AddTarget(tooltip, unit) end
 	if settings.showTargetedBy then Unit.AddTargetedBy(tooltip, unit) end
+	if isPlayer and settings.showMount then Unit.AddMount(tooltip, unit) end
+	if isPlayer and settings.showMythicScore then Unit.AddMythicScore(tooltip, unit) end
 end
 
 function Tooltip.OnData(tooltip, data)
@@ -874,6 +913,8 @@ function context.info.buildBoards(ui, parent, width, item)
 		Switch('Role', 'Tank, healer or damage for people in your group', 'showRole')
 		Switch('Guild rank', "The player's rank beside their guild", 'showGuildRank')
 		Switch('Player titles', 'Show titles in player names. Off shows the plain name', 'showTitles')
+		Switch('Mount', 'What a player is riding, and whether you have it', 'showMount')
+		Switch('Mythic+ score', 'Their Mythic+ rating this season, in its rarity color', 'showMythicScore')
 		return { units }
 	end
 
