@@ -1047,6 +1047,27 @@ BUI.Defaults = {
 			ttsText           = '',
 		},
 
+		paladinEmpyreanLegacy = {
+			enabled           = false,
+			showText          = true,
+			showAnchor        = false,
+			centerHorizontally = true,
+			customText        = 'WORD OF GLORY',
+			posX              = 0,
+			posY              = -160,
+			anchorFrame       = '',
+			anchorPoint       = 'BOTTOM',
+			anchorOffsetX     = 0,
+			anchorOffsetY     = 0,
+			textSize          = 22,
+			font              = BUI.C.GLOBAL_OPTION,
+			textColor         = { r = 1.0, g = 0.7, b = 0.3, a = 1 },
+			sound             = 'None',
+			playSound         = true,
+			tts               = false,
+			ttsText           = '',
+		},
+
 		mageArcaneSalvo = {
 			enabled           = false,
 			showText          = true,
