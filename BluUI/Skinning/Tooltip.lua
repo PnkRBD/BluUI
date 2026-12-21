@@ -1041,7 +1041,6 @@ function context.info.buildBoards(ui, parent, width, item)
 			units:AddTools(label, about, { { get = Read(key), set = Store(key), default = Shipped(key) } })
 		end
 		units:AddTools('Class icon', "An icon for the player's class", {
-			loose = true,
 			{ entries = CLASS_ICON_PLACES, get = Read('classIcon'), set = Store('classIcon'), default = Shipped('classIcon') },
 		})
 		Switch('Spec icon', 'The spec icon at the start of the spec line', 'specIcon')
