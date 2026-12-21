@@ -45,8 +45,11 @@ local function Changed()
 	Window():Repaint()
 end
 
+local resetDialog
+
 local function Reset()
-	Modals.Confirm({
+	if resetDialog and resetDialog:IsShown() then return end
+	resetDialog = Modals.Confirm({
 		title = 'Reset cursor',
 		message = 'Put every cursor setting back to its default?',
 		confirmText = 'Reset', cancelText = 'Cancel',
