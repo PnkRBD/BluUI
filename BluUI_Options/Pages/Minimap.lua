@@ -808,8 +808,9 @@ local function BuildPreview(band)
 		Pixel.ApplyFont(difficultyLabel, interfaceDB.minimapDifficultySize * scale, BUI.GetFontByName(interfaceDB.minimapDifficultyFont))
 		difficultyLabel:SetTextColor(color[1], color[2], color[3], 0.9)
 		difficultyLabel:ClearAllPoints()
-		difficultyLabel:SetPoint('RIGHT', mapFrame, 'BOTTOMRIGHT', (interfaceDB.minimapDifficultyX - inset) * scale, (interfaceDB.minimapDifficultyY + middle) * scale)
-		difficultyLabel:SetJustifyH('RIGHT')
+		local difficultySide = MinimapModule.DifficultySide()
+		difficultyLabel:SetPoint(difficultySide, mapFrame, 'BOTTOMRIGHT', (interfaceDB.minimapDifficultyX - inset) * scale, (interfaceDB.minimapDifficultyY + middle) * scale)
+		difficultyLabel:SetJustifyH(difficultySide)
 		local showsDifficulty = not interfaceDB.minimapHideDifficulty
 		local showsBanner = interfaceDB.minimapDifficultyStyle == 'icon'
 		difficultyLabel:SetShown(showsDifficulty and not showsBanner)

@@ -390,14 +390,22 @@ local function PlaceBanner()
 	hooksecurefunc(banner, 'SetScale', Reassert)
 end
 
+function Minimap.DifficultySide()
+	local edge = Pixel.Scale(Settings().minimapDifficultyX - TEXT_INSET)
+	if edge < -WoWMinimap:GetWidth() / 2 then return 'LEFT' end
+	return 'RIGHT'
+end
+
 function Minimap.RefreshDifficulty()
 	PlaceBanner()
 	if not difficultyFrame then return end
 
 	local settings = Settings()
+	local side = Minimap.DifficultySide()
 	Pixel.ApplyFont(difficultyFrame.text, settings.minimapDifficultySize, Font('minimapDifficultyFont'))
-	PlaceTextFrame(difficultyFrame, 'BOTTOMRIGHT', -TEXT_INSET, TEXT_INSET, settings.minimapDifficultyX, settings.minimapDifficultyY)
-	AlignText(difficultyFrame, 'RIGHT')
+	difficultyFrame:ClearAllPoints()
+	difficultyFrame:SetPoint('BOTTOM' .. side, WoWMinimap, 'BOTTOMRIGHT', Pixel.Scale(settings.minimapDifficultyX - TEXT_INSET), Pixel.Scale(settings.minimapDifficultyY + TEXT_INSET))
+	AlignText(difficultyFrame, side)
 end
 
 function Minimap.DifficultySample()
