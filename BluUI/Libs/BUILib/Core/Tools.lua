@@ -3,6 +3,7 @@ if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
 local Layout = BUILib.Layout
 local Widget = BUILib.Widget
+local Motion = BUILib.Motion
 
 local TOOL_GAP = 12
 local GROUP_GAP = 8
@@ -15,6 +16,7 @@ local BOX_PAD = 5
 local BOX_INSET = 2
 local BAR_FILL_ALPHA = 0.35
 local ON_OFF = { { value = false, text = 'Off' }, { value = true, text = 'On' } }
+local SLIDE_TIME = 0.18
 local MENU_WIDTH = 150
 local SWATCH_SIZE = 18
 local CONTROL_HEIGHT = 30
@@ -210,26 +212,44 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 	end
 
 	function kit.OnOff(parent, tool, after)
+		local width = tool.width or BOX_WIDTH
 		local box = ControlBox(parent)
+		box:SetWidth(width)
 		local set = Changed(tool, after, true)
-		local halfWidth = (BOX_WIDTH - BOX_INSET * 2) / 2
+		local halfWidth = (width - BOX_INSET * 2) / 2
+		local fill = CreateFrame('Frame', nil, box)
+		fill:SetFrameLevel(box:GetFrameLevel() + 1)
+		fill:SetSize(halfWidth, CONTROL_HEIGHT - BOX_INSET * 2)
+		fill:SetPoint('TOPLEFT', BOX_INSET, -BOX_INSET)
+		kit.Fill(fill, 'text', 'ARTWORK'):SetAllPoints()
 		local halves = {}
+		local function PickedHalf()
+			local current = tool.get() == true
+			for _, half in ipairs(halves) do
+				if half.value == current then return half end
+			end
+		end
+		local function Covered(half)
+			local _, _, _, x = fill:GetPoint(1)
+			return math.abs(x - half.offset) < halfWidth / 2
+		end
 		local function PaintHalf(half)
-			local picked = half.value == (tool.get() == true)
-			half.fill:SetShown(picked)
-			if picked then
+			if Covered(half) then
 				window:Paint(half.label, 'card')
 			else
 				window:Paint(half.label, half:IsMouseOver() and 'text' or 'muted')
 			end
 		end
-		for index, choice in ipairs(ON_OFF) do
+		local function PaintHalves()
+			for _, half in ipairs(halves) do PaintHalf(half) end
+		end
+		for index, choice in ipairs(tool.choices or ON_OFF) do
 			local half = CreateFrame('Button', nil, box)
-			half:SetPoint('TOPLEFT', BOX_INSET + (index - 1) * halfWidth, -BOX_INSET)
+			half:SetFrameLevel(box:GetFrameLevel() + 2)
+			half.offset = BOX_INSET + (index - 1) * halfWidth
+			half:SetPoint('TOPLEFT', half.offset, -BOX_INSET)
 			half:SetSize(halfWidth, CONTROL_HEIGHT - BOX_INSET * 2)
 			half.value = choice.value
-			half.fill = kit.Fill(half, 'text', 'ARTWORK')
-			half.fill:SetAllPoints()
 			half.label = kit.Text(half, choice.text, 12, 'muted', nil, 'control')
 			half.label:SetPoint('CENTER')
 			half:SetScript('OnClick', function()
@@ -239,8 +259,14 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 			half:SetScript('OnLeave', PaintHalf)
 			halves[index] = half
 		end
+		local placed = false
 		kit.Bind(box, function()
-			for _, half in ipairs(halves) do PaintHalf(half) end
+			local picked = PickedHalf()
+			if not picked then return end
+			local duration = placed and SLIDE_TIME or 0
+			placed = true
+			Motion.To(fill, 'x', picked.offset, duration, { easing = Motion.Ease.outCubic, onUpdate = PaintHalves, onComplete = PaintHalves })
+			PaintHalves()
 		end)
 		return box
 	end

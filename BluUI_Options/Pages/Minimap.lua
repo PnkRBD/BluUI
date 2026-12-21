@@ -34,6 +34,8 @@ local PICK_ROW = 32
 local PICK_ROWS = 8
 local PICK_ICON = 18
 local ICON_ROW = 34
+local PLACE_WIDTH = 120
+local PLACE_CHOICES = { { value = false, text = 'Bar' }, { value = true, text = 'Flyout' } }
 local STRIP_ICONS = 4
 local STRIP_ICON = 16
 local STRIP_X = 176
@@ -1371,9 +1373,18 @@ local function BarAbout()
 	return format('%d of %d bars. Pick one to edit it, or drag it on the preview to move it', #bars, IconBars.MAX)
 end
 
+local function OnBarAbout(bar, entries)
+	local _, loose = Placement(Shown)
+	local parkedCount = 0
+	for _, entry in ipairs(entries) do
+		if IconBars.Parked(bar, entry.key) then parkedCount = parkedCount + 1 end
+	end
+	return format('%d on it, %d in the flyout', #entries - parkedCount, loose)
+end
+
 local function BarRows(ui, board, page)
 	local bar = EditingBar()
-	local _, loose, byKey = Placement(Shown)
+	local _, _, byKey = Placement(Shown)
 	local entries = BarEntries(bar, byKey, {})
 
 	local barRow, _, barAbout = board:AddTools('Bar', BarAbout(), {
@@ -1386,17 +1397,14 @@ local function BarRows(ui, board, page)
 		} },
 	}, IconBarsChanged)
 	ui.Bind(barRow, function() barAbout:SetText(BarAbout()) end)
-	local parkedCount = 0
-	for _, entry in ipairs(entries) do
-		if IconBars.Parked(bar, entry.key) then parkedCount = parkedCount + 1 end
-	end
-	board:AddTools('On the bar', format('%d on it, %d in the flyout', #entries - parkedCount, loose), {
+	local onBarRow, _, onBarAbout = board:AddTools('On the bar', OnBarAbout(bar, entries), {
 		IconPicker(ui),
 		CornerTool(EditingBar),
 		OffsetTool(EditingBar),
 		TileColorTool(EditingBar),
 		LookTool(EditingBar),
 	}, IconBarsChanged)
+	ui.Bind(onBarRow, function() onBarAbout:SetText(OnBarAbout(bar, entries)) end)
 
 	if #entries == 0 then
 		board:AddRow('Nothing on this bar yet', 'Add icons above, everything else waits in the flyout')
@@ -1415,12 +1423,10 @@ local function BarRows(ui, board, page)
 		IconBarsChanged()
 	end)
 	for _, entry in ipairs(entries) do
-		local parked = IconBars.Parked(bar, entry.key)
 		local row = board:AddDragTools(entry.name, nil, entry.art, {
-			{ text = parked and 'In the flyout' or 'On this bar', tooltip = parked and 'Put it back on this bar' or 'Send it to the flyout and keep its place here', onClick = function()
-				IconBars.Park(bar, entry.key, not parked)
-				SelectBar(editing)
-			end },
+			{ kind = 'onoff', slot = 'button', width = PLACE_WIDTH, choices = PLACE_CHOICES,
+				get = function() return IconBars.Parked(bar, entry.key) end,
+				set = function(parked) IconBars.Park(bar, entry.key, parked) end },
 			{ tooltip = 'Icon settings', title = entry.name, options = {
 				{ label = 'Zoom in percent', min = 50, max = 200, step = 5, get = function() return IconConfig().zoom[entry.key] or 100 end, set = function(value) IconConfig().zoom[entry.key] = value end },
 			} },
