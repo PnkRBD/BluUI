@@ -324,6 +324,12 @@ local function PrimaryBoards(ui, parent, width, page)
 				Option(db, 'Height', 'barHeight', { min = 4, max = 40, step = 1 }),
 			} },
 		}, Apply)
+		board:AddTools('Transparent bar', 'See through bar fill', {
+			{ tooltip = 'Fill opacity', title = 'Transparent bar', options = {
+				Option(db, 'Fill opacity %', 'barFillOpacity', { min = 0, max = 100, step = 5 }),
+			} },
+			Toggle(db, nil, 'transparentBar'),
+		}, Apply)
 		board:AddTools('Prediction', 'Incoming power while you cast', {
 			Channels(db, 'predictionColor', 'Prediction color', true),
 			OnUnlessOff(db, nil, 'showPrediction'),
@@ -837,9 +843,16 @@ local function BuildPreview(band, kit)
 		bar:SetSize(options.w, options.h)
 		local fillWidth = math.max(0.5, options.w * math.min(1, math.max(0, options.frac)))
 		barFill:SetWidth(fillWidth)
-		barFill:SetVertexColor(options.r, options.g, options.b, 1)
+		barFill:SetVertexColor(options.r, options.g, options.b, options.fillAlpha or 1)
 		local background = options.bg
 		barBg:SetVertexColor(background[1], background[2], background[3], background[4])
+		barBg:ClearAllPoints()
+		if options.transparent then
+			barBg:SetPoint('TOPLEFT', barFill, 'TOPRIGHT')
+			barBg:SetPoint('BOTTOMRIGHT', bar, 'BOTTOMRIGHT')
+		else
+			barBg:SetAllPoints(bar)
+		end
 		if options.predict then
 			barPredict:SetWidth(math.max(0.5, math.min(options.w - fillWidth, options.w * 0.15)))
 			barPredict:SetVertexColor(options.predict[1], options.predict[2], options.predict[3], options.predict[4])
@@ -1126,6 +1139,7 @@ local function BuildPreview(band, kit)
 			ShowBar({
 				w = db.barWidth, h = db.barHeight, frac = fraction, r = red, g = green, b = blue,
 				bg = { db.barBgColorR, db.barBgColorG, db.barBgColorB, db.barBgColorA },
+				transparent = db.transparentBar == true, fillAlpha = db.transparentBar and (db.barFillOpacity or 35) / 100 or 1,
 				text = not db.barHideText and valueText or nil, textSize = db.barTextSize,
 				tr = db.barTextColorR, tg = db.barTextColorG, tb = db.barTextColorB,
 				textX = db.barTextOffsetX, textY = db.barTextOffsetY, textAbove = db.barTextAbove,
