@@ -700,6 +700,7 @@ function LineCounts.Ensure(line)
 	count = line:CreateFontString(nil, 'ARTWORK')
 	count:SetJustifyH('RIGHT')
 	count:SetPoint('TOPRIGHT', line, 'TOPRIGHT', 0, 0)
+	Pixel.NeverSlug(count)
 	ApplySkinFont(count, 'line')
 	line.__buiCount = count
 	return count
@@ -1098,20 +1099,23 @@ end
 
 function wrapAdjustedText.BeforeTitle(block)
 	local headerText = block.HeaderText
-	if headerText and wrapAdjustedText.titles[headerText] then wrapAdjustedText.Set(headerText, not SingleLineTitlesEnabled()) end
+	if not headerText or not wrapAdjustedText.titles[headerText] then return end
+	ApplySkinFont(headerText, 'title')
+	wrapAdjustedText.Set(headerText, not SingleLineTitlesEnabled())
 end
 
 function wrapAdjustedText.BeforeLine(block, objectiveKey)
 	local line = block.usedLines[objectiveKey]
 	local text = line and line.Text
-	if text and wrapAdjustedText.objectives[text] then wrapAdjustedText.Set(text, GetSettings().singleLineObjectives ~= true) end
+	if not text or not wrapAdjustedText.objectives[text] then return end
+	ApplySkinFont(text, 'line')
+	wrapAdjustedText.Set(text, GetSettings().singleLineObjectives ~= true)
 end
 
 local function ApplyTitleWrap()
-	if not Enabled() then
-		ApplyWrap(wrapAdjustedText.titles, true)
-		ApplyWrap(wrapAdjustedText.objectives, true)
-	end
+	local enabled = Enabled()
+	if not enabled or SingleLineTitlesEnabled() then ApplyWrap(wrapAdjustedText.titles, not enabled) end
+	if not enabled or GetSettings().singleLineObjectives == true then ApplyWrap(wrapAdjustedText.objectives, not enabled) end
 	RefreshQuestList()
 end
 
@@ -1761,9 +1765,10 @@ local function SkinCheck(line)
 end
 
 local function SkinBlockText(fontString, role, wrapSet, wantWrap)
-	ApplySkinFont(fontString, role)
 	if wrapSet[fontString] then return end
 	wrapSet[fontString] = true
+	Pixel.NeverSlug(fontString)
+	ApplySkinFont(fontString, role)
 	wrapAdjustedText.Set(fontString, wantWrap)
 end
 
@@ -1812,6 +1817,7 @@ end
 local function OnAddBlock(_, block)
 	if TrackerOffScreen() then
 		SkinBlockFonts(block)
+		if not block.__buiHooked then HookBlock(block) end
 		return
 	end
 	if block.addedRegions then
@@ -1991,7 +1997,10 @@ end
 
 local function ApplyTextSettings()
 	fontGeneration = fontGeneration + 1
-	for fontString, entry in pairs(restoreFonts) do ApplySkinFont(fontString, entry.role) end
+	for fontString, entry in pairs(restoreFonts) do
+		local waitsForLayout = trackerStashScale and (wrapAdjustedText.titles[fontString] or wrapAdjustedText.objectives[fontString])
+		if not waitsForLayout then ApplySkinFont(fontString, entry.role) end
+	end
 	for header in pairs(moduleHeaders) do Sections.PlaceCount(header) end
 	ApplyCardStyle()
 	RefreshQuestList()
