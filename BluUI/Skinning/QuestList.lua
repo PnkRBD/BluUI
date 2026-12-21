@@ -373,6 +373,28 @@ local function AreaTaskIDs()
 	return taskIDs
 end
 
+local function WatchedQuests()
+	local callings, pinned, others = {}, {}, {}
+	for watchIndex = 1, C_QuestLog.GetNumQuestWatches() do
+		local questID = C_QuestLog.GetQuestIDForQuestWatchIndex(watchIndex)
+		if questID then
+			local logIndex = C_QuestLog.GetLogIndexForQuestID(questID)
+			local info = logIndex and C_QuestLog.GetInfo(logIndex)
+			local group = others
+			if C_QuestLog.IsQuestCalling(questID) then
+				group = callings
+			elseif info and info.overridesSortOrder then
+				group = pinned
+			end
+			group[#group + 1] = questID
+		end
+	end
+	local ordered = callings
+	tAppendAll(ordered, pinned)
+	tAppendAll(ordered, others)
+	return ordered
+end
+
 local function CollectEntries()
 	local sections = { campaign = {}, quests = {}, crafting = {} }
 	local seen = {}
@@ -402,9 +424,7 @@ local function CollectEntries()
 			Place(OfferEntry(questID))
 		end
 	end
-	for watchIndex = 1, C_QuestLog.GetNumQuestWatches() do
-		AddQuest(C_QuestLog.GetQuestIDForQuestWatchIndex(watchIndex))
-	end
+	for _, questID in ipairs(WatchedQuests()) do AddQuest(questID) end
 	for watchIndex = 1, C_QuestLog.GetNumWorldQuestWatches() do
 		AddQuest(C_QuestLog.GetQuestIDForWorldQuestWatchIndex(watchIndex))
 	end
