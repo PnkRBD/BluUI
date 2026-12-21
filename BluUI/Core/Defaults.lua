@@ -568,6 +568,7 @@ BUI.Defaults = {
 					units   = { show = 'always', where = 'default', combatShow = 'always', combatWhere = 'default' },
 					actions = { show = 'always', where = 'default', combatShow = 'always', combatWhere = 'default' },
 					bags    = { show = 'always', where = 'default', combatShow = 'always', combatWhere = 'default' },
+					cdm     = { show = 'always', where = 'default', combatShow = 'always', combatWhere = 'default' },
 				},
 			},
 			experiencebarSettings = {
