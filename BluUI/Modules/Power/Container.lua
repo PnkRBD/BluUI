@@ -227,7 +227,7 @@ local function EnsureStackFrame()
         end,
         onPositionChanged = function(x, y)
             local settings = Container.GetDB()
-            if settings.centerHorizontally then
+            if BUI.Anchor.HoldsCenter(settings) then
                 local _, centerY = BUI.Dragging.GetCenterOffset(stackFrame)
                 x, y = 0, centerY
             end
