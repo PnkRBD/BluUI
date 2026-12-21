@@ -1588,6 +1588,7 @@ local function SkinHeader(header, isContainer)
 		headerRoles[text] = 'skinTitle'
 		ApplySkinFont(text, 'header')
 		if Skin.TrackerList then
+			text:SetWidth(0)
 			trackerCog = Skin.TrackerList.NewCog(header, text)
 			PlaceTopStrip()
 		end
