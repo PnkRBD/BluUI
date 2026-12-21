@@ -62,6 +62,17 @@ local LEVEL_COLOURS = {
 	trivial = { 0.6, 0.6, 0.66 },
 }
 local GUILD_COLOUR = { 0.72, 0.62, 1 }
+local HORDE_COLOUR = { 0.95, 0.38, 0.38 }
+local ALLIANCE_COLOUR = { 0.38, 0.62, 1 }
+local AWAY_COLOUR = { 1, 0.62, 0.25 }
+local CLASS_ICON_PLACES = {
+	{ value = 'corner', text = 'In the corner' },
+	{ value = 'name', text = 'Before the name' },
+	{ value = 'off', text = 'Off' },
+}
+local CORNER_ICON_SIZE = 18
+local CORNER_ICON_OUT = 10
+local INLINE_ICON_SIZE = 14
 local GUILD_LINE_SEARCH = 4
 local MOUNT_AURA_SEARCH = 40
 local PAGE_GROUPS = {
@@ -520,16 +531,135 @@ function Unit.ColourLines(tooltip, unit, isPlayer)
 	end
 end
 
+function Unit.ColourCode(colour)
+	return ('|cff%02x%02x%02x'):format(math.floor(colour[1] * 255), math.floor(colour[2] * 255), math.floor(colour[3] * 255))
+end
+
+function Unit.NameLine(tooltip)
+	local tooltipName = tooltip:GetName()
+	local line = tooltipName and _G[tooltipName .. 'TextLeft1']
+	if not line then return nil, nil end
+	local text = line:GetText()
+	if IsSecret(text) or not text then return nil, nil end
+	return line, text
+end
+
+function Unit.ClassAtlas(unit)
+	local _, classFile = UnitClass(unit)
+	if IsSecret(classFile) or not classFile then return nil end
+	if GetClassAtlas then return GetClassAtlas(classFile) end
+	return 'classicon-' .. classFile:lower()
+end
+
+Unit.corners = WeakKeys()
+
+function Unit.Corner(tooltip)
+	local corner = Unit.corners[tooltip]
+	if corner then return corner end
+	corner = {}
+	corner.edge = tooltip:CreateTexture(nil, 'OVERLAY', nil, 6)
+	corner.edge:SetColorTexture(0, 0, 0, 1)
+	corner.icon = tooltip:CreateTexture(nil, 'OVERLAY', nil, 7)
+	corner.icon:SetSize(CORNER_ICON_SIZE, CORNER_ICON_SIZE)
+	corner.icon:SetPoint('TOPLEFT', tooltip, 'TOPLEFT', -CORNER_ICON_OUT, CORNER_ICON_OUT)
+	Unit.corners[tooltip] = corner
+	return corner
+end
+
+function Unit.HideCorner(tooltip)
+	local corner = Unit.corners[tooltip]
+	if not corner then return end
+	corner.icon:Hide()
+	corner.edge:Hide()
+end
+
+function Unit.ShowCorner(tooltip, atlas)
+	local corner = Unit.Corner(tooltip)
+	local pixel = Pixel.PixelSizeFor(tooltip, 1)
+	corner.edge:ClearAllPoints()
+	corner.edge:SetPoint('TOPLEFT', corner.icon, 'TOPLEFT', -pixel, pixel)
+	corner.edge:SetPoint('BOTTOMRIGHT', corner.icon, 'BOTTOMRIGHT', pixel, -pixel)
+	corner.icon:SetAtlas(atlas)
+	corner.icon:Show()
+	corner.edge:Show()
+end
+
+function Unit.AddClassIcon(tooltip, unit, place)
+	if place ~= 'corner' and place ~= 'name' then return end
+	local atlas = Unit.ClassAtlas(unit)
+	if not atlas then return end
+	if place == 'corner' then return Unit.ShowCorner(tooltip, atlas) end
+	local line, text = Unit.NameLine(tooltip)
+	if line then line:SetText(CreateAtlasMarkup(atlas, INLINE_ICON_SIZE, INLINE_ICON_SIZE) .. ' ' .. text) end
+end
+
+function Unit.SpecIcon(classID, text)
+	for index = 1, GetNumSpecializationsForClassID(classID) do
+		local _, name, _, icon = GetSpecializationInfoForClassID(classID, index)
+		if name and text:sub(1, #name) == name then return icon end
+	end
+	return nil
+end
+
+function Unit.AddSpecIcon(tooltip, unit)
+	local tooltipName = tooltip:GetName()
+	local className, _, classID = UnitClass(unit)
+	if not tooltipName or IsSecret(className) or IsSecret(classID) or not className or not classID then return end
+	for index = 2, tooltip:NumLines() do
+		local line = _G[tooltipName .. 'TextLeft' .. index]
+		local text = line and line:GetText()
+		if text and not IsSecret(text) and text:find(className, 1, true) then
+			local icon = Unit.SpecIcon(classID, text)
+			if icon then
+				line:SetText(('|T%s:%d:%d|t %s'):format(icon, INLINE_ICON_SIZE, INLINE_ICON_SIZE, text))
+				return
+			end
+		end
+	end
+end
+
+function Unit.ColourFaction(tooltip)
+	local tooltipName = tooltip:GetName()
+	if not tooltipName then return end
+	for index = 2, tooltip:NumLines() do
+		local line = _G[tooltipName .. 'TextLeft' .. index]
+		local text = line and line:GetText()
+		if text and not IsSecret(text) then
+			local colour = (text == FACTION_HORDE and HORDE_COLOUR) or (text == FACTION_ALLIANCE and ALLIANCE_COLOUR)
+			if colour then line:SetTextColor(colour[1], colour[2], colour[3]) end
+		end
+	end
+end
+
+function Unit.AddAwayTag(tooltip, unit)
+	local away = UnitIsAFK(unit)
+	local busy = UnitIsDND(unit)
+	local tag
+	if not IsSecret(away) and away then
+		tag = CHAT_FLAG_AFK
+	elseif not IsSecret(busy) and busy then
+		tag = CHAT_FLAG_DND
+	end
+	if not tag then return end
+	local line, text = Unit.NameLine(tooltip)
+	if line then line:SetText(('%s %s%s|r'):format(text, Unit.ColourCode(AWAY_COLOUR), tag)) end
+end
+
 function Unit.Decorate(tooltip, data)
 	if tooltip ~= _G.GameTooltip then return end
+	Unit.HideCorner(tooltip)
 	local unit = Unit.Token(data)
 	if not unit then return end
 	local settings = Settings()
 	local isPlayer = UnitIsPlayer(unit)
 	if IsSecret(isPlayer) then return end
 	if isPlayer and not settings.showTitles then Unit.HideTitle(tooltip, unit) end
+	if isPlayer then Unit.AddClassIcon(tooltip, unit, settings.classIcon) end
 	if isPlayer and settings.classNames then Unit.ColourName(tooltip, unit) end
 	if settings.lineColors then Unit.ColourLines(tooltip, unit, isPlayer) end
+	if isPlayer and settings.specIcon then Unit.AddSpecIcon(tooltip, unit) end
+	if settings.factionColors then Unit.ColourFaction(tooltip) end
+	if isPlayer and settings.awayTags then Unit.AddAwayTag(tooltip, unit) end
 	if isPlayer and settings.showGuildRank then Unit.ShowGuildRank(tooltip, unit) end
 	if settings.showRole then Unit.AddRole(tooltip, unit) end
 	if settings.showTarget then Unit.AddTarget(tooltip, unit) end
@@ -640,11 +770,13 @@ end
 
 function Tooltip.OnOwner(tooltip)
 	Place.Unmute(tooltip)
+	Unit.HideCorner(tooltip)
 end
 
 function Tooltip.OnHide(tooltip)
 	Place.Unmute(tooltip)
 	Tooltip.SetTint(tooltip, nil)
+	Unit.HideCorner(tooltip)
 end
 Tooltip.OnHideGuarded = Guard(Tooltip.OnHide)
 
@@ -908,8 +1040,14 @@ function context.info.buildBoards(ui, parent, width, item)
 		local function Switch(label, about, key)
 			units:AddTools(label, about, { { get = Read(key), set = Store(key), default = Shipped(key) } })
 		end
+		units:AddTools('Class icon', "An icon for the player's class", {
+			{ entries = CLASS_ICON_PLACES, get = Read('classIcon'), set = Store('classIcon'), default = Shipped('classIcon') },
+		})
+		Switch('Spec icon', 'The spec icon at the start of the spec line', 'specIcon')
 		Switch('Class colour names', 'Player names in their class colour', 'classNames')
 		Switch('Colored lines', 'Creature names by friend or foe, guild, spec and level in color', 'lineColors')
+		Switch('Faction colour', 'Horde in red, Alliance in blue', 'factionColors')
+		Switch('Away and busy tags', '<AFK> or <DND> after the name', 'awayTags')
 		Switch('Target', 'Who the unit is targeting, in their class colour', 'showTarget')
 		Switch('Targeted by', 'Who in your group or raid is targeting the unit', 'showTargetedBy')
 		Switch('Role', 'Tank, healer or damage for people in your group', 'showRole')
