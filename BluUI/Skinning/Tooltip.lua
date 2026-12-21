@@ -26,6 +26,7 @@ local KINDS = {
 	{ key = 'units', label = 'Unit frames', about = 'Player, target, party and raid frames' },
 	{ key = 'actions', label = 'Action bars', about = 'Spells and items on your bars' },
 	{ key = 'bags', label = 'Bags and bank', about = 'Items in your bags and bank' },
+	{ key = 'cdm', label = 'Cooldown Manager', about = 'Icons and bars in the cooldown manager' },
 }
 local WHERE_CHOICES = {
 	{ value = 'default', text = 'Game default' },
@@ -551,6 +552,7 @@ function Place.Kind(owner)
 	if not owner or owner:IsForbidden() then return nil end
 	if owner == UIParent or owner == WorldFrame then return 'world' end
 	if owner.GetBagID or owner.GetBankTabID then return 'bags' end
+	if owner.GetCooldownID then return 'cdm' end
 	if owner.unit or owner:GetAttribute('unit') then return 'units' end
 	if owner.action or owner:GetAttribute('action') then return 'actions' end
 	return nil
