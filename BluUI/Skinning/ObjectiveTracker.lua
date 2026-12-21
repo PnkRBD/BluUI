@@ -554,7 +554,6 @@ local function StashTracker(stashed)
 		LibWidget.RefreshHairlines()
 		ReskinSkippedBlocks()
 		Scenario.FitStageText(ScenarioObjectiveTracker.StageBlock.Stage)
-		QuestPOIUpdateIcons()
 	end
 	SyncTrackerCardShown()
 	TrackerClamp()
@@ -1090,9 +1089,28 @@ local function ApplyWrap(fontStrings, wrap)
 	end
 end
 
+function wrapAdjustedText.Set(fontString, wrap)
+	if fontString.__buiWordWrap == wrap then return end
+	fontString.__buiWordWrap = wrap
+	fontString:SetWordWrap(wrap)
+end
+
+function wrapAdjustedText.BeforeTitle(block)
+	local headerText = block.HeaderText
+	if headerText and wrapAdjustedText.titles[headerText] then wrapAdjustedText.Set(headerText, not SingleLineTitlesEnabled()) end
+end
+
+function wrapAdjustedText.BeforeLine(block, objectiveKey)
+	local line = block.usedLines[objectiveKey]
+	local text = line and line.Text
+	if text and wrapAdjustedText.objectives[text] then wrapAdjustedText.Set(text, GetSettings().singleLineObjectives ~= true) end
+end
+
 local function ApplyTitleWrap()
-	ApplyWrap(wrapAdjustedText.titles, not (Enabled() and SingleLineTitlesEnabled()))
-	ApplyWrap(wrapAdjustedText.objectives, not (Enabled() and GetSettings().singleLineObjectives == true))
+	if not Enabled() then
+		ApplyWrap(wrapAdjustedText.titles, true)
+		ApplyWrap(wrapAdjustedText.objectives, true)
+	end
 	RefreshQuestList()
 end
 
@@ -1743,11 +1761,9 @@ end
 
 local function SkinBlockText(fontString, role, wrapSet, wantWrap)
 	ApplySkinFont(fontString, role)
+	if wrapSet[fontString] then return end
 	wrapSet[fontString] = true
-	if fontString.__buiWordWrap ~= wantWrap then
-		fontString.__buiWordWrap = wantWrap
-		fontString:SetWordWrap(wantWrap)
-	end
+	wrapAdjustedText.Set(fontString, wantWrap)
 end
 
 local function SkinLine(line, wantWrap)
@@ -1779,6 +1795,8 @@ local function HookBlock(block)
 	if block.AddPOIButton then Hook(block, 'AddPOIButton', OnAddPOIButton) end
 	if block.SetStringText then Hook(block, 'SetStringText', OnSetStringText) end
 	if block.UpdateHighlight then Hook(block, 'UpdateHighlight', OnUpdateHighlight) end
+	if block.Reset then Hook(block, 'Reset', wrapAdjustedText.BeforeTitle) end
+	if block.GetLine then Hook(block, 'GetLine', wrapAdjustedText.BeforeLine) end
 	block:HookScript('OnMouseDown', OnBlockMouseDown)
 	OnUpdateHighlight(block)
 end
