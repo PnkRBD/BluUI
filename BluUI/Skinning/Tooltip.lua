@@ -42,9 +42,9 @@ local SHOW_CHOICES = {
 local COMPARE_SIDES = { RIGHT = -1, TOPRIGHT = -1, LEFT = 1, TOPLEFT = 1 }
 local COMPARE_GAP = 2
 local CURSOR_ANCHORS = {
-	cursor = { anchor = 'ANCHOR_CURSOR', x = 0, y = 1 },
-	cursorLeft = { anchor = 'ANCHOR_CURSOR_LEFT', x = -1, y = 0 },
-	cursorRight = { anchor = 'ANCHOR_CURSOR_RIGHT', x = 1, y = 0 },
+	cursor = { anchor = 'ANCHOR_CURSOR', side = 0 },
+	cursorLeft = { anchor = 'ANCHOR_CURSOR_LEFT', side = -1 },
+	cursorRight = { anchor = 'ANCHOR_CURSOR_RIGHT', side = 1 },
 }
 local ROLE_NAMES = { TANK = 'Tank', HEALER = 'Healer', DAMAGER = 'Damage' }
 local REACTION_COLOURS = {
@@ -557,9 +557,9 @@ function Place.PreCall(tooltip)
 end
 
 function Place.Beside(tooltip, owner)
-	local gap = Settings().cursorGap
+	local settings = Settings()
 	tooltip:ClearAllPoints()
-	tooltip:SetPoint('BOTTOMLEFT', owner, 'TOPRIGHT', gap, gap)
+	tooltip:SetPoint('BOTTOMLEFT', owner, 'TOPRIGHT', settings.cursorOffsetX, settings.cursorOffsetY)
 end
 
 function Place.Apply(tooltip)
@@ -580,8 +580,8 @@ function Place.ToCursor(tooltip, owner)
 	if not kind then return end
 	local cursor = CURSOR_ANCHORS[Place.Where(kind)]
 	if not cursor then return end
-	local gap = Settings().cursorGap
-	tooltip:SetOwner(owner, cursor.anchor, cursor.x * gap, cursor.y * gap)
+	local settings = Settings()
+	tooltip:SetOwner(owner, cursor.anchor, cursor.side * settings.cursorOffsetX, settings.cursorOffsetY)
 end
 
 function Place.OnDefaultAnchor(tooltip, parent)
@@ -593,6 +593,8 @@ function Place.CarryOldCursorSetting()
 	local settings = Settings()
 	if settings.atCursor == true then settings.placement.world.where = 'cursor' end
 	settings.atCursor = nil
+	if settings.cursorGap ~= nil then settings.cursorOffsetX = settings.cursorGap end
+	settings.cursorGap = nil
 end
 
 function Tooltip.OnOwner(tooltip)
@@ -906,8 +908,11 @@ function context.info.buildBoards(ui, parent, width, item)
 
 	function build.position()
 		local place = NewBoard('Anchors', 'Where each kind of tooltip shows, and whether it shows, out of combat and in combat.')
-		place:AddTools('Gap', 'Distance from the cursor or from the thing you point at', {
-			{ tooltip = 'Gap', min = 0, max = 48, step = 1, get = Read('cursorGap'), set = Store('cursorGap'), default = Shipped('cursorGap') },
+		place:AddTools('Offset', 'How far from the cursor, for Left or Right of the cursor and Next to it', {
+			{ tooltip = 'Offset', title = 'Offset', options = {
+				{ label = 'Horizontal', min = -100, max = 100, step = 1, get = Read('cursorOffsetX'), set = Store('cursorOffsetX'), default = Shipped('cursorOffsetX') },
+				{ label = 'Vertical', min = -100, max = 100, step = 1, get = Read('cursorOffsetY'), set = Store('cursorOffsetY'), default = Shipped('cursorOffsetY') },
+			} },
 		})
 		for _, kind in ipairs(KINDS) do
 			StateRow(place, kind.key, kind.label .. ', out of combat', kind.about, 'show', 'where')
