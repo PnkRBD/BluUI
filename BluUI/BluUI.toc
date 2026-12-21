@@ -172,6 +172,7 @@ Modules\Auras\DurabilityWarning.lua
 Modules\Auras\TalentReminder.lua
 Modules\Auras\Crosshair.lua
 Modules\Auras\GatewayAlert.lua
+Modules\Auras\KeyReroll.lua
 Modules\Auras\KeystoneReminder.lua
 Modules\Auras\PrivateWarning.lua
 Modules\Auras\SecondaryStats.lua

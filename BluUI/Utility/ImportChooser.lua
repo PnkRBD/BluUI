@@ -39,6 +39,7 @@ local GROUPS = {
 		{ key = 'bloodlust',       name = 'Bloodlust Tracker' },
 		{ key = 'gatewayAlert',    name = 'Gateway Alert' },
 		{ key = 'keystoneReminder', name = 'Keystone Reminder' },
+		{ key = 'keyReroll',       name = 'Key Re-roll' },
 		{ key = 'privateWarning',  name = 'Private Warning' },
 		{ key = 'durabilityWarning', name = 'Durability Warning' },
 		{ key = 'talentReminder',  name = 'Talent Reminder' },
