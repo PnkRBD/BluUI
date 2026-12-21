@@ -155,9 +155,10 @@ function Layout.Page(parent, width)
 		if containerWidth < 50 or container:GetHeight() < 50 then return end
 
 		scroll.child:SetWidth(math.max(containerWidth - 24, width))
-		local indent = math.max(0, math.floor((containerWidth - width) / 2) - SCROLL_LEFT_PAD)
+		local indent = math.max(0, (containerWidth - width) / 2 - SCROLL_LEFT_PAD)
+		local pixel = PixelUtil.GetPixelToUIUnitFactor() / wrapper:GetEffectiveScale()
 		wrapper:ClearAllPoints()
-		wrapper:SetPoint('TOPLEFT', scroll.child, 'TOPLEFT', indent - Layout.DEFAULT_PADDING, 0)
+		wrapper:SetPoint('TOPLEFT', scroll.child, 'TOPLEFT', Widget.SnapX(indent - Layout.DEFAULT_PADDING, pixel), 0)
 	end
 
 	local function RefreshContent()
