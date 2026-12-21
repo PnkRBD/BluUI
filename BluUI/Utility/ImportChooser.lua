@@ -89,6 +89,7 @@ local GROUPS = {
 		{ key = 'mageArcaneSalvo',            name = 'Mage Arcane Salvo' },
 		{ key = 'paladinInfusionOfLight',     name = 'Paladin Infusion of Light' },
 		{ key = 'paladinHandOfDivinity',      name = 'Paladin Hand of Divinity' },
+		{ key = 'paladinEmpyreanLegacy',      name = 'Paladin Empyrean Legacy' },
 	}},
 	{ header = 'Layout', sections = {
 		{ key = 'framePositions',  name = 'Frame Positions' },

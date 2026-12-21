@@ -419,6 +419,7 @@ local function Sections(ui, _, parent, width)
 		local holy = Board('Holy', 'Reminders for Holy procs.')
 		TextAlert(holy, { key = 'paladinInfusionOfLight', frame = 'BUI_PaladinInfusionOfLight', title = 'Infusion of Light', description = 'Reminder while your next Flash of Light is instant', spell = 54149, counted = true })
 		TextAlert(holy, { key = 'paladinHandOfDivinity', frame = 'BUI_PaladinHandOfDivinity', title = 'Hand of Divinity', description = 'Reminder while your next Holy Light is instant at half mana', spell = 414273, counted = true })
+		TextAlert(holy, { key = 'paladinEmpyreanLegacy', frame = 'BUI_PaladinEmpyreanLegacy', title = 'Empyrean Legacy', description = 'Reminder while your next Word of Glory also casts Light of Dawn', spell = 387178 })
 	end
 	if #boards == 0 then
 		Board('Class', 'Trackers for the buffs and procs of your spec.'):AddRow('Nothing for this spec yet', 'Hunters, Mistweaver Monks, Feral and Restoration Druids, Arcane Mages and Holy Paladins have class trackers')
