@@ -10,21 +10,69 @@ local sharedMedia = LibStub('LibSharedMedia-3.0')
 
 local SKIN_ID = 'tooltips'
 local LIBRARY_FONT_OPTION = 'LIBRARY'
-local FLAT_TEXTURE_OPTION = 'FLAT'
-local FLAT_TEXTURE = 'Interface\\Buttons\\WHITE8x8'
-local CURSOR_OFFSET = 16
 local TOOLTIP_NAMES = {
 	'GameTooltip', 'ShoppingTooltip1', 'ShoppingTooltip2', 'ItemRefTooltip', 'ItemRefShoppingTooltip1', 'ItemRefShoppingTooltip2',
 	'EmbeddedItemTooltip', 'FriendsTooltip', 'QuickKeybindTooltip', 'GameSmallHeaderTooltip', 'SettingsTooltip', 'LibDBIconTooltip',
 }
+local SCALED_TOOLTIPS = { 'GameTooltip', 'ShoppingTooltip1', 'ShoppingTooltip2', 'ItemRefTooltip', 'ItemRefShoppingTooltip1', 'ItemRefShoppingTooltip2' }
 local FONT_SIZE_DELTA = { GameTooltipHeaderText = 1, GameTooltipText = 0, GameTooltipTextSmall = -1 }
-local BLIZZARD_BAR = { height = 8, inset = 2, drop = -1, texture = 'Interface\\TargetingFrame\\UI-TargetingFrame-BarFill' }
-local PAGE_SECTIONS = {
-	{ id = 'text', label = 'Text', icon = 'text' },
-	{ id = 'panel', label = 'Panel', icon = 'palette' },
-	{ id = 'health', label = 'Health bar', icon = 'power' },
-	{ id = 'lines', label = 'Extra lines', icon = 'plus' },
-	{ id = 'position', label = 'Position', icon = 'location' },
+local HEALTH_PLACES = {
+	{ value = 'name', text = 'Next to the name' },
+	{ value = 'bottom', text = 'Bottom line' },
+	{ value = 'off', text = 'Off' },
+}
+local KINDS = {
+	{ key = 'world', label = 'In the world', about = 'Players, creatures and objects like feasts you point at' },
+	{ key = 'units', label = 'Unit frames', about = 'Player, target, party and raid frames' },
+	{ key = 'actions', label = 'Action bars', about = 'Spells and items on your bars' },
+	{ key = 'bags', label = 'Bags and bank', about = 'Items in your bags and bank' },
+}
+local WHERE_CHOICES = {
+	{ value = 'default', text = 'Game default' },
+	{ value = 'cursor', text = 'At the cursor' },
+	{ value = 'cursorLeft', text = 'Left of the cursor' },
+	{ value = 'cursorRight', text = 'Right of the cursor' },
+	{ value = 'beside', text = 'Next to it' },
+}
+local SHOW_CHOICES = {
+	{ value = 'always', text = 'Show' },
+	{ value = 'shift', text = 'Hold Shift' },
+	{ value = 'never', text = 'Hide' },
+}
+local COMPARE_SIDES = { RIGHT = -1, TOPRIGHT = -1, LEFT = 1, TOPLEFT = 1 }
+local COMPARE_GAP = 2
+local CURSOR_ANCHORS = {
+	cursor = { anchor = 'ANCHOR_CURSOR', x = 0, y = 1 },
+	cursorLeft = { anchor = 'ANCHOR_CURSOR_LEFT', x = -1, y = 0 },
+	cursorRight = { anchor = 'ANCHOR_CURSOR_RIGHT', x = 1, y = 0 },
+}
+local ROLE_NAMES = { TANK = 'Tank', HEALER = 'Healer', DAMAGER = 'Damage' }
+local REACTION_COLOURS = {
+	hostile = { 0.95, 0.4, 0.42 },
+	neutral = { 1, 0.84, 0.4 },
+	friendly = { 0.42, 0.85, 0.58 },
+	tapped = { 0.6, 0.6, 0.66 },
+}
+local LEVEL_COLOURS = {
+	impossible = { 1, 0.4, 0.42 },
+	verydifficult = { 1, 0.62, 0.35 },
+	difficult = { 1, 0.86, 0.42 },
+	standard = { 0.45, 0.85, 0.6 },
+	trivial = { 0.6, 0.6, 0.66 },
+}
+local GUILD_COLOUR = { 0.72, 0.62, 1 }
+local GUILD_LINE_SEARCH = 4
+local PAGE_GROUPS = {
+	{ title = 'General', items = {
+		{ id = 'text', label = 'Font', icon = 'text' },
+		{ id = 'panel', label = 'Colors', icon = 'palette' },
+		{ id = 'position', label = 'Anchors', icon = 'location' },
+	} },
+	{ title = 'Content', items = {
+		{ id = 'health', label = 'Health', icon = 'plus' },
+		{ id = 'units', label = 'Unit info', icon = 'party' },
+		{ id = 'lines', label = 'IDs', icon = 'textbar' },
+	} },
 }
 local ID_LABELS = {
 	[Enum.TooltipDataType.Item] = 'Item ID',
@@ -46,15 +94,16 @@ local context = Skin.Define(SKIN_ID, {
 	icon = 'Interface/Icons/INV_Misc_Note_01',
 	page = SKIN_ID,
 })
-context.info.rail = { groups = { { title = 'Tooltips', items = PAGE_SECTIONS } } }
+context.info.rail = { groups = PAGE_GROUPS }
 local Guard = context.Guard
 
 local function WeakKeys()
 	return setmetatable({}, { __mode = 'k' })
 end
 
-local Tooltip = { shells = WeakKeys(), dressed = WeakKeys(), hooked = WeakKeys(), faded = WeakKeys(), tints = WeakKeys(), fonts = {} }
-local Follow = { driver = CreateFrame('Frame') }
+local Tooltip = { shells = WeakKeys(), dressed = WeakKeys(), hooked = WeakKeys(), faded = WeakKeys(), tints = WeakKeys(), scales = WeakKeys(), fonts = {} }
+local Place = {}
+local Unit = {}
 
 local function Settings()
 	return BUI.GetDB().skinning.tooltipSettings
@@ -68,9 +117,9 @@ end
 
 function Tooltip.EdgeColor(frame)
 	local settings = Settings()
+	if not settings.border then return 0, 0, 0, 0 end
 	local tint = Tooltip.tints[frame]
 	if tint and tint.on then return tint[1], tint[2], tint[3], 1 end
-	if not settings.border then return 0, 0, 0, 0 end
 	local color = settings.borderColor or Skin.PALETTE.edge
 	return color[1], color[2], color[3], color[4] or 1
 end
@@ -208,47 +257,351 @@ function Tooltip.AddID(tooltip, data)
 	tooltip:AddDoubleLine(label, tostring(id), labelRed, labelGreen, labelBlue, valueRed, valueGreen, valueBlue)
 end
 
+function Tooltip.HealthText(data)
+	local kind = data.type
+	if IsSecret(kind) or kind ~= Enum.TooltipDataType.Unit then return nil end
+	local guid = data.guid
+	if IsSecret(guid) or not guid then return nil end
+	local unit = UnitTokenFromGUID(guid)
+	if IsSecret(unit) or not unit then return nil end
+	local dead = UnitIsDeadOrGhost(unit)
+	if IsSecret(dead) then return nil end
+	if dead then return DEAD end
+	local percent = UnitHealthPercent(unit, true, CurveConstants.ScaleTo100)
+	if IsSecret(percent) or type(percent) ~= 'number' then return nil end
+	return ('%d%%'):format(math.floor(percent + 0.5))
+end
+
+function Tooltip.AddHealth(tooltip, data)
+	local place = Settings().healthText
+	if place ~= 'name' and place ~= 'bottom' then return end
+	local text = Tooltip.HealthText(data)
+	if not text then return end
+	local red, green, blue = Painter.Color('skinText')
+	if place == 'bottom' then
+		local labelRed, labelGreen, labelBlue = Painter.Color('skinLabel')
+		tooltip:AddDoubleLine('Health', text, labelRed, labelGreen, labelBlue, red, green, blue)
+		return
+	end
+	local name = tooltip:GetName()
+	local right = name and _G[name .. 'TextRight1']
+	if not right then return end
+	right:SetText(text)
+	right:SetTextColor(red, green, blue)
+	right:Show()
+end
+
+function Unit.Token(data)
+	local kind = data.type
+	if IsSecret(kind) or kind ~= Enum.TooltipDataType.Unit then return nil end
+	local guid = data.guid
+	if IsSecret(guid) or not guid then return nil end
+	local unit = UnitTokenFromGUID(guid)
+	if IsSecret(unit) or not unit then return nil end
+	return unit
+end
+
+function Unit.ColouredName(unit)
+	local name = UnitName(unit)
+	if IsSecret(name) or not name then return nil end
+	local _, classFile = UnitClass(unit)
+	if IsSecret(classFile) or not classFile then return name end
+	local colour = C_ClassColor.GetClassColor(classFile)
+	if not colour then return name end
+	return colour:WrapTextInColorCode(name)
+end
+
+function Unit.AddLine(tooltip, label, text)
+	local labelRed, labelGreen, labelBlue = Painter.Color('skinLabel')
+	local valueRed, valueGreen, valueBlue = Painter.Color('skinText')
+	tooltip:AddDoubleLine(label, text, labelRed, labelGreen, labelBlue, valueRed, valueGreen, valueBlue)
+end
+
+function Unit.AddTarget(tooltip, unit)
+	local target = unit .. 'target'
+	local exists = UnitExists(target)
+	if IsSecret(exists) or not exists then return end
+	local isYou = UnitIsUnit(target, 'player')
+	if IsSecret(isYou) then return end
+	if isYou then return Unit.AddLine(tooltip, 'Target', 'You') end
+	local name = Unit.ColouredName(target)
+	if name then Unit.AddLine(tooltip, 'Target', name) end
+end
+
+function Unit.GroupMembers()
+	local members = { 'player' }
+	if IsInRaid() then
+		for index = 1, GetNumGroupMembers() do members[#members + 1] = 'raid' .. index end
+		return members
+	end
+	for index = 1, GetNumSubgroupMembers() do members[#members + 1] = 'party' .. index end
+	return members
+end
+
+function Unit.AddTargetedBy(tooltip, unit)
+	if not IsInGroup() then return end
+	local names = {}
+	for _, member in ipairs(Unit.GroupMembers()) do
+		local targeting = UnitIsUnit(member .. 'target', unit)
+		if not IsSecret(targeting) and targeting then
+			local name = Unit.ColouredName(member)
+			if name then names[#names + 1] = name end
+		end
+	end
+	if #names == 0 then return end
+	Unit.AddLine(tooltip, ('Targeted by (%d)'):format(#names), table.concat(names, ', '))
+end
+
+function Unit.AddRole(tooltip, unit)
+	if not IsInGroup() then return end
+	local role = UnitGroupRolesAssigned(unit)
+	if IsSecret(role) then return end
+	local name = ROLE_NAMES[role]
+	if name then Unit.AddLine(tooltip, 'Role', name) end
+end
+
+function Unit.ShowGuildRank(tooltip, unit)
+	local guildName, rankName = GetGuildInfo(unit)
+	if IsSecret(guildName) or IsSecret(rankName) or not guildName or not rankName then return end
+	local tooltipName = tooltip:GetName()
+	if not tooltipName then return end
+	for index = 2, GUILD_LINE_SEARCH do
+		local left = _G[tooltipName .. 'TextLeft' .. index]
+		local text = left and left:GetText()
+		if not IsSecret(text) and text and text:find(guildName, 1, true) then
+			local right = _G[tooltipName .. 'TextRight' .. index]
+			if not right then return end
+			right:SetText(rankName)
+			right:SetTextColor(Painter.Color('skinLabel'))
+			right:Show()
+			return
+		end
+	end
+end
+
+function Unit.HideTitle(tooltip, unit)
+	local tooltipName = tooltip:GetName()
+	local line = tooltipName and _G[tooltipName .. 'TextLeft1']
+	if not line then return end
+	local text = line:GetText()
+	local titled = UnitPVPName(unit)
+	local plain = UnitName(unit)
+	if IsSecret(text) or IsSecret(titled) or IsSecret(plain) then return end
+	if not text or not titled or not plain or titled == plain then return end
+	local start = text:find(titled, 1, true)
+	if not start then return end
+	line:SetText(text:sub(1, start - 1) .. plain .. text:sub(start + #titled))
+end
+
+function Unit.ColourName(tooltip, unit)
+	local _, classFile = UnitClass(unit)
+	if IsSecret(classFile) or not classFile then return end
+	local colour = C_ClassColor.GetClassColor(classFile)
+	local tooltipName = tooltip:GetName()
+	local line = colour and tooltipName and _G[tooltipName .. 'TextLeft1']
+	if not line then return end
+	line:SetTextColor(colour.r, colour.g, colour.b)
+end
+
+function Unit.LevelPattern()
+	local levelFormat = TOOLTIP_UNIT_LEVEL
+	if type(levelFormat) ~= 'string' or not levelFormat:find('%s', 1, true) then return nil end
+	local escaped = levelFormat:gsub('[%^%$%(%)%.%[%]%*%+%-%?]', '%%%0')
+	local pattern = escaped:gsub('%%s', '()([%%d%%?]+)()', 1)
+	return pattern
+end
+Unit.levelPattern = Unit.LevelPattern()
+
+function Unit.ReactionColour(unit)
+	local tapped = UnitIsTapDenied(unit)
+	if IsSecret(tapped) then return nil end
+	if tapped then return REACTION_COLOURS.tapped end
+	local reaction = UnitReaction(unit, 'player')
+	if IsSecret(reaction) or type(reaction) ~= 'number' then return nil end
+	if reaction <= 3 then return REACTION_COLOURS.hostile end
+	if reaction == 4 then return REACTION_COLOURS.neutral end
+	return REACTION_COLOURS.friendly
+end
+
+function Unit.LevelColour(unit)
+	local level = UnitEffectiveLevel(unit)
+	if IsSecret(level) or type(level) ~= 'number' then return nil end
+	if level <= 0 then return LEVEL_COLOURS.impossible end
+	local gameColour = GetCreatureDifficultyColor(level)
+	for bucket, colour in pairs(QuestDifficultyColors) do
+		if colour == gameColour then return LEVEL_COLOURS[bucket] end
+	end
+	return nil
+end
+
+function Unit.ColourLevel(line, text, unit)
+	local pattern = Unit.levelPattern
+	if not pattern then return false end
+	local numberStart, level, numberEnd = text:match(pattern)
+	if not numberStart then return false end
+	local colour = Unit.LevelColour(unit)
+	if not colour then return true end
+	local code = ('|cff%02x%02x%02x'):format(math.floor(colour[1] * 255), math.floor(colour[2] * 255), math.floor(colour[3] * 255))
+	line:SetText(text:sub(1, numberStart - 1) .. code .. level .. '|r' .. text:sub(numberEnd))
+	return true
+end
+
+function Unit.PlayerParts(unit)
+	local guildName = GetGuildInfo(unit)
+	if IsSecret(guildName) then guildName = nil end
+	local className, classFile = UnitClass(unit)
+	if IsSecret(className) or IsSecret(classFile) or not classFile then return guildName end
+	return guildName, className, C_ClassColor.GetClassColor(classFile)
+end
+
+function Unit.ColourLine(line, text, unit, guildName, className, classColour)
+	if guildName and text:find(guildName, 1, true) then
+		line:SetTextColor(GUILD_COLOUR[1], GUILD_COLOUR[2], GUILD_COLOUR[3])
+		return
+	end
+	if Unit.ColourLevel(line, text, unit) then return end
+	if className and classColour and text:find(className, 1, true) then
+		line:SetTextColor(classColour.r, classColour.g, classColour.b)
+	end
+end
+
+function Unit.ColourLines(tooltip, unit, isPlayer)
+	local tooltipName = tooltip:GetName()
+	if not tooltipName then return end
+	local guildName, className, classColour
+	if isPlayer then
+		guildName, className, classColour = Unit.PlayerParts(unit)
+	else
+		local colour = Unit.ReactionColour(unit)
+		local nameLine = _G[tooltipName .. 'TextLeft1']
+		if colour and nameLine then nameLine:SetTextColor(colour[1], colour[2], colour[3]) end
+	end
+	for index = 2, tooltip:NumLines() do
+		local line = _G[tooltipName .. 'TextLeft' .. index]
+		local text = line and line:GetText()
+		if text and not IsSecret(text) then Unit.ColourLine(line, text, unit, guildName, className, classColour) end
+	end
+end
+
+function Unit.Decorate(tooltip, data)
+	if tooltip ~= _G.GameTooltip then return end
+	local unit = Unit.Token(data)
+	if not unit then return end
+	local settings = Settings()
+	local isPlayer = UnitIsPlayer(unit)
+	if IsSecret(isPlayer) then return end
+	if isPlayer and not settings.showTitles then Unit.HideTitle(tooltip, unit) end
+	if isPlayer and settings.classNames then Unit.ColourName(tooltip, unit) end
+	if settings.lineColors then Unit.ColourLines(tooltip, unit, isPlayer) end
+	if isPlayer and settings.showGuildRank then Unit.ShowGuildRank(tooltip, unit) end
+	if settings.showRole then Unit.AddRole(tooltip, unit) end
+	if settings.showTarget then Unit.AddTarget(tooltip, unit) end
+	if settings.showTargetedBy then Unit.AddTargetedBy(tooltip, unit) end
+end
+
 function Tooltip.OnData(tooltip, data)
 	if tooltip:IsForbidden() or not Tooltip.dressed[tooltip] then return end
 	if not data or issecrettable(data) then return end
 	Tooltip.SetTint(tooltip, Tooltip.ContentColor(data))
+	Tooltip.AddHealth(tooltip, data)
+	Unit.Decorate(tooltip, data)
 	Tooltip.AddID(tooltip, data)
+	Place.Apply(tooltip)
 end
 
-function Follow.Step()
-	local tooltip = Follow.tooltip
-	if tooltip:IsForbidden() or tooltip:IsAnchoringRestricted() then return end
-	local cursorX, cursorY = GetCursorPosition()
-	if cursorX == Follow.cursorX and cursorY == Follow.cursorY then return end
-	Follow.cursorX, Follow.cursorY = cursorX, cursorY
-	local scale = tooltip:GetEffectiveScale()
+function Place.Kind(owner)
+	if not owner or owner:IsForbidden() then return nil end
+	if owner == UIParent or owner == WorldFrame then return 'world' end
+	if owner.GetBagID or owner.GetBankTabID then return 'bags' end
+	if owner.unit or owner:GetAttribute('unit') then return 'units' end
+	if owner.action or owner:GetAttribute('action') then return 'actions' end
+	return nil
+end
+
+function Place.Where(kind)
+	local entry = Settings().placement[kind]
+	if InCombatLockdown() then return entry.combatWhere end
+	return entry.where
+end
+
+function Place.Show(kind)
+	local entry = Settings().placement[kind]
+	if InCombatLockdown() then return entry.combatShow end
+	return entry.show
+end
+
+function Place.Mute(tooltip)
+	Place.muted = true
+	tooltip:SetAlpha(0)
+end
+
+function Place.Unmute(tooltip)
+	if not Place.muted then return end
+	Place.muted = nil
+	tooltip:SetAlpha(1)
+end
+
+function Place.Hidden(tooltip)
+	if tooltip ~= _G.GameTooltip or tooltip:IsForbidden() then return false end
+	local kind = Place.Kind(tooltip:GetOwner())
+	if not kind then return false end
+	local show = Place.Show(kind)
+	if show == 'always' then return false end
+	if show == 'shift' and IsShiftKeyDown() then return false end
+	return true
+end
+
+function Place.PreCall(tooltip)
+	if not context.Enabled() or not Place.Hidden(tooltip) then return end
+	Place.Mute(tooltip)
+	return true
+end
+
+function Place.Beside(tooltip, owner)
+	local gap = Settings().cursorGap
 	tooltip:ClearAllPoints()
-	tooltip:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', cursorX / scale + CURSOR_OFFSET, cursorY / scale + CURSOR_OFFSET)
+	tooltip:SetPoint('BOTTOMLEFT', owner, 'TOPRIGHT', gap, gap)
 end
 
-function Follow.Start(tooltip)
-	Follow.tooltip = tooltip
-	Follow.cursorX, Follow.cursorY = nil, nil
-	Follow.driver:SetScript('OnUpdate', Follow.Step)
-	Follow.Step()
+function Place.Apply(tooltip)
+	if tooltip ~= _G.GameTooltip then return end
+	Place.Unmute(tooltip)
+	local owner = tooltip:GetOwner()
+	local kind = Place.Kind(owner)
+	if not kind then return end
+	local where = Place.Where(kind)
+	if where == 'default' or tooltip:IsAnchoringRestricted() then return end
+	if CURSOR_ANCHORS[where] then return end
+	if where == 'beside' and kind ~= 'world' then return Place.Beside(tooltip, owner) end
 end
 
-function Follow.Stop()
-	Follow.tooltip = nil
-	Follow.driver:SetScript('OnUpdate', nil)
+function Place.ToCursor(tooltip, owner)
+	if tooltip ~= _G.GameTooltip or tooltip:IsForbidden() or tooltip:IsAnchoringRestricted() then return end
+	local kind = Place.Kind(owner)
+	if not kind then return end
+	local cursor = CURSOR_ANCHORS[Place.Where(kind)]
+	if not cursor then return end
+	local gap = Settings().cursorGap
+	tooltip:SetOwner(owner, cursor.anchor, cursor.x * gap, cursor.y * gap)
 end
 
-function Tooltip.OnDefaultAnchor(tooltip)
-	if not Settings().atCursor or tooltip ~= _G.GameTooltip or tooltip:IsForbidden() then return end
-	Follow.Start(tooltip)
+function Place.OnDefaultAnchor(tooltip, parent)
+	if not tooltip.GetAnchorType or tooltip:GetAnchorType() ~= 'ANCHOR_NONE' then return end
+	Place.ToCursor(tooltip, parent)
+end
+
+function Place.CarryOldCursorSetting()
+	local settings = Settings()
+	if settings.atCursor == true then settings.placement.world.where = 'cursor' end
+	settings.atCursor = nil
 end
 
 function Tooltip.OnOwner(tooltip)
-	if Follow.tooltip == tooltip then Follow.Stop() end
+	Place.Unmute(tooltip)
 end
 
 function Tooltip.OnHide(tooltip)
-	if Follow.tooltip == tooltip then Follow.Stop() end
+	Place.Unmute(tooltip)
 	Tooltip.SetTint(tooltip, nil)
 end
 Tooltip.OnHideGuarded = Guard(Tooltip.OnHide)
@@ -283,39 +636,37 @@ function Tooltip.Undress(tooltip)
 	if tooltip.CompareHeader then Tooltip.HideShell(tooltip.CompareHeader) end
 end
 
+function Tooltip.SpaceOne(compare)
+	local gap = Pixel.PixelSizeFor(compare, COMPARE_GAP)
+	for index = 1, compare:GetNumPoints() do
+		local point, relativeTo, relativePoint, x, y = compare:GetPoint(index)
+		local side = COMPARE_SIDES[point]
+		if side and relativePoint ~= point and not IsSecret(x) and not IsSecret(y) then
+			compare:SetPoint(point, relativeTo, relativePoint, x + side * gap, y)
+		end
+	end
+end
+
+function Tooltip.SpaceCompare(manager)
+	local tooltip = manager.tooltip
+	local shopping = tooltip and tooltip.shoppingTooltips
+	if not shopping then return end
+	for _, compare in ipairs(shopping) do
+		if compare:IsShown() and not compare:IsForbidden() and not compare:IsAnchoringRestricted() then Tooltip.SpaceOne(compare) end
+	end
+end
+
 function Tooltip.OnStyle(tooltip, _, embedded)
 	if tooltip:IsForbidden() or embedded or tooltip.IsEmbedded then return end
 	Tooltip.Dress(tooltip)
 end
 
-function Tooltip.BarTexture()
-	local name = Settings().healthTexture
-	if name == FLAT_TEXTURE_OPTION then return FLAT_TEXTURE end
-	return sharedMedia:Fetch('statusbar', name, true) or FLAT_TEXTURE
+function Tooltip.HideBar()
+	_G.GameTooltipStatusBar:SetAlpha(0)
 end
 
-function Tooltip.DressBar()
-	local settings = Settings()
-	local tooltip, bar = _G.GameTooltip, _G.GameTooltipStatusBar
-	local pixel = Pixel.PixelSizeFor(tooltip, 1)
-	bar:SetStatusBarTexture(Tooltip.BarTexture())
-	bar:SetHeight(Pixel.Scale(settings.healthHeight))
-	bar:SetAlpha(settings.healthBar and 1 or 0)
-	bar:ClearAllPoints()
-	bar:SetPoint('TOPLEFT', tooltip, 'BOTTOMLEFT', 0, pixel)
-	bar:SetPoint('TOPRIGHT', tooltip, 'BOTTOMRIGHT', 0, pixel)
-	Tooltip.ShowShell(bar, 'OVERLAY')
-end
-
-function Tooltip.RestoreBar()
-	local tooltip, bar = _G.GameTooltip, _G.GameTooltipStatusBar
-	bar:SetStatusBarTexture(BLIZZARD_BAR.texture)
-	bar:SetHeight(BLIZZARD_BAR.height)
-	bar:SetAlpha(1)
-	bar:ClearAllPoints()
-	bar:SetPoint('TOPLEFT', tooltip, 'BOTTOMLEFT', BLIZZARD_BAR.inset, BLIZZARD_BAR.drop)
-	bar:SetPoint('TOPRIGHT', tooltip, 'BOTTOMRIGHT', -BLIZZARD_BAR.inset, BLIZZARD_BAR.drop)
-	Tooltip.HideShell(bar)
+function Tooltip.ShowBar()
+	_G.GameTooltipStatusBar:SetAlpha(1)
 end
 
 function Tooltip.FontPath()
@@ -349,30 +700,48 @@ function Tooltip.RestoreFonts()
 	end
 end
 
+function Tooltip.ApplyScale()
+	local scale = Settings().scale / 100
+	for _, name in ipairs(SCALED_TOOLTIPS) do
+		local tooltip = _G[name]
+		if tooltip and not tooltip:IsForbidden() then
+			if not Tooltip.scales[tooltip] then Tooltip.scales[tooltip] = tooltip:GetScale() end
+			tooltip:SetScale(scale)
+		end
+	end
+end
+
+function Tooltip.RestoreScale()
+	for tooltip, scale in pairs(Tooltip.scales) do tooltip:SetScale(scale) end
+	wipe(Tooltip.scales)
+end
+
 function Tooltip.Enable()
+	Place.CarryOldCursorSetting()
 	for _, name in ipairs(TOOLTIP_NAMES) do
 		local tooltip = _G[name]
 		if tooltip and not tooltip:IsForbidden() then Tooltip.Dress(tooltip) end
 	end
-	Tooltip.DressBar()
+	Tooltip.HideBar()
+	Tooltip.ApplyScale()
 	Tooltip.DressFonts()
 end
 
 function Tooltip.Disable()
-	Follow.Stop()
 	for tooltip in pairs(Tooltip.dressed) do Tooltip.Undress(tooltip) end
 	for region in pairs(Tooltip.faded) do region:SetAlpha(1) end
 	wipe(Tooltip.dressed)
 	wipe(Tooltip.faded)
 	wipe(Tooltip.tints)
-	Tooltip.RestoreBar()
+	Tooltip.ShowBar()
+	Tooltip.RestoreScale()
 	Tooltip.RestoreFonts()
 end
 
 function Tooltip.Repaint()
 	if not context.Enabled() then return end
+	Tooltip.ApplyScale()
 	for frame, shell in pairs(Tooltip.shells) do Tooltip.PaintShell(frame, shell) end
-	Tooltip.DressBar()
 	Tooltip.DressFonts()
 end
 
@@ -381,10 +750,16 @@ function Tooltip.OnToggle(enabled)
 end
 
 context.Hook('SharedTooltip_SetBackdropStyle', Tooltip.OnStyle)
-context.Hook('GameTooltip_SetDefaultAnchor', Tooltip.OnDefaultAnchor)
 context.Hook(_G.GameTooltip, 'SetOwner', Tooltip.OnOwner)
+context.Hook('GameTooltip_SetDefaultAnchor', Place.OnDefaultAnchor)
+if _G.GameTooltip.SetObjectTooltipPosition then
+	context.Hook(_G.GameTooltip, 'SetObjectTooltipPosition', function(tooltip) Place.ToCursor(tooltip, tooltip:GetOwner()) end)
+end
+context.Hook(TooltipComparisonManager, 'AnchorShoppingTooltips', Tooltip.SpaceCompare)
+context.Hook('ContainerFrameItemButton_CalculateItemTooltipAnchors', function(button, tooltip) Place.ToCursor(tooltip, button) end)
 context.OnDisable(Tooltip.Disable)
 Skin.OnToggle(SKIN_ID, Tooltip.OnToggle)
+TooltipDataProcessor.AddTooltipPreCall(TooltipDataProcessor.AllTypes, Place.PreCall)
 TooltipDataProcessor.AddTooltipPostCall(TooltipDataProcessor.AllTypes, Guard(Tooltip.OnData))
 Painter.OnRepaint('Tooltips', Tooltip.Repaint)
 Pixel.OnScaleChange('Tooltips', Tooltip.Repaint)
@@ -420,7 +795,7 @@ function context.info.buildBoards(ui, parent, width, item)
 	end
 
 	local function NewBoard(title, description)
-		return BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, compact = true, title = title, description = description }), 'Reset all')
+		return BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, title = title, description = description }), 'Reset all')
 	end
 
 	local build = {}
@@ -428,7 +803,7 @@ function context.info.buildBoards(ui, parent, width, item)
 	function build.text()
 		local fontItems = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
 		table.insert(fontItems, 1, { value = LIBRARY_FONT_OPTION, text = 'Window font' })
-		local text = NewBoard('Text', 'The font on every tooltip line.')
+		local text = NewBoard('Font', 'The font on every tooltip line, and how big the tooltip is.')
 		text:AddTools('Font', 'Typeface, size and outline', {
 			{ entries = fontItems, get = Read('font'), set = Store('font'), default = Shipped('font') },
 			{ icon = 'text', tooltip = 'Size and outline', title = 'Font', options = {
@@ -436,56 +811,111 @@ function context.info.buildBoards(ui, parent, width, item)
 				{ label = 'Outlined text', get = Read('fontOutline'), set = Store('fontOutline'), default = Shipped('fontOutline') },
 			} },
 		}, Guard(Tooltip.DressFonts))
+		text:AddTools('Scale', 'Size of the whole tooltip, in percent', {
+			{ kind = 'barslider', min = 50, max = 200, step = 5, get = Read('scale'), set = Store('scale'), default = Shipped('scale') },
+		}, Guard(Tooltip.Repaint))
 		return { text }
 	end
 
 	function build.panel()
-		local panel = NewBoard('Panel', 'The dark box behind the text and the line around it.')
-		panel:AddTools('Background', 'Color and opacity', {
-			{ kind = 'swatch', tooltip = 'Background color', get = BackgroundColor, set = function(red, green, blue)
+		local panel = NewBoard('Colors', 'The box behind the text and the line around it.')
+		local function BorderOff()
+			return not settings.border
+		end
+		panel:AddTools('Background color', 'The box behind the text', {
+			{ kind = 'colorbox', get = BackgroundColor, set = function(red, green, blue)
 				settings.backgroundColor = { red, green, blue }
 			end, default = ShippedBackground },
-			{ tooltip = 'Opacity', title = 'Background', options = {
-				{ label = 'Opacity', min = 0, max = 100, step = 1, get = Read('opacity'), set = Store('opacity'), default = Shipped('opacity') },
-			} },
 		}, Guard(Tooltip.Repaint))
-		panel:AddTools('Border', 'Border color, the switch shows the border', {
-			{ kind = 'swatch', tooltip = 'Border color', opacity = true, get = BorderColor, set = function(red, green, blue, alpha)
+		panel:AddTools('Background opacity', 'Lower shows more of the game through it', {
+			{ kind = 'barslider', min = 0, max = 100, step = 1, get = Read('opacity'), set = Store('opacity'), default = Shipped('opacity') },
+		}, Guard(Tooltip.Repaint))
+		panel:AddTools('Border', 'A thin line around the tooltip', {
+			{ kind = 'onoff', get = Read('border'), set = Store('border'), default = Shipped('border') },
+		}, Guard(Tooltip.Repaint))
+		panel:AddTools('Color', 'The color of that line', {
+			nested = true,
+			disabled = BorderOff,
+			{ kind = 'colorbox', opacity = true, get = BorderColor, set = function(red, green, blue, alpha)
 				settings.borderColor = { red, green, blue, alpha }
 			end, default = ShippedBorder },
-			{ get = Read('border'), set = Store('border'), default = Shipped('border') },
 		}, Guard(Tooltip.Repaint))
-		panel:AddSwitch('Item quality border', Read('qualityBorder'), Store('qualityBorder'), "Item tooltips get a border in the item's quality color")
-		panel:AddSwitch('Class color border', Read('classBorder'), Store('classBorder'), "Player tooltips get a border in the player's class color")
+		panel:AddTools('Item quality', 'Items use their quality color', {
+			nested = true,
+			disabled = BorderOff,
+			{ kind = 'onoff', get = Read('qualityBorder'), set = Store('qualityBorder'), default = Shipped('qualityBorder') },
+		})
+		panel:AddTools('Class color', 'Players use their class color', {
+			nested = true,
+			disabled = BorderOff,
+			{ kind = 'onoff', get = Read('classBorder'), set = Store('classBorder'), default = Shipped('classBorder') },
+		})
 		return { panel }
 	end
 
 	function build.health()
-		local textureItems = BUI.BuildTextureDropdownItems()
-		table.insert(textureItems, 1, { value = FLAT_TEXTURE_OPTION, text = 'Flat' })
-		local health = NewBoard('Health bar', 'The bar under unit tooltips.')
-		health:AddTools('Bar', 'Texture and height, the switch shows the bar', {
-			{ entries = textureItems, get = Read('healthTexture'), set = Store('healthTexture'), default = Shipped('healthTexture') },
-			{ tooltip = 'Height', title = 'Health bar', options = {
-				{ label = 'Height', min = 2, max = 16, step = 1, get = Read('healthHeight'), set = Store('healthHeight'), default = Shipped('healthHeight') },
-			} },
-			{ get = Read('healthBar'), set = Store('healthBar'), default = Shipped('healthBar') },
-		}, Guard(Tooltip.DressBar))
+		local health = NewBoard('Health', 'Health percent on player and creature tooltips.')
+		health:AddTools('Health text', 'Where the percent shows', {
+			{ entries = HEALTH_PLACES, get = Read('healthText'), set = Store('healthText'), default = Shipped('healthText') },
+		})
 		return { health }
 	end
 
+	function build.units()
+		local units = NewBoard('Unit info', 'Extra lines on player and creature tooltips.')
+		local function Switch(label, about, key)
+			units:AddTools(label, about, { { get = Read(key), set = Store(key), default = Shipped(key) } })
+		end
+		Switch('Class colour names', 'Player names in their class colour', 'classNames')
+		Switch('Colored lines', 'Creature names by friend or foe, guild, spec and level in color', 'lineColors')
+		Switch('Target', 'Who the unit is targeting, in their class colour', 'showTarget')
+		Switch('Targeted by', 'Who in your group or raid is targeting the unit', 'showTargetedBy')
+		Switch('Role', 'Tank, healer or damage for people in your group', 'showRole')
+		Switch('Guild rank', "The player's rank beside their guild", 'showGuildRank')
+		Switch('Player titles', 'Show titles in player names. Off shows the plain name', 'showTitles')
+		return { units }
+	end
+
 	function build.lines()
-		local lines = NewBoard('Extra lines', 'Lines added at the bottom of a tooltip.')
-		lines:AddSwitch('IDs', Read('showIDs'), Store('showIDs'), 'The item, spell, NPC, quest, currency, mount or achievement ID')
+		local lines = NewBoard('IDs', 'An ID line at the bottom of the tooltip.')
+		lines:AddSwitch('Show IDs', Read('showIDs'), Store('showIDs'), 'The item, spell, NPC, quest, currency, mount or achievement ID')
 		return { lines }
 	end
 
+	local function PlaceRead(kind, key)
+		return function() return settings.placement[kind][key] end
+	end
+	local function PlaceStore(kind, key)
+		return function(value) settings.placement[kind][key] = value end
+	end
+	local function PlaceShipped(kind, key)
+		if factory then return function() return factory.placement[kind][key] end end
+	end
+	local function WhereChoices(kind)
+		local choices = {}
+		for _, choice in ipairs(WHERE_CHOICES) do
+			if kind ~= 'world' or choice.value ~= 'beside' then choices[#choices + 1] = choice end
+		end
+		return choices
+	end
+	local function StateRow(board, kind, label, about, showKey, whereKey)
+		board:AddTools(label, about, {
+			{ entries = SHOW_CHOICES, get = PlaceRead(kind, showKey), set = PlaceStore(kind, showKey), default = PlaceShipped(kind, showKey) },
+			{ entries = WhereChoices(kind), get = PlaceRead(kind, whereKey), set = PlaceStore(kind, whereKey), default = PlaceShipped(kind, whereKey) },
+		})
+	end
+
 	function build.position()
-		local place = NewBoard('Position', 'Where a tooltip with no fixed spot shows up, such as a player or creature in the world.')
-		place:AddSwitch('At the cursor', Read('atCursor'), Store('atCursor'), "Follows the cursor. Off keeps Blizzard's corner")
+		local place = NewBoard('Anchors', 'Where each kind of tooltip shows, and whether it shows, out of combat and in combat.')
+		place:AddTools('Gap', 'Distance from the cursor or from the thing you point at', {
+			{ tooltip = 'Gap', min = 0, max = 48, step = 1, get = Read('cursorGap'), set = Store('cursorGap'), default = Shipped('cursorGap') },
+		})
+		for _, kind in ipairs(KINDS) do
+			StateRow(place, kind.key, kind.label .. ', out of combat', kind.about, 'show', 'where')
+			StateRow(place, kind.key, kind.label .. ', in combat', kind.about, 'combatShow', 'combatWhere')
+		end
 		return { place }
 	end
 
-	local section = item and item.id or PAGE_SECTIONS[1].id
-	return build[section]()
+	return build[item.id]()
 end
