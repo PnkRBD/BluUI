@@ -905,8 +905,11 @@ function Layout.AlignPinned(tab, head, block)
 		if not blockLeft or not pinnedLeft then return end
 		head:SetPoint('TOPLEFT', math.floor(blockLeft - pinnedLeft + 0.5), 0)
 	end
-	tab.frame:HookScript('OnSizeChanged', Align)
-	tab.frame:HookScript('OnShow', Align)
+	local function AlignNextFrame()
+		BUILib.Defer(Align)
+	end
+	tab.frame:HookScript('OnSizeChanged', AlignNextFrame)
+	tab.frame:HookScript('OnShow', AlignNextFrame)
 	return Align
 end
 
