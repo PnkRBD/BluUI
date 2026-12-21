@@ -422,8 +422,15 @@ local function SetOwnTrackerAlpha(alpha)
 	writingTrackerAlpha = nil
 end
 
-function Placement.AtList()
-	local position = GetSettings().listPosition
+function Placement.Position()
+	if not Enabled() then return nil end
+	local settings = GetSettings()
+	if ListChosen() then settings.sharedSpot = true end
+	if not settings.sharedSpot then return nil end
+	return settings.listPosition
+end
+
+function Placement.MoveTo(position)
 	local trackerFrame = ObjectiveTrackerFrame
 	local parent = trackerFrame:GetParent()
 	local parentRight, parentTop = parent:GetRight(), parent:GetTop()
@@ -451,32 +458,49 @@ function Placement.Restore()
 end
 
 function Placement.Apply()
-	if trackerStashScale then return end
-	local atList = ListChosen() and GetSettings().listPosition ~= nil
-	if not atList and not Placement.moved then return end
-	if InCombatLockdown() then
+	local position = Placement.Position()
+	if trackerStashScale or Placement.editing then return end
+	if not position and not Placement.moved then return end
+	if not ObjectiveTrackerFrame:CanChangeProtectedState() then
 		BUI.Events:AfterCombat(Placement.Apply, 'Skinning.TrackerPlacement')
 		return
 	end
-	if atList then
-		Placement.AtList()
+	if position then
+		Placement.MoveTo(position)
 	else
 		Placement.Restore()
 	end
 end
 
 function Placement.DragStep(handle)
+	local position = Placement.Position()
+	if not position or not ObjectiveTrackerFrame:CanChangeProtectedState() then
+		Placement.StopDrag(handle)
+		return
+	end
 	local scale = UIParent:GetEffectiveScale()
 	local cursorX, cursorY = GetCursorPosition()
-	local position = GetSettings().listPosition
 	position.x = handle.startX + (cursorX - handle.cursorX) / scale
 	position.y = handle.startY + (cursorY - handle.cursorY) / scale
-	Placement.AtList()
+	Placement.MoveTo(position)
+end
+
+function Placement.SaveSpot()
+	if not Enabled() or trackerStashScale then return nil end
+	local right, top, width = Skin.Tracker.CardBounds()
+	if not right then return nil end
+	local settings = GetSettings()
+	local position = settings.listPosition or { width = width }
+	position.x, position.y = right - UIParent:GetRight(), top - UIParent:GetTop()
+	settings.listPosition = position
+	settings.sharedSpot = true
+	return position
 end
 
 function Placement.StartDrag(handle)
-	local position = GetSettings().listPosition
-	if InCombatLockdown() or not position or not ListChosen() then return end
+	if InCombatLockdown() then return end
+	local position = Placement.Position() or Placement.SaveSpot()
+	if not position then return end
 	handle.cursorX, handle.cursorY = GetCursorPosition()
 	handle.startX, handle.startY = position.x, position.y
 	handle:SetScript('OnUpdate', Placement.DragStep)
@@ -485,7 +509,25 @@ end
 function Placement.StopDrag(handle)
 	handle:SetScript('OnUpdate', nil)
 	local list = Skin.TrackerList
-	if list and list.panel then list.Place() end
+	if ListChosen() and list and list.panel then list.Place() end
+end
+
+function Placement.OnEditModeDrag(trackerFrame)
+	if trackerStashScale or not trackerFrame.isDragging then return end
+	Placement.editing = true
+end
+
+function Placement.OnEditModeDrop()
+	if not Placement.editing then return end
+	Placement.editing = nil
+	Placement.SaveSpot()
+	Placement.Apply()
+end
+
+function Placement.OnEditModeReset()
+	if trackerStashScale then return end
+	GetSettings().listPosition = nil
+	Placement.Apply()
 end
 
 function Placement.DragHandle(header)
@@ -574,6 +616,9 @@ local function CreateTrackerCard(trackerFrame)
 	Hook(trackerFrame, 'SetCollapsed', UpdateCardAnchors)
 	Hook(trackerFrame, 'SetAlpha', OnTrackerAlpha)
 	Hook(trackerFrame, 'SetPoint', Placement.OnBlizzardPoint)
+	Hook(trackerFrame, 'OnDragStart', Placement.OnEditModeDrag)
+	Hook(trackerFrame, 'OnDragStop', Placement.OnEditModeDrop)
+	Hook(trackerFrame, 'ResetToDefaultPosition', Placement.OnEditModeReset)
 	Hook(nineSlice, 'SetPoint', UpdateCardAnchors)
 	Hook(nineSlice, 'SetAlpha', function(self, alpha)
 		if alpha ~= 0 then self:SetAlpha(0) end
