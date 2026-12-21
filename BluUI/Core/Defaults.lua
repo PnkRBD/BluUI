@@ -559,7 +559,8 @@ BUI.Defaults = {
 				classNames     = true,
 				lineColors     = true,
 				scale          = 100,
-				cursorGap     = 16,
+				cursorOffsetX  = 16,
+				cursorOffsetY  = 0,
 				placement     = {
 					world   = { show = 'always', where = 'default', combatShow = 'always', combatWhere = 'default' },
 					units   = { show = 'always', where = 'default', combatShow = 'always', combatWhere = 'default' },
