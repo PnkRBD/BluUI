@@ -10,8 +10,6 @@ local LEFT_WIDTH = 580
 local GAP = 12
 local HEADER_HEIGHT = 50
 local TABS_GAP = 14
-local CARD_RADIUS = 8
-local INSET_RADIUS = 6
 local PAD = 16
 local BOTTOM_PAD = 12
 local TITLE_Y = 20
@@ -49,7 +47,6 @@ local VAULT_FOOT = 24
 local VAULT_ART = { trim = 0.15, slot = { top = 0, bottom = 0.6 }, tile = { top = 0.3, bottom = 0.6 } }
 local VAULT_SHADE_LIGHT = 0.5
 local VAULT_PILL_HEIGHT = 18
-local VAULT_PILL_RADIUS = 6
 local VAULT_PILL_PAD = 8
 local VAULT_PILL_GAP = 6
 local VAULT_PILL_FILL = 0.7
@@ -90,6 +87,7 @@ local CURRENCY_RESCAN = 30
 local KEYSTONE_ITEM = 180653
 local SLIDE_STAGGER, SLIDE_TIME, SLIDE_OFFSET = 0.045, 0.38, -18
 local WHITE = { 1, 1, 1, 1 }
+local WHITE_TEXTURE = 'Interface\\Buttons\\WHITE8x8'
 local ICON_CROP = { 0.08, 0.92, 0.08, 0.92 }
 
 local KEY_COLUMNS = { key = 0.47, time = 0.66, under = 0.82 }
@@ -722,9 +720,7 @@ end
 
 local function Card(title)
     local card = CreateFrame('Frame', nil, block)
-    local fill, edge = Widget.DrawCardShape(card, CARD_RADIUS, WHITE, WHITE, 'BACKGROUND', 0, 0)
-    window:Paint(fill, 'card')
-    window:Paint(edge, 'cardEdge')
+    kit.Fill(card, 'panel', 'BACKGROUND'):SetAllPoints()
     if title then
         local bar = kit.Fill(card, 'muted', 'ARTWORK')
         bar:SetSize(ACCENT_WIDTH, ACCENT_HEIGHT)
@@ -737,7 +733,9 @@ end
 
 local function Inset(parent)
     local frame = CreateFrame('Frame', nil, parent)
-    window:Paint(Widget.DrawOutline(frame, INSET_RADIUS, WHITE, 'BACKGROUND', 1), 'inputEdge')
+    local fill, edges = Widget.DrawSquareShape(frame, WHITE, WHITE, 'BACKGROUND', 1, Pixel.PixelSize(1))
+    fill:Hide()
+    for index = 1, 4 do window:Paint(edges[index], 'inputEdge') end
     return frame
 end
 
@@ -897,8 +895,10 @@ local function VaultArt(tile, atlas, shades)
         local cropY = (1 - height / (artHeight * scale)) / 2 * spanY
         art:SetTexCoord(left + cropX, left + spanX - cropX, top + cropY, top + spanY - cropY)
     end)
-    local shade, shadeEdge = Widget.DrawCardShape(tile, INSET_RADIUS, WHITE, WHITE, 'BACKGROUND', -1, 1)
-    shadeEdge:Hide()
+    local shade = tile:CreateTexture(nil, 'BACKGROUND', nil, -1)
+    shade:SetTexture(WHITE_TEXTURE)
+    shade:SetPoint('TOPLEFT', 1, -1)
+    shade:SetPoint('BOTTOMRIGHT', -1, 1)
     window:Paint(shade, function(texture)
         local red, green, blue = window:Color('card')
         if (red + green + blue) / 3 < VAULT_SHADE_LIGHT then red, green, blue = 0, 0, 0 end
@@ -946,8 +946,9 @@ local function VaultSlot(parent, atlas)
     local pill = CreateFrame('Frame', nil, tile)
     pill:SetHeight(VAULT_PILL_HEIGHT)
     pill:SetPoint('BOTTOMRIGHT', -VAULT_SLOT_PAD, VAULT_FOOT + VAULT_PILL_GAP)
-    local pillFill, pillEdge = Widget.DrawCardShape(pill, VAULT_PILL_RADIUS, WHITE, WHITE, 'BACKGROUND', 0, 0)
-    pillEdge:Hide()
+    local pillFill = pill:CreateTexture(nil, 'BACKGROUND')
+    pillFill:SetTexture(WHITE_TEXTURE)
+    pillFill:SetAllPoints()
     window:Paint(pillFill, PillFill)
     tile.mark = kit.Glyph(pill, 'check', STATUS_MARK, 'positive')
     tile.mark:SetPoint('LEFT', VAULT_PILL_PAD, 0)
