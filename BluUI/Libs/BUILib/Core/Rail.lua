@@ -2,9 +2,9 @@ local BUILib = LibStub("BUILib")
 if not BUILib.__loadChildren then return end
 local Layout = BUILib.Layout
 
-local GROUP_GAP = 22
-local CAPTION_HEIGHT = 24
-local ITEM_HEIGHT = 36
+local GROUP_GAP = 14
+local CAPTION_HEIGHT = 20
+local ITEM_HEIGHT = 28
 local ITEM_GAP = 2
 local ITEM_INSET = 14
 local ICON_SIZE = 13
