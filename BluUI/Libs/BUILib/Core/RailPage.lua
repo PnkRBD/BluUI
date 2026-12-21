@@ -3,8 +3,8 @@ if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
 local Layout = BUILib.Layout
 
-local RAIL_WIDTH = 210
-local RAIL_GAP = 40
+local RAIL_WIDTH = 160
+local RAIL_GAP = 32
 local RAIL_SCROLL = 16
 local SCROLL_PAD = 4
 local BLOCK_GAP = 8
