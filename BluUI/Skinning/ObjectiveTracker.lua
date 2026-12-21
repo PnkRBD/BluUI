@@ -261,26 +261,8 @@ local function RepaintQuestList()
 	if Skin.TrackerList then Skin.TrackerList.Repaint() end
 end
 
-local function TopStripDocked()
-	return trackerCard ~= nil and trackerCard:IsShown()
-end
-
-local function StyleTopStrip()
-	if not topStrip then return end
-	local docked = TopStripDocked()
-	topStrip.__buiRule:SetShown(docked)
-	if not docked then
-		ApplyPanelStyle(topStrip)
-		return
-	end
-	topStrip:SetBackdropColor(0, 0, 0, 0)
-	topStrip:SetBackdropBorderColor(0, 0, 0, 0)
-	if topStrip.__buiCardTexture then topStrip.__buiCardTexture:Hide() end
-end
-
 local function ApplyCardStyle()
 	if trackerCard then ApplyPanelStyle(trackerCard) end
-	StyleTopStrip()
 	RepaintQuestList()
 end
 
@@ -334,25 +316,19 @@ local function GetLaidOutTrackerHeight(trackerFrame)
 	return trackerFrame.topModulePadding + total + trackerFrame.bottomModulePadding
 end
 
-local function TopStripHeight()
-	if topStrip and topStrip:IsShown() then return topStrip:GetHeight() end
-	return 0
-end
-
 local function UpdateCardAnchors()
 	if not trackerCard then return end
 	local trackerFrame = ObjectiveTrackerFrame
 	local padLeft = Pixel.PixelSize(CARD_PAD_LEFT)
 	local padRight = Pixel.PixelSize(CARD_PAD_RIGHT)
 	local padY = Pixel.PixelSize(CARD_PAD_Y)
-	local stripHeight = TopStripHeight()
 	trackerCard:ClearAllPoints()
-	trackerCard:SetPoint('TOPLEFT', trackerFrame, 'TOPLEFT', -padLeft, padY + stripHeight)
-	trackerCard:SetPoint('TOPRIGHT', trackerFrame, 'TOPRIGHT', padRight, padY + stripHeight)
+	trackerCard:SetPoint('TOPLEFT', trackerFrame, 'TOPLEFT', -padLeft, padY)
+	trackerCard:SetPoint('TOPRIGHT', trackerFrame, 'TOPRIGHT', padRight, padY)
 	if trackerFrame:IsCollapsed() then
 		trackerCard:SetPoint('BOTTOM', trackerFrame.Header, 'BOTTOM', 0, -padY)
 	else
-		trackerCard:SetHeight(GetLaidOutTrackerHeight(trackerFrame) + padY * 2 + stripHeight)
+		trackerCard:SetHeight(GetLaidOutTrackerHeight(trackerFrame) + padY * 2)
 	end
 	Dock.Fit()
 end
@@ -401,23 +377,17 @@ function Dock.Set(docked)
 end
 
 local function PlaceTopStrip()
-	if trackerCog then trackerCog:SetShown(ListChosen()) end
+	if trackerCog then trackerCog:SetShown(Enabled()) end
 	if not topStrip then return end
-	local shown = Skin.IsSkinEnabled('questoverlay') and not ListChosen()
+	local shown = Skin.IsSkinEnabled('questoverlay') and not Enabled()
 	topStrip:SetShown(shown)
 	if not shown then return end
-	local edge = Pixel.PixelSize(1)
+	local trackerFrame = ObjectiveTrackerFrame
+	local offsetY = Pixel.PixelSize(CARD_PAD_Y) + Pixel.PixelSize(1)
 	topStrip:ClearAllPoints()
-	if TopStripDocked() then
-		topStrip:SetPoint('TOPLEFT', trackerCard, 'TOPLEFT', edge, -edge)
-		topStrip:SetPoint('TOPRIGHT', trackerCard, 'TOPRIGHT', -edge, -edge)
-	else
-		local trackerFrame = ObjectiveTrackerFrame
-		local padY = Pixel.PixelSize(CARD_PAD_Y)
-		topStrip:SetPoint('BOTTOMLEFT', trackerFrame, 'TOPLEFT', -Pixel.PixelSize(CARD_PAD_LEFT), padY + edge)
-		topStrip:SetPoint('BOTTOMRIGHT', trackerFrame, 'TOPRIGHT', Pixel.PixelSize(CARD_PAD_RIGHT), padY + edge)
-	end
-	StyleTopStrip()
+	topStrip:SetPoint('BOTTOMLEFT', trackerFrame, 'TOPLEFT', -Pixel.PixelSize(CARD_PAD_LEFT), offsetY)
+	topStrip:SetPoint('BOTTOMRIGHT', trackerFrame, 'TOPRIGHT', Pixel.PixelSize(CARD_PAD_RIGHT), offsetY)
+	ApplyPanelStyle(topStrip)
 end
 
 local function SyncTrackerCardShown()
@@ -599,8 +569,6 @@ local function CreateTrackerCard(trackerFrame)
 	Pixel.SetTemplate(trackerCard, 0, 0, 0, 0, 0, 0, 0, 0, 1)
 	trackerCard:Hide()
 	trackerCard:HookScript('OnSizeChanged', TrackerClamp)
-	trackerCard:HookScript('OnShow', PlaceTopStrip)
-	trackerCard:HookScript('OnHide', PlaceTopStrip)
 
 	local nineSlice = trackerFrame.NineSlice
 	Hook(trackerFrame, 'SetCollapsed', UpdateCardAnchors)
@@ -622,20 +590,8 @@ Skin.PlaceTrackerStrip = PlaceTopStrip
 function Skin.AttachTrackerStrip(frame)
 	topStrip = frame
 	Pixel.SetTemplate(frame, 0, 0, 0, 0, 0, 0, 0, 0, 1)
-	local edge = Pixel.PixelSize(1)
-	local contentInset = Pixel.PixelSize(CARD_PAD_LEFT) - Pixel.Scale(HEADER_TEXT_INSET) - edge
-	local rule = frame:CreateTexture(nil, 'ARTWORK')
-	rule:SetHeight(edge)
-	rule:SetPoint('BOTTOMLEFT', frame, 'BOTTOMLEFT', contentInset, 0)
-	rule:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', edge - Pixel.PixelSize(CARD_PAD_RIGHT), 0)
-	frame.__buiRule = rule
-	rules[rule] = true
-	PaintRule(rule)
-	frame:HookScript('OnShow', UpdateCardAnchors)
-	frame:HookScript('OnHide', UpdateCardAnchors)
 	PlaceTopStrip()
-	UpdateCardAnchors()
-	return contentInset
+	return Pixel.PixelSize(CARD_PAD_LEFT) - Pixel.Scale(HEADER_TEXT_INSET) - Pixel.PixelSize(1)
 end
 
 local function TrackerColorRGB(key)

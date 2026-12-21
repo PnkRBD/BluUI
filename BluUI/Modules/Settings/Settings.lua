@@ -401,7 +401,7 @@ do
 		local Skin = BUI.Skinning
 		Skin.RegisterSkin('questoverlay', {
 			name = 'Quest Auto Accept & Complete',
-			description = 'Accept quests automatically and turn them in automatically, switched from the tracker: in its cog menu, or two checkboxes above Blizzard\'s tracker.',
+			description = 'Accept quests automatically and turn them in automatically, switched from the cog on the tracker, or from two checkboxes above it when the tracker skin is off.',
 			icon = 'Interface\\Icons\\INV_Misc_Note_01',
 		})
 		Skin.OnToggle('questoverlay', Skin.PlaceTrackerStrip)
