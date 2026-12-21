@@ -183,6 +183,22 @@ function Layout.WindowFrame(config)
 		dragCursorX, dragCursorY = GetCursorPosition()
 		dragDriver:SetScript('OnUpdate', FollowCursor)
 	end
+	local sizeCursorX, sizeCursorY, sizeWidth, sizeHeight
+	local function FollowSize()
+		local cursorX, cursorY = GetCursorPosition()
+		local scale = frame:GetEffectiveScale()
+		local pixel = PixelUtil.GetPixelToUIUnitFactor() / scale
+		local minWidth, minHeight, maxWidth, maxHeight = frame:GetResizeBounds()
+		local width = math.min(maxWidth, math.max(minWidth, sizeWidth + (cursorX - sizeCursorX) / scale))
+		local height = math.min(maxHeight, math.max(minHeight, sizeHeight + (sizeCursorY - cursorY) / scale))
+		frame:SetSize(Widget.SnapX(width, pixel), Widget.SnapX(height, pixel))
+	end
+	local function StartSizing()
+		Widget.PinToPixels(frame)
+		sizeWidth, sizeHeight = frame:GetSize()
+		sizeCursorX, sizeCursorY = GetCursorPosition()
+		dragDriver:SetScript('OnUpdate', FollowSize)
+	end
 	local function StopMoving()
 		dragDriver:SetScript('OnUpdate', nil)
 		frame:StopMovingOrSizing()
@@ -215,7 +231,7 @@ function Layout.WindowFrame(config)
 		end
 		local function RepaintGrip() PaintGrip(Theme.GetAccent()) end
 		Theme.RegisterAccentElement(grip, function(_, red, green, blue) PaintGrip(red, green, blue) end)
-		resize:SetScript('OnMouseDown', function() frame:StartSizing('BOTTOMRIGHT') end)
+		resize:SetScript('OnMouseDown', StartSizing)
 		resize:SetScript('OnMouseUp', StopMoving)
 		resize:SetScript('OnEnter', RepaintGrip)
 		resize:SetScript('OnLeave', RepaintGrip)
