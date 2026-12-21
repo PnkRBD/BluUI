@@ -554,6 +554,7 @@ local function StashTracker(stashed)
 		LibWidget.RefreshHairlines()
 		ReskinSkippedBlocks()
 		Scenario.FitStageText(ScenarioObjectiveTracker.StageBlock.Stage)
+		QuestPOIUpdateIcons()
 	end
 	SyncTrackerCardShown()
 	TrackerClamp()
