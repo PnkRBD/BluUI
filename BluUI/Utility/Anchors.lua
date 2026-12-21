@@ -111,6 +111,16 @@ BUI.Anchor = Anchor
 
 Anchor.Find = FindAnchorFrame
 
+function Anchor.IsMissing(settings)
+    local name = settings.anchorFrame
+    if not name or name == "" or name == "Mouse" then return false end
+    return FindAnchorFrame(name) == nil
+end
+
+function Anchor.HoldsCenter(settings)
+    return settings.centerHorizontally == true and not Anchor.IsMissing(settings)
+end
+
 function Anchor.IsFollowed(name)
     return followedNames[name] == true
 end
@@ -391,7 +401,7 @@ function Anchor.ApplyPosition(frame, settings)
     else
         frame._anchorTarget = nil
         frame._isAnchored = false
-        local x = settings.centerHorizontally and 0 or (settings.posX or 0)
+        local x = Anchor.HoldsCenter(settings) and 0 or (settings.posX or 0)
         Anchor.SetCentered(frame, x, settings.posY or 0)
     end
 end
@@ -468,7 +478,7 @@ function Anchor.SaveDrop(frame, settings)
         settings.anchorOffsetX = BUI.Round(anchorX)
         settings.anchorOffsetY = BUI.Round(anchorY)
     else
-        settings.posX = settings.centerHorizontally and 0 or BUI.Round(x)
+        settings.posX = Anchor.HoldsCenter(settings) and 0 or BUI.Round(x)
         settings.posY = BUI.Round(y)
     end
     Anchor.ApplyPosition(frame, settings)

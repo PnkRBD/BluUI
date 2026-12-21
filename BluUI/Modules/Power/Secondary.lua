@@ -918,7 +918,7 @@ local function Build()
         onPositionChanged = function(x, y)
             local db = GetDB()
             local pos = BUI.Anchor.ModePos(db, IsTextActive(activeConfig))
-            if pos.centerHorizontally then
+            if BUI.Anchor.HoldsCenter(pos) then
                 local _, centerY = BUI.Dragging.GetCenterOffset(frame)
                 x, y = 0, centerY
             end

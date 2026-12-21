@@ -21,7 +21,7 @@ local function PositionTool(db, options)
 	local getAnchor = Field('anchorFrame')
 	local function Anchored()
 		local anchor = getAnchor()
-		return anchor ~= nil and anchor ~= ''
+		return anchor ~= nil and anchor ~= '' and not BUI.Anchor.IsMissing({ anchorFrame = anchor })
 	end
 	local function Free() return not Anchored() end
 	local getCentered, getSide, getMode = Field('centerHorizontally'), Field('anchorPoint'), Field('horizontalMode')
