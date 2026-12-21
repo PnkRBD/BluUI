@@ -6,8 +6,15 @@ local Widget = BUILib.Widget
 
 local TOOL_GAP = 12
 local GROUP_GAP = 8
-local SLOT_ORDER = { 'erase', 'switch', 'toggle', 'position', 'reset', 'settings', 'text', 'icon', 'button', 'menu', 'input', 'swatch' }
-local ALIGNED = { erase = true, switch = true, toggle = true, position = true, reset = true, settings = true, text = true }
+local SLOT_ORDER = { 'box', 'erase', 'switch', 'toggle', 'position', 'reset', 'settings', 'text', 'icon', 'button', 'menu', 'slider', 'input', 'swatch' }
+local ALIGNED = { box = true, erase = true, switch = true, toggle = true, position = true, reset = true, settings = true, text = true }
+local BOX_KINDS = { colorbox = true, barslider = true, onoff = true }
+local BOX_WIDTH = 200
+local BOX_SWATCH = 20
+local BOX_PAD = 5
+local BOX_INSET = 2
+local BAR_FILL_ALPHA = 0.35
+local ON_OFF = { { value = false, text = 'Off' }, { value = true, text = 'On' } }
 local MENU_WIDTH = 150
 local SWATCH_SIZE = 18
 local CONTROL_HEIGHT = 30
@@ -54,7 +61,12 @@ local function Slot(tool)
 	local kind = Kind(tool)
 	if kind == 'options' then return 'icon' end
 	if kind == 'custom' then return 'menu' end
+	if BOX_KINDS[kind] then return 'box' end
 	return kind
+end
+
+local function Hex(red, green, blue)
+	return ('#%02X%02X%02X'):format(math.floor(red * 255 + 0.5), math.floor(green * 255 + 0.5), math.floor(blue * 255 + 0.5))
 end
 Layout.ToolSlot = Slot
 
@@ -88,18 +100,20 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 		return dropdown
 	end
 
+	local function PickColor(anchor, tool, after)
+		local red, green, blue, alpha = tool.get()
+		Controls.OpenColorPicker({
+			r = red, g = green, b = blue, a = alpha, hasOpacity = tool.opacity == true, anchorTo = anchor,
+			callback = function(newRed, newGreen, newBlue, newAlpha, cancelled)
+				if cancelled then tool.set(red, green, blue, alpha) else tool.set(newRed, newGreen, newBlue, newAlpha) end
+				if after then after() end
+				window:Repaint()
+			end,
+		})
+	end
+
 	function kit.ColorSwatch(parent, tool, after)
-		local swatch = kit.Swatch(parent, SWATCH_SIZE, function(self)
-			local red, green, blue, alpha = tool.get()
-			Controls.OpenColorPicker({
-				r = red, g = green, b = blue, a = alpha, hasOpacity = tool.opacity == true, anchorTo = self,
-				callback = function(newRed, newGreen, newBlue, newAlpha, cancelled)
-					if cancelled then tool.set(red, green, blue, alpha) else tool.set(newRed, newGreen, newBlue, newAlpha) end
-					if after then after() end
-					window:Repaint()
-				end,
-			})
-		end)
+		local swatch = kit.Swatch(parent, SWATCH_SIZE, function(self) PickColor(self, tool, after) end)
 		if tool.tooltip then
 			swatch:SetScript('OnEnter', function(self) Widget.ShowTip(self, tool.tooltip) end)
 			swatch:SetScript('OnLeave', Widget.HideTip)
@@ -109,6 +123,122 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 			swatch.fill:SetVertexColor(red, green, blue, tool.opacity and alpha or 1)
 		end)
 		return swatch
+	end
+
+	local function ControlBox(parent, frameType)
+		local box = CreateFrame(frameType or 'Frame', nil, parent)
+		box:SetSize(BOX_WIDTH, CONTROL_HEIGHT)
+		kit.Box(box, 'input', 'inputEdge')
+		return box
+	end
+
+	function kit.ColorBox(parent, tool, after)
+		local box = ControlBox(parent, 'Button')
+		kit.Hover(box)
+		local swatch = kit.Swatch(box, BOX_SWATCH)
+		swatch:EnableMouse(false)
+		swatch:SetPoint('LEFT', BOX_PAD, 0)
+		local code = kit.Text(box, '', 12, 'text', nil, 'control')
+		code:SetPoint('LEFT', swatch, 'RIGHT', 8, 0)
+		kit.Glyph(box, 'dropdown', 9, 'muted'):SetPoint('RIGHT', -12, 0)
+		box:SetScript('OnClick', function(self) PickColor(self, tool, after) end)
+		if tool.tooltip then
+			box:HookScript('OnEnter', function(self) Widget.ShowTip(self, tool.tooltip) end)
+			box:HookScript('OnLeave', Widget.HideTip)
+		end
+		kit.Bind(box, function()
+			local red, green, blue, alpha = tool.get()
+			swatch.fill:SetVertexColor(red, green, blue, tool.opacity and alpha or 1)
+			code:SetText(Hex(red, green, blue))
+		end)
+		return box
+	end
+
+	function kit.BarSlider(parent, tool, after)
+		local box = ControlBox(parent)
+		local step = tool.step or 1
+		local set = Changed(tool, after)
+		local slider = CreateFrame('Slider', nil, box)
+		slider:SetAllPoints()
+		slider:SetOrientation('HORIZONTAL')
+		slider:SetMinMaxValues(tool.min, tool.max)
+		slider:SetValueStep(step)
+		slider:SetObeyStepOnDrag(true)
+		slider:SetThumbTexture(Widget.WHITE)
+		local thumb = slider:GetThumbTexture()
+		thumb:SetSize(2, CONTROL_HEIGHT - 2)
+		thumb:SetDrawLayer('OVERLAY')
+		window:Paint(thumb, 'text')
+		local fill = kit.Fill(slider, 'accent', 'ARTWORK')
+		fill:SetPoint('LEFT', 1, 0)
+		fill:SetPoint('RIGHT', thumb, 'CENTER')
+		fill:SetHeight(CONTROL_HEIGHT - 2)
+		fill:SetAlpha(BAR_FILL_ALPHA)
+		local number = kit.Text(slider, '', 12, 'text', nil, 'control')
+		number:SetDrawLayer('OVERLAY')
+		number:SetPoint('RIGHT', -(BOX_PAD + 6), 0)
+		local function Snap(value)
+			local snapped = tool.min + math.floor((value - tool.min) / step + 0.5) * step
+			return math.max(tool.min, math.min(tool.max, snapped))
+		end
+		local function Show(value)
+			number:SetText(step >= 1 and ('%d'):format(value) or ('%.2f'):format(value))
+		end
+		local holding = false
+		slider:SetScript('OnValueChanged', function(_, value, userInput)
+			if holding then return end
+			value = Snap(value)
+			Show(value)
+			if userInput then set(value) end
+		end)
+		if tool.tooltip then
+			slider:SetScript('OnEnter', function(self) Widget.ShowTip(self, tool.tooltip) end)
+			slider:SetScript('OnLeave', Widget.HideTip)
+		end
+		kit.Bind(box, function()
+			local value = Snap(tool.get())
+			holding = true
+			slider:SetValue(value)
+			holding = false
+			Show(value)
+		end)
+		return box
+	end
+
+	function kit.OnOff(parent, tool, after)
+		local box = ControlBox(parent)
+		local set = Changed(tool, after, true)
+		local halfWidth = (BOX_WIDTH - BOX_INSET * 2) / 2
+		local halves = {}
+		local function PaintHalf(half)
+			local picked = half.value == (tool.get() == true)
+			half.fill:SetShown(picked)
+			if picked then
+				window:Paint(half.label, 'card')
+			else
+				window:Paint(half.label, half:IsMouseOver() and 'text' or 'muted')
+			end
+		end
+		for index, choice in ipairs(ON_OFF) do
+			local half = CreateFrame('Button', nil, box)
+			half:SetPoint('TOPLEFT', BOX_INSET + (index - 1) * halfWidth, -BOX_INSET)
+			half:SetSize(halfWidth, CONTROL_HEIGHT - BOX_INSET * 2)
+			half.value = choice.value
+			half.fill = kit.Fill(half, 'text', 'ARTWORK')
+			half.fill:SetAllPoints()
+			half.label = kit.Text(half, choice.text, 12, 'muted', nil, 'control')
+			half.label:SetPoint('CENTER')
+			half:SetScript('OnClick', function()
+				if (tool.get() == true) ~= choice.value then set(choice.value) end
+			end)
+			half:SetScript('OnEnter', PaintHalf)
+			half:SetScript('OnLeave', PaintHalf)
+			halves[index] = half
+		end
+		kit.Bind(box, function()
+			for _, half in ipairs(halves) do PaintHalf(half) end
+		end)
+		return box
 	end
 
 	local function BuildPopover(anchor, spec, after)
@@ -226,6 +356,12 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 			return kit.Menu(parent, tool.width or MENU_WIDTH, tool, after)
 		elseif kind == 'swatch' then
 			return kit.ColorSwatch(parent, tool, after)
+		elseif kind == 'colorbox' then
+			return kit.ColorBox(parent, tool, after)
+		elseif kind == 'barslider' then
+			return kit.BarSlider(parent, tool, after)
+		elseif kind == 'onoff' then
+			return kit.OnOff(parent, tool, after)
 		elseif kind == 'slider' then
 			return kit.Slider(parent, tool.width or (compact and POP_SLIDER or POP_CONTROL), { min = tool.min, max = tool.max, step = tool.step, get = tool.get, set = Changed(tool, after), compact = compact })
 		elseif kind == 'input' then

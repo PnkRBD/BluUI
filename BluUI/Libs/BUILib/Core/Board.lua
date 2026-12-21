@@ -32,6 +32,8 @@ local GHOST_TINT_ALPHA = 0.3
 local GROUP_INDENT = 20
 local TINT_ALPHA = 0.07
 local COUNT_GAP = 10
+local NEST_LINE = 4
+local NEST_INDENT = 22
 
 Layout.DRAG_TITLE_X = DRAG_TITLE_X
 
@@ -69,10 +71,20 @@ function Board:AddSwitch(label, get, set, tip, room)
 	return switch, cell
 end
 
+local function CompactTip(row, tip)
+	if not tip then return end
+	row:EnableMouse(true)
+	row:SetScript('OnEnter', function(self) Widget.ShowTip(self, tip) end)
+	row:SetScript('OnLeave', Widget.HideTip)
+end
+
 function Board:AddRow(name, sub, room, search)
 	local kit = self.kit
 	local row = Section.AddRow(self, search or (sub and (name .. ' ' .. sub) or name))
-	if self.compact then sub = nil end
+	if self.compact then
+		CompactTip(row, sub)
+		sub = nil
+	end
 	if not sub then row:SetHeight(self.compact and COMPACT_ROW or PLAIN_ROW) end
 	local title, subtitle = kit.RowTitle(row, name, sub, kit.ROW_INSET, room and (self.panelWidth - kit.ROW_INSET * 2 - room - CONTROL_GAP))
 	return row, title, subtitle
@@ -82,10 +94,19 @@ function Board:AddTools(name, sub, tools, after, icon)
 	local kit = self.kit
 	local row = Section.AddRow(self, sub and (name .. ' ' .. sub) or name)
 	if self.compact then
+		CompactTip(row, sub)
 		sub = nil
 		row:SetHeight(COMPACT_ROW)
 	end
 	local x = kit.ROW_INSET
+	if tools.nested then
+		local guide = self.window:Fill(row, 'rule', 'ARTWORK')
+		guide:SetPoint('TOPLEFT', x + NEST_LINE, 0)
+		guide:SetPoint('BOTTOMLEFT', x + NEST_LINE, 0)
+		Widget.HairlineWidth(guide)
+		x = x + NEST_INDENT
+	end
+	if tools.disabled then Layout.DisableWhen(self.window, tools.disabled, row, { row }):SetAllPoints(row) end
 	if icon then
 		local texture = row:CreateTexture(nil, 'ARTWORK')
 		texture:SetSize(ICON_SIZE, ICON_SIZE)
