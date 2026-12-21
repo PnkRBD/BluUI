@@ -265,11 +265,10 @@ function Tooltip.HealthText(data)
 	local unit = UnitTokenFromGUID(guid)
 	if IsSecret(unit) or not unit then return nil end
 	local dead = UnitIsDeadOrGhost(unit)
-	if IsSecret(dead) then return nil end
-	if dead then return DEAD end
+	if not IsSecret(dead) and dead then return DEAD end
 	local percent = UnitHealthPercent(unit, true, CurveConstants.ScaleTo100)
-	if IsSecret(percent) or type(percent) ~= 'number' then return nil end
-	return ('%d%%'):format(math.floor(percent + 0.5))
+	if type(percent) ~= 'number' then return nil end
+	return ('%.0f%%'):format(percent)
 end
 
 function Tooltip.AddHealth(tooltip, data)
