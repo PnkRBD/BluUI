@@ -1,3 +1,80 @@
+# 5.23.0
+
+BluUI now dresses the game's tooltips, adds a Mythic+ loot window, saved recipes for the auction house, its own quest list for the tracker, and minimap icon bars you build yourself.
+
+**Tooltips**
+
+Game tooltips get BluUI's look and a Tooltips page in the sidebar. Pick the font, size and scale, the background colour and opacity, and the border. Item tooltips can take a border in the item's quality colour and player tooltips in their class colour.
+
+Anchors sets where each kind of tooltip shows and whether it shows at all, separately out of combat and in combat: things in the world (players, creatures and objects like feasts), unit frames, action bars, and bags and bank. Each can show, show only while you hold Shift, or hide, and sit at the game's spot, at the cursor, to either side of the cursor, or next to what you point at. Gap sets how far from the cursor.
+
+Health shows as a percent next to the name or on its own line instead of a bar. Unit info adds class colour names, what the unit is targeting, who in your group is targeting it, group role, guild rank, and whether player titles show. Coloured lines paints creature names by friend or foe, the guild line, the spec line in class colour, and the level by difficulty. IDs adds the item, spell, NPC, quest, currency, mount or achievement ID.
+
+Compared items sit a little apart instead of touching.
+
+**Mythic+ loot**
+
+A new window lists this season's dungeon loot at the key level you pick, and raid loot by difficulty, and lets you mark what you want. Open it from the crown in Premade Groups, from the minimap bar, or with /bui ml.
+
+**Professions and the auction house**
+
+Save a recipe with the plus at the end of a crafting order row, the button on the order page, or the control on a profession recipe. Saved recipes opens a panel beside the auction house with the materials and their prices; buy them one at a time, or press Buy all and click (or scroll the mouse wheel) once per purchase to walk every saved recipe.
+
+The auction house and the crafting order window list their categories as one flat list with a bar on the picked one, and the order window's gold box matches the auction house.
+
+**Objective tracker**
+
+The tracker gets its own quest list, with a cog beside the title for Auto-accept, Auto-complete and folding. It stays off during Mythic+ keys so it never covers the key timer, and in scenarios it sits under the scenario block. The scenario tracker sits where the quest list does, drags by its header and lost its big box. Quest icons are sharper, quest tooltips sit a little away from the tracker, and buttons other addons put on the Professions heading show on the Crafting heading. Your tracker colours, font and opacity are no longer reset.
+
+**Minimap**
+
+Minimap icons go on bars you build, inside the map's corner or outside along its border, with their own look and spacing. Bars can be linked to move together, one bar can be a flyout, right-click an icon to hide it in the flyout, and bars that run into each other back up instead of overlapping. The flyout opens toward the side with room. The unread mail icon no longer turns black.
+
+**Character sheet**
+
+The header shows your level big and your name in class colour. The currency panel lists warband currencies from your other characters, moves them with one click and folds its headings, and the sheet makes room for the currency transfer window. The Sets tab keeps the set you last equipped marked.
+
+**Cursor**
+
+The Cursor page puts its live preview across the top, each ring has its own reset, and the cast ring no longer drops mid-cast.
+
+**Custom bars**
+
+Custom bars are rebuilt. They can anchor to the mouse cursor, hide spells you don't know and trinkets you aren't wearing, and sit flush with the frame they anchor to.
+
+**Premade Groups**
+
+Search leads the bar with auto search, filters and sort sit on the left, and the window counts your applications and shows declined and expired totals. Group notes are grey and the main buttons are no longer pink.
+
+**Party and raid frames**
+
+Group auras sit inside the frame, raid debuffs are on and raid buff timers are off by default. The large raid layout scales its aura icons, and frames re-read auras when someone else takes a slot.
+
+**Alerts**
+
+Alert text takes [stacks] for a count. Holy Paladins get Infusion of Light and Hand of Divinity alerts. Loot toasts stack downward when their anchor is in the top half of the screen.
+
+**Friends and guild**
+
+The Friends popup has a filter funnel at the right of the title: in game only, favorites only, hide app and mobile, and favorites first. It lights up while a filter is on.
+
+**Settings window**
+
+The settings window matches the Premade Groups look. Side menus are narrower and tighter, changed rows get a Reset link, rows alternate stripes, and toolbar icons are all the same size. The Shrink button is gone; Minimize does the job. Lines stay one pixel at any window size and text stays sharp while you resize. Pop-up prompts use the window colours.
+
+**Look**
+
+Every window uses the character window's background. Datatext popups and the minimap menu match Premade Groups. The dashboard's cards are square and lighter. Chat ships with Expressway. Slug rendering on the Appearance page sharpens outlined text.
+
+**Nameplates**
+
+The nameplate profile BluUI offers is updated; you'll be asked once to import it.
+
+**Under the hood**
+
+oUF updated to 14.3.2 and the other libraries updated, with unused ones dropped. Large clean-up of BluUI's own library. Group frames and custom bars do less work. Glows stop cleanly when a newer glow library loads mid-session. Dropdowns no longer error with Font not set, lists no longer go blank when their content shrinks while scrolled down, and imported profile names are capped at 50 letters.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
 # 5.22.1
 
 Premade Groups gets a Back button.
