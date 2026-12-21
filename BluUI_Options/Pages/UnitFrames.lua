@@ -499,7 +499,6 @@ local function CustomTagsBoard(ui, parent, width, page)
 		description = 'Extra text elements driven by tags, attached to one frame. The preview above shows them in place.',
 	})
 	custom:AddTools('Frame', 'Which frame these tags belong to', {
-		loose = true,
 		{ text = 'New tag', icon = 'plus', onClick = function()
 			unitSettings.customTags[#unitSettings.customTags + 1] = { name = 'Tag ' .. (#unitSettings.customTags + 1), tag = '[name]', point = 'CENTER', x = 0, y = 0, fontSize = 12, color = { 1, 1, 1, 1 }, enabled = true, drawLayer = 'OVERLAY', drawSubLevel = 0 }
 			RefreshFrames()
