@@ -37,12 +37,19 @@ local OFFSETS = {
 }
 
 local EDGES = {
-	{"TOPLEFT", "TOPRIGHT", "SetHeight"},
-	{"BOTTOMLEFT", "BOTTOMRIGHT", "SetHeight"},
-	{"TOPLEFT", "BOTTOMLEFT", "SetWidth"},
-	{"TOPRIGHT", "BOTTOMRIGHT", "SetWidth"},
+	{"TOPLEFT", "TOPRIGHT", "HairlineHeight"},
+	{"BOTTOMLEFT", "BOTTOMRIGHT", "HairlineHeight"},
+	{"TOPLEFT", "BOTTOMLEFT", "HairlineWidth"},
+	{"TOPRIGHT", "BOTTOMRIGHT", "HairlineWidth"},
 }
 local SOLID_HOVER = { 1, 1, 1, 0.12 }
+
+local SKIN_ROLES = {
+	card = "skinBackground",
+	rule = "skinBorder",
+	text = "skinTitle",
+	muted = "skinText",
+}
 
 Modals.BTN_CONFIRM = {0.3, 1, 0.3, 1}
 Modals.BTN_CANCEL = {1, 1, 1, 1}
@@ -75,9 +82,19 @@ local function WindowOf(frame)
 	end
 end
 
+local function HasSkinColors()
+	return BUILib.GetActiveClient().themeColor ~= nil
+end
+
+local function SkinColor(role)
+	return BUILib.GetActiveClient().themeColor(role)
+end
+
 local function Paint(dialog, role, fallback)
 	local window = dialog.window
 	if window then return window:Color(role) end
+	local skinRole = SKIN_ROLES[role]
+	if skinRole and HasSkinColors() then return SkinColor(skinRole) end
 	return fallback[1], fallback[2], fallback[3], fallback[4]
 end
 
@@ -86,20 +103,43 @@ local function FontOf(dialog, tier)
 	return window and window:FontPath(tier) or BUILib.Font
 end
 
-local function Surface(frame, fillColor, edgeColor)
-	local fill = frame:CreateTexture(nil, "BACKGROUND")
-	fill:SetTexture(Widget.WHITE)
-	fill:SetAllPoints()
-	fill:SetVertexColor(unpack(fillColor))
+local function Edges(frame, edgeColor)
+	local edges = {}
 	for _, side in ipairs(EDGES) do
 		local edge = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
 		edge:SetTexture(Widget.WHITE)
 		edge:SetPoint(side[1])
 		edge:SetPoint(side[2])
-		edge[side[3]](edge, 1)
+		Widget[side[3]](edge)
 		edge:SetVertexColor(unpack(edgeColor))
+		edges[#edges + 1] = edge
 	end
+	return edges
+end
+
+local function Surface(frame, fillColor, edgeColor)
+	local fill = frame:CreateTexture(nil, "BACKGROUND")
+	fill:SetTexture(Widget.WHITE)
+	fill:SetAllPoints()
+	fill:SetVertexColor(unpack(fillColor))
+	Edges(frame, edgeColor)
 	return fill
+end
+
+local function PaintEdges(edges, red, green, blue, alpha)
+	for _, edge in ipairs(edges) do edge:SetVertexColor(red, green, blue, alpha) end
+end
+
+local function SkinButton(button, fill, color)
+	fill:SetVertexColor(SkinColor("skinBackground"))
+	local edges = Edges(button, { SkinColor("skinBorder") })
+	if color == Modals.BTN_WARNING then
+		button.text:SetTextColor(unpack(color))
+	else
+		button.text:SetTextColor(SkinColor("skinText"))
+	end
+	button:SetScript("OnEnter", function() PaintEdges(edges, GetTheme().GetAccent()) end)
+	button:SetScript("OnLeave", function() PaintEdges(edges, SkinColor("skinBorder")) end)
 end
 
 local function CloseOnEscape(overlay, onEscape)
@@ -189,6 +229,11 @@ function Modals.CreateButton(dialog, text, color, width)
 	button.text:SetShadowColor(0, 0, 0, 0)
 	button.text:SetPoint("CENTER")
 	button.text:SetText(text or "OK")
+
+	if not dialog.window and HasSkinColors() then
+		SkinButton(button, fill, color)
+		return button
+	end
 
 	if primary then
 		fill:SetVertexColor(Paint(dialog, "accent", { theme.GetAccent() }))
