@@ -551,6 +551,34 @@ function Placement.OnBlizzardPoint(trackerFrame)
 	Placement.Apply()
 end
 
+local RequestLayout = BUI.Dispatcher.New(function()
+	for questLogIndex = 1, C_QuestLog.GetNumQuestLogEntries() do
+		local info = C_QuestLog.GetInfo(questLogIndex)
+		if info and info.isHeader and not info.isHidden then
+			if info.isCollapsed then
+				ExpandQuestHeader(questLogIndex)
+				CollapseQuestHeader(questLogIndex)
+			else
+				CollapseQuestHeader(questLogIndex)
+				ExpandQuestHeader(questLogIndex)
+			end
+			return
+		end
+	end
+end)
+
+function Placement.FullSizeForLayout()
+	if not trackerStashScale or not ObjectiveTrackerFrame:CanChangeProtectedState() then return end
+	Placement.measuring = true
+	ObjectiveTrackerFrame:SetScaleBase(trackerStashScale)
+end
+
+function Placement.ShrinkAfterLayout()
+	if not Placement.measuring then return end
+	Placement.measuring = nil
+	ObjectiveTrackerFrame:SetScaleBase(TRACKER_STASH_SCALE)
+end
+
 local function StashTracker(stashed)
 	if stashed == (trackerStashScale ~= nil) then return end
 	local trackerFrame = ObjectiveTrackerFrame
@@ -566,6 +594,7 @@ local function StashTracker(stashed)
 		LibWidget.RefreshHairlines()
 		ReskinSkippedBlocks()
 		Scenario.FitStageText(ScenarioObjectiveTracker.StageBlock.Stage)
+		RequestLayout()
 	end
 	SyncTrackerCardShown()
 	TrackerClamp()
@@ -700,7 +729,6 @@ function LineCounts.Ensure(line)
 	count = line:CreateFontString(nil, 'ARTWORK')
 	count:SetJustifyH('RIGHT')
 	count:SetPoint('TOPRIGHT', line, 'TOPRIGHT', 0, 0)
-	Pixel.NeverSlug(count)
 	ApplySkinFont(count, 'line')
 	line.__buiCount = count
 	return count
@@ -1091,31 +1119,10 @@ local function ApplyWrap(fontStrings, wrap)
 	end
 end
 
-function wrapAdjustedText.Set(fontString, wrap)
-	if fontString.__buiWordWrap == wrap then return end
-	fontString.__buiWordWrap = wrap
-	fontString:SetWordWrap(wrap)
-end
-
-function wrapAdjustedText.BeforeTitle(block)
-	local headerText = block.HeaderText
-	if not headerText or not wrapAdjustedText.titles[headerText] then return end
-	ApplySkinFont(headerText, 'title')
-	wrapAdjustedText.Set(headerText, not SingleLineTitlesEnabled())
-end
-
-function wrapAdjustedText.BeforeLine(block, objectiveKey)
-	local line = block.usedLines[objectiveKey]
-	local text = line and line.Text
-	if not text or not wrapAdjustedText.objectives[text] then return end
-	ApplySkinFont(text, 'line')
-	wrapAdjustedText.Set(text, GetSettings().singleLineObjectives ~= true)
-end
-
 local function ApplyTitleWrap()
-	local enabled = Enabled()
-	if not enabled or SingleLineTitlesEnabled() then ApplyWrap(wrapAdjustedText.titles, not enabled) end
-	if not enabled or GetSettings().singleLineObjectives == true then ApplyWrap(wrapAdjustedText.objectives, not enabled) end
+	ApplyWrap(wrapAdjustedText.titles, not (Enabled() and SingleLineTitlesEnabled()))
+	ApplyWrap(wrapAdjustedText.objectives, not (Enabled() and GetSettings().singleLineObjectives == true))
+	RequestLayout()
 	RefreshQuestList()
 end
 
@@ -1766,11 +1773,15 @@ local function SkinCheck(line)
 end
 
 local function SkinBlockText(fontString, role, wrapSet, wantWrap)
-	if wrapSet[fontString] then return end
-	wrapSet[fontString] = true
-	Pixel.NeverSlug(fontString)
 	ApplySkinFont(fontString, role)
-	wrapAdjustedText.Set(fontString, wantWrap)
+	if not wrapSet[fontString] then
+		wrapSet[fontString] = true
+		RequestLayout()
+	end
+	if fontString.__buiWordWrap ~= wantWrap then
+		fontString.__buiWordWrap = wantWrap
+		fontString:SetWordWrap(wantWrap)
+	end
 end
 
 local function SkinLine(line, wantWrap)
@@ -1802,8 +1813,6 @@ local function HookBlock(block)
 	if block.AddPOIButton then Hook(block, 'AddPOIButton', OnAddPOIButton) end
 	if block.SetStringText then Hook(block, 'SetStringText', OnSetStringText) end
 	if block.UpdateHighlight then Hook(block, 'UpdateHighlight', OnUpdateHighlight) end
-	if block.Reset then Hook(block, 'Reset', wrapAdjustedText.BeforeTitle) end
-	if block.GetLine then Hook(block, 'GetLine', wrapAdjustedText.BeforeLine) end
 	block:HookScript('OnMouseDown', OnBlockMouseDown)
 	OnUpdateHighlight(block)
 end
@@ -1818,7 +1827,6 @@ end
 local function OnAddBlock(_, block)
 	if TrackerOffScreen() then
 		SkinBlockFonts(block)
-		if not block.__buiHooked then HookBlock(block) end
 		return
 	end
 	if block.addedRegions then
@@ -1998,16 +2006,16 @@ end
 
 local function ApplyTextSettings()
 	fontGeneration = fontGeneration + 1
-	for fontString, entry in pairs(restoreFonts) do
-		local waitsForLayout = trackerStashScale and (wrapAdjustedText.titles[fontString] or wrapAdjustedText.objectives[fontString])
-		if not waitsForLayout then ApplySkinFont(fontString, entry.role) end
-	end
+	for fontString, entry in pairs(restoreFonts) do ApplySkinFont(fontString, entry.role) end
+	RequestLayout()
 	for header in pairs(moduleHeaders) do Sections.PlaceCount(header) end
 	ApplyCardStyle()
 	RefreshQuestList()
 end
 
 local function HookTracker(tracker)
+	Hook(tracker, 'BeginLayout', Placement.FullSizeForLayout)
+	Hook(tracker, 'EndLayout', Placement.ShrinkAfterLayout)
 	Hook(tracker, 'AddBlock', OnAddBlock)
 	Hook(tracker, 'GetProgressBar', OnGetProgressBar)
 	Hook(tracker, 'GetTimerBar', OnGetTimerBar)
