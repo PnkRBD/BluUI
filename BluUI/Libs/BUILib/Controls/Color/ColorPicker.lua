@@ -165,13 +165,6 @@ local function Disc(parent, size, subLevel)
 	return disc
 end
 
-local function Square(parent, size, subLevel)
-	local square = Solid(parent, 'ARTWORK', subLevel)
-	square:SetSize(size, size)
-	square:SetPoint('CENTER')
-	return square
-end
-
 local function Checker(parent)
 	local texture = parent:CreateTexture(nil, 'BACKGROUND', nil, 0)
 	texture:SetTexture(BUILib.GetLibMedia('checker'), 'REPEAT', 'REPEAT', 'NEAREST')
@@ -281,11 +274,19 @@ local function Dot(parent)
 	dot:SetSize(SIZE.dot, SIZE.dot)
 	dot:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
 
-	local ring = Square(dot, SIZE.dot + 2, 0)
+	local ring = Solid(dot, 'ARTWORK', 0)
+	Widget.PixelPoint(ring, 'TOPLEFT', dot, 'TOPLEFT', -1, 1)
+	Widget.PixelPoint(ring, 'BOTTOMRIGHT', dot, 'BOTTOMRIGHT', 1, -1)
 	ring:SetVertexColor(1, 1, 1, 0.95)
 	ring:Hide()
-	Square(dot, SIZE.dot, 1):SetVertexColor(unpack(COLOR.dotEdge))
-	local fill = Square(dot, SIZE.dot - 2, 2)
+
+	local edge = Solid(dot, 'ARTWORK', 1)
+	edge:SetAllPoints()
+	edge:SetVertexColor(unpack(COLOR.dotEdge))
+
+	local fill = Solid(dot, 'ARTWORK', 2)
+	Widget.PixelPoint(fill, 'TOPLEFT', dot, 'TOPLEFT', 1, -1)
+	Widget.PixelPoint(fill, 'BOTTOMRIGHT', dot, 'BOTTOMRIGHT', -1, 1)
 
 	function dot:SetColor(color)
 		self.color = color
@@ -413,7 +414,7 @@ local function Position(frame, anchor)
 	frame:ClearAllPoints()
 	local parentScale = UIParent:GetEffectiveScale()
 	local scale = anchor:GetEffectiveScale()
-	frame:SetScale(scale / parentScale)
+	Widget.MatchScale(frame, anchor)
 
 	local screenWidth = UIParent:GetWidth() * parentScale / scale
 	local screenHeight = UIParent:GetHeight() * parentScale / scale
