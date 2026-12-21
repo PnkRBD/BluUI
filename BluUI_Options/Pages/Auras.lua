@@ -179,6 +179,40 @@ local function KeystoneReminderRow()
 	}
 end
 
+local function KeyRerollRow()
+	local db = BUI.GetDB().keyReroll
+	local Display = BUI.BuffTracking.Display
+	local function Apply()
+		local tracker = Display.GetTracker('keyReroll')
+		if tracker then tracker.Refresh() end
+	end
+	BUI.OnModuleChange('keyReroll', Repaint)
+	return {
+		id = 'keyReroll', name = 'Key Re-roll', sub = 'Your new key when a key ends', after = Apply,
+		switch = Toggle(db, nil, 'enabled'),
+		tools = {
+			TableColor(db, 'Text color', 'textColor', true),
+			Font(db, 'font'),
+			TextTool({
+				Option(db, 'Text', 'customText', { kind = 'input', placeholder = 'Text above the key' }),
+				Option(db, 'Font size', 'textSize', { min = 10, max = 48, step = 1 }),
+			}),
+			{ icon = 'sound', tooltip = 'Sound and time', title = 'Key re-roll', slot = 'settings', options = {
+				{ label = 'Sound', entries = sounds, get = function() return db.sound end, set = function(value)
+					db.sound = value
+					BUI.PlaySoundByName(value)
+				end },
+				Option(db, 'Show for (seconds)', 'duration', { min = 5, max = 60, step = 1, separator = true }),
+			} },
+			Pin(db, { selfTag = 'BUI_KeyReroll' }),
+			Eye('Unlock, drag to move', function() return db.showAnchor == true end, function(value)
+				db.showAnchor = value
+				Apply()
+			end),
+		},
+	}
+end
+
 local function TalentReminderRow()
 	local db = BUI.GetDB().talentReminder
 	local TalentReminder = BUI.Auras.TalentReminder
@@ -496,7 +530,7 @@ local function CrosshairRow(ui)
 end
 
 local ROWS = {
-	CombatTimerRow, CombatResRow, CombatMessagesRow, SecondaryStatsRow, KeystoneReminderRow, TalentReminderRow, PrivateWarningRow,
+	CombatTimerRow, CombatResRow, CombatMessagesRow, SecondaryStatsRow, KeystoneReminderRow, KeyRerollRow, TalentReminderRow, PrivateWarningRow,
 	LowHpRow, DurabilityWarningRow, PetWarningsRow, GatewayRow, BloodlustRow, CDAnnouncerRow, CooldownFlashRow, CrosshairRow,
 }
 

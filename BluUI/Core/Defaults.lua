@@ -1142,6 +1142,24 @@ BUI.Defaults = {
 			sound              = 'None',
 		},
 
+		keyReroll = {
+			enabled            = true,
+			showAnchor         = false,
+			centerHorizontally = true,
+			posX               = 0,
+			posY               = 220,
+			anchorFrame        = '',
+			anchorPoint        = 'BOTTOM',
+			anchorOffsetX      = 0,
+			anchorOffsetY      = 0,
+			customText         = 'RE-ROLL?',
+			textSize           = 26,
+			font               = BUI.C.GLOBAL_OPTION,
+			textColor          = { r = 1, g = 1, b = 1, a = 1 },
+			sound              = 'None',
+			duration           = 15,
+		},
+
 		killCommandOverlay = {
 			enabled            = false,
 			showTimer          = true,
