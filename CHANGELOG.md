@@ -1,3 +1,14 @@
+# 5.24.0
+
+The main power bar can be see-through, and power bars no longer snap back when the Cooldown Manager is off.
+
+**Power**
+
+The primary bar has a new Transparent bar option, like unit frames. The filled part is see-through at the fill opacity you pick, and the empty part keeps the background colour.
+
+Power bars anchored to the Cooldown Manager can be dragged anywhere, and moved with the Horizontal and Vertical settings, while the Cooldown Manager is off. Before, they snapped back to the middle of the screen. Turn it back on and they sit under it again.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
 # 5.23.0
 
 BluUI now dresses the game's tooltips, adds a Mythic+ loot window, saved recipes for the auction house, its own quest list for the tracker, and minimap icon bars you build yourself.
