@@ -7,7 +7,8 @@ local ClassPowers = BUI.ClassPowers
 local Shared = BUI.Power.Shared
 local SafeNum = BUI.Tools.SafeNum
 
-local frame, text, barContainer, bar, barText, barTexture, textOverlay
+local frame, text, barContainer, bar, barText, barTexture, textOverlay, barDeficit
+local fillAlpha = 1
 local lowPowerCurve
 local livePowerType, liveIsMana, livePower, liveMax
 
@@ -49,7 +50,8 @@ local function UpdateDisplay()
         bar:SetValue(currentPower)
 
         if lowPowerCurve then
-            barTexture:SetVertexColor(UnitPowerPercent("player", powerType, false, lowPowerCurve):GetRGB())
+            local red, green, blue = UnitPowerPercent("player", powerType, false, lowPowerCurve):GetRGB()
+            barTexture:SetVertexColor(red, green, blue, fillAlpha)
         end
 
         if not db.barHideText then
@@ -118,21 +120,29 @@ local function Style()
     local scaledBarHeight = Pixel.Scale(db.barHeight)
 
     barContainer:SetSize(scaledBarWidth, scaledBarHeight)
+    local transparent = db.transparentBar == true
+    fillAlpha = transparent and (db.barFillOpacity or 35) / 100 or 1
     Pixel.SetTemplate(barContainer,
-        db.barBgColorR, db.barBgColorG, db.barBgColorB, db.barBgColorA,
+        db.barBgColorR, db.barBgColorG, db.barBgColorB, transparent and 0 or db.barBgColorA,
         borderColor[1], borderColor[2], borderColor[3], borderColor[4], borderSize)
 
     Shared.InsetBar(barContainer, bar, edge)
     bar:SetStatusBarTexture(texture)
 
     local red, green, blue = GetBaseBarColor(db)
-    bar:SetStatusBarColor(red, green, blue)
+    bar:SetStatusBarColor(red, green, blue, fillAlpha)
 
     BUI.PowerPrediction.Restyle(bar._predict, texture, db.predictionColorR, db.predictionColorG, db.predictionColorB, db.predictionColorA)
 
     if db.lowPowerEnabled then lowPowerCurve = Shared.BuildLowPowerCurve(lowPowerCurve, db, red, green, blue) else lowPowerCurve = nil end
 
     barTexture = bar:GetStatusBarTexture()
+    barDeficit:ClearAllPoints()
+    barDeficit:SetPoint("TOPLEFT", barTexture, "TOPRIGHT")
+    barDeficit:SetPoint("BOTTOMLEFT", barTexture, "BOTTOMRIGHT")
+    barDeficit:SetPoint("RIGHT", bar, "RIGHT")
+    barDeficit:SetColorTexture(db.barBgColorR, db.barBgColorG, db.barBgColorB, db.barBgColorA)
+    barDeficit:SetShown(transparent)
 
     Pixel.ApplyFont(barText, db.barTextSize, font)
     barText:SetTextColor(db.barTextColorR, db.barTextColorG, db.barTextColorB)
@@ -175,6 +185,8 @@ local function Build()
     bar = CreateFrame("StatusBar", nil, barContainer)
     bar:SetMinMaxValues(0, 1)
     bar:SetValue(0)
+    barDeficit = bar:CreateTexture(nil, "BACKGROUND")
+    barDeficit:Hide()
 
     bar._predict = BUI.PowerPrediction.Attach(bar, {
         active = false,
