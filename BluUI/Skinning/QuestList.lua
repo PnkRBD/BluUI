@@ -1267,7 +1267,16 @@ function List.Refresh()
 	panel:SetShown(tracked and top > 0)
 	List.PlaceItem()
 	Guests.Dock()
-	if fontsChanged then List.RefreshSoon() end
+	if fontsChanged then List.RedrawSoon() end
+end
+
+function List.Redraw()
+	for fontString in pairs(List.texts) do
+		local text = fontString:GetText()
+		fontString:SetText('')
+		fontString:SetText(text)
+	end
+	List.Refresh()
 end
 
 function List.Repaint()
@@ -1283,6 +1292,7 @@ function List.Repaint()
 end
 
 List.RefreshSoon = BUI.Dispatcher.NewDelayed(List.Refresh, REFRESH_DELAY)
+List.RedrawSoon = BUI.Dispatcher.NewDelayed(List.Redraw, REFRESH_DELAY)
 
 local function OnRefreshEvent(event)
 	if event == 'GET_ITEM_INFO_RECEIVED' and not List.waitingForItems then return end
