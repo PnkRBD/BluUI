@@ -1,6 +1,6 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
-local Layout, Modals = BUILib.Layout, BUILib.Modals
+local Controls, Layout, Modals = BUILib.Controls, BUILib.Layout, BUILib.Modals
 local Datatext = BUI.Datatext
 local Pixel = BUI.Pixel
 
@@ -11,6 +11,7 @@ local PANEL_SAMPLE = 24
 local PANEL_SAMPLE_MAX = 120
 local CAPTION_GAP = 10
 local MENU_WIDTH = 150
+local ADD_MENU_WIDTH = 170
 local ERASE_SIZE = Layout.ERASE_SIZE
 local TOOL_GAP = 12
 local LIST_ROOM = ERASE_SIZE
@@ -324,42 +325,49 @@ local function OrderChanged(config)
 	return false
 end
 
-local function DatatextsBoard(ui, parent, width, config, page, after)
+local function OpenAddMenu(anchor, entries, onPick)
+	local menu = {}
+	for _, entry in ipairs(entries) do
+		menu[#menu + 1] = { text = entry.name, callback = function() onPick(entry) end }
+	end
+	-- lines up with the right side, it would hang off the page otherwise
+	Controls.ContextMenu(menu, { anchor = anchor, width = ADD_MENU_WIDTH, point = 'TOPRIGHT', relPt = 'BOTTOMRIGHT', offsetY = -4, window = Window() })
+end
+
+local function DatatextsBoard(ui, parent, width, config, page, after, compact)
 	local order = Datatext.ResolveOrder(config)
 	local active, off = {}, {}
 	for _, id in ipairs(order) do
 		local entry = Datatext.Get(id)
 		if config[entry.show] then active[#active + 1] = id else off[#off + 1] = entry end
 	end
+	local function Add(entry)
+		config[entry.show] = true
+		table.remove(order, IndexOf(order, entry.id))
+		order[#order + 1] = entry.id
+		config.order = order
+		after()
+		page:RebuildCurrent()
+	end
+	local addButton
+	local buttons = #off > 0 and { { text = 'Add', style = 'control', icon = 'plus', onClick = function() OpenAddMenu(addButton, off, Add) end } } or nil
 	local board = ui.Board(parent, width, {
 		stacked = true,
+		compact = compact,
 		title = 'Datatexts',
-		description = 'What the bar shows, top to bottom here is left to right on the bar. Drag a row to reorder it.',
+		description = not compact and 'Top to bottom here is left to right on the bar. Drag a row to move it.' or nil,
+		buttons = buttons,
 	})
+	addButton = board.buttons[1]
 	local orderLink = BUI.ResetLink(ui, board.frame, 'Default order', function()
 		config.order = nil
 		after()
 		page:RebuildCurrent()
 	end, function() return OrderChanged(config) end)
-	orderLink:SetPoint('TOPRIGHT', board.frame, 'TOPRIGHT', 0, -ui.STACK_TITLE_TOP)
-	if #off > 0 then
-		local row = board:AddRow('Add a datatext', 'It joins the end of the bar', MENU_WIDTH)
-		local dropdown = ui.Dropdown(row, MENU_WIDTH, function()
-			local menu = {}
-			for _, entry in ipairs(off) do
-				menu[#menu + 1] = { text = entry.name, callback = function()
-					config[entry.show] = true
-					table.remove(order, IndexOf(order, entry.id))
-					order[#order + 1] = entry.id
-					config.order = order
-					after()
-					page:RebuildCurrent()
-				end }
-			end
-			return menu
-		end)
-		dropdown:SetPoint('RIGHT', -ui.ROW_INSET, 0)
-		dropdown.label:SetText('Choose a datatext')
+	if addButton then
+		orderLink:SetPoint('RIGHT', addButton, 'LEFT', -TOOL_GAP, 0)
+	else
+		orderLink:SetPoint('TOPRIGHT', board.frame, 'TOPRIGHT', 0, -ui.STACK_TITLE_TOP)
 	end
 	board:DragList(function(index, delta, count)
 		Layout.ShiftBlock(active, index, delta, count)
@@ -391,7 +399,7 @@ local function DatatextsBoard(ui, parent, width, config, page, after)
 		end
 	end
 	if #active == 0 then
-		board:AddRow('Nothing on this bar yet', 'Pick a datatext above to start it off')
+		board:AddRow('Nothing on this bar yet', 'Click Add to put one on it')
 	end
 	return board
 end
@@ -453,14 +461,13 @@ end
 BUI.PageEngine.RegisterPage('datatext', {
 	title = 'Datatext',
 	buttonText = 'Datatext',
-	icon = 'text',
+	icon = 'textbar',
 	OnBuild = function(pageFrame)
 		fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
 		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		Current()
 		local rail
 		rail = Layout.RailPage(page:GetTab(1), { window = Window() }, {
-			icon = 'text',
 			title = 'Datatext',
 			placeholder = 'Search datatext settings...',
 			disabled = function() return not Datatext.ModuleEnabled() end,
