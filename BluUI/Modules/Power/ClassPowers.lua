@@ -31,9 +31,10 @@ end
 function ClassPowers.PowerToken(powerType) return TOKENS[powerType] end
 function ClassPowers.IsDruid() return isDruid end
 
--- comes back empty while logging in, keep the last one
+-- comes back empty or 0 while logging in, keep the last one
 function ClassPowers.UpdateSpecID()
-	specID = PlayerUtil.GetCurrentSpecID() or specID
+	local current = PlayerUtil.GetCurrentSpecID()
+	if current and current > 0 then specID = current end
 	return specID
 end
 

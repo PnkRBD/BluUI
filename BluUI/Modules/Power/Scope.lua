@@ -81,11 +81,12 @@ function Power.SetScope(scope)
 	Power.Container.Reload()
 end
 
+-- some profiles have a spec 0 saved from a slow login, that one gets no label
 local function SetupLabel(key)
 	local specID = key:match('^spec:(%d+)$')
 	if specID then
 		local _, name, _, _, _, _, className = GetSpecializationInfoByID(tonumber(specID))
-		return name .. ' ' .. className
+		return className and name .. ' ' .. className
 	end
 	return LOCALIZED_CLASS_NAMES_MALE[key:match('^class:(.+)$')] .. ' (Class)'
 end
@@ -95,7 +96,8 @@ function Power.ListCopySources()
 	local currentKey = SetupKey(profile)
 	local sources = {}
 	for key in pairs(profile.powerVariants) do
-		if key ~= currentKey then sources[#sources + 1] = { value = key, text = SetupLabel(key) } end
+		local label = key ~= currentKey and SetupLabel(key)
+		if label then sources[#sources + 1] = { value = key, text = label } end
 	end
 	table.sort(sources, function(left, right) return left.text < right.text end)
 	if currentKey then table.insert(sources, 1, { value = 'profile', text = 'Full Profile' }) end
