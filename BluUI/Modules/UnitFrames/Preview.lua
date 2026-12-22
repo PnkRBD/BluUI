@@ -3,31 +3,12 @@ local _, BUI = ...
 local UnitFrames = BUI.UnitFrames
 local Pixel = BUI.Pixel
 local Engine = BUI.AuraEngine
-
-local ceil, floor, max, min, random = math.ceil, math.floor, math.max, math.min, math.random
-local ipairs, pairs, tostring, unpack = ipairs, pairs, tostring, unpack
-
-local CreateFrame = CreateFrame
-local InCombatLockdown = InCombatLockdown
-local RAID_CLASS_COLORS = RAID_CLASS_COLORS
-local RegisterUnitWatch = RegisterUnitWatch
-local UnregisterUnitWatch = UnregisterUnitWatch
-
 local GetAccent = BUI.BUILibClient.Colors.GetAccent
 
-local active = {}
-local auraCache = {}
-local savedWatch = {}
-local sampleCasts = {}
-local testFrames = {}
-local stageFrames = {}
-local spotlight
-local animFrame
-local testActive = false
-
-local ALL_UNITS = {'player', 'target', 'targettarget', 'focus', 'pet', 'boss'}
-local CLASS_TOKENS = {'WARRIOR', 'PRIEST', 'MAGE', 'ROGUE', 'SHAMAN', 'DRUID', 'PALADIN', 'HUNTER', 'WARLOCK', 'DEATHKNIGHT'}
-local NAMES = {'Arthas', 'Jaina', 'Thrall', 'Sylvanas', 'Illidan', 'Tyrande', 'Gul\'dan', 'Anduin', 'Valeera', 'Bolvar'}
+local TEST_ORDER = { 'player', 'target', 'targettarget', 'focus', 'pet', 'boss' }
+local LIVE_ELEMENTS = { 'Health', 'Power', 'AbsorbBars' }
+local CLASSES = { 'WARRIOR', 'PRIEST', 'MAGE', 'ROGUE', 'SHAMAN', 'DRUID', 'PALADIN', 'HUNTER', 'WARLOCK', 'DEATHKNIGHT' }
+local NAMES = { 'Arthas', 'Jaina', 'Thrall', 'Sylvanas', 'Illidan', 'Tyrande', "Gul'dan", 'Anduin', 'Valeera', 'Bolvar' }
 local ICONS = {
 	'Interface\\Icons\\spell_shadow_ritualofsacrifice',
 	'Interface\\Icons\\spell_holy_holybolt',
@@ -36,47 +17,37 @@ local ICONS = {
 	'Interface\\Icons\\spell_frost_frostbolt02',
 	'Interface\\Icons\\spell_nature_lightningshield',
 }
-local DEBUFF_TYPES = {'Magic', 'Curse', 'Poison', 'Disease'}
-local CAST_ICONS = {136243, 136235, 136168, 136175}
-local TAG_FIELDS = UnitFrames.TAG_FIELDS
-local LIVE_ELEMENTS = {'Health', 'Power', 'AbsorbBars'}
-local RAID_MARKER_COORDS = {
-	{0, 0.25, 0, 0.25}, {0.25, 0.5, 0, 0.25}, {0.5, 0.75, 0, 0.25}, {0.75, 1, 0, 0.25},
-	{0, 0.25, 0.25, 0.5}, {0.25, 0.5, 0.25, 0.5}, {0.5, 0.75, 0.25, 0.5}, {0.75, 1, 0.25, 0.5},
-}
-local SAMPLE_HEALTH, SAMPLE_POWER = 75, 60
-local SAMPLE_ABSORB, SAMPLE_HEAL_ABSORB = 15, 10
+local DEBUFF_TYPES = { 'Magic', 'Curse', 'Poison', 'Disease' }
+local CAST_ICONS = { 136243, 136235, 136168, 136175 }
 local CAST_SPEED = 25
+local SAMPLE = { health = 75, power = 60, absorb = 15, healAbsorb = 10 }
+local FOREVER = 1e9
 
-local function Pick(list, index) return list[((index - 1) % #list) + 1] end
+local shown = {}
+local casts = {}
+local spotlight
 
-local function ClassColor(index)
-	local classColor = RAID_CLASS_COLORS[Pick(CLASS_TOKENS, index)]
-	return classColor.r, classColor.g, classColor.b
+local function Pick(list, index)
+	return list[(index - 1) % #list + 1]
 end
 
-local function SampleClassColor(frame, unitType, classIndex)
-	if unitType == 'player' or frame._stage then return BUI.Tools.GetUnitClassColor('player') end
-	return ClassColor(classIndex)
-end
-
-local function GetFrame(unitType, index)
-	if unitType == 'boss' then return UnitFrames['boss' .. (index or 1)] end
-	return UnitFrames[unitType]
-end
-
-local function WatchKey(unitType, index)
-	return unitType == 'boss' and ('boss' .. index) or unitType
+local function EachFrame(unitType, Action)
+	if unitType == 'boss' then
+		UnitFrames.EachBoss(Action)
+	elseif UnitFrames[unitType] then
+		Action(UnitFrames[unitType], 1)
+	end
 end
 
 local function Notify()
 	BUI.NotifyModuleChange('unitFramePreview')
 end
 
+-- cut it off from the real unit so our fake numbers stay put
 local function Freeze(frame)
-	frame._isPreview = true
+	frame.frozen = true
 	frame.unit = nil
-	for _, key in ipairs(TAG_FIELDS) do frame:Untag(frame[key]) end
+	for _, key in ipairs(UnitFrames.TAG_FIELDS) do frame:Untag(frame[key]) end
 	local healthShown, powerShown = frame.Health:IsShown(), frame.Power:IsShown()
 	for _, element in ipairs(LIVE_ELEMENTS) do frame:PauseElement(element) end
 	frame.Health:SetShown(healthShown)
@@ -84,103 +55,91 @@ local function Freeze(frame)
 end
 
 local function Thaw(frame)
-	frame._isPreview = nil
-	frame._previewIndex = nil
-	frame._previewSample = nil
+	frame.frozen = nil
+	frame.sample = nil
 	frame.unit = frame.__unit
 	for _, element in ipairs(LIVE_ELEMENTS) do frame:ResumeElement(element) end
 end
 
-local function HealthAlpha(settings)
-	return settings.transparentHealth and settings.healthBarAlpha or 1
+local function NewSample(unitType, index)
+	local isBoss = unitType == 'boss'
+	return {
+		health = isBoss and 95 - index * 8 or SAMPLE.health,
+		power = isBoss and 100 - index * 7 or SAMPLE.power,
+		class = Pick(CLASSES, index),
+	}
 end
 
-local ResolveTextFormat = UnitFrames.ResolveTextFormat
-
-local function SetTagText(frame, key, unitSettings, settings, formatKey, healthPercent, powerPercent)
-	local fontString = frame[key]
-	if not fontString:IsShown() then return end
-	fontString:SetText(UnitFrames.ParsePreviewTags(ResolveTextFormat(unitSettings, settings, formatKey), healthPercent, powerPercent))
+local function ClassColor(frame)
+	if frame.unitType == 'player' or frame.staged then return BUI.Tools.GetUnitClassColor('player') end
+	local color = RAID_CLASS_COLORS[frame.sample.class]
+	return color.r, color.g, color.b
 end
 
-local function SetFakeCustomTags(frame, healthPercent, powerPercent)
-	UnitFrames.ApplyCustomTags(frame)
-	local tags = frame._customTags
-	for tagIndex, entry in ipairs(UnitFrames.GetUnitSettings(frame._unitType).customTags) do
-		local fontString = tags[tagIndex]
-		if fontString then
-			frame:Untag(fontString)
-			if fontString:IsShown() and entry.tag and entry.tag ~= '' and entry.enabled ~= false then
-				fontString:SetText(UnitFrames.ParsePreviewTags(entry.tag, healthPercent, powerPercent))
-			end
-		end
-	end
+local function NameColor(frame, unitSettings)
+	if unitSettings.classColorName and frame.unitType == 'boss' then return unpack(unitSettings.hostileNameColor, 1, 3) end
+	if unitSettings.classColorName and frame.unitType ~= 'pet' then return ClassColor(frame) end
+	return unpack(UnitFrames.GetSettings().nameColor, 1, 3)
 end
 
-local function SampleNameColor(frame, unitType, unitSettings, classIndex)
-	if unitSettings.classColorName then
-		if unitType == 'boss' then
-			local hostile = unitSettings.hostileNameColor
-			return hostile[1], hostile[2], hostile[3]
-		elseif unitType ~= 'pet' then
-			return SampleClassColor(frame, unitType, classIndex)
-		end
-	end
-	local color = UnitFrames.GetSettings().nameColor
-	return color[1], color[2], color[3]
+local function FillText(frame, key, prefix)
+	if not frame[key]:IsShown() then return end
+	local format = UnitFrames.ResolveTextFormat(UnitFrames.GetUnitSettings(frame.unitType), prefix .. 'Format')
+	frame[key]:SetText(UnitFrames.ParsePreviewTags(format, frame.sample.health, frame.sample.power))
 end
 
-local function SetFakeData(frame, unitType, index, sample, absorbs)
-	frame._previewIndex = index
-	frame._previewSample = sample
-	absorbs = absorbs or spotlight
-	local healthPercent = sample and sample.hp or (unitType == 'boss' and (95 - index * 8) or SAMPLE_HEALTH)
-	local powerPercent = sample and sample.pp or (unitType == 'boss' and (100 - index * 7) or SAMPLE_POWER)
-	local classIndex = sample and sample.classIndex or index
-	local settings = UnitFrames.GetSettings()
-	local unitSettings = UnitFrames.GetUnitSettings(unitType)
-	local colorUnit = unitType == 'pet' and 'pet' or 'player'
-
-	frame.Health:SetMinMaxValues(0, 100)
-	frame.Health:SetValue(healthPercent)
-	local red, green, blue
-	if settings.classColorHealth and unitType ~= 'pet' then
-		red, green, blue = SampleClassColor(frame, unitType, classIndex)
+local function FillTexts(frame, unitSettings)
+	if frame.sample.name then
+		frame.Name:SetText(frame.sample.name)
+	elseif unitSettings.customName and unitSettings.customName ~= '' then
+		frame.Name:SetText(unitSettings.customName)
 	else
-		red, green, blue = UnitFrames.GetHealthColor(colorUnit, settings)
+		frame.Name:SetText(UnitFrames.ParsePreviewTags(UnitFrames.ResolveTextFormat(unitSettings, 'nameFormat'), frame.sample.health, frame.sample.power))
 	end
-	frame.Health:SetStatusBarColor(red, green, blue, HealthAlpha(settings))
+	frame.Name:SetTextColor(NameColor(frame, unitSettings))
+	FillText(frame, 'HealthText', 'health')
+	FillText(frame, 'PowerText', 'power')
+	FillText(frame, 'LevelText', 'level')
+
+	UnitFrames.ApplyCustomTags(frame)
+	for index, fontString in pairs(frame.customTags) do
+		frame:Untag(fontString)
+		if fontString:IsShown() then
+			fontString:SetText(UnitFrames.ParsePreviewTags(unitSettings.customTags[index].tag, frame.sample.health, frame.sample.power))
+		end
+	end
+end
+
+local function FillBars(frame, unitSettings, absorbs)
+	local settings, isPet = UnitFrames.GetSettings(), frame.unitType == 'pet'
+	local colorUnit = isPet and 'pet' or 'player'
+
+	local red, green, blue = UnitFrames.GetHealthColor(colorUnit, settings)
+	if settings.classColorHealth and not isPet then red, green, blue = ClassColor(frame) end
+	frame.Health:SetMinMaxValues(0, 100)
+	frame.Health:SetValue(frame.sample.health)
+	frame.Health:SetStatusBarColor(red, green, blue, settings.transparentHealth and settings.healthBarAlpha or 1)
 
 	if frame.Power:IsShown() then
+		red, green, blue = UnitFrames.GetPowerColor(colorUnit, settings, unitSettings)
+		if settings.useClassColorPowerBar and not isPet then red, green, blue = ClassColor(frame) end
 		frame.Power:SetMinMaxValues(0, 100)
-		frame.Power:SetValue(powerPercent)
-		if settings.useClassColorPowerBar and unitType ~= 'pet' then
-			red, green, blue = SampleClassColor(frame, unitType, classIndex)
-		else
-			red, green, blue = UnitFrames.GetPowerColor(colorUnit, settings, unitSettings)
-		end
+		frame.Power:SetValue(frame.sample.power)
 		frame.Power:SetStatusBarColor(red, green, blue)
 	end
 
-	if sample and sample.name then
-		frame.Name:SetText(sample.name)
-	elseif (unitType == 'player' or unitType == 'pet') and unitSettings.customName ~= '' then
-		frame.Name:SetText(unitSettings.customName)
-	else
-		frame.Name:SetText(UnitFrames.ParsePreviewTags(ResolveTextFormat(unitSettings, settings, 'nameFormat'), healthPercent, powerPercent))
-	end
-	frame.Name:SetTextColor(SampleNameColor(frame, unitType, unitSettings, classIndex))
-
-	SetTagText(frame, 'HealthText', unitSettings, settings, 'healthFormat', healthPercent, powerPercent)
-	SetTagText(frame, 'PowerText', unitSettings, settings, 'powerFormat', healthPercent, powerPercent)
-	SetTagText(frame, 'LevelText', unitSettings, settings, 'levelFormat', healthPercent, powerPercent)
-	SetFakeCustomTags(frame, healthPercent, powerPercent)
-
 	UnitFrames.FitAbsorbBars(frame)
-	UnitFrames.FillAbsorb(frame.Absorb, 100, absorbs == 'healAbsorb' and 0 or SAMPLE_ABSORB)
-	UnitFrames.FillAbsorb(frame.HealAbsorb, 100, (absorbs == 'healAbsorb' or absorbs == 'both') and SAMPLE_HEAL_ABSORB or 0)
+	UnitFrames.FillAbsorb(frame.Absorb, 100, absorbs == 'healAbsorb' and 0 or SAMPLE.absorb)
+	UnitFrames.FillAbsorb(frame.HealAbsorb, 100, (absorbs == 'healAbsorb' or absorbs == 'both') and SAMPLE.healAbsorb or 0)
 end
 
+local function FillSample(frame, absorbs)
+	local unitSettings = UnitFrames.GetUnitSettings(frame.unitType)
+	FillBars(frame, unitSettings, absorbs or spotlight)
+	FillTexts(frame, unitSettings)
+end
+
+-- which absorb the options page is showing off right now
 function UnitFrames.SetPreviewSpotlight(kind)
 	spotlight = kind
 end
@@ -189,180 +148,156 @@ function UnitFrames.GetPreviewSpotlight()
 	return spotlight
 end
 
-local function MakeIcon(parent)
+local function CreateIcon(parent)
 	local icon = CreateFrame('Frame', nil, parent, 'BackdropTemplate')
 	Pixel.ApplyBorder(icon, 1, 0, 0, 0, 1)
 	local inset = Pixel.PixelSize(1)
-	icon.Icon = icon:CreateTexture(nil, 'ARTWORK')
-	icon.Icon:SetPoint('TOPLEFT', inset, -inset)
-	icon.Icon:SetPoint('BOTTOMRIGHT', -inset, inset)
-	icon.Icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	icon.texture = icon:CreateTexture(nil, 'ARTWORK')
+	icon.texture:SetPoint('TOPLEFT', inset, -inset)
+	icon.texture:SetPoint('BOTTOMRIGHT', -inset, inset)
+	icon.texture:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+
 	local overlay = CreateFrame('Frame', nil, icon)
 	overlay:SetAllPoints()
 	overlay:SetFrameLevel(icon:GetFrameLevel() + 20)
 	icon.stacks = overlay:CreateFontString(nil, 'OVERLAY')
-	icon.cd = overlay:CreateFontString(nil, 'OVERLAY')
+	icon.countdown = overlay:CreateFontString(nil, 'OVERLAY')
 	return icon
 end
 
-local function StyleIconText(icon, style)
+local function StyleIconTexts(icon, style)
+	local point, x, y = unpack(Engine.StackAnchors[style.stackPos])
 	Pixel.ApplyFont(icon.stacks, style.stackSize, style.font)
-	Pixel.ApplyFont(icon.cd, style.cdSize, style.font)
-	local stackAnchor = Engine.StackAnchors[style.stackPos]
 	icon.stacks:ClearAllPoints()
-	icon.stacks:SetPoint(stackAnchor[1], icon, stackAnchor[1], stackAnchor[2] + style.stackOffsetX, stackAnchor[3] + style.stackOffsetY)
+	icon.stacks:SetPoint(point, icon, point, x + style.stackOffsetX, y + style.stackOffsetY)
 	icon.stacks:SetShown(style.showStack)
-	icon.cd:ClearAllPoints()
-	icon.cd:SetPoint(style.cdPos, icon, style.cdPos, style.cdOffsetX, style.cdOffsetY)
-	icon.cd:SetShown(style.showCd)
+
+	Pixel.ApplyFont(icon.countdown, style.cdSize, style.font)
+	icon.countdown:ClearAllPoints()
+	icon.countdown:SetPoint(style.cdPos, icon, style.cdPos, style.cdOffsetX, style.cdOffsetY)
+	icon.countdown:SetShown(style.showCd)
 end
 
-local function BuildIcons(list, holder, count, size, setup)
-	for iconIndex = 1, max(#list, count) do
-		local icon = list[iconIndex]
-		if iconIndex > count then
-			icon:Hide()
-		else
-			if not icon then
-				icon = MakeIcon(holder)
-				list[iconIndex] = icon
-			end
-			icon:SnapSize(size)
-			setup(icon, iconIndex)
-			icon:Show()
+local function PaintDebuff(icon, index, style)
+	local red, green, blue = unpack(style.baseColor)
+	local dispelType = style.showDispelType and DEBUFF_TYPES[index]
+	if dispelType then red, green, blue = Engine.DispelColorRGB(dispelType) end
+	Pixel.SetBorderColor(icon, red, green, blue, 1)
+	icon.texture:SetTexture(Pick(ICONS, index))
+	icon.stacks:SetText(index > 2 and tostring(index) or '')
+	icon.countdown:SetText(tostring(10 + index))
+end
+
+local function PaintBuff(icon, index, style)
+	Pixel.SetBorderColor(icon, unpack(style.baseColor))
+	icon.texture:SetTexture(Pick(ICONS, index + 2))
+	icon.stacks:SetText('')
+	icon.countdown:SetText(tostring(30 + index * 5))
+end
+
+local function CreateAuraRow(frame, Paint)
+	local holder = CreateFrame('Frame', nil, frame)
+	holder:SetFrameLevel(frame:GetFrameLevel() + 15)
+	return { holder = holder, icons = {}, Paint = Paint }
+end
+
+local function FillAuraRow(row, style)
+	row.style = style
+	row.count = style.shown and style.max or 0
+	for index = 1, math.max(#row.icons, row.count) do
+		local icon = row.icons[index] or CreateIcon(row.holder)
+		row.icons[index] = icon
+		icon:SetShown(index <= row.count)
+		if index <= row.count then
+			icon:SnapSize(style.size)
+			StyleIconTexts(icon, style)
+			row.Paint(icon, index, style)
 		end
 	end
 end
 
-local function LayoutGrid(holder, icons, count, style, parent)
-	if count == 0 then holder:Hide() return end
+local function PlaceIcons(frame, holder, icons, style)
+	local count = #icons
+	holder:SetShown(count > 0)
+	if count == 0 then return end
 	local size, gap, perRow = style.size, style.gap, style.perRow
-	local from = Engine.GrowthToAnchor(style.growX, style.growY)
-	local verticalPoint = style.growY == 'UP' and 'BOTTOM' or 'TOP'
-	local horizontalPoint = style.growX == 'RIGHT' and 'LEFT' or 'RIGHT'
+	local rows = math.ceil(count / perRow)
+	local corner = Engine.GrowthToAnchor(style.growX, style.growY)
 	holder:ClearAllPoints()
-	holder:SetPoint(from, parent, style.anchorTo, Pixel.Scale(style.offsetX), Pixel.Scale(style.offsetY))
-	local rows = ceil(count / perRow)
+	holder:SetPoint(corner, frame, style.anchorTo, Pixel.Scale(style.offsetX), Pixel.Scale(style.offsetY))
 	holder:SnapSize(perRow * size + (perRow - 1) * gap, rows * size + (rows - 1) * gap)
-	holder:Show()
-	for iconIndex = 1, count do
-		local icon = icons[iconIndex]
-		local column, row = (iconIndex - 1) % perRow, floor((iconIndex - 1) / perRow)
+
+	local toRight, goesUp = style.growX == 'RIGHT', style.growY == 'UP'
+	for index, icon in ipairs(icons) do
 		icon:ClearAllPoints()
-		if column > 0 then
-			icon:SetPoint(horizontalPoint, icons[iconIndex - 1], horizontalPoint == 'LEFT' and 'RIGHT' or 'LEFT', style.growX == 'RIGHT' and gap or -gap, 0)
-		elseif row > 0 then
-			icon:SetPoint(verticalPoint, icons[(row - 1) * perRow + 1], verticalPoint == 'BOTTOM' and 'TOP' or 'BOTTOM', 0, style.growY == 'UP' and gap or -gap)
+		if (index - 1) % perRow > 0 then
+			icon:SetPoint(toRight and 'LEFT' or 'RIGHT', icons[index - 1], toRight and 'RIGHT' or 'LEFT', toRight and gap or -gap, 0)
+		elseif index > 1 then
+			icon:SetPoint(goesUp and 'BOTTOM' or 'TOP', icons[index - perRow], goesUp and 'TOP' or 'BOTTOM', 0, goesUp and gap or -gap)
 		else
-			icon:SetPoint(from, holder, from)
+			icon:SetPoint(corner, holder, corner)
 		end
 	end
 end
 
-local function HideAuraElements(frame)
-	if frame.DebuffContainer then frame.DebuffContainer:Hide() end
-	if frame.BuffContainer then frame.BuffContainer:Hide() end
+local function PlaceAuraRow(frame, row)
+	PlaceIcons(frame, row.holder, { unpack(row.icons, 1, row.count) }, row.style)
 end
 
-local function HideStageAuras(frame)
-	HideAuraElements(frame)
-	local cached = auraCache[frame]
-	if cached then
-		cached.debuffHolder:Hide()
-		cached.buffHolder:Hide()
-	end
+local function PlaceSharedRow(frame, leader, follower)
+	local icons = { unpack(leader.icons, 1, leader.count) }
+	tAppendAll(icons, { unpack(follower.icons, 1, follower.count) })
+	PlaceIcons(frame, leader.holder, icons, leader.style)
+	follower.holder:ClearAllPoints()
+	follower.holder:SetAllPoints(leader.holder)
+	follower.holder:Show()
 end
 
-local function ShowFakeAuras(frame, unitType)
-	if not UnitFrames.GetUnitConfig(unitType).hasAuras then return end
-	HideAuraElements(frame)
+local function HideAuras(frame)
+	if not frame.auraRows then return end
+	frame.auraRows.debuffs.holder:Hide()
+	frame.auraRows.buffs.holder:Hide()
+end
 
-	local cached = auraCache[frame]
-	if not cached then
-		cached = { debuffs = {}, buffs = {}, debuffHolder = CreateFrame('Frame', nil, frame), buffHolder = CreateFrame('Frame', nil, frame) }
-		cached.debuffHolder:SetFrameLevel(frame:GetFrameLevel() + 15)
-		cached.buffHolder:SetFrameLevel(frame:GetFrameLevel() + 15)
-		auraCache[frame] = cached
-	end
+local function ShowAuras(frame)
+	if not UnitFrames.AURA_UNITS[frame.unitType] then return end
+	frame.DebuffContainer:Hide()
+	frame.BuffContainer:Hide()
+	frame.auraRows = frame.auraRows or { debuffs = CreateAuraRow(frame, PaintDebuff), buffs = CreateAuraRow(frame, PaintBuff) }
 
-	local unitSettings = UnitFrames.GetUnitSettings(unitType)
+	local unitSettings = UnitFrames.GetUnitSettings(frame.unitType)
+	local debuffs, buffs = frame.auraRows.debuffs, frame.auraRows.buffs
 	local debuffStyle = UnitFrames.ResolveAuraStyle(unitSettings, true)
 	local buffStyle = UnitFrames.ResolveAuraStyle(unitSettings, false)
-	local follower, leader, stacked = UnitFrames.ResolveAuraFlow(unitSettings, debuffStyle, buffStyle)
-	local debuffCount = debuffStyle.shown and debuffStyle.max or 0
-	local buffCount = buffStyle.shown and buffStyle.max or 0
+	local followerStyle, leaderStyle, stacked = UnitFrames.ResolveAuraFlow(unitSettings, debuffStyle, buffStyle)
+	FillAuraRow(debuffs, debuffStyle)
+	FillAuraRow(buffs, buffStyle)
 
-	BuildIcons(cached.debuffs, cached.debuffHolder, debuffCount, debuffStyle.size, function(icon, iconIndex)
-		icon.Icon:SetTexture(Pick(ICONS, iconIndex))
-		local debuffType = debuffStyle.showDispelType and DEBUFF_TYPES[iconIndex]
-		if debuffType then
-			local red, green, blue = Engine.DispelColorRGB(debuffType)
-			Pixel.SetBorderColor(icon, red, green, blue, 1)
-		else
-			Pixel.SetBorderColor(icon, unpack(debuffStyle.baseColor))
-		end
-		StyleIconText(icon, debuffStyle)
-		icon.stacks:SetText(iconIndex > 2 and tostring(iconIndex) or '')
-		icon.cd:SetText(tostring(10 + iconIndex))
-	end)
-
-	BuildIcons(cached.buffs, cached.buffHolder, buffCount, buffStyle.size, function(icon, iconIndex)
-		icon.Icon:SetTexture(Pick(ICONS, iconIndex + 2))
-		Pixel.SetBorderColor(icon, unpack(buffStyle.baseColor))
-		StyleIconText(icon, buffStyle)
-		icon.stacks:SetText('')
-		icon.cd:SetText(tostring(30 + iconIndex * 5))
-	end)
-
-	if not follower or stacked then
-		LayoutGrid(cached.debuffHolder, cached.debuffs, debuffCount, debuffStyle, frame)
-		LayoutGrid(cached.buffHolder, cached.buffs, buffCount, buffStyle, frame)
-		if follower then
-			local followerHolder = follower == debuffStyle and cached.debuffHolder or cached.buffHolder
-			local leaderHolder = followerHolder == cached.debuffHolder and cached.buffHolder or cached.debuffHolder
-			UnitFrames.StackAuras(follower, leader, followerHolder, leaderHolder)
-		end
+	local leader, follower = debuffs, buffs
+	if leaderStyle == buffStyle then leader, follower = buffs, debuffs end
+	if followerStyle and not stacked then
+		PlaceSharedRow(frame, leader, follower)
 		return
 	end
-	local leaderIsDebuff = leader == debuffStyle
-	local leaderIcons, leaderCount, leaderHolder = cached.buffs, buffCount, cached.buffHolder
-	local followerIcons, followerCount, followerHolder = cached.debuffs, debuffCount, cached.debuffHolder
-	if leaderIsDebuff then
-		leaderIcons, leaderCount, leaderHolder = cached.debuffs, debuffCount, cached.debuffHolder
-		followerIcons, followerCount, followerHolder = cached.buffs, buffCount, cached.buffHolder
-	end
-	local flow = cached.flow or {}
-	cached.flow = flow
-	wipe(flow)
-	for iconIndex = 1, leaderCount do flow[iconIndex] = leaderIcons[iconIndex] end
-	for iconIndex = 1, followerCount do flow[leaderCount + iconIndex] = followerIcons[iconIndex] end
-	LayoutGrid(leaderHolder, flow, leaderCount + followerCount, leader, frame)
-	followerHolder:ClearAllPoints()
-	followerHolder:SetAllPoints(leaderHolder)
-	followerHolder:Show()
+	PlaceAuraRow(frame, debuffs)
+	PlaceAuraRow(frame, buffs)
+	if stacked then UnitFrames.StackAuras(followerStyle, leaderStyle, follower.holder, leader.holder) end
 end
 
-local function HideFakeAuras(frame)
-	local cached = auraCache[frame]
-	if cached then
-		cached.debuffHolder:Hide()
-		cached.buffHolder:Hide()
-	end
-end
-
-local function PaintSampleCast(frame)
-	local sample = sampleCasts[frame]
-	if not sample then return false end
+-- the cast bar calls this too, after restyling itself
+function UnitFrames.PaintSampleCast(frame)
+	local cast = casts[frame]
+	if not cast then return false end
 	local castbar = frame.Castbar
-	local showIcon = BUI.CastBar.GetSettings(sample.barType).showIcon
-	castbar.holdTime = 1e9
+	local showIcon = BUI.CastBar.GetSettings(frame.unitType).showIcon
+	castbar.holdTime = FOREVER
 	castbar:SetMinMaxValues(0, 100)
-	castbar:SetValue(sample.value)
-	castbar.Text:SetText(Pick(NAMES, sample.index) .. '\'s Wrath')
+	castbar:SetValue(cast.value)
+	castbar.Text:SetText(Pick(NAMES, cast.index) .. "'s Wrath")
 	castbar.Text:Show()
-	castbar.Time:SetFormattedText('%.1f', sample.value / CAST_SPEED)
+	castbar.Time:SetFormattedText('%.1f', cast.value / CAST_SPEED)
 	castbar.Time:Show()
-	castbar.Icon:SetTexture(Pick(CAST_ICONS, sample.index))
+	castbar.Icon:SetTexture(Pick(CAST_ICONS, cast.index))
 	castbar.Icon:SetShown(showIcon)
 	castbar._iconFrame:SetShown(showIcon)
 	castbar:Show()
@@ -370,59 +305,39 @@ local function PaintSampleCast(frame)
 	return true
 end
 
-UnitFrames.PaintSampleCast = PaintSampleCast
-
-local function ShowSampleCast(frame, barType, index)
-	if not frame.Castbar or not BUI.CastBar.GetSettings(barType).enabled then return end
-	sampleCasts[frame] = { barType = barType, index = index, value = 30 + index * 12 }
-	PaintSampleCast(frame)
+local function ShowCast(frame, index)
+	if not frame.Castbar or not BUI.CastBar.GetSettings(frame.unitType).enabled then return end
+	casts[frame] = { index = index, value = 30 + index * 12 }
+	UnitFrames.PaintSampleCast(frame)
 end
 
-local function HideSampleCast(frame)
-	if not sampleCasts[frame] then return end
-	sampleCasts[frame] = nil
+local function HideCast(frame)
+	if not casts[frame] then return end
+	casts[frame] = nil
 	frame.Castbar.holdTime = 0
 	BUI.CastBar.HideQuietly(frame.Castbar)
 end
 
-local function ShowUnit(frame, unitType, index, sample)
-	local key = WatchKey(unitType, index)
-	if key ~= 'player' then
-		UnregisterUnitWatch(frame)
-		savedWatch[key] = true
-	end
-	Freeze(frame)
-	UnitFrames.ApplySettings(frame, unitType, index)
-	SetFakeData(frame, unitType, index or 1, sample)
-	ShowFakeAuras(frame, unitType)
-	frame:Show()
+local function PaintFrame(frame)
+	FillSample(frame)
+	ShowAuras(frame)
 	Pixel.SetBorderColor(frame, GetAccent())
 end
 
-local function HideUnit(frame, unitType, index)
-	HideSampleCast(frame)
-	HideFakeAuras(frame)
+local function ShowFrame(frame, sample)
+	if frame.unitType ~= 'player' then UnregisterUnitWatch(frame) end
+	Freeze(frame)
+	frame.sample = sample
+	UnitFrames.ApplySettings(frame)
+	PaintFrame(frame)
+	frame:Show()
+end
+
+local function HideFrame(frame)
+	HideCast(frame)
+	HideAuras(frame)
 	Thaw(frame)
-	local key = WatchKey(unitType, index)
-	if savedWatch[key] then
-		RegisterUnitWatch(frame)
-		savedWatch[key] = nil
-	end
-end
-
-local function ReleaseTestFrame(key)
-	local entry = testFrames[key]
-	if not entry then return end
-	testFrames[key] = nil
-	entry.frame.RaidTargetIndicator:Hide()
-end
-
-local function ReleaseTestEntries(unitType)
-	if unitType == 'boss' then
-		for bossIndex = 1, 5 do ReleaseTestFrame('boss' .. bossIndex) end
-	else
-		ReleaseTestFrame(unitType)
-	end
+	if frame.unitType ~= 'player' then RegisterUnitWatch(frame) end
 end
 
 local function SavePosition(unitType, x, y)
@@ -431,7 +346,8 @@ local function SavePosition(unitType, x, y)
 	return position
 end
 
-local function SetupDrag(frame, unitType)
+local function MakeDraggable(frame)
+	local unitType = frame.unitType
 	BUI.Dragging.MakeDraggable(frame, {
 		snapCenter = true,
 		showHint = true,
@@ -439,17 +355,15 @@ local function SetupDrag(frame, unitType)
 		isLocked = function() return BUI.ResolveAnchorFrame(UnitFrames.GetUnitSettings(unitType).anchorFrame) ~= nil end,
 		onDragging = function(x, y)
 			SavePosition(unitType, x, y)
-			if unitType == 'boss' then
-				for bossIndex = 2, 5 do
-					local bossFrame = UnitFrames['boss' .. bossIndex]
-					if bossFrame then UnitFrames.ApplyPosition(bossFrame, 'boss', bossIndex) end
-				end
-			end
+			if unitType ~= 'boss' then return end
+			UnitFrames.EachBoss(function(boss, index)
+				if index > 1 then UnitFrames.ApplyPosition(boss) end
+			end)
 		end,
 		onPositionChanged = function(x, y)
 			local position = SavePosition(unitType, x, y)
 			position.point, position.relPoint = 'CENTER', 'CENTER'
-			UnitFrames:Refresh()
+			UnitFrames.Refresh()
 			UnitFrames.UpdatePreviews()
 			Notify()
 		end,
@@ -457,87 +371,206 @@ local function SetupDrag(frame, unitType)
 	})
 end
 
-local staged = setmetatable({}, { __mode = 'k' })
-local stagePlates = setmetatable({}, { __mode = 'k' })
-local stagePaints = setmetatable({}, { __mode = 'k' })
-local stageLocked = false
+function UnitFrames.IsPreviewShown(unitType)
+	return shown[unitType] == 'preview'
+end
+
+function UnitFrames.ShowPreview(unitType)
+	if InCombatLockdown() then
+		BUI.Print('Cannot preview during combat.')
+		return
+	end
+	local first = UnitFrames[unitType == 'boss' and 'boss1' or unitType]
+	if shown[unitType] or not first then return end
+	shown[unitType] = 'preview'
+	EachFrame(unitType, function(frame, index)
+		ShowFrame(frame, NewSample(unitType, index))
+		if unitType == 'boss' then ShowCast(frame, index) end
+	end)
+	MakeDraggable(first)
+	Notify()
+end
+
+function UnitFrames.HidePreview(unitType)
+	if not shown[unitType] then return end
+	BUI.Events:AfterCombat(function()
+		if not shown[unitType] then return end
+		shown[unitType] = nil
+		BUI.Dragging.Release(UnitFrames[unitType == 'boss' and 'boss1' or unitType])
+		EachFrame(unitType, HideFrame)
+		UnitFrames.Refresh()
+		Notify()
+	end, 'UF.Preview.Hide.' .. unitType)
+end
+
+function UnitFrames.LockAllPreviews()
+	for _, unitType in ipairs(TEST_ORDER) do
+		if UnitFrames.IsPreviewShown(unitType) then UnitFrames.HidePreview(unitType) end
+	end
+end
+
+function UnitFrames.UpdatePreviews()
+	for unitType in pairs(shown) do
+		EachFrame(unitType, function(frame)
+			PaintFrame(frame)
+			UnitFrames.PaintSampleCast(frame)
+		end)
+	end
+end
+
+-- /buitest, everything at once with moving bars
+local test = { running = false, frames = {} }
+
+local function AnimateFrame(frame, elapsed)
+	local sample = frame.sample
+	sample.healthWait = sample.healthWait - elapsed
+	if sample.healthWait <= 0 then
+		sample.healthWait = 0.4 + math.random() * 0.8
+		sample.health = math.clamp(sample.health + (math.random() < 0.7 and -math.random(5, 20) or math.random(3, 10)), 15, 95)
+		frame.Health:SetValue(sample.health)
+		FillText(frame, 'HealthText', 'health')
+	end
+	sample.powerWait = sample.powerWait - elapsed
+	if sample.powerWait <= 0 then
+		sample.powerWait = 0.3 + math.random() * 0.5
+		sample.power = math.clamp(sample.power + (math.random() < 0.5 and -math.random(10, 30) or math.random(5, 20)), 5, 95)
+		if frame.Power:IsShown() then frame.Power:SetValue(sample.power) end
+		FillText(frame, 'PowerText', 'power')
+	end
+
+	local cast = casts[frame]
+	if not cast then return end
+	cast.value = (cast.value + elapsed * CAST_SPEED) % 100
+	frame.Castbar:SetValue(cast.value)
+	frame.Castbar.Time:SetFormattedText('%.1f', cast.value / CAST_SPEED)
+end
+
+local animator = CreateFrame('Frame')
+animator:Hide()
+animator:SetScript('OnUpdate', function(_, elapsed)
+	for _, frame in ipairs(test.frames) do AnimateFrame(frame, elapsed) end
+end)
+
+local function ShowTestFrame(frame)
+	test.frames[#test.frames + 1] = frame
+	local index = #test.frames
+	ShowFrame(frame, {
+		health = math.max(15, 95 - index * 8),
+		power = math.max(5, 100 - index * 7),
+		healthWait = 0.5,
+		powerWait = 0.6,
+		class = Pick(CLASSES, index),
+		name = Pick(NAMES, index),
+	})
+	ShowCast(frame, index)
+	if index > 8 then return end
+	SetRaidTargetIconTexture(frame.RaidTargetIndicator, index)
+	frame.RaidTargetIndicator:Show()
+end
+
+local function StartTest()
+	if InCombatLockdown() then
+		BUI.Print('Cannot show test mode during combat.')
+		return
+	end
+	test.running = true
+	for _, unitType in ipairs(TEST_ORDER) do
+		if not shown[unitType] and UnitFrames.GetUnitSettings(unitType).enabled then
+			shown[unitType] = 'test'
+			EachFrame(unitType, ShowTestFrame)
+		end
+	end
+	animator:Show()
+end
+
+local function StopTest()
+	if not test.running then return end
+	test.running = false
+	animator:Hide()
+	for _, frame in ipairs(test.frames) do
+		shown[frame.unitType] = nil
+		HideFrame(frame)
+		frame.RaidTargetIndicator:Hide()
+	end
+	wipe(test.frames)
+	UnitFrames.Refresh()
+end
+
+UnitFrames.TestMode = {
+	IsActive = function() return test.running end,
+	Toggle = function()
+		if test.running then
+			BUI.Events:AfterCombat(StopTest, 'UF.Preview.StopTest')
+		else
+			StartTest()
+		end
+	end,
+}
+
+-- frames inside the options window and the setup window
+local stages = {}
+local stageFrames = {}
+local inCombat = false
 local parking = CreateFrame('Frame', nil, UIParent)
 parking:Hide()
 
 function UnitFrames.StageLocked()
-	return stageLocked or InCombatLockdown()
+	return inCombat or InCombatLockdown()
 end
 
-function UnitFrames.WatchStage(stage, paint)
-	stagePaints[stage] = paint
+local function Stage(stage)
+	stages[stage] = stages[stage] or { frames = {}, plates = {} }
+	return stages[stage]
 end
 
-function UnitFrames.StageFrame(unitType, index, parent, options)
-	if UnitFrames.StageLocked() then return nil end
-	local key = WatchKey(unitType, index)
-	local frame = stageFrames[key]
-	if not frame then
-		BUI.oUF:SetActiveStyle('BluUIStage')
-		frame = BUI.oUF:Spawn(index and (unitType .. index) or unitType, 'BUI_Stage_' .. key)
-		BUI.oUF:SetActiveStyle('BluUI')
-		UnregisterUnitWatch(frame)
-		frame:EnableMouse(false)
-		stageFrames[key] = frame
-	end
-	frame:SetParent(parent)
-	frame:SetFrameStrata(parent:GetFrameStrata())
-	frame:SetFrameLevel(parent:GetFrameLevel() + 2)
+-- Repaint runs again once combat is over
+function UnitFrames.WatchStage(stage, Repaint)
+	Stage(stage).Repaint = Repaint
+end
+
+local function SpawnStageFrame(unit)
+	BUI.oUF:SetActiveStyle('BluUIStage')
+	local frame = BUI.oUF:Spawn(unit, 'BUI_Stage_' .. unit)
+	BUI.oUF:SetActiveStyle('BluUI')
+	UnregisterUnitWatch(frame)
+	frame:EnableMouse(false)
+	stageFrames[unit] = frame
+	return frame
+end
+
+local function PrepareStageFrame(stage, unitType, index, options)
+	local unit = index and unitType .. index or unitType
+	local frame = stageFrames[unit] or SpawnStageFrame(unit)
+	frame:SetParent(stage)
+	frame:SetFrameStrata(stage:GetFrameStrata())
+	frame:SetFrameLevel(stage:GetFrameLevel() + 2)
 	Freeze(frame)
-	UnitFrames.ApplySettings(frame, unitType, index)
-	SetFakeData(frame, unitType, index or 1, nil, options and options.absorbs)
-	if options and options.bare then HideStageAuras(frame) else ShowFakeAuras(frame, unitType) end
+	frame.sample = NewSample(unitType, index or 1)
+	UnitFrames.ApplySettings(frame)
+	FillSample(frame, options and options.absorbs)
+	ShowAuras(frame)
+	if options and options.bare then HideAuras(frame) end
 	frame:Show()
 	return frame
 end
 
-function UnitFrames.ClearStage(stage)
-	local list = staged[stage]
-	if not list then return end
-	local plates = stagePlates[stage]
-	for _, frame in ipairs(list) do
-		if frame:GetParent() == stage then
-			frame:Hide()
-			frame:ClearAllPoints()
-			frame:SetParent(parking)
-		end
-		local plate = plates[frame]
-		plate:Hide()
-	end
-	wipe(list)
-end
-
-function UnitFrames.ReleaseStage(stage)
-	UnitFrames.ClearStage(stage)
-	staged[stage] = nil
-	stagePlates[stage] = nil
-	stagePaints[stage] = nil
-end
-
+-- kit is the options page's drawing kit. returns nothing in combat
 function UnitFrames.StageInto(stage, kit, unitType, index, maxWidth, maxHeight, options)
-	local frame = UnitFrames.StageFrame(unitType, index, stage, options)
-	if not frame then return nil end
-	local scale = min(1, maxWidth / frame:GetWidth(), maxHeight / frame:GetHeight())
+	if UnitFrames.StageLocked() then return end
+	local frame = PrepareStageFrame(stage, unitType, index, options)
+	local scale = math.min(1, maxWidth / frame:GetWidth(), maxHeight / frame:GetHeight())
 	frame:SetScale(scale)
-	local width, height = frame:GetWidth() * scale, frame:GetHeight() * scale
-	local plates = stagePlates[stage] or {}
-	stagePlates[stage] = plates
-	local plate = plates[frame]
-	if not plate then
-		plate = kit.Fill(stage, 'control', 'BACKGROUND')
+
+	local staged = Stage(stage)
+	staged.frames[#staged.frames + 1] = frame
+	if not staged.plates[frame] then
+		local plate = kit.Fill(stage, 'control', 'BACKGROUND')
 		plate:SetPoint('TOPLEFT', frame, 'TOPLEFT')
 		plate:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT')
-		plates[frame] = plate
+		staged.plates[frame] = plate
 	end
-	plate:Show()
-	local list = staged[stage] or {}
-	staged[stage] = list
-	list[#list + 1] = frame
-	return frame, width, height
+	staged.plates[frame]:Show()
+	return frame, frame:GetWidth() * scale, frame:GetHeight() * scale
 end
 
 function UnitFrames.PlaceStaged(frame, stage, x, y)
@@ -549,182 +582,39 @@ end
 function UnitFrames.StagePair(stage, kit, maxWidth, maxHeight, gap, options)
 	local player, playerWidth = UnitFrames.StageInto(stage, kit, 'player', nil, maxWidth, maxHeight, options)
 	local target, targetWidth = UnitFrames.StageInto(stage, kit, 'target', nil, maxWidth, maxHeight, options)
-	if not player or not target then return nil end
+	if not player or not target then return end
 	local playerX, targetX = -(playerWidth / 2 + gap), targetWidth / 2 + gap
 	UnitFrames.PlaceStaged(player, stage, playerX, 0)
 	UnitFrames.PlaceStaged(target, stage, targetX, 0)
 	return playerX, targetX
 end
 
-local function RepaintStages()
-	for stage, paint in pairs(stagePaints) do
-		if stage:IsVisible() then paint() end
-	end
-end
-
-BUI.Events:Register('PLAYER_REGEN_DISABLED', 'UnitFrames.Preview.ParkStages', function()
-	stageLocked = true
-	for stage in pairs(staged) do UnitFrames.ClearStage(stage) end
-	RepaintStages()
-end)
-
-BUI.Events:Register('PLAYER_REGEN_ENABLED', 'UnitFrames.Preview.RestoreStages', function()
-	stageLocked = false
-	RepaintStages()
-end)
-
-function UnitFrames.ShowPreview(unitType)
-	if InCombatLockdown() then BUI.Print('Cannot preview during combat.') return end
-	if active[unitType] then return end
-	local anchor = GetFrame(unitType)
-	if not anchor then return end
-	active[unitType] = 'preview'
-	if unitType == 'boss' then
-		for bossIndex = 1, 5 do
-			local bossFrame = GetFrame('boss', bossIndex)
-			if bossFrame then
-				ShowUnit(bossFrame, 'boss', bossIndex)
-				ShowSampleCast(bossFrame, 'boss', bossIndex)
-			end
-		end
-	else
-		ShowUnit(anchor, unitType)
-	end
-	SetupDrag(anchor, unitType)
-	Notify()
-end
-
-function UnitFrames.HidePreview(unitType)
-	if not active[unitType] then return end
-	if InCombatLockdown() then
-		BUI.Events:AfterCombat(function() UnitFrames.HidePreview(unitType) end, 'UF.Preview.Hide.' .. unitType)
-		return
-	end
-	active[unitType] = nil
-	ReleaseTestEntries(unitType)
-	BUI.Dragging.Release(GetFrame(unitType))
-	if unitType == 'boss' then
-		for bossIndex = 1, 5 do
-			local bossFrame = GetFrame('boss', bossIndex)
-			if bossFrame then HideUnit(bossFrame, 'boss', bossIndex) end
-		end
-	else
-		HideUnit(GetFrame(unitType), unitType)
-	end
-	UnitFrames:Refresh()
-	Notify()
-end
-
-function UnitFrames.IsPreviewShown(unitType)
-	return active[unitType] == 'preview'
-end
-
-function UnitFrames.UpdatePreviews()
-	for unitType in pairs(active) do
-		local count = unitType == 'boss' and 5 or 1
-		for frameIndex = 1, count do
-			local bossIndex = unitType == 'boss' and frameIndex or nil
-			local frame = GetFrame(unitType, bossIndex)
-			if frame then
-				SetFakeData(frame, unitType, frame._previewIndex, frame._previewSample)
-				ShowFakeAuras(frame, unitType)
-				Pixel.SetBorderColor(frame, GetAccent())
-				PaintSampleCast(frame)
-			end
+function UnitFrames.ClearStage(stage)
+	local staged = Stage(stage)
+	for _, frame in ipairs(staged.frames) do
+		staged.plates[frame]:Hide()
+		-- another window may have grabbed it already
+		if frame:GetParent() == stage then
+			frame:Hide()
+			frame:ClearAllPoints()
+			frame:SetParent(parking)
 		end
 	end
+	wipe(staged.frames)
 end
 
-function UnitFrames.LockAllPreviews()
-	for unitType, kind in pairs(active) do
-		if kind == 'preview' then UnitFrames.HidePreview(unitType) end
-	end
+function UnitFrames.ReleaseStage(stage)
+	UnitFrames.ClearStage(stage)
+	stages[stage] = nil
 end
 
-local function Animate(_, elapsed)
-	local settings = UnitFrames.GetSettings()
-	for _, entry in pairs(testFrames) do
-		local frame, sample = entry.frame, entry.sample
-		local unitSettings = UnitFrames.GetUnitSettings(entry.unitType)
-		entry.healthTimer = entry.healthTimer + elapsed
-		if entry.healthTimer > entry.healthWait then
-			entry.healthTimer = 0
-			entry.healthWait = 0.4 + random() * 0.8
-			sample.hp = floor(max(15, min(95, sample.hp + (random() < 0.7 and -(5 + random() * 15) or (3 + random() * 7)))))
-			frame.Health:SetValue(sample.hp)
-			SetTagText(frame, 'HealthText', unitSettings, settings, 'healthFormat', sample.hp, sample.pp)
-		end
-		entry.powerTimer = entry.powerTimer + elapsed
-		if entry.powerTimer > entry.powerWait then
-			entry.powerTimer = 0
-			entry.powerWait = 0.3 + random() * 0.5
-			sample.pp = floor(max(5, min(95, sample.pp + (random() < 0.5 and -(10 + random() * 20) or (5 + random() * 15)))))
-			if frame.Power:IsShown() then frame.Power:SetValue(sample.pp) end
-			SetTagText(frame, 'PowerText', unitSettings, settings, 'powerFormat', sample.hp, sample.pp)
-		end
-		local cast = sampleCasts[frame]
-		if cast then
-			cast.value = (cast.value + elapsed * CAST_SPEED) % 100
-			frame.Castbar:SetValue(cast.value)
-			frame.Castbar.Time:SetFormattedText('%.1f', cast.value / CAST_SPEED)
-		end
+local function SetStagesLocked(locked)
+	inCombat = locked
+	for stage, staged in pairs(stages) do
+		if locked then UnitFrames.ClearStage(stage) end
+		if staged.Repaint and stage:IsVisible() then staged.Repaint() end
 	end
 end
 
-local function ShowAll()
-	if InCombatLockdown() then BUI.Print('Cannot show test mode during combat.') return end
-	if testActive then return end
-	testActive = true
-	local index = 0
-	for _, unitType in ipairs(ALL_UNITS) do
-		if not active[unitType] and UnitFrames.GetUnitSettings(unitType).enabled ~= false then
-			local count = unitType == 'boss' and 5 or 1
-			for frameIndex = 1, count do
-				local bossIndex = unitType == 'boss' and frameIndex or nil
-				local frame = GetFrame(unitType, bossIndex)
-				if frame then
-					index = index + 1
-					active[unitType] = 'test'
-					local sample = { hp = max(15, 95 - index * 8), pp = max(5, 100 - index * 7), name = Pick(NAMES, index), classIndex = index }
-					ShowUnit(frame, unitType, bossIndex, sample)
-					if index <= 8 then
-						frame.RaidTargetIndicator:SetTexture(BUI.C.RAID_ICON_TEXTURE)
-						frame.RaidTargetIndicator:SetTexCoord(unpack(RAID_MARKER_COORDS[index]))
-						frame.RaidTargetIndicator:Show()
-					end
-					ShowSampleCast(frame, unitType, index)
-					testFrames[WatchKey(unitType, bossIndex)] = {
-						frame = frame, unitType = unitType, index = bossIndex, sample = sample,
-						healthTimer = 0, healthWait = 0.5, powerTimer = 0, powerWait = 0.6,
-					}
-				end
-			end
-		end
-	end
-	if not animFrame then
-		animFrame = CreateFrame('Frame')
-		animFrame:SetScript('OnUpdate', Animate)
-	end
-	animFrame:Show()
-end
-
-local function HideAll()
-	if not testActive then return end
-	if InCombatLockdown() then
-		BUI.Events:AfterCombat(HideAll, 'UF.Preview.HideAll')
-		return
-	end
-	testActive = false
-	animFrame:Hide()
-	for key, entry in pairs(testFrames) do
-		active[entry.unitType] = nil
-		HideUnit(entry.frame, entry.unitType, entry.index)
-		ReleaseTestFrame(key)
-	end
-	UnitFrames:Refresh()
-end
-
-UnitFrames.TestMode = {
-	Toggle = function() if testActive then HideAll() else ShowAll() end end,
-	IsActive = function() return testActive end,
-}
+BUI.Events:Register('PLAYER_REGEN_DISABLED', 'UnitFrames.Preview.Stages', function() SetStagesLocked(true) end)
+BUI.Events:Register('PLAYER_REGEN_ENABLED', 'UnitFrames.Preview.Stages', function() SetStagesLocked(false) end)

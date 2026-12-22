@@ -5,68 +5,46 @@ local Scheduler = BUI.Scheduler
 local Range = BUI.Range
 
 local TICK_KEY = 'UnitFrames.RangeFade'
-local FRAME_KEYS = { 'target', 'focus', 'boss1', 'boss2', 'boss3', 'boss4', 'boss5' }
-local FRAME_TYPES = { 'target', 'focus', 'boss', 'boss', 'boss', 'boss', 'boss' }
-local UNIT_TYPES = { 'target', 'focus', 'boss' }
+local FADING = { 'target', 'focus', 'boss1', 'boss2', 'boss3', 'boss4', 'boss5' }
+local WAKE_EVENTS = { 'PLAYER_TARGET_CHANGED', 'PLAYER_FOCUS_CHANGED', 'INSTANCE_ENCOUNTER_ENGAGE_UNIT', 'PLAYER_ENTERING_WORLD' }
 
-local function AnyFadeEnabled()
-	for index = 1, #UNIT_TYPES do
-		if UnitFrames.GetUnitSettings(UNIT_TYPES[index]).rangeFade then return true end
-	end
-	return false
-end
-
-local function Paint(frame)
-	frame:SetAlpha((frame._ufOpacity or 1) * (frame._ufRangeAlpha or 1))
-end
-
-function UnitFrames.ApplyFrameOpacity(frame, opacity)
-	frame._ufOpacity = opacity
-	Paint(frame)
+local function SetRangeAlpha(frame, alpha)
+	if frame.rangeAlpha == alpha then return end
+	frame.rangeAlpha = alpha
+	UnitFrames.PaintOpacity(frame)
 end
 
 local function Tick()
-	local active = false
-	for index = 1, #FRAME_KEYS do
-		local frame = UnitFrames[FRAME_KEYS[index]]
-		local unit = frame and frame.unit
-		if unit and UnitExists(unit) then
-			local settings = UnitFrames.GetUnitSettings(FRAME_TYPES[index])
-			if settings.rangeFade then
-				active = true
-				local factor = Range.InAttackRange(unit) and settings.rangeInsideAlpha or settings.rangeOutsideAlpha
-				if frame._ufRangeAlpha ~= factor then
-					frame._ufRangeAlpha = factor
-					Paint(frame)
-				end
-			elseif frame._ufRangeAlpha then
-				frame._ufRangeAlpha = nil
-				Paint(frame)
+	local anyFading = false
+	for _, key in ipairs(FADING) do
+		local frame = UnitFrames[key]
+		if frame and frame.unit and UnitExists(frame.unit) then
+			local unitSettings = UnitFrames.GetUnitSettings(frame.unitType)
+			if unitSettings.rangeFade then
+				anyFading = true
+				SetRangeAlpha(frame, Range.InAttackRange(frame.unit) and unitSettings.rangeInsideAlpha or unitSettings.rangeOutsideAlpha)
+			else
+				SetRangeAlpha(frame, nil)
 			end
 		end
 	end
-	if not active then Scheduler.SetUpdateEnabled(TICK_KEY, false) end
+	-- nobody to watch, sleep until there is
+	if not anyFading then Scheduler.SetUpdateEnabled(TICK_KEY, false) end
 end
 
 local function Wake()
-	local enabled = AnyFadeEnabled()
-	Scheduler.SetUpdateEnabled(TICK_KEY, enabled)
-	if enabled then Tick() end
+	local settings = UnitFrames.GetSettings()
+	local isUsed = settings.target.rangeFade or settings.focus.rangeFade or settings.boss.rangeFade
+	Scheduler.SetUpdateEnabled(TICK_KEY, isUsed)
+	if isUsed then Tick() end
 end
 
 function UnitFrames.RefreshRangeFade()
-	for index = 1, #FRAME_KEYS do
-		local frame = UnitFrames[FRAME_KEYS[index]]
-		if frame then
-			frame._ufRangeAlpha = nil
-			Paint(frame)
-		end
+	for _, key in ipairs(FADING) do
+		if UnitFrames[key] then SetRangeAlpha(UnitFrames[key], nil) end
 	end
 	Wake()
 end
 
 Scheduler.RegisterUpdate(TICK_KEY, Tick, Range.POLL_SECONDS, false)
-BUI.Events:Register('PLAYER_TARGET_CHANGED', 'UF.RangeFade', Wake)
-BUI.Events:Register('PLAYER_FOCUS_CHANGED', 'UF.RangeFade', Wake)
-BUI.Events:Register('INSTANCE_ENCOUNTER_ENGAGE_UNIT', 'UF.RangeFade', Wake)
-BUI.Events:Register('PLAYER_ENTERING_WORLD', 'UF.RangeFade', Wake)
+for _, event in ipairs(WAKE_EVENTS) do BUI.Events:Register(event, 'UF.RangeFade', Wake) end
