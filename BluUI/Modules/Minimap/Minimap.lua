@@ -292,6 +292,7 @@ local function StartOnce()
 	Minimap.WatchBanner()
 	Minimap.WatchIndicators()
 	BUI.MinimapFlyout.Create()
+	BUI.AddonButtons.Watch()
 	BUI.MinimapMenu.Create()
 
 	WoWMinimap:HookScript('OnSizeChanged', function()
