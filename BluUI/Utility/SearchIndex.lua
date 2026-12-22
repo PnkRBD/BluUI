@@ -142,7 +142,7 @@ local entries = {
 	{ label = "Gateway Alert", page = "auras", tab = 1, panel = "General", keywords = "demonic gateway alert warlock text sound in reach" },
 	{ label = "Bloodlust", page = "auras", tab = 1, panel = "General", keywords = "bloodlust heroism time warp primal rage fury of the aspects lust timer alert countdown tts sated exhaustion icon swipe" },
 
-	{ label = "Map", page = "minimap", tab = 1, panel = "Map", keywords = "minimap map enable size pixels scale border width position from right from top unlock move anchor" },
+	{ label = "Map", page = "minimap", tab = 1, panel = "Map", keywords = "minimap map enable size pixels scale border width rotate rotation hide button position from right from top unlock move anchor" },
 	{ label = "Icons", page = "minimap", tab = 2, panel = "Icons", keywords = "icons icon bars flyout pin add corner inside outside offset link zoom size spacing per line background tile colour color mail crafting orders folio queue eye indicators map icons" },
 	{ label = "Addon buttons", page = "minimap", tab = 2, panel = "Icons", keywords = "addon buttons drawer button bar flyout show hide order drag search" },
 	{ label = "Clock", page = "minimap", tab = 3, panel = "Text", keywords = "clock 24-hour server time size offset" },
@@ -165,8 +165,8 @@ local entries = {
 	{ label = "Panel", page = "objectivetracker", panel = "Panel", keywords = "objective tracker quest background texture tint opacity border separator lines" },
 	{ label = "Quests", page = "objectivetracker", panel = "Quests", keywords = "objective tracker quest header icons tooltips completion messages sound hide item button key" },
 
-	{ label = "Cursor size", page = "cursor", panel = "General", keywords = "cursor ring circle enable size diameter" },
-	{ label = "Only in combat", page = "cursor", panel = "Visibility", keywords = "cursor combat hide show" },
+	{ label = "Cursor size", page = "cursor", keywords = "cursor ring circle enable size diameter" },
+	{ label = "Show the rings", page = "cursor", keywords = "cursor visibility only in combat always hide show" },
 	{ label = "Rings", page = "cursor", panel = "Rings", keywords = "cursor ring main inner outer behavior color size offset layer click gcd cast" },
 
 	{ label = "Cooldown Announcer", page = "auras", tab = 1, panel = "General", keywords = "cd announcer cooldown countdown ready alert tts speak" },
@@ -200,6 +200,7 @@ local entries = {
 	{ label = "Blacklist", page = "auras", tab = 2, panel = "Blacklist", keywords = "gcd spell ignore blacklist add a spell" },
 
 	{ label = "Accent", page = "settings", tab = 1, panel = "Accent", keywords = "theme color accent class palette custom" },
+	{ label = "Reset links", page = "settings", tab = 7, panel = "Theme", keywords = "theme reset link text color colour" },
 	{ label = "Blizzard windows", page = "settings", tab = 7, panel = "Theme", keywords = "skin skins blizzard game windows background border lines titles text labels color colour" },
 	{ label = "Bar texture", page = "settings", tab = 1, panel = "Bars", keywords = "global bar texture statusbar" },
 	{ label = "Dead background", page = "settings", tab = 1, panel = "Bars", keywords = "dead background color raid frames unit frames" },

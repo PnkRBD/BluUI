@@ -69,6 +69,7 @@ local COLOR_SECTIONS = {
 			{ role = 'text', name = 'Text', sub = 'Titles, names and values' },
 			{ role = 'muted', name = 'Descriptions', sub = 'Copy under titles, like this' },
 			{ role = 'faint', name = 'Hints', sub = 'Column headings and placeholders' },
+			{ role = 'reset', name = 'Reset links', sub = 'Reset and Reset all on every page. Default is your accent color' },
 		},
 	},
 	{

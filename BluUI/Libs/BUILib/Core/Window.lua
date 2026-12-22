@@ -35,7 +35,9 @@ local FONT_ROLES = { text = 'title', barText = 'title', barMuted = 'title', mute
 Layout.TITLE_BAR_HEIGHT = TOPBAR_HEIGHT
 Layout.FOOTER_HEIGHT = FOOTER_HEIGHT
 
+-- reset links use the accent until somebody picks a color
 function Layout.DefaultColor(role, mode)
+	if role == 'reset' then return { Theme.GetAccent() } end
 	local lookRole = LOOK_ROLES[role]
 	return lookRole and Theme.window[mode][lookRole] or Theme.palettes[mode][role]
 end
@@ -89,18 +91,17 @@ local function TrackNavFrame(window, navFrame)
 end
 
 local function NavGroups(navConfig)
-	local groups, placed, indexOf = {}, {}, {}
-	for index, pageID in ipairs(navConfig.pageOrder) do indexOf[pageID] = index end
+	local groups, placed = {}, {}
 	local function Item(pageID)
 		local page = navConfig.pages[pageID]
 		placed[pageID] = true
-		return { id = pageID, index = indexOf[pageID], label = Widget.StripColorCodes(page.buttonText or page.title or pageID), icon = page.icon }
+		return { id = pageID, label = Widget.StripColorCodes(page.buttonText or page.title or pageID), icon = page.icon }
 	end
 	for _, section in ipairs(navConfig.sections or {}) do
 		local items = {}
 		for _, pageID in ipairs(section.ids) do
 			local page = navConfig.pages[pageID]
-			if page and indexOf[pageID] and not page.hidden then items[#items + 1] = Item(pageID) end
+			if page and not page.hidden then items[#items + 1] = Item(pageID) end
 		end
 		if #items > 0 then groups[#groups + 1] = { title = Widget.StripColorCodes(section.header), items = items } end
 	end
@@ -461,17 +462,10 @@ end
 function Layout.SidebarRail(window, sidebar, sidebarWidth, navConfig)
 	local rail = Layout.Rail(window, sidebar, sidebarWidth - NAV_RAIL_INSET * 2, {
 		groups = NavGroups(navConfig),
-		onSelect = function(item) navConfig.showPage(item.index) end,
+		onSelect = function(item) navConfig.showPage(item.id) end,
 	})
 	rail.frame:SetPoint('TOPLEFT', NAV_RAIL_INSET, -NAV_TOP)
 	TrackNavFrame(window, rail.frame)
-	local buttons = {}
-	for _, entry in ipairs(rail.entries) do
-		function entry.button:SetSelected(isSelected)
-			if isSelected then rail:Select(entry.item.id) end
-		end
-		buttons[entry.item.index] = entry.button
-	end
-	return buttons, rail.height + NAV_TOP
+	return rail, rail.height + NAV_TOP
 end
 

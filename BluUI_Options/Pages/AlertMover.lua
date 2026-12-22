@@ -174,7 +174,7 @@ end
 local function ResetLink(ui, parent, text, onClick, isShown, place)
 	local link = CreateFrame('Button', nil, parent)
 	link:SetHeight(LINK_HEIGHT)
-	local label = ui.Text(link, text, 11, 'accent')
+	local label = ui.Text(link, text, 11, 'reset')
 	label:SetPoint('LEFT')
 	function link.Refresh()
 		link:SetWidth(math.ceil(label:GetStringWidth()))
@@ -183,7 +183,7 @@ local function ResetLink(ui, parent, text, onClick, isShown, place)
 	end
 	ui.Bind(link, link.Refresh)
 	link:SetScript('OnEnter', function() BUI.PageEngine.window:Paint(label, 'text') end)
-	link:SetScript('OnLeave', function() BUI.PageEngine.window:Paint(label, 'accent') end)
+	link:SetScript('OnLeave', function() BUI.PageEngine.window:Paint(label, 'reset') end)
 	link:SetScript('OnClick', onClick)
 	return link
 end
