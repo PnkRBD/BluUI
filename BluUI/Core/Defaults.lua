@@ -660,6 +660,7 @@ BUI.Defaults = {
 			showGold = false,
 			showIlvl = false,
 			showCoords = false,
+			coordsSeparator = 'comma',
 			showLootSpec = false,
 			showFriends = false,
 			showGuild = false,
