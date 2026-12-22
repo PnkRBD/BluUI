@@ -11,7 +11,7 @@ local ALERTS = {
 		{ key = 'druidClearcasting', frame = 'BUI_DruidClearcasting', spells = { [2] = 135700, [4] = 16870 } },
 	},
 	MAGE = {
-		{ key = 'mageArcaneSalvo', frame = 'BUI_MageArcaneSalvo', spells = { [1] = 1242974 }, counted = true, readStacks = true },
+		{ key = 'mageArcaneSalvo', frame = 'BUI_MageArcaneSalvo', spells = { [1] = 1242974 }, counted = true },
 	},
 	MONK = {
 		{ key = 'monkVivaciousVivification', frame = 'BUI_MonkVivaciousVivification', spells = { [2] = 392883 } },
@@ -42,11 +42,15 @@ end
 local function Stacks(alert)
 	local spellID = alert.spells[spec]
 	if not spellID then return 0 end
-	if alert.readStacks and not Tools.AuraQueriesBlocked() then
-		local stacks = Tools.GetAuraStacks('player', spellID)
-		if stacks then return stacks end
+	local stacks = not Tools.AuraQueriesBlocked() and Tools.GetAuraStacks('player', spellID)
+	if not stacks then
+		local isUp = scan.HasAura(spellID)
+		-- can't tell, stick with the last answer or it dings again after every fight
+		if isUp == nil then return alert.lastStacks or 0 end
+		stacks = isUp and 1 or 0
 	end
-	return scan.HasAura(spellID) and 1 or 0
+	alert.lastStacks = stacks
+	return stacks
 end
 
 local function CreateAlert(alert)
