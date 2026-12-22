@@ -580,7 +580,9 @@ function Secondary.SetEditPreview(id)
 end
 
 function Secondary.UpdateAppearance()
-	if frame then Style() end
+	if not frame or not frame:IsShown() then return end
+	Style()
+	Update()
 end
 
 function Secondary.SetLocked(locked)
