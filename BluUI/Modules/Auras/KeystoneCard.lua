@@ -8,27 +8,36 @@ local Widget = BUI.BUILibClient.Widget
 local FONT = BUI.BUILibClient.Font
 local Color = BUI.ThemeColor
 local Scale = Pixel.Scale
+local IsSecret = BUI.Tools.IsSecretValue
 
 local Card = {}
 Auras.KeystoneCard = Card
 
 local ROWS_KEY = 'KeystoneReminder.Rows'
 local SHOWN_KEY = 'KeystoneReminder.Card'
-local PORTAL_KEY = 'KeystoneReminder.Portal.'
+local CAST_KEY = 'KeystoneReminder.Cast'
+local SPELL_KEY = 'KeystoneReminder.Spell.'
 local WIDTH = 330
-local PAD = 10
-local INNER = WIDTH - PAD * 2
-local TOP_HEIGHT = 28
-local BOX_HEIGHT = 52
-local BASE_HEIGHT = TOP_HEIGHT + BOX_HEIGHT + PAD
-local GAP = 8
-local PORTAL_SIZE = 36
+local PAD = 12
+local HERO_HEIGHT = 112
+local ROW_HEIGHT = 27
+local ROWS_PAD = 5
+local LEVEL_WIDTH = 32
+local BIG_LEVEL_WIDTH = 66
+local SCORE_WIDTH = 40
+local DUNGEON_WIDTH = 104
+local COLUMN_GAP = 6
 local CLOSE_SIZE = 14
-local ROW_HEIGHT = 36
-local ROW_PORTAL = 30
-local SCORE_WIDTH = 48
 local FULL_PARTY = 5
-local KEYSTONE_ICON = 'Interface\\Icons\\INV_Relics_Hourglass'
+local HOVER_ALPHA = 0.1
+local CAST_ALPHA = 0.45
+local HERO_SHAPE = WIDTH / HERO_HEIGHT
+local SCREEN_SHAPE = 16 / 9
+-- the good part of a painting is usually a bit above the middle
+local FOCUS = 0.4
+-- the journal picture only fills this much of its file
+local JOURNAL = { right = 0.7617187, top = 0, bottom = 0.65625, shape = 390 / 336 }
+local DARK = { 0.031, 0.031, 0.043 }
 local ROLES = {
 	TANK = { name = 'Tank', atlas = 'UI-LFG-RoleIcon-Tank-Micro-Raid' },
 	HEALER = { name = 'Healer', atlas = 'UI-LFG-RoleIcon-Healer-Micro-Raid' },
@@ -36,232 +45,250 @@ local ROLES = {
 }
 
 local card
-local fillShade, edgeShade, stripeShade = {}, {}, {}
+local fillShade, edgeShade = {}, {}
 local shownRows = 0
 local isWanted = false
--- who holds the key, nil when it's just a dungeon
-local keyOwner
+local castDriver = CreateFrame('Frame')
+local clicked, casting, castSpell
+local castStart, castEnd = 0, 0
 
 function Card.RoleLabel(role, text)
 	local known = ROLES[role]
 	return known and ('|A:%s:12:12|a %s'):format(known.atlas, text or known.name) or text
 end
 
-function Card.MapInfo(mapID)
-	if not mapID then return end
-	local name, _, _, texture = C_ChallengeMode.GetMapUIInfo(mapID)
-	return name, texture
+function Card.DungeonName(mapID)
+	return mapID and (C_ChallengeMode.GetMapUIInfo(mapID))
 end
 
 local function BestFor(mapID)
 	local timed = C_MythicPlus.GetSeasonBestForMap(mapID)
-	if timed and not BUI.Tools.IsSecretValue(timed.level) then return timed.level end
-end
-
--- green when the key beats your best, otherwise whatever color you pass
-local function LevelColor(mapID, level, normal)
-	if not mapID or not level then return normal end
-	local best = BestFor(mapID)
-	return (not best or level > best) and 'positive' or normal
-end
-
-local function PaintEdge(portal, hovered)
-	if hovered then
-		local red, green, blue = Color('accent')
-		portal:SetBackdropBorderColor(red, green, blue, 1)
-	elseif portal.isEmpty then
-		local red, green, blue = Color('skinLabel')
-		portal:SetBackdropBorderColor(red, green, blue, 0.35)
-	else
-		portal:SetBackdropBorderColor(0, 0, 0, 1)
-	end
-end
-
-local function ShowTooltip(portal)
-	if not portal.spellID and not portal.mapID then return end
-	GameTooltip:SetOwner(portal, 'ANCHOR_TOP')
-	if portal.spellID then
-		GameTooltip:SetSpellByID(portal.spellID)
-	else
-		GameTooltip:AddLine(Card.MapInfo(portal.mapID) or '', 1, 1, 1)
-	end
-	if portal.mapID then
-		local best = BestFor(portal.mapID)
-		GameTooltip:AddLine(best and ('Your best: +%d'):format(best) or 'Not timed yet', 1, 1, 1)
-	end
-	GameTooltip:Show()
+	if timed and not IsSecret(timed.level) then return timed.level end
 end
 
 local function OnEnter(button)
-	local portal = button.portal
-	if portal.isEmpty then return end
-	PaintEdge(portal, true)
-	if button.hover then button.hover:Show() end
-	ShowTooltip(portal)
+	if not button.mapID then return end
+	button.hover:Show()
+	GameTooltip:SetOwner(button, 'ANCHOR_NONE')
+	GameTooltip:SetPoint('TOPRIGHT', button, 'TOPLEFT', -6, 0)
+	if button.spellID then
+		GameTooltip:SetSpellByID(button.spellID)
+	else
+		GameTooltip:AddLine(Card.DungeonName(button.mapID), 1, 1, 1)
+	end
+	if button.spellID and not button.known then GameTooltip:AddLine('Teleport not learned', Color('skinLabel')) end
+	local best = BestFor(button.mapID)
+	GameTooltip:AddLine(best and ('Your best: +%d'):format(best) or 'Not timed yet', 1, 1, 1)
+	GameTooltip:Show()
 end
 
 local function OnLeave(button)
-	PaintEdge(button.portal, false)
-	if button.hover then button.hover:Hide() end
+	button.hover:Hide()
 	GameTooltip:Hide()
 end
 
--- the button that casts is the whole row, or the picture itself on the big one
-local function SetUpPortal(portal, button, id, size, countdownSize)
-	portal:SetSize(Scale(size), Scale(size))
-	Pixel.SetTemplate(portal, 0, 0, 0, 1, 0, 0, 0, 1, 1)
-	button.portal = portal
+local function StopCast()
+	if casting then
+		casting.castFill:Hide()
+		casting.castEdge:Hide()
+	end
+	casting = nil
+	castDriver:Hide()
+end
+
+local function FillCast()
+	local progress = (GetTime() - castStart) / (castEnd - castStart)
+	-- the list can shuffle mid cast
+	if progress >= 1 or casting.spellID ~= castSpell then return StopCast() end
+	casting.castFill:SetWidth(math.max(1, (casting:GetWidth() - Pixel.PixelSize(2)) * progress))
+end
+
+-- two people can hold the same dungeon, so go by the one you clicked
+local function OnCastStart(_, _, _, spellID)
+	if IsSecret(spellID) or not clicked or clicked.spellID ~= spellID then return end
+	local _, _, _, startTime, endTime = UnitCastingInfo('player')
+	if IsSecret(startTime) or not startTime then return end
+	StopCast()
+	casting, castSpell = clicked, spellID
+	castStart, castEnd = startTime / 1000, endTime / 1000
+	local red, green, blue = Color('accent')
+	casting.castFill:SetVertexColor(red, green, blue, CAST_ALPHA)
+	casting.castFill:Show()
+	casting.castEdge:Show()
+	FillCast()
+	castDriver:Show()
+end
+
+castDriver:Hide()
+castDriver:SetScript('OnUpdate', FillCast)
+
+local function AddCastFill(button)
+	local edge = Pixel.PixelSize(1)
+	button.castFill = button:CreateTexture(nil, 'BACKGROUND', nil, 2)
+	button.castFill:SetPoint('TOPLEFT', edge, 0)
+	button.castFill:SetPoint('BOTTOMLEFT', edge, 0)
+	button.castFill:SetTexture(BUI.GetGlobalTexture())
+	button.castFill:Hide()
+	button.castEdge = button:CreateTexture(nil, 'BACKGROUND', nil, 3)
+	button.castEdge:SetPoint('TOPRIGHT', button.castFill)
+	button.castEdge:SetPoint('BOTTOMRIGHT', button.castFill)
+	button.castEdge:SetWidth(edge)
+	button.castEdge:SetColorTexture(1, 1, 1, 0.9)
+	button.castEdge:Hide()
+	button:SetScript('PostClick', function() clicked = button end)
+end
+
+-- buttons cover the whole card, so they hand drags and right clicks to it
+local function PassToCard(button, script)
+	button:SetScript(script, function(_, ...) card:GetScript(script)(card, ...) end)
+end
+
+local function CastButton(id)
+	local button = CreateFrame('Button', nil, card, 'SecureActionButtonTemplate')
 	button:RegisterForClicks('LeftButtonUp')
+	button:RegisterForDrag('LeftButton')
 	button:SetAttribute('type', 'spell')
 	button:SetAttribute('useOnKeyDown', false)
 	button:SetScript('OnEnter', OnEnter)
 	button:SetScript('OnLeave', OnLeave)
+	PassToCard(button, 'OnDragStart')
+	PassToCard(button, 'OnDragStop')
+	PassToCard(button, 'OnMouseUp')
+
+	local edge = Pixel.PixelSize(1)
+	button.hover = button:CreateTexture(nil, 'BORDER')
+	button.hover:SetPoint('TOPLEFT', edge, 0)
+	button.hover:SetPoint('BOTTOMRIGHT', -edge, 0)
+	button.hover:SetColorTexture(1, 1, 1, HOVER_ALPHA)
+	button.hover:Hide()
+	AddCastFill(button)
+
 	-- Dragging looks for this name
 	button._keepMouseForTooltip = true
 
-	portal.combatKey = PORTAL_KEY .. id
-	function portal.ApplySpell()
-		button:SetAttribute('spell', portal.known and portal.spellID or nil)
+	button.combatKey = SPELL_KEY .. id
+	function button.ApplySpell()
+		button:SetAttribute('spell', button.known and button.spellID or nil)
 	end
-
-	local inset = Pixel.PixelSize(1)
-	portal.icon = portal:CreateTexture(nil, 'ARTWORK')
-	portal.icon:SetPoint('TOPLEFT', inset, -inset)
-	portal.icon:SetPoint('BOTTOMRIGHT', -inset, inset)
-	portal.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	portal.cooldown = CreateFrame('Cooldown', nil, portal, 'CooldownFrameTemplate')
-	portal.cooldown:SetAllPoints(portal.icon)
-	portal.cooldown:SetDrawEdge(false)
-	portal.cooldown:SetHideCountdownNumbers(false)
-	portal.countdown = portal.cooldown:GetCountdownFontString()
-	Pixel.ApplyFont(portal.countdown, countdownSize, FONT, 'OUTLINE')
-	portal.countdown:ClearAllPoints()
+	return button
 end
 
-local function NewText(parent, size, font, justify)
+local function SetDungeon(button, dungeon, mapID)
+	local spellID = dungeon and BUI.PortalManager.TeleportSpell(dungeon)
+	button.mapID, button.spellID = mapID, spellID
+	button.known = spellID and C_SpellBook.IsSpellInSpellBook(spellID)
+	Events:AfterCombat(button.ApplySpell, button.combatKey)
+end
+
+local function NewText(parent, size, justify)
 	local text = parent:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(text, size, font or FONT, '')
+	Pixel.ApplyFont(text, size, FONT, '')
 	text:SetJustifyH(justify or 'LEFT')
 	text:SetWordWrap(false)
 	return text
 end
 
--- two lines that meet halfway up the portal
-local function AddLines(parent, portal, width, gap, nameSize, detailSize, topOffset)
-	local name = NewText(parent, nameSize)
-	name:SetPoint('BOTTOMLEFT', portal, 'RIGHT', Scale(gap), Scale(1))
-	name:SetWidth(Scale(width))
-	local detail = NewText(parent, detailSize, BUI.ThemeFontPath('body'))
-	detail:SetPoint('TOPLEFT', portal, 'RIGHT', Scale(gap), -Scale(topOffset))
-	detail:SetWidth(Scale(width))
-	return name, detail
+-- text on a painting stays light no matter the theme
+local function HeroText(size, justify)
+	local text = NewText(card.hero, size, justify)
+	text:SetTextColor(1, 1, 1)
+	text:SetShadowColor(0, 0, 0, 0.9)
+	text:SetShadowOffset(1, -1)
+	return text
 end
 
-local function BuildBox()
-	local box = CreateFrame('Frame', nil, card)
-	box:SetSize(Scale(INNER), Scale(BOX_HEIGHT))
-	box:SetPoint('TOPLEFT', Scale(PAD), -Scale(TOP_HEIGHT))
-	card.box = box
+local function BuildHero()
+	local hero = CastButton('main')
+	card.hero = hero
+	hero:SetSize(Scale(WIDTH), Scale(HERO_HEIGHT))
+	hero:SetPoint('TOP')
 
-	card.portal = CreateFrame('Button', nil, box, 'SecureActionButtonTemplate, BackdropTemplate')
-	SetUpPortal(card.portal, card.portal, 'main', PORTAL_SIZE, 13)
-	card.portal:SetPoint('LEFT', Scale(GAP), 0)
-	card.portal.countdown:SetPoint('TOP', 0, Scale(-3))
+	local edge = Pixel.PixelSize(1)
+	hero.picture = hero:CreateTexture(nil, 'BACKGROUND')
+	hero.picture:SetPoint('TOPLEFT', edge, -edge)
+	hero.picture:SetPoint('BOTTOMRIGHT', -edge, 0)
+	local shade = hero:CreateTexture(nil, 'BACKGROUND', nil, 1)
+	shade:SetPoint('TOPLEFT', edge, -Scale(HERO_HEIGHT * 0.3))
+	shade:SetPoint('BOTTOMRIGHT', -edge, 0)
+	shade:SetTexture(Widget.WHITE)
+	local red, green, blue = unpack(DARK)
+	shade:SetGradient('VERTICAL', CreateColor(red, green, blue, 0.88), CreateColor(red, green, blue, 0))
 
-	local Premade = BUI.Premade
-	local step = Premade.ROW.slot + Premade.ROW.slotGap
-	card.slots = {}
-	for index, role in ipairs(Premade.SLOT_ROLES) do
-		card.slots[index] = Premade.CreateSlot(box, role)
-		card.slots[index]:SetPoint('RIGHT', -Scale(GAP + (FULL_PARTY - index) * step), 0)
-	end
-	card.name, card.meta = AddLines(box, card.portal, INNER - GAP * 3 - PORTAL_SIZE - FULL_PARTY * step, GAP, 13, 11, 2)
+	card.level = HeroText(34, 'RIGHT')
+	card.level:SetPoint('BOTTOMRIGHT', -Scale(PAD), Scale(8))
+	card.owner = HeroText(11)
+	card.owner:SetPoint('BOTTOMLEFT', Scale(PAD), Scale(10))
+	card.name = HeroText(19)
+	card.name:SetPoint('BOTTOMLEFT', card.owner, 'TOPLEFT', 0, Scale(2))
+	card.name:SetWidth(Scale(WIDTH - PAD * 2 - BIG_LEVEL_WIDTH))
 end
 
 local function BuildRow(index)
-	local row = CreateFrame('Button', nil, card, 'SecureActionButtonTemplate')
+	local row = CastButton(index)
 	row:Hide()
-	row:SetSize(Scale(INNER), Scale(ROW_HEIGHT))
-	row:SetPoint('TOPLEFT', card, 'TOPLEFT', Scale(PAD), -Scale(TOP_HEIGHT + BOX_HEIGHT + GAP + (index - 1) * ROW_HEIGHT))
-	row.stripe = row:CreateTexture(nil, 'BACKGROUND', nil, -1)
-	row.stripe:SetAllPoints()
-	row.stripe:SetTexture(Widget.WHITE)
-	row.hover = row:CreateTexture(nil, 'BACKGROUND')
-	row.hover:SetAllPoints()
-	row.hover:SetTexture(Widget.WHITE)
-	row.hover:Hide()
+	row:SetSize(Scale(WIDTH), Scale(ROW_HEIGHT))
+	row:SetPoint('TOP', 0, -Scale(HERO_HEIGHT + ROWS_PAD + (index - 1) * ROW_HEIGHT))
 
-	local portal = CreateFrame('Frame', nil, row, 'BackdropTemplate')
-	SetUpPortal(portal, row, index, ROW_PORTAL, 10)
-	portal:SetPoint('LEFT', Scale(GAP), 0)
-	portal.countdown:SetPoint('CENTER')
-
-	-- has to sit above the cooldown swipe
-	local overlay = CreateFrame('Frame', nil, portal)
-	overlay:SetAllPoints()
-	overlay:SetFrameLevel(portal.cooldown:GetFrameLevel() + 1)
-	portal.level = overlay:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(portal.level, 10, FONT, 'OUTLINE')
-	portal.level:SetPoint('BOTTOMRIGHT', Scale(-1), Scale(1))
-	portal.short = overlay:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(portal.short, 9, FONT, 'OUTLINE')
-	portal.short:SetPoint('TOPLEFT', Scale(1), Scale(-1))
-
-	row.name, row.dungeon = AddLines(row, portal, INNER - GAP * 4 - ROW_PORTAL - SCORE_WIDTH, GAP, 12, 10, 1)
-	row.score = NewText(row, 12, nil, 'RIGHT')
-	row.score:SetPoint('BOTTOMRIGHT', row, 'RIGHT', -Scale(GAP), Scale(1))
-	row.best = NewText(row, 11, BUI.ThemeFontPath('body'), 'RIGHT')
-	row.best:SetPoint('TOPRIGHT', row, 'RIGHT', -Scale(GAP), -Scale(1))
+	row.score = NewText(row, 13, 'RIGHT')
+	row.score:SetPoint('RIGHT', -Scale(PAD), 0)
+	row.score:SetWidth(Scale(SCORE_WIDTH))
+	row.level = NewText(row, 12, 'RIGHT')
+	row.level:SetPoint('RIGHT', row.score, 'LEFT', -Scale(COLUMN_GAP), 0)
+	row.level:SetWidth(Scale(LEVEL_WIDTH))
+	row.dungeon = NewText(row, 11)
+	row.dungeon:SetPoint('RIGHT', row.level, 'LEFT', -Scale(COLUMN_GAP), 0)
+	row.dungeon:SetWidth(Scale(DUNGEON_WIDTH))
+	row.name = NewText(row, 13)
+	row.name:SetPoint('LEFT', Scale(PAD), 0)
+	row.name:SetPoint('RIGHT', row.dungeon, 'LEFT', -Scale(COLUMN_GAP), 0)
 	return row
 end
 
 function Card.Build(onClose)
 	if card then return card end
 	card = CreateFrame('Frame', 'BUI_KeystoneReminder', UIParent)
-	card:SetSize(Scale(WIDTH), Scale(BASE_HEIGHT))
+	card:SetSize(Scale(WIDTH), Card.HeightFor(0))
 	card:SetFrameStrata('HIGH')
 	card.fill, card.edge = Widget.DrawSquareShape(card, { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, 'BACKGROUND', 0, Pixel.PixelSize(1))
 	card:EnableMouse(true)
 	card:Hide()
 
-	local close = Controls.Icon(card, { preset = 'close', size = CLOSE_SIZE, onClick = onClose })
+	BuildHero()
+	local close = Controls.Icon(card.hero, { preset = 'close', size = CLOSE_SIZE, idleColor = { 1, 1, 1, 0.7 }, onClick = onClose })
 	close:SetPoint('TOPRIGHT', Scale(-8), Scale(-8))
 	Widget.Unwrap(close)._keepMouseForTooltip = true
-	card.status = NewText(card, 10, BUI.ThemeFontPath('body'))
-	card.status:SetPoint('TOPLEFT', Scale(PAD), -Scale(PAD))
-	card.status:SetWidth(Scale(INNER - CLOSE_SIZE - 6))
 
-	BuildBox()
 	card.rows = {}
 	for index = 1, FULL_PARTY do card.rows[index] = BuildRow(index) end
 	return card
 end
 
-local function PaintCooldown(portal)
-	local info = portal.known and C_Spell.GetSpellCooldown(portal.spellID)
-	if not info then return end
-	local isCooling = info.isActive and not info.isOnGCD
-	if isCooling == portal.isCooling then return end
-	portal.isCooling = isCooling
-	if isCooling then
-		portal.cooldown:SetCooldownFromDurationObject(C_Spell.GetSpellCooldownDuration(portal.spellID))
-	else
-		portal.cooldown:Clear()
+-- next season's dungeons use their journal picture until they get a painting
+local function PictureFor(mapID)
+	local painting = BUI.PortalData.paintings[mapID]
+	if painting then
+		return painting.file, { right = 1, top = painting.top, bottom = painting.bottom, shape = SCREEN_SHAPE / (painting.bottom - painting.top) }
 	end
-	return true
+	local instanceMapID = select(6, C_ChallengeMode.GetMapUIInfo(mapID))
+	local journalID = instanceMapID and C_EncounterJournal.GetInstanceForGameMap(instanceMapID)
+	if journalID then return select(5, EJ_GetInstanceInfo(journalID)), JOURNAL end
 end
 
-local function SetPortal(portal, dungeon, texture, mapID)
-	local spellID = dungeon and BUI.PortalManager.TeleportSpell(dungeon) or nil
-	portal.spellID, portal.mapID = spellID, mapID
-	portal.known = spellID ~= nil and C_SpellBook.IsSpellInSpellBook(spellID)
-	portal.icon:SetTexture(spellID and C_Spell.GetSpellTexture(spellID) or texture or KEYSTONE_ICON)
-	portal.icon:SetDesaturated(spellID ~= nil and not portal.known)
-	portal.cooldown:Clear()
-	portal.isCooling = false
-	PaintCooldown(portal)
-	PaintEdge(portal, not portal.isEmpty and portal:IsMouseOver())
-	Events:AfterCombat(portal.ApplySpell, portal.combatKey)
+local function PaintPicture(mapID)
+	local picture = card.hero.picture
+	local file, crop
+	if mapID then file, crop = PictureFor(mapID) end
+	picture:SetShown(file ~= nil)
+	if not file then return end
+
+	local across, down = HERO_SHAPE / crop.shape, 1
+	-- wider than the picture, so cut some height off instead
+	if across > 1 then across, down = 1, 1 / across end
+	local left = (1 - across) / 2 * crop.right
+	local tall = crop.bottom - crop.top
+	local top = crop.top + (1 - down) * FOCUS * tall
+	picture:SetTexture(file)
+	picture:SetTexCoord(left, left + across * crop.right, top, top + down * tall)
 end
 
 local function PlayerRole()
@@ -271,72 +298,23 @@ local function PlayerRole()
 	return spec and GetSpecializationRole(spec)
 end
 
-local function PaintMeta()
-	if keyOwner then return card.meta:SetText(("%s's key"):format(keyOwner)) end
-	local portal = card.portal
-	local status
-	if portal.spellID then
-		status = not portal.known and 'Teleport not learned' or portal.isCooling and 'Teleport on cooldown' or 'Click to teleport'
-	end
-	local role = Card.RoleLabel(PlayerRole())
-	card.meta:SetText(role and status and role .. '  ·  ' .. status or role or status or '')
-end
-
 local function PaintShades()
-	local Skin, Look, shades = BUI.Skinning, BUI.Premade.Look, BUI.Premade.BESIDE
+	local Look, shades = BUI.Premade.Look, BUI.Premade.BESIDE
 	card.fill:SetVertexColor(unpack(Look.Shade(fillShade, shades.background), 1, 4))
 	card.edge:SetVertexColor(unpack(Look.Shade(edgeShade, shades.edge), 1, 4))
-	Look.Shade(stripeShade, shades.stripe)
-	Skin.ApplyBackdrop(card.box, Skin.PALETTE.card, Skin.PALETTE.edge)
-	card.name:SetTextColor(Color('skinTitle'))
-	card.meta:SetTextColor(Color('skinLabel'))
 end
 
--- info has name, mapID, level, dungeon, texture and owner
+-- info has name, mapID, level, dungeon and owner
 function Card.PaintKey(info)
-	keyOwner = info.owner
 	PaintShades()
-	SetPortal(card.portal, info.dungeon, info.texture, info.mapID)
-	local name = info.name
-	if info.level then
-		local color = CreateColor(Color(LevelColor(info.mapID, info.level, 'accent')))
-		name = name .. ' ' .. color:WrapTextInColorCode('+' .. info.level)
-	end
-	card.name:SetText(name)
-	PaintMeta()
+	PaintPicture(info.mapID)
+	SetDungeon(card.hero, info.dungeon, info.mapID)
+	card.name:SetText(info.name)
+	card.owner:SetText(info.owner and ("%s's key"):format(info.owner) or Card.RoleLabel(PlayerRole()) or '')
+	card.level:SetText(info.level and '+' .. info.level or '')
 end
 
-function Card.PaintStatus(text, color)
-	card.status:SetText('MYTHIC+  ·  ' .. text)
-	card.status:SetTextColor(Color(color))
-end
-
--- everyone goes in the slot for their role, leftovers fill the holes
-local function PaintSlots(members)
-	local left, picked = CopyTable(members, true), {}
-	for index, role in ipairs(BUI.Premade.SLOT_ROLES) do
-		local spot = FindInTableIf(left, function(member) return member.role == role end)
-		picked[index] = spot and table.remove(left, spot)
-	end
-	for index, slot in ipairs(card.slots) do
-		local member = picked[index] or table.remove(left, 1)
-		BUI.Premade.PaintSlot(slot, member and member.class)
-	end
-end
-
-local function PaintPortal(portal, member)
-	local dungeon, texture = Card.MapInfo(member.mapID)
-	portal.isEmpty = not dungeon
-	SetPortal(portal, dungeon, texture, member.mapID)
-	portal.icon:SetAlpha(dungeon and 1 or 0)
-	portal:SetBackdropColor(0, 0, 0, dungeon and 1 or 0)
-	portal.short:SetText(dungeon and BUI.PortalManager.ShortName(dungeon) or '')
-	portal.level:SetText(dungeon and member.level and '+' .. member.level or '')
-	portal.level:SetTextColor(Color(LevelColor(member.mapID, member.level, 'skinTitle')))
-	return dungeon
-end
-
-local function PaintRow(row, member, isStriped)
+local function PaintRow(row, member)
 	local class = RAID_CLASS_COLORS[member.class]
 	row.name:SetText(member.name)
 	if class then
@@ -344,27 +322,21 @@ local function PaintRow(row, member, isStriped)
 	else
 		row.name:SetTextColor(Color('skinTitle'))
 	end
-	row.dungeon:SetText(PaintPortal(row.portal, member) or 'No key')
+
+	local dungeon = Card.DungeonName(member.mapID)
+	SetDungeon(row, dungeon, dungeon and member.mapID)
+	row.dungeon:SetText(dungeon or 'No key')
 	row.dungeon:SetTextColor(Color('skinLabel'))
+	row.level:SetText(dungeon and '+' .. member.level or '')
+	row.level:SetTextColor(Color('skinTitle'))
 
 	local score = member.score
-	row.score:SetText(score and math.round(score) or '-')
-	if score then
-		row.score:SetTextColor(BUI.Tools.DungeonScoreColor(score):GetRGB())
-	else
-		row.score:SetTextColor(Color('skinLabel'))
-	end
-	row.best:SetText(member.best and member.best .. ('+'):rep(member.stars) or '-')
-	row.best:SetTextColor(Color(member.best and 'skinTitle' or 'skinLabel'))
-
-	local red, green, blue = Color('skinTitle')
-	row.hover:SetVertexColor(red, green, blue, 0.07)
-	red, green, blue = unpack(stripeShade)
-	row.stripe:SetVertexColor(red, green, blue, isStriped and stripeShade[4] or 0)
+	row.score:SetText(score and math.round(score) or '')
+	if score then row.score:SetTextColor(BUI.Tools.DungeonScoreColor(score):GetRGB()) end
 end
 
 function Card.HeightFor(rowCount)
-	return Scale(BASE_HEIGHT + (rowCount > 0 and GAP + rowCount * ROW_HEIGHT or 0))
+	return Scale(HERO_HEIGHT + (rowCount > 0 and ROWS_PAD * 2 + rowCount * ROW_HEIGHT or 0))
 end
 
 local function FitRows()
@@ -372,18 +344,10 @@ local function FitRows()
 	card:SetSize(Scale(WIDTH), Card.HeightFor(shownRows))
 end
 
-function Card.PaintMembers(members, withRows)
-	PaintSlots(members)
-	shownRows = withRows and #members or 0
-	for index = 1, shownRows do PaintRow(card.rows[index], members[index], index % 2 == 1) end
+function Card.PaintMembers(members)
+	shownRows = #members
+	for index, member in ipairs(members) do PaintRow(card.rows[index], member) end
 	Events:AfterCombat(FitRows, ROWS_KEY)
-end
-
-function Card.PaintCooldowns()
-	if PaintCooldown(card.portal) then PaintMeta() end
-	for _, row in ipairs(card.rows) do
-		if row:IsShown() then PaintCooldown(row.portal) end
-	end
 end
 
 local function ApplyShown()
@@ -393,5 +357,12 @@ end
 -- it has cast buttons on it, so it can't show or hide in combat
 function Card.SetShown(shown)
 	isWanted = shown
+	if shown then
+		Events:RegisterUnit('UNIT_SPELLCAST_START', 'player', CAST_KEY, OnCastStart)
+		Events:RegisterUnit('UNIT_SPELLCAST_STOP', 'player', CAST_KEY, StopCast)
+	else
+		Events:UnregisterAll(CAST_KEY)
+		StopCast()
+	end
 	if card then Events:AfterCombat(ApplyShown, SHOWN_KEY) end
 end

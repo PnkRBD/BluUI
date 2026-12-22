@@ -32,6 +32,18 @@ BUI.PortalData = {
 		},
 	},
 
+	-- loading screens by Mythic+ ID, top and bottom cut off the black bars
+	paintings = {
+		[588] = { file = 7956025, top = 0.165, bottom = 0.835 }, -- fangs
+		[587] = { file = 7266209, top = 0.165, bottom = 0.835 }, -- murder row
+		[586] = { file = 7266210, top = 0.165, bottom = 0.835 }, -- nalorakk
+		[584] = { file = 7354407, top = 0.165, bottom = 0.835 }, -- blinding vale
+		[585] = { file = 7439364, top = 0.165, bottom = 0.835 }, -- voidscar
+		[249] = { file = 2000399, top = 0.3, bottom = 0.84 }, -- kings rest
+		[250] = { file = 2061464, top = 0.3, bottom = 0.84 }, -- sethraliss
+		[399] = { file = 4550300, top = 0.165, bottom = 0.835 }, -- ruby life
+	},
+
 	-- keys = Mythic+ IDs, names don't work outside English
 	expansions = {
 		{
