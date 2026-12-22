@@ -563,6 +563,8 @@ local function SkinCustomerForm(form)
 		Shell(panel)
 	end
 	Button(form.BackButton)
+	-- the game leaves it floating away from the edge
+	form.BackButton:SetPoint('TOPLEFT', 8, 28)
 	Skin.TipFont(form.MinimumQuality.Text, 'label')
 	Dropdown(form.MinimumQuality.Dropdown)
 	Dropdown(form.OrderRecipientDropdown)
