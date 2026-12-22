@@ -4,7 +4,7 @@ local BUILib = BUI.BUILibClient
 local Layout, Widget = BUILib.Layout, BUILib.Widget
 local VaultType = Enum.WeeklyRewardChestThresholdType
 
-local TOP = { height = 60, inset = 22 }
+local TOP = { height = 46, inset = 22, gap = 20 }
 local STAT_HEIGHT = 43
 local PAINTING = { pad = 20, gap = 2 }
 local SCREEN_SHAPE = 16 / 9
@@ -69,6 +69,8 @@ local PVP_CURRENCIES = {
 local CREST_TIERS = { 'veteran', 'champion', 'hero', 'myth' }
 local TRACKED_CURRENCIES = { 'manaflux' }
 local HIDDEN_CURRENCIES = { 'adventurer', 'voidlight marl' }
+
+local START_PAGES = { { value = 1, text = 'Overview' }, { value = 2, text = 'Characters' } }
 
 local window, kit
 local sessionStart
@@ -695,6 +697,8 @@ function Accordion:Fit()
 	end
 
 	local width, height = self:GetSize()
+	-- the window has no size yet the first time around
+	if height <= 0 then return end
 	local share = (width - PAINTING.gap * (count - 1)) / (count - 1 + self.openShare)
 	local x = 0
 	for _, painting in ipairs(self.paintings) do
@@ -734,7 +738,6 @@ local function BuildVaultPainting(accordion, row)
 	painting.detail:SetPoint('BOTTOMLEFT', painting.slots, 'TOPLEFT', 0, 20)
 	painting.detail:SetPoint('BOTTOMRIGHT', painting.slots, 'TOPRIGHT', 0, 20)
 	painting.RefreshDetail = DETAILS[row.key](painting)
-	painting:SetOpen(row.key == 'dungeons')
 	return painting
 end
 
@@ -1021,38 +1024,67 @@ local function BuildCharacters(parent)
 	return page
 end
 
-local function BuildTop(pageFrame, OnSelect)
+local function GetSettings() return BUI.GetDB().dashboardPage end
+
+local function OptionsCog(top, onChange)
+	local function Option(label, key, entries)
+		return { label = label, entries = entries, get = function() return GetSettings()[key] end, set = function(value) GetSettings()[key] = value end }
+	end
+
+	local paintings = {}
+	for _, row in ipairs(VAULT_ROWS) do table.insert(paintings, { value = row.key, text = row.label }) end
+	return kit.Tool(top, { icon = 'cog', tooltip = 'Options', title = 'Dashboard', options = {
+		Option('Start on', 'startPage', START_PAGES),
+		Option('Open first', 'painting', paintings),
+		Option('Welcome text', 'greeting'),
+	} }, onChange)
+end
+
+local function BuildTop(pageFrame, OnSelect, OpenPainting)
 	local top = CreateFrame('Frame', nil, pageFrame)
 	top:SetPoint('TOPLEFT')
 	top:SetPoint('TOPRIGHT')
 	top:SetHeight(TOP.height)
-	kit.Text(top, 'Welcome back, ' .. UnitName('player'), 24, 'text', nil, 'title'):SetPoint('LEFT', TOP.inset, 0)
+	local greeting = kit.Text(top, 'Welcome back, ' .. UnitName('player'), 16, 'text', nil, 'title')
+	greeting:SetPoint('LEFT', TOP.inset, 0)
 
 	local tabs = {}
-	local selected = 1
+	local selected
 	local function PaintTabs()
 		for index, tab in ipairs(tabs) do
 			window:Paint(tab.label, (index == selected or tab:IsMouseOver()) and 'text' or 'muted')
 		end
 	end
 
+	local function Select(index)
+		selected = index
+		PaintTabs()
+		OnSelect(index)
+	end
+
 	for index, text in ipairs({ 'Overview', ('Characters (%d)'):format(CountTable(BUI.db.global.altOverview)) }) do
 		local tab = CreateFrame('Button', nil, top)
-		tab.label = kit.Text(tab, text, 14, 'muted', nil, 'title')
+		tab.label = kit.Text(tab, text, 12, 'muted', nil, 'title')
 		tab.label:SetPoint('CENTER')
 		tab:SetSize(math.ceil(tab.label:GetStringWidth()), 28)
 		tab:SetScript('OnEnter', PaintTabs)
 		tab:SetScript('OnLeave', PaintTabs)
-		tab:SetScript('OnClick', function()
-			selected = index
-			PaintTabs()
-			OnSelect(index)
-		end)
+		tab:SetScript('OnClick', function() Select(index) end)
 		tabs[index] = tab
 	end
-	tabs[2]:SetPoint('RIGHT', -TOP.inset, 0)
-	tabs[1]:SetPoint('RIGHT', tabs[2], 'LEFT', -24, 0)
-	PaintTabs()
+
+	local function ApplySettings()
+		local settings = GetSettings()
+		greeting:SetShown(settings.greeting)
+		OpenPainting(settings.painting)
+	end
+
+	local cog = OptionsCog(top, ApplySettings)
+	cog:SetPoint('RIGHT', -TOP.inset, 0)
+	tabs[2]:SetPoint('RIGHT', cog, 'LEFT', -TOP.gap, 0)
+	tabs[1]:SetPoint('RIGHT', tabs[2], 'LEFT', -TOP.gap, 0)
+	ApplySettings()
+	Select(GetSettings().startPage)
 end
 
 local pending = {}
@@ -1076,7 +1108,7 @@ local function BuildDashboard(pageFrame)
 	BuildTop(pageFrame, function(index)
 		overview:SetShown(index == 1)
 		characters:SetShown(index == 2)
-	end)
+	end, function(key) overview:Open(overview[key]) end)
 
 	local RefreshRaid, RefreshKeys = overview.raid.RefreshDetail, overview.dungeons.RefreshDetail
 	local RefreshCurrencies = overview.world.RefreshDetail
