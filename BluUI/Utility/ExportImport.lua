@@ -244,6 +244,7 @@ local function RefreshAllModules()
 
     BUI.Auras.RefreshAll()
     BUI.Bloodlust.Refresh()
+    BUI.CDAnnouncer.Initialize()
 
     if on('datatext') then
         BUI.Datatext.Initialize()
