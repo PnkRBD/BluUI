@@ -1,11 +1,12 @@
-## Interface: 120100, 120105, 120107
+## Interface: 120107
 ## Title: |cff6D00FDBluUI|r
+## Notes: Unit frames, group frames, action bars, cooldowns, minimap, datatexts and skins.
 ## Author: Blu
 ## Version: 5.24.0
-## X-Curse-Project-ID: 1648531
 ## Category: BluUI
 ## SavedVariables: BluUI_DB
 ## IconTexture: Interface\AddOns\BluUI\Media\Icon\logo_small
+## X-Curse-Project-ID: 1648531
 
 Libs\LibStub\LibStub.lua
 Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
@@ -26,15 +27,16 @@ Libs\LibActionButton-1.0\LibActionButton-1.0.lua
 
 Libs\BUILib\BUILib.xml
 
-
 Core\Constants.lua
 Core\Defaults.lua
 Core\Migrations.lua
+
 Data\PlatynatorProfile.lua
 Data\DefaultProfile.lua
 Data\MinimapTiles.lua
 Data\Portals.lua
 Data\PetDebuffs.lua
+
 Core\Core.lua
 Core\Startup.lua
 Core\Commands.lua
@@ -78,6 +80,7 @@ Utility\ColorEditor.lua
 Utility\CurrencyCaps.lua
 
 Libs\oUF\oUF.xml
+
 Modules\UnitFrames\Core.lua
 Modules\UnitFrames\Tags.lua
 Modules\UnitFrames\Layout.lua
@@ -162,8 +165,8 @@ Modules\CDM\BuffBarSkin.lua
 Modules\CDM\EditModeLock.lua
 Modules\CDM\Profiles.lua
 Modules\CDM\Initialize.lua
+Modules\CDM\CustomBars.lua
 
-Modules\Celebrations\Celebrations.lua
 Modules\Auras\Auras.lua
 Modules\Auras\CombatTimer.lua
 Modules\Auras\CombatRes.lua
@@ -176,8 +179,6 @@ Modules\Auras\KeyReroll.lua
 Modules\Auras\KeystoneReminder.lua
 Modules\Auras\PrivateWarning.lua
 Modules\Auras\SecondaryStats.lua
-
-Modules\StreamerTools\GCDHistory.lua
 
 Modules\Datatext\Core.lua
 Modules\Datatext\Panel.lua
@@ -196,18 +197,24 @@ Modules\Datatext\Datatexts\Combat.lua
 Modules\Datatext\Datatexts\Currencies.lua
 Modules\Datatext\Datatexts\Time.lua
 Modules\Datatext\Initialize.lua
+
 Modules\Minimap\AddonButtons.lua
 Modules\Minimap\IconBars.lua
 Modules\Minimap\Menu.lua
 Modules\Minimap\Minimap.lua
+Modules\Minimap\MinimapButton.lua
+
 Modules\WorldMap\ZoneLabels.lua
 Modules\WorldMap\InstancePins.lua
 Modules\Cursor\Cursor.lua
 Modules\Markers\Markers.lua
 Modules\BuffFrames\BuffFrames.lua
-Modules\CDM\CustomBars.lua
+Modules\MoveFrames\MoveFrames.lua
+Modules\Bloodlust\Bloodlust.lua
 Modules\CDAnnouncer\CDAnnouncer.lua
 Modules\CooldownFlash\CooldownFlash.lua
+Modules\StreamerTools\GCDHistory.lua
+Modules\Celebrations\Celebrations.lua
 Modules\Settings\Settings.lua
 Modules\CombatLogging\CombatLogging.lua
 Modules\Installer\Installer.lua
@@ -215,9 +222,11 @@ Modules\Installer\Installer.lua
 Skinning\Core.lua
 Skinning\ToastAnchors.lua
 Skinning\Widgets.lua
+
 Modules\CurrencyManager\CurrencyManager.lua
 Modules\ReputationManager\ReputationManager.lua
 Modules\PortalManager\PortalManager.lua
+
 Skinning\ItemReadout.lua
 Skinning\Merchant.lua
 Skinning\Trainer.lua
@@ -275,7 +284,6 @@ Skinning\PetBattle.lua
 Skinning\BNToast.lua
 Skinning\CooldownManager.lua
 Skinning\MicroMenu.lua
-Modules\MoveFrames\MoveFrames.lua
 
 Modules\BuffTracking\CDMScan.lua
 Modules\BuffTracking\Hunter.lua
@@ -289,10 +297,6 @@ Modules\BuffTracking\PetAlert.lua
 Modules\BuffTracking\SmartMisdirect.lua
 Modules\BuffTracking\KillCommandOverlay.lua
 
-Modules\Bloodlust\Bloodlust.lua
-
 Pages\PageEngine.lua
 Pages\Navigation.lua
-Modules\Minimap\MinimapButton.lua
-
 Pages\Dashboard.lua
