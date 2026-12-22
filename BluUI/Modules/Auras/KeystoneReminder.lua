@@ -1,5 +1,6 @@
 local _, BUI = ...
 
+local Anchor = BUI.Anchor
 local Auras = BUI.Auras
 local Card = Auras.KeystoneCard
 local Events = BUI.Events
@@ -180,18 +181,35 @@ local function Dismiss()
 	KeystoneReminder.SetLocked(true)
 end
 
+local function PreviewHeight()
+	return Card.HeightFor(BUI.PortalManager.ShowsPartyKeys() and #PREVIEW_PARTY or 0)
+end
+
+-- posY is the middle of the preview, the card hangs from its top so it only grows down
+local function ApplyPlace()
+	local db = GetDB()
+	Anchor.ApplyPosition(card, db)
+	if card._isAnchored then return end
+
+	card:ClearAllPoints()
+	Anchor.PlaceOnPixels(card, 'TOP', UIParent, 'CENTER', Anchor.HoldsCenter(db) and 0 or db.posX, db.posY + PreviewHeight() / 2)
+end
+
+local function SaveDrop()
+	local db = GetDB()
+	Anchor.SaveDrop(card, db)
+	if not card._isAnchored then db.posY = math.round(db.posY + (card:GetHeight() - PreviewHeight()) / 2) end
+	ApplyPlace()
+end
+
 local function Build()
 	if card then return end
 	card = Card.Build(Dismiss)
 	BUI.Dragging.MakeDraggable(card, {
 		skipClickThrough = true,
 		onRightClick = Dismiss,
-		onPositionChanged = function() BUI.Anchor.SaveDrop(card, GetDB()) end,
+		onPositionChanged = SaveDrop,
 	})
-end
-
-local function ApplyPlace()
-	BUI.Anchor.ApplyPosition(card, GetDB())
 end
 
 local function Place()
