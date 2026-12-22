@@ -242,8 +242,9 @@ end
 
 local function OnAnchorChanged()
 	local settings = GetDB()
-	if not settings.enabled or not Anchor.ShouldRefreshOnAnchorChange(settings) then return end
-	Anchor.ApplyPosition(frame, Spot())
+	local spot = Spot()
+	if not settings.enabled or not Anchor.ShouldRefreshOnAnchorChange(spot) then return end
+	Anchor.ApplyPosition(frame, spot)
 	if Anchor.GetAnchorWidth(frame, settings) ~= anchorWidth then Style() end
 end
 
