@@ -13,7 +13,7 @@ local BUTTON_H = Premade.BUTTON_H
 
 local OWNER = 'Skinning.MythicLoot'
 local WINDOW = {
-	width = 780, height = 600, edge = 12, titleH = 36, barGap = 10, listGap = 10, footerH = 46,
+	width = 780, height = 600, level = 400, edge = 12, titleH = 36, barGap = 10, listGap = 10, footerH = 46,
 	nameGap = 10, nameW = 196, tileX = 252, headerH = 28, headerInset = 6, ruleGap = 8, slotReach = 8,
 	specW = 160, slotW = 110, levelW = 170, wantedW = 90, tabW = 84, gap = 6, crown = 16, crownStroke = 3, cells = 6, bandsW = 170,
 }
@@ -875,7 +875,7 @@ local function CloseOnClickAway(key, isInside, close)
 	end)
 end
 
-local Picker = { classW = 150, specW = 160, rowH = 22, pad = 4, tick = 10 }
+local Picker = { lift = 50, classW = 150, specW = 160, rowH = 22, pad = 4, tick = 10 }
 
 function Picker.RowLeave(row)
 	if row ~= Picker.active then row.lit:Hide() end
@@ -896,7 +896,7 @@ end
 
 function Picker.Panel()
 	local panel = CreateFrame('Frame', nil, window, 'BackdropTemplate')
-	panel:SetFrameStrata('FULLSCREEN_DIALOG')
+	panel:SetFrameLevel(window:GetFrameLevel() + Picker.lift)
 	Skin.PaintBackdrop(panel, Skin.PALETTE.panel)
 	panel:EnableMouse(true)
 	panel:Hide()
@@ -1183,7 +1183,8 @@ end
 local function Build()
 	window = Skin.CreatePanelWindow('Mythic+ loot', Loot.Close)
 	window:SetSize(Pixel.Scale(WINDOW.width), Pixel.Scale(WINDOW.height))
-	window:SetFrameStrata('DIALOG')
+	window:SetFrameStrata('FULLSCREEN_DIALOG')
+	window:SetFrameLevel(WINDOW.level)
 	Skin.MakeDraggable(window, 'mythicLoot', 'CENTER', 0, 0)
 	_G.BUI_MythicLoot = window
 	table.insert(UISpecialFrames, 'BUI_MythicLoot')
@@ -1247,6 +1248,7 @@ function Loot.Open()
 	if not window then Build() end
 	if not state.classID then state.classID, state.specID = PlayerSpec() end
 	window:Show()
+	window:Raise()
 	for _, event in ipairs(LIVE_EVENTS) do BUI.Events:Register(event, OWNER, OnLiveEvent) end
 	C_MythicPlus.RequestMapInfo()
 	Loot.Refresh()
