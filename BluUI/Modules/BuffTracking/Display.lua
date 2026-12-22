@@ -177,7 +177,6 @@ local function StackBar(frame)
 	local bar = CreateFrame('Frame', nil, frame, 'BackdropTemplate')
 	bar.empty = bar:CreateTexture(nil, 'BACKGROUND')
 	bar.fill = bar:CreateTexture(nil, 'ARTWORK')
-	bar.fill:SetTexture(BUI.GetGlobalTexture())
 	return bar
 end
 
@@ -185,6 +184,7 @@ local function StyleBar(bar, settings, left)
 	local thickness, border, empty = settings.borderThickness, settings.borderColor, settings.emptyColor
 	local inset = Pixel.Scale(thickness)
 
+	bar.fill:SetTexture(BUI.GetGlobalTexture())
 	bar:SnapSize(settings.barWidth, settings.barHeight)
 	bar:ClearAllPoints()
 	bar:SetPoint('LEFT', Pixel.Scale(left), 0)
