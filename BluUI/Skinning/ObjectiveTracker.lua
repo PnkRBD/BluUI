@@ -1321,7 +1321,7 @@ local function FlashProgressBlock()
 	local red, green, blue = Painter.Color('skinTitle')
 	for _, line in pairs(targetBlock.usedLines) do line.Text:SetTextColor(red, green, blue, 1) end
 	C_Timer.After(FLASH_SECONDS, function()
-		if Enabled() then OnUpdateHighlight(targetBlock) end
+		if Enabled() then ApplyTrackerColors() end
 	end)
 end
 
