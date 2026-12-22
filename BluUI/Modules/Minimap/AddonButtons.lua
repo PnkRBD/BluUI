@@ -6,7 +6,6 @@ BUI.AddonButtons = AddonButtons
 local LDBIcon = LibStub('LibDBIcon-1.0')
 
 local LDB_PREFIX = 'LibDBIcon10_'
-local OWN_BUTTON = LDB_PREFIX .. BUI.ADDON_NAME
 local ICON_CROP = 0.08
 
 -- the round rim and backing every minimap button comes with
@@ -142,8 +141,7 @@ function Icon:Park()
 end
 
 local function IsHidden(icon)
-	if icon.key == OWN_BUTTON and BUI.IsMinimapButtonHidden() then return true end
-	return icon.key and HiddenNames()[icon.key]
+	return icon.off or icon.key and HiddenNames()[icon.key]
 end
 
 function AddonButtons.Refresh()
@@ -157,9 +155,6 @@ end
 local QueueRefresh = BUI.Dispatcher.New(AddonButtons.Refresh)
 
 local function Capture(button)
-	if captured[button] then return end
-	captured[button] = true
-
 	local icon = setmetatable({ key = button:GetName(), button = button, art = FindIcon(button), real = Freeze(button), crop = ICON_CROP }, Icon)
 	for _, region in ipairs({ button:GetRegions() }) do
 		if region ~= icon.art and region:IsObjectType('Texture') and IsRim(region) then region:Hide() end
@@ -171,6 +166,7 @@ local function Capture(button)
 	button:HookScript('OnEnter', BUI.Minimap.TooltipByMap)
 
 	icon:Park()
+	captured[button] = icon
 	icons[#icons + 1] = icon
 	QueueRefresh()
 end
@@ -181,9 +177,29 @@ local function ScanChildren(parent)
 	end
 end
 
+local function CaptureFromLibrary(button)
+	Capture(button)
+	captured[button].off = button.db and button.db.hide
+end
+
+-- addons turn their own buttons on and off through the library
+function AddonButtons.Watch()
+	LDBIcon.RegisterCallback(AddonButtons, 'LibDBIcon_IconCreated', function(_, button) CaptureFromLibrary(button) end)
+
+	local function Switched(_, name)
+		local button = LDBIcon:GetMinimapButton(name)
+		if not captured[button] then return end
+		captured[button].off = not button:IsShown()
+		QueueRefresh()
+	end
+	for _, method in ipairs({ 'Show', 'Hide', 'Refresh' }) do hooksecurefunc(LDBIcon, method, Switched) end
+end
+
 function AddonButtons.Start()
-	LDBIcon.RegisterCallback(AddonButtons, 'LibDBIcon_IconCreated', function(_, button) Capture(button) end)
-	for _, name in ipairs(LDBIcon:GetButtonList()) do Capture(LDBIcon:GetMinimapButton(name)) end
+	for _, name in ipairs(LDBIcon:GetButtonList()) do
+		local button = LDBIcon:GetMinimapButton(name)
+		if not captured[button] then CaptureFromLibrary(button) end
+	end
 	ScanChildren(_G.Minimap)
 	ScanChildren(_G.MinimapBackdrop)
 end
