@@ -31,6 +31,9 @@ local TAB_GAP = 40
 local TABS_MARGIN = 8
 local BUTTON_GAP = 10
 local HEADER_GAP = 26
+local PLAIN_TITLE = 24
+local PLAIN_GAP = 12
+local PLAIN_PREVIEW = 264
 local BOTTOM_GAP = 24
 local PREVIEW_GAP = 16
 local PREVIEW_RADIUS = 8
@@ -59,7 +62,7 @@ local TOGGLE_INSET = 20
 local ENABLE_GAP = 12
 local BUTTON_STYLES = {
 	primary = { fill = 'accent', text = 'onAccent', solid = true },
-	control = { fill = 'control', text = 'controlText', solid = true },
+	control = { text = 'text', outlined = true },
 	secondary = { fill = 'secondary', text = 'secondaryText' },
 	danger = { fill = 'secondary', text = 'danger' },
 }
@@ -322,6 +325,7 @@ function Layout.TableKit(window)
 		edges[4]:SetPoint('TOPRIGHT')
 		edges[4]:SetPoint('BOTTOMRIGHT')
 		Widget.HairlineWidth(edges[4])
+		return edges
 	end
 
 	function kit.Input(parent, width, spec)
@@ -374,17 +378,32 @@ function Layout.TableKit(window)
 		return box
 	end
 
+	-- dark box, thin outline, brighter outline under the mouse
+	local function OutlinedBox(button)
+		local edges = kit.Box(button, 'input', 'inputEdge')
+		local function PaintEdges(role)
+			for _, edge in ipairs(edges) do window:Paint(edge, role) end
+		end
+		button:SetScript('OnEnter', function() PaintEdges('faint') end)
+		button:SetScript('OnLeave', function() PaintEdges('inputEdge') end)
+	end
+
 	function kit.Button(parent, text, style, onClick, icon, active)
 		local look = BUTTON_STYLES[style or 'secondary']
 		local button = CreateFrame('Button', nil, parent)
-		local fill = window:Fill(button, look.fill)
-		fill:SetAllPoints()
-		Overlay(button, look.solid)
+		local fill
+		if look.outlined then
+			OutlinedBox(button)
+		else
+			fill = window:Fill(button, look.fill)
+			fill:SetAllPoints()
+			Overlay(button, look.solid)
+		end
 		if icon then
 			button.glyph = kit.Glyph(button, icon, 12, look.text)
 			button.glyph:SetPoint('LEFT', 12, 0)
 		end
-		local label = kit.Text(button, text, 12, look.text)
+		local label = kit.Text(button, text, 12, look.text, nil, 'control')
 		button:SetHeight(CONTROL_HEIGHT)
 		local minWidth = 0
 		local function Measure()
@@ -427,13 +446,12 @@ function Layout.TableKit(window)
 	function kit.Dropdown(parent, width, items)
 		local button = CreateFrame('Button', nil, parent)
 		button:SetSize(width, CONTROL_HEIGHT)
-		window:Fill(button, 'control'):SetAllPoints()
-		Overlay(button, true)
-		local label = kit.Text(button, '', 12, 'controlText')
+		OutlinedBox(button)
+		local label = kit.Text(button, '', 12, 'text', nil, 'control')
 		label:SetPoint('LEFT', 12, 0)
 		label:SetPoint('RIGHT', -28, 0)
 		label:SetWordWrap(false)
-		kit.Glyph(button, 'dropdown', 9, 'controlText'):SetPoint('RIGHT', -12, 0)
+		kit.Glyph(button, 'dropdown', 9, 'text'):SetPoint('RIGHT', -12, 0)
 		button:SetScript('OnClick', function(self)
 			Controls.ContextMenu(items(), { anchor = self, width = math.max(self:GetWidth(), 170), offsetY = -4, window = window })
 		end)
@@ -535,13 +553,13 @@ function Layout.TableKit(window)
 
 	function kit.Search(parent, placeholder, onChange)
 		local box = CreateFrame('Frame', nil, parent)
-		box:SetSize(SEARCH_WIDTH, SEARCH_HEIGHT)
-		window:Fill(box, 'input'):SetAllPoints()
+		box:SetSize(SEARCH_WIDTH, CONTROL_HEIGHT)
+		kit.Box(box, 'input', 'inputEdge')
 		local icon = box:CreateTexture(nil, 'ARTWORK')
 		icon:SetTexture('Interface\\Common\\UI-Searchbox-Icon')
 		icon:SetSize(14, 14)
 		icon:SetPoint('LEFT', 12, -1)
-		window:Paint(icon, 'faint')
+		window:Paint(icon, 'muted')
 		local edit = CreateFrame('EditBox', nil, box)
 		edit:SetPoint('LEFT', icon, 'RIGHT', 8, 1)
 		edit:SetPoint('RIGHT', -30, 0)
@@ -550,7 +568,7 @@ function Layout.TableKit(window)
 		BUILib.WriteFont(edit, window.font, 12, '')
 		window:Paint(edit, 'text')
 		window:SetFontRole(edit, 'control')
-		local hint = kit.Text(edit, placeholder, 12, 'faint')
+		local hint = kit.Text(edit, placeholder, 12, 'muted')
 		hint:SetPoint('LEFT')
 		hint:SetPoint('RIGHT')
 		hint:SetJustifyH('LEFT')
@@ -597,6 +615,40 @@ function Layout.TableKit(window)
 		return toggle
 	end
 
+	-- anchors right to left, hands back whatever ended up leftmost
+	local function HeaderTools(parent, tools, anchor)
+		local gap = TOGGLE_INSET
+		for index = #tools, 1, -1 do
+			local spec = tools[index]
+			local tool, leftmost
+			if spec.icon == 'enable' then
+				tool = kit.Switch(parent, spec.get, function(value)
+					spec.set(value)
+					window:Repaint()
+				end)
+				leftmost = kit.Text(parent, spec.label or 'Enabled', 13, 'text')
+				leftmost:SetPoint('RIGHT', tool, 'LEFT', -ENABLE_GAP, 0)
+			else
+				tool = kit.Tool(parent, spec)
+				leftmost = tool
+			end
+			if anchor then
+				tool:SetPoint('RIGHT', anchor, 'LEFT', -gap, 0)
+			else
+				tool:SetPoint('RIGHT', parent, 'TOPRIGHT', 0, -SEARCH_HEIGHT / 2)
+			end
+			anchor, gap = leftmost, TOGGLE_GAP
+		end
+		return anchor
+	end
+
+	function kit.PlainHeader(parent, title, placeholder, onSearch, tools)
+		kit.Text(parent, title, PLAIN_TITLE, 'text'):SetPoint('LEFT', parent, 'TOPLEFT', 0, -SEARCH_HEIGHT / 2)
+		local leftmost = HeaderTools(parent, tools)
+		if onSearch then kit.Search(parent, placeholder, onSearch):SetPoint('RIGHT', leftmost, 'LEFT', -TOGGLE_INSET, 0) end
+		return SEARCH_HEIGHT
+	end
+
 	function kit.Header(parent, icon, title, placeholder, onSearch, tools, back)
 		local badge
 		if back then
@@ -616,38 +668,20 @@ function Layout.TableKit(window)
 				Widget.HideTip()
 			end)
 			badge:SetScript('OnClick', back.onClick)
-		else
+		elseif icon then
 			badge = kit.Disc(parent, 30, 'text')
 			kit.Glyph(parent, icon, 14, 'page', 'OVERLAY'):SetPoint('CENTER', badge)
 		end
-		badge:SetPoint('TOPLEFT', 0, -2)
-		kit.Text(parent, title, 22, 'text'):SetPoint('LEFT', badge, 'RIGHT', 12, 0)
-		local search = onSearch and kit.Search(parent, placeholder, onSearch)
-		if search then search:SetPoint('TOPRIGHT') end
-		if tools then
-			local anchor, gap = search, TOGGLE_INSET
-			for index = #tools, 1, -1 do
-				local spec = tools[index]
-				local tool, leftmost
-				if spec.icon == 'enable' then
-					tool = kit.Switch(parent, spec.get, function(value)
-						spec.set(value)
-						window:Repaint()
-					end)
-					leftmost = kit.Text(parent, spec.label or 'Enabled', 13, 'text')
-					leftmost:SetPoint('RIGHT', tool, 'LEFT', -ENABLE_GAP, 0)
-				else
-					tool = kit.Tool(parent, spec)
-					leftmost = tool
-				end
-				if anchor then
-					tool:SetPoint('RIGHT', anchor, 'LEFT', -gap, 0)
-				else
-					tool:SetPoint('RIGHT', parent, 'TOPRIGHT', 0, -SEARCH_HEIGHT / 2)
-				end
-				anchor, gap = leftmost, TOGGLE_GAP
-			end
+		local heading = kit.Text(parent, title, 22, 'text')
+		if badge then
+			badge:SetPoint('TOPLEFT', 0, -2)
+			heading:SetPoint('LEFT', badge, 'RIGHT', 12, 0)
+		else
+			heading:SetPoint('LEFT', parent, 'TOPLEFT', 0, -SEARCH_HEIGHT / 2)
 		end
+		local search = onSearch and kit.Search(parent, placeholder, onSearch)
+		if search then search:SetPoint('RIGHT', parent, 'TOPRIGHT', 0, -SEARCH_HEIGHT / 2) end
+		if tools then HeaderTools(parent, tools, search) end
 		return SEARCH_HEIGHT
 	end
 
@@ -785,7 +819,9 @@ function Layout.TableKit(window)
 			local rightmost = self.buttons[#self.buttons]
 			if stacked and rightmost then
 				rightmost:ClearAllPoints()
-				rightmost:SetPoint('BOTTOMRIGHT', frame, 'TOPRIGHT', 0, -(pad + leftHeight))
+				-- no description, so the button sits level with the title
+				local drop = description and 0 or math.floor((CONTROL_HEIGHT - kit.Height(title)) / 2)
+				rightmost:SetPoint('BOTTOMRIGHT', frame, 'TOPRIGHT', 0, -(pad + leftHeight + drop))
 			elseif self.buttons[1] then
 				self.buttons[1]:ClearAllPoints()
 				self.buttons[1]:SetPoint('TOPLEFT', 0, -(pad + leftHeight + 28))
@@ -814,8 +850,32 @@ function Layout.TableKit(window)
 	return kit
 end
 
+-- name on the left, picture right under it, no lines anywhere
+local function PlainHead(tab, kit, spec, block, onSearch, inset)
+	local head = CreateFrame('Frame', nil, tab.pinned)
+	head:SetPoint('TOPLEFT')
+	head:SetSize(tab.width, 1)
+	local headTop = kit.PlainHeader(head, spec.title, spec.placeholder, onSearch, spec.tools) + PLAIN_GAP
+	local preview = spec.preview
+	local card
+	if preview then
+		card = kit.ArtCard(head, tab.width - inset, PLAIN_PREVIEW, preview.art, preview.title)
+		card:SetPoint('TOPLEFT', inset, -headTop)
+		preview.build(card, kit)
+	end
+	local function ShowPreview(shown)
+		shown = card ~= nil and shown
+		if card then card:SetShown(shown) end
+		local height = headTop + (shown and PLAIN_PREVIEW or 0)
+		tab:SetPinnedHeight(height)
+		return height
+	end
+	return head, ShowPreview(true), Layout.AlignPinned(tab, head, block), headTop, ShowPreview
+end
+
 function Layout.PinnedHead(tab, kit, spec, block, onSearch, inset)
 	inset = inset or 0
+	if spec.plain then return PlainHead(tab, kit, spec, block, onSearch, inset) end
 	local head = CreateFrame('Frame', nil, tab.pinned)
 	head:SetPoint('TOPLEFT')
 	head:SetSize(tab.width, 1)

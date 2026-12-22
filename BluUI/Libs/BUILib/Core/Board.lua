@@ -21,6 +21,7 @@ local CAPTION_FONT = 11
 local CAPTION_LINE_GAP = 12
 local PLAIN_ROW = 44
 local COMPACT_ROW = 38
+local HALF_LINE_INSET = 10
 local CONTROL_GAP = 12
 local ICON_SIZE = 24
 local DRAG_ROW = 44
@@ -52,9 +53,10 @@ Board.__index = Board
 local function RowTip(row, tip)
 	if not tip then return end
 	row:EnableMouse(true)
-	row:HookScript('OnEnter', function(self) Widget.ShowTip(self, tip) end)
+	row:HookScript('OnEnter', function(self) Widget.ShowTip(self, type(tip) == 'function' and tip() or tip) end)
 	row:HookScript('OnLeave', Widget.HideTip)
 end
+Layout.RowTip = RowTip
 
 function Board:AddCaption(text, tip, buttons)
 	local kit = self.kit
@@ -188,9 +190,34 @@ function Board:AddColor(name, sub, spec)
 	})
 end
 
+-- two short settings on one row, line in the middle
+function Board:AddHalves()
+	local row = Section.AddRow(self, '')
+	row:SetHeight(COMPACT_ROW)
+	local half = math.floor(self.panelWidth / 2)
+	local left = CreateFrame('Frame', nil, row)
+	left:SetPoint('LEFT')
+	left:SetSize(half, COMPACT_ROW)
+	local right = CreateFrame('Frame', nil, row)
+	right:SetPoint('RIGHT')
+	right:SetSize(self.panelWidth - half, COMPACT_ROW)
+	local line = self.window:Fill(row, 'captionLine', 'ARTWORK')
+	line:SetPoint('TOPLEFT', half, -HALF_LINE_INSET)
+	line:SetPoint('BOTTOMLEFT', half, HALF_LINE_INSET)
+	Widget.HairlineWidth(line)
+	return left, right
+end
+
 function Board:AddTools(name, sub, tools, after, icon)
 	local kit = self.kit
-	local row = Section.AddRow(self, sub and (name .. ' ' .. sub) or name)
+	local words = sub and (name .. ' ' .. sub) or name
+	local row = tools.half
+	if row then
+		local entry = self.rows[#self.rows]
+		entry.search = entry.search .. ' ' .. words:lower()
+	else
+		row = Section.AddRow(self, words)
+	end
 	if self.compact then
 		RowTip(row, sub)
 		sub = nil
@@ -220,7 +247,7 @@ function Board:AddTools(name, sub, tools, after, icon)
 	end
 	local title, subtitle = kit.RowTitle(row, name, sub, x)
 	local placer = kit.Tools(row, tools, after)
-	local textWidth = self.panelWidth - x - kit.ROW_INSET - CONTROL_GAP
+	local textWidth = (tools.half and row:GetWidth() or self.panelWidth) - x - kit.ROW_INSET - CONTROL_GAP
 	row.tools = {
 		widths = placer.widths,
 		Place = function(slots)
@@ -230,6 +257,7 @@ function Board:AddTools(name, sub, tools, after, icon)
 		end,
 	}
 	row.controls = placer.controls
+	if tools.half then row.tools.Place(placer.widths) end
 	return row, title, subtitle
 end
 

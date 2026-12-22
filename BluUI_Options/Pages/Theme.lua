@@ -51,7 +51,7 @@ local COLOR_SECTIONS = {
 			{ role = 'cardEdge', name = 'Card outline', sub = 'The thin line around each card' },
 			{ role = 'rule', name = 'Lines', sub = 'Between rows and beside the rail' },
 			{ role = 'dots', name = 'Dots', sub = 'Under headers, tabs and sections' },
-			{ role = 'input', name = 'Inputs', sub = 'The search field' },
+			{ role = 'input', name = 'Inputs', sub = 'Dropdowns, buttons, number boxes and the search field' },
 		},
 	},
 	{
@@ -73,9 +73,9 @@ local COLOR_SECTIONS = {
 	},
 	{
 		title = 'Controls',
-		description = 'Dropdowns and the grey buttons. The colored buttons follow your accent color.',
+		description = 'The grey buttons and slider tracks. The colored buttons follow your accent color.',
 		roles = {
-			{ role = 'control', name = 'Dropdowns', sub = 'Menus like Default and Custom' },
+			{ role = 'control', name = 'Controls', sub = 'Slider tracks' },
 			{ role = 'secondary', name = 'Buttons', sub = 'Actions like Reset' },
 		},
 	},
