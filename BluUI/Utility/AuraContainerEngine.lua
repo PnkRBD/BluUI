@@ -741,8 +741,9 @@ local function SyncButtonDriver(driver, wanted, spellSet, stamp, width, height, 
 	end
 	driver.init, driver.style = init, style
 	if not driver.container or driver.stamp ~= stamp then
-		if BUI.Tools.ShouldAurasBeSecret() or BUI.Tools.AuraQueriesBlocked() then
-			if driver.container and not driver.bound then
+		-- restyling has to wait for the secrets, a new one can be made any time
+		if driver.container and (BUI.Tools.ShouldAurasBeSecret() or BUI.Tools.AuraQueriesBlocked()) then
+			if not driver.bound then
 				driver.container:Show()
 				Engine.BindUnit(driver.container, 'player')
 				driver.bound = true

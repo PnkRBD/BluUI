@@ -63,12 +63,16 @@ local function FrameFor(entry)
 	return entry.frame
 end
 
+local function IsWatched(spells, spellID)
+	return spellID and not IsSecret(spellID) and spells[spellID]
+end
+
 local function MatchedSpell(info, spells)
 	if not info then return end
-	if spells[info.spellID] then return info.spellID end
-	if info.overrideSpellID and spells[info.overrideSpellID] then return info.overrideSpellID end
+	if IsWatched(spells, info.spellID) then return info.spellID end
+	if IsWatched(spells, info.overrideSpellID) then return info.overrideSpellID end
 	for _, linkedID in ipairs(info.linkedSpellIDs) do
-		if spells[linkedID] then return linkedID end
+		if IsWatched(spells, linkedID) then return linkedID end
 	end
 end
 
@@ -81,7 +85,8 @@ function BUI.BuffTracking.NewCDMScan(spells, onRebuilt)
 
 	function scan.Build()
 		waiting = Tools.ShouldAurasBeSecret()
-		if waiting then return end
+		-- after a reload in a key there is nothing to keep yet, so look anyway
+		if waiting and next(entries) then return end
 
 		wipe(entries)
 		HookViewers()
