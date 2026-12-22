@@ -222,6 +222,9 @@ Modules\Markers\Markers.lua
 Modules\BuffFrames\BuffFrames.lua
 Modules\MoveFrames\MoveFrames.lua
 Modules\Bloodlust\Bloodlust.lua
+Modules\CDAnnouncer\Entries.lua
+Modules\CDAnnouncer\Rows.lua
+Modules\CDAnnouncer\Cooldowns.lua
 Modules\CDAnnouncer\CDAnnouncer.lua
 Modules\CooldownFlash\CooldownFlash.lua
 Modules\StreamerTools\GCDHistory.lua
