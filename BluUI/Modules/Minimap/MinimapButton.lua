@@ -1,7 +1,8 @@
 local _, BUI = ...
-local LibDBIcon     = LibStub('LibDBIcon-1.0')
-local LibDataBroker = LibStub('LibDataBroker-1.1')
-local dataObject = LibDataBroker:NewDataObject(BUI.ADDON_NAME, {
+
+local LibDBIcon = LibStub('LibDBIcon-1.0')
+
+local launcher = LibStub('LibDataBroker-1.1'):NewDataObject(BUI.ADDON_NAME, {
 	type = 'launcher',
 	text = BUI.ADDON_NAME,
 	icon = BUI.C.ICON_PATH,
@@ -14,25 +15,25 @@ local dataObject = LibDataBroker:NewDataObject(BUI.ADDON_NAME, {
 	end,
 })
 
-function BUI.InitializeMinimapButton()
-	LibDBIcon:Register(BUI.ADDON_NAME, dataObject, BUI.GetDB().general.minimapButton)
+local function Saved()
+	return BUI.GetDB().general.minimapButton
 end
 
+function BUI.InitializeMinimapButton()
+	LibDBIcon:Register(BUI.ADDON_NAME, launcher, Saved())
+end
+
+-- a new profile brings its own settings, so hand them over again
 function BUI.RefreshMinimapButton()
-	LibDBIcon:Refresh(BUI.ADDON_NAME, BUI.GetDB().general.minimapButton)
+	LibDBIcon:Refresh(BUI.ADDON_NAME, Saved())
 end
 
 function BUI.IsMinimapButtonHidden()
-	return BUI.GetDB().general.minimapButton.hide
+	return Saved().hide
 end
 
 function BUI.SetMinimapButtonHidden(hide)
-	local db = BUI.GetDB().general.minimapButton
-	db.hide = hide and true or false
-	if db.hide then
-		LibDBIcon:Hide(BUI.ADDON_NAME)
-	else
-		LibDBIcon:Show(BUI.ADDON_NAME)
-	end
+	Saved().hide = hide
+	BUI.RefreshMinimapButton()
 	BUI.AddonButtons.Refresh()
 end

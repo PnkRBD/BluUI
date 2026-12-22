@@ -3,36 +3,23 @@ local _, BUI = ...
 local AddonButtons = {}
 BUI.AddonButtons = AddonButtons
 
-local Pixel = BUI.Pixel
-local WoWMinimap = _G.Minimap
 local LDBIcon = LibStub('LibDBIcon-1.0')
 
 local LDB_PREFIX = 'LibDBIcon10_'
 local OWN_BUTTON = LDB_PREFIX .. BUI.ADDON_NAME
-local BORDER_TEXTURE_FILEID = 136430
-local BACKGROUND_TEXTURE_FILEID = 136467
 local ICON_CROP = 0.08
 
-local IGNORED_NAMES = {
-	GameTimeFrame = true,
-	MinimapBackdrop = true,
-	TimeManagerClockButton = true,
-	QueueStatusButton = true,
-	ExpansionLandingPageMinimapButton = true,
-	AddonCompartmentFrame = true,
-}
+-- the round rim and backing every minimap button comes with
+local RIM_FILES = { [136430] = true, [136467] = true }
+local RIM_NAMES = { 'minimap%-trackingborder', 'ui%-minimap%-background' }
 
-local IGNORED_PATTERNS = {
-	'^GatherMatePin%d+$',
-	'^HandyNotes.*Pin$',
-}
+local NOT_ADDONS = { QueueStatusButton = true, ExpansionLandingPageMinimapButton = true }
+local MAP_PINS = { '^GatherMatePin%d+$', '^HandyNotes.*Pin$' }
 
 local FROZEN_METHODS = { 'SetPoint', 'ClearAllPoints', 'SetParent', 'SetScale', 'SetSize', 'SetWidth', 'SetHeight' }
 
-local buttons = {}
+local icons = {}
 local captured = {}
-
-local function DoNothing() end
 
 local parking = CreateFrame('Frame')
 parking:Hide()
@@ -41,224 +28,176 @@ local function HiddenNames()
 	return BUI.GetDB().interface.iconBars.hidden
 end
 
-local function ShouldIgnore(frame)
-	local name = frame:GetName()
-	if not name then return false end
-	if IGNORED_NAMES[name] then return true end
-	for patternIndex = 1, #IGNORED_PATTERNS do
-		if name:match(IGNORED_PATTERNS[patternIndex]) then return true end
+local function MatchesAny(text, patterns)
+	for _, pattern in ipairs(patterns) do
+		if text:find(pattern) then return true end
 	end
 	return false
 end
 
-local function ClassifyTexture(region)
-	local path = region:GetTexture()
-	if path == BORDER_TEXTURE_FILEID
-		or (type(path) == 'string' and path:lower():find('minimap%-trackingborder')) then
-		return 'border'
-	end
-	if path == BACKGROUND_TEXTURE_FILEID
-		or (type(path) == 'string' and path:lower():find('ui%-minimap%-background')) then
-		return 'background'
-	end
-	return 'content'
+local function IsRim(texture)
+	local file = texture:GetTexture()
+	return RIM_FILES[file] or type(file) == 'string' and MatchesAny(file:lower(), RIM_NAMES)
 end
 
-local function FindIconTexture(button)
-	local icon = button.Icon or button.icon
-	if icon and icon.IsObjectType and icon:IsObjectType('Texture') then return icon end
+local function SaysIcon(texture)
+	local file = texture:GetTexture()
+	return texture:GetDebugName():lower():find('icon', 1, true) or type(file) == 'string' and file:lower():find('icon', 1, true)
+end
 
-	if button.GetNormalTexture then
-		local normal = button:GetNormalTexture()
-		if normal and (normal:GetTexture() or normal:GetAtlas()) and ClassifyTexture(normal) == 'content' then
-			return normal
-		end
-	end
-
+-- no name to go by, so take what says icon, or else the biggest picture
+local function GuessIcon(button)
 	local best, bestArea
-	for _, region in pairs({ button:GetRegions() }) do
-		if region:IsObjectType('Texture') and ClassifyTexture(region) == 'content' then
-			local layer = region:GetDrawLayer()
-			if layer == 'BACKGROUND' or layer == 'ARTWORK' then
-				local texturePath = region:GetTexture()
-				if region:GetDebugName():lower():find('icon', 1, true) or (type(texturePath) == 'string' and texturePath:lower():find('icon', 1, true)) then
-					return region
-				end
-				local width, height = region:GetSize()
-				local area = width * height
-				if not bestArea or area > bestArea then best, bestArea = region, area end
-			end
+	for _, region in ipairs({ button:GetRegions() }) do
+		local layer = region:IsObjectType('Texture') and region:GetDrawLayer()
+		if (layer == 'BACKGROUND' or layer == 'ARTWORK') and not IsRim(region) then
+			if SaysIcon(region) then return region end
+
+			local width, height = region:GetSize()
+			if not bestArea or width * height > bestArea then best, bestArea = region, width * height end
 		end
 	end
 	return best
 end
 
-local function HasClickHandler(frame)
-	if frame:HasScript('OnClick') and frame:GetScript('OnClick') then return true end
-	if frame:HasScript('OnMouseUp') and frame:GetScript('OnMouseUp') then return true end
-	if frame:HasScript('OnMouseDown') and frame:GetScript('OnMouseDown') then return true end
+local function FindIcon(button)
+	local named = button.Icon or button.icon
+	if named and named.IsObjectType and named:IsObjectType('Texture') then return named end
+
+	local normal = button.GetNormalTexture and button:GetNormalTexture()
+	if normal and (normal:GetTexture() or normal:GetAtlas()) and not IsRim(normal) then return normal end
+	return GuessIcon(button)
+end
+
+local function TakesClicks(frame)
+	for _, script in ipairs({ 'OnClick', 'OnMouseUp', 'OnMouseDown' }) do
+		if frame:HasScript(script) and frame:GetScript(script) then return true end
+	end
 	return false
 end
 
 local function LooksLikeButton(frame)
 	if frame:IsForbidden() or not frame:IsShown() then return false end
+
+	local name = frame:GetName() or ''
+	if NOT_ADDONS[name] or MatchesAny(name, MAP_PINS) then return false end
+
 	local width, height = frame:GetSize()
-	if width < 16 or height < 16 then return false end
-	if width > 60 or height > 60 then return false end
-	if math.abs(width - height) > 10 then return false end
-	if HasClickHandler(frame) then return true end
-	for _, child in pairs({ frame:GetChildren() }) do
-		if HasClickHandler(child) then return true end
+	if math.min(width, height) < 16 or math.max(width, height) > 60 or math.abs(width - height) > 10 then return false end
+
+	if TakesClicks(frame) then return true end
+	for _, child in ipairs({ frame:GetChildren() }) do
+		if TakesClicks(child) then return true end
 	end
 	return false
 end
 
-local function FreezeButton(button)
+-- the addon keeps trying to move its button, so its calls go nowhere now
+local function Freeze(button)
 	button:SetFixedFrameStrata(false)
 	button:SetFixedFrameLevel(false)
 
-	local original = {}
+	local real = {}
 	for _, method in ipairs(FROZEN_METHODS) do
-		original[method] = button[method]
-		button[method] = DoNothing
+		real[method] = button[method]
+		button[method] = nop
 	end
-	button._buiOriginalFuncs = original
+	return real
 end
 
-local function Park(button)
-	button._buiOnBar = nil
-	button._buiOriginalFuncs.SetParent(button, parking)
-	button:Hide()
-end
-AddonButtons.Park = Park
+local Icon = {}
+Icon.__index = Icon
 
-local function TooltipByMap(button)
-	if button._buiOnBar then BUI.Minimap.TooltipByMap(button) end
+function Icon:Crop()
+	self.art:SetTexCoord(self.crop, 1 - self.crop, self.crop, 1 - self.crop)
 end
 
-local function KeepCrop(icon)
-	local crop = icon._buiCrop
-	if crop then icon:SetTexCoord(crop, 1 - crop, crop, 1 - crop) end
-end
-
-function AddonButtons.Dress(button, parent, size, inset, level, zoom, bordered)
-	local original = button._buiOriginalFuncs
-	if not button._buiTooltipHooked then
-		button._buiTooltipHooked = true
-		button:HookScript('OnEnter', TooltipByMap)
-	end
-	button._buiOnBar = true
-	original.SetParent(button, parent)
-	original.SetScale(button, 1)
-	original.SetSize(button, size, size)
+function Icon:Place(cell, artSize)
+	local button, real = self.button, self.real
+	real.SetParent(button, cell)
+	real.SetScale(button, 1)
+	real.SetSize(button, cell:GetSize())
+	real.ClearAllPoints(button)
+	real.SetPoint(button, 'TOPLEFT', cell, 'TOPLEFT')
 	button:SetFrameStrata('MEDIUM')
-	button:SetFrameLevel(level)
+	button:SetFrameLevel(cell:GetFrameLevel() + 1)
 	button:SetAlpha(1)
 
-	local iconSize = size - inset * 2
-	local icon = button._buiIcon
-	if icon then
-		icon:ClearAllPoints()
-		icon:SetPoint('CENTER')
-		icon:SetSize(iconSize, iconSize)
-		icon._buiCrop = 0.5 - (0.5 - ICON_CROP) / zoom
-		KeepCrop(icon)
-		if icon.UpdateCoord and not icon._buiCropHooked then
-			icon._buiCropHooked = true
-			hooksecurefunc(icon, 'UpdateCoord', KeepCrop)
-		end
-		icon:Show()
+	if self.art then
+		self.crop = 0.5 - (0.5 - ICON_CROP) / BUI.MinimapIconBars.Zoom(self.key)
+		self:Crop()
+		self.art:Show()
 	end
-
-	local highlight = button.GetHighlightTexture and button:GetHighlightTexture()
-	if highlight then
-		highlight:ClearAllPoints()
-		highlight:SetPoint('CENTER')
-		highlight:SetSize(iconSize, iconSize)
+	for _, texture in pairs({ self.art, button.GetHighlightTexture and button:GetHighlightTexture() }) do
+		texture:ClearAllPoints()
+		texture:SetPoint('CENTER')
+		texture:SetSize(artSize, artSize)
 	end
-
-	local border = button._buiBorder
-	border:ClearAllPoints()
-	border:SetPoint('CENTER')
-	border:SetSize(size, size)
-	Pixel.ApplyBorder(border, 1, 0, 0, 0, bordered and 1 or 0)
-	border:Show()
+	button:Show()
 end
 
-local function Shown(button, hidden)
-	local name = button:GetName()
-	if not name then return true end
-	if name == OWN_BUTTON and BUI.IsMinimapButtonHidden() then return false end
-	return not hidden[name]
+function Icon:Park()
+	self.real.SetParent(self.button, parking)
+	self.button:Hide()
 end
 
-local function Relayout()
-	local hidden = HiddenNames()
+local function IsHidden(icon)
+	if icon.key == OWN_BUTTON and BUI.IsMinimapButtonHidden() then return true end
+	return icon.key and HiddenNames()[icon.key]
+end
+
+function AddonButtons.Refresh()
 	local shown = {}
-	for index = 1, #buttons do
-		local button = buttons[index]
-		if Shown(button, hidden) then shown[#shown + 1] = button else Park(button) end
+	for _, icon in ipairs(icons) do
+		if IsHidden(icon) then icon:Park() else shown[#shown + 1] = icon end
 	end
-	BUI.MinimapIconBars.SetButtons(shown)
+	BUI.MinimapIconBars.SetAddonIcons(shown)
 end
-AddonButtons.Refresh = Relayout
 
-local QueueRelayout = BUI.Dispatcher.New(Relayout)
+local QueueRefresh = BUI.Dispatcher.New(AddonButtons.Refresh)
 
-local function CaptureButton(button)
-	if captured[button] or ShouldIgnore(button) then return end
+local function Capture(button)
+	if captured[button] then return end
 	captured[button] = true
 
-	FreezeButton(button)
-
-	local iconTexture = FindIconTexture(button)
-	for _, region in pairs({ button:GetRegions() }) do
-		if region:IsObjectType('Texture') and region ~= iconTexture and ClassifyTexture(region) ~= 'content' then
-			region:Hide()
-		end
+	local icon = setmetatable({ key = button:GetName(), button = button, art = FindIcon(button), real = Freeze(button), crop = ICON_CROP }, Icon)
+	for _, region in ipairs({ button:GetRegions() }) do
+		if region ~= icon.art and region:IsObjectType('Texture') and IsRim(region) then region:Hide() end
 	end
-	button._buiIcon = iconTexture
-	button._buiBorder = CreateFrame('Frame', nil, button, 'BackdropTemplate')
+	-- the library puts its own crop back on every press
+	if icon.art and icon.art.UpdateCoord then
+		hooksecurefunc(icon.art, 'UpdateCoord', function() icon:Crop() end)
+	end
+	button:HookScript('OnEnter', BUI.Minimap.TooltipByMap)
 
-	Park(button)
-	buttons[#buttons + 1] = button
-	QueueRelayout()
+	icon:Park()
+	icons[#icons + 1] = icon
+	QueueRefresh()
 end
 
 local function ScanChildren(parent)
-	for _, child in pairs({ parent:GetChildren() }) do
-		if not captured[child] and LooksLikeButton(child) then
-			CaptureButton(child)
-		end
+	for _, child in ipairs({ parent:GetChildren() }) do
+		if not captured[child] and LooksLikeButton(child) then Capture(child) end
 	end
-end
-
-local function OnIconCreated(_, button)
-	CaptureButton(button)
 end
 
 function AddonButtons.Start()
-	LDBIcon.RegisterCallback(AddonButtons, 'LibDBIcon_IconCreated', OnIconCreated)
-	for _, name in ipairs(LDBIcon:GetButtonList()) do
-		CaptureButton(LDBIcon:GetMinimapButton(name))
-	end
-	ScanChildren(WoWMinimap)
+	LDBIcon.RegisterCallback(AddonButtons, 'LibDBIcon_IconCreated', function(_, button) Capture(button) end)
+	for _, name in ipairs(LDBIcon:GetButtonList()) do Capture(LDBIcon:GetMinimapButton(name)) end
+	ScanChildren(_G.Minimap)
 	ScanChildren(_G.MinimapBackdrop)
 end
 
 function AddonButtons.Entries()
 	local hidden = HiddenNames()
 	local entries = {}
-	for index = 1, #buttons do
-		local button = buttons[index]
-		local name = button:GetName()
-		if name then
+	for _, icon in ipairs(icons) do
+		if icon.key then
 			entries[#entries + 1] = {
-				id = name,
-				label = (name:gsub('^' .. LDB_PREFIX, '')),
-				icon = button._buiIcon and button._buiIcon:GetTexture(),
-				hidden = hidden[name] == true,
-				live = Shown(button, hidden),
+				key = icon.key,
+				label = (icon.key:gsub('^' .. LDB_PREFIX, '')),
+				icon = icon.art and icon.art:GetTexture(),
+				hidden = hidden[icon.key] == true,
 			}
 		end
 	end
@@ -267,5 +206,5 @@ end
 
 function AddonButtons.SetHidden(name, hide)
 	HiddenNames()[name] = hide or nil
-	Relayout()
+	AddonButtons.Refresh()
 end
