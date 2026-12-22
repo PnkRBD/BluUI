@@ -273,6 +273,7 @@ BUI.Defaults = {
 	},
 	profile = {
 		celebrations = { timedKey = false, raidBoss = false, dungeonBoss = false },
+		dashboardPage = { startPage = 1, painting = 'dungeons', greeting = true },
 		general = {
 			useClassColorTheme = true,
 			themeColor = { 0.8313726186752319, 0, 0.3725490272045136, 1 },
