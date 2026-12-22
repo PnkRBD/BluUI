@@ -21,15 +21,12 @@ local GROUPS = {
     } },
     { name = 'Class Resources', colors = {
         { key = 'arcane',      label = 'Arcane Charges',   def = { 0.10, 0.45, 0.95 } },
-        { key = 'cp_charged',  label = 'Charged Combo',    def = { 0.30, 0.55, 0.95 } },
         { key = 'chi',         label = 'Chi',              def = { 0.55, 0.90, 0.70 } },
         { key = 'combo',       label = 'Combo Points',     def = { 0.90, 0.30, 0.30 } },
         { key = 'essence',     label = 'Essence',          def = { 0.39, 0.78, 0.88 } },
         { key = 'holypower',   label = 'Holy Power',       def = { 0.95, 0.90, 0.60 } },
         { key = 'icicles',     label = 'Icicles',          def = { 0.455, 0.851, 0.965 } },
         { key = 'mw',          label = 'Maelstrom Weapon', def = { 0.00, 0.50, 1.00 } },
-        { key = 'rune_ready',  label = 'Rune (Ready)',     def = { 0.85, 0.85, 0.90 } },
-        { key = 'rune_charge', label = 'Rune (Recharging)',def = { 0.55, 0.55, 0.55 } },
         { key = 'soulfrag',    label = 'Soul Fragments',   def = { 0.74, 0.27, 0.99 } },
         { key = 'soulshards',  label = 'Soul Shards',      def = { 0.58, 0.36, 0.62 } },
     } },
@@ -106,7 +103,6 @@ local RESOURCE_KEY = {
     essence      = 'essence',
     mwStacks     = 'mw',
     icicles      = 'icicles',
-    runes        = 'rune_ready',
 }
 
 local function Get(key)
