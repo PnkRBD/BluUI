@@ -174,7 +174,11 @@ local function Paint()
 	local phase = BeastCycle.Phase()
 	if not placing then
 		if not settings.enabled or not BeastCycle.IsTalented() then return Hide() end
-		if settings.showOnlyInCombat and (phase == 'off' or not Display.IsInCombat()) then return Hide() end
+		if settings.showOnlyInCombat and (phase == 'off' or not Display.IsInCombat()) then
+			-- has to exist before the pull, it can't be made while auras are secret
+			SyncSwipe(true)
+			return Hide()
+		end
 	end
 
 	root:Show()
@@ -220,6 +224,7 @@ Events:OnLogin('BuffTrackingPackLeader', function()
 	swipe = Engine.NewAuraDriver(current)
 	tracker.Refresh()
 
-	-- so 'only in combat' hides it again
+	-- for 'only in combat'
+	Events:Register('PLAYER_REGEN_DISABLED', 'BuffTrackingPackLeader', BeastCycle.MarkChanged)
 	Events:Register('PLAYER_REGEN_ENABLED', 'BuffTrackingPackLeader', BeastCycle.MarkChanged)
 end, 'buffTracking')
