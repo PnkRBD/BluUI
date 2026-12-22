@@ -101,8 +101,8 @@ for _, pair in ipairs({
 end
 local PICK_TABS = { 'All', 'Map icons', 'Addon buttons' }
 
-local MINIMAP_YARDS = { 466.67, 400, 333.33, 266.67, 200, 133.33 }
-local ADT_TILE = 533.3333333333333
+-- Darnassus, because it's pretty
+local PREVIEW_PICTURE = 207727
 
 local preview
 local fonts
@@ -368,10 +368,6 @@ local function BuildPreview(band)
 		return pixels
 	end
 
-	local function YardsAtZoom()
-		return MINIMAP_YARDS[Minimap:GetZoom() + 1]
-	end
-
 	local borderFrame = CreateFrame('Frame', nil, stage)
 	borderFrame:SetPoint('CENTER')
 	local borderBackground = borderFrame:CreateTexture(nil, 'BACKGROUND', nil, -1)
@@ -385,12 +381,11 @@ local function BuildPreview(band)
 	mapFrame:SetClipsChildren(true)
 	local mapBackground = mapFrame:CreateTexture(nil, 'BACKGROUND')
 	mapBackground:SetAllPoints()
+	mapBackground:SetTexture(PREVIEW_PICTURE)
 
-	local content = CreateFrame('Frame', nil, mapFrame)
-	content:SetAllPoints()
 	local overlay = CreateFrame('Frame', nil, mapFrame)
 	overlay:SetAllPoints()
-	overlay:SetFrameLevel(content:GetFrameLevel() + 1)
+	overlay:SetFrameLevel(mapFrame:GetFrameLevel() + 2)
 
 	local vignette = overlay:CreateTexture(nil, 'ARTWORK', nil, 2)
 	vignette:SetAllPoints(mapFrame)
@@ -437,118 +432,6 @@ local function BuildPreview(band)
 	hint:SetPoint('BOTTOM', card, 'BOTTOM', 0, 6)
 	hint:SetTextColor(0.42, 0.42, 0.47, 0.9)
 	hint:SetText('Drag bars and text to move them  ·  Click a bar to edit it')
-
-	local tilePool = {}
-	local tileCache, tileCacheDir
-
-	local function DecodeTiles(dir)
-		if tileCacheDir == dir then return tileCache end
-		tileCacheDir, tileCache = dir, nil
-		local stream = dir and BUI.MinimapTiles[dir]
-		if not stream then return nil end
-		local tiles = {}
-		local tileIndex, fileDataID = 0, 0
-		for indexToken, fileToken in stream:gmatch('([^;.]+)%.([^;]+)') do
-			tileIndex = tileIndex + (indexToken:sub(1, 1) == '!' and -tonumber(indexToken:sub(2), 36) or tonumber(indexToken, 36))
-			fileDataID = fileDataID + (fileToken:sub(1, 1) == '!' and -tonumber(fileToken:sub(2), 36) or tonumber(fileToken, 36))
-			tiles[tileIndex] = fileDataID
-		end
-		tileCache = tiles
-		return tiles
-	end
-
-	local function Tile(index)
-		local tile = tilePool[index]
-		if not tile then
-			tile = content:CreateTexture(nil, 'BACKGROUND')
-			tilePool[index] = tile
-		end
-		return tile
-	end
-
-	local function ApplyMapArt()
-		local mapID = C_Map.GetBestMapForUnit('player')
-		if not mapID then return end
-		local layer = C_Map.GetMapArtLayers(mapID)[1]
-		if not layer or layer.tileWidth <= 0 then return end
-		local textures = C_Map.GetMapArtLayerTextures(mapID, 1)
-		if #textures == 0 then return end
-
-		local position = C_Map.GetPlayerMapPosition(mapID, 'player')
-		local playerX = position and position.x or 0.5
-		local playerY = position and position.y or 0.5
-
-		local yards = YardsAtZoom()
-		local worldWidth, worldHeight = C_Map.GetMapWorldSize(mapID)
-		local fracX = worldWidth > 0 and min(1, yards / worldWidth) or 0.25
-		local fracY = worldHeight > 0 and min(1, yards / worldHeight) or 0.25
-
-		local windowWidth = fracX * layer.layerWidth
-		local windowHeight = fracY * layer.layerHeight
-		local centerX = max(windowWidth / 2, min(layer.layerWidth - windowWidth / 2, playerX * layer.layerWidth))
-		local centerY = max(windowHeight / 2, min(layer.layerHeight - windowHeight / 2, playerY * layer.layerHeight))
-		local left, top = centerX - windowWidth / 2, centerY - windowHeight / 2
-
-		local scaleX = PREVIEW_MAP / windowWidth
-		local scaleY = PREVIEW_MAP / windowHeight
-		local cols = math.ceil(layer.layerWidth / layer.tileWidth)
-		local tileCount = 0
-		for textureIndex = 1, #textures do
-			local tileX = ((textureIndex - 1) % cols) * layer.tileWidth
-			local tileY = floor((textureIndex - 1) / cols) * layer.tileHeight
-			if tileX < left + windowWidth and tileX + layer.tileWidth > left
-				and tileY < top + windowHeight and tileY + layer.tileHeight > top then
-				tileCount = tileCount + 1
-				local tile = Tile(tileCount)
-				tile:SetTexture(textures[textureIndex])
-				tile:SetVertexColor(0.75, 0.75, 0.75, 1)
-				tile:SetSize(layer.tileWidth * scaleX, layer.tileHeight * scaleY)
-				tile:ClearAllPoints()
-				tile:SetPoint('TOPLEFT', mapFrame, 'TOPLEFT', (tileX - left) * scaleX, -(tileY - top) * scaleY)
-				tile:Show()
-			end
-		end
-	end
-
-	local function ApplyMapSnapshot()
-		for tileIndex = 1, #tilePool do tilePool[tileIndex]:Hide() end
-		mapBackground:SetColorTexture(0.08, 0.08, 0.08, 1)
-
-		if _G.HybridMinimap and _G.HybridMinimap:IsShown() then
-			ApplyMapArt()
-			return
-		end
-
-		local posX, posY, _, instanceID = UnitPosition('player')
-		if not posX then return end
-		local tiles = DecodeTiles(BUI.MinimapTileDirs[instanceID])
-		if not tiles then return end
-
-		local yards = YardsAtZoom()
-		local half = yards / 2
-		local tilePixelSize = ADT_TILE * (PREVIEW_MAP / yards)
-
-		local columnFraction = 32 - (posY + half) / ADT_TILE
-		local rowFraction = 32 - (posX + half) / ADT_TILE
-		local span = yards / ADT_TILE
-
-		local tileCount = 0
-		for col = floor(columnFraction), floor(columnFraction + span) do
-			for row = floor(rowFraction), floor(rowFraction + span) do
-				local fileDataID = col >= 0 and col <= 63 and row >= 0 and row <= 63 and tiles[col * 64 + row]
-				if fileDataID then
-					tileCount = tileCount + 1
-					local tile = Tile(tileCount)
-					tile:SetTexture(fileDataID)
-					tile:SetVertexColor(1, 1, 1, 1)
-					tile:SetSize(tilePixelSize, tilePixelSize)
-					tile:ClearAllPoints()
-					tile:SetPoint('TOPLEFT', mapFrame, 'TOPLEFT', (col - columnFraction) * tilePixelSize, -(row - rowFraction) * tilePixelSize)
-					tile:Show()
-				end
-			end
-		end
-	end
 
 	local function ApplyBorder()
 		local borderWidth = PreviewMeasure(max(0, interfaceDB.minimapBorderWidth))
@@ -911,7 +794,6 @@ local function BuildPreview(band)
 		scale = PREVIEW_MAP / Minimap:GetWidth()
 		uiScale = scale * UIParent:GetEffectiveScale() / Minimap:GetEffectiveScale()
 		pixel = Widget.OnePixel(stage)
-		ApplyMapSnapshot()
 		ApplyBorder()
 		RefreshBars()
 		PlaceText()

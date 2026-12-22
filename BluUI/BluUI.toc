@@ -33,7 +33,6 @@ Core\Migrations.lua
 
 Data\PlatynatorProfile.lua
 Data\DefaultProfile.lua
-Data\MinimapTiles.lua
 Data\Portals.lua
 Data\PetDebuffs.lua
 
