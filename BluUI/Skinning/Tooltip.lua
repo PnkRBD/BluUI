@@ -969,8 +969,8 @@ function context.info.buildBoards(ui, parent, width, item)
 		return color[1], color[2], color[3], color[4] or 1
 	end
 
-	local function NewBoard(title, description)
-		return BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, title = title, description = description }), 'Reset all')
+	local function NewBoard(title)
+		return BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, compact = true, title = title }), 'Reset all')
 	end
 
 	local build = {}
@@ -978,7 +978,7 @@ function context.info.buildBoards(ui, parent, width, item)
 	function build.text()
 		local fontItems = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
 		table.insert(fontItems, 1, { value = LIBRARY_FONT_OPTION, text = 'Window font' })
-		local text = NewBoard('Font', 'The font on every tooltip line, and how big the tooltip is.')
+		local text = NewBoard('Font')
 		text:AddTools('Font', 'Typeface, size and outline', {
 			{ entries = fontItems, get = Read('font'), set = Store('font'), default = Shipped('font') },
 			{ icon = 'text', tooltip = 'Size and outline', title = 'Font', options = {
@@ -993,7 +993,7 @@ function context.info.buildBoards(ui, parent, width, item)
 	end
 
 	function build.panel()
-		local panel = NewBoard('Colors', 'The box behind the text and the line around it.')
+		local panel = NewBoard('Colors')
 		local function BorderOff()
 			return not settings.border
 		end
@@ -1029,7 +1029,7 @@ function context.info.buildBoards(ui, parent, width, item)
 	end
 
 	function build.health()
-		local health = NewBoard('Health', 'Health percent on player and creature tooltips.')
+		local health = NewBoard('Health')
 		health:AddTools('Health text', 'Where the percent shows', {
 			{ entries = HEALTH_PLACES, get = Read('healthText'), set = Store('healthText'), default = Shipped('healthText') },
 		})
@@ -1037,9 +1037,17 @@ function context.info.buildBoards(ui, parent, width, item)
 	end
 
 	function build.units()
-		local units = NewBoard('Unit info', 'Extra lines on player and creature tooltips.')
+		local units = NewBoard('Unit info')
+		local spare
+		-- two to a row
+		local function Half()
+			local half = spare
+			spare = nil
+			if not half then half, spare = units:AddHalves() end
+			return half
+		end
 		local function Switch(label, about, key)
-			units:AddTools(label, about, { { get = Read(key), set = Store(key), default = Shipped(key) } })
+			units:AddTools(label, about, { half = Half(), { get = Read(key), set = Store(key), default = Shipped(key) } })
 		end
 		units:AddTools('Class icon', "An icon for the player's class", {
 			{ entries = CLASS_ICON_PLACES, get = Read('classIcon'), set = Store('classIcon'), default = Shipped('classIcon') },
@@ -1060,8 +1068,8 @@ function context.info.buildBoards(ui, parent, width, item)
 	end
 
 	function build.lines()
-		local lines = NewBoard('IDs', 'An ID line at the bottom of the tooltip.')
-		lines:AddSwitch('Show IDs', Read('showIDs'), Store('showIDs'), 'The item, spell, NPC, quest, currency, mount or achievement ID')
+		local lines = NewBoard('IDs')
+		lines:AddTools('Show IDs', 'The item, spell, NPC, quest, currency, mount or achievement ID', { { get = Read('showIDs'), set = Store('showIDs'), default = Shipped('showIDs') } })
 		return { lines }
 	end
 
@@ -1089,7 +1097,7 @@ function context.info.buildBoards(ui, parent, width, item)
 	end
 
 	function build.position()
-		local place = NewBoard('Anchors', 'Where each kind of tooltip shows, and whether it shows, out of combat and in combat.')
+		local place = NewBoard('Anchors')
 		place:AddTools('Offset', 'How far from the cursor, for Left or Right of the cursor and Next to it', {
 			{ tooltip = 'Offset', title = 'Offset', options = {
 				{ label = 'Horizontal', min = -100, max = 100, step = 1, get = Read('cursorOffsetX'), set = Store('cursorOffsetX'), default = Shipped('cursorOffsetX') },
