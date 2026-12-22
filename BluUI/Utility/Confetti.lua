@@ -21,6 +21,7 @@ local STAGGER = 0.35
 local CANNON_X = 0.06
 local WIDTH_MIN, WIDTH_RANGE = 7, 5
 local HEIGHT_MIN, HEIGHT_RANGE = 12, 8
+local FALLEN = -(HEIGHT_MIN + HEIGHT_RANGE)
 local SWAY = 14
 local FLIP_MIN = 0.15
 local LEVEL = 500
@@ -46,7 +47,7 @@ local function Step(self, elapsed)
 		if not piece.done then
 			local age = clock - piece.delay
 			local texture = piece.texture
-			if age >= piece.life then
+			if age >= piece.life or piece.y < FALLEN then
 				piece.done = true
 				texture:Hide()
 			elseif age >= 0 then
@@ -147,6 +148,10 @@ function Confetti.Burst(host)
 	layer.clock = 0
 	layer.parity = 0
 	layer:Show()
+end
+
+function Confetti.IsOnScreen()
+	return screenHost ~= nil and screenHost.confettiLayer:IsShown()
 end
 
 function Confetti.BurstOnScreen()
