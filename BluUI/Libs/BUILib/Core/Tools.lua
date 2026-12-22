@@ -13,7 +13,7 @@ local BOX_KINDS = { colorbox = true, barslider = true, onoff = true }
 local BOX_WIDTH = 200
 local BOX_SWATCH = 20
 local BOX_PAD = 5
-local BOX_INSET = 2
+local BOX_INSET = 3
 local BAR_FILL_ALPHA = 0.35
 local ON_OFF = { { value = false, text = 'Off' }, { value = true, text = 'On' } }
 local SLIDE_TIME = 0.18
@@ -216,10 +216,10 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 		local box = ControlBox(parent)
 		box:SetWidth(width)
 		local set = Changed(tool, after, true)
-		local halfWidth = (width - BOX_INSET * 2) / 2
+		local halfWidth = width / 2
 		local fill = CreateFrame('Frame', nil, box)
 		fill:SetFrameLevel(box:GetFrameLevel() + 1)
-		fill:SetSize(halfWidth, CONTROL_HEIGHT - BOX_INSET * 2)
+		fill:SetSize(halfWidth - BOX_INSET * 2, CONTROL_HEIGHT - BOX_INSET * 2)
 		fill:SetPoint('TOPLEFT', BOX_INSET, -BOX_INSET)
 		kit.Fill(fill, 'text', 'ARTWORK'):SetAllPoints()
 		local halves = {}
@@ -247,10 +247,10 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 			local half = CreateFrame('Button', nil, box)
 			half:SetFrameLevel(box:GetFrameLevel() + 2)
 			half.offset = BOX_INSET + (index - 1) * halfWidth
-			half:SetPoint('TOPLEFT', half.offset, -BOX_INSET)
-			half:SetSize(halfWidth, CONTROL_HEIGHT - BOX_INSET * 2)
+			half:SetPoint('TOPLEFT', (index - 1) * halfWidth, 0)
+			half:SetSize(halfWidth, CONTROL_HEIGHT)
 			half.value = choice.value
-			half.label = kit.Text(half, choice.text, 12, 'muted', nil, 'control')
+			half.label = kit.Text(half, choice.text, 11, 'muted', nil, 'control')
 			half.label:SetPoint('CENTER')
 			half:SetScript('OnClick', function()
 				if (tool.get() == true) ~= choice.value then set(choice.value) end

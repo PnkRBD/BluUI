@@ -8,6 +8,7 @@ local Skin = BUI.Skinning
 local BUILib = BluUI.BUILibClient
 local Controls = BUILib.Controls
 local FONT = BUILib.Font
+local Motion = BUILib.Motion
 
 local SetColorTex = BUI.Tools.SetColorTex
 local Painter = BUI.Painter
@@ -51,9 +52,13 @@ function Skin.SmallButton(parent, width, height, label)
 end
 
 local TRACK_GAP = 2
+local SEGMENT_SLIDE_TIME = 0.18
 
-function Skin.PaintToggle(button)
-	button.block:SetShown(button.on)
+local function BlockInset()
+	return Pixel.PixelSize(1) + Pixel.Scale(TRACK_GAP)
+end
+
+local function PaintLabel(button)
 	if button.on then
 		Painter.Text(button.label, 'skinBackground')
 	elseif button:IsMouseOver() then
@@ -63,32 +68,49 @@ function Skin.PaintToggle(button)
 	end
 end
 
-local function AddBlock(button)
-	local inset = Pixel.PixelSize(1) + Pixel.Scale(TRACK_GAP)
+function Skin.PaintToggle(button)
+	button.block:SetShown(button.on)
+	PaintLabel(button)
+end
+
+function Skin.ToggleButton(parent, width, height, label)
+	local button = Skin.SmallButton(parent, width, height, label)
+	local inset = BlockInset()
 	button.block = button:CreateTexture(nil, 'BACKGROUND', nil, 1)
 	button.block:SetPoint('TOPLEFT', inset, -inset)
 	button.block:SetPoint('BOTTOMRIGHT', -inset, inset)
 	Painter.Fill(button.block, 'skinTitle')
 	button:HookScript('OnEnter', Skin.PaintToggle)
 	button:HookScript('OnLeave', Skin.PaintToggle)
-end
-
-function Skin.ToggleButton(parent, width, height, label)
-	local button = Skin.SmallButton(parent, width, height, label)
-	AddBlock(button)
 	Skin.PaintToggle(button)
 	return button
 end
 
 local function NewSegment(holder, label)
 	local segment = CreateFrame('Button', nil, holder)
+	segment:SetFrameLevel(holder:GetFrameLevel() + 2)
 	segment.label = segment:CreateFontString(nil, 'OVERLAY')
 	Pixel.ApplyFont(segment.label, 11, FONT, '')
 	segment.label:SetPoint('CENTER')
 	segment.label:SetText(label)
-	AddBlock(segment)
-	Skin.PaintToggle(segment)
+	segment:SetScript('OnEnter', PaintLabel)
+	segment:SetScript('OnLeave', PaintLabel)
+	PaintLabel(segment)
 	return segment
+end
+
+local function NewSlidingBlock(holder, width, height)
+	local inset = BlockInset()
+	local block = CreateFrame('Frame', nil, holder)
+	block:SetFrameLevel(holder:GetFrameLevel() + 1)
+	block:SetSize(width - inset * 2, height - inset * 2)
+	block:SetPoint('TOPLEFT', inset, -inset)
+	block:Hide()
+
+	local fill = block:CreateTexture(nil, 'ARTWORK')
+	fill:SetAllPoints()
+	Painter.Fill(fill, 'skinTitle')
+	return block
 end
 
 function Skin.Segments(parent, width, height, labels, onPick)
@@ -97,19 +119,33 @@ function Skin.Segments(parent, width, height, labels, onPick)
 	PaintBackdrop(holder, PALETTE.panel)
 	holder.segments = {}
 
-	function holder.Select(index)
-		for segmentIndex, segment in ipairs(holder.segments) do
-			segment.on = segmentIndex == index
-			Skin.PaintToggle(segment)
+	local segmentWidth = Pixel.Scale(width) / #labels
+	local block = NewSlidingBlock(holder, segmentWidth, Pixel.Scale(height))
+	local picked
+
+	local function PaintLabels()
+		local _, _, _, blockLeft = block:GetPoint(1)
+		local covered = math.floor(blockLeft / segmentWidth + 0.5) + 1
+		for index, segment in ipairs(holder.segments) do
+			segment.on = index == covered
+			PaintLabel(segment)
 		end
+	end
+
+	local slide = { easing = Motion.Ease.outCubic, onUpdate = PaintLabels, onComplete = PaintLabels }
+
+	function holder.Select(index)
+		if index == picked then return end
+		local duration = picked and holder:IsVisible() and SEGMENT_SLIDE_TIME or 0
+		picked = index
+		block:Show()
+		Motion.To(block, 'x', (index - 1) * segmentWidth + BlockInset(), duration, slide)
 	end
 
 	for index, label in ipairs(labels) do
 		local segment = NewSegment(holder, label)
-		local left = Pixel.Scale(width * (index - 1) / #labels)
-		local right = Pixel.Scale(width * index / #labels)
-		segment:SetPoint('TOPLEFT', left, 0)
-		segment:SetSize(right - left, Pixel.Scale(height))
+		segment:SetPoint('TOPLEFT', (index - 1) * segmentWidth, 0)
+		segment:SetSize(segmentWidth, Pixel.Scale(height))
 		segment:SetScript('OnClick', function()
 			holder.Select(index)
 			onPick(index)
@@ -536,7 +572,6 @@ function Skin.CreateDropdown(parent, items, onSelect, width)
 	return dropdown
 end
 
-local Motion = BUILib.Motion
 local SLIDE = { easing = Motion.Ease.outCubic }
 local SLIDE_TIME, DROP_TIME = 0.16, 0.24
 local GRIP_SIZE, GRIP_X, ITEM_TEXT_GAP = 14, 8, 8
