@@ -1,6 +1,6 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
-local Layout, Modals = BUILib.Layout, BUILib.Modals
+local Layout, Modals, Widget = BUILib.Layout, BUILib.Modals, BUILib.Widget
 local MouseCursor = BUI.MouseCursor
 
 local PAGE_WIDTH = 960
@@ -10,6 +10,7 @@ local VISIBILITY_ROOM = 240
 local POINTER_SIZE = 18
 local POINTER_TIP_X, POINTER_TIP_Y = 5, 2
 local LINK_GAP = 8
+local SEPARATOR_INSET = 10
 local GCD_DURATION = 1.2
 local CAST_DURATION = 1.8
 
@@ -24,6 +25,23 @@ local BEHAVIORS = {
 	{ value = 'click', text = 'On click' },
 	{ value = 'gcd', text = 'GCD swipe' },
 	{ value = 'cast', text = 'Cast progress' },
+}
+
+-- talent window art, same names Blizzard uses
+local SPEC_ART = {
+	[250] = 'deathknight-blood', [251] = 'deathknight-frost', [252] = 'deathknight-unholy',
+	[577] = 'demonhunter-havoc', [581] = 'demonhunter-vengeance', [1480] = 'demonhunter-devourer',
+	[102] = 'druid-balance', [103] = 'druid-feral', [104] = 'druid-guardian', [105] = 'druid-restoration',
+	[1467] = 'evoker-devastation', [1468] = 'evoker-preservation', [1473] = 'evoker-augmentation',
+	[253] = 'hunter-beastmastery', [254] = 'hunter-marksmanship', [255] = 'hunter-survival',
+	[62] = 'mage-arcane', [63] = 'mage-fire', [64] = 'mage-frost',
+	[268] = 'monk-brewmaster', [269] = 'monk-windwalker', [270] = 'monk-mistweaver',
+	[65] = 'paladin-holy', [66] = 'paladin-protection', [70] = 'paladin-retribution',
+	[256] = 'priest-discipline', [257] = 'priest-holy', [258] = 'priest-shadow',
+	[259] = 'rogue-assassination', [260] = 'rogue-outlaw', [261] = 'rogue-subtlety',
+	[262] = 'shaman-elemental', [263] = 'shaman-enhancement', [264] = 'shaman-restoration',
+	[265] = 'warlock-affliction', [266] = 'warlock-demonology', [267] = 'warlock-destruction',
+	[71] = 'warrior-arms', [72] = 'warrior-fury', [73] = 'warrior-protection',
 }
 
 local preview
@@ -234,16 +252,20 @@ local function RingRow(kit, board, ring, refreshLinks)
 end
 
 local function CursorBoard(kit, parent, width)
-	local board = kit.Board(parent, width, { stacked = true })
+	local board = kit.Board(parent, width, { stacked = true, compact = true })
 	local half = math.floor(board.panelWidth / 2)
-	local row = board:AddRow('Cursor size', 'Diameter of the main ring in pixels', board.panelWidth - half + SLIDER_WIDTH,
-		'cursor size diameter of the main ring in pixels show the rings always or only while in combat visibility')
+	local row = board:AddRow('Cursor size', nil, board.panelWidth - half + SLIDER_WIDTH)
 	local slider = kit.Slider(row, SLIDER_WIDTH, { min = 8, max = 160, step = 1, get = function() return Config().size end, set = function(value)
 		Config().size = value
 		Restyle()
 	end })
 	slider:SetPoint('RIGHT', row, 'LEFT', half - kit.ROW_INSET, 0)
-	kit.RowTitle(row, 'Show the rings', 'Always, or only while in combat', half + kit.ROW_INSET, half - kit.ROW_INSET * 2 - VISIBILITY_ROOM)
+	local separator = kit.Fill(row, 'captionLine', 'ARTWORK')
+	separator:SetPoint('TOPLEFT', half, -SEPARATOR_INSET)
+	separator:SetPoint('BOTTOMLEFT', half, SEPARATOR_INSET)
+	Widget.HairlineWidth(separator)
+	-- two settings on one row, no room for notes
+	kit.RowTitle(row, 'Show the rings', nil, half + kit.ROW_INSET, half - kit.ROW_INSET * 2 - VISIBILITY_ROOM)
 	kit.Select(row, {
 		icon = 'eye',
 		label = 'Visibility',
@@ -254,7 +276,7 @@ local function CursorBoard(kit, parent, width)
 end
 
 local function RingsBoard(kit, parent, width)
-	local board = kit.Board(parent, width, { stacked = true, title = 'Rings' })
+	local board = kit.Board(parent, width, { stacked = true, compact = true, title = 'Rings' })
 	local handles = {}
 	local resetAll
 	local function RefreshLinks()
@@ -278,6 +300,11 @@ local function RingsBoard(kit, parent, width)
 	return board
 end
 
+local function SpecArt()
+	local art = SPEC_ART[PlayerUtil.GetCurrentSpecID()]
+	return art and 'talents-background-' .. art
+end
+
 BUI.PageEngine.RegisterPage('cursor', {
 	title = 'Cursor',
 	buttonText = 'Cursor',
@@ -285,10 +312,7 @@ BUI.PageEngine.RegisterPage('cursor', {
 	OnBuild = function(pageFrame)
 		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		Layout.SplitPage(page:GetTab(1), { window = Window() }, {
-			icon = 'cursor',
 			title = 'Cursor',
-			subtitle = 'Appearance and feedback',
-			placeholder = 'Search cursor settings...',
 			disabled = function() return not BUI.IsModuleEnabled('cursor') end,
 			enable = { get = function() return BUI.IsModuleEnabled('cursor') end, set = function(value) BUI.SetModuleEnabled('cursor', value) end },
 			build = function(kit, main, width)
@@ -297,6 +321,7 @@ BUI.PageEngine.RegisterPage('cursor', {
 			preview = {
 				title = 'Live preview',
 				caption = 'Move and click here to try it',
+				art = SpecArt,
 				action = { text = 'Reset to defaults', onClick = Reset },
 				build = function(stage, kit) preview = BuildPreview(stage, kit) end,
 			},
