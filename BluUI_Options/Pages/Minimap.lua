@@ -40,7 +40,6 @@ local STRIP_ICONS = 4
 local STRIP_ICON = 16
 local STRIP_X = 176
 local GAP = 8
-local ADD_BUTTON = { HEIGHT = 28, PAD = 12, PLUS = 10, GAP = 6 }
 local DASH_LENGTH = 4
 local DASH_STEP = 8
 local GHOST = { ALPHA = 0.38, EDGE = { 0.55, 0.55, 0.6 }, INSET = 10, HEIGHT = 24, PAD = 9, GAP = 6, GLYPH = 12 }
@@ -1260,24 +1259,8 @@ local function IconPicker(ui)
 	end
 
 	return { slot = 'input', build = function(parent)
-		local button = CreateFrame('Button', nil, parent)
-		local plus = ui.Glyph(button, 'plus', ADD_BUTTON.PLUS, 'text')
-		plus:SetPoint('LEFT', ADD_BUTTON.PAD, 0)
-		local label = ui.Text(button, 'Add icons', 11, 'text')
-		label:SetPoint('LEFT', ADD_BUTTON.PAD + ADD_BUTTON.PLUS + ADD_BUTTON.GAP, 0)
-		local width = Widget.EvenSize(ADD_BUTTON.PAD * 2 + ADD_BUTTON.PLUS + ADD_BUTTON.GAP + label:GetStringWidth())
-		button:SetSize(width, ADD_BUTTON.HEIGHT)
-		local dashes = DrawDashes(button, width, ADD_BUTTON.HEIGHT)
-
-		local function Tone(edgeRole, textRole)
-			for _, dash in ipairs(dashes) do Window():Paint(dash, edgeRole) end
-			Window():Paint(plus, textRole)
-			Window():Paint(label, textRole)
-		end
-		Tone('muted', 'text')
-		button:SetScript('OnEnter', function() Tone('accent', 'accent') end)
-		button:SetScript('OnLeave', function() Tone('muted', 'text') end)
-		button:SetScript('OnClick', function(self) ui.Popover(self, spec) end)
+		local button
+		button = ui.Button(parent, 'Add icons', 'control', function() ui.Popover(button, spec) end, 'plus')
 		return button
 	end }
 end
