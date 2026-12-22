@@ -7,7 +7,6 @@ local MENU_WIDTH = 170
 local SLIDER_WIDTH = 240
 local POINTER_SIZE = 18
 local POINTER_TIP_X, POINTER_TIP_Y = 5, 2
-local LINK_GAP = 8
 local GCD_DURATION = 1.2
 local CAST_DURATION = 1.8
 
@@ -43,7 +42,6 @@ end
 local function Changed()
 	MouseCursor.Apply()
 	preview:UpdateRing()
-	Window():Repaint()
 end
 
 local function BuildPreview(stage, kit)
@@ -129,7 +127,7 @@ end
 local function SetCombatOnly(value)
 	Config().combatOnly = value
 	MouseCursor.Refresh()
-	Changed()
+	Window():Repaint()
 end
 
 local function VisibilityItems()
@@ -152,68 +150,35 @@ local function SizeOption(label, store, key, min, max)
 	}
 end
 
-local function SameValues(option)
-	local current1, current2, current3, current4 = option.get()
-	local shipped1, shipped2, shipped3, shipped4 = option.default()
-	return current1 == shipped1 and current2 == shipped2 and current3 == shipped3 and current4 == shipped4
-end
-
-local function RingRow(kit, board, ring, refreshLinks)
+local function RingRow(board, ring)
 	local function slot() return Config().slots[ring.key] end
 	local function shipped() return BUI.FactoryOf(slot()) end
 
-	local behaviour = { entries = BEHAVIORS, width = MENU_WIDTH, get = function() return slot().kind end, set = function(value)
-		slot().kind = value
-		Changed()
-	end, default = function() return shipped().kind end }
-	local colour = { kind = 'swatch', opacity = true, tooltip = 'Ring colour', get = function()
-		local current = slot()
-		return current.colorR, current.colorG, current.colorB, current.alpha
-	end, set = function(red, green, blue, alpha)
-		local current = slot()
-		current.colorR, current.colorG, current.colorB, current.alpha = red, green, blue, alpha
-		Restyle()
-	end, default = function()
-		local factory = shipped()
-		return factory.colorR, factory.colorG, factory.colorB, factory.alpha
-	end }
-	local sizeOffset = SizeOption('Size offset', slot, 'offset', -40, 80)
-	local layer = SizeOption('Layer', slot, 'zOrder', 1, 10)
-	local shown = { get = function() return slot().enabled == true end, set = function(value)
-		slot().enabled = value
-		Changed()
-	end, default = function() return shipped().enabled == true end }
-	local settings = { behaviour, colour, sizeOffset, layer, shown }
-
-	local handle = {}
-	function handle.IsChanged()
-		for _, option in ipairs(settings) do
-			if not SameValues(option) then return true end
-		end
-		return false
-	end
-	function handle.ResetQuietly()
-		for _, option in ipairs(settings) do option.set(option.default()) end
-	end
-	local function ResetRing()
-		handle.ResetQuietly()
-		Changed()
-	end
-
-	local _, title = board:AddTools(ring.name, ring.about, {
-		behaviour, colour,
+	board:AddTools(ring.name, ring.about, {
+		{ entries = BEHAVIORS, width = MENU_WIDTH, get = function() return slot().kind end, set = function(value)
+			slot().kind = value
+			Changed()
+		end, default = function() return shipped().kind end },
+		{ kind = 'swatch', opacity = true, tooltip = 'Ring color', get = function()
+			local current = slot()
+			return current.colorR, current.colorG, current.colorB, current.alpha
+		end, set = function(red, green, blue, alpha)
+			local current = slot()
+			current.colorR, current.colorG, current.colorB, current.alpha = red, green, blue, alpha
+			Restyle()
+		end, default = function()
+			local factory = shipped()
+			return factory.colorR, factory.colorG, factory.colorB, factory.alpha
+		end },
 		{ tooltip = 'Size and layer', title = ring.name, options = {
-			sizeOffset, layer,
-			{ label = 'Defaults', text = 'Reset this ring', onClick = ResetRing, separator = true, disabled = function() return not handle.IsChanged() end },
+			SizeOption('Size offset', slot, 'offset', -40, 80),
+			SizeOption('Layer', slot, 'zOrder', 1, 10),
 		} },
-		shown,
-	}, refreshLinks)
-	local function BesideTitle(link)
-		link:ClearAllPoints()
-		link:SetPoint('LEFT', title, 'LEFT', math.ceil(title:GetUnboundedStringWidth()) + LINK_GAP, 0)
-	end
-	handle.link = BUI.ResetLink(kit, title:GetParent(), 'Reset', ResetRing, handle.IsChanged, BesideTitle)
-	return handle
+		{ get = function() return slot().enabled end, set = function(value)
+			slot().enabled = value
+			Changed()
+		end, default = function() return shipped().enabled end },
+	})
 end
 
 local function CursorBoard(kit, parent, width)
@@ -236,27 +201,8 @@ local function CursorBoard(kit, parent, width)
 end
 
 local function RingsBoard(kit, parent, width)
-	local board = kit.Board(parent, width, { stacked = true, compact = true, title = 'Rings' })
-	local handles = {}
-	local resetAll
-	local function RefreshLinks()
-		for _, handle in ipairs(handles) do handle.link.Refresh() end
-		resetAll.Refresh()
-	end
-	for _, ring in ipairs(RINGS) do handles[#handles + 1] = RingRow(kit, board, ring, RefreshLinks) end
-
-	local function AnyChanged()
-		for _, handle in ipairs(handles) do
-			if handle.IsChanged() then return true end
-		end
-		return false
-	end
-	local function ResetAllRings()
-		for _, handle in ipairs(handles) do handle.ResetQuietly() end
-		Changed()
-	end
-	resetAll = BUI.ResetLink(kit, board.frame, 'Reset all rings', ResetAllRings, AnyChanged)
-	resetAll:SetPoint('TOPRIGHT', board.frame, 'TOPRIGHT', 0, -kit.STACK_TITLE_TOP)
+	local board = BUI.ResetLinkBoard(kit, kit.Board(parent, width, { stacked = true, compact = true, title = 'Rings' }), 'Reset all rings')
+	for _, ring in ipairs(RINGS) do RingRow(board, ring) end
 	return board
 end
 

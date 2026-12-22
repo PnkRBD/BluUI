@@ -14,6 +14,8 @@ local RING_NAMES = { 'inner', 'main', 'outer' }
 local CAST_EVENTS = {
 	'UNIT_SPELLCAST_START', 'UNIT_SPELLCAST_DELAYED', 'UNIT_SPELLCAST_CHANNEL_START', 'UNIT_SPELLCAST_CHANNEL_UPDATE',
 	'UNIT_SPELLCAST_STOP', 'UNIT_SPELLCAST_INTERRUPTED', 'UNIT_SPELLCAST_FAILED', 'UNIT_SPELLCAST_CHANNEL_STOP',
+	-- evokers get their own set, the channel ones never fire for these
+	'UNIT_SPELLCAST_EMPOWER_START', 'UNIT_SPELLCAST_EMPOWER_UPDATE', 'UNIT_SPELLCAST_EMPOWER_STOP',
 }
 
 local cursorFrame
@@ -95,39 +97,48 @@ local function AnyRing(kind)
 	return false
 end
 
+local function AnyRingOn()
+	for _, ring in pairs(rings) do
+		if ring.kind ~= 'none' then return true end
+	end
+	return false
+end
+
+local function Swipe(kind, start, duration, fills)
+	for _, ring in pairs(rings) do
+		if ring.kind == kind and start then
+			ring.cooldown:SetReverse(fills)
+			ring.cooldown:SetCooldown(start, duration)
+			ring.cooldown:Show()
+		elseif ring.kind == kind then
+			ring.cooldown:Hide()
+		end
+	end
+end
+
 local function ShowGCD()
 	local info = C_Spell.GetSpellCooldown(GCD_SPELL)
 	if not info then return end
 
 	local start, duration = SafeNumber(info.startTime), SafeNumber(info.duration)
-	if not start or not duration or start <= 0 or duration <= 0 then return end
+	-- cancel a cast and the gcd goes back to 0, the ring has to go with it
+	if not start or not duration or start <= 0 or duration <= 0 then return Swipe('gcd') end
 
-	for _, ring in pairs(rings) do
-		if ring.kind == 'gcd' then
-			ring.cooldown:SetCooldown(start, duration)
-			ring.cooldown:Show()
-		end
-	end
+	Swipe('gcd', start, duration, true)
 end
 
 local function SyncCastRings()
 	local _, _, _, startMilliseconds, endMilliseconds = UnitCastingInfo('player')
-	local channeling = false
+	local fills = true
 	if not startMilliseconds then
-		_, _, _, startMilliseconds, endMilliseconds = UnitChannelInfo('player')
-		channeling = startMilliseconds ~= nil
+		local empowered
+		_, _, _, startMilliseconds, endMilliseconds, _, _, _, empowered = UnitChannelInfo('player')
+		-- channels drain, empowered ones charge up like a cast
+		fills = empowered == true
 	end
+	if not startMilliseconds or endMilliseconds <= startMilliseconds then return Swipe('cast') end
 
-	local casting = startMilliseconds and endMilliseconds and endMilliseconds > startMilliseconds
-	for _, ring in pairs(rings) do
-		if ring.kind == 'cast' and casting then
-			ring.cooldown:SetCooldown(startMilliseconds / 1000, (endMilliseconds - startMilliseconds) / 1000)
-			ring.cooldown:SetReverse(not channeling)
-			ring.cooldown:Show()
-		elseif ring.kind == 'cast' then
-			ring.cooldown:Hide()
-		end
-	end
+	Swipe('cast', startMilliseconds / 1000, (endMilliseconds - startMilliseconds) / 1000, fills)
 end
 
 local function FollowCursor()
@@ -161,6 +172,7 @@ local function Listen(event, key, handler, wanted)
 end
 
 local function ListenForRings()
+	cursorFrame:SetScript('OnUpdate', wired and AnyRingOn() and FollowCursor or nil)
 	Listen('SPELL_UPDATE_COOLDOWN', 'Cursor:GCD', QueueGCD, wired and AnyRing('gcd'))
 
 	local clicks = wired and AnyRing('click')
@@ -181,7 +193,6 @@ end
 local function Wire()
 	wired = true
 	lastX, lastY = nil, nil
-	cursorFrame:SetScript('OnUpdate', FollowCursor)
 
 	ApplyRings()
 	ListenForRings()
@@ -192,7 +203,6 @@ end
 local function Unwire()
 	wired = false
 	clicking = false
-	cursorFrame:SetScript('OnUpdate', nil)
 
 	for _, ring in pairs(rings) do
 		ring.texture:Hide()
@@ -219,14 +229,13 @@ end
 
 local function ShowCursor()
 	Build()
-	if cursorFrame:IsShown() then return Wire() end
+	-- visible, not shown. alt-z hides us without asking
+	if cursorFrame:IsVisible() then return Wire() end
 	cursorFrame:Show()
 end
 
 local function HideCursor()
-	if not cursorFrame then return end
-	if cursorFrame:IsShown() then return cursorFrame:Hide() end
-	if wired then Unwire() end
+	if cursorFrame then cursorFrame:Hide() end
 end
 
 local function ModuleOn()
@@ -244,6 +253,7 @@ local function SetCombatDriver()
 	RegisterStateDriver(cursorFrame, 'visibility', '[combat] show; hide')
 end
 
+-- state drivers can't be touched in combat, so wait it out
 local function UpdateCombatDriver()
 	if not InCombatLockdown() then return SetCombatDriver() end
 
@@ -259,7 +269,7 @@ function MouseCursor.Refresh()
 
 	Build()
 	if not Settings().combatOnly or InCombatLockdown() then return ShowCursor() end
-	if cursorFrame:IsShown() then Wire() end
+	if cursorFrame:IsVisible() then Wire() end
 end
 
 function MouseCursor.Apply()
