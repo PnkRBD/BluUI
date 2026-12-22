@@ -1,147 +1,125 @@
 local _, BUI = ...
 
 local GroupFrames = BUI.GroupFrames
-local Dragging    = BUI.Dragging
-local Snap        = BUI.Pixel.Snap
+local Dragging = BUI.Dragging
+local Snap = BUI.Pixel.Snap
 
-local UIParent         = UIParent
-local InCombatLockdown = InCombatLockdown
-local huge             = math.huge
+local sections = {
+	party = {
+		Headers = function() return { GroupFrames.headers.party } end,
+		Place = function() GroupFrames.RefreshPartyAnchor() end,
+		PreviewShown = GroupFrames.IsPartyPreviewShown,
+		SetPreview = GroupFrames.SetPartyPreview,
+	},
+	raid = {
+		Headers = GroupFrames.PreviewRaidHeaders,
+		Place = GroupFrames.PlaceRaidHeaders,
+		PreviewShown = GroupFrames.IsRaidPreviewShown,
+		SetPreview = GroupFrames.SetRaidPreview,
+	},
+}
 
-local movers     = {}
-local unlocked   = { party = false, raid = false }
-local ownPreview = { party = false, raid = false }
-
-local boundLeft, boundBottom, boundRight, boundTop, boundRatio
-
-local function GrowBounds(child)
-	if not child:IsVisible() then return end
-	local left, bottom, width, height = child:GetRect()
-	if not left then return end
-	local ratio = child:GetEffectiveScale() / boundRatio
-	left, bottom = left * ratio, bottom * ratio
-	local right, top = left + width * ratio, bottom + height * ratio
-	if left < boundLeft then boundLeft = left end
-	if bottom < boundBottom then boundBottom = bottom end
-	if right > boundRight then boundRight = right end
-	if top > boundTop then boundTop = top end
-end
-
-local function MeasureHeaders(key)
-	boundLeft, boundBottom, boundRight, boundTop = huge, huge, -huge, -huge
-	boundRatio = UIParent:GetEffectiveScale()
-	if key == "party" then
-		GroupFrames.ForEachHeaderChild(GroupFrames.headers.party, GrowBounds)
-	else
-		local headers = GroupFrames.PreviewRaidHeaders()
-		for index = 1, #headers do GroupFrames.ForEachHeaderChild(headers[index], GrowBounds) end
+local function Measure(section)
+	local left, bottom, right, top = math.huge, math.huge, -math.huge, -math.huge
+	local screenScale = UIParent:GetEffectiveScale()
+	local function Grow(child)
+		if not child:IsVisible() then return end
+		local x, y, width, height = child:GetRect()
+		if not x then return end
+		local scale = child:GetEffectiveScale() / screenScale
+		left, bottom = math.min(left, x * scale), math.min(bottom, y * scale)
+		right, top = math.max(right, (x + width) * scale), math.max(top, (y + height) * scale)
 	end
-	return boundLeft < huge
+	for _, header in ipairs(section.Headers()) do GroupFrames.ForEachHeaderChild(header, Grow) end
+	if left == math.huge then return nil end
+	return left, bottom, right - left, top - bottom
 end
 
-local function Section(key)
-	return GroupFrames.GetDB()[key]
-end
-
+-- anchored party frames move their offset, free ones move their spot
 local function OffsetKeys(key)
-	if key == "party" and BUI.ResolveAnchorFrame(Section(key).anchorFrame, Section(key).anchorPoint) then
-		return "anchorOffsetX", "anchorOffsetY"
-	end
-	return "x", "y"
+	local settings = GroupFrames.GetDB()[key]
+	if key == 'party' and BUI.ResolveAnchorFrame(settings.anchorFrame, settings.anchorPoint) then return 'anchorOffsetX', 'anchorOffsetY' end
+	return 'x', 'y'
 end
 
-local function PlaceHeaders(key)
-	if key == "party" then GroupFrames.RefreshPartyAnchor() else GroupFrames.PlaceRaidHeaders() end
-end
+function GroupFrames.RefitMover(key)
+	local section = sections[key]
+	local mover = section.mover
+	if not mover or mover.dragActive then return end
 
-local function Refit(key)
-	local mover = movers[key]
-	if not mover then return end
-	if not unlocked[key] or mover.dragActive or not MeasureHeaders(key) then
-		if not mover.dragActive then mover:Hide() end
-		return
-	end
+	local left, bottom, width, height
+	if section.unlocked then left, bottom, width, height = Measure(section) end
+	mover:SetShown(left ~= nil)
+	if not left then return end
+
+	local settings = GroupFrames.GetDB()[key]
 	mover:ClearAllPoints()
-	mover:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", boundLeft, boundBottom)
-	mover:SetSize(boundRight - boundLeft, boundTop - boundBottom)
-	mover:Show()
-	local settings = Section(key)
-	local keyX, keyY = OffsetKeys(key)
-	mover.keyX, mover.keyY = keyX, keyY
-	mover.originX, mover.originY = settings[keyX], settings[keyY]
-	mover.baseX, mover.baseY = Dragging.GetCenterOffset(mover)
-end
-
-local function Follow(mover, x, y)
-	local settings = Section(mover.key)
-	settings[mover.keyX] = Snap(mover.originX + x - mover.baseX)
-	settings[mover.keyY] = Snap(mover.originY + y - mover.baseY)
-	if InCombatLockdown() then
-		GroupFrames.Refresh(mover.key)
-		return
-	end
-	PlaceHeaders(mover.key)
+	mover:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', left, bottom)
+	mover:SetSize(width, height)
+	mover.keyX, mover.keyY = OffsetKeys(key)
+	mover.startX, mover.startY = settings[mover.keyX], settings[mover.keyY]
+	mover.centerX, mover.centerY = Dragging.GetCenterOffset(mover)
 end
 
 local function CreateMover(key)
-	local mover = CreateFrame("Frame", nil, UIParent)
-	mover.key = key
-	mover:SetFrameStrata("MEDIUM")
+	local mover = CreateFrame('Frame', nil, UIParent)
+	mover:SetFrameStrata('MEDIUM')
 	mover:SetFrameLevel(200)
 	mover:Hide()
+
+	local function Follow(x, y)
+		local settings = GroupFrames.GetDB()[key]
+		settings[mover.keyX] = Snap(mover.startX + x - mover.centerX)
+		settings[mover.keyY] = Snap(mover.startY + y - mover.centerY)
+		-- combat started mid-drag, the frames catch up after
+		if InCombatLockdown() then
+			GroupFrames.Refresh(key)
+		else
+			sections[key].Place()
+		end
+	end
+
 	Dragging.MakeDraggable(mover, {
 		clamp = true,
 		showHint = true,
 		showUnlockedBg = true,
 		isLocked = InCombatLockdown,
-		onDragging = function(x, y) Follow(mover, x, y) end,
+		onDragging = Follow,
 		onPositionChanged = function(x, y)
-			Follow(mover, x, y)
-			Refit(key)
+			Follow(x, y)
+			GroupFrames.RefitMover(key)
 		end,
 		onRightClick = function() GroupFrames.SetMoverUnlocked(key, false) end,
 	})
-	movers[key] = mover
-	return mover
-end
-
-local function IsPreviewShown(key)
-	if key == "party" then return GroupFrames.IsPartyPreviewShown() end
-	return GroupFrames.IsRaidPreviewShown()
-end
-
-local function SetPreview(key, shown)
-	if key == "party" then GroupFrames.SetPartyPreview(shown) else GroupFrames.SetRaidPreview(shown) end
+	sections[key].mover = mover
 end
 
 function GroupFrames.IsMoverUnlocked(key)
-	return unlocked[key]
+	return sections[key].unlocked == true
 end
 
-function GroupFrames.SetMoverUnlocked(key, value)
-	value = value == true
-	if value == unlocked[key] then return end
-	if value and (InCombatLockdown() or not GroupFrames.headers[key]) then return end
-	unlocked[key] = value
-	if value then
-		if not movers[key] then CreateMover(key) end
-		ownPreview[key] = not IsPreviewShown(key)
-		if ownPreview[key] then SetPreview(key, true) end
-		Refit(key)
-		C_Timer.After(0, function() Refit(key) end)
-	else
-		Refit(key)
-		if ownPreview[key] then SetPreview(key, false) end
-		ownPreview[key] = false
+function GroupFrames.SetMoverUnlocked(key, unlock)
+	local section = sections[key]
+	if unlock == GroupFrames.IsMoverUnlocked(key) then return end
+	if unlock and (InCombatLockdown() or not GroupFrames.headers[key]) then return end
+
+	section.unlocked = unlock
+	if unlock then
+		if not section.mover then CreateMover(key) end
+		section.ownPreview = not section.PreviewShown()
+		if section.ownPreview then section.SetPreview(true) end
+		-- new frames have no size until the next frame
+		C_Timer.After(0, function() GroupFrames.RefitMover(key) end)
 	end
-	BUI.NotifyModuleChange("unitFramePreview")
-end
-
-function GroupFrames.RefitMover(key)
-	Refit(key)
+	GroupFrames.RefitMover(key)
+	if not unlock and section.ownPreview then
+		section.ownPreview = false
+		section.SetPreview(false)
+	end
+	BUI.NotifyModuleChange('unitFramePreview')
 end
 
 function GroupFrames.LockMovers()
-	GroupFrames.SetMoverUnlocked("party", false)
-	GroupFrames.SetMoverUnlocked("raid", false)
+	GroupFrames.SetMoverUnlocked('party', false)
+	GroupFrames.SetMoverUnlocked('raid', false)
 end

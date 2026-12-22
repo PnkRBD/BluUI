@@ -1,449 +1,388 @@
 local _, BUI = ...
 
-local GroupFrames    = BUI.GroupFrames
-local UnitFrames     = BUI.UnitFrames
-local Util  = GroupFrames.Util
+local GroupFrames = BUI.GroupFrames
+local UnitFrames = BUI.UnitFrames
 local Pixel = BUI.Pixel
+local Scale = Pixel.Scale
 
-local CreateFrame              = CreateFrame
-local UnitHealth               = UnitHealth
-local UnitHealthMax            = UnitHealthMax
-local UnitIsConnected          = UnitIsConnected
-local UnitIsDeadOrGhost        = UnitIsDeadOrGhost
-local UnitIsUnit               = UnitIsUnit
-local UnitInRange              = UnitInRange
-local InCombatLockdown         = InCombatLockdown
+local UnitHealth = UnitHealth
+local UnitHealthMax = UnitHealthMax
+local UnitIsConnected = UnitIsConnected
+local UnitIsDeadOrGhost = UnitIsDeadOrGhost
+local UnitIsUnit = UnitIsUnit
+local UnitInRange = UnitInRange
 
-local NAME_TAG   = "[blu:name]"
-local STATUS_TAG = "[blu:status]"
+local NAME_TAG = '[blu:name]'
+local STATUS_TAG = '[blu:status]'
+local BAR_CROP = 0.01
+local BACKGROUND_DIM = 0.25
 
-local function ResolveBackgroundColor(settings, unit, frame)
-	local background = settings.bgColor
+local CLICK_MODES = {
+	down = { 'AnyDown' },
+	up = { 'AnyUp' },
+	both = { 'AnyDown', 'AnyUp' },
+}
+
+local function BackgroundColor(settings, unit, frame)
+	local color = settings.bgColor
+	local alpha = settings.transparentHealth and 0 or color[4]
 	if settings.classColorBackground then
-		local red, green, blue = Util.ClassColor(unit, frame)
-		if red then return red, green, blue, background[4] end
+		local red, green, blue = GroupFrames.ClassColor(unit, frame)
+		if red then return red, green, blue, alpha end
 	end
-	return background[1], background[2], background[3], background[4]
+	return color[1], color[2], color[3], alpha
 end
 
-local function PickHealthColor(settings, unit, frame)
+local function HealthColor(settings, unit, frame)
 	if settings.useClassColor then
-		local classRed, classGreen, classBlue = Util.ClassColor(unit, frame)
-		if classRed then return classRed, classGreen, classBlue end
+		local red, green, blue = GroupFrames.ClassColor(unit, frame)
+		if red then return red, green, blue end
 	end
-	local healthColor = settings.healthColor
-	return healthColor[1], healthColor[2], healthColor[3]
+	return unpack(settings.healthColor, 1, 3)
 end
 
-local function HealthAlphaFor(settings)
-	return settings.transparentHealth and (settings.healthOpacity / 100) or 1
-end
-
-local function ApplyFrameColors(frame, settings, unit)
-	frame.Health._inOffline = nil
-	local red, green, blue, alpha = ResolveBackgroundColor(settings, unit, frame)
-	if settings.transparentHealth then alpha = 0 end
-	local borderColor = settings.borderColor
-	Pixel.SetBackgroundColor(frame, red, green, blue, alpha)
-	Pixel.SetBorderColor(frame, borderColor[1], borderColor[2], borderColor[3], borderColor[4])
-end
-GroupFrames.ApplyFrameColors = ApplyFrameColors
-
-local function BuildBackdrop(frame, unit)
-	local settings = GroupFrames.SettingsForFrame(frame)
-	local red, green, blue, alpha = ResolveBackgroundColor(settings, unit, frame)
-	if settings.transparentHealth then alpha = 0 end
-	local borderColor = settings.borderColor
-	Pixel.SetTemplate(frame, red, green, blue, alpha, borderColor[1], borderColor[2], borderColor[3], borderColor[4], 1)
-end
-
-local function CatchUpHealth(frame, _, eventUnit)
-	if eventUnit ~= frame.unit then return end
-	if not frame:IsElementEnabled("Health") then return end
-	local health = frame.Health
-	local dead = (not health._inOffline and UnitIsDeadOrGhost(frame.unit)) and true or false
-	if health._inDead == dead then return end
-	health:ForceUpdate()
-	if frame:IsElementEnabled("AbsorbBars") then frame.AbsorbBars:ForceUpdate() end
+function GroupFrames.ApplyFrameColors(frame, settings, unit)
+	-- next health paint starts from scratch
+	frame.Health.offline = nil
+	Pixel.SetBackgroundColor(frame, BackgroundColor(settings, unit, frame))
+	Pixel.SetBorderColor(frame, unpack(settings.borderColor, 1, 4))
 end
 
 local function SyncUnitClass(frame)
-	local class = Util.FrameClass(frame, frame.unit)
-	if frame._bluClass == class then return end
-	frame._bluClass = class
+	local class
+	if frame.decoy then
+		class = frame.decoy.class
+	elseif frame.unit then
+		class = select(2, UnitClass(frame.unit))
+	end
+	if frame.class == class then return end
+	frame.class = class
 	GroupFrames.ApplyTextColors(frame, GroupFrames.SettingsForFrame(frame))
 end
 
-local function PaintHealth(self, updatedUnit, offline)
-	local owner = self.__owner
-	local live = not owner._preview and updatedUnit
-	offline = (live and offline) and true or false
-	local deadOrGhost = (live and UnitIsDeadOrGhost(updatedUnit)) and true or false
-	if live and (deadOrGhost or owner._bluWasDead ~= deadOrGhost or owner._bluWasOffline ~= offline) then
-		GroupFrames.SyncLifeState(owner, deadOrGhost, offline)
-	end
-	if offline then self:SetValue(0) end
-	local dead = deadOrGhost and not offline
-	local class = owner._bluClass
-	if self._inOffline == offline and self._inDead == dead and self._inClass == class then return end
-	self._inOffline, self._inDead, self._inClass = offline, dead, class
+local function ColorHealth(frame, unit, offline, dead)
+	local health = frame.Health
+	local settings = GroupFrames.SettingsForFrame(frame)
+	local transparent = settings.transparentHealth
+	local deadColor = dead and settings.deadBackground and settings.deadBackgroundColor
 
-	local ownerSettings = GroupFrames.SettingsForFrame(owner)
-	local deadColor = (dead and ownerSettings.deadBackground) and ownerSettings.deadBackgroundColor or false
-	local transparent = ownerSettings.transparentHealth and true or false
-	local alpha = HealthAlphaFor(ownerSettings)
-
-	local backgroundRed, backgroundGreen, backgroundBlue
-	if offline then backgroundRed, backgroundGreen, backgroundBlue = 0.5, 0.5, 0.5
-	else backgroundRed, backgroundGreen, backgroundBlue = PickHealthColor(ownerSettings, updatedUnit, owner) end
-
-	local red, green, blue = backgroundRed, backgroundGreen, backgroundBlue
-	if deadColor then red, green, blue = deadColor[1], deadColor[2], deadColor[3] end
-
-	self:SetStatusBarColor(red, green, blue, deadColor and (deadColor[4] or 1) or alpha)
-
-	local backgroundAlpha = transparent and 0 or 1
 	if deadColor then
-		self.bg:SetVertexColor(deadColor[1], deadColor[2], deadColor[3], transparent and 0 or (deadColor[4] or 1))
+		local red, green, blue, alpha = unpack(deadColor, 1, 4)
+		health:SetStatusBarColor(red, green, blue, alpha)
+		health.bg:SetVertexColor(red, green, blue, transparent and 0 or alpha)
 	else
-		self.bg:SetVertexColor(backgroundRed * self.bg.multiplier, backgroundGreen * self.bg.multiplier, backgroundBlue * self.bg.multiplier, backgroundAlpha)
+		local red, green, blue = 0.5, 0.5, 0.5
+		if not offline then red, green, blue = HealthColor(settings, unit, frame) end
+		health:SetStatusBarColor(red, green, blue, transparent and settings.healthOpacity / 100 or 1)
+		health.bg:SetVertexColor(red * BACKGROUND_DIM, green * BACKGROUND_DIM, blue * BACKGROUND_DIM, transparent and 0 or 1)
 	end
 
-	self:GetStatusBarTexture():SetDesaturated(offline)
-	self.Deficit:SetShown(transparent)
-	local deficitColor = deadColor or ownerSettings.bgColor
-	self.Deficit:SetVertexColor(deficitColor[1], deficitColor[2], deficitColor[3], deficitColor[4] or 1)
-	GroupFrames.ReflowAuraVisibility(owner)
+	health:GetStatusBarTexture():SetDesaturated(offline)
+	health.Deficit:SetShown(transparent)
+	health.Deficit:SetVertexColor(unpack(deadColor or settings.bgColor, 1, 4))
 end
 
-local function PostUpdateHealthColor(self, updatedUnit)
-	PaintHealth(self, updatedUnit, updatedUnit and not UnitIsConnected(updatedUnit))
+local function PaintHealth(health, unit, offline)
+	local frame = health.__owner
+	local live = unit and not frame.decoy
+	offline = live and offline or false
+	local deadOrGhost = live and UnitIsDeadOrGhost(unit) or false
+	if live and (deadOrGhost or frame.wasDead ~= deadOrGhost or frame.wasOffline ~= offline) then
+		GroupFrames.SyncLifeState(frame, deadOrGhost, offline)
+	end
+	if offline then health:SetValue(0) end
+
+	-- colors only change with these three, not on every tick
+	local dead = deadOrGhost and not offline
+	if health.offline == offline and health.dead == dead and health.class == frame.class then return end
+	health.offline, health.dead, health.class = offline, dead, frame.class
+	ColorHealth(frame, unit, offline, dead)
+	GroupFrames.ReflowAuraVisibility(frame)
 end
 
-local HEALTH_TICK_EVENTS = { UNIT_HEALTH = true, UNIT_MAXHEALTH = true }
+local function PostUpdateHealthColor(health, unit)
+	PaintHealth(health, unit, unit and not UnitIsConnected(unit))
+end
 
 local function UpdateHealthColor(frame, event, unit)
 	if not unit or frame.__unit ~= unit then return end
 	local health = frame.Health
-	local offline = health._inOffline
-	if HEALTH_TICK_EVENTS[event] and offline ~= nil then
-		PaintHealth(health, unit, offline)
+	local isTick = event == 'UNIT_HEALTH' or event == 'UNIT_MAXHEALTH'
+	if isTick and health.offline ~= nil then
+		PaintHealth(health, unit, health.offline)
 	else
 		PostUpdateHealthColor(health, unit)
 	end
-	GroupFrames.PaintDirectHp(frame, unit)
+	GroupFrames.PaintDirectHealth(frame, unit)
 end
 
 local function UpdateHealthValue(frame, event, unit)
 	if not unit or frame.__unit ~= unit then return end
 	local health = frame.Health
-	if event ~= "UNIT_HEALTH" then health:SetMinMaxValues(0, UnitHealthMax(unit)) end
+	if event ~= 'UNIT_HEALTH' then health:SetMinMaxValues(0, UnitHealthMax(unit)) end
 	health:SetValue(UnitHealth(unit), health.smoothing)
 end
 
-local function FillSpec(settings)
-	return UnitFrames.FillDirection(settings.fillDirection)
+-- a release or a res doesn't always come with a health event
+local function CatchUpHealth(frame, _, unit)
+	if unit ~= frame.unit or not frame:IsElementEnabled('Health') then return end
+	local health = frame.Health
+	local dead = not health.offline and UnitIsDeadOrGhost(unit) or false
+	if health.dead == dead then return end
+	health:ForceUpdate()
+	if frame:IsElementEnabled('AbsorbBars') then frame.AbsorbBars:ForceUpdate() end
 end
 
-local function ApplyFillDirection(healthBar, settings)
-	local fillSpec = FillSpec(settings)
-	healthBar:SetOrientation(fillSpec.orientation)
-	healthBar:SetReverseFill(fillSpec.reverse)
-	healthBar:SetRotatesTexture(fillSpec.orientation == "VERTICAL")
-	local deficit = healthBar.Deficit
-	deficit:ClearAllPoints()
-	UnitFrames.AttachSide(deficit, fillSpec.start, healthBar:GetStatusBarTexture(), fillSpec.lead)
-	UnitFrames.AttachSide(deficit, fillSpec.lead, healthBar, fillSpec.lead)
+local function ApplyFillDirection(health, settings)
+	local fill = UnitFrames.FillDirection(settings.fillDirection)
+	health:SetOrientation(fill.orientation)
+	health:SetReverseFill(fill.reverse)
+	health:SetRotatesTexture(fill.orientation == 'VERTICAL')
+	health.Deficit:ClearAllPoints()
+	UnitFrames.AttachSide(health.Deficit, fill.start, health:GetStatusBarTexture(), fill.lead)
+	UnitFrames.AttachSide(health.Deficit, fill.lead, health, fill.lead)
 end
 
-local function BuildHealth(frame, unit)
-	local settings  = GroupFrames.SettingsForFrame(frame)
-	local texture = BUI.Tools.ResolveBarTexture(settings.statusbarTexture)
-
-	local edge = Pixel.Scale(Pixel.ClampBorder(1))
-	local healthBar = CreateFrame("StatusBar", nil, frame)
-	healthBar:SetStatusBarTexture(texture)
-	healthBar:SetPoint("TOPLEFT", edge, -edge)
-	healthBar:SetPoint("TOPRIGHT", -edge, -edge)
-	local healthTexture = healthBar:GetStatusBarTexture()
-	healthTexture:SetTexCoord(0.01, 0.99, 0.01, 0.99)
-
-	healthBar.bg = healthBar:CreateTexture(nil, "BACKGROUND")
-	healthBar.bg:SetAllPoints()
-	healthBar.bg:SetTexture(texture)
-	healthBar.bg.multiplier = 0.25
-
-	healthBar.smoothing = UnitFrames.GetBarSmoothing()
-
-	local deficit = healthBar:CreateTexture(nil, "ARTWORK", nil, -1)
-	deficit:SetTexture(texture)
-	deficit:Hide()
-	healthBar.Deficit = deficit
-	ApplyFillDirection(healthBar, settings)
-
-	healthBar.PostUpdateColor = PostUpdateHealthColor
-	healthBar.UpdateColor = UpdateHealthColor
-	healthBar.Override = UpdateHealthValue
-
-	frame.Health = healthBar
-	frame:RegisterEvent("UNIT_FLAGS", CatchUpHealth)
-	frame:RegisterEvent("PLAYER_FLAGS_CHANGED", CatchUpHealth)
+local function CreateBar(frame, texture)
+	local bar = CreateFrame('StatusBar', nil, frame)
+	bar:SetStatusBarTexture(texture)
+	bar:GetStatusBarTexture():SetTexCoord(BAR_CROP, 1 - BAR_CROP, BAR_CROP, 1 - BAR_CROP)
+	bar.smoothing = UnitFrames.GetBarSmoothing()
+	bar.bg = bar:CreateTexture(nil, 'BACKGROUND')
+	bar.bg:SetAllPoints()
+	bar.bg:SetTexture(texture)
+	return bar
 end
 
-local function ApplyAbsorbLook(bar, health, config, settings)
-	UnitFrames.ApplyAbsorbVisual(bar, config.texture, config.color)
-	UnitFrames.AnchorAbsorb(bar, health, health:GetStatusBarTexture(), config.direction, FillSpec(settings))
+local function BuildHealth(frame, settings, texture)
+	local health = CreateBar(frame, texture)
+	-- the missing part of the bar when health is see-through
+	health.Deficit = health:CreateTexture(nil, 'ARTWORK', nil, -1)
+	health.Deficit:SetTexture(texture)
+	health.Deficit:Hide()
+	ApplyFillDirection(health, settings)
+
+	health.PostUpdateColor = PostUpdateHealthColor
+	health.UpdateColor = UpdateHealthColor
+	health.Override = UpdateHealthValue
+	frame.Health = health
+	frame:RegisterEvent('UNIT_FLAGS', CatchUpHealth)
+	frame:RegisterEvent('PLAYER_FLAGS_CHANGED', CatchUpHealth)
 end
 
-local function BuildAbsorb(frame, unit)
-	local settings = GroupFrames.SettingsForFrame(frame)
-
-	local clip = CreateFrame("Frame", nil, frame.Health)
-	clip:SetAllPoints(frame.Health)
-	clip:SetClipsChildren(true)
-	clip:SetFrameLevel(frame.Health:GetFrameLevel() + 1)
-
-	local absorb = CreateFrame("StatusBar", nil, clip)
-	absorb:SetFrameLevel(clip:GetFrameLevel() + 1)
-	UnitFrames.AddAbsorbExcess(absorb)
-	ApplyAbsorbLook(absorb, frame.Health, settings.absorb, settings)
-	absorb:SetShown(settings.absorb.enabled)
-	frame.Absorb = absorb
-
-	local healAbsorb = CreateFrame("StatusBar", nil, clip)
-	healAbsorb:SetFrameLevel(clip:GetFrameLevel() + 2)
-	ApplyAbsorbLook(healAbsorb, frame.Health, settings.healAbsorb, settings)
-	healAbsorb:SetShown(settings.healAbsorb.enabled)
-	frame.HealAbsorb = healAbsorb
-	frame.AbsorbBars = { Damage = absorb, Heal = healAbsorb }
+local function ApplyAbsorb(bar, health, absorbSettings, fill)
+	UnitFrames.ApplyAbsorbVisual(bar, absorbSettings.texture, absorbSettings.color)
+	UnitFrames.AnchorAbsorb(bar, health, health:GetStatusBarTexture(), absorbSettings.direction, fill)
+	bar:SetShown(absorbSettings.enabled)
 end
 
 function GroupFrames.ApplyAbsorbToChild(child, settings)
-	ApplyAbsorbLook(child.Absorb, child.Health, settings.absorb, settings)
-	child.Absorb:SetShown(settings.absorb.enabled)
-	ApplyAbsorbLook(child.HealAbsorb, child.Health, settings.healAbsorb, settings)
-	child.HealAbsorb:SetShown(settings.healAbsorb.enabled)
-	if child.unit and child:IsElementEnabled("AbsorbBars") then child.AbsorbBars:ForceUpdate() end
+	local fill = UnitFrames.FillDirection(settings.fillDirection)
+	ApplyAbsorb(child.Absorb, child.Health, settings.absorb, fill)
+	ApplyAbsorb(child.HealAbsorb, child.Health, settings.healAbsorb, fill)
+	if child.unit and child:IsElementEnabled('AbsorbBars') then child.AbsorbBars:ForceUpdate() end
 end
 
-local function PowerRoleAllowed(healerOnly, frame)
-	if not healerOnly or not frame.unit then return true end
-	return Util.FrameRole(frame) == "HEALER"
+local function BuildAbsorb(frame, settings)
+	local clip = CreateFrame('Frame', nil, frame.Health)
+	clip:SetAllPoints()
+	clip:SetClipsChildren(true)
+	clip:SetFrameLevel(frame.Health:GetFrameLevel() + 1)
+
+	frame.Absorb = CreateFrame('StatusBar', nil, clip)
+	frame.Absorb:SetFrameLevel(clip:GetFrameLevel() + 1)
+	UnitFrames.AddAbsorbExcess(frame.Absorb)
+	frame.HealAbsorb = CreateFrame('StatusBar', nil, clip)
+	frame.HealAbsorb:SetFrameLevel(clip:GetFrameLevel() + 2)
+	GroupFrames.ApplyAbsorbToChild(frame, settings)
+	frame.AbsorbBars = { Damage = frame.Absorb, Heal = frame.HealAbsorb }
 end
 
 function GroupFrames.TintPowerBackground(power, red, green, blue)
-	local multiplier = power.bg.multiplier
-	power.bg:SetVertexColor(red * multiplier, green * multiplier, blue * multiplier)
+	power.bg:SetVertexColor(red * BACKGROUND_DIM, green * BACKGROUND_DIM, blue * BACKGROUND_DIM)
 end
 
-local function PostUpdatePowerColor(self, _, color, red, green, blue)
+local function PostUpdatePowerColor(power, _, color, red, green, blue)
 	if color then red, green, blue = color:GetRGB() end
-	if red then GroupFrames.TintPowerBackground(self, red, green, blue) end
+	if red then GroupFrames.TintPowerBackground(power, red, green, blue) end
 end
 
-local function BuildPower(frame, unit)
-	local settings  = GroupFrames.SettingsForFrame(frame)
-	local texture = BUI.Tools.ResolveBarTexture(settings.statusbarTexture)
-
-	local powerBar = CreateFrame("StatusBar", nil, frame)
-	powerBar:SetStatusBarTexture(texture)
-	powerBar:GetStatusBarTexture():SetTexCoord(0.01, 0.99, 0.01, 0.99)
-
-	powerBar.bg = powerBar:CreateTexture(nil, "BACKGROUND")
-	powerBar.bg:SetAllPoints()
-	powerBar.bg:SetTexture(texture)
-	powerBar.bg.multiplier = 0.25
-
-	powerBar.colorPower = true
-	powerBar.displayAltPower = true
-	powerBar.GetDisplayPower = function(_, unit) return Util.DisplayPowerType(unit) end
-	powerBar.PostUpdateColor = PostUpdatePowerColor
-	powerBar.smoothing = UnitFrames.GetBarSmoothing()
-
-	frame.Power = powerBar
+local function BuildPower(frame, texture)
+	local power = CreateBar(frame, texture)
+	power.colorPower = true
+	power.displayAltPower = true
+	power.GetDisplayPower = function(_, unit) return GroupFrames.DisplayPowerType(unit) end
+	power.PostUpdateColor = PostUpdatePowerColor
+	frame.Power = power
 end
 
-local function ApplyText(fontString, parent, textSettings, fontFile)
-	fontString:SetShadowColor(0, 0, 0, 0)
-	fontString:SetShadowOffset(0, 0)
-	BUI.SetFont(fontString, fontFile, textSettings.size, textSettings.outline)
-	fontString:SetJustifyH(Util.JustifyFor(textSettings.anchor))
-	fontString:SetWordWrap(false)
-	fontString:ClearAllPoints()
-	fontString:SetPoint(textSettings.anchor, parent, textSettings.anchor, Pixel.Scale(textSettings.offsetX), Pixel.Scale(textSettings.offsetY))
+local function PowerAllowed(settings, frame)
+	return not settings.healerOnlyPower or not frame.unit or GroupFrames.FrameRole(frame) == 'HEALER'
 end
 
-GroupFrames.ApplyTextSettings = ApplyText
-
-local function ReTag(frame, fontString, tag, shown)
-	frame:Untag(fontString)
-	if frame._preview or not shown then return end
-	frame:Tag(fontString, tag)
+local function JustifyFor(anchor)
+	if anchor:find('RIGHT') then return 'RIGHT' end
+	if anchor:find('LEFT') then return 'LEFT' end
+	return 'CENTER'
 end
 
-local function PowerTextShown(settings, frame)
-	return settings.showPwrText and PowerRoleAllowed(settings.healerOnlyPower, frame)
+function GroupFrames.ApplyTextSettings(text, parent, textSettings, font)
+	text:SetShadowColor(0, 0, 0, 0)
+	text:SetShadowOffset(0, 0)
+	BUI.SetFont(text, font, textSettings.size, textSettings.outline)
+	text:SetJustifyH(JustifyFor(textSettings.anchor))
+	text:SetWordWrap(false)
+	text:ClearAllPoints()
+	text:SetPoint(textSettings.anchor, parent, textSettings.anchor, Scale(textSettings.offsetX), Scale(textSettings.offsetY))
 end
 
-local function SyncPowerTag(frame, shown)
-	local powerText = frame.PowerText
-	if shown and not frame._preview then
-		if powerText.UpdateTag then return end
-		frame:Tag(powerText, GroupFrames.SettingsForFrame(frame).pwrText.format)
-		if UnitExists(frame.unit) then powerText:UpdateTag() end
-	elseif powerText.UpdateTag then
-		frame:Untag(powerText)
-	end
+local function StyleTexts(frame, settings)
+	local font = BUI.GetFontByName(settings.font)
+	GroupFrames.ApplyTextSettings(frame.NameText, frame.Health, settings.name, font)
+	GroupFrames.ApplyTextSettings(frame.HpText, frame.Health, settings.hpText, font)
+	GroupFrames.ApplyTextSettings(frame.StatusText, frame.Health, settings.statusText, font)
+	GroupFrames.ApplyTextSettings(frame.PowerText, frame, settings.pwrText, font)
 end
 
-local function ApplyTextColor(fontString, useClass, customColor, unit, frame)
-	if useClass then
-		local red, green, blue = Util.ClassColor(unit, frame)
+local function ColorText(text, classColored, color, frame)
+	if classColored then
+		local red, green, blue = GroupFrames.ClassColor(frame.unit, frame)
 		if red then
-			fontString:SetTextColor(red, green, blue, 1)
+			text:SetTextColor(red, green, blue, 1)
 			return
 		end
 	end
-	fontString:SetTextColor(customColor[1], customColor[2], customColor[3], customColor[4] or 1)
+	text:SetTextColor(unpack(color, 1, 4))
 end
 
-function GroupFrames.ApplyTextColors(child, settings)
-	ApplyTextColor(child.NameText,  settings.classColorNames,    settings.name.color,    child.unit, child)
-	ApplyTextColor(child.HpText,    settings.hpText.classColor,  settings.hpText.color,  child.unit, child)
-	ApplyTextColor(child.PowerText, settings.pwrText.classColor, settings.pwrText.color, child.unit, child)
+function GroupFrames.ApplyTextColors(frame, settings)
+	ColorText(frame.NameText, settings.classColorNames, settings.name.color, frame)
+	ColorText(frame.HpText, settings.hpText.classColor, settings.hpText.color, frame)
+	ColorText(frame.PowerText, settings.pwrText.classColor, settings.pwrText.color, frame)
 end
 
-local function InjectAbsorbColor(tagFormat, color)
-	if not tagFormat:find("blu:absorb", 1, true) then return tagFormat end
-	local hex = ("%02x%02x%02x%02x"):format((color[4] or 1) * 255, color[1] * 255, color[2] * 255, color[3] * 255)
-	return (tagFormat:gsub("%[blu:absorb%]", "|c" .. hex .. "[blu:absorb]|r"))
-end
-GroupFrames.InjectAbsorbColor = InjectAbsorbColor
-
-function GroupFrames.ReTagHp(child, settings)
-	local hpText = child.HpText
+-- the absorb part of the health text has its own color
+function GroupFrames.HealthTag(settings)
 	local format = settings.hpText.format
-	if settings.showHpText and GroupFrames.IsDirectHpFormat(format) then
-		child:Untag(hpText)
-		if child._preview then return end
-		if not child:IsElementEnabled("BluHpTextDirect") then
-			child:EnableElement("BluHpTextDirect")
-		end
-		if child.__unit and hpText.ForceUpdate then hpText:ForceUpdate() else hpText:SetText("") end
+	if not format:find('blu:absorb', 1, true) then return format end
+
+	local color = settings.absorbColor
+	local hex = ('%02x%02x%02x%02x'):format(color[4] * 255, color[1] * 255, color[2] * 255, color[3] * 255)
+	return (format:gsub('%[blu:absorb%]', '|c' .. hex .. '[blu:absorb]|r'))
+end
+
+local function Retag(frame, text, tag, shown)
+	frame:Untag(text)
+	if shown and not frame.decoy then frame:Tag(text, tag) end
+end
+
+function GroupFrames.RetagHealth(child, settings)
+	local text = child.HpText
+	if not GroupFrames.IsDirectHealth(settings) then
+		if child:IsElementEnabled('BluHpTextDirect') then child:DisableElement('BluHpTextDirect') end
+		Retag(child, text, GroupFrames.HealthTag(settings), settings.showHpText)
 		return
 	end
-	if child:IsElementEnabled("BluHpTextDirect") then
-		child:DisableElement("BluHpTextDirect")
+
+	child:Untag(text)
+	if child.decoy then return end
+	if not child:IsElementEnabled('BluHpTextDirect') then child:EnableElement('BluHpTextDirect') end
+	if child.__unit and text.ForceUpdate then
+		text:ForceUpdate()
+	else
+		text:SetText('')
 	end
-	ReTag(child, hpText, InjectAbsorbColor(format, settings.absorbColor), settings.showHpText)
 end
 
 function GroupFrames.ApplyTextToChild(child, settings)
-	local fontFile = BUI.GetFontByName(settings.font)
+	StyleTexts(child, settings)
 
-	ApplyText(child.NameText, child.Health, settings.name, fontFile)
-	ReTag(child, child.NameText, NAME_TAG, settings.showName)
+	Retag(child, child.NameText, NAME_TAG, settings.showName)
 	child.NameText:SetShown(settings.showName)
-
-	ApplyText(child.HpText, child.Health, settings.hpText, fontFile)
-	GroupFrames.ReTagHp(child, settings)
+	GroupFrames.RetagHealth(child, settings)
 	child.HpText:SetShown(settings.showHpText)
-
-	ApplyText(child.StatusText, child.Health, settings.statusText, fontFile)
-	ReTag(child, child.StatusText, STATUS_TAG, settings.showStatusText)
+	Retag(child, child.StatusText, STATUS_TAG, settings.showStatusText)
 	child.StatusText:SetShown(settings.showStatusText)
 
-	local shown = PowerTextShown(settings, child)
-	ApplyText(child.PowerText, child, settings.pwrText, fontFile)
-	ReTag(child, child.PowerText, settings.pwrText.format, shown)
-	child.PowerText:SetShown(shown)
+	local showPower = settings.showPwrText and PowerAllowed(settings, child)
+	Retag(child, child.PowerText, settings.pwrText.format, showPower)
+	child.PowerText:SetShown(showPower)
 
 	GroupFrames.ApplyTextColors(child, settings)
 	child:UpdateTags()
 end
 
-local function RecolorOnNameUpdate(frame)
+local function OnNameUpdate(frame)
 	GroupFrames.ApplyTextColors(frame, GroupFrames.SettingsForFrame(frame))
 end
 
-local function BuildText(frame, unit)
-	local settings = GroupFrames.SettingsForFrame(frame)
-	local fontFile = BUI.GetFontByName(settings.font)
-
-	local textLayer = CreateFrame("Frame", nil, frame.Health)
-	textLayer:SetAllPoints()
-	textLayer:SetFrameLevel(frame.Health:GetFrameLevel() + 5)
-
-	local name = textLayer:CreateFontString(nil, "OVERLAY")
-	ApplyText(name, frame.Health, settings.name, fontFile)
-	frame.NameText = name
-	if settings.showName then frame:Tag(name, NAME_TAG) end
-
-	local hpText = textLayer:CreateFontString(nil, "OVERLAY")
-	ApplyText(hpText, frame.Health, settings.hpText, fontFile)
-	frame.HpText = hpText
-	frame.HpTextDirect = hpText
-	if settings.showHpText and not GroupFrames.IsDirectHpFormat(settings.hpText.format) then
-		frame:Tag(hpText, InjectAbsorbColor(settings.hpText.format, settings.absorbColor))
+local function BuildText(frame, settings)
+	local layer = CreateFrame('Frame', nil, frame.Health)
+	layer:SetAllPoints()
+	layer:SetFrameLevel(frame.Health:GetFrameLevel() + 5)
+	for _, field in ipairs({ 'NameText', 'HpText', 'StatusText', 'PowerText' }) do
+		frame[field] = layer:CreateFontString(nil, 'OVERLAY')
 	end
-
-	local statusText = textLayer:CreateFontString(nil, "OVERLAY")
-	ApplyText(statusText, frame.Health, settings.statusText, fontFile)
-	frame.StatusText = statusText
-	if settings.showStatusText then frame:Tag(statusText, STATUS_TAG) end
-
-	local pwrText = textLayer:CreateFontString(nil, "OVERLAY")
-	ApplyText(pwrText, frame, settings.pwrText, fontFile)
-	frame.PowerText = pwrText
-
+	StyleTexts(frame, settings)
 	GroupFrames.ApplyTextColors(frame, settings)
 
-	frame:RegisterEvent("UNIT_NAME_UPDATE", RecolorOnNameUpdate)
+	-- power waits for ApplyGeometry, which knows the role
+	Retag(frame, frame.NameText, NAME_TAG, settings.showName)
+	Retag(frame, frame.StatusText, STATUS_TAG, settings.showStatusText)
+	if not GroupFrames.IsDirectHealth(settings) then
+		Retag(frame, frame.HpText, GroupFrames.HealthTag(settings), settings.showHpText)
+	end
+	frame:RegisterEvent('UNIT_NAME_UPDATE', OnNameUpdate)
+end
+
+local function PlaceBars(frame, settings, hasPower)
+	local health, power = frame.Health, frame.Power
+	local edge = Pixel.PixelSize(1)
+	health:ClearAllPoints()
+	health:SetPoint('TOPLEFT', edge, -edge)
+	if not hasPower then
+		health:SetPoint('BOTTOMRIGHT', -edge, edge)
+		if frame:IsElementEnabled('Power') then frame:DisableElement('Power') end
+		power:Hide()
+		return
+	end
+
+	local height = Scale(settings.powerHeight)
+	health:SetPoint('TOPRIGHT', -edge, -edge)
+	health:SetPoint('BOTTOM', frame, 'BOTTOM', 0, height + edge)
+	power:ClearAllPoints()
+	power:SetPoint('TOPLEFT', health, 'BOTTOMLEFT')
+	power:SetPoint('TOPRIGHT', health, 'BOTTOMRIGHT')
+	power:SetHeight(height)
+	if not frame.decoy and not frame:IsElementEnabled('Power') then
+		frame:EnableElement('Power', frame:GetAttribute('oUF-guessUnit'))
+		if frame.unit then power:ForceUpdate() end
+	end
+	power:Show()
+end
+
+local function SyncPowerText(frame, settings, shown)
+	local text = frame.PowerText
+	local tagged = text.UpdateTag ~= nil
+	local wanted = shown and not frame.decoy
+	if tagged and not wanted then
+		frame:Untag(text)
+	elseif wanted and not tagged then
+		frame:Tag(text, settings.pwrText.format)
+		if UnitExists(frame.unit) then text:UpdateTag() end
+	end
+	text:SetShown(shown)
 end
 
 function GroupFrames.ApplyGeometry(frame, settings)
-	local width, height = Pixel.Scale(GroupFrames.FrameWidth(settings)), Pixel.Scale(settings.height)
+	local width, height = Scale(GroupFrames.FrameWidth(settings)), Scale(settings.height)
 	local currentWidth, currentHeight = frame:GetSize()
-	if math.abs(currentWidth - width) > 0.1 or math.abs(currentHeight - height) > 0.1 then
-		if not InCombatLockdown() then
-			frame:SetSize(width, height)
-		end
-	end
+	local resized = math.abs(currentWidth - width) > 0.1 or math.abs(currentHeight - height) > 0.1
+	if resized and not InCombatLockdown() then frame:SetSize(width, height) end
 
-	local healthBar = frame.Health
-	local edge = Pixel.Scale(Pixel.ClampBorder(1))
-	local hasPower = settings.showPower and settings.powerHeight > 0
-		and PowerRoleAllowed(settings.healerOnlyPower, frame)
-
-	if hasPower then
-		local powerHeight = Pixel.Scale(settings.powerHeight)
-		healthBar:ClearAllPoints()
-		healthBar:SetPoint("TOPLEFT", edge, -edge)
-		healthBar:SetPoint("TOPRIGHT", -edge, -edge)
-		healthBar:SetPoint("BOTTOM", frame, "BOTTOM", 0, powerHeight + edge)
-
-		frame.Power:ClearAllPoints()
-		frame.Power:SetPoint("TOPLEFT", healthBar, "BOTTOMLEFT", 0, 0)
-		frame.Power:SetPoint("TOPRIGHT", healthBar, "BOTTOMRIGHT", 0, 0)
-		frame.Power:SetHeight(powerHeight)
-		if not frame._preview and not frame:IsElementEnabled("Power") then
-			frame:EnableElement("Power", frame:GetAttribute("oUF-guessUnit"))
-			if frame.unit then frame.Power:ForceUpdate() end
-		end
-		frame.Power:Show()
-	else
-		healthBar:ClearAllPoints()
-		healthBar:SetPoint("TOPLEFT", edge, -edge)
-		healthBar:SetPoint("BOTTOMRIGHT", -edge, edge)
-		if frame:IsElementEnabled("Power") then
-			frame:DisableElement("Power")
-		end
-		frame.Power:Hide()
-	end
-
-	local shown = PowerTextShown(settings, frame)
-	SyncPowerTag(frame, shown)
-	frame.PowerText:SetShown(shown)
+	local allowed = PowerAllowed(settings, frame)
+	PlaceBars(frame, settings, allowed and settings.showPower and settings.powerHeight > 0)
+	SyncPowerText(frame, settings, allowed and settings.showPwrText)
 	frame.NameText:SetShown(settings.showName)
 	frame.HpText:SetShown(settings.showHpText)
 end
@@ -458,150 +397,85 @@ function GroupFrames.ApplyBarTextures(child, settings)
 	ApplyFillDirection(child.Health, settings)
 end
 
-local function RangeOverride(self)
-	local unit = self.unit
+local function UpdateRange(frame)
+	local unit, range = frame.unit, frame.Range
 	if not unit then return end
-	local element = self.Range
 
-	if UnitIsUnit(unit, "player") then
-		self:SetAlpha(element.insideAlpha)
-		return
+	if UnitIsUnit(unit, 'player') then
+		frame:SetAlpha(range.insideAlpha)
+	elseif not UnitIsConnected(unit) then
+		frame:SetAlpha(range.fadeOffline and range.outsideAlpha or range.insideAlpha)
+	elseif not range.enabled then
+		frame:SetAlpha(range.insideAlpha)
+	else
+		-- in range can be secret, so Blizzard does the picking
+		local inRange = UnitInRange(unit)
+		frame:SetAlphaFromBoolean(inRange, range.insideAlpha, range.outsideAlpha)
 	end
-	if not UnitIsConnected(unit) then
-		self:SetAlpha(element.fadeOffline and element.outsideAlpha or element.insideAlpha)
-		return
-	end
-	if not element.rangeFade then
-		self:SetAlpha(element.insideAlpha)
-		return
-	end
-
-	local inRange = UnitInRange(unit)
-	self:SetAlphaFromBoolean(inRange, element.insideAlpha, element.outsideAlpha)
 end
 
-local function BuildRangeFade(frame)
-	local rangeSettings = GroupFrames.GetDB().range
-	frame.Range = {
-		insideAlpha  = rangeSettings.insideAlpha,
-		outsideAlpha = rangeSettings.outsideAlpha,
-		rangeFade    = rangeSettings.enabled,
-		fadeOffline  = rangeSettings.fadeOffline,
-		Override     = RangeOverride,
-	}
-	frame:RegisterEvent("UNIT_PHASE", RangeOverride)
+local function BuildRange(frame)
+	frame.Range = Mixin({ Override = UpdateRange }, GroupFrames.GetDB().range)
+	frame:RegisterEvent('UNIT_PHASE', UpdateRange)
 end
 
-local function TankOrHealer()
-	local role = Util.PlayerSpecRole()
-	return role == "TANK" or role == "HEALER"
+function GroupFrames.RefreshRange()
+	GroupFrames.EachChild(function(child)
+		Mixin(child.Range, GroupFrames.GetDB().range)
+		UpdateRange(child)
+	end)
 end
 
 local function UpdateAggro(frame, _, unit)
 	if unit and unit ~= frame.unit then return end
 	local outline = frame.ThreatIndicator
 	if outline.wanted and frame.unit then
-		outline._bluEmpty = false
+		outline.empty = false
 		outline:TrackThreat(frame.unit)
-	elseif not outline._bluEmpty then
-		outline._bluEmpty = true
+	elseif not outline.empty then
+		outline.empty = true
 		outline:Empty()
 	end
-end
-
-local function BuildAggro(frame)
-	local outline = BUI.Tools.AggroOutline(frame, GroupFrames.Layers.aggro)
-	outline.Override = UpdateAggro
-	frame.ThreatIndicator = outline
 end
 
 function GroupFrames.ApplyAggroToChild(child, settings)
 	local outline = child.ThreatIndicator
 	if not outline then return end
 	local aggro = settings.aggroBorder
-	local color = aggro.color
-	outline:SetLook(color[1], color[2], color[3], color[4], aggro.thickness)
-	outline.wanted = aggro.enabled and (not aggro.tankOrHealerOnly or TankOrHealer())
+	local role = GroupFrames.PlayerRole()
+	local red, green, blue, alpha = unpack(aggro.color, 1, 4)
+	outline:SetLook(red, green, blue, alpha, aggro.thickness)
+	outline.wanted = aggro.enabled and (not aggro.tankOrHealerOnly or role == 'TANK' or role == 'HEALER')
 	UpdateAggro(child)
 end
 
-local function RefreshAggro()
-	local party = GroupFrames.GetDB().party
-	GroupFrames.EachPartyChild(function(child) GroupFrames.ApplyAggroToChild(child, party) end)
-end
-
-BUI.Events:RegisterUnit("PLAYER_SPECIALIZATION_CHANGED", "player", "GroupFrames.Aggro", RefreshAggro)
-
-function GroupFrames.RefreshRange()
-	local rangeSettings = GroupFrames.GetDB().range
-	local function ApplyToChild(child)
-		local range = child.Range
-		if not range then return end
-		range.insideAlpha  = rangeSettings.insideAlpha
-		range.outsideAlpha = rangeSettings.outsideAlpha
-		range.rangeFade    = rangeSettings.enabled
-		range.fadeOffline  = rangeSettings.fadeOffline
-		RangeOverride(child)
-	end
-	GroupFrames.EachChild(ApplyToChild)
-end
-
-local CLICK_MODES = {
-	down = { "AnyDown" },
-	up   = { "AnyUp" },
-	both = { "AnyDown", "AnyUp" },
-}
-
 local function SetClicks(frame, mode)
-	if frame._bluClicksMode == mode then return end
+	if frame.clickMode == mode then return end
+	frame.clickMode = mode
 	frame:RegisterForClicks(unpack(CLICK_MODES[mode]))
-	frame._bluClicksMode = mode
 end
 
 function GroupFrames.RefreshClickMode()
-	GroupFrames.AfterCombat(function()
+	BUI.Events:AfterCombat(function()
 		local mode = GroupFrames.GetDB().clickMode
 		GroupFrames.EachChild(function(child) SetClicks(child, mode) end)
-	end, "GF.ClickMode")
+	end, 'GF.ClickMode')
 end
 
-local function ApplySecureClicks(frame)
-	if InCombatLockdown() then GroupFrames.AfterCombat(function() ApplySecureClicks(frame) end, "GF.SecureClicks:" .. tostring(frame)); return end
-	if frame:GetFrameStrata() ~= "LOW" then frame:SetFrameStrata("LOW") end
-	SetClicks(frame, GroupFrames.GetDB().clickMode)
+local function SecureClicks(frame)
+	BUI.Events:AfterCombat(function()
+		if frame:GetFrameStrata() ~= 'LOW' then frame:SetFrameStrata('LOW') end
+		SetClicks(frame, GroupFrames.GetDB().clickMode)
+	end, 'GF.SecureClicks:' .. tostring(frame))
 end
 
-local function TooltipAnchor(frame)
-	if GroupFrames.SettingsForFrame(frame).showUnitTooltips then return frame end
+local function OnShow(frame)
+	if frame.clickMode == GroupFrames.GetDB().clickMode and frame:GetFrameStrata() == 'LOW' then return end
+	C_Timer.After(0, function() SecureClicks(frame) end)
 end
 
-local ShowClicks = function(self)
-	if self._bluClicksMode == GroupFrames.GetDB().clickMode and self:GetFrameStrata() == "LOW" then return end
-	C_Timer.After(0, function() ApplySecureClicks(self) end)
-end
-
-local function GroupFrameStyle(frame, unit)
-	C_Timer.After(0, function() ApplySecureClicks(frame) end)
-
-	BUI.Tools.HookUnitTooltip(frame, TooltipAnchor)
-
-	BuildBackdrop(frame, unit)
-	BuildHealth(frame, unit)
-	BuildPower(frame, unit)
-	BuildText(frame, unit)
-	BuildAbsorb(frame, unit)
-	GroupFrames.BuildIndicators(frame)
-	GroupFrames.BuildSelection(frame, unit)
-	if GroupFrames.SectionForFrame(frame) == "party" then BuildAggro(frame) end
-	BuildRangeFade(frame)
-	GroupFrames.BuildKeystone(frame, unit)
-
-	frame.PreUpdate = SyncUnitClass
-end
-
-GroupFrames.Style = GroupFrameStyle
-
-local UnitChanged = function(frame, unit)
+local function OnAttributeChanged(frame, name, unit)
+	if name ~= 'unit' then return end
 	if unit then
 		SyncUnitClass(frame)
 		PostUpdateHealthColor(frame.Health, frame.unit)
@@ -609,18 +483,46 @@ local UnitChanged = function(frame, unit)
 	GroupFrames.RebindAuraUnit(frame, unit)
 end
 
-local function OnAttributeChanged(frame, name, value)
-	if name ~= "unit" then return end
-	UnitChanged(frame, value)
+local function TooltipAnchor(frame)
+	if GroupFrames.SettingsForFrame(frame).showUnitTooltips then return frame end
+end
+
+function GroupFrames.Style(frame, unit)
+	local settings = GroupFrames.SettingsForFrame(frame)
+	local texture = BUI.Tools.ResolveBarTexture(settings.statusbarTexture)
+	frame.auras = {}
+	frame.auraSamples = {}
+	C_Timer.After(0, function() SecureClicks(frame) end)
+	BUI.Tools.HookUnitTooltip(frame, TooltipAnchor)
+
+	Pixel.SetTemplate(frame, 0, 0, 0, 0, 0, 0, 0, 0, 1)
+	BuildHealth(frame, settings, texture)
+	GroupFrames.ApplyFrameColors(frame, settings, unit)
+	BuildPower(frame, texture)
+	BuildText(frame, settings)
+	BuildAbsorb(frame, settings)
+	GroupFrames.BuildIndicators(frame, settings)
+	GroupFrames.BuildSelection(frame)
+	if GroupFrames.SectionForFrame(frame) == 'party' then
+		frame.ThreatIndicator = BUI.Tools.AggroOutline(frame, GroupFrames.Layers.aggro)
+		frame.ThreatIndicator.Override = UpdateAggro
+		GroupFrames.BuildKeystone(frame, settings)
+	end
+	BuildRange(frame)
+	frame.PreUpdate = SyncUnitClass
 end
 
 BUI.oUF:RegisterInitCallback(function(frame)
 	if frame.style ~= GroupFrames.STYLE_NAME then return end
-	frame:HookScript("OnAttributeChanged", OnAttributeChanged)
-	frame:HookScript("OnShow", ShowClicks)
+	frame:HookScript('OnAttributeChanged', OnAttributeChanged)
+	frame:HookScript('OnShow', OnShow)
 	local settings = GroupFrames.SettingsForFrame(frame)
 	GroupFrames.ApplyGeometry(frame, settings)
 	GroupFrames.ApplyAggroToChild(frame, settings)
 	GroupFrames.ApplyIndicatorsToChild(frame, settings)
 end)
 
+BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'GroupFrames.Aggro', function()
+	local party = GroupFrames.GetDB().party
+	GroupFrames.EachPartyChild(function(child) GroupFrames.ApplyAggroToChild(child, party) end)
+end)

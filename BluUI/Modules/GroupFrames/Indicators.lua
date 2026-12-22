@@ -1,362 +1,299 @@
 local _, BUI = ...
 
-local GroupFrames    = BUI.GroupFrames
-local Util  = GroupFrames.Util
+local GroupFrames = BUI.GroupFrames
 local Pixel = BUI.Pixel
-local CreateFrame            = CreateFrame
-local UnitIsUnit             = UnitIsUnit
+local Scale = Pixel.Scale
+
+local UnitIsUnit = UnitIsUnit
+
+-- the pixel art goes mushy without this
+local PIXEL_FILTER = 'NEAREST'
+local LEADER_ATLAS = 'UI-HUD-UnitFrame-Player-Group-LeaderIcon'
+local ASSISTANT_TEXTURE = 'Interface\\GroupFrame\\UI-Group-AssistantIcon'
 
 local ROLE_ATLAS = {
-	TANK    = "UI-LFG-RoleIcon-Tank-Micro-Raid",
-	HEALER  = "UI-LFG-RoleIcon-Healer-Micro-Raid",
-	DAMAGER = "UI-LFG-RoleIcon-DPS-Micro-Raid",
+	TANK = 'UI-LFG-RoleIcon-Tank-Micro-Raid',
+	HEALER = 'UI-LFG-RoleIcon-Healer-Micro-Raid',
+	DAMAGER = 'UI-LFG-RoleIcon-DPS-Micro-Raid',
 }
 
-local PIXEL_FILTER  = "NEAREST"
-local TRIMMED_ATLAS = ROLE_ATLAS.HEALER
-local TRIM_COLUMN   = 1
-local TRIM_ROW      = 5
+local ROLE_FILTERS = {
+	tank = { TANK = true },
+	healer = { HEALER = true },
+	tankhealer = { TANK = true, HEALER = true },
+}
 
-local function MakeIndicator(frame, config, elementName)
-	local holder = CreateFrame("Frame", nil, frame)
-	holder:SetFrameLevel(frame:GetFrameLevel() + GroupFrames.Layers.indicators)
-	holder:SetSize(Pixel.Scale(config.size), Pixel.Scale(config.size))
-	holder:SetPoint(config.anchor, frame, config.anchor, Pixel.Scale(config.offsetX), Pixel.Scale(config.offsetY))
+local INDICATORS = {
+	{ kind = 'role', element = 'GroupRoleIndicator', setting = 'roleIcon', atlas = ROLE_ATLAS.TANK, filter = PIXEL_FILTER },
+	{ kind = 'leader', element = 'LeaderIndicator', setting = 'leaderIcon', atlas = LEADER_ATLAS, filter = PIXEL_FILTER },
+	{ kind = 'assistant', element = 'AssistantIndicator', setting = 'leaderIcon', texture = ASSISTANT_TEXTURE, filter = PIXEL_FILTER },
+	{ kind = 'raidTarget', element = 'RaidTargetIndicator', setting = 'raidTargetIcon', raidTarget = 8 },
+	{ kind = 'resurrect', element = 'ResurrectIndicator', setting = 'resurrectIcon', atlas = 'RaidFrame-Icon-Rez' },
+	{ kind = 'summon', element = 'SummonIndicator', setting = 'summonIcon', atlas = 'RaidFrame-Icon-SummonPending' },
+	{ kind = 'readyCheck', element = 'ReadyCheckIndicator', setting = 'readyCheckIcon', atlas = 'UI-LFG-ReadyMark-Raid' },
+	{ kind = 'combat', element = 'CombatIndicator', setting = 'combatIcon', atlas = 'UI-HUD-UnitFrame-Player-CombatIcon' },
+}
 
-	local texture = holder:CreateTexture(nil, "OVERLAY")
-	Pixel.KeepSnap(texture)
-	texture:SetAllPoints()
-	texture:SetShown(config.enabled)
-	texture._elementName = elementName
-	return texture
-end
+-- the healer cross sits a pixel off, dropping one column and one row squares it up
+local TRIM = { column = 1, row = 5 }
 
 local function Cuts(texels, skip, length)
-	local cut = Pixel.Scale(length * skip / (texels - 1))
+	local cut = Scale(length * skip / (texels - 1))
 	return { { 0, cut, 0, skip }, { cut, length, skip + 1, texels } }
 end
 
-local function FitTrimmed(texture, info)
-	local holder = texture:GetParent()
+local function FitTrimmed(icon)
+	local art = C_Texture.GetAtlasInfo(icon.atlas)
+	local holder = icon:GetParent()
 	local size = holder:GetWidth()
 	local piece = 0
-	for _, row in ipairs(Cuts(info.height, TRIM_ROW, size)) do
-		for _, column in ipairs(Cuts(info.width, TRIM_COLUMN, size)) do
-			local slice = piece == 0 and texture or texture._slices[piece]
-			if slice ~= texture then slice:SetAtlas(texture._atlas, nil, PIXEL_FILTER) end
-			slice:SetTexCoord(column[3] / info.width, column[4] / info.width, row[3] / info.height, row[4] / info.height)
+	for _, row in ipairs(Cuts(art.height, TRIM.row, size)) do
+		for _, column in ipairs(Cuts(art.width, TRIM.column, size)) do
+			local slice = icon.slices[piece] or icon
+			if slice ~= icon then slice:SetAtlas(icon.atlas, nil, PIXEL_FILTER) end
+			slice:SetTexCoord(column[3] / art.width, column[4] / art.width, row[3] / art.height, row[4] / art.height)
 			slice:ClearAllPoints()
-			slice:SetPoint("TOPLEFT", holder, "TOPLEFT", column[1], -row[1])
-			slice:SetPoint("BOTTOMRIGHT", holder, "TOPLEFT", column[2], -row[2])
+			slice:SetPoint('TOPLEFT', holder, 'TOPLEFT', column[1], -row[1])
+			slice:SetPoint('BOTTOMRIGHT', holder, 'TOPLEFT', column[2], -row[2])
 			piece = piece + 1
 		end
 	end
 end
 
-local function FitAtlas(texture)
-	local atlas = texture._atlas
-	local slices = texture._slices
-	local trimmed = slices ~= nil and atlas == TRIMMED_ATLAS
-	texture:ClearAllPoints()
+local function FitRoleIcon(icon)
+	local trimmed = icon.atlas == ROLE_ATLAS.HEALER
 	if trimmed then
-		FitTrimmed(texture, C_Texture.GetAtlasInfo(atlas))
+		FitTrimmed(icon)
 	else
-		texture:SetTexCoord(0, 1, 0, 1)
-		texture:SetAllPoints()
+		icon:ClearAllPoints()
+		icon:SetTexCoord(0, 1, 0, 1)
+		icon:SetAllPoints()
 	end
-	if slices then
-		for _, slice in ipairs(slices) do slice:SetShown(trimmed and texture:IsShown()) end
+	for _, slice in ipairs(icon.slices) do slice:SetShown(trimmed and icon:IsShown()) end
+end
+
+local function HideIcon(icon)
+	icon:Hide()
+	if not icon.slices then return end
+	for _, slice in ipairs(icon.slices) do slice:Hide() end
+end
+
+local function ShowAtlas(icon, atlas)
+	if icon:IsShown() and icon.atlas == atlas then return end
+	icon:SetAtlas(atlas, nil, PIXEL_FILTER)
+	icon.atlas = atlas
+	icon:Show()
+	if icon.slices then FitRoleIcon(icon) end
+end
+
+local function UpdateRole(frame)
+	local icon = frame.GroupRoleIndicator
+	if icon.previewing or not frame:IsElementEnabled('GroupRoleIndicator') then return end
+	local role = GroupFrames.FrameRole(frame)
+	local allowed = ROLE_FILTERS[GroupFrames.SettingsForFrame(frame).roleIconFilter]
+	if ROLE_ATLAS[role or ''] and (not allowed or allowed[role]) then
+		ShowAtlas(icon, ROLE_ATLAS[role])
+	else
+		HideIcon(icon)
 	end
 end
 
-local function HideIcon(texture)
-	texture:Hide()
-	if texture._slices then
-		for _, slice in ipairs(texture._slices) do slice:Hide() end
-	end
+local function UpdateLeader(frame)
+	local icon = frame.LeaderIndicator
+	if icon.previewing then return end
+	local leads
+	if frame.decoy then leads = frame.decoy.leader else leads = BUI.Tools.UnitLeadsGroup(frame.unit) end
+	if leads then ShowAtlas(icon, LEADER_ATLAS) else icon:Hide() end
 end
 
-local TRANSIENT_ELEMENTS = { ReadyCheckIndicator = true }
+local function UpdateAssistant(frame)
+	local icon = frame.AssistantIndicator
+	if icon.previewing then return end
+	local assists = not frame.decoy and BUI.Tools.UnitAssistsGroup(frame.unit)
+	if assists then icon:SetTexture(ASSISTANT_TEXTURE, nil, nil, PIXEL_FILTER) end
+	icon:SetShown(assists)
+end
 
-local function ApplyIndicator(texture, config)
-	local holder = texture:GetParent()
-	local frame  = holder:GetParent()
-	holder:SetSize(Pixel.Scale(config.size), Pixel.Scale(config.size))
+local function PlaceIcon(icon, iconSettings)
+	local holder = icon:GetParent()
+	local size = Scale(iconSettings.size)
+	holder:SetSize(size, size)
 	holder:ClearAllPoints()
-	holder:SetPoint(config.anchor, frame, config.anchor, Pixel.Scale(config.offsetX), Pixel.Scale(config.offsetY))
-	if texture._slices then FitAtlas(texture) end
+	holder:SetPoint(iconSettings.anchor, holder:GetParent(), iconSettings.anchor, Scale(iconSettings.offsetX), Scale(iconSettings.offsetY))
+	if icon.slices then FitRoleIcon(icon) end
+end
 
-	if texture._previewOn then return end
+local function AddTexture(holder)
+	local texture = holder:CreateTexture(nil, 'OVERLAY')
+	Pixel.KeepSnap(texture)
+	return texture
+end
 
-	local name = texture._elementName
-	if config.enabled then
-		if name and not frame:IsElementEnabled(name) then
-			frame:EnableElement(name, frame:GetAttribute("oUF-guessUnit"))
-		end
-		if texture.ForceUpdate and not TRANSIENT_ELEMENTS[name] and frame.unit and UnitExists(frame.unit) then texture:ForceUpdate() end
-	else
-		if name and frame:IsElementEnabled(name) then
-			frame:DisableElement(name)
-		end
-		HideIcon(texture)
-		texture:SetTexture(nil)
-		texture:SetAtlas(nil)
-		texture._atlas = nil
+function GroupFrames.BuildIndicators(frame, settings)
+	for _, indicator in ipairs(INDICATORS) do
+		local holder = CreateFrame('Frame', nil, frame)
+		holder:SetFrameLevel(frame:GetFrameLevel() + GroupFrames.Layers.indicators)
+		local icon = AddTexture(holder)
+		icon:SetAllPoints()
+		icon:SetShown(settings[indicator.setting].enabled)
+		PlaceIcon(icon, settings[indicator.setting])
+		frame[indicator.element] = icon
 	end
-end
 
-local ROLE_ICON_ROLES = {
-	tank       = { TANK = true },
-	healer     = { HEALER = true },
-	tankhealer = { TANK = true, HEALER = true },
-}
-
-local LEADER_ATLAS    = "UI-HUD-UnitFrame-Player-Group-LeaderIcon"
-local ASSISTANT_TEXTURE = "Interface\\GroupFrame\\UI-Group-AssistantIcon"
-
-local function ShowAtlas(element, atlas)
-	if element:IsShown() and element._atlas == atlas then return end
-	element:SetAtlas(atlas, nil, PIXEL_FILTER)
-	element._atlas = atlas
-	element:Show()
-	FitAtlas(element)
-end
-
-local function RoleOverride(self)
-	local element = self.GroupRoleIndicator
-	if element._previewOn or not self:IsElementEnabled("GroupRoleIndicator") then return end
-	local role  = Util.FrameRole(self)
-	local atlas = role and ROLE_ATLAS[role]
-	local allowedRoles  = ROLE_ICON_ROLES[GroupFrames.SettingsForFrame(self).roleIconFilter]
-	if atlas and (not allowedRoles or allowedRoles[role]) then
-		ShowAtlas(element, atlas)
-	else
-		HideIcon(element)
+	local roleIcon = frame.GroupRoleIndicator
+	roleIcon.slices = {}
+	for index = 1, 3 do
+		roleIcon.slices[index] = AddTexture(roleIcon:GetParent())
+		roleIcon.slices[index]:Hide()
 	end
+	roleIcon.Override = UpdateRole
+	frame.LeaderIndicator.Override = UpdateLeader
+	frame.AssistantIndicator.Override = UpdateAssistant
 end
 
-local function LeaderOverride(self)
-	local element = self.LeaderIndicator
-	if element._previewOn then return end
-	if self._preview then
-		local decoy = self._previewDecoy
-		if decoy and decoy.leader then
-			ShowAtlas(element, LEADER_ATLAS)
-		else
-			element:Hide()
-		end
+local function ApplyIndicator(frame, indicator, iconSettings)
+	local element = indicator.element
+	local icon = frame[element]
+	PlaceIcon(icon, iconSettings)
+	if icon.previewing then return end
+
+	if iconSettings.enabled then
+		if not frame:IsElementEnabled(element) then frame:EnableElement(element, frame:GetAttribute('oUF-guessUnit')) end
+		-- a forced ready check update would bring the last answer back
+		if element ~= 'ReadyCheckIndicator' and icon.ForceUpdate and frame.unit and UnitExists(frame.unit) then icon:ForceUpdate() end
 		return
 	end
-	if BUI.Tools.UnitLeadsGroup(self.unit) then
-		ShowAtlas(element, LEADER_ATLAS)
-	else
-		element:Hide()
-	end
-end
 
-local function AssistantOverride(self)
-	local element = self.AssistantIndicator
-	if element._previewOn then return end
-	if self._preview then element:Hide(); return end
-	if BUI.Tools.UnitAssistsGroup(self.unit) then
-		element:SetTexture(ASSISTANT_TEXTURE, nil, nil, PIXEL_FILTER)
-		element:Show()
-	else
-		element:Hide()
-	end
-end
-
-function GroupFrames.BuildIndicators(frame)
-	local settings = GroupFrames.SettingsForFrame(frame)
-	frame.GroupRoleIndicator  = MakeIndicator(frame, settings.roleIcon,       "GroupRoleIndicator")
-	frame.LeaderIndicator     = MakeIndicator(frame, settings.leaderIcon,     "LeaderIndicator")
-	frame.AssistantIndicator  = MakeIndicator(frame, settings.leaderIcon,     "AssistantIndicator")
-	frame.RaidTargetIndicator = MakeIndicator(frame, settings.raidTargetIcon, "RaidTargetIndicator")
-	frame.ResurrectIndicator  = MakeIndicator(frame, settings.resurrectIcon,  "ResurrectIndicator")
-	frame.SummonIndicator     = MakeIndicator(frame, settings.summonIcon,     "SummonIndicator")
-	frame.ReadyCheckIndicator = MakeIndicator(frame, settings.readyCheckIcon, "ReadyCheckIndicator")
-	frame.CombatIndicator     = MakeIndicator(frame, settings.combatIcon,     "CombatIndicator")
-
-	frame.GroupRoleIndicator.Override = RoleOverride
-	frame.LeaderIndicator.Override    = LeaderOverride
-	frame.AssistantIndicator.Override = AssistantOverride
-	local slices = {}
-	for index = 1, 3 do
-		local slice = frame.GroupRoleIndicator:GetParent():CreateTexture(nil, "OVERLAY")
-		Pixel.KeepSnap(slice)
-		slice:Hide()
-		slices[index] = slice
-	end
-	frame.GroupRoleIndicator._slices  = slices
-end
-
-local function RefreshOwnRole(child)
-	if child:IsVisible() and child.unit and UnitIsUnit(child.unit, "player") then RoleOverride(child) end
-end
-
-BUI.Events:RegisterUnit("PLAYER_SPECIALIZATION_CHANGED", "player", "GroupFrames.Role", function()
-	GroupFrames.EachChild(RefreshOwnRole)
-end)
-
-local function RefreshRole(child)
-	if child:IsVisible() then RoleOverride(child) end
-end
-
-if select(4, GetBuildInfo()) < 120105 then
-	BUI.Events:Register("PLAYER_ROLES_ASSIGNED", "GroupFrames.Role", function()
-		GroupFrames.EachChild(RefreshRole)
-	end)
+	if frame:IsElementEnabled(element) then frame:DisableElement(element) end
+	HideIcon(icon)
+	icon:SetTexture(nil)
+	icon:SetAtlas(nil)
+	icon.atlas = nil
 end
 
 function GroupFrames.ApplyIndicatorsToChild(child, settings)
-	ApplyIndicator(child.GroupRoleIndicator,  settings.roleIcon)
-	ApplyIndicator(child.LeaderIndicator,     settings.leaderIcon)
-	ApplyIndicator(child.AssistantIndicator,  settings.leaderIcon)
-	ApplyIndicator(child.RaidTargetIndicator, settings.raidTargetIcon)
-	ApplyIndicator(child.ResurrectIndicator,  settings.resurrectIcon)
-	ApplyIndicator(child.SummonIndicator,     settings.summonIcon)
-	ApplyIndicator(child.ReadyCheckIndicator, settings.readyCheckIcon)
-	ApplyIndicator(child.CombatIndicator,     settings.combatIcon)
+	for _, indicator in ipairs(INDICATORS) do ApplyIndicator(child, indicator, settings[indicator.setting]) end
 end
 
-local INDICATOR_FIELD = {
-	role       = "GroupRoleIndicator",
-	leader     = "LeaderIndicator",
-	assistant  = "AssistantIndicator",
-	raidTarget = "RaidTargetIndicator",
-	resurrect  = "ResurrectIndicator",
-	summon     = "SummonIndicator",
-	readyCheck = "ReadyCheckIndicator",
-	combat     = "CombatIndicator",
-}
+local previewing = {}
 
-local INDICATOR_PREVIEW = {
-	role       = { atlas   = ROLE_ATLAS.TANK, filter = PIXEL_FILTER },
-	leader     = { atlas   = LEADER_ATLAS, filter = PIXEL_FILTER },
-	assistant  = { texture = ASSISTANT_TEXTURE, filter = PIXEL_FILTER },
-	raidTarget = { raidTarget = 8 },
-	resurrect  = { atlas   = "RaidFrame-Icon-Rez" },
-	summon     = { atlas   = "RaidFrame-Icon-SummonPending" },
-	readyCheck = { atlas   = "UI-LFG-ReadyMark-Raid" },
-	combat     = { atlas   = "UI-HUD-UnitFrame-Player-CombatIcon" },
-}
-
-local previewActive = {}
-
-local function RestoreElementAsset(child, texture)
-	local name = texture._elementName
-	if name and child:IsElementEnabled(name) then
-		child:DisableElement(name)
-		child:EnableElement(name, child:GetAttribute("oUF-guessUnit"))
+local function ShowSample(icon, indicator)
+	icon.previewing = true
+	if indicator.atlas then
+		icon:SetAtlas(indicator.atlas, nil, indicator.filter)
+		icon.atlas = indicator.atlas
+		if icon.slices then FitRoleIcon(icon) end
+	elseif indicator.raidTarget then
+		icon:SetTexture('Interface\\TargetingFrame\\UI-RaidTargetingIcons')
+		SetRaidTargetIconTexture(icon, indicator.raidTarget)
+	else
+		icon:SetTexture(indicator.texture, nil, nil, indicator.filter)
 	end
-	if texture.ForceUpdate and child.unit and UnitExists(child.unit) then texture:ForceUpdate() end
+	icon:Show()
+end
+
+-- off and on again makes oUF put its own art back
+local function HideSample(frame, icon, element)
+	icon.previewing = nil
+	HideIcon(icon)
+	if frame:IsElementEnabled(element) then
+		frame:DisableElement(element)
+		frame:EnableElement(element, frame:GetAttribute('oUF-guessUnit'))
+	end
+	if icon.ForceUpdate and frame.unit and UnitExists(frame.unit) then icon:ForceUpdate() end
+end
+
+local function PreviewOnFrames(indicator, enabled)
+	GroupFrames.EachChild(function(child)
+		local icon = child[indicator.element]
+		if enabled then
+			ShowSample(icon, indicator)
+		elseif icon.previewing then
+			HideSample(child, icon, indicator.element)
+		end
+	end)
 end
 
 function GroupFrames.PreviewIndicator(kind, enabled)
-	previewActive[kind] = enabled or nil
-	local field = INDICATOR_FIELD[kind]
-	local previewData  = INDICATOR_PREVIEW[kind]
-	if not field or not previewData then return end
-
-	GroupFrames.EachChild(function(child)
-		local texture = child[field]
-		if enabled then
-			texture._previewOn = true
-			if previewData.atlas then
-				texture:SetAtlas(previewData.atlas, nil, previewData.filter)
-				texture._atlas = previewData.atlas
-				if texture._slices then FitAtlas(texture) end
-			elseif previewData.raidTarget then
-				texture:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
-				SetRaidTargetIconTexture(texture, previewData.raidTarget)
-			elseif previewData.texture then texture:SetTexture(previewData.texture, nil, nil, previewData.filter)
-			end
-			texture:Show()
-		elseif texture._previewOn then
-			texture._previewOn = nil
-			HideIcon(texture)
-			RestoreElementAsset(child, texture)
-		end
-	end)
+	previewing[kind] = enabled or nil
+	for _, indicator in ipairs(INDICATORS) do
+		if indicator.kind == kind then PreviewOnFrames(indicator, enabled) end
+	end
 end
 
-function GroupFrames.IsIndicatorPreviewing(kind) return previewActive[kind] == true end
+function GroupFrames.IsIndicatorPreviewing(kind)
+	return previewing[kind] == true
+end
 
 function GroupFrames.ClearIndicatorPreviews()
-	local kinds = {}
-	for kind in pairs(previewActive) do kinds[#kinds + 1] = kind end
-	for _, kind in ipairs(kinds) do GroupFrames.PreviewIndicator(kind, false) end
+	for kind in pairs(previewing) do GroupFrames.PreviewIndicator(kind, false) end
 end
 
 function GroupFrames.ReapplyIndicatorPreviews()
-	for kind in pairs(previewActive) do GroupFrames.PreviewIndicator(kind, true) end
+	for kind in pairs(previewing) do GroupFrames.PreviewIndicator(kind, true) end
 end
 
-local targetedFrames = {}
+local targeted = {}
 
-local function UpdateSelection(frame)
-	local selection = frame.Selection
-	targetedFrames[frame] = nil
+function GroupFrames.RefreshSelection(frame)
 	local unit = frame.unit
-	if not unit then selection:Hide(); return end
 	local settings = GroupFrames.SettingsForFrame(frame)
 	local border
-	if UnitIsUnit("target", unit) and settings.targetBorder.enabled then
+	targeted[frame] = nil
+	if unit and settings.targetBorder.enabled and UnitIsUnit('target', unit) then
 		border = settings.targetBorder
-		targetedFrames[frame] = true
-	elseif frame._isMouseover and settings.mouseoverBorder.enabled then
+		targeted[frame] = true
+	elseif unit and settings.mouseoverBorder.enabled and frame.hovered then
 		border = settings.mouseoverBorder
 	end
-	if not border then
-		selection:Hide()
-		return
-	end
-	local color = border.color
-	Pixel.SetTemplate(selection, 0, 0, 0, 0, color[1], color[2], color[3], color[4], border.thickness)
-	selection:Show()
+
+	frame.Selection:SetShown(border ~= nil)
+	if not border then return end
+	local red, green, blue, alpha = unpack(border.color, 1, 4)
+	Pixel.SetTemplate(frame.Selection, 0, 0, 0, 0, red, green, blue, alpha, border.thickness)
 end
 
-local SelectionEnter = function(self)
-	self._isMouseover = true
-	UpdateSelection(self)
+local function OnEnter(frame)
+	frame.hovered = true
+	GroupFrames.RefreshSelection(frame)
 end
 
-local SelectionLeave = function(self)
-	self._isMouseover = false
-	UpdateSelection(self)
+local function OnLeave(frame)
+	frame.hovered = false
+	GroupFrames.RefreshSelection(frame)
 end
 
 function GroupFrames.BuildSelection(frame)
-	local selection = BUI.Tools.OutlineFrame(frame, GroupFrames.Layers.selection)
-	selection:Hide()
-	frame.Selection = selection
-
-	frame:HookScript("OnEnter", SelectionEnter)
-	frame:HookScript("OnLeave", SelectionLeave)
+	frame.Selection = BUI.Tools.OutlineFrame(frame, GroupFrames.Layers.selection)
+	frame.Selection:Hide()
+	frame:HookScript('OnEnter', OnEnter)
+	frame:HookScript('OnLeave', OnLeave)
 end
 
-GroupFrames.RefreshSelection = UpdateSelection
-
-local previouslyTargeted = {}
-
-local function SelectIfTarget(child)
-	if child.unit and UnitIsUnit("target", child.unit) then UpdateSelection(child) end
+local function RefreshIfTarget(child)
+	if child.unit and UnitIsUnit('target', child.unit) then GroupFrames.RefreshSelection(child) end
 end
 
-local function TargetInGroup()
-	return UnitPlayerOrPetInRaid("target") or UnitPlayerOrPetInParty("target") or UnitIsUnit("target", "player")
+local previous = {}
+
+local function OnTargetChanged()
+	-- refreshing writes to targeted, so walk a copy
+	for frame in pairs(targeted) do previous[#previous + 1] = frame end
+	for index = #previous, 1, -1 do
+		GroupFrames.RefreshSelection(previous[index])
+		previous[index] = nil
+	end
+
+	local inGroup = UnitPlayerOrPetInRaid('target') or UnitPlayerOrPetInParty('target') or UnitIsUnit('target', 'player')
+	if inGroup then GroupFrames.EachChild(RefreshIfTarget) end
 end
 
-local selectionHooked
 function GroupFrames.HookSelection()
-	if selectionHooked then return end
-	selectionHooked = true
-	BUI.Events:Register("PLAYER_TARGET_CHANGED", "GF.Selection", function()
-		for frame in pairs(targetedFrames) do previouslyTargeted[#previouslyTargeted + 1] = frame end
-		for index = #previouslyTargeted, 1, -1 do
-			UpdateSelection(previouslyTargeted[index])
-			previouslyTargeted[index] = nil
-		end
-		if TargetInGroup() then GroupFrames.EachChild(SelectIfTarget) end
-	end)
+	BUI.Events:Register('PLAYER_TARGET_CHANGED', 'GF.Selection', OnTargetChanged)
 end
+
+BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'GroupFrames.Role', function()
+	GroupFrames.EachChild(function(child)
+		if child:IsVisible() and child.unit and UnitIsUnit(child.unit, 'player') then UpdateRole(child) end
+	end)
+end)

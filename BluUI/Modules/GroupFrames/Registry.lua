@@ -1,56 +1,17 @@
 local _, BUI = ...
 
-local GroupFrames = BUI.GroupFrames
-
-local function BuildLookupSet(...)
-	local lookup = {}
-	for index = 1, select("#", ...) do lookup[select(index, ...)] = true end
-	return lookup
+local function SpellSet(...)
+	return tInvert({ ... })
 end
 
-local SATED_IDS = BuildLookupSet(
-	57723,
-	57724,
-	80354,
-	95809,
-	160455,
-	264689,
-	390435
-)
-
-local DESERTER_IDS = BuildLookupSet(
-	26013,
-	71041
-)
-
-local SKYRIDING_IDS = BuildLookupSet(
-	427490,
-	447959,
-	447960
-)
-
-local DEBUFF_BLACKLIST = BuildLookupSet(
-	206151,
-	374609
-)
-
-local EVOKER_BLESSING = BuildLookupSet(
+-- a new id for a raid buff goes here or it shows up on every frame
+local FLAT_RAID_BUFFS = SpellSet(
+	1126, 21562, 6673, 462854, 1459,
 	381732, 381741, 381746, 381748, 381749, 381750, 381751,
 	381752, 381753, 381754, 381756, 381757, 381758
 )
 
-local CLASS_RAID_BUFF = {
-	DRUID   = 1126,
-	PRIEST  = 21562,
-	WARRIOR = 6673,
-	SHAMAN  = 462854,
-	MAGE    = 1459,
-}
-
-local FLAT_RAID_BUFFS = {}
-for _, spellID in pairs(CLASS_RAID_BUFF) do FLAT_RAID_BUFFS[spellID] = true end
-for spellID in pairs(EVOKER_BLESSING) do FLAT_RAID_BUFFS[spellID] = true end
-
+-- by spec: resto druid, disc, holy, resto shaman, holy paladin, mistweaver, preservation
 local HEALER_HOTS = {
 	[105] = {
 		{ id = 774,    color = { 0.85, 0.35, 0.85 } },
@@ -97,11 +58,11 @@ local HEALER_HOTS = {
 	},
 }
 
-GroupFrames.AuraRegistry = {
-	satedIDs          = SATED_IDS,
-	deserterIDs       = DESERTER_IDS,
-	skyridingIDs      = SKYRIDING_IDS,
-	debuffBlacklist   = DEBUFF_BLACKLIST,
-	flatRaidBuffs     = FLAT_RAID_BUFFS,
-	healerHots        = HEALER_HOTS,
+BUI.GroupFrames.AuraRegistry = {
+	satedIDs = SpellSet(57723, 57724, 80354, 95809, 160455, 264689, 390435),
+	deserterIDs = SpellSet(26013, 71041),
+	skyridingIDs = SpellSet(427490, 447959, 447960),
+	debuffBlacklist = SpellSet(206151, 374609),
+	flatRaidBuffs = FLAT_RAID_BUFFS,
+	healerHots = HEALER_HOTS,
 }

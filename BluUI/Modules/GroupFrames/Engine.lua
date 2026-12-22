@@ -1,195 +1,188 @@
 local _, BUI = ...
 
 local GroupFrames = BUI.GroupFrames
+local Scale = BUI.Pixel.Scale
+local IsSecret = BUI.Tools.IsSecretValue
 
-local CreateFrame         = CreateFrame
-local UIParent            = UIParent
-local RegisterStateDriver = RegisterStateDriver
-local IsSecret            = BUI.Tools.IsSecretValue
+local ROSTER_EVENTS = {
+	'GROUP_ROSTER_UPDATE', 'PLAYER_ENTERING_WORLD', 'PLAYER_ROLES_ASSIGNED', 'PARTY_MEMBER_ENABLE',
+	'PARTY_MEMBER_DISABLE', 'ZONE_CHANGED_NEW_AREA', 'PLAYER_REGEN_ENABLED',
+}
 
-function GroupFrames.ConfigSnippet(width, height)
+-- oUF replaces these two on its frames, we want the real ones
+local ButtonMethods = getmetatable(CreateFrame('Button')).__index
+local RegisterUnitEvent = ButtonMethods.RegisterUnitEvent
+local UnregisterEvent = ButtonMethods.UnregisterEvent
+
+function GroupFrames.SizeSnippet(width, height)
 	return ([[
 		self:SetWidth(%s)
 		self:SetHeight(%s)
 		UnregisterUnitWatch(self)
 		self:SetAttribute("statehidden", nil)
-	]]):format(BUI.Pixel.Scale(width), BUI.Pixel.Scale(height))
+	]]):format(Scale(width), Scale(height))
 end
 
-local ButtonMethods        = getmetatable(CreateFrame("Button")).__index
-local RawRegisterUnitEvent = ButtonMethods.RegisterUnitEvent
-local RawUnregisterEvent   = ButtonMethods.UnregisterEvent
-
-local function SilenceEvents(child)
-	local unitEvents = child.unitEvents
-	if child._bluSilenced or not unitEvents then return end
-	child._bluSilenced = true
-	for event in pairs(unitEvents) do RawUnregisterEvent(child, event) end
-end
-
-local function WakeEvents(child)
-	if not child._bluSilenced then return end
-	child._bluSilenced = nil
-	local unit = child.__unit
-	if not unit then return end
-	for event in pairs(child.unitEvents) do RawRegisterUnitEvent(child, event, unit, child.__realUnit) end
-end
-
+-- a hidden header still gets every health tick, so its frames go quiet
 local function ParkChild(child)
-	SilenceEvents(child)
-	if child._bluAurasBuilt then GroupFrames.RebindAuraUnit(child, nil) end
+	if child.unitEvents and not child.silenced then
+		child.silenced = true
+		for event in pairs(child.unitEvents) do UnregisterEvent(child, event) end
+	end
+	if child.aurasBuilt then GroupFrames.RebindAuraUnit(child, nil) end
 end
 
 local function WakeChild(child)
-	WakeEvents(child)
-	if child._bluAurasBuilt then GroupFrames.RebindAuraUnit(child, child.unit) end
+	if child.silenced then
+		child.silenced = nil
+		if child.__unit then
+			for event in pairs(child.unitEvents) do RegisterUnitEvent(child, event, child.__unit, child.__realUnit) end
+		end
+	end
+	if child.aurasBuilt then GroupFrames.RebindAuraUnit(child, child.unit) end
 end
 
 function GroupFrames.SpawnHeader(name, ...)
-	local holder = CreateFrame("Frame", name .. "Holder", UIParent, "SecureFrameTemplate")
+	local holder = CreateFrame('Frame', name .. 'Holder', UIParent, 'SecureFrameTemplate')
 	holder:SetAllPoints()
 	holder:Hide()
+
 	local header = BUI.oUF:SpawnHeader(name, nil, ...)
 	local level = header:GetFrameLevel()
+	header.holder = holder
+	header.children = {}
 	header:SetParent(holder)
 	header:SetFrameLevel(level)
 	header:Show()
-	header._bluHolder = holder
-	holder:HookScript("OnHide", function() GroupFrames.ForEachHeaderChild(header, ParkChild) end)
-	holder:HookScript("OnShow", function() GroupFrames.ForEachHeaderChild(header, WakeChild) end)
+
+	holder:HookScript('OnHide', function() GroupFrames.ForEachHeaderChild(header, ParkChild) end)
+	holder:HookScript('OnShow', function() GroupFrames.ForEachHeaderChild(header, WakeChild) end)
 	return header
 end
 
 function GroupFrames.SetHeaderVisibility(header, condition)
-	local holder = header._bluHolder
-	if holder._bluVisibility == condition then return end
-	holder._bluVisibility = condition
-	RegisterStateDriver(holder, "visibility", condition)
+	local holder = header.holder
+	if holder.condition == condition then return end
+	holder.condition = condition
+	RegisterStateDriver(holder, 'visibility', condition)
 end
 
-function GroupFrames.SetHeaderAttribute(header, name, value)
-	if header:GetAttribute(name) == value then return end
-	header:SetAttribute(name, value)
+-- every attribute change makes Blizzard sort the whole header again
+function GroupFrames.SetHeaderAttributes(header, ...)
+	for index = 1, select('#', ...), 2 do
+		local name, value = select(index, ...)
+		if header:GetAttribute(name) ~= value then header:SetAttribute(name, value) end
+	end
 end
 
-local largeMerged
-local AURA_KINDS = { "buffs", "debuffs", "bigDef", "crowdControl" }
+local largeSettings
 
 function GroupFrames.InvalidateLargeRaidSettings()
-	largeMerged = nil
+	largeSettings = nil
 end
 
-local function ScaledAuraConfig(raidConfig, scale)
+local function ScaledAuraSettings(auraSettings, scale)
 	return setmetatable({}, {
 		__index = function(_, key)
-			local value = raidConfig[key]
-			if key == "size" and value then return math.max(1, math.floor(value * scale + 0.5)) end
+			local value = auraSettings[key]
+			if key == 'size' then return math.max(1, math.round(value * scale)) end
 			return value
 		end,
-		__newindex = raidConfig,
+		__newindex = auraSettings,
 	})
 end
 
+-- raid settings with the large raid sizes on top, icons shrunk to fit
 function GroupFrames.LargeRaidSettings()
-	if not largeMerged then
-		local raidSettings = GroupFrames.GetDB().raid
-		local largeSettings = raidSettings.large
-		largeMerged = setmetatable({
-			width        = largeSettings.width,
-			height       = largeSettings.height,
-			powerHeight  = largeSettings.powerHeight,
-			spacing      = largeSettings.spacing,
-			groupSpacing = largeSettings.groupSpacing,
-			groupsPerRow = largeSettings.groupsPerRow,
-		}, { __index = raidSettings })
-		local widthScale = largeSettings.width / raidSettings.width
-		local heightScale = largeSettings.height / raidSettings.height
-		local auraScale = math.min(widthScale, heightScale)
-		for _, kind in ipairs(AURA_KINDS) do
-			largeMerged[kind] = ScaledAuraConfig(raidSettings[kind], auraScale)
-		end
+	if largeSettings then return largeSettings end
+
+	local raid = GroupFrames.GetDB().raid
+	local large = raid.large
+	largeSettings = setmetatable({
+		width = large.width,
+		height = large.height,
+		powerHeight = large.powerHeight,
+		spacing = large.spacing,
+		groupSpacing = large.groupSpacing,
+		groupsPerRow = large.groupsPerRow,
+	}, { __index = raid })
+
+	local scale = math.min(large.width / raid.width, large.height / raid.height)
+	for _, kind in ipairs(GroupFrames.AURA_KINDS) do
+		largeSettings[kind] = ScaledAuraSettings(raid[kind], scale)
 	end
-	return largeMerged
+	return largeSettings
 end
 
-local function SectionForFrame(frame)
-	local section = frame._bluSection
-	if not section then
-		local parentName = frame:GetParent():GetName() or ""
-		if parentName == GroupFrames.FRAME_PREFIX .. "Party" then
-			section = "party"
-		elseif parentName:find(GroupFrames.FRAME_PREFIX .. "RaidL", 1, true) == 1 then
-			section = "raidLarge"
-		else
-			section = "raid"
-		end
-		frame._bluSection = section
-	end
-	return section
-end
+function GroupFrames.SectionForFrame(frame)
+	if frame.section then return frame.section end
 
-GroupFrames.SectionForFrame = SectionForFrame
+	local parentName = frame:GetParent():GetName()
+	if parentName == GroupFrames.FRAME_PREFIX .. 'Party' then
+		frame.section = 'party'
+	elseif parentName:find(GroupFrames.FRAME_PREFIX .. 'RaidL', 1, true) == 1 then
+		frame.section = 'raidLarge'
+	else
+		frame.section = 'raid'
+	end
+	return frame.section
+end
 
 function GroupFrames.SettingsForFrame(frame)
-	local section = SectionForFrame(frame)
-	if section == "raidLarge" then return GroupFrames.LargeRaidSettings() end
+	local section = GroupFrames.SectionForFrame(frame)
+	if section == 'raidLarge' then return GroupFrames.LargeRaidSettings() end
 	return GroupFrames.GetDB()[section]
 end
 
-function GroupFrames.ForEachHeaderChild(header, callback)
-	if not header then return end
-	local children = header._bluChildren
-	if not children then
-		children = {}
-		header._bluChildren = children
+function GroupFrames.ForEachHeaderChild(header, Visit)
+	local children = header.children
+	local child = header:GetAttribute('child' .. (#children + 1))
+	while child do
+		children[#children + 1] = child
+		child = header:GetAttribute('child' .. (#children + 1))
 	end
-	local newChild = header:GetAttribute("child" .. (#children + 1))
-	while newChild do
-		children[#children + 1] = newChild
-		newChild = header:GetAttribute("child" .. (#children + 1))
-	end
-	for childIndex = 1, #children do callback(children[childIndex]) end
+	for index = 1, #children do Visit(children[index]) end
 end
 
-function GroupFrames.EachPartyChild(callback) GroupFrames.ForEachHeaderChild(GroupFrames.headers.party, callback) end
-
-function GroupFrames.EachRaidChild(callback)
-	local raid = GroupFrames.headers.raid
-	if raid then
-		for headerIndex = 1, #raid do GroupFrames.ForEachHeaderChild(raid[headerIndex], callback) end
-	end
-	if GroupFrames.headers.raidWide then GroupFrames.ForEachHeaderChild(GroupFrames.headers.raidWide, callback) end
-	local large = GroupFrames.headers.raidLarge
-	if large then
-		for headerIndex = 1, #large do GroupFrames.ForEachHeaderChild(large[headerIndex], callback) end
-	end
-	if GroupFrames.headers.raidLargeWide then GroupFrames.ForEachHeaderChild(GroupFrames.headers.raidLargeWide, callback) end
+function GroupFrames.EachPartyChild(Visit)
+	local header = GroupFrames.headers.party
+	if header then GroupFrames.ForEachHeaderChild(header, Visit) end
 end
 
-function GroupFrames.EachChild(callback)
-	GroupFrames.EachPartyChild(callback)
-	GroupFrames.EachRaidChild(callback)
+function GroupFrames.EachRaidChild(Visit)
+	local headers = GroupFrames.headers.raid
+	if not headers then return end
+	for index = 1, #headers do GroupFrames.ForEachHeaderChild(headers[index], Visit) end
 end
 
-function GroupFrames.CanBuildChildren()
-	return not InCombatLockdown()
+function GroupFrames.EachChild(Visit)
+	GroupFrames.EachPartyChild(Visit)
+	GroupFrames.EachRaidChild(Visit)
 end
 
-function GroupFrames.PrecreateHeaderChildren(header, wantedCount)
-	if not header or (header._bluPrebuilt or 0) >= wantedCount then return end
-	local holder = header._bluHolder
+-- a header only makes buttons for people it can see, and can't make any in combat
+function GroupFrames.PrecreateHeaderChildren(header, count)
+	if (header.prebuilt or 0) >= count then return end
+
+	local holder = header.holder
 	local wasShown = holder:IsShown()
-	header:SetAttribute("startingIndex", 1 - wantedCount)
+	header:SetAttribute('startingIndex', 1 - count)
 	holder:Show()
-	header:SetAttribute("startingIndex", 1)
+	header:SetAttribute('startingIndex', 1)
 	if not wasShown then holder:Hide() end
-	if header:GetAttribute("child" .. wantedCount) then
-		header._bluPrebuilt = wantedCount
-	end
+	if header:GetAttribute('child' .. count) then header.prebuilt = count end
 end
 
-function GroupFrames.ApplyChildAll(child, settings, geometry)
-	GroupFrames.ApplyGeometry(child, geometry)
+-- buttons keep their old points when a header grows another way
+function GroupFrames.ReflowHeader(header)
+	GroupFrames.ForEachHeaderChild(header, function(child) child:ClearAllPoints() end)
+	if not header:IsVisible() then return end
+	header:Hide()
+	header:Show()
+end
+
+function GroupFrames.ApplyChildAll(child, settings)
+	GroupFrames.ApplyGeometry(child, settings)
 	GroupFrames.ApplyFrameColors(child, settings, child.unit)
 	GroupFrames.ApplyBarTextures(child, settings)
 	GroupFrames.ApplyAbsorbToChild(child, settings)
@@ -200,19 +193,20 @@ function GroupFrames.ApplyChildAll(child, settings, geometry)
 	GroupFrames.RefreshSelection(child)
 	GroupFrames.ApplyAggroToChild(child, settings)
 	if child.unit then
-		if child:IsElementEnabled("Health") then child.Health:ForceUpdate() end
-		if child:IsElementEnabled("Power") then child.Power:ForceUpdate() end
+		if child:IsElementEnabled('Health') then child.Health:ForceUpdate() end
+		if child:IsElementEnabled('Power') then child.Power:ForceUpdate() end
 	end
 	GroupFrames.RepaintPreviewChild(child)
 end
 
-function GroupFrames.RecolorChild(child, settings)
+local function RecolorChild(child)
+	local settings = GroupFrames.SettingsForFrame(child)
 	GroupFrames.ApplyFrameColors(child, settings, child.unit)
 	GroupFrames.ApplyAbsorbToChild(child, settings)
 	GroupFrames.RestyleDispelHighlight(child)
-	if child.unit then child.Health.PostUpdateColor(child.Health, child.unit) end
+	if child.unit then child.Health:PostUpdateColor(child.unit) end
 	GroupFrames.ApplyTextColors(child, settings)
-	GroupFrames.ReTagHp(child, settings)
+	GroupFrames.RetagHealth(child, settings)
 	if child.unit then child:UpdateTags() end
 	GroupFrames.RefreshDispelBorder(child)
 	GroupFrames.RefreshSelection(child)
@@ -220,70 +214,14 @@ function GroupFrames.RecolorChild(child, settings)
 	GroupFrames.RepaintPreviewChild(child)
 end
 
-function GroupFrames.RefreshAll(section)
-	if section ~= "raid"  then GroupFrames.RefreshParty() end
-	if section ~= "party" then GroupFrames.RefreshRaid()  end
-	GroupFrames.RefreshAuras(section)
-end
-
-local sweepInCombat = false
-
-local function SweepChild(child)
-	if not child._preview and not child:GetAttribute("unit") then
-		child._bluRosterUnit, child._bluRosterGUID = nil, nil
-		return
-	end
-	local unit = child.unit
-	local guid = unit and UnitGUID(unit) or false
-	if guid and IsSecret(guid) then guid = child._bluRosterGUID end
-	local role = unit and UnitGroupRolesAssigned(unit) or ""
-	if IsSecret(role) then role = "" end
-	local roleChanged = child._bluRosterRole ~= role
-	local changed = roleChanged or child._bluRosterUnit ~= unit or child._bluRosterGUID ~= guid
-	child._bluRosterUnit, child._bluRosterGUID, child._bluRosterRole = unit, guid, role
-
-	GroupFrames.FinishChildAuraSetup(child)
-	local settings = GroupFrames.SettingsForFrame(child)
-	if roleChanged or not child._bluRosterGeom then
-		if sweepInCombat then
-			child._bluRosterGeom = false
-		else
-			GroupFrames.ApplyGeometry(child, settings)
-			child._bluRosterGeom = true
-		end
-	end
-	if changed then
-		GroupFrames.ApplyTextColors(child, settings)
-		GroupFrames.RewireAuraEvents(child, unit)
-		GroupFrames.MarkAurasDirty(child)
-	end
-	GroupFrames.ReflowAuraVisibility(child)
-	GroupFrames.RepaintPreviewChild(child)
-end
-
-local function RosterSweep()
-	if GroupFrames.GetDB().hideBlizzardFrames ~= false then
-		GroupFrames.HideBlizzardParty()
-		GroupFrames.HideBlizzardRaid()
-		GroupFrames.HideBlizzardRaidManager()
-	end
-	GroupFrames.ApplyPartyRaidMode()
-	GroupFrames.UpdateInstanceClamp()
-	GroupFrames.PrecreateParty()
-	GroupFrames.PrecreateRaid()
-	sweepInCombat = InCombatLockdown()
-	if not sweepInCombat then GroupFrames.SyncPreviewChildren() end
-	GroupFrames.EachChild(SweepChild)
-	GroupFrames.SyncReachabilitySweep()
-	GroupFrames.Keystone.Sync()
-end
-
-local DispatchRosterSweep = BUI.Dispatcher.New(RosterSweep)
-
 function GroupFrames.RefreshColors()
-	local db = GroupFrames.GetDB()
-	GroupFrames.EachPartyChild(function(child) GroupFrames.RecolorChild(child, db.party) end)
-	GroupFrames.EachRaidChild(function(child) GroupFrames.RecolorChild(child, db.raid) end)
+	GroupFrames.EachChild(RecolorChild)
+end
+
+function GroupFrames.RefreshAll(section)
+	if section ~= 'raid' then GroupFrames.RefreshParty() end
+	if section ~= 'party' then GroupFrames.RefreshRaid() end
+	GroupFrames.RefreshAuras(section)
 end
 
 function GroupFrames.CloseAllPreviews()
@@ -295,11 +233,64 @@ function GroupFrames.CloseAllPreviews()
 	GroupFrames.SetRaidPreview(false)
 end
 
-local rosterHooked
-local ROSTER_EVENTS = {
-	"GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD", "PLAYER_ROLES_ASSIGNED", "PARTY_MEMBER_ENABLE",
-	"PARTY_MEMBER_DISABLE", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED",
-}
+local function SweepChild(child)
+	if not child.decoy and not child:GetAttribute('unit') then
+		child.seatUnit, child.seatGUID = nil, nil
+		return
+	end
+
+	local unit = child.unit
+	local guid = unit and UnitGUID(unit) or false
+	if guid and IsSecret(guid) then guid = child.seatGUID end
+	local role = unit and UnitGroupRolesAssigned(unit) or ''
+	if IsSecret(role) then role = '' end
+
+	local roleChanged = child.seatRole ~= role
+	local changed = roleChanged or child.seatUnit ~= unit or child.seatGUID ~= guid
+	child.seatUnit, child.seatGUID, child.seatRole = unit, guid, role
+
+	GroupFrames.FinishChildAuraSetup(child)
+	local settings = GroupFrames.SettingsForFrame(child)
+	if roleChanged or not child.seatSized then
+		-- no resizing in combat, the sweep after the fight picks it up
+		child.seatSized = not InCombatLockdown()
+		if child.seatSized then GroupFrames.ApplyGeometry(child, settings) end
+	end
+	if changed then
+		GroupFrames.ApplyTextColors(child, settings)
+		GroupFrames.RewireAuras(child, unit)
+		GroupFrames.MarkLifeDirty(child)
+	end
+	GroupFrames.ReflowAuraVisibility(child)
+	GroupFrames.RepaintPreviewChild(child)
+end
+
+function GroupFrames.HideBlizzardFrames()
+	GroupFrames.HideBlizzardParty()
+	GroupFrames.HideBlizzardRaid()
+	GroupFrames.HideBlizzardRaidManager()
+end
+
+local QueueRosterSweep = BUI.Dispatcher.New(function()
+	if GroupFrames.GetDB().hideBlizzardFrames then GroupFrames.HideBlizzardFrames() end
+	GroupFrames.ApplyPartyRaidMode()
+	GroupFrames.UpdateInstanceClamp()
+	GroupFrames.PrecreateParty()
+	GroupFrames.PrecreateRaid()
+	if not InCombatLockdown() then GroupFrames.SyncPreviewChildren() end
+	GroupFrames.EachChild(SweepChild)
+	GroupFrames.SyncReachabilitySweep()
+	GroupFrames.Keystone.Sync()
+end)
+
+local function OnRosterEvent(event)
+	if event == 'PLAYER_REGEN_ENABLED' then
+		BUI.Events:AfterCombatSettled(QueueRosterSweep, 'GF.RosterSweep')
+		return
+	end
+	if event == 'PLAYER_ENTERING_WORLD' then GroupFrames.RebindAllAuras() end
+	QueueRosterSweep()
+end
 
 function GroupFrames.Setup()
 	local oUF = BUI.oUF
@@ -311,19 +302,8 @@ function GroupFrames.Setup()
 	end)
 	GroupFrames.HookSelection()
 
-	if not rosterHooked then
-		rosterHooked = true
-		local function OnRosterEvent(event)
-			if event == "PLAYER_REGEN_ENABLED" then
-				BUI.Events:AfterCombatSettled(DispatchRosterSweep, "GF.RosterSweep")
-				return
-			end
-			if event == "PLAYER_ENTERING_WORLD" then GroupFrames.RebindAllAuras() end
-			DispatchRosterSweep()
-		end
-		for _, event in ipairs(ROSTER_EVENTS) do BUI.Events:Register(event, "GF.Roster", OnRosterEvent) end
-		BUI.Tools.OnAuraQueriesUnblocked(DispatchRosterSweep, "GF.RosterSweep")
-	end
+	for _, event in ipairs(ROSTER_EVENTS) do BUI.Events:Register(event, 'GF.Roster', OnRosterEvent) end
+	BUI.Tools.OnAuraQueriesUnblocked(QueueRosterSweep, 'GF.RosterSweep')
 	GroupFrames.SyncReachabilitySweep()
 end
 

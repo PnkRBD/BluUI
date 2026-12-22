@@ -1,39 +1,26 @@
 local _, BUI = ...
 
 local GroupFrames = BUI.GroupFrames
-local Util = GroupFrames.Util
 local Pixel = BUI.Pixel
+local Scale = Pixel.Scale
 
-local FALLBACK_ICON = 'Interface\\Icons\\INV_Misc_QuestionMark'
 local ICON_CROP = 0.08
 
-local SAMPLE_SPELLS = {
-	buffs        = { 21562, 1459, 6673 },
-	debuffs      = { 589, 980, 703 },
-	bigDef       = { 642 },
-	crowdControl = { 5782, 118 },
-}
-local SAMPLE_STACKS = {
-	buffs   = { 3, nil, 2 },
-	debuffs = { nil, 4, nil },
-}
-local SAMPLE_DISPEL = {
-	debuffs      = { 'Magic', 'Curse', 'Poison' },
-	crowdControl = { 'Magic', 'Magic' },
+local SAMPLES = {
+	buffs = { { spell = 21562, stack = 3 }, { spell = 1459 }, { spell = 6673, stack = 2 } },
+	debuffs = { { spell = 589, dispel = 'Magic' }, { spell = 980, dispel = 'Curse', stack = 4 }, { spell = 703, dispel = 'Poison' } },
+	bigDef = { { spell = 642 } },
+	crowdControl = { { spell = 5782, dispel = 'Magic' }, { spell = 118, dispel = 'Magic' } },
 }
 
 local active = {}
 
-local function Key(sectionKey, kind) return sectionKey .. ':' .. kind end
-
-local function EachSectionChild(sectionKey, callback)
-	if sectionKey == 'party' then GroupFrames.EachPartyChild(callback) else GroupFrames.EachRaidChild(callback) end
+local function EachSectionChild(section, Visit)
+	if section == 'party' then GroupFrames.EachPartyChild(Visit) else GroupFrames.EachRaidChild(Visit) end
 end
 
-local function SampleIcon(holder, index)
-	local icon = holder.icons[index]
-	if icon then return icon end
-	icon = CreateFrame('Frame', nil, holder)
+local function CreateIcon(holder)
+	local icon = CreateFrame('Frame', nil, holder)
 	Pixel.SetTemplate(icon, 0, 0, 0, 1, 0, 0, 0, 1, 1)
 	local edge = Pixel.PixelSize(1)
 	icon.texture = icon:CreateTexture(nil, 'ARTWORK')
@@ -41,126 +28,103 @@ local function SampleIcon(holder, index)
 	icon.texture:SetPoint('BOTTOMRIGHT', -edge, edge)
 	icon.texture:SetTexCoord(ICON_CROP, 1 - ICON_CROP, ICON_CROP, 1 - ICON_CROP)
 	icon.count = icon:CreateFontString(nil, 'OVERLAY')
-	holder.icons[index] = icon
 	return icon
 end
 
-local function Holder(child, kind)
-	child._buiAuraSamples = child._buiAuraSamples or {}
-	local holder = child._buiAuraSamples[kind]
-	if not holder then
-		holder = CreateFrame('Frame', nil, child)
-		holder.icons = {}
-		holder:EnableMouse(false)
-		holder:SetFrameLevel(child:GetFrameLevel() + GroupFrames.Layers.auras + 1)
-		child._buiAuraSamples[kind] = holder
+local function SetSample(icon, sample, auras)
+	icon.texture:SetTexture(C_Spell.GetSpellTexture(sample.spell))
+	local red, green, blue = 0, 0, 0
+	if sample.dispel then red, green, blue = BUI.AuraEngine.DispelColorRGB(sample.dispel) end
+	Pixel.SetBorderColor(icon, red, green, blue, 1)
+
+	icon.count:SetShown(sample.stack ~= nil)
+	if not sample.stack then return end
+	local anchor = BUI.AuraEngine.StackAnchors[auras.stackPos]
+	Pixel.ApplyFont(icon.count, auras.stackSize, STANDARD_TEXT_FONT, 'OUTLINE')
+	icon.count:ClearAllPoints()
+	icon.count:SetPoint(anchor[1], icon, anchor[1], anchor[2] + auras.stackOffsetX, anchor[3] + auras.stackOffsetY)
+	icon.count:SetText(sample.stack)
+end
+
+local function LayoutIcons(holder, kind, auras)
+	local size, gap, rowGap = Scale(auras.size), Scale(auras.spacing), Scale(auras.rowSpacing)
+	local count, perRow = math.max(1, auras.max), math.max(1, auras.perRow)
+	local growX, growY = GroupFrames.ResolveGrowth(auras.anchorPoint, auras.growDirection)
+	local corner = (growY == 'UP' and 'BOTTOM' or 'TOP') .. (growX == 'RIGHT' and 'LEFT' or 'RIGHT')
+	local stepX = (size + gap) * (growX == 'RIGHT' and 1 or -1)
+	local stepY = (size + rowGap) * (growY == 'UP' and 1 or -1)
+	local columns, rows = math.min(count, perRow), math.ceil(count / perRow)
+	holder:SetSize(columns * (size + gap) - gap, rows * (size + rowGap) - rowGap)
+
+	local samples = SAMPLES[kind]
+	for index = 1, math.max(count, #holder.icons) do
+		local icon = holder.icons[index] or CreateIcon(holder)
+		holder.icons[index] = icon
+		icon:SetShown(index <= count)
+		if index <= count then
+			icon:SetSize(size, size)
+			icon:ClearAllPoints()
+			icon:SetPoint(corner, holder, corner, (index - 1) % perRow * stepX, math.floor((index - 1) / perRow) * stepY)
+			SetSample(icon, samples[(index - 1) % #samples + 1], auras)
+		end
 	end
+end
+
+local function CreateHolder(child, kind)
+	local holder = CreateFrame('Frame', nil, child)
+	holder.icons = {}
+	holder:EnableMouse(false)
+	holder:SetFrameLevel(child:GetFrameLevel() + GroupFrames.Layers.auras + 1)
+	child.auraSamples[kind] = holder
 	return holder
 end
 
-local function LayoutHolder(holder, kind, child, layout)
-	local size = Pixel.Scale(layout.size)
-	local gap = Pixel.Scale(layout.spacing)
-	local rowGap = Pixel.Scale(layout.rowSpacing)
-	local perRow = math.max(1, layout.perRow)
-	local spells = SAMPLE_SPELLS[kind]
-	local count = math.max(1, layout.max)
-	local growX, growY = Util.ResolveGrowth(layout.anchorPoint, layout.growDirection)
-	local corner = (growY == 'UP' and 'BOTTOM' or 'TOP') .. (growX == 'RIGHT' and 'LEFT' or 'RIGHT')
-	local directionX = growX == 'RIGHT' and 1 or -1
-	local directionY = growY == 'UP' and 1 or -1
-	local columns = math.min(count, perRow)
-	local rows = math.ceil(count / perRow)
-	local stacks = SAMPLE_STACKS[kind]
-	local dispel = SAMPLE_DISPEL[kind]
-
-	holder:SetSize(columns * size + (columns - 1) * gap, rows * size + (rows - 1) * rowGap)
+local function ShowSamples(child, kind, auras)
+	local holder = child.auraSamples[kind] or CreateHolder(child, kind)
 	holder:ClearAllPoints()
-	holder:SetPoint(layout.anchorPoint, child, layout.relativePoint, Pixel.Scale(layout.offsetX), Pixel.Scale(layout.offsetY))
-
-	local stackAnchor = BUI.AuraEngine.StackAnchors[layout.stackPos]
-	for index = 1, count do
-		local icon = SampleIcon(holder, index)
-		local column = (index - 1) % perRow
-		local row = math.floor((index - 1) / perRow)
-		icon:SetSize(size, size)
-		icon:ClearAllPoints()
-		icon:SetPoint(corner, holder, corner, column * (size + gap) * directionX, row * (size + rowGap) * directionY)
-		local sample = (index - 1) % #spells + 1
-		icon.texture:SetTexture(C_Spell.GetSpellTexture(spells[sample]) or FALLBACK_ICON)
-		local dispelType = dispel and dispel[sample]
-		if dispelType then
-			local red, green, blue = BUI.AuraEngine.DispelColorRGB(dispelType)
-			Pixel.SetBorderColor(icon, red, green, blue, 1)
-		else
-			Pixel.SetBorderColor(icon, 0, 0, 0, 1)
-		end
-		local stack = stacks and stacks[sample]
-		if stack then
-			Pixel.ApplyFont(icon.count, layout.stackSize, STANDARD_TEXT_FONT, 'OUTLINE')
-			icon.count:ClearAllPoints()
-			icon.count:SetPoint(stackAnchor[1], icon, stackAnchor[1], stackAnchor[2] + layout.stackOffsetX, stackAnchor[3] + layout.stackOffsetY)
-			icon.count:SetText(stack)
-			icon.count:Show()
-		else
-			icon.count:Hide()
-		end
-		icon:Show()
-	end
-	for index = count + 1, #holder.icons do holder.icons[index]:Hide() end
+	holder:SetPoint(auras.anchorPoint, child, auras.relativePoint, Scale(auras.offsetX), Scale(auras.offsetY))
+	LayoutIcons(holder, kind, auras)
 	holder:Show()
 end
 
-local function ApplySample(child, kind, settings)
-	LayoutHolder(Holder(child, kind), kind, child, settings[kind])
-end
-
-local function ClearSample(child, kind)
-	local holder = child._buiAuraSamples and child._buiAuraSamples[kind]
-	if holder then holder:Hide() end
-end
-
-local function ApplyKind(sectionKey, kind, enabled)
-	local settings = GroupFrames.GetDB()[sectionKey]
-	EachSectionChild(sectionKey, function(child)
-		if enabled then ApplySample(child, kind, settings) else ClearSample(child, kind) end
+local function PaintSection(section, kind, enabled)
+	local auras = GroupFrames.GetDB()[section][kind]
+	EachSectionChild(section, function(child)
+		if enabled then
+			ShowSamples(child, kind, auras)
+		elseif child.auraSamples[kind] then
+			child.auraSamples[kind]:Hide()
+		end
 	end)
 end
 
-local function ForceFramesShown(sectionKey)
-	if sectionKey == 'party' then
+-- solo there's nothing on screen to put icons on
+local function EnsureFramesShown(section)
+	if section == 'party' then
 		if not GroupFrames.IsPartyPreviewShown() and not IsInGroup() then GroupFrames.SetPartyPreview(true) end
 	elseif not GroupFrames.IsRaidPreviewShown() and not IsInRaid() then
 		GroupFrames.SetRaidPreview(true)
 	end
 end
 
-function GroupFrames.PreviewAuraKind(sectionKey, kind, enabled)
-	local key = Key(sectionKey, kind)
-	if enabled then
-		active[key] = { section = sectionKey, kind = kind }
-		ForceFramesShown(sectionKey)
-	else
-		active[key] = nil
-	end
-	ApplyKind(sectionKey, kind, enabled and true or false)
+function GroupFrames.PreviewAuraKind(section, kind, enabled)
+	active[section .. ':' .. kind] = enabled and { section = section, kind = kind } or nil
+	if enabled then EnsureFramesShown(section) end
+	PaintSection(section, kind, enabled)
 end
 
-function GroupFrames.IsAuraPreviewing(sectionKey, kind)
-	return active[Key(sectionKey, kind)] ~= nil
+function GroupFrames.IsAuraPreviewing(section, kind)
+	return active[section .. ':' .. kind] ~= nil
 end
 
 function GroupFrames.ReapplyAuraPreviews()
-	for _, entry in pairs(active) do ApplyKind(entry.section, entry.kind, true) end
+	for _, preview in pairs(active) do PaintSection(preview.section, preview.kind, true) end
 end
 
 function GroupFrames.ClearAuraPreviews()
-	local entries = {}
-	for key, entry in pairs(active) do entries[#entries + 1] = entry; active[key] = nil end
-	for index = 1, #entries do ApplyKind(entries[index].section, entries[index].kind, false) end
+	for _, preview in pairs(active) do GroupFrames.PreviewAuraKind(preview.section, preview.kind, false) end
 end
 
 function GroupFrames.ReapplyAuraPreviewsLater()
-	if next(active) == nil then return end
-	C_Timer.After(0, GroupFrames.ReapplyAuraPreviews)
+	if next(active) then C_Timer.After(0, GroupFrames.ReapplyAuraPreviews) end
 end
