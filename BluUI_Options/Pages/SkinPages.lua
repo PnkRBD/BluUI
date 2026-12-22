@@ -3,6 +3,7 @@ local BUILib = BUI.BUILibClient
 local Layout = BUILib.Layout
 
 local PAGE_WIDTH = 960
+local RAIL_WIDTH = 176
 
 local Window = BUI.OptionsKit.Window
 
@@ -41,9 +42,10 @@ local function RegisterSkinPage(id, title, icon, inSidebar)
 				disabled = function() return not Skin.IsSkinEnabled(id) end,
 				back = back,
 				tools = tools,
+				plain = inSidebar,
 			}
 			if info.rail then
-				spec.rail = { groups = info.rail.groups }
+				spec.rail = { groups = info.rail.groups, width = inSidebar and RAIL_WIDTH or nil, tall = inSidebar }
 				spec.build = function(ui, _, parent, width, item) return info.buildBoards(ui, parent, width, item) end
 				Layout.RailPage(page:GetTab(1), { window = Window() }, spec)
 			else
