@@ -696,6 +696,7 @@ BUI.Defaults = {
 			blacklist = { buff = {}, debuff = {} },
 			pinned = { buff = {}, debuff = {} },
 			pinnedOnly = { buff = false, debuff = false },
+			debuffTypes = {},
 			buffs = Merge(BuffFrameBase, {
 				size = 30,
 				perRow = 12,

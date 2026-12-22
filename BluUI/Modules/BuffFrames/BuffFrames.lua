@@ -10,7 +10,12 @@ local ICON_CROP = 0.08
 local BORDER_COLOR = { 0, 0, 0, 1 }
 local GROUP_KEY = 'all'
 local PIN_KEY = 'pinned'
-local PIN_ORDER, GROUP_ORDER = 1, 2
+local TYPE_KEY = 'type'
+-- top one wins when a debuff fits more than one
+local DEBUFF_TYPES = { 'bossAura', 'crowdControl', 'dispellable', 'anyDispellable', 'npcHarmful', 'priorityDebuff' }
+BuffFrames.DEBUFF_TYPES = DEBUFF_TYPES
+local PIN_ORDER = 1
+local GROUP_ORDER = PIN_ORDER + #DEBUFF_TYPES + 1
 local HIDDEN_ROLESET = 'alwaysBlocked'
 local BLIZZARD_ROLESET = 'buffs'
 local BLIZZARD_FRAMES = { 'BuffFrame', 'DebuffFrame' }
@@ -68,7 +73,7 @@ BuffFrames.SORT_METHODS = SORT_METHODS
 
 local KINDS = {
 	buffs   = { frameName = 'BUI_BuffFrame',   filter = 'HELPFUL', list = 'buff', cancel = true, enchants = true, hint = 'Buffs | Drag to Reposition | Right-Click to Lock' },
-	debuffs = { frameName = 'BUI_DebuffFrame', filter = 'HARMFUL', list = 'debuff', dispel = true, hint = 'Debuffs | Drag to Reposition | Right-Click to Lock' },
+	debuffs = { frameName = 'BUI_DebuffFrame', filter = 'HARMFUL', list = 'debuff', types = DEBUFF_TYPES, dispel = true, hint = 'Debuffs | Drag to Reposition | Right-Click to Lock' },
 }
 local KIND_ORDER = { 'buffs', 'debuffs' }
 
@@ -231,6 +236,55 @@ local function RestyleButtons()
 	end
 end
 
+local function AddGroup(header, key, order, count)
+	local config = Settings()[header.key]
+	header.container:AddAuraGroup(key, header.kind.filter, {
+		maxFrameCount = count,
+		initializeFrame = header.Initialize,
+		sortMethod = SortMethod(config),
+		sortDirection = SortDirection(config),
+		layout = ElementLayout(config, order),
+	})
+end
+
+local function TypeCondition(id)
+	local rule = BUI.AuraRules.BY_ID[id]
+	local token = rule.engineFilter and rule.engineFilter:match('|(.+)$')
+	if token then return token end
+	return nil, next(rule.engineCandidates)
+end
+
+-- one group per picked type, hands back what the leftovers need to skip
+local function LayoutTypes(header, exclude, count)
+	local config, picked = Settings()[header.key], Settings().debuffTypes
+	local container = header.container
+	local filter, candidates = header.kind.filter, { excludeSpellIDs = exclude }
+	for index, id in ipairs(header.kind.types) do
+		local key, order = TYPE_KEY .. id, PIN_ORDER + index
+		if picked[id] then
+			if not container:HasAuraGroup(key) then AddGroup(header, key, order, count) end
+			local token, flag, value = TypeCondition(id)
+			local wanted = CopyTable(candidates)
+			if flag then wanted[flag] = value end
+			container:SetAuraGroupLayout(key, ElementLayout(config, order))
+			container:SetAuraGroupSortMethod(key, SortMethod(config), SortDirection(config))
+			container:SetAuraGroupEnabled(key, true)
+			container:SetAuraGroupMaxFrameCount(key, count)
+			container:SetAuraGroupFilterString(key, token and (filter .. '|' .. token) or filter)
+			container:SetAuraGroupCandidateFilters(key, wanted)
+			if token then
+				filter = filter .. '|!' .. token
+			else
+				candidates[flag] = not value
+			end
+		elseif container:HasAuraGroup(key) then
+			container:SetAuraGroupMaxFrameCount(key, 0)
+			if not Restricted() then container:SetAuraGroupEnabled(key, false) end
+		end
+	end
+	return filter, candidates
+end
+
 local function ApplyLayout(header)
 	local config = Settings()[header.key]
 	local container, holder = header.container, header.holder
@@ -256,7 +310,8 @@ local function ApplyLayout(header)
 		for spellID in pairs(pins) do exclude[spellID] = true end
 	end
 	local count = config.perRow * config.rows
-	local pinsOnly = hasPins and settings.pinnedOnly[header.kind.list]
+	local hasPicks = hasPins or (header.kind.types and next(settings.debuffTypes) ~= nil)
+	local pinsOnly = hasPicks and settings.pinnedOnly[header.kind.list]
 	container:SetAuraGroupLayout(PIN_KEY, ElementLayout(config, PIN_ORDER))
 	container:SetAuraGroupLayout(GROUP_KEY, ElementLayout(config, GROUP_ORDER))
 	container:SetAuraGroupSortMethod(PIN_KEY, SortMethod(config), SortDirection(config))
@@ -265,7 +320,10 @@ local function ApplyLayout(header)
 	container:SetAuraGroupMaxFrameCount(PIN_KEY, hasPins and count or 0)
 	container:SetAuraGroupCandidateFilters(PIN_KEY, { includeSpellIDs = pins, excludeSpellIDs = blacklist })
 	container:SetAuraGroupMaxFrameCount(GROUP_KEY, pinsOnly and 0 or count)
-	container:SetAuraGroupCandidateFilters(GROUP_KEY, { excludeSpellIDs = exclude })
+	local filter, candidates = header.kind.filter, { excludeSpellIDs = exclude }
+	if header.kind.types then filter, candidates = LayoutTypes(header, exclude, count) end
+	container:SetAuraGroupFilterString(GROUP_KEY, filter)
+	container:SetAuraGroupCandidateFilters(GROUP_KEY, candidates)
 	if header.kind.enchants then
 		container:SetItemEnchantmentLayout(EnchantLayout(config))
 		container:SetItemEnchantmentSortMethod(AuraContainerItemEnchantmentSortMethod.Duration, SortDirection(config))
@@ -300,26 +358,14 @@ local function BuildHeader(key)
 	local header = { key = key, kind = kind, holder = holder, container = container, parts = {}, buttons = {} }
 	headers[key] = header
 
-	local function Initialize(button)
+	function header.Initialize(button)
 		xpcall(BuildButton, geterrorhandler(), header, button)
 	end
-	container:AddAuraGroup(PIN_KEY, kind.filter, {
-		maxFrameCount = 0,
-		initializeFrame = Initialize,
-		sortMethod = SortMethod(config),
-		sortDirection = SortDirection(config),
-		layout = ElementLayout(config, PIN_ORDER),
-	})
-	container:AddAuraGroup(GROUP_KEY, kind.filter, {
-		maxFrameCount = config.perRow * config.rows,
-		initializeFrame = Initialize,
-		sortMethod = SortMethod(config),
-		sortDirection = SortDirection(config),
-		layout = ElementLayout(config, GROUP_ORDER),
-	})
+	AddGroup(header, PIN_KEY, PIN_ORDER, 0)
+	AddGroup(header, GROUP_KEY, GROUP_ORDER, config.perRow * config.rows)
 	if kind.enchants then
-		container:AddItemEnchantment(AuraContainerItemEnchantmentSlot.MainHand, { initializeFrame = Initialize, hidePermanent = true })
-		container:AddItemEnchantment(AuraContainerItemEnchantmentSlot.OffHand, { initializeFrame = Initialize, hidePermanent = true })
+		container:AddItemEnchantment(AuraContainerItemEnchantmentSlot.MainHand, { initializeFrame = header.Initialize, hidePermanent = true })
+		container:AddItemEnchantment(AuraContainerItemEnchantmentSlot.OffHand, { initializeFrame = header.Initialize, hidePermanent = true })
 	end
 
 	BUI.Dragging.MakeDraggable(holder, {

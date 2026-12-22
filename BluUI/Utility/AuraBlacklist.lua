@@ -215,9 +215,19 @@ function AuraBlacklist.RecentEntries(scope, polarity)
 	local entries = {}
 	for listIndex = 1, #list do
 		local spellID = list[listIndex]
-		if not set[spellID] then entries[#entries + 1] = spellID end
+		-- the frames only show you, and blizzard keeps most debuffs on you off limits
+		local locked = scope == 'frames' and not AuraBlacklist.HidesOnFriendly(spellID, polarity)
+		if not set[spellID] and not locked then entries[#entries + 1] = spellID end
 	end
 	return entries
+end
+
+-- names the debuff search can find, the spellbook wont have them
+function AuraBlacklist.KnownDebuffs()
+	local ids = {}
+	for spellID in pairs(AuraBlacklist.Curated('HARMFUL')) do ids[#ids + 1] = spellID end
+	for _, spellID in ipairs(RecentStore('HARMFUL')) do ids[#ids + 1] = spellID end
+	return ids
 end
 
 function AuraBlacklist.RefreshConsumers(scope)

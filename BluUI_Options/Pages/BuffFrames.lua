@@ -95,7 +95,7 @@ end
 
 local function Sections(ui, _, parent, width)
 	fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
-	local board = BUI.FullResetBoard(ui, ui.Board(parent, width, { stacked = true, title = 'Frames', description = 'Your buff and debuff icons. The eye shows a frame so you can drag it.' }))
+	local board = BUI.FullResetBoard(ui, ui.Board(parent, width, { stacked = true, compact = true, title = 'Frames' }))
 	board:AddTools('Buffs and debuffs', 'Turn the buff and debuff frames on or off', {
 		{ get = IsOn, set = function(value) BUI.SetModuleEnabled(MODULE_KEY, value) end, noReset = true },
 	})
@@ -115,17 +115,18 @@ local function BlacklistSections(ui, _, parent, width, page)
 	end
 	return {
 		AuraLists.Pinned(ui, parent, width, page, {
-			polarity = 'HELPFUL', title = 'Pinned buffs', description = 'Shown first on the buff frame.', noRules = true,
+			polarity = 'HELPFUL', title = 'Pinned buffs', compact = true, noRules = true,
 			get = function() return settings.pinned.buff end, onChange = PinsChanged,
 			only = OnlySwitch('buff', 'Only show pinned buffs', 'The buff frame shows nothing but your pinned buffs'),
 		}),
 		AuraLists.Pinned(ui, parent, width, page, {
-			polarity = 'HARMFUL', title = 'Pinned debuffs', description = 'Shown first on the debuff frame. Blizzard only lets addons pick out a few debuffs on you, like Sated.', onYou = true, noRules = true,
+			polarity = 'HARMFUL', title = 'Pinned debuffs', compact = true, description = 'Pick types, or search for one. Blizzard only lets addons pick out a few by name, like Sated.', onYou = true, noRules = true,
 			get = function() return settings.pinned.debuff end, onChange = PinsChanged,
-			only = OnlySwitch('debuff', 'Only show pinned debuffs', 'The debuff frame shows nothing but your pinned debuffs, like Sated'),
+			types = { ids = BUI.BuffFrames.DEBUFF_TYPES, picked = settings.debuffTypes, onChange = PinsChanged },
+			only = OnlySwitch('debuff', 'Only show these', 'The debuff frame shows nothing but the types and debuffs picked here'),
 		}),
-		AuraLists.Blacklist(ui, parent, width, page, { scope = 'frames', polarity = 'HELPFUL', title = 'Buff blacklist', description = 'Buffs that never show on the buff frame.' }),
-		AuraLists.Blacklist(ui, parent, width, page, { scope = 'frames', polarity = 'HARMFUL', title = 'Debuff blacklist', description ='Debuffs that never show on the debuff frame. Blizzard only lets addons hide a few on you, like Sated.' }),
+		AuraLists.Blacklist(ui, parent, width, page, { scope = 'frames', polarity = 'HELPFUL', title = 'Buff blacklist', compact = true }),
+		AuraLists.Blacklist(ui, parent, width, page, { scope = 'frames', polarity = 'HARMFUL', title = 'Debuff blacklist', compact = true, description = 'Blizzard only lets addons hide a few on you, like Sated.' }),
 	}
 end
 
