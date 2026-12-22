@@ -17,6 +17,7 @@ local HIDE_DELAY = 0.3
 local OVERLAP_SLACK = 0.5
 local DOTS_SCALE = 0.7
 local TILE_COLOR = { 0.06, 0.06, 0.07, 1 }
+local ERROR_COLOR = { 0.937, 0.267, 0.267, 1 }
 local FIRST_BAR = { 'queue', 'mail', 'crafting', 'missions', 'LibDBIcon10_BluUI', 'LibDBIcon10_BluUILoot' }
 local NEW_BAR_LOOK = { size = 20, spacing = 2, perLine = 0, background = true }
 local NEW_BAR_PLACES = {
@@ -390,6 +391,20 @@ local function OpenFlyout()
 	flyout.frame:SetScript('OnUpdate', WatchFlyout)
 end
 
+-- BugSack keeps its error count in here, 0 when wiped
+local function WatchErrors()
+	local broker = LibStub('LibDataBroker-1.1')
+
+	local function Paint(count)
+		flyoutButton.errorTile:SetShown((tonumber(count) or 0) > 0)
+	end
+
+	broker.RegisterCallback(IconBars, 'LibDataBroker_AttributeChanged_BugSack_text', function(_, _, _, count) Paint(count) end)
+
+	local bugSack = broker:GetDataObjectByName('BugSack')
+	Paint(bugSack and bugSack.text)
+end
+
 local function Create()
 	if flyout then return end
 	flyout = NewStrip('BUI_MinimapIconFlyout', 110, 'BackdropTemplate')
@@ -399,6 +414,9 @@ local function Create()
 
 	flyoutButton = CreateFrame('Button', nil, UIParent)
 	flyoutButton:Hide()
+	flyoutButton.errorTile = flyoutButton:CreateTexture(nil, 'BACKGROUND')
+	flyoutButton.errorTile:SetPoint('CENTER')
+	flyoutButton.errorTile:SetColorTexture(unpack(ERROR_COLOR))
 	flyoutButton.glyph = flyoutButton:CreateTexture(nil, 'ARTWORK')
 	flyoutButton.glyph:SetPoint('CENTER')
 	flyoutButton.glyph:SetTexture(BUILib.GetLibMedia('more'))
@@ -412,10 +430,13 @@ local function Create()
 			flyoutButton:ClearAllPoints()
 			flyoutButton:SetAllPoints(cell)
 			flyoutButton:SetFrameLevel(cell:GetFrameLevel() + 3)
+			flyoutButton.errorTile:SetSize(size, size)
 			flyoutButton.glyph:SetSize(size * DOTS_SCALE, size * DOTS_SCALE)
 			flyoutButton:Show()
 		end,
 	}
+
+	WatchErrors()
 end
 
 local function Strip(index)
