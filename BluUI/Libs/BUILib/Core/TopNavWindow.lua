@@ -102,9 +102,9 @@ function Layout.TopNavWindow(config)
 
 		function window:SetNavStyle(navConfig)
 			self:ReleaseNav()
-			local buttons, navHeight = Layout.SidebarRail(self, sidebar, sidebarWidth, navConfig)
+			local rail, navHeight = Layout.SidebarRail(self, sidebar, sidebarWidth, navConfig)
 			self:SetMinimum('nav', 0, navHeight + BAR_HEIGHT + FOOTER_HEIGHT)
-			return buttons
+			return rail
 		end
 	end
 

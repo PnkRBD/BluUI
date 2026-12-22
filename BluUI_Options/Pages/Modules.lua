@@ -19,7 +19,7 @@ local SECTIONS = {
 	{ caption = 'Interface', modules = {
 		{ key = 'minimap', name = 'Minimap', sub = 'The square minimap and its buttons' },
 		{ key = 'datatext', name = 'Datatext', sub = 'Datatext bars and the minimap stats' },
-		{ key = 'cursor', name = 'Cursor', sub = 'Cursor ring and trail' },
+		{ key = 'cursor', name = 'Cursor', sub = 'Rings around your cursor' },
 		{ key = 'markers', name = 'Markers', sub = 'Raid and world markers' },
 		{ key = 'streamerTools', name = 'Streamer Tools', sub = 'Overlays for streaming, like the GCD history' },
 	} },

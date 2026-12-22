@@ -666,7 +666,6 @@ local function Theme(kit, shell, parent, width, _, page)
 
 	local settings = BUI.GetDB().unitFrames
 	local Apply = BUI.Dispatcher.NewDelayed(function()
-		module.InvalidateSettingsCache()
 		module:Refresh()
 		BUI.Installer.SyncGroupFrames()
 		PaintStage()

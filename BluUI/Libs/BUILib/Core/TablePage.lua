@@ -857,16 +857,17 @@ local function PlainHead(tab, kit, spec, block, onSearch, inset)
 	head:SetSize(tab.width, 1)
 	local headTop = kit.PlainHeader(head, spec.title, spec.placeholder, onSearch, spec.tools) + PLAIN_GAP
 	local preview = spec.preview
+	local previewHeight = preview and preview.height or PLAIN_PREVIEW
 	local card
 	if preview then
-		card = kit.ArtCard(head, tab.width - inset, PLAIN_PREVIEW, preview.art, preview.title)
+		card = kit.ArtCard(head, tab.width - inset, previewHeight, preview.art, preview.title)
 		card:SetPoint('TOPLEFT', inset, -headTop)
 		preview.build(card, kit)
 	end
 	local function ShowPreview(shown)
 		shown = card ~= nil and shown
 		if card then card:SetShown(shown) end
-		local height = headTop + (shown and PLAIN_PREVIEW or 0)
+		local height = headTop + (shown and previewHeight or 0)
 		tab:SetPinnedHeight(height)
 		return height
 	end

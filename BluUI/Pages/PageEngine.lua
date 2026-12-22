@@ -1,78 +1,54 @@
 local _, BUI = ...
-local Pixel = BUI.Pixel
-local Layout = BUI.BUILibClient.Layout
-local Controls = BUI.BUILibClient.Controls
-local WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT = 1228, 848
-local CONTENT_MIN_WIDTH = 895
 
-local PageEngine = {
-	pages        = {},
-	pageOrder    = {},
-	buttons      = {},
-	currentIndex = 1,
-}
+local Pixel = BUI.Pixel
+local SearchIndex, SearchResults = BUI.SearchIndex, BUI.SearchResults
+local BUILib = BUI.BUILibClient
+local Controls, Layout, Widget = BUILib.Controls, BUILib.Layout, BUILib.Widget
+
+local OPTIONS_ADDON = 'BluUI_Options'
+local WINDOW = { width = 1228, height = 848 }
+
+local PageEngine = { pages = {}, pageOrder = {} }
 BUI.PageEngine = PageEngine
 
-local function GetCurrentPageConfig()
-	return PageEngine.pages[PageEngine.pageOrder[PageEngine.currentIndex]]
+local currentID = 'dashboard'
+local navRail
+local waitingForCombat = false
+
+function PageEngine.RegisterPage(id, page)
+	PageEngine.pages[id] = page
+	table.insert(PageEngine.pageOrder, id)
 end
 
-local function HideCurrentPage()
-	local pageConfig = GetCurrentPageConfig()
-	if not pageConfig.frame or not pageConfig.frame:IsShown() then return end
-	if pageConfig.OnHide then pageConfig.OnHide(pageConfig.frame) end
-	pageConfig.frame:Hide()
-	local rail = pageConfig.frame.railPage
-	if rail then rail:Reset() end
+function PageEngine.GetCurrentPage()
+	return currentID
 end
 
-local function TeardownPageContent(pageConfig)
-	if not pageConfig.frame then return end
-
-	if pageConfig.frame:IsShown() and pageConfig.OnHide then pageConfig.OnHide(pageConfig.frame) end
-	pageConfig.frame:Hide()
-	pageConfig.frame:UnregisterAllEvents()
-	pageConfig.frame:SetScript('OnUpdate', nil)
-	pageConfig.frame:SetParent(nil)
-	pageConfig.frame = nil
-	pageConfig.stale = nil
+local function HidePage(page)
+	if not page.frame:IsShown() then return end
+	if page.OnHide then page.OnHide() end
+	page.frame:Hide()
 end
 
-local function CreateWindow()
-	if PageEngine.window then return end
+-- frames can't be deleted, so orphan it and build a new one next time
+local function DiscardPage(page)
+	HidePage(page)
+	page.frame:SetParent(nil)
+	page.frame = nil
+	page.stale = nil
+end
 
-	local SearchIndex   = BUI.SearchIndex
-	local SearchResults = BUI.SearchResults
+local function LeaveCurrentPage()
+	local frame = PageEngine.pages[currentID].frame
+	if not frame or not frame:IsShown() then return end
 
-	local window
-	window = Layout.TopNavWindow({
-		width        = WINDOW_MIN_WIDTH, height = WINDOW_MIN_HEIGHT, title = 'BluUI',
-		icon         = BUI.C.ICON_PATH,
-		minWidth     = WINDOW_MIN_WIDTH, minHeight = WINDOW_MIN_HEIGHT, pageWidth = 960,
-		version      = BUI.Version, sidebarWidth = 220,
-		strata       = 'FULLSCREEN_DIALOG', frameLevel = 200,
-		globalName   = 'BluUIFrame', footerButtons = BUI.Scale.GetFooterButtons(),
-		theme        = BUI.GetDB().windowTheme,
-		resolveFont  = BUI.FetchFont,
-		card         = {
-			onRestore = PageEngine.Show,
-			heading   = BUI.Nav.CurrentTitle,
-		},
-	})
-	window.frame:Hide()
-	window.frame:SetScale(BUI.db.global.windowScale / 100)
-	BUI.BUILibClient.Widget.RefreshHairlines()
-	window:SetContentMinSize(CONTENT_MIN_WIDTH, 0)
-	PageEngine.window = window
-	PageEngine.frame  = window.frame
-	BUI.Tools.AddPageWatermark(window.content)
-	BUI.Scale.SetupButtons(window, PageEngine.frame)
+	HidePage(PageEngine.pages[currentID])
+	if frame.railPage then frame.railPage:Reset() end
+end
 
-	window:OnClosed(HideCurrentPage)
-
-	local buttonFrame = window.footerLeftmost
-	local searchBox = Controls.SearchBox(buttonFrame:GetParent(), 'Search...', function(query)
-		if query == '' then SearchResults.Hide(); return end
+local function BuildSearch(window)
+	local leftmost = window.footerLeftmost
+	local search = Controls.SearchBox(leftmost:GetParent(), 'Search...', function(query)
 		local results = SearchIndex.Search(query)
 		if #results > 0 then
 			SearchResults.Show(results, PageEngine.searchBox.frame)
@@ -80,23 +56,58 @@ local function CreateWindow()
 			SearchResults.Hide()
 		end
 	end, 200)
-	PageEngine.searchBox = searchBox
-	local searchBoxFrame = searchBox.frame
-	searchBoxFrame:SetPoint('TOP', buttonFrame, 'TOP', 0, 0)
-	searchBoxFrame:SetPoint('BOTTOM', buttonFrame, 'BOTTOM', 0, 0)
-	searchBoxFrame:SetPoint('LEFT', window.footerVersion, 'RIGHT', Pixel.Scale(12), 0)
-	searchBoxFrame:SetPoint('RIGHT', buttonFrame, 'LEFT', Pixel.Scale(-8), 0)
-	searchBoxFrame.editbox:SetScript('OnEnterPressed', function(self)
-		local results = SearchIndex.Search(self:GetText())
-		if results[1] then
-			SearchResults.Hide()
-			SearchResults.NavigateTo(results[1])
-			self:SetText('')
-			self:ClearFocus()
-		end
+	PageEngine.searchBox = search
+
+	local frame = search.frame
+	frame:SetPoint('TOP', leftmost, 'TOP')
+	frame:SetPoint('BOTTOM', leftmost, 'BOTTOM')
+	frame:SetPoint('LEFT', window.footerVersion, 'RIGHT', Pixel.Scale(12), 0)
+	frame:SetPoint('RIGHT', leftmost, 'LEFT', Pixel.Scale(-8), 0)
+	frame.editbox:SetScript('OnEnterPressed', function(self)
+		local best = SearchIndex.Search(self:GetText())[1]
+		if not best then return end
+
+		SearchResults.NavigateTo(best)
+		self:SetText('')
+		self:ClearFocus()
 	end)
 end
 
+local function CreateWindow()
+	local window = Layout.TopNavWindow({
+		title = 'BluUI',
+		icon = BUI.C.ICON_PATH,
+		version = BUI.Version,
+		globalName = 'BluUIFrame',
+		width = WINDOW.width,
+		height = WINDOW.height,
+		minWidth = WINDOW.width,
+		minHeight = WINDOW.height,
+		pageWidth = 960,
+		sidebarWidth = 220,
+		strata = 'FULLSCREEN_DIALOG',
+		frameLevel = 200,
+		theme = BUI.GetDB().windowTheme,
+		resolveFont = BUI.FetchFont,
+		footerButtons = BUI.Scale.GetFooterButtons(),
+		card = { onRestore = PageEngine.Show, heading = BUI.Nav.CurrentTitle },
+	})
+	PageEngine.window = window
+	PageEngine.frame = window.frame
+
+	window.frame:Hide()
+	window.frame:SetScale(BUI.db.global.windowScale / 100)
+	Widget.RefreshHairlines()
+	window:SetContentMinSize(895, 0)
+	window:OnClosed(LeaveCurrentPage)
+
+	BUI.Tools.AddPageWatermark(window.content)
+	BUI.Scale.SetupButtons(window, window.frame)
+	BuildSearch(window)
+	navRail = BUI.Nav.Build(window)
+end
+
+-- the center stays put, otherwise the window walks away from the slider
 function PageEngine.SetWindowScale(percent)
 	BUI.db.global.windowScale = percent
 	local frame = PageEngine.frame
@@ -105,169 +116,116 @@ function PageEngine.SetWindowScale(percent)
 	frame:SetScale(percent / 100)
 	frame:ClearAllPoints()
 	frame:SetPoint('CENTER', UIParent, 'BOTTOMLEFT', centerX * ratio, centerY * ratio)
-	BUI.BUILibClient.Widget.PinToPixels(frame)
-	BUI.BUILibClient.Widget.RefreshHairlines()
-	BUI.Pixel.RefreshBorders()
+
+	Widget.PinToPixels(frame)
+	Widget.RefreshHairlines()
+	Pixel.RefreshBorders()
 	PageEngine.MarkPagesStale()
 end
 
-local function BuildPageContent(pageConfig)
-	local frame = CreateFrame('Frame', nil, PageEngine.window.content)
-	frame:SetAllPoints(PageEngine.window.content)
-	frame:Hide()
-	if pageConfig.OnBuild then pageConfig.OnBuild(frame) end
-	return frame
-end
-
-local function UpdateNavSelection()
-	local pageConfig = GetCurrentPageConfig()
-	local selectedIndex = PageEngine.currentIndex
-	if pageConfig and pageConfig.navParent then
-		for pageIndex = 1, #PageEngine.pageOrder do
-			if PageEngine.pageOrder[pageIndex] == pageConfig.navParent then selectedIndex = pageIndex; break end
-		end
-	end
-	for pageIndex, button in pairs(PageEngine.buttons) do
-		button:SetSelected(pageIndex == selectedIndex)
-	end
-end
-
-function PageEngine.RegisterPage(id, pageConfig)
-	if PageEngine.pages[id] then return end
-	PageEngine.pages[id] = pageConfig
-	PageEngine.pageOrder[#PageEngine.pageOrder + 1] = id
-end
-
-function PageEngine.ShowPage(index)
-	if not PageEngine.window then return end
-	local pageID = PageEngine.pageOrder[index]
-	if not pageID then return end
-	local pageConfig = PageEngine.pages[pageID]
-	if index == PageEngine.currentIndex and pageConfig.frame and pageConfig.frame:IsShown() then return end
-	HideCurrentPage()
-	if pageConfig.frame and pageConfig.stale then TeardownPageContent(pageConfig) end
-	if not pageConfig.frame then pageConfig.frame = BuildPageContent(pageConfig) end
-	pageConfig.frame:Show()
-	if pageConfig.OnShow then pageConfig.OnShow(pageConfig.frame) end
-	PageEngine.currentIndex = index
-	UpdateNavSelection()
-end
-
-local OPTIONS_ADDON = 'BluUI_Options'
-
-function PageEngine.EnsureLoaded()
-	if PageEngine.optionsLoaded then return true end
-	if not C_AddOns.IsAddOnLoaded(OPTIONS_ADDON) then
-		local loaded, reason = C_AddOns.LoadAddOn(OPTIONS_ADDON)
-		if not loaded then
-			BUI.Print(('Could not load the BluUI_Options folder (%s). Reinstall BluUI so both the BluUI and BluUI_Options folders are present.'):format(tostring(reason)))
-			return false
-		end
-	end
-	PageEngine.optionsLoaded = true
-	return true
-end
-
-function PageEngine.Show()
-	if InCombatLockdown() then
-		if not PageEngine._combatWaiting then
-			PageEngine._combatWaiting = true
-			BUI.Print('Settings will open when combat ends.')
-			BUI.Events:AfterCombat(function()
-				PageEngine._combatWaiting = false
-				PageEngine.Show()
-			end, 'PageEngine.Show')
-		end
-		return
-	end
-
-	BUI.ReassertBUILib()
-	if not PageEngine.optionsLoaded then
-		if PageEngine.EnsureLoaded() then C_Timer.After(0, PageEngine.Show) end
-		return
-	end
-	if not PageEngine.window then
-		CreateWindow()
-		BUI.Nav.Apply()
-	end
-	PageEngine.window:Show()
-	PageEngine.ShowPage(PageEngine.currentIndex)
-end
-
-function PageEngine.Hide()
-	if not PageEngine.window then return end
-
-	PageEngine.window:Hide()
-end
-
-function PageEngine.Toggle()
-	if PageEngine.frame and PageEngine.frame:IsShown() then
-		PageEngine.Hide()
-	else
-		PageEngine.Show()
-	end
-end
-
-function PageEngine.GetCurrentPage()
-	return PageEngine.pageOrder[PageEngine.currentIndex]
+local function BuildPage(page)
+	page.frame = CreateFrame('Frame', nil, PageEngine.window.content)
+	page.frame:SetAllPoints()
+	page.frame:Hide()
+	page.OnBuild(page.frame)
 end
 
 function PageEngine.NavigateToID(id)
-	for pageIndex = 1, #PageEngine.pageOrder do
-		if PageEngine.pageOrder[pageIndex] == id then
-			PageEngine.ShowPage(pageIndex)
-			return true
-		end
+	-- Show is still waiting on combat or the options addon, it'll open this one
+	if not PageEngine.window then
+		currentID = id
+		return
 	end
+
+	local page = PageEngine.pages[id]
+	if id == currentID and page.frame and page.frame:IsShown() then return end
+
+	LeaveCurrentPage()
+	if page.stale and page.frame then DiscardPage(page) end
+	if not page.frame then BuildPage(page) end
+	page.frame:Show()
+	currentID = id
+	navRail:Select(page.navParent or id)
 end
 
 function PageEngine.NavigateToTab(id, tab)
 	PageEngine.NavigateToID(id)
 	local frame = PageEngine.pages[id].frame
-	if not frame then return end
-	if type(tab) == 'number' then frame._page:SetTab(tab) else frame.railPage:Select(tab) end
+	if frame then frame.railPage:Select(tab) end
 end
 
-local function CurrentPageTab()
-	local pageConfig = GetCurrentPageConfig()
-	local page = pageConfig.frame and pageConfig.frame._page
-	return page and page.currentTab
+function PageEngine.EnsureLoaded()
+	if C_AddOns.IsAddOnLoaded(OPTIONS_ADDON) then return true end
+
+	local loaded, reason = C_AddOns.LoadAddOn(OPTIONS_ADDON)
+	if not loaded then
+		BUI.Print(('Could not load the BluUI_Options folder (%s). Reinstall BluUI so both the BluUI and BluUI_Options folders are present.'):format(tostring(reason)))
+	end
+	return loaded
 end
 
-local function RestorePageTab(tabIndex)
-	if not tabIndex or tabIndex <= 1 then return end
-	local pageConfig = GetCurrentPageConfig()
-	local page = pageConfig.frame and pageConfig.frame._page
-	if page and page.tabContents and page.tabContents[tabIndex] then
-		page:SetTab(tabIndex)
+local function ShowAfterCombat()
+	if waitingForCombat then return end
+
+	waitingForCombat = true
+	BUI.Print('Settings will open when combat ends.')
+	BUI.Events:AfterCombat(function()
+		waitingForCombat = false
+		PageEngine.Show()
+	end, 'PageEngine.Show')
+end
+
+function PageEngine.Show()
+	if InCombatLockdown() then return ShowAfterCombat() end
+
+	BUI.ReassertBUILib()
+	if not C_AddOns.IsAddOnLoaded(OPTIONS_ADDON) then
+		-- loading it is slow enough, build the window next frame
+		if PageEngine.EnsureLoaded() then C_Timer.After(0, PageEngine.Show) end
+		return
+	end
+
+	if not PageEngine.window then CreateWindow() end
+	PageEngine.window:Show()
+	PageEngine.NavigateToID(currentID)
+end
+
+function PageEngine.Toggle()
+	if PageEngine.frame and PageEngine.frame:IsShown() then
+		PageEngine.window:Hide()
+	else
+		PageEngine.Show()
 	end
 end
 
+-- the page being looked at only gets flagged, everything else goes now
 function PageEngine.MarkPagesStale()
-	local current = GetCurrentPageConfig()
-	for _, pageConfig in pairs(PageEngine.pages) do
-		if pageConfig.frame then
-			if pageConfig == current and pageConfig.frame:IsVisible() then
-				pageConfig.stale = true
+	for id, page in pairs(PageEngine.pages) do
+		if page.frame then
+			if id == currentID and page.frame:IsVisible() then
+				page.stale = true
 			else
-				TeardownPageContent(pageConfig)
+				DiscardPage(page)
 			end
 		end
 	end
 end
 
-function PageEngine.RebuildAllPages()
-	PageEngine.MarkPagesStale()
-	if PageEngine.frame and PageEngine.frame:IsShown() then
-		PageEngine.RefreshCurrentPage()
-	end
-end
-
 function PageEngine.RefreshCurrentPage()
 	if not PageEngine.frame or not PageEngine.frame:IsShown() then return end
-	local pageConfig = GetCurrentPageConfig()
-	local keepTab = CurrentPageTab()
-	TeardownPageContent(pageConfig)
-	PageEngine.ShowPage(PageEngine.currentIndex)
-	RestorePageTab(keepTab)
+
+	local page = PageEngine.pages[currentID]
+	local tabs = page.frame._page
+	local openTab = tabs and tabs.currentTab
+	DiscardPage(page)
+	PageEngine.NavigateToID(currentID)
+
+	-- a new spec can have fewer tabs than the last one
+	tabs = page.frame._page
+	if openTab and openTab > 1 and tabs.tabContents[openTab] then tabs:SetTab(openTab) end
+end
+
+function PageEngine.RebuildAllPages()
+	PageEngine.MarkPagesStale()
+	PageEngine.RefreshCurrentPage()
 end

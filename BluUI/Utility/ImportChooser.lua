@@ -48,7 +48,6 @@ local GROUPS = {
 		{ key = 'recentAuras',     name = 'Recent Auras' },
 	}},
 	{ header = 'HUD', sections = {
-		{ key = 'datatext',     name = 'Datatext (Legacy)' },
 		{ key = 'datatextBars', name = 'Datatext Bars' },
 		{ key = 'cursor',       name = 'Cursor' },
 		{ key = 'crosshair',    name = 'Crosshair' },
