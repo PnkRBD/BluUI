@@ -3,146 +3,108 @@ local _, BUI = ...
 local GroupFrames = BUI.GroupFrames
 local PartyKeys = BUI.PartyKeys
 
-local CreateFrame            = CreateFrame
-local UnitExists             = UnitExists
-local C_ChallengeMode        = C_ChallengeMode
-
 local Keystone = {}
 GroupFrames.Keystone = Keystone
 
+local FILLER = { the = true, of = true, ['and'] = true, ['in'] = true, a = true }
+
 local abbreviations = {}
 local runActive = false
-local refreshQueued = false
+local listening = false
 
-local FILLER = { the = true, of = true, ["and"] = true, ["in"] = true, ["a"] = true }
-
+-- Theater of Pain -> TP
 local function Abbreviate(mapID)
-	if type(mapID) ~= "number" or mapID <= 0 then return nil end
-	local stored = abbreviations[mapID]
-	if stored then return stored end
+	if abbreviations[mapID] then return abbreviations[mapID] end
 	local name = C_ChallengeMode.GetMapUIInfo(mapID)
-	if type(name) ~= "string" or name == "" then return nil end
-	local letters = ""
+	if not name then return nil end
+
+	local letters = ''
 	for word in name:gmatch("[%a']+") do
 		if not FILLER[word:lower()] then letters = letters .. word:sub(1, 1):upper() end
 	end
-	if letters == "" then return nil end
+	-- no latin letters in some languages, then it's just the level
+	if letters == '' then return nil end
 	abbreviations[mapID] = letters
 	return letters
 end
 
-local function Label(entry)
-	if not entry then return nil end
-	local level = entry.level
-	if type(level) ~= "number" or level <= 0 then return nil end
-	local short = Abbreviate(entry.mapID)
-	if short then return "+" .. level .. " " .. short end
-	return "+" .. level
+local function LabelFor(frame)
+	if runActive or not GroupFrames.SettingsForFrame(frame).showKeystone then return nil end
+	if frame.decoy then return '+12 TR' end
+	if not frame.unit or not UnitExists(frame.unit) then return nil end
+
+	local key = PartyKeys.ForUnit(frame.unit)
+	if not key or key.level <= 0 then return nil end
+	local short = key.mapID > 0 and Abbreviate(key.mapID)
+	return '+' .. key.level .. (short and ' ' .. short or '')
 end
 
-local function ReadRunState()
-	if C_ChallengeMode.IsChallengeModeActive() then return true end
-	return C_ChallengeMode.GetActiveKeystoneInfo() > 0
+local function Update(frame)
+	local label = LabelFor(frame)
+	frame.KeystoneText:SetText(label or '')
+	frame.KeystoneText:SetShown(label ~= nil)
 end
 
-function Keystone.Update(child)
-	local text = child.KeystoneText
-	if not text then return end
-	local settings = GroupFrames.SettingsForFrame(child)
-	if not settings.showKeystone or runActive then
-		text:Hide()
-		return
-	end
-	if child._preview then
-		text:SetText("+12 TR")
-		text:Show()
-		return
-	end
-	local unit = child.unit
-	if not unit or not UnitExists(unit) then
-		text:Hide()
-		return
-	end
-	local label = Label(PartyKeys.ForUnit(unit))
-	if not label then
-		text:Hide()
-		return
-	end
-	text:SetText(label)
-	text:Show()
+local QueueRefresh = BUI.Dispatcher.New(function() GroupFrames.EachPartyChild(Update) end)
+
+local function StyleText(frame, settings)
+	GroupFrames.ApplyTextSettings(frame.KeystoneText, frame.Health, settings.keystone, BUI.GetFontByName(settings.font))
+	frame.KeystoneText:SetTextColor(unpack(settings.keystone.color, 1, 4))
 end
 
-local function RefreshAll()
-	refreshQueued = false
-	GroupFrames.EachPartyChild(Keystone.Update)
-end
-
-local function QueueRefresh()
-	if refreshQueued then return end
-	refreshQueued = true
-	C_Timer.After(0, RefreshAll)
-end
-
-local function KeysWanted()
-	if not GroupFrames.IsActive() or not GroupFrames.GetDB().enabled then return false end
-	local partySettings = GroupFrames.GetDB().party
-	if not partySettings.enabled or not partySettings.showKeystone then return false end
-	return not IsInRaid() or partySettings.raidGroup ~= "off"
-end
-
-function Keystone.Sync()
-	if not KeysWanted() then return end
-	PartyKeys.Listen("GroupFrames.Keystone", QueueRefresh)
-	PartyKeys.Request()
-	QueueRefresh()
-end
-
-local function StyleKeystoneText(text, health, config, settings)
-	GroupFrames.ApplyTextSettings(text, health, config, BUI.GetFontByName(settings.font))
-	local color = config.color
-	text:SetTextColor(color[1], color[2], color[3], color[4] or 1)
-end
-
-function GroupFrames.BuildKeystone(frame)
-	local settings = GroupFrames.SettingsForFrame(frame)
-	local config = settings.keystone
-	if not config then return end
-
-	local holder = CreateFrame("Frame", nil, frame.Health)
-	holder:SetAllPoints()
-	holder:SetFrameLevel(frame.Health:GetFrameLevel() + 6)
-
-	local text = holder:CreateFontString(nil, "OVERLAY")
-	StyleKeystoneText(text, frame.Health, config, settings)
-	text:Hide()
-	frame.KeystoneText = text
+function GroupFrames.BuildKeystone(frame, settings)
+	local layer = CreateFrame('Frame', nil, frame.Health)
+	layer:SetAllPoints()
+	layer:SetFrameLevel(frame.Health:GetFrameLevel() + 6)
+	frame.KeystoneText = layer:CreateFontString(nil, 'OVERLAY')
+	StyleText(frame, settings)
+	frame.KeystoneText:Hide()
 end
 
 function GroupFrames.ApplyKeystoneToChild(child, settings)
-	local text = child.KeystoneText
-	if not text then return end
-	StyleKeystoneText(text, child.Health, settings.keystone, settings)
-	Keystone.Update(child)
+	if not child.KeystoneText then return end
+	StyleText(child, settings)
+	Update(child)
 end
 
-local function SetRunState(active)
-	if active == runActive then return end
-	runActive = active
+local function SetRunActive(running)
+	if running == runActive then return end
+	runActive = running
 	QueueRefresh()
 end
 
-BUI.Events:Register("CHALLENGE_MODE_START", "GroupFramesKeystone", function() SetRunState(true) end)
-BUI.Events:Register("CHALLENGE_MODE_RESET", "GroupFramesKeystone", function() SetRunState(ReadRunState()) end)
+local function ReadRun()
+	SetRunActive(C_ChallengeMode.IsChallengeModeActive() or C_ChallengeMode.GetActiveKeystoneInfo() > 0)
+end
 
-BUI.Events:Register("CHALLENGE_MODE_COMPLETED", "GroupFramesKeystone", function() SetRunState(false) end)
+local function Wanted()
+	local db = GroupFrames.GetDB()
+	if not GroupFrames.IsActive() or not db.enabled or not db.party.enabled or not db.party.showKeystone then return false end
+	return not IsInRaid() or db.party.raidGroup ~= 'off'
+end
 
-BUI.Events:Register("ZONE_CHANGED_NEW_AREA", "GroupFramesKeystone", function()
-	SetRunState(ReadRunState())
-end)
-
-BUI.Events:Register("CHALLENGE_MODE_MAPS_UPDATE", "GroupFramesKeystone", QueueRefresh)
-
-BUI.Events:Register("PLAYER_ENTERING_WORLD", "GroupFramesKeystone", function()
-	SetRunState(ReadRunState())
+-- most people never turn keys on, so nothing listens until they do
+local function Listen()
+	if listening then return end
+	listening = true
+	PartyKeys.Listen('GroupFrames.Keystone', QueueRefresh)
+	local function On(event, callback) BUI.Events:Register(event, 'GroupFramesKeystone', callback) end
+	On('CHALLENGE_MODE_START', function() SetRunActive(true) end)
+	On('CHALLENGE_MODE_COMPLETED', function() SetRunActive(false) end)
+	On('CHALLENGE_MODE_RESET', ReadRun)
+	On('ZONE_CHANGED_NEW_AREA', ReadRun)
+	On('CHALLENGE_MODE_MAPS_UPDATE', QueueRefresh)
+	On('PLAYER_ENTERING_WORLD', function()
+		ReadRun()
+		C_MythicPlus.RequestMapInfo()
+	end)
+	ReadRun()
 	C_MythicPlus.RequestMapInfo()
-end)
+end
+
+function Keystone.Sync()
+	if not Wanted() then return end
+	Listen()
+	PartyKeys.Request()
+	QueueRefresh()
+end
