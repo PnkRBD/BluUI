@@ -3,361 +3,261 @@ local _, BUI = ...
 local Datatext = BUI.Datatext
 local Pixel = BUI.Pixel
 local Painter = BUI.Painter
-local BUILib = LibStub('BUILib')
-local Widget = BUILib.Widget
+local BUILib = BUI.BUILibClient
 
 local CURRENT_SPEC_ICON = 132222
-local PANEL_WIDTH = 230
-local PANEL_PAD = 10
+local PANEL = { width = 230, inset = 10, bottom = 10, noteHeight = 16 }
+local ICON = { top = 30, size = 30, gap = 6 }
+local ROW = { top = 70, height = 22, gap = 2, inset = 4 }
+local MENU = { width = 220, gap = 6 }
 local MAX_SPECS = 4
-local ICON_TOP = 30
-local ICON_SIZE = 30
-local ICON_GAP = 6
 local INACTIVE_ALPHA = 0.5
-local ROW_TOP = 70
-local ROW_HEIGHT = 22
-local ROW_GAP = 2
-local ROW_INSET = 4
-local CHEVRON_SIZE = 9
-local CHEVRON_ROTATION = math.pi / 2
-local NOTE_HEIGHT = 16
-local BOTTOM_PAD = 10
-local MENU_WIDTH = 220
-local FLYOUT_GAP = 6
-local STARTER_BUILD = BUI.Tools.STARTER_BUILD
 
-local lootSpecName, currentSpecName = '', ''
-local specPanel
-local pendingSpecID, pendingConfigID, pendingUnflag
+local GetSpecialization = C_SpecializationInfo.GetSpecialization
+local GetSpecializationInfo = C_SpecializationInfo.GetSpecializationInfo
 
-local function CurrentSpecInfo()
-    local specIndex = C_SpecializationInfo.GetSpecialization()
-    if not specIndex then return nil, 'None' end
-    local specID, name = C_SpecializationInfo.GetSpecializationInfo(specIndex)
-    return specID, name or '?'
+local panel
+local lootSpecName = ''
+-- a loadout switch is a cast, this one is still on its way
+local pending
+
+-- low level characters have no spec yet
+local function CurrentSpec()
+	local index = GetSpecialization()
+	if not index then return nil, 'None' end
+	local id, name = GetSpecializationInfo(index)
+	return id, name or '?'
 end
 
 local function Read()
-    local _, current = CurrentSpecInfo()
-    local loot
-    local lootSpecID = GetLootSpecialization()
-    if lootSpecID == 0 then
-        loot = current
-    else
-        local _, name = GetSpecializationInfoByID(lootSpecID)
-        loot = name or '?'
-    end
-    if loot ~= lootSpecName or current ~= currentSpecName then
-        lootSpecName, currentSpecName = loot, current
-        return true
-    end
+	local before = lootSpecName
+	local id = GetLootSpecialization()
+	if id == 0 then
+		_, lootSpecName = CurrentSpec()
+	else
+		_, lootSpecName = GetSpecializationInfoByID(id)
+	end
+	return lootSpecName ~= before
 end
 
 local function ShowError(message)
-    if message and message ~= '' then UIErrorsFrame:AddExternalErrorMessage(message) end
+	if message and message ~= '' then UIErrorsFrame:AddExternalErrorMessage(message) end
 end
 
-local function MenuOptions(anchor)
-    local screenScale = UIParent:GetEffectiveScale() / anchor:GetEffectiveScale()
-    local openLeft = anchor:GetRight() + FLYOUT_GAP + MENU_WIDTH > UIParent:GetRight() * screenScale
-    local _, centerY = anchor:GetCenter()
-    local vertical = centerY < UIParent:GetTop() * screenScale / 2 and 'BOTTOM' or 'TOP'
-    return {
-        anchor = anchor, width = MENU_WIDTH, offsetY = 0,
-        point = vertical .. (openLeft and 'RIGHT' or 'LEFT'),
-        relPt = vertical .. (openLeft and 'LEFT' or 'RIGHT'),
-        offsetX = openLeft and -FLYOUT_GAP or FLYOUT_GAP,
-    }
+-- opens on the side that has room for it
+local function OpenMenu(row, items)
+	local scale = UIParent:GetEffectiveScale() / row:GetEffectiveScale()
+	local opensLeft = row:GetRight() + MENU.gap + MENU.width > UIParent:GetRight() * scale
+	local _, middle = row:GetCenter()
+	local side = middle < UIParent:GetTop() * scale / 2 and 'BOTTOM' or 'TOP'
+	BUI.Skinning.ContextMenu(items, {
+		anchor = row, width = MENU.width, offsetY = 0,
+		point = side .. (opensLeft and 'RIGHT' or 'LEFT'),
+		relPt = side .. (opensLeft and 'LEFT' or 'RIGHT'),
+		offsetX = opensLeft and -MENU.gap or MENU.gap,
+	})
 end
 
-local function OpenLootSpecMenu(anchor)
-    if InCombatLockdown() then return end
-    local lootSpecID = GetLootSpecialization()
-    local _, currentName = CurrentSpecInfo()
-    local items = {
-        { title = 'Loot Specialization' },
-        {
-            text = 'Current Specialization (' .. currentName .. ')',
-            icon = CURRENT_SPEC_ICON,
-            checked = lootSpecID == 0,
-            callback = function() SetLootSpecialization(0) end,
-        },
-        { separator = true },
-    }
-    for specIndex = 1, GetNumSpecializations() do
-        local specID, name, _, icon = C_SpecializationInfo.GetSpecializationInfo(specIndex)
-        if specID then
-            items[#items + 1] = {
-                text = name,
-                icon = icon,
-                checked = lootSpecID == specID,
-                callback = function() SetLootSpecialization(specID) end,
-            }
-        end
-    end
-    BUI.Skinning.ContextMenu(items, MenuOptions(anchor))
+local function OpenLootMenu(row)
+	if InCombatLockdown() then return end
+	local lootSpec = GetLootSpecialization()
+	local _, currentName = CurrentSpec()
+	local items = {
+		{ title = 'Loot Specialization' },
+		{
+			text = 'Current Specialization (' .. currentName .. ')', icon = CURRENT_SPEC_ICON,
+			checked = lootSpec == 0, callback = function() SetLootSpecialization(0) end,
+		},
+		{ separator = true },
+	}
+	for index = 1, GetNumSpecializations() do
+		local id, name, _, icon = GetSpecializationInfo(index)
+		items[#items + 1] = { text = name, icon = icon, checked = lootSpec == id, callback = function() SetLootSpecialization(id) end }
+	end
+	OpenMenu(row, items)
 end
 
-local function ClearPendingLoadout()
-    pendingSpecID, pendingConfigID, pendingUnflag = nil, nil, nil
+-- the talent window keeps its own idea of what's selected
+local function SelectInTalentWindow(loadout)
+	if PlayerSpellsFrame then PlayerSpellsFrame.TalentsFrame:SetSelectedSavedConfigID(loadout, false, true) end
 end
 
-local function SyncTalentsFrame(configID)
-    local talents = PlayerSpellsFrame and PlayerSpellsFrame.TalentsFrame
-    if talents then talents:SetSelectedSavedConfigID(configID, false, true) end
+local function FinishLoadout(switch)
+	C_ClassTalents.UpdateLastSelectedSavedConfigID(switch.spec, switch.loadout)
+	if switch.wasStarter then C_ClassTalents.SetStarterBuildActive(false) end
+	SelectInTalentWindow(switch.loadout)
 end
 
-local function FinishLoadout(specID, configID, unflagStarter)
-    C_ClassTalents.UpdateLastSelectedSavedConfigID(specID, configID)
-    if unflagStarter then C_ClassTalents.SetStarterBuildActive(false) end
-    SyncTalentsFrame(configID)
+local function LoadLoadout(spec, loadout)
+	local switch = { spec = spec, loadout = loadout, wasStarter = C_ClassTalents.GetStarterBuildActive() }
+	local result, problem = C_ClassTalents.LoadConfig(loadout, true)
+	if result == Enum.LoadConfigResult.Error then
+		ShowError(problem)
+	elseif result == Enum.LoadConfigResult.NoChangesNecessary then
+		FinishLoadout(switch)
+	else
+		pending = switch
+	end
 end
 
-local function LoadLoadout(specID, configID)
-    local unflagStarter = C_ClassTalents.GetStarterBuildActive()
-    local result, changeError = C_ClassTalents.LoadConfig(configID, true)
-    if result == Enum.LoadConfigResult.Error then
-        ShowError(changeError)
-    elseif result == Enum.LoadConfigResult.NoChangesNecessary then
-        FinishLoadout(specID, configID, unflagStarter)
-    else
-        pendingSpecID, pendingConfigID, pendingUnflag = specID, configID, unflagStarter
-    end
+local function LoadStarterBuild()
+	if not C_ClassTalents.GetStarterBuildActive() then C_ClassTalents.SetStarterBuildActive(true) end
+	SelectInTalentWindow(Constants.TraitConsts.STARTER_BUILD_TRAIT_CONFIG_ID)
 end
 
-local function OnConfigCommitted()
-    if not pendingConfigID then return end
-    FinishLoadout(pendingSpecID, pendingConfigID, pendingUnflag)
-    ClearPendingLoadout()
+local function OpenLoadoutMenu(row)
+	local spec = CurrentSpec()
+	if InCombatLockdown() or not spec then return end
+	local onStarter = C_ClassTalents.GetStarterBuildActive()
+	local current = not onStarter and C_ClassTalents.GetLastSelectedSavedConfigID(spec)
+	local items = { { title = 'Loadouts' } }
+	if C_ClassTalents.GetHasStarterBuild() then
+		items[2] = { text = BUI.Tools.STARTER_BUILD, checked = onStarter, callback = LoadStarterBuild }
+	end
+	for _, loadout in ipairs(C_ClassTalents.GetConfigIDsBySpecID(spec)) do
+		local info = C_Traits.GetConfigInfo(loadout)
+		if info then
+			items[#items + 1] = { text = info.name, checked = loadout == current, callback = function() LoadLoadout(spec, loadout) end }
+		end
+	end
+	if #items == 1 then items[2] = { text = 'No saved loadouts', disabled = true } end
+	OpenMenu(row, items)
 end
 
-local function OpenLoadoutMenu(anchor)
-    if InCombatLockdown() then return end
-    local specID = CurrentSpecInfo()
-    if not specID then return end
-    local starterActive = C_ClassTalents.GetStarterBuildActive()
-    local selectedID = not starterActive and C_ClassTalents.GetLastSelectedSavedConfigID(specID)
-    local items = { { title = 'Loadouts' } }
-    if C_ClassTalents.GetHasStarterBuild() then
-        items[#items + 1] = {
-            text = STARTER_BUILD,
-            checked = starterActive,
-            callback = function()
-                if not C_ClassTalents.GetStarterBuildActive() then C_ClassTalents.SetStarterBuildActive(true) end
-                SyncTalentsFrame(Constants.TraitConsts.STARTER_BUILD_TRAIT_CONFIG_ID)
-            end,
-        }
-    end
-    for _, configID in ipairs(C_ClassTalents.GetConfigIDsBySpecID(specID)) do
-        local info = C_Traits.GetConfigInfo(configID)
-        if info then
-            items[#items + 1] = {
-                text = info.name,
-                checked = configID == selectedID,
-                callback = function() LoadLoadout(specID, configID) end,
-            }
-        end
-    end
-    if #items == 1 then items[2] = { text = 'No saved loadouts', disabled = true } end
-    BUI.Skinning.ContextMenu(items, MenuOptions(anchor))
+local function SwitchSpec(index)
+	if index == GetSpecialization() then return end
+	if InCombatLockdown() then return ShowError(ERR_NOT_IN_COMBAT) end
+	local canSwitch, problem = C_SpecializationInfo.CanPlayerUseTalentSpecUI()
+	if not canSwitch then return ShowError(problem) end
+	C_SpecializationInfo.SetSpecialization(index)
 end
 
-local function ActivateSpec(specIndex)
-    if specIndex == C_SpecializationInfo.GetSpecialization() then return end
-    if InCombatLockdown() then
-        ShowError(ERR_NOT_IN_COMBAT)
-        return
-    end
-    local canUse, failureReason = C_SpecializationInfo.CanPlayerUseTalentSpecUI()
-    if not canUse then
-        ShowError(failureReason)
-        return
-    end
-    C_SpecializationInfo.SetSpecialization(specIndex)
+local function CreateSpecButton(index)
+	local button = CreateFrame('Button', nil, panel)
+	button:SetSize(Pixel.Scale(ICON.size), Pixel.Scale(ICON.size))
+	button:SetPoint('TOPLEFT', Pixel.Scale(PANEL.inset + (index - 1) * (ICON.size + ICON.gap)), Pixel.Scale(-ICON.top))
+	Pixel.ApplyBorder(button, 1)
+	local edge = Pixel.GetBorderSize(button)
+	button.icon = button:CreateTexture(nil, 'ARTWORK')
+	button.icon:SetPoint('TOPLEFT', edge, -edge)
+	button.icon:SetPoint('BOTTOMRIGHT', -edge, edge)
+	button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+	button:SetScript('OnEnter', function()
+		button:SetAlpha(1)
+		GameTooltip:SetOwner(button, 'ANCHOR_TOP')
+		GameTooltip:SetText(button.specName, 1, 1, 1)
+		if button.isActive then
+			GameTooltip:AddLine('Active specialization', 0.7, 0.7, 0.7)
+		else
+			GameTooltip:AddLine('Click to switch', 1, 0.82, 0)
+		end
+		GameTooltip:Show()
+	end)
+	button:SetScript('OnLeave', function()
+		button:SetAlpha(button.isActive and 1 or INACTIVE_ALPHA)
+		GameTooltip:Hide()
+	end)
+	button:SetScript('OnClick', function() SwitchSpec(index) end)
+	return button
 end
 
-local function SpecButtonEnter(button)
-    button:SetAlpha(1)
-    GameTooltip:SetOwner(button, 'ANCHOR_TOP')
-    GameTooltip:SetText(button.specName, 1, 1, 1)
-    if button.active then
-        GameTooltip:AddLine('Active specialization', 0.7, 0.7, 0.7)
-    else
-        GameTooltip:AddLine('Click to switch', 1, 0.82, 0)
-    end
-    GameTooltip:Show()
+local function CreateRow(index, label, Open)
+	local row = CreateFrame('Button', nil, panel)
+	local top = Pixel.Scale(-(ROW.top + (index - 1) * (ROW.height + ROW.gap)))
+	local side = Pixel.Scale(PANEL.inset - ROW.inset)
+	row:SetHeight(Pixel.Scale(ROW.height))
+	row:SetPoint('TOPLEFT', side, top)
+	row:SetPoint('TOPRIGHT', -side, top)
+
+	local hover = row:CreateTexture(nil, 'BACKGROUND')
+	hover:SetAllPoints()
+	hover:Hide()
+	Painter.Fill(hover, 'skinLine')
+
+	local name = Datatext.PanelText(row, 11, 'skinLabel')
+	name:SetPoint('LEFT', Pixel.Scale(ROW.inset), 0)
+	name:SetText(label)
+
+	local arrow = row:CreateTexture(nil, 'OVERLAY')
+	arrow:SetTexture(BUILib.GetLibMedia('dropdown'))
+	arrow:SetSize(Pixel.Scale(9), Pixel.Scale(9))
+	arrow:SetRotation(math.pi / 2)
+	arrow:SetPoint('RIGHT', -Pixel.Scale(ROW.inset), 0)
+	Painter.Tint(arrow, 'skinLabel')
+
+	row.value = Datatext.PanelText(row, 11, 'skinText')
+	row.value:SetJustifyH('RIGHT')
+	row.value:SetWordWrap(false)
+	row.value:SetPoint('LEFT', name, 'RIGHT', Pixel.Scale(8), 0)
+	row.value:SetPoint('RIGHT', arrow, 'LEFT', -Pixel.Scale(6), 0)
+
+	row:SetScript('OnEnter', function() hover:Show() end)
+	row:SetScript('OnLeave', function() hover:Hide() end)
+	row:SetScript('OnClick', Open)
+	return row
 end
 
-local function SpecButtonLeave(button)
-    button:SetAlpha(button.active and 1 or INACTIVE_ALPHA)
-    GameTooltip:Hide()
+local function CreatePanel()
+	panel = Datatext.CreateHoverPanel('BUI_DatatextLootSpec', PANEL.width)
+	panel.title:SetText('Specialization')
+	panel.current = Datatext.PanelText(panel, 12, 'skinText')
+	panel.current:SetPoint('TOPRIGHT', -Pixel.Scale(PANEL.inset), Pixel.Scale(-8))
+
+	panel.specButtons = {}
+	for index = 1, MAX_SPECS do panel.specButtons[index] = CreateSpecButton(index) end
+	panel.loadout = CreateRow(1, 'Loadout', OpenLoadoutMenu)
+	panel.loot = CreateRow(2, 'Loot', OpenLootMenu)
+
+	panel.note = Datatext.PanelText(panel, 10, 'skinLabel')
+	panel.note:SetPoint('TOPLEFT', panel.loot, 'BOTTOMLEFT', Pixel.Scale(ROW.inset), Pixel.Scale(-ROW.gap - 2))
+	panel.note:SetText('Loot follows your current specialization')
 end
 
-local function SpecButtonClick(button)
-    ActivateSpec(button.specIndex)
-end
+local function RenderPanel()
+	local spec, specName = CurrentSpec()
+	local activeIndex, specCount = GetSpecialization(), GetNumSpecializations()
+	for index, button in ipairs(panel.specButtons) do
+		button:SetShown(index <= specCount)
+		if index <= specCount then
+			local _, name, _, icon = GetSpecializationInfo(index)
+			button.specName, button.isActive = name, index == activeIndex
+			button.icon:SetTexture(icon)
+			button:SetAlpha(button.isActive and 1 or INACTIVE_ALPHA)
+			Pixel.SetBorderColor(button, BUI.ThemeColor(button.isActive and 'skinText' or 'skinBorder'))
+		end
+	end
+	panel.current:SetText(specName)
+	panel.loadout.value:SetText(spec and BUI.Tools.ActiveLoadoutName(spec) or 'None')
+	panel.loot.value:SetText(lootSpecName)
 
-local function CreateSpecButton(panel, specIndex)
-    local button = CreateFrame('Button', nil, panel)
-    button:SetSize(Pixel.Scale(ICON_SIZE), Pixel.Scale(ICON_SIZE))
-    button:SetPoint('TOPLEFT', Pixel.Scale(PANEL_PAD + (specIndex - 1) * (ICON_SIZE + ICON_GAP)), Pixel.Scale(-ICON_TOP))
-    Pixel.ApplyBorder(button, 1)
-    local edge = Pixel.GetBorderSize(button)
-    button.icon = button:CreateTexture(nil, 'ARTWORK')
-    button.icon:SetPoint('TOPLEFT', edge, -edge)
-    button.icon:SetPoint('BOTTOMRIGHT', -edge, edge)
-    button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    button.specIndex = specIndex
-    button:SetScript('OnEnter', SpecButtonEnter)
-    button:SetScript('OnLeave', SpecButtonLeave)
-    button:SetScript('OnClick', SpecButtonClick)
-    return button
-end
-
-local function RowEnter(row)
-    row.hover:SetVertexColor(BUI.ThemeColor('skinLine'))
-    row.hover:Show()
-end
-
-local function RowLeave(row)
-    row.hover:Hide()
-end
-
-local function RowClick(row)
-    row.open(row)
-end
-
-local function CreateRow(panel, rowIndex, label, open)
-    local top = Pixel.Scale(-(ROW_TOP + (rowIndex - 1) * (ROW_HEIGHT + ROW_GAP)))
-    local row = CreateFrame('Button', nil, panel)
-    row:SetHeight(Pixel.Scale(ROW_HEIGHT))
-    row:SetPoint('TOPLEFT', Pixel.Scale(PANEL_PAD - ROW_INSET), top)
-    row:SetPoint('TOPRIGHT', -Pixel.Scale(PANEL_PAD - ROW_INSET), top)
-    row.hover = row:CreateTexture(nil, 'BACKGROUND')
-    row.hover:SetTexture(Widget.WHITE)
-    row.hover:SetAllPoints()
-    row.hover:Hide()
-    row.label = row:CreateFontString(nil, 'OVERLAY')
-    Datatext.PanelText(row.label, 11)
-    row.label:SetPoint('LEFT', Pixel.Scale(ROW_INSET), 0)
-    row.label:SetText(label)
-    Painter.Text(row.label, 'skinLabel')
-    row.chevron = row:CreateTexture(nil, 'OVERLAY')
-    row.chevron:SetTexture(BUILib.GetLibMedia('dropdown'))
-    row.chevron:SetSize(Pixel.Scale(CHEVRON_SIZE), Pixel.Scale(CHEVRON_SIZE))
-    row.chevron:SetRotation(CHEVRON_ROTATION)
-    row.chevron:SetPoint('RIGHT', -Pixel.Scale(ROW_INSET), 0)
-    Painter.Tint(row.chevron, 'skinLabel')
-    row.value = row:CreateFontString(nil, 'OVERLAY')
-    Datatext.PanelText(row.value, 11)
-    row.value:SetJustifyH('RIGHT')
-    row.value:SetWordWrap(false)
-    row.value:SetPoint('LEFT', row.label, 'RIGHT', Pixel.Scale(8), 0)
-    row.value:SetPoint('RIGHT', row.chevron, 'LEFT', -Pixel.Scale(6), 0)
-    Painter.Text(row.value, 'skinText')
-    row.open = open
-    row:SetScript('OnEnter', RowEnter)
-    row:SetScript('OnLeave', RowLeave)
-    row:SetScript('OnClick', RowClick)
-    return row
-end
-
-local function BuildSpecPanel()
-    if specPanel then return end
-    local panel = Datatext.CreateHoverPanel('BUI_DatatextLootSpec', PANEL_WIDTH)
-    panel.title:SetText('Specialization')
-
-    panel.current = panel:CreateFontString(nil, 'OVERLAY')
-    Datatext.PanelText(panel.current, 12)
-    panel.current:SetPoint('TOPRIGHT', -Pixel.Scale(PANEL_PAD), Pixel.Scale(-8))
-    panel.current:SetJustifyH('RIGHT')
-    Painter.Text(panel.current, 'skinText')
-
-    panel.specButtons = {}
-    for specIndex = 1, MAX_SPECS do panel.specButtons[specIndex] = CreateSpecButton(panel, specIndex) end
-
-    panel.rows = {
-        CreateRow(panel, 1, 'Loadout', OpenLoadoutMenu),
-        CreateRow(panel, 2, 'Loot', OpenLootSpecMenu),
-    }
-
-    panel.note = panel:CreateFontString(nil, 'OVERLAY')
-    Datatext.PanelText(panel.note, 10)
-    panel.note:SetPoint('TOPLEFT', Pixel.Scale(PANEL_PAD), Pixel.Scale(-(ROW_TOP + #panel.rows * (ROW_HEIGHT + ROW_GAP) + 2)))
-    panel.note:SetText('Loot follows your current specialization')
-    Painter.Text(panel.note, 'skinLabel')
-
-    specPanel = panel
-end
-
-local function RenderSpecPanel()
-    local panel = specPanel
-    local specID, specName = CurrentSpecInfo()
-    local activeIndex = C_SpecializationInfo.GetSpecialization()
-    local numSpecs = GetNumSpecializations()
-    for specIndex = 1, MAX_SPECS do
-        local button = panel.specButtons[specIndex]
-        local id, name, _, icon
-        if specIndex <= numSpecs then id, name, _, icon = C_SpecializationInfo.GetSpecializationInfo(specIndex) end
-        if id then
-            button.specName = name
-            button.active = specIndex == activeIndex
-            button.icon:SetTexture(icon)
-            button:SetAlpha(button.active and 1 or INACTIVE_ALPHA)
-            Pixel.SetBorderColor(button, BUI.ThemeColor(button.active and 'skinText' or 'skinBorder'))
-            button:Show()
-        else
-            button:Hide()
-        end
-    end
-    panel.current:SetText(specName)
-    panel.rows[1].value:SetText(specID and BUI.Tools.ActiveLoadoutName(specID) or 'None')
-    panel.rows[2].value:SetText(lootSpecName)
-    local following = GetLootSpecialization() == 0
-    panel.note:SetShown(following)
-    local height = ROW_TOP + #panel.rows * (ROW_HEIGHT + ROW_GAP) + (following and NOTE_HEIGHT or 0) + BOTTOM_PAD
-    panel:SetHeight(Pixel.Scale(height))
-end
-
-local function RefreshSpecPanel()
-    if specPanel and specPanel:IsShown() then RenderSpecPanel() end
-end
-
-local function OpenSpecHover(anchor)
-    BuildSpecPanel()
-    local panel = specPanel
-    panel.anchor = anchor
-    if panel:IsShown() and not panel._fadingOut then return end
-    RenderSpecPanel()
-    Datatext.PlacePanelAtBar(panel, anchor)
-    panel:Reveal()
+	local followsSpec = GetLootSpecialization() == 0
+	panel.note:SetShown(followsSpec)
+	panel:SetHeight(Pixel.Scale(ROW.top + 2 * (ROW.height + ROW.gap) + (followsSpec and PANEL.noteHeight or 0) + PANEL.bottom))
 end
 
 Datatext.Register('lootSpec', {
-    name = 'Loot & Spec', show = 'showLootSpec', label = 'Loot:',
-    events = {
-        'PLAYER_LOOT_SPEC_UPDATED', 'PLAYER_ENTERING_WORLD',
-        'TRAIT_CONFIG_UPDATED', 'TRAIT_CONFIG_LIST_UPDATED', 'CONFIG_COMMIT_FAILED', 'SELECTED_LOADOUT_CHANGED',
-    },
-    playerEvent = 'PLAYER_SPECIALIZATION_CHANGED',
-    OnActivate = Read,
-    OnEvent = function(event)
-        if event == 'TRAIT_CONFIG_UPDATED' then
-            OnConfigCommitted()
-        elseif event == 'CONFIG_COMMIT_FAILED' then
-            ClearPendingLoadout()
-        end
-        if Read() then Datatext.Refresh('lootSpec') end
-        RefreshSpecPanel()
-    end,
-    build = function(config, valueHex, self)
-        return Datatext.Label(config, self) .. Datatext.Colored(lootSpecName, valueHex)
-    end,
-    OnClick = function(_, button)
-        return button == 'LeftButton'
-    end,
-    OnEnter = function(hit)
-        OpenSpecHover(hit)
-    end,
-    sample = function(config, label, colorize) return label .. colorize('Spec') end,
+	name = 'Loot & Spec', show = 'showLootSpec', label = 'Loot:',
+	events = {
+		'PLAYER_LOOT_SPEC_UPDATED', 'PLAYER_ENTERING_WORLD', 'TRAIT_CONFIG_UPDATED', 'TRAIT_CONFIG_LIST_UPDATED',
+		'CONFIG_COMMIT_FAILED', 'SELECTED_LOADOUT_CHANGED',
+	},
+	playerEvent = 'PLAYER_SPECIALIZATION_CHANGED',
+	Read = Read,
+	OnEvent = function(event)
+		if pending and event == 'TRAIT_CONFIG_UPDATED' then FinishLoadout(pending) end
+		if event == 'TRAIT_CONFIG_UPDATED' or event == 'CONFIG_COMMIT_FAILED' then pending = nil end
+		Datatext.Update('lootSpec')
+		if panel and panel:IsShown() then RenderPanel() end
+	end,
+	Value = function(_, Colored) return Colored(lootSpecName) end,
+	Sample = function(_, Colored) return Colored('Spec') end,
+	OnClick = function(button) return button == 'LeftButton' end,
+	OnEnter = function(hit)
+		if not panel then CreatePanel() end
+		if not panel:Claim(hit) then return end
+		RenderPanel()
+		panel:PlaceAtBar()
+		panel:Reveal()
+	end,
 })

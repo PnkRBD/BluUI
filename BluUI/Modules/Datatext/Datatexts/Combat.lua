@@ -2,185 +2,119 @@ local _, BUI = ...
 
 local Datatext = BUI.Datatext
 local Pixel = BUI.Pixel
-local Painter = BUI.Painter
 
-local PULL_HISTORY_MAX = 10
-local COMBAT_END_GRACE = 1.5
-local ROW_HEIGHT  = 18
+local MAX_PULLS = 10
+local END_DELAY = 1.5
 local PANEL_WIDTH = 200
+local ROW = { top = 34, height = 18, left = 12, timeLeft = PANEL_WIDTH - 52 }
 
-local pullHistory = {}
-local combatStart, combatLast = 0, 0
-local combatActive = false
-local currentEncounter
-local combatEndToken = 0
-local combatText = '00:00'
+local panel
+local startedAt, endTimer, encounterName
+local seconds, clock = 0, '00:00'
 
-local combatPanel
-
-local function FormatSeconds(seconds)
-    return string.format('%02d:%02d', seconds / 60, seconds % 60)
+local function Pulls()
+	return BUI.db.char.pullHistory
 end
 
-local function RenderCombatPanel()
-    local panel = combatPanel
-    if not panel then return end
-    local pullCount = #pullHistory
-    for pullIndex = 1, PULL_HISTORY_MAX do
-        local row = panel.rows[pullIndex]
-        local entry = pullHistory[pullIndex]
-        if entry then
-            row.name:SetText(pullIndex .. '. ' .. entry.name)
-            row.time:SetText(FormatSeconds(entry.dur))
-            row.name:Show(); row.time:Show()
-        else
-            row.name:Hide(); row.time:Hide()
-        end
-    end
-    panel.empty:SetShown(pullCount == 0)
-    local rowsShown = (pullCount > 0) and pullCount or 1
-    panel:SetHeight(Pixel.Scale(34 + rowsShown * ROW_HEIGHT + 6 + 16))
+local function ClockText(duration)
+	return ('%02d:%02d'):format(math.floor(duration / 60), math.floor(duration % 60))
 end
 
-local function RefreshCombatPanel()
-    if combatPanel and combatPanel:IsShown() then RenderCombatPanel() end
+local function RenderPanel()
+	if not panel then return end
+	local pulls = Pulls()
+	for index, row in ipairs(panel.rows) do
+		local pull = pulls[index]
+		row.name:SetText(pull and index .. '. ' .. pull.name or '')
+		row.time:SetText(pull and ClockText(pull.dur) or '')
+	end
+	panel.empty:SetShown(#pulls == 0)
+	panel:SetHeight(Pixel.Scale(ROW.top + math.max(#pulls, 1) * ROW.height + 22))
 end
 
-local function RecordPull(seconds, name)
-    if not seconds or seconds < 1 then return end
-    table.insert(pullHistory, 1, { dur = math.floor(seconds + 0.5), name = name or 'Trash' })
-    for pullIndex = #pullHistory, PULL_HISTORY_MAX + 1, -1 do pullHistory[pullIndex] = nil end
-    RefreshCombatPanel()
+local function CreatePanel()
+	panel = Datatext.CreateHoverPanel('BUI_DatatextCombat', PANEL_WIDTH)
+	panel.title:SetText('Recent pulls')
+
+	local function Text(role, left, line)
+		local text = Datatext.PanelText(panel, 11, role)
+		text:SetPoint('TOPLEFT', Pixel.Scale(left), Pixel.Scale(-(ROW.top + (line - 1) * ROW.height)))
+		text:SetJustifyH('LEFT')
+		return text
+	end
+	panel.rows = {}
+	for index = 1, MAX_PULLS do
+		local name = Text('skinLabel', ROW.left, index)
+		name:SetWidth(Pixel.Scale(ROW.timeLeft - 18))
+		name:SetWordWrap(false)
+		panel.rows[index] = { name = name, time = Text('skinText', ROW.timeLeft, index) }
+	end
+	panel.empty = Text('skinLabel', ROW.left, 1)
+	panel.empty:SetText('No pulls recorded')
+	Datatext.PanelHints(panel, 'Ctrl+Right-Click', 'Clear')
 end
 
-local function BeginPull()
-    combatActive = true
-    combatStart = GetTime()
-    combatLast = 0
-    combatText = '00:00'
-    Datatext.Refresh('combat')
+local function StartPull()
+	if endTimer then endTimer:Cancel() end
+	if startedAt then return end
+	startedAt, seconds = GetTime(), 0
+	Datatext.Update('combat')
 end
 
-local function FinalizePull()
-    if not combatActive then return end
-    combatActive = false
-    RecordPull(combatLast, currentEncounter)
-    currentEncounter = nil
+local function EndPull()
+	if UnitAffectingCombat('player') then return end
+	startedAt = nil
+	if seconds >= 1 then
+		table.insert(Pulls(), 1, { dur = BUI.Round(seconds), name = encounterName or 'Trash' })
+		Pulls()[MAX_PULLS + 1] = nil
+		RenderPanel()
+	end
+	encounterName = nil
 end
 
-local function OnCombatStart()
-    combatEndToken = combatEndToken + 1
-    if not combatActive then BeginPull() end
-end
-
-local function OnCombatEnd()
-    if not combatActive then return end
-    combatEndToken = combatEndToken + 1
-    local token = combatEndToken
-    C_Timer.After(COMBAT_END_GRACE, function()
-        if combatEndToken == token and not UnitAffectingCombat('player') then
-            FinalizePull()
-        end
-    end)
-end
-
-local function PaintHint(fontString)
-    fontString:SetTextColor(BUI.ThemeColor('skinLabel'))
-    fontString:SetText('|cff' .. BUI.Hex(BUI.ThemeColor('skinText')) .. 'Ctrl+Right-Click|r Clear')
-end
-
-local function BuildCombatPanel()
-    if combatPanel then return end
-    local panel = Datatext.CreateHoverPanel('BUI_DatatextCombat', PANEL_WIDTH)
-    panel.title:SetText('Recent pulls')
-
-    local TIME_X = PANEL_WIDTH - 52
-    panel.rows = {}
-    for pullIndex = 1, PULL_HISTORY_MAX do
-        local rowTop = Pixel.Scale(-(34 + (pullIndex - 1) * ROW_HEIGHT))
-        local name = panel:CreateFontString(nil, 'OVERLAY')
-        Datatext.PanelText(name, 11)
-        name:SetPoint('TOPLEFT', Pixel.Scale(12), rowTop)
-        name:SetWidth(Pixel.Scale(TIME_X - 18))
-        name:SetWordWrap(false)
-        name:SetJustifyH('LEFT')
-        Painter.Text(name, 'skinLabel')
-        local time = panel:CreateFontString(nil, 'OVERLAY')
-        Datatext.PanelText(time, 11)
-        time:SetPoint('TOPLEFT', Pixel.Scale(TIME_X), rowTop)
-        time:SetJustifyH('LEFT')
-        Painter.Text(time, 'skinText')
-        panel.rows[pullIndex] = { name = name, time = time }
-    end
-
-    panel.empty = panel:CreateFontString(nil, 'OVERLAY')
-    Datatext.PanelText(panel.empty, 11)
-    panel.empty:SetPoint('TOPLEFT', Pixel.Scale(12), Pixel.Scale(-34))
-    panel.empty:SetText('No pulls recorded')
-    Painter.Text(panel.empty, 'skinLabel')
-
-    panel.hint = panel:CreateFontString(nil, 'OVERLAY')
-    Datatext.PanelText(panel.hint, 10)
-    panel.hint:SetPoint('BOTTOMLEFT', Pixel.Scale(10), Pixel.Scale(7))
-    Painter.Custom(panel.hint, PaintHint)
-
-    combatPanel = panel
-end
-
-local function OpenCombatHover(anchor)
-    BuildCombatPanel()
-    local panel = combatPanel
-    panel.anchor = anchor
-    if panel:IsShown() and not panel._fadingOut then return end
-    RenderCombatPanel()
-    Datatext.PlacePanelAtCursor(panel)
-    panel:Reveal()
+-- combat can drop and come right back, that's still one pull
+local function EndPullSoon()
+	if not startedAt then return end
+	if endTimer then endTimer:Cancel() end
+	endTimer = C_Timer.NewTimer(END_DELAY, EndPull)
 end
 
 Datatext.Register('combat', {
-    name = 'Combat Time', show = 'showCombat', label = 'Combat:',
-    events = { 'ENCOUNTER_START', 'PLAYER_REGEN_DISABLED', 'PLAYER_REGEN_ENABLED' },
-    interval = 1,
-    OnInit = function()
-        local store = BUI.db
-        store.char.pullHistory = store.char.pullHistory or {}
-        pullHistory = store.char.pullHistory
-        for pullIndex = #pullHistory, PULL_HISTORY_MAX + 1, -1 do pullHistory[pullIndex] = nil end
-    end,
-    OnActivate = function()
-        if UnitAffectingCombat('player') and not combatActive then BeginPull() end
-    end,
-    OnEvent = function(event, _, encounterName)
-        if event == 'ENCOUNTER_START' then
-            currentEncounter = encounterName
-        elseif event == 'PLAYER_REGEN_DISABLED' then
-            OnCombatStart()
-        elseif event == 'PLAYER_REGEN_ENABLED' then
-            OnCombatEnd()
-        end
-    end,
-    OnUpdate = function()
-        if not combatActive then return end
-        combatLast = GetTime() - combatStart
-        local text = FormatSeconds(combatLast)
-        if text ~= combatText then
-            combatText = text
-            Datatext.Refresh('combat')
-        end
-    end,
-    build = function(config, valueHex, self)
-        return Datatext.Label(config, self) .. Datatext.Colored(combatText, valueHex)
-    end,
-    passLeft = true,
-    OnClick = function(_, button)
-        if button == 'RightButton' and IsControlKeyDown() then
-            wipe(pullHistory)
-            RefreshCombatPanel()
-            return true
-        end
-    end,
-    OnEnter = function(hit)
-        OpenCombatHover(hit)
-    end,
-    sample = function(config, label, colorize) return label .. colorize('01:23') end,
+	name = 'Combat Time', show = 'showCombat', label = 'Combat:',
+	events = { 'ENCOUNTER_START', 'PLAYER_REGEN_DISABLED', 'PLAYER_REGEN_ENABLED' },
+	interval = 1,
+	OnLogin = function()
+		BUI.db.char.pullHistory = BUI.db.char.pullHistory or {}
+	end,
+	OnActivate = function()
+		if UnitAffectingCombat('player') then StartPull() end
+	end,
+	OnEvent = function(event, _, name)
+		if event == 'ENCOUNTER_START' then encounterName = name end
+		if event == 'PLAYER_REGEN_DISABLED' then StartPull() end
+		if event == 'PLAYER_REGEN_ENABLED' then EndPullSoon() end
+	end,
+	Read = function()
+		if not startedAt then return end
+		local before = clock
+		seconds = GetTime() - startedAt
+		clock = ClockText(seconds)
+		return clock ~= before
+	end,
+	Value = function(_, Colored) return Colored(clock) end,
+	Sample = function(_, Colored) return Colored('01:23') end,
+	passLeft = true,
+	OnClick = function(button)
+		if button ~= 'RightButton' or not IsControlKeyDown() then return end
+		wipe(Pulls())
+		RenderPanel()
+		return true
+	end,
+	OnEnter = function(hit)
+		if not panel then CreatePanel() end
+		if not panel:Claim(hit) then return end
+		RenderPanel()
+		panel:PlaceAtCursor()
+		panel:Reveal()
+	end,
 })
