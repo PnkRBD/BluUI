@@ -5,66 +5,38 @@ local Pixel = BUI.Pixel
 local SetColorTex = BUI.Tools.SetColorTex
 local TextSetting = UnitFrames.TextSetting
 
-local function ApplyBarTexture(bar, texture)
-	bar:SetStatusBarTexture(texture)
+local TEXT_MARGIN = { x = 4, y = 1 }
+
+function UnitFrames.StyleBar(bar)
+	bar:SetStatusBarTexture(UnitFrames.GetTexture())
 	bar:GetStatusBarTexture():SetTexCoord(0.01, 0.99, 0.01, 0.99)
 end
 
-function UnitFrames.ApplyBarTextures(frame, texture)
-	ApplyBarTexture(frame.Health, texture)
-	ApplyBarTexture(frame.Power, texture)
+local function EdgeSize()
+	return Pixel.Scale(Pixel.ClampBorder(UnitFrames.GetSettings().borderSize))
 end
 
-function UnitFrames.ApplyBackgroundColors(frame, bgColor, powerBgColor)
-	local settings = UnitFrames.GetSettings()
-	local background = frame.FrameBG
-	SetColorTex(background, bgColor[1], bgColor[2], bgColor[3], settings.transparentHealth and 0 or bgColor[4])
-	background:ClearAllPoints()
-	local edge = Pixel.Scale(Pixel.ClampBorder(settings.borderSize))
-	background:SetPoint('TOPLEFT', frame, 'TOPLEFT', edge, -edge)
-	background:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -edge, edge)
-	local color = powerBgColor or bgColor
-	SetColorTex(frame.PowerBG, color[1], color[2], color[3], color[4])
+local function FrameSize(unitSettings)
+	return Pixel.Scale(unitSettings.width), BUI.Anchor.GetAnchorHeight(unitSettings) or Pixel.Scale(unitSettings.height)
 end
 
-local function ApplyAbsorbBar(frame, bar, direction, enabled)
-	UnitFrames.AnchorAbsorb(bar, frame.Health, frame.Health:GetStatusBarTexture(), direction)
-	bar:SetShown(enabled)
-end
+local function LayoutBars(frame, unitSettings, height)
+	local edge = EdgeSize()
+	local powerHeight = Pixel.Scale(unitSettings.powerHeight)
 
-function UnitFrames.ApplyAbsorbStyles(frame, settings)
-	local enabled = settings.shieldEnabled ~= false
-	UnitFrames.ApplyAbsorbVisual(frame.Absorb, settings.shieldOverlay, settings.shieldColor)
-	ApplyAbsorbBar(frame, frame.Absorb, settings.shieldDirection, enabled)
-	UnitFrames.ApplyAbsorbVisual(frame.AbsorbBars.Overflow, settings.shieldOverlay, settings.shieldColor, 1)
-	UnitFrames.SetAbsorbOverflow(frame, enabled and settings.shieldDirection == 'right')
-end
-
-function UnitFrames.ApplyHealAbsorbStyles(frame, settings)
-	UnitFrames.ApplyAbsorbVisual(frame.HealAbsorb, settings.healAbsorbOverlay, settings.healAbsorbColor)
-	ApplyAbsorbBar(frame, frame.HealAbsorb, settings.healAbsorbDirection, settings.healAbsorbEnabled ~= false)
-end
-
-function UnitFrames.ApplyHealthBarLayout(frame, height, showPower, powerHeight, borderSize)
-	powerHeight = Pixel.Scale(powerHeight)
-	local edge = Pixel.Scale(Pixel.ClampBorder(borderSize))
 	local health = frame.Health
-
 	health:ClearAllPoints()
 	health:SetPoint('TOPLEFT', frame, 'TOPLEFT', edge, -edge)
 	health:SetPoint('TOPRIGHT', frame, 'TOPRIGHT', -edge, -edge)
-
-	if showPower then
-		local healthHeight = height - (edge * 2) - powerHeight - edge
+	if unitSettings.showPower then
+		local healthHeight = height - edge * 3 - powerHeight
 		health:SetHeight(healthHeight)
 
-		local separatorY = -(edge + healthHeight)
-		local separatorFrame = frame.PowerBorderFrame
-		separatorFrame:SetHeight(edge)
-		separatorFrame:ClearAllPoints()
-		separatorFrame:SetPoint('TOPLEFT', frame, 'TOPLEFT', edge, separatorY)
-		separatorFrame:SetPoint('TOPRIGHT', frame, 'TOPRIGHT', -edge, separatorY)
-		separatorFrame:Show()
+		local separator = frame.PowerBorderFrame
+		separator:SetHeight(edge)
+		separator:ClearAllPoints()
+		separator:SetPoint('TOPLEFT', frame, 'TOPLEFT', edge, -(edge + healthHeight))
+		separator:SetPoint('TOPRIGHT', frame, 'TOPRIGHT', -edge, -(edge + healthHeight))
 	else
 		health:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -edge, edge)
 	end
@@ -76,102 +48,166 @@ function UnitFrames.ApplyHealthBarLayout(frame, height, showPower, powerHeight, 
 	power:SetHeight(powerHeight)
 end
 
-local function ApplyTextPosition(textElement, parent, position, offsetX, offsetY)
-	local point, relativePoint, marginX, marginY, justify = BUI.Tools.ResolvePlacement(position, 4, 1)
-
-	textElement:ClearAllPoints()
-	textElement:SetPoint(point, parent, relativePoint, Pixel.Scale(offsetX + marginX), Pixel.Scale(offsetY + marginY))
-	textElement:SetJustifyH(justify)
+local function FitNameWidth(frame)
+	local width = frame.TextOverlay:GetWidth()
+	if width > 0 then frame.Name:SetWidth(width - 8) end
 end
 
-function UnitFrames.FitNameWidth(frame)
-	local parentWidth = frame.TextOverlay:GetWidth()
-	if parentWidth > 0 then frame.Name:SetWidth(parentWidth - 8) end
+-- its anchor got taller, so the bars have to follow
+function UnitFrames.FitAnchoredHeight(frame)
+	local unitSettings = UnitFrames.GetUnitSettings(frame.unitType)
+	local width, height = FrameSize(unitSettings)
+	frame:SetSize(width, height)
+	UnitFrames.ApplyPosition(frame)
+	LayoutBars(frame, unitSettings, height)
+	FitNameWidth(frame)
+	if frame.Castbar then BUI.CastBar.RepositionCastbar(frame, frame.unitType) end
 end
 
-function UnitFrames.ApplyTextStyles(frame, settings, unitSettings, unit)
-	local font = UnitFrames.GetFont()
-	local overlay = frame.TextOverlay
+local function StyleBackground(frame, settings)
+	local isPet = frame.unitType == 'pet'
+	local color = isPet and settings.petBgColor or settings.bgColor
+	local powerColor = isPet and settings.petPowerBgColor or settings.powerBgColor or color
+	local edge = EdgeSize()
 
-	local name = frame.Name
-	Pixel.ApplyFont(name, TextSetting(unitSettings, 'nameTextSize'), font)
-	name:SetShown(unitSettings.showName)
-	ApplyTextPosition(name, overlay, TextSetting(unitSettings, 'namePosition'), TextSetting(unitSettings, 'nameOffsetX'), TextSetting(unitSettings, 'nameOffsetY'))
-	UnitFrames.FitNameWidth(frame)
-	if unitSettings.classColorName and UnitExists(unit) then
-		name:SetTextColor(UnitFrames.GetNameColor(unit, unitSettings))
-	else
-		local color = settings.nameColor
-		name:SetTextColor(color[1], color[2], color[3])
+	SetColorTex(frame.FrameBG, color[1], color[2], color[3], settings.transparentHealth and 0 or color[4])
+	frame.FrameBG:ClearAllPoints()
+	frame.FrameBG:SetPoint('TOPLEFT', frame, 'TOPLEFT', edge, -edge)
+	frame.FrameBG:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -edge, edge)
+	SetColorTex(frame.PowerBG, unpack(powerColor, 1, 4))
+
+	-- a see through health bar needs its own background for the missing part
+	SetColorTex(frame.Health.Deficit, unpack(settings.bgColor, 1, 4))
+	frame.Health.Deficit:SetShown(settings.transparentHealth)
+end
+
+local function StyleBorder(frame, settings)
+	local red, green, blue, alpha = UnitFrames.BorderColor(frame.unitType, InCombatLockdown())
+	Pixel.ApplyBorder(frame, settings.borderSize, red, green, blue, alpha)
+	SetColorTex(frame.PowerBorder, red, green, blue, alpha)
+end
+
+local function StylePower(frame, settings, unitSettings)
+	local power, shown = frame.Power, unitSettings.showPower
+	power.colorPower = settings.classColorPower
+	if not shown then
+		frame:DisableElement('Power')
+	elseif not frame:IsElementEnabled('Power') then
+		frame:EnableElement('Power')
+		power:ForceUpdate()
 	end
+	power:SetShown(shown)
+	frame.PowerBG:SetShown(shown)
+	frame.PowerBorderFrame:SetShown(shown)
 
-	local healthText = frame.HealthText
-	Pixel.ApplyFont(healthText, TextSetting(unitSettings, 'healthTextSize'), font)
-	local healthTextColor = settings.healthTextColor
-	healthText:SetTextColor(healthTextColor[1], healthTextColor[2], healthTextColor[3])
-	ApplyTextPosition(healthText, overlay, TextSetting(unitSettings, 'healthPosition'), TextSetting(unitSettings, 'healthOffsetX'), TextSetting(unitSettings, 'healthOffsetY'))
-	healthText:SetShown(unitSettings.showHealthText)
-
-	Pixel.ApplyFont(frame.StatusText, TextSetting(unitSettings, 'statusTextSize'), font)
-	ApplyTextPosition(frame.StatusText, overlay, TextSetting(unitSettings, 'statusPosition'), TextSetting(unitSettings, 'statusOffsetX'), TextSetting(unitSettings, 'statusOffsetY'))
-	UnitFrames.RefreshStatusText(frame)
-
-	local powerText = frame.PowerText
-	Pixel.ApplyFont(powerText, TextSetting(unitSettings, 'powerTextSize'), font)
-	local powerTextColor = settings.powerTextColor
-	powerText:SetTextColor(powerTextColor[1], powerTextColor[2], powerTextColor[3])
-	ApplyTextPosition(powerText, frame.Power, TextSetting(unitSettings, 'powerPosition'), TextSetting(unitSettings, 'powerOffsetX'), TextSetting(unitSettings, 'powerOffsetY'))
+	if not power.prediction then return end
+	BUI.PowerPrediction.Restyle(power.prediction, UnitFrames.GetTexture(), unpack(unitSettings.powerPredictionColor, 1, 4))
+	BUI.PowerPrediction.SetActive(power.prediction, unitSettings.powerPrediction)
 end
 
-function UnitFrames.ApplyRaidIconPosition(frame, settings, unitSettings)
-	local raidIcon = frame.RaidTargetIndicator
-	local show = settings.raidIconMode ~= 'off' and not unitSettings.hideRaidIcon
-
-	raidIcon._buiHidden = not show
-	raidIcon:SnapSize(settings.raidIconSize)
-	raidIcon:ClearAllPoints()
-	raidIcon:SetPoint('CENTER', frame, settings.raidIconPosition,
-		Pixel.Scale(settings.raidIconOffsetX), Pixel.Scale(settings.raidIconOffsetY))
-
-	if not show then raidIcon:Hide() end
+local function StyleAbsorb(frame, bar, settings, prefix)
+	UnitFrames.ApplyAbsorbVisual(bar, settings[prefix .. 'Overlay'], settings[prefix .. 'Color'])
+	UnitFrames.AnchorAbsorb(bar, frame.Health, frame.Health:GetStatusBarTexture(), settings[prefix .. 'Direction'])
+	bar:SetShown(settings[prefix .. 'Enabled'])
 end
 
-local function PlaceGroupIcon(frame, element, settings, hidden)
-	local size = Pixel.Scale(settings.leaderIconSize)
-	local anchor = settings.leaderIconPosition
-	element:SetSize(size, size)
-	element:ClearAllPoints()
-	element:SetPoint(anchor, frame, anchor, Pixel.Scale(settings.leaderIconOffsetX), Pixel.Scale(settings.leaderIconOffsetY))
-	element._buiHidden = hidden
-	if hidden then
-		element:Hide()
+local function StyleAbsorbs(frame, settings)
+	StyleAbsorb(frame, frame.Absorb, settings, 'shield')
+	StyleAbsorb(frame, frame.HealAbsorb, settings, 'healAbsorb')
+	UnitFrames.ApplyAbsorbVisual(frame.AbsorbBars.Overflow, settings.shieldOverlay, settings.shieldColor, 1)
+	UnitFrames.SetAbsorbOverflow(frame, settings.shieldEnabled and settings.shieldDirection == 'right')
+end
+
+local function StyleText(fontString, parent, unitSettings, prefix)
+	Pixel.ApplyFont(fontString, TextSetting(unitSettings, prefix .. 'TextSize'), UnitFrames.GetFont())
+	local point, relativePoint, marginX, marginY, justify = BUI.Tools.ResolvePlacement(TextSetting(unitSettings, prefix .. 'Position'), TEXT_MARGIN.x, TEXT_MARGIN.y)
+	local x = TextSetting(unitSettings, prefix .. 'OffsetX') + marginX
+	local y = TextSetting(unitSettings, prefix .. 'OffsetY') + marginY
+	fontString:ClearAllPoints()
+	fontString:SetPoint(point, parent, relativePoint, Pixel.Scale(x), Pixel.Scale(y))
+	fontString:SetJustifyH(justify)
+end
+
+local function StyleLevel(frame, settings, unitSettings)
+	local level, position = frame.LevelText, settings.levelPosition
+	Pixel.ApplyFont(level, settings.levelTextSize, UnitFrames.GetFont())
+	level:ClearAllPoints()
+	level:SetPoint(position, frame, position, Pixel.Scale(settings.levelOffsetX), Pixel.Scale(settings.levelOffsetY))
+	level:SetJustifyH(position:match('LEFT') or position:match('RIGHT') or 'CENTER')
+	level:SetShown(settings.showLevel and not unitSettings.hideLevel)
+end
+
+local function StyleTexts(frame, settings, unitSettings)
+	StyleText(frame.Name, frame.TextOverlay, unitSettings, 'name')
+	StyleText(frame.HealthText, frame.TextOverlay, unitSettings, 'health')
+	StyleText(frame.StatusText, frame.TextOverlay, unitSettings, 'status')
+	StyleText(frame.PowerText, frame.Power, unitSettings, 'power')
+	StyleLevel(frame, settings, unitSettings)
+	FitNameWidth(frame)
+
+	frame.HealthText:SetTextColor(unpack(settings.healthTextColor, 1, 3))
+	frame.PowerText:SetTextColor(unpack(settings.powerTextColor, 1, 3))
+	frame.Name:SetShown(unitSettings.showName)
+	frame.HealthText:SetShown(unitSettings.showHealthText)
+	frame.StatusText:SetShown(unitSettings.showStatusText)
+	frame.PowerText:SetShown(unitSettings.showPower and unitSettings.showPowerText)
+end
+
+local function PlaceGroupIcon(frame, icon, settings)
+	local point, size = settings.leaderIconPosition, Pixel.Scale(settings.leaderIconSize)
+	icon.muted = not settings.leaderIconEnabled
+	icon:SetSize(size, size)
+	icon:ClearAllPoints()
+	icon:SetPoint(point, frame, point, Pixel.Scale(settings.leaderIconOffsetX), Pixel.Scale(settings.leaderIconOffsetY))
+	icon:ForceUpdate()
+end
+
+local function StyleIcons(frame, settings, unitSettings)
+	local marker = frame.RaidTargetIndicator
+	marker.muted = settings.raidIconMode == 'off' or unitSettings.hideRaidIcon
+	marker:SnapSize(settings.raidIconSize)
+	marker:ClearAllPoints()
+	marker:SetPoint('CENTER', frame, settings.raidIconPosition, Pixel.Scale(settings.raidIconOffsetX), Pixel.Scale(settings.raidIconOffsetY))
+	if marker.muted then marker:Hide() end
+
+	PlaceGroupIcon(frame, frame.LeaderIndicator, settings)
+	PlaceGroupIcon(frame, frame.AssistantIndicator, settings)
+end
+
+local function StyleCastbar(frame)
+	if not frame.Castbar then return end
+	if frame.bossIndex then
+		BUI.CastBar.ApplyBossCastbar(frame, frame.bossIndex)
 	else
-		element:ForceUpdate()
+		BUI.CastBar.ApplyCastbar(frame, frame.unitType)
 	end
 end
 
-function UnitFrames.ApplyLeaderIconPosition(frame, settings)
-	local hidden = settings.leaderIconEnabled == false
-	PlaceGroupIcon(frame, frame.LeaderIndicator, settings, hidden)
-	PlaceGroupIcon(frame, frame.AssistantIndicator, settings, hidden)
-end
+function UnitFrames.ApplySettings(frame)
+	local settings, unitSettings = UnitFrames.GetSettings(), UnitFrames.GetUnitSettings(frame.unitType)
+	local width, height = FrameSize(unitSettings)
 
-function UnitFrames.ApplyLevelTextStyles(frame, settings, unitSettings)
-	local levelText = frame.LevelText
-	local position = settings.levelPosition
+	frame:SetSize(width, height)
+	if not frame.staged then UnitFrames.ApplyPosition(frame) end
+	UnitFrames.ApplyFrameOpacity(frame, BUI.Visibility.GetContextualOpacity('UnitFrames') / 100)
 
-	Pixel.ApplyFont(levelText, settings.levelTextSize, UnitFrames.GetFont())
-	levelText:ClearAllPoints()
+	LayoutBars(frame, unitSettings, height)
+	UnitFrames.StyleBar(frame.Health)
+	UnitFrames.StyleBar(frame.Power)
+	frame.Health.smoothing = UnitFrames.GetBarSmoothing()
+	frame.Power.smoothing = UnitFrames.GetBarSmoothing()
 
-	local justify = 'CENTER'
-	if position:find('LEFT') then justify = 'LEFT'
-	elseif position:find('RIGHT') then justify = 'RIGHT' end
-	levelText:SetJustifyH(justify)
+	StyleBorder(frame, settings)
+	StyleBackground(frame, settings)
+	StylePower(frame, settings, unitSettings)
+	StyleAbsorbs(frame, settings)
+	StyleTexts(frame, settings, unitSettings)
+	StyleIcons(frame, settings, unitSettings)
+	StyleCastbar(frame)
+	if frame.bossIndex and not frame.staged then UnitFrames.ApplyBossOutlines(frame) end
 
-	levelText:SetPoint(position, frame, position, Pixel.Scale(settings.levelOffsetX), Pixel.Scale(settings.levelOffsetY))
-	levelText:SetShown(settings.showLevel and not unitSettings.hideLevel)
-end
-
-function UnitFrames.UpdateLevelTextVisibility(frame, unitType)
-	frame.LevelText:SetShown(UnitFrames.GetSettings().showLevel and not UnitFrames.GetUnitSettings(unitType).hideLevel)
+	if frame.frozen then return end
+	UnitFrames.TagFontStrings(frame)
+	if UnitFrames.AURA_UNITS[frame.unitType] then UnitFrames.RefreshAuraLayout(frame) end
+	frame:UpdateAllElements('SettingsRefresh')
 end

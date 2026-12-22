@@ -2,316 +2,230 @@ local _, BUI = ...
 
 local UnitFrames = BUI.UnitFrames
 local Pixel = BUI.Pixel
-local AuraBlacklist = BUI.AuraBlacklist
 local AuraRules = BUI.AuraRules
 local Engine = BUI.AuraEngine
 
-local pairs, ipairs = pairs, ipairs
-
-local UnitExists = UnitExists
-
-local DEBUFF_BASE_COLOR = { 0.8, 0, 0, 1 }
-local BUFF_BASE_COLOR = { 0, 0, 0, 1 }
-
-local filterCache
-local debuffWhitelistActive, buffWhitelistActive = false, false
-local candidateCache = {}
-
-local function GetFilters()
-	if not filterCache then
-		filterCache = BUI.GetDB().auraFilters
-		debuffWhitelistActive = (filterCache.debuffWhitelist and next(filterCache.debuffWhitelist)) ~= nil
-		buffWhitelistActive   = (filterCache.buffWhitelist   and next(filterCache.buffWhitelist))   ~= nil
-	end
-	return filterCache
-end
-
-function UnitFrames.InvalidateFilterCache()
-	filterCache = nil
-	wipe(candidateCache)
-end
-
 local DEBUFF_FILTER = 'HARMFUL|INCLUDE_NAME_PLATE_ONLY'
 local BUFF_FILTER = 'HELPFUL'
-local TARGET_CHANGE_TYPES = { target = true, targettarget = true }
-local FOCUS_TYPES = { focus = true }
-local TARGET_TARGET_TYPES = { targettarget = true }
-local REACTION_TYPES = { target = true, focus = true }
+local DEBUFF_BORDER = { 0.8, 0, 0, 1 }
+local BUFF_BORDER = { 0, 0, 0, 1 }
+local NO_RULES = {}
+local CONTAINER_KEYS = { 'DebuffContainer', 'BuffContainer', 'DispelContainer' }
 
-local function UnitRules(unitType, isDebuff)
-	local unitSettings = UnitFrames.GetUnitSettings(unitType)
-	local defaults = AuraRules.UNIT_DEFAULTS[unitType]
+local AURA_FLOWS = {
+	debuffsOnBuffs = { debuffsFollow = true, stacked = true },
+	buffsOnDebuffs = { debuffsFollow = false, stacked = true },
+	debuffsAfterBuffs = { debuffsFollow = true, stacked = false },
+	buffsAfterDebuffs = { debuffsFollow = false, stacked = false },
+}
+
+local frames = {}
+
+function UnitFrames.GetAuraRules(unitType, isDebuff)
+	local unitSettings, defaults = UnitFrames.GetUnitSettings(unitType), AuraRules.UNIT_DEFAULTS[unitType]
 	if isDebuff then return AuraRules.EnsureRules(unitSettings, 'debuffRules', 'HARMFUL', defaults.debuff) end
 	return AuraRules.EnsureRules(unitSettings, 'buffRules', 'HELPFUL', defaults.buff)
 end
-UnitFrames.GetAuraRules = UnitRules
 
-local function GetAuraSetting(settings, isDebuff, debuffKey, buffKey, globalKey, fallback)
-	local specificKey = isDebuff and debuffKey or buffKey
-	local value = settings[specificKey]
-	if value ~= nil then return value end
-	if globalKey then
-		value = settings[globalKey]
-		if value ~= nil then return value end
+-- player and boss frames have no buff defaults, that's what the fallbacks are for
+function UnitFrames.ResolveAuraStyle(unitSettings, isDebuff)
+	local kind = isDebuff and 'debuff' or 'buff'
+	local function Own(name, fallback)
+		local value = unitSettings[kind .. name]
+		if value == nil then return fallback end
+		return value
 	end
-	return fallback
+
+	local max = unitSettings[isDebuff and 'maxDebuffs' or 'maxBuffs'] or 8
+	return {
+		shown = unitSettings[isDebuff and 'showDebuffs' or 'showBuffs'],
+		size = Own('IconSize', unitSettings.auraIconSize),
+		gap = Own('Spacing', unitSettings.auraSpacing),
+		perRow = Own('sPerRow', max),
+		max = max,
+		growX = Own('GrowthX', 'RIGHT'),
+		growY = Own('GrowthY', 'DOWN'),
+		anchorTo = Own('AnchorPoint', 'BOTTOMLEFT'),
+		offsetX = Own('OffsetX', 0),
+		offsetY = Own('OffsetY', 0),
+		padding = 0,
+		baseColor = isDebuff and DEBUFF_BORDER or BUFF_BORDER,
+		showDispelType = isDebuff and unitSettings.showDebuffType ~= false,
+		sortMethod = Engine.ResolveSortMethod(Own('SortMethod', 'default')),
+		maxDuration = Own('MaxDuration', 0),
+		showStack = Own('ShowStack', unitSettings.auraShowStack),
+		stackSize = Own('StackSize', unitSettings.auraStackSize),
+		stackPos = Own('StackPos', 'BOTTOMRIGHT'),
+		stackOffsetX = Own('StackOffsetX', 0),
+		stackOffsetY = Own('StackOffsetY', 0),
+		showCd = Own('ShowCd', unitSettings.auraShowCd),
+		cdSize = Own('CdSize', unitSettings.auraCdSize),
+		cdPos = Own('CdPos', 'CENTER'),
+		cdOffsetX = Own('CdOffsetX', 0),
+		cdOffsetY = Own('CdOffsetY', 0),
+		decimals = Own('ShowDecimals', false) and Own('DecimalThreshold', 5) or 0,
+		reverseSwipe = unitSettings.auraReverseSwipe,
+		showTooltips = UnitFrames.GetSettings().showTooltips,
+		font = UnitFrames.GetFont(),
+	}
 end
 
-local GrowthToAnchor = Engine.GrowthToAnchor
-
-local function ResolveStyle(settings, isDebuff)
-	local style = {}
-	if isDebuff then
-		style.size   = settings.debuffIconSize or settings.auraIconSize
-		style.gap    = settings.debuffSpacing or settings.auraSpacing
-		style.perRow = settings.debuffsPerRow
-		style.max    = settings.maxDebuffs
-		style.growX  = settings.debuffGrowthX
-		style.growY  = settings.debuffGrowthY
-		style.anchorTo = settings.debuffAnchorPoint
-		style.offsetX = settings.debuffOffsetX
-		style.offsetY = settings.debuffOffsetY
-		style.shown  = settings.showDebuffs
-		style.baseColor = DEBUFF_BASE_COLOR
-		style.showDispelType = settings.showDebuffType ~= false
-	else
-		style.size   = settings.buffIconSize or settings.auraIconSize or 20
-		style.gap    = settings.buffSpacing or settings.auraSpacing or 2
-		style.perRow = settings.buffsPerRow or settings.maxBuffs or 8
-		style.max    = settings.maxBuffs or 8
-		style.growX  = settings.buffGrowthX or 'RIGHT'
-		style.growY  = settings.buffGrowthY or 'DOWN'
-		style.anchorTo = settings.buffAnchorPoint or 'BOTTOMLEFT'
-		style.offsetX = settings.buffOffsetX or 0
-		style.offsetY = settings.buffOffsetY or 0
-		style.shown  = settings.showBuffs
-		style.baseColor = BUFF_BASE_COLOR
-		style.showDispelType = false
-	end
-	style.sortMethod = Engine.ResolveSortMethod(GetAuraSetting(settings, isDebuff, 'debuffSortMethod', 'buffSortMethod', nil, 'default'))
-	style.maxDuration = GetAuraSetting(settings, isDebuff, 'debuffMaxDuration', 'buffMaxDuration', nil, 0)
-	style.showStack = GetAuraSetting(settings, isDebuff, 'debuffShowStack', 'buffShowStack', 'auraShowStack')
-	style.stackSize = GetAuraSetting(settings, isDebuff, 'debuffStackSize', 'buffStackSize', 'auraStackSize')
-	style.stackPos  = GetAuraSetting(settings, isDebuff, 'debuffStackPos', 'buffStackPos', nil, 'BOTTOMRIGHT')
-	style.stackOffsetX = GetAuraSetting(settings, isDebuff, 'debuffStackOffsetX', 'buffStackOffsetX', nil, 0)
-	style.stackOffsetY = GetAuraSetting(settings, isDebuff, 'debuffStackOffsetY', 'buffStackOffsetY', nil, 0)
-	style.showCd    = GetAuraSetting(settings, isDebuff, 'debuffShowCd', 'buffShowCd', 'auraShowCd')
-	style.cdSize    = GetAuraSetting(settings, isDebuff, 'debuffCdSize', 'buffCdSize', 'auraCdSize')
-	style.cdPos     = GetAuraSetting(settings, isDebuff, 'debuffCdPos', 'buffCdPos', nil, 'CENTER')
-	style.cdOffsetX = GetAuraSetting(settings, isDebuff, 'debuffCdOffsetX', 'buffCdOffsetX', nil, 0)
-	style.cdOffsetY = GetAuraSetting(settings, isDebuff, 'debuffCdOffsetY', 'buffCdOffsetY', nil, 0)
-	local showDecimals = GetAuraSetting(settings, isDebuff, 'debuffShowDecimals', 'buffShowDecimals', nil, false)
-	style.decimals  = showDecimals and GetAuraSetting(settings, isDebuff, 'debuffDecimalThreshold', 'buffDecimalThreshold', nil, 5) or 0
-	style.reverseSwipe = settings.auraReverseSwipe
-	style.padding = 0
-	style.showTooltips = UnitFrames.GetSettings().showTooltips ~= false
-	style.font = UnitFrames.GetFont()
-	return style
-end
-
-UnitFrames.ResolveAuraStyle = ResolveStyle
-
-local AURA_FLOWS = {
-	debuffsOnBuffs    = { debuffsFollow = true, stacked = true },
-	buffsOnDebuffs    = { debuffsFollow = false, stacked = true },
-	debuffsAfterBuffs = { debuffsFollow = true },
-	buffsAfterDebuffs = { debuffsFollow = false },
-}
-
-local function StackEdge(style)
-	return (style.growY == 'UP' and 'TOP' or 'BOTTOM') .. (style.growX == 'RIGHT' and 'LEFT' or 'RIGHT')
-end
-
+-- who follows who, nil when they sit apart or one of them is hidden
 function UnitFrames.ResolveAuraFlow(unitSettings, debuffStyle, buffStyle)
 	local flow = AURA_FLOWS[unitSettings.auraFlow]
-	if not flow then return end
+	if not flow or not debuffStyle.shown or not buffStyle.shown then return end
 	local follower, leader = buffStyle, debuffStyle
 	if flow.debuffsFollow then follower, leader = debuffStyle, buffStyle end
-	if not (follower.shown and leader.shown) then return end
 	if flow.stacked then follower.growX, follower.growY = leader.growX, leader.growY end
 	return follower, leader, flow.stacked
 end
 
 function UnitFrames.StackAuras(follower, leader, followerFrame, leaderFrame)
-	local gap = leader.growY == 'UP' and leader.gap or -leader.gap
+	local growsUp = leader.growY == 'UP'
+	local edge = (growsUp and 'TOP' or 'BOTTOM') .. (leader.growX == 'RIGHT' and 'LEFT' or 'RIGHT')
 	followerFrame:ClearAllPoints()
-	followerFrame:SetPoint(GrowthToAnchor(follower.growX, follower.growY), leaderFrame, StackEdge(leader), 0, Pixel.Scale(gap))
+	followerFrame:SetPoint(Engine.GrowthToAnchor(follower.growX, follower.growY), leaderFrame, edge, 0, Pixel.Scale(growsUp and leader.gap or -leader.gap))
 end
 
-local auraFrames = {}
+local candidateCache = {}
 
+function UnitFrames.InvalidateFilterCache()
+	wipe(candidateCache)
+end
+
+-- the fingerprint tells the engine when the lists really changed
 local function BuildCandidates(isDebuff)
-	local cached = candidateCache[isDebuff]
-	if cached then return cached.candidates, cached.fingerprint end
+	local filters = BUI.GetDB().auraFilters
+	local kind = isDebuff and 'debuff' or 'buff'
+	local pinned = filters[kind .. 'Whitelist']
+	local hasPins = next(pinned) ~= nil
+	local mineOnly = hasPins and not filters[kind .. 'PinsAnyone'] or nil
 
-	local filters = GetFilters()
-	local candidates, fingerprint
-
-	local blacklist = AuraBlacklist.UnitSet(isDebuff and 'HARMFUL' or 'HELPFUL')
-	local whitelist, whitelistActive, whitelistOnly
-	if isDebuff then
-		whitelist, whitelistActive = filters.debuffWhitelist, debuffWhitelistActive
-		whitelistOnly = filters.debuffWhitelistOnly
+	local candidates
+	local fingerprint = {}
+	if hasPins and filters[kind .. 'WhitelistOnly'] then
+		candidates = { includeSpellIDs = pinned, pinMineOnly = mineOnly }
+		fingerprint[1] = 'wl:' .. Engine.SortedKeys(pinned)
 	else
-		whitelist, whitelistActive = filters.buffWhitelist, buffWhitelistActive
-		whitelistOnly = filters.buffWhitelistOnly
+		local exclude = {}
+		local function Exclude(spells, name)
+			if not spells or not next(spells) then return end
+			for spellID in pairs(spells) do exclude[spellID] = true end
+			fingerprint[#fingerprint + 1] = name .. ':' .. Engine.SortedKeys(spells)
+		end
+		Exclude(pinned, 'pin')
+		Exclude(BUI.AuraBlacklist.UnitSet(isDebuff and 'HARMFUL' or 'HELPFUL'), 'bl')
+		if isDebuff and filters.hidePetDebuffs then Exclude(BUI.PetDebuffs[select(2, UnitClass('player'))], 'pet') end
+		if next(exclude) then candidates = { pinSpellIDs = hasPins and pinned or nil, excludeSpellIDs = exclude, pinMineOnly = mineOnly } end
 	end
-
-	local anyone = filters[isDebuff and 'debuffPinsAnyone' or 'buffPinsAnyone']
-	local mineOnly = whitelistActive and anyone ~= true or nil
-	if whitelistActive and whitelistOnly then
-		candidates = { includeSpellIDs = whitelist, pinMineOnly = mineOnly }
-		fingerprint = 'wl:' .. Engine.SortedKeys(whitelist)
-	else
-		local exclude
-		if whitelistActive then
-			exclude = {}
-			for spellID in pairs(whitelist) do exclude[spellID] = true end
-			fingerprint = 'pin:' .. Engine.SortedKeys(whitelist)
-		end
-		if next(blacklist) then
-			exclude = exclude or {}
-			for spellID in pairs(blacklist) do exclude[spellID] = true end
-			local blacklistFingerprint = 'bl:' .. Engine.SortedKeys(blacklist)
-			fingerprint = fingerprint and (fingerprint .. '+' .. blacklistFingerprint) or blacklistFingerprint
-		end
-		local petDebuffs = isDebuff and filters.hidePetDebuffs and BUI.PetDebuffs[select(2, UnitClass('player'))]
-		if petDebuffs then
-			exclude = exclude or {}
-			for spellID in pairs(petDebuffs) do exclude[spellID] = true end
-			fingerprint = fingerprint and (fingerprint .. '+pet') or 'pet'
-		end
-		if exclude then
-			candidates = { pinSpellIDs = whitelistActive and whitelist or nil, excludeSpellIDs = exclude, pinMineOnly = mineOnly }
-		end
-	end
-	if mineOnly then fingerprint = (fingerprint or '') .. '+mine' end
-
-	candidateCache[isDebuff] = { candidates = candidates, fingerprint = fingerprint or '' }
-	return candidates, fingerprint or ''
+	if mineOnly then fingerprint[#fingerprint + 1] = 'mine' end
+	return { candidates = candidates, fingerprint = table.concat(fingerprint, '+') }
 end
-
-local UNIT_CONTAINER_KEYS = { 'DebuffContainer', 'BuffContainer', '_dispelFrameHL' }
-
-local function BindUnit(frame, rebind)
-	local unit = frame.unit
-	if not unit then return end
-	for _, key in ipairs(UNIT_CONTAINER_KEYS) do
-		local container = frame[key]
-		if container and (container._buiUnit or container:IsShown()) then
-			if rebind then
-				Engine.RebindUnit(container, unit)
-			else
-				Engine.BindUnit(container, unit)
-			end
-		end
-	end
-end
-
-local targetTargetFrames = {}
-
-local function CreateAuraElements(frame, unitType)
-	frame.DebuffContainer = Engine.NewContainer(frame, true)
-	frame.BuffContainer = Engine.NewContainer(frame, false)
-	frame.DebuffContainer._buiScope = 'unit'
-	frame.BuffContainer._buiScope = 'unit'
-	auraFrames[#auraFrames + 1] = { frame = frame, unitType = unitType }
-	if unitType == 'targettarget' then targetTargetFrames[frame] = true end
-end
-
-local TargetTargetShown = function(shownFrame)
-	BindUnit(shownFrame, true)
-end
-
-BUI.oUF:RegisterInitCallback(function(frame)
-	if targetTargetFrames[frame] then frame:HookScript('OnShow', TargetTargetShown) end
-end)
-
-local NO_RULES = {}
 
 local function AuraSet(unitType, style, isDebuff)
-	local candidates, candidatesFingerprint = BuildCandidates(isDebuff)
-	return { style, UnitRules(unitType, isDebuff), isDebuff and DEBUFF_FILTER or BUFF_FILTER, candidates, candidatesFingerprint }
+	local cached = candidateCache[isDebuff] or BuildCandidates(isDebuff)
+	candidateCache[isDebuff] = cached
+	return { style, UnitFrames.GetAuraRules(unitType, isDebuff), isDebuff and DEBUFF_FILTER or BUFF_FILTER, cached.candidates, cached.fingerprint }
 end
 
-local function ApplyContainer(container, unitType, style)
-	container:SetShown(style.shown)
-	if not style.shown then Engine.BindUnit(container, nil) end
-	Engine.ConfigureSets(container, { AuraSet(unitType, style, container._buiIsDebuff) })
+local function BindAll(frame, Bind)
+	if not frame.unit then return end
+	for _, key in ipairs(CONTAINER_KEYS) do
+		local container = frame[key]
+		if container and (container._buiUnit or container:IsShown()) then Bind(container, frame.unit) end
+	end
 end
+
+function UnitFrames.RebindAuras(frame)
+	BindAll(frame, Engine.RebindUnit)
+end
+
+local function CreateContainer(frame, isDebuff)
+	local container = Engine.NewContainer(frame, isDebuff)
+	container._buiScope = 'unit'
+	return container
+end
+
+function UnitFrames.CreateAuraElements(frame)
+	frame.DebuffContainer = CreateContainer(frame, true)
+	frame.BuffContainer = CreateContainer(frame, false)
+	frames[#frames + 1] = frame
+end
+
+-- target of target gets no events of its own
+BUI.oUF:RegisterInitCallback(function(frame)
+	if frame.unitType == 'targettarget' then frame:HookScript('OnShow', UnitFrames.RebindAuras) end
+end)
 
 local function PlaceContainer(frame, container, style)
 	container:ClearAllPoints()
-	container:SetPoint(GrowthToAnchor(style.growX, style.growY), frame, style.anchorTo, Pixel.Scale(style.offsetX), Pixel.Scale(style.offsetY))
+	container:SetPoint(Engine.GrowthToAnchor(style.growX, style.growY), frame, style.anchorTo, Pixel.Scale(style.offsetX), Pixel.Scale(style.offsetY))
 end
 
-local function ApplyAuraPositions(frame, unitType)
-	local unitSettings = UnitFrames.GetUnitSettings(unitType)
+local function ApplyContainer(frame, container, style)
+	container:SetShown(style.shown)
+	if not style.shown then Engine.BindUnit(container, nil) end
+	Engine.ConfigureSets(container, { AuraSet(frame.unitType, style, container._buiIsDebuff) })
+	PlaceContainer(frame, container, style)
+end
+
+-- one row for both, the leader's container carries everything
+local function ApplySharedRow(frame, host, idle, leader, follower)
+	local isDebuff = host._buiIsDebuff
+	host:Show()
+	Engine.ConfigureSets(host, { AuraSet(frame.unitType, leader, isDebuff), AuraSet(frame.unitType, follower, not isDebuff) })
+	PlaceContainer(frame, host, leader)
+	idle:Hide()
+	Engine.BindUnit(idle, nil)
+	Engine.Configure(idle, follower, NO_RULES, isDebuff and BUFF_FILTER or DEBUFF_FILTER)
+end
+
+function UnitFrames.RefreshAuraLayout(frame)
+	local unitSettings = UnitFrames.GetUnitSettings(frame.unitType)
 	local debuffs, buffs = frame.DebuffContainer, frame.BuffContainer
-	local debuffStyle = ResolveStyle(unitSettings, true)
-	local buffStyle = ResolveStyle(unitSettings, false)
+	local debuffStyle = UnitFrames.ResolveAuraStyle(unitSettings, true)
+	local buffStyle = UnitFrames.ResolveAuraStyle(unitSettings, false)
 	local follower, leader, stacked = UnitFrames.ResolveAuraFlow(unitSettings, debuffStyle, buffStyle)
+	local host, rest = debuffs, buffs
+	if leader == buffStyle then host, rest = buffs, debuffs end
 	debuffs._buiOnHatch, buffs._buiOnHatch = nil, nil
+
 	if follower and not stacked then
-		local leaderIsDebuff = leader == debuffStyle
-		local host = leaderIsDebuff and debuffs or buffs
-		local idle = leaderIsDebuff and buffs or debuffs
-		host:Show()
-		Engine.ConfigureSets(host, { AuraSet(unitType, leader, leaderIsDebuff), AuraSet(unitType, follower, not leaderIsDebuff) })
-		idle:Hide()
-		Engine.BindUnit(idle, nil)
-		Engine.Configure(idle, follower, NO_RULES, idle._buiIsDebuff and DEBUFF_FILTER or BUFF_FILTER)
-		PlaceContainer(frame, host, leader)
+		ApplySharedRow(frame, host, rest, leader, follower)
 	else
-		ApplyContainer(debuffs, unitType, debuffStyle)
-		ApplyContainer(buffs, unitType, buffStyle)
-		PlaceContainer(frame, debuffs, debuffStyle)
-		PlaceContainer(frame, buffs, buffStyle)
-		if follower then
-			local followerContainer = follower == debuffStyle and debuffs or buffs
-			local leaderContainer = followerContainer == debuffs and buffs or debuffs
-			local function Stack()
-				if next(followerContainer._buiGroups) then UnitFrames.StackAuras(follower, leader, followerContainer, leaderContainer) end
-			end
-			followerContainer._buiOnHatch = Stack
-			Stack()
-		end
+		ApplyContainer(frame, debuffs, debuffStyle)
+		ApplyContainer(frame, buffs, buffStyle)
 	end
-
-	BindUnit(frame)
+	if stacked then
+		-- can't hang off a container that has no icons built yet
+		local function Stack()
+			if next(rest._buiGroups) then UnitFrames.StackAuras(follower, leader, rest, host) end
+		end
+		rest._buiOnHatch = Stack
+		Stack()
+	end
+	BindAll(frame, Engine.BindUnit)
 end
 
-local function PokeFrames(matchTypes, rebind)
-	for _, entry in ipairs(auraFrames) do
-		local frame = entry.frame
-		if matchTypes[entry.unitType] and frame:IsEnabled() and frame.unit and UnitExists(frame.unit) then
-			BindUnit(frame, rebind)
-		end
-	end
-end
-
-local function RefreshEventless(frame)
-	local unit = frame.unit
-	if not unit then return end
-	for _, key in ipairs(UNIT_CONTAINER_KEYS) do
+-- target of target again, so we poll it
+function UnitFrames.RefreshEventlessAuras(frame)
+	for _, key in ipairs(CONTAINER_KEYS) do
 		local container = frame[key]
-		if container and container:IsVisible() and not Engine.BindUnit(container, unit) then container:UpdateAllAuras() end
+		if container and container:IsVisible() and not Engine.BindUnit(container, frame.unit) then container:UpdateAllAuras() end
 	end
 end
 
-BUI.Events:Register('PLAYER_TARGET_CHANGED', 'UFAuras.Target', function()
-	PokeFrames(TARGET_CHANGE_TYPES, true)
-end)
-BUI.Events:Register('PLAYER_FOCUS_CHANGED', 'UFAuras.Focus', function()
-	PokeFrames(FOCUS_TYPES, true)
-end)
-BUI.Events:RegisterUnit('UNIT_TARGET', 'target', 'UFAuras.TargetOfTarget', function()
-	PokeFrames(TARGET_TARGET_TYPES, true)
-end)
-BUI.Events:RegisterUnit('UNIT_FACTION', { 'target', 'focus' }, 'UFAuras.Reaction', function()
-	PokeFrames(REACTION_TYPES)
-end)
-UnitFrames.CreateAuraElements = CreateAuraElements
-UnitFrames.RebindAuras = function(frame) BindUnit(frame, true) end
-UnitFrames.RefreshEventlessAuras = RefreshEventless
-UnitFrames.RefreshAuraLayout = ApplyAuraPositions
+local function RebindOn(Bind, ...)
+	local units = {}
+	for _, unitType in ipairs({ ... }) do units[unitType] = true end
+	return function()
+		for _, frame in ipairs(frames) do
+			if units[frame.unitType] and frame:IsEnabled() and frame.unit and UnitExists(frame.unit) then BindAll(frame, Bind) end
+		end
+	end
+end
+
+BUI.Events:Register('PLAYER_TARGET_CHANGED', 'UFAuras.Target', RebindOn(Engine.RebindUnit, 'target', 'targettarget'))
+BUI.Events:Register('PLAYER_FOCUS_CHANGED', 'UFAuras.Focus', RebindOn(Engine.RebindUnit, 'focus'))
+BUI.Events:RegisterUnit('UNIT_TARGET', 'target', 'UFAuras.TargetOfTarget', RebindOn(Engine.RebindUnit, 'targettarget'))
+BUI.Events:RegisterUnit('UNIT_FACTION', { 'target', 'focus' }, 'UFAuras.Reaction', RebindOn(Engine.BindUnit, 'target', 'focus'))

@@ -1,846 +1,500 @@
 local _, BUI = ...
 
-local Pixel = BUI.Pixel
 local UnitFrames = BUI.UnitFrames
+local Pixel = BUI.Pixel
 local Tools = BUI.Tools
 local Range = BUI.Range
 local Hex = BUI.Hex
-local oUF = BUI.oUF
+local IsSecret = Tools.IsSecretValue
+local Tags = BUI.oUF.Tags
 local sharedMedia = LibStub('LibSharedMedia-3.0')
 
-local floor = math.floor
-local format = string.format
-local ipairs = ipairs
-local pairs = pairs
-local tostring = tostring
-local unpack = unpack
-local wipe = wipe
-
 local AbbreviateNumbers = AbbreviateNumbers
-local GetRealmName = GetRealmName
-local IsResting = IsResting
-local UnitAffectingCombat = UnitAffectingCombat
-local UnitClass = UnitClass
-local UnitClassification = UnitClassification
-local UnitCreatureFamily = UnitCreatureFamily
-local UnitCreatureType = UnitCreatureType
-local UnitGetTotalAbsorbs = UnitGetTotalAbsorbs
 local UnitHealth = UnitHealth
 local UnitHealthMax = UnitHealthMax
 local UnitHealthPercent = UnitHealthPercent
-local UnitIsAFK = UnitIsAFK
-local UnitIsConnected = UnitIsConnected
-local UnitIsDND = UnitIsDND
-local UnitIsDead = UnitIsDead
 local UnitIsDeadOrGhost = UnitIsDeadOrGhost
-local UnitIsGhost = UnitIsGhost
-local UnitIsPlayer = UnitIsPlayer
-local UnitLevel = UnitLevel
 local UnitName = UnitName
 local UnitPower = UnitPower
 local UnitPowerMax = UnitPowerMax
 local UnitPowerPercent = UnitPowerPercent
-local UnitPowerType = UnitPowerType
-local UnitRace = UnitRace
-local UnitReaction = UnitReaction
-local UnitExists = UnitExists
-local UnitGroupRolesAssigned = UnitGroupRolesAssigned
-local UnitPVPName = UnitPVPName
-local UnitDetailedThreatSituation = UnitDetailedThreatSituation
-local GetAverageItemLevel = GetAverageItemLevel
-local GetSpecialization = C_SpecializationInfo.GetSpecialization
-local GetSpecializationInfo = C_SpecializationInfo.GetSpecializationInfo
-local GetInspectSpecialization = C_SpecializationInfo.GetInspectSpecialization
-local GetSpecializationInfoByID = GetSpecializationInfoByID
-local GetInspectItemLevel = C_PaperDollInfo.GetInspectItemLevel
-local GetInstanceInfo = GetInstanceInfo
-local GetDifficultyInfo = GetDifficultyInfo
-local WrapString = C_StringUtil.WrapString
-local IsSecret = BUI.Tools.IsSecretValue
 
-local ScaleTo100 = CurveConstants.ScaleTo100
-local PowerTypeMana = Enum.PowerType.Mana
-local GLOBAL_OPTION = BUI.C.GLOBAL_OPTION
+local MANA = Enum.PowerType.Mana
+local SCALE_TO_100 = CurveConstants.ScaleTo100
 local COMBAT_ICON = '|TInterface\\AddOns\\BluUI\\Media\\Textures\\combat:14:14|t'
-local RANGE_TAG, RANGE_PATTERN = '[bui:range]', '%[bui:range%]'
+local ROLE_ICON = '|TInterface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES:14:14:0:0:64:64:%s|t'
+local TICK_SECONDS = 0.1
 local MIXED_RANGE_SECONDS = 0.25
+local SHORT_NAME_LENGTH = 10
+local SAMPLE = { name = 'Bluetempest', target = 'Ragnaros', targetColor = '|cFFC79C6E', health = 5000000, power = 100 }
 
-local RESTING_STEPS = {
-	{1.0, 0.5, 0.3},  {0.8, 0.7, 0.3},  {0.55, 1.0, 0.37},
-	{0.4, 0.8, 0.55}, {0.3, 0.55, 1.0},  {0.3, 0.4, 0.8},
-	{0.3, 0.3, 0.55}, {0.3, 0.3, 0.37},  {0.37, 0.3, 0.3},
-	{0.55, 0.3, 0.3}, {0.75, 0.37, 0.3},  {0.9, 0.4, 0.3},
-}
-local restingFrames = {}
-local restingIndex = 1
-local restingTicker
+UnitFrames.TAG_FIELDS = { 'Name', 'HealthText', 'PowerText', 'LevelText', 'StatusText' }
 
-local function BuildRestingFrames(red, green, blue)
-	for stepIndex, step in ipairs(RESTING_STEPS) do
-		restingFrames[stepIndex] = '|cff' .. Hex(red * step[1], green * step[1], blue * step[1]) .. 'Z|r'
-			.. '|cff' .. Hex(red * step[2], green * step[2], blue * step[2]) .. 'z|r'
-			.. '|cff' .. Hex(red * step[3], green * step[3], blue * step[3]) .. 'z|r'
-	end
+local HEALTH = 'UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION'
+local HEALTH_AND_ABSORB = 'UNIT_HEALTH UNIT_MAXHEALTH UNIT_ABSORB_AMOUNT_CHANGED UNIT_CONNECTION'
+local POWER = 'UNIT_POWER_FREQUENT UNIT_MAXPOWER UNIT_DISPLAYPOWER'
+local MAX_POWER = 'UNIT_MAXPOWER UNIT_DISPLAYPOWER'
+local NAME = 'UNIT_NAME_UPDATE'
+local ROLE = 'PLAYER_ROLES_ASSIGNED GROUP_ROSTER_UPDATE'
+
+local samples = {}
+
+-- sample is what the previews show, text or a function of the fake health and power
+local function AddTag(tag, events, Read, sample)
+	Tags.Methods['bui:' .. tag] = Read
+	Tags.Events['bui:' .. tag] = events
+	samples[tag] = sample
 end
 
-BuildRestingFrames(1, 1, 1)
+-- 1234567 as 1.23M instead of 1M
+local decimalNumbers = { breakpointData = {} }
+for index, row in ipairs({
+	{ 1e12, 'T', 1e10, 100 },
+	{ 1e11, 'B', 1e8, 10 },
+	{ 1e10, 'B', 1e8, 10 },
+	{ 1e9, 'B', 1e7, 100 },
+	{ 1e8, 'M', 1e5, 10 },
+	{ 1e7, 'M', 1e5, 10 },
+	{ 1e6, 'M', 1e4, 100 },
+	{ 1e5, 'K', 100, 10 },
+	{ 1e4, 'K', 100, 10 },
+	{ 1e3, 'K', 10, 100 },
+}) do
+	decimalNumbers.breakpointData[index] = {
+		breakpoint = row[1],
+		abbreviation = row[2],
+		significandDivisor = row[3],
+		fractionDivisor = row[4],
+		abbreviationIsGlobal = false,
+	}
+end
 
-local AbbrevDataDecimal = {
-	breakpointData = {
-		{breakpoint = 1e12, abbreviation = 'T', significandDivisor = 1e10, fractionDivisor = 100, abbreviationIsGlobal = false},
-		{breakpoint = 1e11, abbreviation = 'B', significandDivisor = 1e8,  fractionDivisor = 10,  abbreviationIsGlobal = false},
-		{breakpoint = 1e10, abbreviation = 'B', significandDivisor = 1e8,  fractionDivisor = 10,  abbreviationIsGlobal = false},
-		{breakpoint = 1e9,  abbreviation = 'B', significandDivisor = 1e7,  fractionDivisor = 100, abbreviationIsGlobal = false},
-		{breakpoint = 1e8,  abbreviation = 'M', significandDivisor = 1e5,  fractionDivisor = 10,  abbreviationIsGlobal = false},
-		{breakpoint = 1e7,  abbreviation = 'M', significandDivisor = 1e5,  fractionDivisor = 10,  abbreviationIsGlobal = false},
-		{breakpoint = 1e6,  abbreviation = 'M', significandDivisor = 1e4,  fractionDivisor = 100, abbreviationIsGlobal = false},
-		{breakpoint = 1e5,  abbreviation = 'K', significandDivisor = 100,  fractionDivisor = 10,  abbreviationIsGlobal = false},
-		{breakpoint = 1e4,  abbreviation = 'K', significandDivisor = 100,  fractionDivisor = 10,  abbreviationIsGlobal = false},
-		{breakpoint = 1e3,  abbreviation = 'K', significandDivisor = 10,   fractionDivisor = 100, abbreviationIsGlobal = false},
-	},
-}
-
-local useDecimalAbbreviations = false
+local useDecimals = false
 
 function UnitFrames.RefreshAbbreviationSetting()
-	useDecimalAbbreviations = BUI.GetDB().general.showDecimalAbbreviations
+	useDecimals = BUI.GetDB().general.showDecimalAbbreviations
 end
 
 local function Abbreviate(number)
-	if useDecimalAbbreviations then return AbbreviateNumbers(number, AbbrevDataDecimal) end
+	if useDecimals then return AbbreviateNumbers(number, decimalNumbers) end
 	return AbbreviateNumbers(number)
 end
 
-local function HealthPlusAbsorb(unit)
+-- the plain number and its :short version, saysDead swaps the number for "Dead"
+local function AddNumberTag(tag, events, Read, sample, saysDead)
+	AddTag(tag, events, function(unit)
+		if saysDead and UnitIsDeadOrGhost(unit) then return 'Dead' end
+		return Read(unit)
+	end, function(...) return ('%d'):format(sample(...)) end)
+
+	AddTag(tag .. ':short', events, function(unit)
+		if saysDead and UnitIsDeadOrGhost(unit) then return 'Dead' end
+		return Abbreviate(Read(unit))
+	end, function(...) return Abbreviate(math.floor(sample(...))) end)
+end
+
+local function SampleHealth(health) return health * SAMPLE.health end
+
+AddNumberTag('hp', HEALTH, function(unit) return UnitHealth(unit) end, SampleHealth, true)
+AddNumberTag('maxhp', 'UNIT_MAXHEALTH', function(unit) return UnitHealthMax(unit) end, function() return 100 * SAMPLE.health end)
+AddNumberTag('hpabsorb', HEALTH_AND_ABSORB, function(unit)
 	local health, absorb = UnitHealth(unit), UnitGetTotalAbsorbs(unit)
+	-- can't add numbers the game hides from us
 	if IsSecret(health) or IsSecret(absorb) then return health end
 	return health + absorb
-end
+end, SampleHealth, true)
+AddNumberTag('pp', POWER, function(unit) return UnitPower(unit) end, function(_, power) return power * SAMPLE.power end)
+AddNumberTag('maxpp', MAX_POWER, function(unit) return UnitPowerMax(unit) end, function() return 100 * SAMPLE.power end)
+AddNumberTag('mana', POWER, function(unit) return UnitPower(unit, MANA) end, function() return 80 * SAMPLE.power end)
+AddNumberTag('maxmana', 'UNIT_MAXPOWER', function(unit) return UnitPowerMax(unit, MANA) end, function() return 100 * SAMPLE.power end)
 
-local TagEvents = {
-	['hp']             = 'UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION',
-	['hp:short']       = 'UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION',
-	['maxhp']          = 'UNIT_MAXHEALTH',
-	['maxhp:short']    = 'UNIT_MAXHEALTH',
-	['perhp']          = 'UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION',
+AddTag('perhp', HEALTH, function(unit) return ('%d'):format(UnitHealthPercent(unit, true, SCALE_TO_100)) end, function(health) return tostring(health) end)
+AddTag('perpp', POWER, function(unit) return ('%d'):format(UnitPowerPercent(unit, nil, true, SCALE_TO_100)) end, function(_, power) return tostring(power) end)
+AddTag('permana', POWER, function(unit) return ('%d'):format(UnitPowerPercent(unit, MANA, true, SCALE_TO_100)) end, '80')
+AddTag('absorbs', 'UNIT_ABSORB_AMOUNT_CHANGED', function(unit) return Abbreviate(UnitGetTotalAbsorbs(unit)) end, '0')
+AddTag('powertype', 'UNIT_DISPLAYPOWER', function(unit) return select(2, UnitPowerType(unit)) or 'Mana' end, 'Mana')
 
-	['pp']             = 'UNIT_POWER_FREQUENT UNIT_MAXPOWER UNIT_DISPLAYPOWER',
-	['pp:short']       = 'UNIT_POWER_FREQUENT UNIT_MAXPOWER UNIT_DISPLAYPOWER',
-	['maxpp']          = 'UNIT_MAXPOWER UNIT_DISPLAYPOWER',
-	['maxpp:short']    = 'UNIT_MAXPOWER UNIT_DISPLAYPOWER',
-	['perpp']          = 'UNIT_POWER_FREQUENT UNIT_MAXPOWER UNIT_DISPLAYPOWER',
-	['mana']           = 'UNIT_POWER_FREQUENT UNIT_MAXPOWER UNIT_DISPLAYPOWER',
-	['mana:short']     = 'UNIT_POWER_FREQUENT UNIT_MAXPOWER UNIT_DISPLAYPOWER',
-	['maxmana']        = 'UNIT_MAXPOWER',
-	['maxmana:short']  = 'UNIT_MAXPOWER',
-	['permana']        = 'UNIT_POWER_FREQUENT UNIT_MAXPOWER UNIT_DISPLAYPOWER',
-	['powertype']      = 'UNIT_DISPLAYPOWER',
-	['absorbs']        = 'UNIT_ABSORB_AMOUNT_CHANGED',
-	['hpabsorb']       = 'UNIT_HEALTH UNIT_MAXHEALTH UNIT_ABSORB_AMOUNT_CHANGED UNIT_CONNECTION',
-	['hpabsorb:short'] = 'UNIT_HEALTH UNIT_MAXHEALTH UNIT_ABSORB_AMOUNT_CHANGED UNIT_CONNECTION',
-	['name']           = 'UNIT_NAME_UPDATE',
-	['name:short']     = 'UNIT_NAME_UPDATE',
-	['level']          = 'UNIT_LEVEL PLAYER_LEVEL_UP',
-	['class']          = 'UNIT_NAME_UPDATE',
-	['classname']      = 'UNIT_NAME_UPDATE',
-	['race']           = 'UNIT_NAME_UPDATE',
-	['classification'] = 'UNIT_CLASSIFICATION_CHANGED',
-	['status']         = 'UNIT_CONNECTION',
-	['offline']        = 'UNIT_CONNECTION',
-	['afk']            = 'PLAYER_FLAGS_CHANGED',
-	['dnd']            = 'PLAYER_FLAGS_CHANGED',
-	['resting']        = 'PLAYER_UPDATE_RESTING',
-	['combat']         = 'UNIT_FLAGS PLAYER_REGEN_ENABLED PLAYER_REGEN_DISABLED',
-	['combattime']     = 'PLAYER_REGEN_ENABLED PLAYER_REGEN_DISABLED',
-	['creature']       = 'UNIT_NAME_UPDATE',
-	['creaturefamily'] = 'UNIT_NAME_UPDATE',
-	['creaturetype']   = 'UNIT_NAME_UPDATE',
-	['server']         = 'UNIT_NAME_UPDATE',
-	['target']         = 'UNIT_TARGET UNIT_NAME_UPDATE',
-	['name:target']    = 'UNIT_TARGET UNIT_NAME_UPDATE',
-	['itemlevel']      = 'INSPECT_READY PLAYER_AVG_ITEM_LEVEL_UPDATE UNIT_NAME_UPDATE',
-	['spec']           = 'PLAYER_SPECIALIZATION_CHANGED UNIT_NAME_UPDATE',
-	['title']          = 'UNIT_NAME_UPDATE',
-	['difficulty']     = 'PLAYER_DIFFICULTY_CHANGED ZONE_CHANGED_NEW_AREA',
-	['role']           = 'PLAYER_ROLES_ASSIGNED GROUP_ROSTER_UPDATE',
-	['role:text']      = 'PLAYER_ROLES_ASSIGNED GROUP_ROSTER_UPDATE',
-	['threat']         = 'UNIT_THREAT_LIST_UPDATE UNIT_THREAT_SITUATION_UPDATE PLAYER_TARGET_CHANGED',
-	['range']          = 'PLAYER_TARGET_CHANGED PLAYER_FOCUS_CHANGED',
+AddTag('name', NAME, function(unit) return UnitName(unit) or '' end, SAMPLE.name)
+AddTag('level', 'UNIT_LEVEL PLAYER_LEVEL_UP', function(unit)
+	local level = UnitLevel(unit)
+	return level == -1 and '??' or level
+end, '80')
+AddTag('class', NAME, function(unit) return select(2, UnitClass(unit)) or '' end, 'HUNTER')
+AddTag('classname', NAME, function(unit) return UnitClass(unit) or '' end, 'Hunter')
+AddTag('race', NAME, function(unit) return UnitRace(unit) or '' end, 'Night Elf')
+AddTag('creature', NAME, function(unit) return UnitCreatureFamily(unit) or UnitCreatureType(unit) or '' end, 'Cat')
+AddTag('creaturefamily', NAME, function(unit) return UnitCreatureFamily(unit) or '' end, 'Cat')
+AddTag('creaturetype', NAME, function(unit) return UnitCreatureType(unit) or '' end, 'Beast')
+AddTag('server', NAME, function(unit) return select(2, UnitName(unit)) or GetRealmName() end, 'Tarren Mill')
+
+local CLASSIFICATIONS = { worldboss = 'Boss', rareelite = 'Rare+', elite = '+', rare = 'Rare' }
+AddTag('classification', 'UNIT_CLASSIFICATION_CHANGED', function(unit) return CLASSIFICATIONS[UnitClassification(unit)] or '' end, '')
+
+AddTag('title', NAME, function(unit)
+	local titled, name = UnitPVPName(unit), UnitName(unit)
+	if IsSecret(titled) or IsSecret(name) or not titled or not name or titled == name then return '' end
+	return (titled:gsub(name, ''):gsub('^%s+', ''):gsub('%s+$', ''):gsub(',%s*$', ''))
+end, 'the Exalted')
+
+AddTag('itemlevel', 'INSPECT_READY PLAYER_AVG_ITEM_LEVEL_UPDATE UNIT_NAME_UPDATE', function(unit)
+	local itemLevel = unit == 'player' and select(2, GetAverageItemLevel()) or C_PaperDollInfo.GetInspectItemLevel(unit)
+	return itemLevel > 0 and ('%d'):format(itemLevel) or ''
+end, '639')
+
+AddTag('spec', 'PLAYER_SPECIALIZATION_CHANGED UNIT_NAME_UPDATE', function(unit)
+	if unit == 'player' then
+		local index = C_SpecializationInfo.GetSpecialization()
+		return index and select(2, C_SpecializationInfo.GetSpecializationInfo(index)) or ''
+	end
+	local specID = C_SpecializationInfo.GetInspectSpecialization(unit)
+	if IsSecret(specID) or specID <= 0 then return '' end
+	return select(2, GetSpecializationInfoByID(specID)) or ''
+end, 'Marksmanship')
+
+AddTag('difficulty', 'PLAYER_DIFFICULTY_CHANGED ZONE_CHANGED_NEW_AREA', function()
+	local difficultyID = select(3, GetInstanceInfo())
+	return difficultyID ~= 0 and GetDifficultyInfo(difficultyID) or ''
+end, 'Mythic')
+
+local ROLES = {
+	TANK = { text = 'Tank', icon = ROLE_ICON:format('0:19:22:41') },
+	HEALER = { text = 'Healer', icon = ROLE_ICON:format('20:39:1:20') },
+	DAMAGER = { text = 'DPS', icon = ROLE_ICON:format('20:39:22:41') },
 }
 
-local parentUnitCache = {}
-local function GetParentUnitType(unit)
-	local cached = parentUnitCache[unit]
-	if cached then return cached end
-	local result
-	if unit:match('^boss%d') then result = 'boss'
-	elseif unit:match('target$') then
-		local parent = unit:gsub('target$', '')
-		if parent:match('^boss%d') then result = 'boss'
-		elseif parent == '' then result = 'target'
-		else result = parent end
-	else result = unit end
-	parentUnitCache[unit] = result
-	return result
-end
-
-local reactionColorCodes = {}
-local classColorCodes = {}
-local statusTexts = {}
-do
-	local originalInvalidate = UnitFrames.InvalidateSettingsCache
-	UnitFrames.InvalidateSettingsCache = function(...)
-		wipe(reactionColorCodes)
-		wipe(classColorCodes)
-		wipe(statusTexts)
-		return originalInvalidate(...)
+local function RolePart(part)
+	return function(unit)
+		local role = ROLES[UnitGroupRolesAssigned(unit)]
+		return role and role[part] or ''
 	end
 end
 
-local function GetReactionColorCode(unit, parentUnitType)
-	local reaction = UnitReaction(unit, 'player')
-	if not reaction then return nil end
-	local bucket = reaction >= 5 and 'friendlyNameColor'
-		or reaction >= 4 and 'neutralNameColor'
-		or 'hostileNameColor'
-	local parentType = parentUnitType or GetParentUnitType(unit)
-	local codes = reactionColorCodes[parentType]
-	if not codes then
-		codes = {}
-		reactionColorCodes[parentType] = codes
-	end
-	local code = codes[bucket]
-	if not code then
-		local reactionColor = UnitFrames.GetUnitSettings(parentType)[bucket]
-		code = '|cff' .. Hex(reactionColor[1], reactionColor[2], reactionColor[3])
-		codes[bucket] = code
-	end
-	return code
+AddTag('role', ROLE, RolePart('icon'), ROLES.DAMAGER.icon)
+AddTag('role:text', ROLE, RolePart('text'), ROLES.DAMAGER.text)
+
+AddTag('threat', 'UNIT_THREAT_LIST_UPDATE UNIT_THREAT_SITUATION_UPDATE PLAYER_TARGET_CHANGED', function()
+	if not UnitExists('target') then return '' end
+	local percent = select(3, UnitDetailedThreatSituation('player', 'target'))
+	if IsSecret(percent) or not percent then return '' end
+	return ('%d%%'):format(percent)
+end, '42%')
+AddTag('range', 'PLAYER_TARGET_CHANGED PLAYER_FOCUS_CHANGED', function(unit) return Range.DisplayText(unit) end, '|cff2bff6225-30|r')
+AddTag('combat', 'UNIT_FLAGS PLAYER_REGEN_ENABLED PLAYER_REGEN_DISABLED', function(unit) return UnitAffectingCombat(unit) and COMBAT_ICON or '' end, COMBAT_ICON)
+
+function UnitFrames.StatusText(status)
+	local color = UnitFrames.GetSettings().statusColors[status]
+	return '|cff' .. Hex(color[1], color[2], color[3]) .. status:upper() .. '|r'
 end
 
-local function GetClassColorCode(unit)
-	local _, class = UnitClass(unit)
-	if not class or IsSecret(class) then return nil end
-	local code = classColorCodes[class]
-	if code == nil then
-		local red, green, blue = Tools.GetUnitClassColor(unit)
-		code = red and ('|cff' .. Hex(red, green, blue)) or false
-		classColorCodes[class] = code
-	end
-	return code or nil
+local function DeadText(unit)
+	if UnitIsGhost(unit) then return UnitFrames.StatusText('Ghost') end
+	return UnitIsDead(unit) and UnitFrames.StatusText('Dead') or ''
 end
 
-local function ClassColoredName(unit, name, parentUnitType)
-	local code
-	if UnitIsPlayer(unit) then
-		code = GetClassColorCode(unit)
+local function OfflineText(unit)
+	return UnitIsConnected(unit) and '' or UnitFrames.StatusText('Offline')
+end
+
+AddTag('status', 'UNIT_CONNECTION', function(unit) return UnitIsConnected(unit) and DeadText(unit) or OfflineText(unit) end, '')
+AddTag('dead', nil, DeadText, '')
+AddTag('offline', 'UNIT_CONNECTION', OfflineText, '')
+AddTag('afk', 'PLAYER_FLAGS_CHANGED', function(unit) return UnitIsAFK(unit) and UnitFrames.StatusText('AFK') or '' end, '')
+AddTag('dnd', 'PLAYER_FLAGS_CHANGED', function(unit) return UnitIsDND(unit) and UnitFrames.StatusText('DND') or '' end, '')
+
+-- the game does this one, we only fake it in previews
+samples.group = '3'
+
+-- targettarget uses the target's name colors, a vehicle uses yours
+local function NameColorSettings(unit)
+	local owner = unit:gsub('target$', ''):gsub('%d+$', '')
+	if owner == '' then owner = 'target' end
+	return UnitFrames.GetUnitSettings(owner) or UnitFrames.GetUnitSettings('player')
+end
+
+local function ColoredTargetName(unit, limit)
+	local target = unit .. 'target'
+	local name = UnitName(target)
+	if not IsSecret(name) and (not name or name == '') then return end
+	if limit then name = Tools.TruncateName(name, limit) end
+
+	local red, green, blue
+	if UnitIsPlayer(target) then
+		red, green, blue = Tools.GetUnitClassColor(target)
 	else
-		code = GetReactionColorCode(unit, parentUnitType)
+		local reaction = UnitReaction(target, 'player')
+		if reaction then red, green, blue = UnitFrames.ReactionColor(NameColorSettings(unit), reaction) end
 	end
-	if not code then return name end
-	return WrapString(name, code, '|r')
+	if not red then return name end
+	return C_StringUtil.WrapString(name, '|cff' .. Hex(red, green, blue), '|r')
 end
 
-local function StatusText(status)
-	local text = statusTexts[status]
-	if not text then
-		local color = UnitFrames.GetSettings().statusColors[status]
-		text = '|cff' .. Hex(color[1], color[2], color[3]) .. status:upper() .. '|r'
-		statusTexts[status] = text
+AddTag('target', 'UNIT_TARGET UNIT_NAME_UPDATE', function(unit) return ColoredTargetName(unit) or '' end, SAMPLE.targetColor .. SAMPLE.target .. '|r')
+
+-- [name:short5], people type any number
+local function AddShortNameTag(tag, limit)
+	AddTag(tag, NAME, function(unit)
+		local name = UnitName(unit)
+		return name and Tools.TruncateName(name, limit) or ''
+	end, Tools.TruncateName(SAMPLE.name, limit))
+end
+
+-- [name5:target8>], both numbers and the arrow are optional
+local function AddNameAndTargetTag(tag, nameLimit, targetLimit, separator)
+	local pair = '%s |cFFFFFFFF' .. (separator ~= '' and separator or '>'):gsub('%%', '%%%%') .. '|r %s'
+	local function Cut(name, limit) return limit and Tools.TruncateName(name, limit) or name end
+
+	AddTag(tag, 'UNIT_TARGET UNIT_NAME_UPDATE', function(unit)
+		local name = Cut(UnitName(unit) or '', nameLimit)
+		local target = ColoredTargetName(unit, targetLimit)
+		if not target then return name end
+		return pair:format(name, target)
+	end, pair:format(Cut(SAMPLE.name, nameLimit), SAMPLE.targetColor .. Cut(SAMPLE.target, targetLimit) .. '|r'))
+end
+
+local function KnowsTag(tag)
+	if samples[tag] then return true end
+	local shortLength = tag:match('^name:short(%d*)$')
+	if shortLength then
+		AddShortNameTag(tag, tonumber(shortLength) or SHORT_NAME_LENGTH)
+		return true
 	end
-	return text
-end
-UnitFrames.StatusText = StatusText
-
-local combatStartTime = 0
-local combatTimerText = ''
-
-local function FormatCombatTime(seconds)
-	local minutes = floor(seconds / 60)
-	local wholeSeconds = floor(seconds % 60)
-	local tenths = floor((seconds * 10) % 10)
-	return format('%02d:%02d.%d', minutes, wholeSeconds, tenths)
+	local nameLimit, targetLimit, separator = tag:match('^name(%d*):target(%d*)(.*)$')
+	if not nameLimit then return false end
+	AddNameAndTargetTag(tag, tonumber(nameLimit), tonumber(targetLimit), separator)
+	return true
 end
 
-local Handlers = {
-	['hp'] = function(unit)
-		if UnitIsDeadOrGhost(unit) then return 'Dead' end
-		return UnitHealth(unit)
-	end,
-	['hp:short'] = function(unit)
-		if UnitIsDeadOrGhost(unit) then return 'Dead' end
-		return Abbreviate(UnitHealth(unit))
-	end,
-	['maxhp'] = UnitHealthMax,
-	['maxhp:short'] = function(unit) return Abbreviate(UnitHealthMax(unit)) end,
-	['perhp'] = function(unit) return format('%d', UnitHealthPercent(unit, true, ScaleTo100)) end,
-	['pp'] = UnitPower,
-	['pp:short'] = function(unit) return Abbreviate(UnitPower(unit)) end,
-	['maxpp'] = UnitPowerMax,
-	['maxpp:short'] = function(unit) return Abbreviate(UnitPowerMax(unit)) end,
-	['perpp'] = function(unit) return format('%d', UnitPowerPercent(unit, nil, true, ScaleTo100)) end,
-	['mana'] = function(unit) return UnitPower(unit, PowerTypeMana) end,
-	['mana:short'] = function(unit) return Abbreviate(UnitPower(unit, PowerTypeMana)) end,
-	['maxmana'] = function(unit) return UnitPowerMax(unit, PowerTypeMana) end,
-	['maxmana:short'] = function(unit) return Abbreviate(UnitPowerMax(unit, PowerTypeMana)) end,
-	['permana'] = function(unit)
-		return format('%d', UnitPowerPercent(unit, PowerTypeMana, true, ScaleTo100))
-	end,
-	['powertype'] = function(unit) local _, tokenName = UnitPowerType(unit) return tokenName or 'Mana' end,
-	['absorbs'] = function(unit) return Abbreviate(UnitGetTotalAbsorbs(unit)) end,
-	['hpabsorb'] = function(unit)
-		if UnitIsDeadOrGhost(unit) then return 'Dead' end
-		return HealthPlusAbsorb(unit)
-	end,
-	['hpabsorb:short'] = function(unit)
-		if UnitIsDeadOrGhost(unit) then return 'Dead' end
-		return Abbreviate(HealthPlusAbsorb(unit))
-	end,
-	['name'] = function(unit) return UnitName(unit) or '' end,
-	['name:short'] = function(unit) local name = UnitName(unit) return name and Tools.TruncateName(name, 10) or '' end,
-	['level'] = function(unit) local level = UnitLevel(unit) return level == -1 and '??' or level end,
-	['class'] = function(unit) local _, class = UnitClass(unit) return class or '' end,
-	['classname'] = function(unit) return UnitClass(unit) or '' end,
-	['race'] = function(unit) return UnitRace(unit) or '' end,
-	['classification'] = function(unit)
-		local classification = UnitClassification(unit)
-		if classification == 'worldboss' then return 'Boss'
-		elseif classification == 'rareelite' then return 'Rare+'
-		elseif classification == 'elite' then return '+'
-		elseif classification == 'rare' then return 'Rare' end
-		return ''
-	end,
-	['status'] = function(unit)
-		if not UnitIsConnected(unit) then return StatusText('Offline')
-		elseif UnitIsGhost(unit) then return StatusText('Ghost')
-		elseif UnitIsDead(unit) then return StatusText('Dead') end
-		return ''
-	end,
-	['dead'] = function(unit)
-		if UnitIsGhost(unit) then return StatusText('Ghost') end
-		if UnitIsDead(unit) then return StatusText('Dead') end
-		return ''
-	end,
-	['offline'] = function(unit) return not UnitIsConnected(unit) and StatusText('Offline') or '' end,
-	['afk'] = function(unit) return UnitIsAFK(unit) and StatusText('AFK') or '' end,
-	['dnd'] = function(unit) return UnitIsDND(unit) and StatusText('DND') or '' end,
+local function ReadSample(tag, health, power)
+	if not KnowsTag(tag) then return end
+	local sample = samples[tag]
+	if type(sample) == 'function' then return sample(health, power) end
+	return sample
+end
 
-	['resting'] = function(unit)
-		if unit ~= 'player' and unit ~= 'vehicle' then return '' end
-		return IsResting() and restingFrames[restingIndex] or ''
-	end,
-	['combat'] = function(unit) return UnitAffectingCombat(unit) and COMBAT_ICON or '' end,
-	['combattime'] = function() return combatTimerText end,
-	['range'] = function(unit) return Range.DisplayText(unit) end,
-	['threat'] = function()
-		if not UnitExists('target') then return '' end
-		local _, _, threatPercent = UnitDetailedThreatSituation('player', 'target')
-		if threatPercent and not IsSecret(threatPercent) then return format('%d%%', threatPercent) end
-		return ''
-	end,
-	['creature'] = function(unit) return UnitCreatureFamily(unit) or UnitCreatureType(unit) or '' end,
-	['creaturefamily'] = function(unit) return UnitCreatureFamily(unit) or '' end,
-	['creaturetype'] = function(unit) return UnitCreatureType(unit) or '' end,
-	['server'] = function(unit) local _, realm = UnitName(unit) return realm or GetRealmName() end,
-	['target'] = function(unit)
-		local targetUnit = unit .. 'target'
-		local targetName = UnitName(targetUnit)
-		return targetName and ClassColoredName(targetUnit, targetName, GetParentUnitType(unit)) or ''
-	end,
-	['name:target'] = function(unit)
-		local name = UnitName(unit) or ''
-		local targetUnit = unit .. 'target'
-		local targetName = UnitName(targetUnit)
-		if targetName then
-			return format('%s |cFFFFFFFF>|r %s', name, ClassColoredName(targetUnit, targetName, GetParentUnitType(unit)))
-		end
-		return name
-	end,
-	['itemlevel'] = function(unit)
-		if unit == 'player' then
-			local _, equipped = GetAverageItemLevel()
-			return format('%d', equipped)
-		end
-		local itemLevel = GetInspectItemLevel(unit)
-		if itemLevel > 0 then return format('%d', itemLevel) end
-		return ''
-	end,
-	['spec'] = function(unit)
-		if unit == 'player' then
-			local specialization = GetSpecialization()
-			if specialization then
-				local _, name = GetSpecializationInfo(specialization)
-				return name or ''
-			end
-			return ''
-		end
-		local specID = GetInspectSpecialization(unit)
-		if not IsSecret(specID) and specID > 0 then
-			local _, name = GetSpecializationInfoByID(specID)
-			return name or ''
-		end
-		return ''
-	end,
-	['title'] = function(unit)
-		local name = UnitPVPName(unit)
-		local plainName = UnitName(unit)
-		if IsSecret(name) or IsSecret(plainName) then return '' end
-		if name and plainName and name ~= plainName then
-			return name:gsub(plainName, ''):gsub('^%s+', ''):gsub('%s+$', ''):gsub(',%s*$', '')
-		end
-		return ''
-	end,
-	['difficulty'] = function()
-		local _, _, difficultyID = GetInstanceInfo()
-		if difficultyID == 0 then return '' end
-		return GetDifficultyInfo(difficultyID) or ''
-	end,
-	['role'] = function(unit)
-		local role = UnitGroupRolesAssigned(unit)
-		if role == 'TANK' then return '|TInterface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES:14:14:0:0:64:64:0:19:22:41|t'
-		elseif role == 'HEALER' then return '|TInterface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES:14:14:0:0:64:64:20:39:1:20|t'
-		elseif role == 'DAMAGER' then return '|TInterface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES:14:14:0:0:64:64:20:39:22:41|t'
-		end
-		return ''
-	end,
-	['role:text'] = function(unit)
-		local role = UnitGroupRolesAssigned(unit)
-		if role == 'TANK' then return 'Tank'
-		elseif role == 'HEALER' then return 'Healer'
-		elseif role == 'DAMAGER' then return 'DPS'
-		end
-		return ''
-	end,
-}
+function UnitFrames.ParsePreviewTags(format, health, power)
+	return (format:gsub('%[(.-)%]', function(tag) return ReadSample(tag, health, power) end))
+end
 
 for _, event in ipairs({ 'INSPECT_READY', 'PLAYER_AVG_ITEM_LEVEL_UPDATE', 'PLAYER_DIFFICULTY_CHANGED', 'ZONE_CHANGED_NEW_AREA', 'PLAYER_ROLES_ASSIGNED' }) do
-	oUF.Tags.SharedEvents[event] = true
+	Tags.SharedEvents[event] = true
 end
-oUF.Tags.SharedEvents.UNIT_THREAT_LIST_UPDATE = 'target'
+Tags.SharedEvents.UNIT_THREAT_LIST_UPDATE = 'target'
 
-for tag, handler in pairs(Handlers) do
-	oUF.Tags.Methods['bui:' .. tag] = handler
-	oUF.Tags.Events['bui:' .. tag] = TagEvents[tag]
-end
+-- no event fires for these two, so we tick them ourselves
+local tagged = {}
+local ticking = { resting = {}, combattime = {} }
 
-local directGroups = {
-	resting = { fontStrings = {}, count = 0 },
-	combattime = { fontStrings = {}, count = 0 },
-}
-local taggedStrings = {}
-local directCacheDirty = true
-
-local function CacheDirectFontStrings()
-	if not directCacheDirty then return end
-	directCacheDirty = false
-
-	for _, groupData in pairs(directGroups) do
-		wipe(groupData.fontStrings)
-		groupData.count = 0
-	end
-
-	for fontString, frame in pairs(taggedStrings) do
-		local tagString = frame._unitType == 'player' and fontString.UpdateTag and fontString._tagString
-		if tagString then
-			for tagName, groupData in pairs(directGroups) do
-				if tagString:find(tagName, 1, true) then
-					groupData.count = groupData.count + 1
-					groupData.fontStrings[groupData.count] = fontString
-				end
-			end
+local function CollectTicking()
+	for name, list in pairs(ticking) do
+		wipe(list)
+		for fontString, frame in pairs(tagged) do
+			local isLive = frame.unitType == 'player' and fontString.UpdateTag
+			if isLive and fontString.tagText:find(name, 1, true) then list[#list + 1] = fontString end
 		end
 	end
 end
 
-local function UpdateDirectGroup(group)
-	local groupData = directGroups[group]
-	for fontStringIndex = 1, groupData.count do
-		local fontString = groupData.fontStrings[fontStringIndex]
+local function UpdateTicking(name)
+	for _, fontString in ipairs(ticking[name]) do
 		if fontString.UpdateTag and fontString:IsVisible() then fontString:UpdateTag() end
 	end
 end
 
-local UpdateRestingTags = function()
-	restingIndex = restingIndex % #restingFrames + 1
-	UpdateDirectGroup('resting')
-end
+-- the zzz, one letter lights up after the other
+local RESTING_STEPS = {
+	{ 1, 0.5, 0.3 }, { 0.8, 0.7, 0.3 }, { 0.55, 1, 0.37 },
+	{ 0.4, 0.8, 0.55 }, { 0.3, 0.55, 1 }, { 0.3, 0.4, 0.8 },
+	{ 0.3, 0.3, 0.55 }, { 0.3, 0.3, 0.37 }, { 0.37, 0.3, 0.3 },
+	{ 0.55, 0.3, 0.3 }, { 0.75, 0.37, 0.3 }, { 0.9, 0.4, 0.3 },
+}
+local resting = { texts = {}, step = 1 }
 
-local function StartRestingAnimation()
-	if restingTicker then return end
-	restingIndex = 1
-	restingTicker = C_Timer.NewTicker(0.1, UpdateRestingTags)
-end
-
-local function StopRestingAnimation()
-	if not restingTicker then return end
-	restingTicker:Cancel()
-	restingTicker = nil
-	UpdateDirectGroup('resting')
-end
-
-do
-	local function OnRestingEvent()
-		CacheDirectFontStrings()
-		if IsResting() and not InCombatLockdown() and not UnitAffectingCombat('player') and directGroups.resting.count > 0 then
-			StartRestingAnimation()
-		else
-			StopRestingAnimation()
+local function BuildRestingTexts(red, green, blue)
+	for index, step in ipairs(RESTING_STEPS) do
+		local text = ''
+		for letter, brightness in ipairs(step) do
+			text = text .. '|cff' .. Hex(red * brightness, green * brightness, blue * brightness) .. (letter == 1 and 'Z' or 'z') .. '|r'
 		end
+		resting.texts[index] = text
 	end
-	BUI.Events:Register('PLAYER_UPDATE_RESTING', 'UF.Tags.Resting', OnRestingEvent)
-	BUI.Events:Register('PLAYER_ENTERING_WORLD', 'UF.Tags.Resting', OnRestingEvent)
-	BUI.Events:Register('PLAYER_REGEN_DISABLED', 'UF.Tags.Resting', OnRestingEvent)
-	BUI.Events:Register('PLAYER_REGEN_ENABLED', 'UF.Tags.Resting', OnRestingEvent)
 end
 
-do
-	local combatTicker
-	local groupWatchActive = false
+BuildRestingTexts(1, 1, 1)
 
-	local IsGroupInCombat = Tools.IsGroupInCombat
+AddTag('resting', 'PLAYER_UPDATE_RESTING', function(unit)
+	if unit ~= 'player' and unit ~= 'vehicle' then return '' end
+	return IsResting() and resting.texts[resting.step] or ''
+end, function() return resting.texts[1] end)
 
-	local UpdateCombatTimerTags = function()
-		if directGroups.combattime.count == 0 then return end
-		combatTimerText = FormatCombatTime(GetTime() - combatStartTime)
-		UpdateDirectGroup('combattime')
+local function NextRestingStep()
+	resting.step = resting.step % #RESTING_STEPS + 1
+	UpdateTicking('resting')
+end
+
+local function StopResting()
+	if not resting.ticker then return end
+	resting.ticker:Cancel()
+	resting.ticker = nil
+	UpdateTicking('resting')
+end
+
+local function CheckResting()
+	CollectTicking()
+	if not IsResting() or InCombatLockdown() or UnitAffectingCombat('player') or #ticking.resting == 0 then
+		StopResting()
+	elseif not resting.ticker then
+		resting.step = 1
+		resting.ticker = C_Timer.NewTicker(TICK_SECONDS, NextRestingStep)
 	end
+end
 
-	local function StopWatchingGroup()
-		if not groupWatchActive then return end
-		groupWatchActive = false
-		BUI.Events:Unregister('UNIT_FLAGS',          'UF.Tags.CombatTimer.GroupWatch')
-		BUI.Events:Unregister('PLAYER_DEAD',         'UF.Tags.CombatTimer.GroupWatch')
-		BUI.Events:Unregister('GROUP_ROSTER_UPDATE', 'UF.Tags.CombatTimer.GroupWatch')
-	end
+for _, event in ipairs({ 'PLAYER_UPDATE_RESTING', 'PLAYER_ENTERING_WORLD', 'PLAYER_REGEN_DISABLED', 'PLAYER_REGEN_ENABLED' }) do
+	BUI.Events:Register(event, 'UF.Tags.Resting', CheckResting)
+end
 
-	local function StartCombatTimer()
-		if combatTicker then return end
-		CacheDirectFontStrings()
-		if directGroups.combattime.count == 0 then return end
-		combatStartTime = GetTime()
-		combatTimerText = FormatCombatTime(0)
-		combatTicker = C_Timer.NewTicker(0.1, UpdateCombatTimerTags)
-	end
+-- keeps counting while you're dead and the group is still at it
+local combat = { text = '' }
 
-	local function FinalizeStop()
+AddTag('combattime', 'PLAYER_REGEN_ENABLED PLAYER_REGEN_DISABLED', function() return combat.text end, '01:23.4')
+
+local function UpdateCombatTime()
+	local seconds = GetTime() - combat.start
+	combat.text = ('%02d:%02d.%d'):format(math.floor(seconds / 60), math.floor(seconds % 60), math.floor(seconds * 10 % 10))
+	UpdateTicking('combattime')
+end
+
+local function StopWatchingGroup()
+	if not combat.watchingGroup then return end
+	combat.watchingGroup = false
+	BUI.Events:UnregisterAll('UF.Tags.GroupCombat')
+end
+
+local function StartCombatTime()
+	StopWatchingGroup()
+	if combat.ticker then return end
+	CollectTicking()
+	if #ticking.combattime == 0 then return end
+	combat.start = GetTime()
+	UpdateCombatTime()
+	combat.ticker = C_Timer.NewTicker(TICK_SECONDS, UpdateCombatTime)
+end
+
+local function StopCombatTime()
+	StopWatchingGroup()
+	if not combat.ticker then return end
+	combat.ticker:Cancel()
+	combat.ticker = nil
+	combat.text = ''
+	CollectTicking()
+	UpdateTicking('combattime')
+end
+
+local CheckGroupCombat = BUI.Dispatcher.New(function()
+	if UnitAffectingCombat('player') then
 		StopWatchingGroup()
-		if not combatTicker then return end
-		combatTicker:Cancel()
-		combatTicker = nil
-		combatTimerText = ''
-		CacheDirectFontStrings()
-		UpdateDirectGroup('combattime')
+	elseif not Tools.IsGroupInCombat() then
+		StopCombatTime()
 	end
+end)
 
-	local GroupCombatCheck = BUI.Dispatcher.New(function()
-		if UnitAffectingCombat('player') then
-			StopWatchingGroup()
-			return
-		end
-		if not IsGroupInCombat() then
-			FinalizeStop()
-		end
-	end)
+local function WatchGroupUnits()
+	BUI.Events:RegisterUnit('UNIT_FLAGS', Tools.GroupWatchUnits(), 'UF.Tags.GroupCombat', CheckGroupCombat)
+	CheckGroupCombat()
+end
 
-	local function OnGroupCombatSignal()
-		GroupCombatCheck()
-	end
-
-	local function WatchGroupUnits()
-		BUI.Events:RegisterUnit('UNIT_FLAGS', Tools.GroupWatchUnits(), 'UF.Tags.CombatTimer.GroupWatch', OnGroupCombatSignal)
-	end
-
-	local function OnRosterWhileWatching()
+local function OnLeftCombat()
+	if not combat.ticker or not IsInGroup() or not Tools.IsGroupInCombat() then
+		StopCombatTime()
+	elseif not combat.watchingGroup then
+		combat.watchingGroup = true
+		BUI.Events:Register('PLAYER_DEAD', 'UF.Tags.GroupCombat', CheckGroupCombat)
+		BUI.Events:Register('GROUP_ROSTER_UPDATE', 'UF.Tags.GroupCombat', WatchGroupUnits)
 		WatchGroupUnits()
-		OnGroupCombatSignal()
 	end
-
-	local function StartWatchingGroup()
-		if groupWatchActive then return end
-		groupWatchActive = true
-		WatchGroupUnits()
-		BUI.Events:Register('PLAYER_DEAD',         'UF.Tags.CombatTimer.GroupWatch', OnGroupCombatSignal)
-		BUI.Events:Register('GROUP_ROSTER_UPDATE', 'UF.Tags.CombatTimer.GroupWatch', OnRosterWhileWatching)
-		OnGroupCombatSignal()
-	end
-
-	local function OnPlayerLeftCombat()
-		if combatTicker and IsInGroup() and IsGroupInCombat() then
-			StartWatchingGroup()
-		else
-			FinalizeStop()
-		end
-	end
-
-	local function OnCombatTimerEvent(event)
-		if event == 'PLAYER_REGEN_DISABLED' then
-			StopWatchingGroup()
-			StartCombatTimer()
-		elseif event == 'PLAYER_REGEN_ENABLED' then
-			OnPlayerLeftCombat()
-		elseif event == 'PLAYER_ENTERING_WORLD' then
-			CacheDirectFontStrings()
-			if UnitAffectingCombat('player') then
-				StopWatchingGroup()
-				StartCombatTimer()
-			else
-				OnPlayerLeftCombat()
-			end
-		end
-	end
-	BUI.Events:Register('PLAYER_REGEN_DISABLED', 'UF.Tags.CombatTimer', OnCombatTimerEvent)
-	BUI.Events:Register('PLAYER_REGEN_ENABLED', 'UF.Tags.CombatTimer', OnCombatTimerEvent)
-	BUI.Events:Register('PLAYER_ENTERING_WORLD', 'UF.Tags.CombatTimer', OnCombatTimerEvent)
 end
 
-local function EnsureRegistered(tagName)
-	if oUF.Tags.Methods['bui:' .. tagName] then return true end
+BUI.Events:Register('PLAYER_REGEN_DISABLED', 'UF.Tags.CombatTime', StartCombatTime)
+BUI.Events:Register('PLAYER_REGEN_ENABLED', 'UF.Tags.CombatTime', OnLeftCombat)
+BUI.Events:Register('PLAYER_ENTERING_WORLD', 'UF.Tags.CombatTime', function()
+	if UnitAffectingCombat('player') then StartCombatTime() else OnLeftCombat() end
+end)
 
-	local shortLength = tagName:match('^name:short(%d+)$')
-	if shortLength then
-		local limit = tonumber(shortLength)
-		oUF.Tags.Methods['bui:' .. tagName] = function(unit) local name = UnitName(unit) return name and Tools.TruncateName(name, limit) or '' end
-		oUF.Tags.Events['bui:' .. tagName] = 'UNIT_NAME_UPDATE'
-		return true
-	end
-
-	local nameLength, targetLength, separator = tagName:match('^name(%d*):target(%d*)(.*)$')
-	if nameLength then
-		local nameLimit = tonumber(nameLength)
-		local targetLimit = tonumber(targetLength)
-		if separator == '' then separator = '>' end
-		oUF.Tags.Methods['bui:' .. tagName] = function(unit)
-			local name = UnitName(unit) or ''
-			local targetUnit = unit .. 'target'
-			local targetName = UnitName(targetUnit)
-			if nameLimit then name = Tools.TruncateName(name, nameLimit) end
-			if targetName and (IsSecret(targetName) or targetName ~= '') then
-				if targetLimit then targetName = Tools.TruncateName(targetName, targetLimit) end
-				targetName = ClassColoredName(targetUnit, targetName, GetParentUnitType(unit))
-				return format('%s |cFFFFFFFF%s|r %s', name, separator, targetName)
-			end
-			return name
-		end
-		oUF.Tags.Events['bui:' .. tagName] = 'UNIT_TARGET UNIT_NAME_UPDATE'
-		return true
-	end
-	return false
-end
-
-local function ConvertTag(tag)
-	if EnsureRegistered(tag) then return '[bui:' .. tag .. ']' end
-end
-
-function UnitFrames.ConvertTagFormat(formatString)
-	return (formatString:gsub('%[(.-)%]', ConvertTag))
-end
-
-local TAG_FIELDS = { 'Name', 'HealthText', 'PowerText', 'LevelText', 'StatusText' }
-UnitFrames.TAG_FIELDS = TAG_FIELDS
-
-local FALLBACK_FORMATS = { nameFormat = '[name]', healthFormat = '[perhp]%', powerFormat = '[perpp]%', statusFormat = '[status]' }
-
-function UnitFrames.ResolveTextFormat(unitSettings, settings, key)
+function UnitFrames.ResolveTextFormat(unitSettings, key)
 	local value = unitSettings[key]
 	if value and value ~= '' then return value end
-	value = settings[key]
-	if value ~= '' then return value end
-	return FALLBACK_FORMATS[key] or value
+	return UnitFrames.GetSettings()[key]
 end
 
-local function RangeInterval(converted)
-	if not converted:find(RANGE_TAG, 1, true) then return nil end
-	local rest = converted:gsub(RANGE_PATTERN, '')
-	if rest:find('[', 1, true) then return MIXED_RANGE_SECONDS end
-	return Range.POLL_SECONDS
+-- range has no events either. alone it can take its time, next to health it can't
+local function RangeInterval(text)
+	if not text:find('[bui:range]', 1, true) then return end
+	local others = text:gsub('%[bui:range%]', '')
+	return others:find('[', 1, true) and MIXED_RANGE_SECONDS or Range.POLL_SECONDS
 end
 
-local function ApplyTag(frame, fontString, formatString)
-	local converted = UnitFrames.ConvertTagFormat(formatString)
-	fontString._tagString = converted
-	taggedStrings[fontString] = frame
-	fontString.frequentUpdates = RangeInterval(converted)
-	frame:Tag(fontString, converted)
+local function ApplyTag(frame, fontString, format)
+	-- tags we don't know are left for the library, it has its own
+	local text = format:gsub('%[(.-)%]', function(tag)
+		if tag ~= 'group' and KnowsTag(tag) then return '[bui:' .. tag .. ']' end
+	end)
+	fontString.tagText = text
+	fontString.frequentUpdates = RangeInterval(text)
+	tagged[fontString] = frame
+	frame:Tag(fontString, text)
 end
 
-function UnitFrames.TagFontStrings(frame)
-	directCacheDirty = true
-	local unitType = frame._unitType
-	local settings = UnitFrames.GetSettings()
-	local unitSettings = UnitFrames.GetUnitSettings(unitType)
+local function CustomFont(entry)
+	if not entry.font or entry.font == BUI.C.GLOBAL_OPTION then return UnitFrames.GetFont() end
+	return sharedMedia:Fetch('font', entry.font, true) or UnitFrames.GetFont()
+end
 
-	for _, key in ipairs(TAG_FIELDS) do
-		local fontString = frame[key]
-		frame:Untag(fontString)
-		fontString._tagString = nil
-	end
-
-	if (unitType == 'player' or unitType == 'pet') and unitSettings.customName ~= '' then
-		frame.Name:SetText(unitSettings.customName)
-	else
-		ApplyTag(frame, frame.Name, UnitFrames.ResolveTextFormat(unitSettings, settings, 'nameFormat'))
-	end
-	ApplyTag(frame, frame.HealthText, UnitFrames.ResolveTextFormat(unitSettings, settings, 'healthFormat'))
-	ApplyTag(frame, frame.PowerText, UnitFrames.ResolveTextFormat(unitSettings, settings, 'powerFormat'))
-	ApplyTag(frame, frame.StatusText, UnitFrames.ResolveTextFormat(unitSettings, settings, 'statusFormat'))
-	if settings.levelFormat ~= '' then ApplyTag(frame, frame.LevelText, settings.levelFormat) end
-
-	UnitFrames.ApplyCustomTags(frame)
-
-	if unitType == 'player' then CacheDirectFontStrings() end
+local function StyleCustomTag(fontString, entry, overlay)
+	local point, color = entry.point, entry.color
+	Pixel.ApplyFont(fontString, entry.fontSize, CustomFont(entry))
+	fontString:SetDrawLayer(entry.drawLayer, entry.drawSubLevel)
+	fontString:ClearAllPoints()
+	fontString:SetPoint(point, overlay, point, entry.x, entry.y)
+	fontString:SetJustifyH(point:match('LEFT') or point:match('RIGHT') or 'CENTER')
+	fontString:SetTextColor(color[1], color[2], color[3], color[4] or 1)
+	fontString:SetWordWrap(false)
+	fontString:SetNonSpaceWrap(false)
+	if entry.tag:find('[resting]', 1, true) then BuildRestingTexts(color[1], color[2], color[3]) end
 end
 
 function UnitFrames.ApplyCustomTags(frame)
-	directCacheDirty = true
-	local unitSettings = UnitFrames.GetUnitSettings(frame._unitType)
-	local font = UnitFrames.GetFont()
-	local overlay = frame.TextOverlay
-	local fontStrings = frame._customTags
-	if not fontStrings then
-		fontStrings = {}
-		frame._customTags = fontStrings
-	end
-
-	for _, fontString in ipairs(fontStrings) do
+	frame.customTags = frame.customTags or {}
+	for _, fontString in pairs(frame.customTags) do
 		frame:Untag(fontString)
 		fontString:Hide()
 	end
 
-	for tagIndex, entry in ipairs(unitSettings.customTags) do
-		local tag = entry.tag
-		if tag and tag ~= '' and entry.enabled ~= false then
-			local fontString = fontStrings[tagIndex]
-			if not fontString then
-				fontString = overlay:CreateFontString(nil, 'OVERLAY')
-				fontStrings[tagIndex] = fontString
-			end
-
-			local tagFont = font
-			if entry.font and entry.font ~= GLOBAL_OPTION then
-				tagFont = sharedMedia:Fetch('font', entry.font, true) or font
-			end
-			local point = entry.point
-			Pixel.ApplyFont(fontString, entry.fontSize, tagFont)
-			fontString:SetDrawLayer(entry.drawLayer, entry.drawSubLevel)
-			fontString:ClearAllPoints()
-			fontString:SetPoint(point, overlay, point, entry.x, entry.y)
-			fontString:SetJustifyH(point:find('LEFT', 1, true) and 'LEFT' or point:find('RIGHT', 1, true) and 'RIGHT' or 'CENTER')
-			fontString:SetWordWrap(false)
-			fontString:SetNonSpaceWrap(false)
-
-			local color = entry.color
-			fontString:SetTextColor(color[1], color[2], color[3], color[4] or 1)
-			if tag:find('[resting]', 1, true) then BuildRestingFrames(color[1], color[2], color[3]) end
-
-			ApplyTag(frame, fontString, tag)
+	for index, entry in ipairs(UnitFrames.GetUnitSettings(frame.unitType).customTags) do
+		if entry.tag and entry.tag ~= '' and entry.enabled ~= false then
+			local fontString = frame.customTags[index] or frame.TextOverlay:CreateFontString(nil, 'OVERLAY')
+			frame.customTags[index] = fontString
+			StyleCustomTag(fontString, entry, frame.TextOverlay)
+			ApplyTag(frame, fontString, entry.tag)
 			fontString:Show()
 		end
 	end
 end
 
-local PreviewCache = {}
-local PreviewTags = {
-	['hp'] = function(healthPercent) return tostring(floor(healthPercent * 5000000)) end,
-	['hp:short'] = function(healthPercent) return Abbreviate(floor(healthPercent * 5000000)) end,
-	['maxhp'] = function() return '500000000' end,
-	['maxhp:short'] = function() return Abbreviate(500000000) end,
-	['perhp'] = function(healthPercent) return tostring(healthPercent) end,
-	['pp'] = function(_, powerPercent) return tostring(floor(powerPercent * 100)) end,
-	['pp:short'] = function(_, powerPercent) return Abbreviate(floor(powerPercent * 100)) end,
-	['maxpp'] = function() return '10000' end,
-	['maxpp:short'] = function() return Abbreviate(10000) end,
-	['perpp'] = function(_, powerPercent) return tostring(powerPercent) end,
-	['mana'] = function() return '8000' end,
-	['mana:short'] = function() return '8K' end,
-	['maxmana'] = function() return '10000' end,
-	['maxmana:short'] = function() return '10K' end,
-	['permana'] = function() return '80' end,
-	['powertype'] = function() return 'Mana' end,
-	['absorbs'] = function() return '0' end,
-	['hpabsorb'] = function(healthPercent) return tostring(floor(healthPercent * 5000000)) end,
-	['hpabsorb:short'] = function(healthPercent) return Abbreviate(floor(healthPercent * 5000000)) end,
-	['name'] = function() return 'Bluetempest' end,
-	['name:short'] = function() return 'Bluetempes' end,
-	['level'] = function() return '80' end,
-	['class'] = function() return 'HUNTER' end,
-	['classname'] = function() return 'Hunter' end,
-	['race'] = function() return 'Night Elf' end,
-	['classification'] = function() return '' end,
-	['status'] = function() return '' end,
-	['dead'] = function() return '' end,
-	['offline'] = function() return '' end,
-	['afk'] = function() return '' end,
-	['dnd'] = function() return '' end,
-	['resting'] = function() return restingFrames[1] end,
-	['combat'] = function() return COMBAT_ICON end,
-	['combattime'] = function() return '01:23.4' end,
-	['range'] = function() return '|cff2bff6225-30|r' end,
-	['creature'] = function() return 'Cat' end,
-	['creaturefamily'] = function() return 'Cat' end,
-	['creaturetype'] = function() return 'Beast' end,
-	['server'] = function() return 'Tarren Mill' end,
-	['target'] = function() return '|cFFC79C6ERagnaros|r' end,
-	['name:target'] = function() return 'Bluetempest |cFFFFFFFF>|r |cFFC79C6ERagnaros|r' end,
-	['group'] = function() return '3' end,
-	['itemlevel'] = function() return '639' end,
-	['spec'] = function() return 'Marksmanship' end,
-	['title'] = function() return 'the Exalted' end,
-	['difficulty'] = function() return 'Mythic' end,
-	['role'] = function() return '|TInterface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES:14:14:0:0:64:64:20:39:22:41|t' end,
-	['role:text'] = function() return 'DPS' end,
-	['threat'] = function() return '42%' end,
-}
+function UnitFrames.TagFontStrings(frame)
+	local settings, unitSettings = UnitFrames.GetSettings(), UnitFrames.GetUnitSettings(frame.unitType)
+	for _, key in ipairs(UnitFrames.TAG_FIELDS) do frame:Untag(frame[key]) end
 
-local function ResolvePreviewTag(tag)
-	if PreviewTags[tag] then return PreviewTags[tag] end
-	local shortLength = tag:match('^name:short(%d+)$')
-	if shortLength then
-		local display = Tools.TruncateName('Bluetempest', tonumber(shortLength))
-		return function() return display end
+	-- only you and your pet get a custom name box
+	if unitSettings.customName and unitSettings.customName ~= '' then
+		frame.Name:SetText(unitSettings.customName)
+	else
+		ApplyTag(frame, frame.Name, UnitFrames.ResolveTextFormat(unitSettings, 'nameFormat'))
 	end
-	local nameLength, targetLength, separator = tag:match('^name(%d*):target(%d*)(.*)$')
-	if nameLength then
-		local displayName, displayTarget = 'Bluetempest', 'Ragnaros'
-		if nameLength ~= '' then displayName = Tools.TruncateName(displayName, tonumber(nameLength)) end
-		if targetLength ~= '' then displayTarget = Tools.TruncateName(displayTarget, tonumber(targetLength)) end
-		if separator == '' then separator = '>' end
-		local result = format('%s |cFFFFFFFF%s|r |cFFC79C6E%s|r', displayName, separator, displayTarget)
-		return function() return result end
-	end
-	return nil
-end
+	ApplyTag(frame, frame.HealthText, UnitFrames.ResolveTextFormat(unitSettings, 'healthFormat'))
+	ApplyTag(frame, frame.PowerText, UnitFrames.ResolveTextFormat(unitSettings, 'powerFormat'))
+	ApplyTag(frame, frame.StatusText, UnitFrames.ResolveTextFormat(unitSettings, 'statusFormat'))
+	ApplyTag(frame, frame.LevelText, settings.levelFormat)
+	UnitFrames.ApplyCustomTags(frame)
 
-local valueBuffer = {}
-
-function UnitFrames.ParsePreviewTags(formatString, healthPercent, powerPercent)
-	local cached = PreviewCache[formatString]
-	if not cached then
-		local handlers = {}
-		local count = 0
-		local pattern = ''
-		local position = 1
-		while position <= #formatString do
-			local tagStart = formatString:find('[', position, true)
-			if not tagStart then pattern = pattern .. formatString:sub(position):gsub('%%', '%%%%') break end
-			if tagStart > position then pattern = pattern .. formatString:sub(position, tagStart - 1):gsub('%%', '%%%%') end
-			local tagEnd = formatString:find(']', tagStart + 1, true)
-			if not tagEnd then pattern = pattern .. formatString:sub(tagStart):gsub('%%', '%%%%') break end
-			local handler = ResolvePreviewTag(formatString:sub(tagStart + 1, tagEnd - 1))
-			if handler then count = count + 1 handlers[count] = handler pattern = pattern .. '%s'
-			else pattern = pattern .. ('[' .. formatString:sub(tagStart + 1, tagEnd - 1) .. ']'):gsub('%%', '%%%%') end
-			position = tagEnd + 1
-		end
-		if count == 0 then cached = function() return pattern end
-		elseif count == 1 and pattern == '%s' then
-			local handler = handlers[1]
-			cached = function(healthValue, powerValue) return handler(healthValue, powerValue) or '' end
-		else
-			cached = function(healthValue, powerValue)
-				for handlerIndex = 1, count do valueBuffer[handlerIndex] = handlers[handlerIndex](healthValue, powerValue) or '' end
-				return format(pattern, unpack(valueBuffer, 1, count))
-			end
-		end
-		PreviewCache[formatString] = cached
-	end
-	return cached(healthPercent, powerPercent)
+	-- maybe that was a new zzz tag
+	if frame.unitType == 'player' then CheckResting() end
 end
