@@ -34,7 +34,12 @@ end
 
 local function SoundBoard(ui, parent, width)
 	local general = BUI.GetDB().general
-	local board = ui.Board(parent, width, { title = 'Voice and sound', description = 'The voice BluUI speaks with, how loud it is, and the channel its alert sounds play on.' })
+	local board = ui.Board(parent, width, {
+		stacked = true,
+		compact = true,
+		title = 'Voice and sound',
+		description = 'The voice BluUI speaks with, how loud it is, and the channel its alert sounds play on.',
+	})
 	Menu(ui, board:AddRow('Voice', 'Used for every spoken alert', DROPDOWN_WIDTH), BUI.TTS.BuildVoiceDropdownItems(), function() return general.ttsVoice end, function(voiceID)
 		general.ttsVoice = voiceID
 		BUI.TTS.Speak('Voice selected', { voiceID = voiceID })

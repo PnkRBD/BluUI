@@ -15,8 +15,10 @@ local SWITCH_X = 12
 local LABEL_X = 62
 local LABEL_INSET = 6
 local PACK_GAP = 24
-local CAPTION_HEIGHT = 28
-local CAPTION_Y = 10
+local CAPTION_HEIGHT = 44
+local CAPTION_DROP = 5
+local CAPTION_FONT = 11
+local CAPTION_LINE_GAP = 12
 local PLAIN_ROW = 44
 local COMPACT_ROW = 38
 local CONTROL_GAP = 12
@@ -34,6 +36,12 @@ local TINT_ALPHA = 0.07
 local COUNT_GAP = 10
 local NEST_LINE = 4
 local NEST_INDENT = 22
+local BUTTON_GAP = 10
+local SWITCH_ROOM = 60
+local SWATCH_SIZE = 22
+local PICKER_GAP = 10
+local PICKER_ROOM = 190
+local COLOR_WIDTH = 112
 
 Layout.DRAG_TITLE_X = DRAG_TITLE_X
 
@@ -41,12 +49,41 @@ local Section = Layout.TableSection
 local Board = setmetatable({}, { __index = Section })
 Board.__index = Board
 
-function Board:AddCaption(text)
+local function RowTip(row, tip)
+	if not tip then return end
+	row:EnableMouse(true)
+	row:HookScript('OnEnter', function(self) Widget.ShowTip(self, tip) end)
+	row:HookScript('OnLeave', Widget.HideTip)
+end
+
+function Board:AddCaption(text, tip, buttons)
 	local kit = self.kit
 	local caption = Section.AddRow(self, '')
 	caption:SetHeight(CAPTION_HEIGHT)
+	RowTip(caption, tip)
 	self.rows[#self.rows].kind = 'caption'
-	kit.Text(caption, text:upper(), 9, 'faint'):SetPoint('TOPLEFT', kit.ROW_INSET, -CAPTION_Y)
+	local label = kit.Text(caption, text:upper(), CAPTION_FONT, 'text', nil, 'title')
+	label:SetPoint('LEFT', 0, -CAPTION_DROP)
+	local line = self.window:Fill(caption, 'captionLine', 'ARTWORK')
+	line:SetPoint('LEFT', label, 'RIGHT', CAPTION_LINE_GAP, 0)
+	Widget.HairlineHeight(line)
+
+	local leftmost
+	for index = #(buttons or {}), 1, -1 do
+		local spec = buttons[index]
+		local button = kit.Button(caption, spec.text, spec.style, spec.onClick, spec.icon, spec.active)
+		if leftmost then
+			button:SetPoint('RIGHT', leftmost, 'LEFT', -BUTTON_GAP, 0)
+		else
+			button:SetPoint('RIGHT', 0, -CAPTION_DROP)
+		end
+		leftmost = button
+	end
+	if leftmost then
+		line:SetPoint('RIGHT', leftmost, 'LEFT', -CAPTION_LINE_GAP, 0)
+	else
+		line:SetPoint('RIGHT', 0, -CAPTION_DROP)
+	end
 	return caption
 end
 
@@ -71,18 +108,11 @@ function Board:AddSwitch(label, get, set, tip, room)
 	return switch, cell
 end
 
-local function CompactTip(row, tip)
-	if not tip then return end
-	row:EnableMouse(true)
-	row:SetScript('OnEnter', function(self) Widget.ShowTip(self, tip) end)
-	row:SetScript('OnLeave', Widget.HideTip)
-end
-
 function Board:AddRow(name, sub, room, search)
 	local kit = self.kit
 	local row = Section.AddRow(self, search or (sub and (name .. ' ' .. sub) or name))
 	if self.compact then
-		CompactTip(row, sub)
+		RowTip(row, sub)
 		sub = nil
 	end
 	if not sub then row:SetHeight(self.compact and COMPACT_ROW or PLAIN_ROW) end
@@ -90,11 +120,79 @@ function Board:AddRow(name, sub, room, search)
 	return row, title, subtitle
 end
 
+function Board:AddSwitchRow(name, sub, get, set, room)
+	local kit = self.kit
+	local row, title = self:AddRow(name, sub, SWITCH_ROOM + (room or 0))
+	local switch = kit.Switch(row, get, set)
+	switch:SetPoint('RIGHT', -kit.ROW_INSET, 0)
+	switch.track:EnableMouse(false)
+	row:EnableMouse(true)
+	row:SetScript('OnMouseUp', function(self, button)
+		if button == 'LeftButton' and self:IsMouseOver() then switch.track:Click() end
+	end)
+	return switch, row, title
+end
+
+function Board:AddPicker(name, sub, spec)
+	local kit = self.kit
+	local row = self:AddRow(name, sub, spec.width + PICKER_ROOM, spec.search)
+	local dropdown
+	dropdown = kit.Dropdown(row, spec.width, function() return spec.items(dropdown) end)
+	dropdown:SetPoint('RIGHT', -kit.ROW_INSET, 0)
+
+	local leftmost = dropdown
+	local sample = spec.sample and spec.sample(row, SWATCH_SIZE)
+	if sample then
+		sample:SetPoint('RIGHT', leftmost, 'LEFT', -PICKER_GAP, 0)
+		leftmost = sample
+	end
+
+	local reset = kit.IconButton(row, 'reset', spec.resetTip, spec.reset)
+	reset:SetPoint('RIGHT', leftmost, 'LEFT', -PICKER_GAP, 0)
+
+	local readout
+	if spec.readout then
+		readout = kit.Text(row, '', 11, 'muted')
+		readout:SetPoint('RIGHT', reset, 'LEFT', -PICKER_GAP, 0)
+	end
+
+	kit.Bind(row, function()
+		dropdown.label:SetText(spec.label())
+		reset:SetActive(spec.custom())
+		if readout then readout:SetText(spec.readout()) end
+		if spec.paint then spec.paint(sample) end
+	end)
+	return row
+end
+
+function Board:AddColor(name, sub, spec)
+	return self:AddPicker(name, sub, {
+		width = COLOR_WIDTH,
+		sample = function(row, size) return self.kit.Swatch(row, size, spec.pick) end,
+		paint = function(swatch) swatch.fill:SetVertexColor(spec.get()) end,
+		label = function() return spec.custom() and 'Custom' or 'Default' end,
+		readout = function()
+			local red, green, blue, alpha = spec.get()
+			return ('%s   %d%%'):format(Layout.HexColor(red, green, blue), math.floor(alpha * 100 + 0.5))
+		end,
+		custom = spec.custom,
+		reset = spec.reset,
+		resetTip = 'Back to default',
+		items = function(dropdown)
+			local custom = spec.custom()
+			return {
+				{ text = 'Default', checked = not custom, callback = spec.reset },
+				{ text = 'Custom color', checked = custom, callback = function() spec.pick(dropdown) end },
+			}
+		end,
+	})
+end
+
 function Board:AddTools(name, sub, tools, after, icon)
 	local kit = self.kit
 	local row = Section.AddRow(self, sub and (name .. ' ' .. sub) or name)
 	if self.compact then
-		CompactTip(row, sub)
+		RowTip(row, sub)
 		sub = nil
 		row:SetHeight(COMPACT_ROW)
 	end
@@ -370,6 +468,7 @@ local function Mirror(text, source)
 end
 
 local function StartDrag(board, frame, track, dimmed, title, subtitle, icon)
+	Widget.HideTip()
 	local drag = board.drag
 	local ghost = DragGhost(board)
 	Motion.Finish(ghost, 'y')
@@ -474,6 +573,10 @@ function Board:AddDragRow(label, room, sub, icon, group)
 	row.place = kit.Text(row, '', 11, 'muted')
 	row.place:SetPoint('CENTER', row.grip)
 	row:SetScript('OnEnter', function(frame) Grip(self, frame) end)
+	if self.compact then
+		RowTip(row, sub)
+		sub = nil
+	end
 	local textX = DragTextX(icon)
 	if icon then
 		row.icon = row:CreateTexture(nil, 'ARTWORK')
@@ -684,7 +787,7 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit)
 		board.kit = kit
 		board.stacked = spec.stacked == true
 		board.compact = spec.compact == true
-		board.dragRow = spec.dragRow or DRAG_ROW
+		board.dragRow = spec.dragRow or (spec.compact and COMPACT_ROW) or DRAG_ROW
 		board.bands = {}
 		return board
 	end
