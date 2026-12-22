@@ -1,88 +1,66 @@
 local _, BUI = ...
 
-local Pixel = BUI.Pixel
+local Auras = BUI.Auras
 
 local DurabilityWarning = {}
-BUI.Auras.DurabilityWarning = DurabilityWarning
+Auras.DurabilityWarning = DurabilityWarning
 
 local EVENT_KEY = 'DurabilityWarning'
 
-local frame, text
-local eventsLive = false
+local alert
 local previewing = false
 
 local function GetDB() return BUI.GetDB().durabilityWarning end
 
-local function Build()
-    if frame then return end
-
-    frame = CreateFrame('Frame', 'BUI_DurabilityWarning', UIParent)
-    frame:SnapSize(200, 40)
-    frame:SetFrameStrata('HIGH')
-    frame:Hide()
-
-    text = frame:CreateFontString(nil, 'OVERLAY')
-    text:SetPoint('CENTER')
-
-    BUI.Dragging.MakeAnchoredAlert(frame, {
-        settings = GetDB,
-        isLocked = function() return GetDB().locked end,
-        onRightClick = function() DurabilityWarning.SetLocked(true) end,
-    })
-end
-
 local function Update()
-    local db = GetDB()
-    local percent = BUI.Tools.LowestDurability()
-    if not db.enabled or (db.locked and not previewing and percent > db.threshold) then
-        frame:Hide()
-        return
-    end
-    text:SetText(db.showPercent and ('%s %d%%'):format(db.text, percent) or db.text)
-    frame:SnapSize(text:GetStringWidth() + 40, text:GetStringHeight() + 20)
-    frame:Show()
+	local db = GetDB()
+	local percent = BUI.Tools.LowestDurability()
+	if db.locked and not previewing and percent > db.threshold then
+		alert:Hide()
+		return
+	end
+	alert.text:SetText(db.showPercent and ('%s %d%%'):format(db.text, percent) or db.text)
+	alert:Fit()
+	alert:Show()
 end
 
-local UpdateSoon = BUI.Dispatcher.New(Update)
+local UpdateSoon = BUI.Dispatcher.New(function()
+	if GetDB().enabled then Update() end
+end)
 
-local function Apply()
-    local db = GetDB()
-    BUI.Anchor.ApplyPosition(frame, db)
-    Pixel.ApplyFont(text, db.fontSize, BUI.GetModuleFont(db))
-    local color = db.textColor
-    text:SetTextColor(color.r, color.g, color.b, color.a)
-    BUI.Dragging.SetLocked(frame, db.locked)
+local function Build()
+	if alert then return end
+	alert = Auras.CreateTextAlert('BUI_DurabilityWarning', 200, 40)
+	BUI.Dragging.MakeAnchoredAlert(alert, {
+		settings = GetDB,
+		onRightClick = function() DurabilityWarning.SetLocked(true) end,
+	})
+end
+
+function DurabilityWarning.Disable()
+	BUI.Events:UnregisterAll(EVENT_KEY)
+	if alert then alert:Hide() end
 end
 
 function DurabilityWarning.Refresh()
-    if not GetDB().enabled then
-        BUI.Events:UnregisterAll(EVENT_KEY)
-        eventsLive = false
-        if frame then frame:Hide() end
-        return
-    end
+	local db = GetDB()
+	if not db.enabled then return DurabilityWarning.Disable() end
 
-    Build()
-    Apply()
-    if not eventsLive then
-        eventsLive = true
-        BUI.Events:Register('UPDATE_INVENTORY_DURABILITY', EVENT_KEY, UpdateSoon)
-        BUI.Events:Register('PLAYER_EQUIPMENT_CHANGED', EVENT_KEY, UpdateSoon)
-    end
-    Update()
+	Build()
+	BUI.Anchor.ApplyPosition(alert, db)
+	alert:Style(db.fontSize, db.font, db.textColor)
+	BUI.Dragging.SetLocked(alert, db.locked)
+	BUI.Events:Register('UPDATE_INVENTORY_DURABILITY', EVENT_KEY, UpdateSoon)
+	BUI.Events:Register('PLAYER_EQUIPMENT_CHANGED', EVENT_KEY, UpdateSoon)
+	Update()
 end
 
+-- on while the threshold popup is open, so you see what you're setting
 function DurabilityWarning.SetPreview(on)
-    previewing = on
-    if frame then Update() end
+	previewing = on
+	if GetDB().enabled and alert then Update() end
 end
 
-function DurabilityWarning.SetLocked(locked)
-    GetDB().locked = locked
-    BUI.NotifyModuleChange('durabilityWarning')
-    DurabilityWarning.Refresh()
-end
+Auras.Add('durabilityWarning', DurabilityWarning, { settings = 'durabilityWarning' })
 
-BUI.Events:OnLogin(EVENT_KEY, DurabilityWarning.Refresh, 'auras')
-
-BUI.Anchor.Follow(EVENT_KEY, function() return GetDB().enabled and frame end, GetDB)
+BUI.Anchor.Follow(EVENT_KEY, function() return GetDB().enabled and alert end, GetDB)

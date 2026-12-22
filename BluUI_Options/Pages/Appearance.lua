@@ -48,7 +48,6 @@ end
 
 local function RefreshAllVisuals()
 	BUI.RefreshAllFonts()
-	BUI.UnitFrames.InvalidateSettingsCache()
 	BUI.UnitFrames:Refresh()
 	BUI.UnitFrames.UpdatePreviews()
 	BUI.CastBar.RefreshAll()
@@ -56,11 +55,9 @@ local function RefreshAllVisuals()
 	BUI.CustomBars.RefreshAllBars()
 	BUI.Power.Primary.Apply()
 	BUI.Power.Secondary.UpdateAppearance()
-	BUI.Auras.Update()
-	BUI.CombatTimer.ApplySettings()
+	BUI.Auras.RefreshAll()
 	BUI.Datatext.Apply()
 	BUI.Minimap.ApplySettings()
-	BUI.CombatMessage.Refresh()
 	BUI.GroupFrames.RefreshAll()
 	BUI.BuffTracking.Display.RefreshAll()
 	Window():Repaint()
@@ -121,7 +118,6 @@ local function SetSmoothBars(value)
 		if child.Health then child.Health.smoothing = smoothing end
 		if child.Power then child.Power.smoothing = smoothing end
 	end)
-	BUI.UnitFrames.InvalidateSettingsCache()
 	BUI.UnitFrames:Refresh()
 	Window():Repaint()
 end

@@ -52,8 +52,7 @@ local context = Skin.Define('portalManager', {
             set = function(value)
                 BUI.GetDB().skinning[PARTY_SETTING] = value
                 BUI.PortalManager.RefreshLists()
-                local reminder = BUI.Auras and BUI.Auras.KeystoneReminder
-                if reminder then reminder.Refresh() end
+                if BUI.IsModuleEnabled("auras") then BUI.Auras.KeystoneReminder.Refresh() end
             end,
         },
     },

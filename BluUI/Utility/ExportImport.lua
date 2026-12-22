@@ -224,12 +224,11 @@ local function RefreshAllModules()
 
     if on('unitFrames') then
         BUI.UnitFrames.InvalidateFilterCache()
-        BUI.UnitFrames.InvalidateSettingsCache()
         BUI.UnitFrames:Refresh()
     end
 
     if on('groupFrames') then BUI.GroupFrames.OnProfileChanged() end
-    if on('actionBars') then BUI.ActionBars.OnProfileChanged() end
+    if on('actionBars') then BUI.ActionBars.Refresh() end
 
     if on('cdm') then
         BUI.CDM.RefreshAll(true)
@@ -243,29 +242,11 @@ local function RefreshAllModules()
 
     BUI.GCDHistory.Toggle(on('streamerTools') and profile.gcdHistory.enabled and true or false)
 
-    local aurasOn = on('auras')
-    if aurasOn then
-        BUI.Auras.Update()
-        BUI.Auras.UpdateLowHp()
-        BUI.Auras.UpdateMark()
-        BUI.Crosshair.Refresh()
-        BUI.Auras.GatewayAlert.Refresh()
-    end
-
-    if aurasOn and profile.combatMessage.enabled then
-        BUI.CombatMessage.Enable()
-    else
-        BUI.CombatMessage.Disable()
-    end
-    if aurasOn then BUI.CombatMessage.Refresh() end
+    BUI.Auras.RefreshAll()
     BUI.Bloodlust.Refresh()
-
-    if aurasOn and profile.combatTimer.enabled then BUI.CombatTimer.Enable() else BUI.CombatTimer.Disable() end
-    if aurasOn and profile.combatRes.enabled then BUI.CombatRes.Enable() else BUI.CombatRes.Disable() end
 
     if on('datatext') then
         BUI.Datatext.Initialize()
-        BUI.Datatext.Apply()
     end
 
     if on('cursor') then BUI.MouseCursor.Initialize() end
