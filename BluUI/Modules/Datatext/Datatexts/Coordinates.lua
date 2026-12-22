@@ -4,6 +4,15 @@ local Datatext = BUI.Datatext
 
 local coordX, coordY = 0, 0
 
+-- a lone pipe starts a color code, so it goes in twice
+local SEPARATORS = { comma = ', ', dash = ' - ', line = ' || ', slash = ' / ' }
+local SEPARATOR_CHOICES = {
+    { value = 'comma', text = '50.0, 50.0' },
+    { value = 'dash', text = '50.0 - 50.0' },
+    { value = 'line', text = '50.0 || 50.0' },
+    { value = 'slash', text = '50.0 / 50.0' },
+}
+
 local PVP_LABELS = {
     sanctuary = { 'Sanctuary', 0.41, 0.8, 0.94 },
     friendly  = { 'Friendly', 0.1, 1, 0.1 },
@@ -28,12 +37,13 @@ end
 
 Datatext.Register('coords', {
     name = 'Coordinates', show = 'showCoords', label = 'XY:',
+    defaults = { coordsSeparator = 'comma' },
     interval = 0.5,
     OnUpdate = function()
         if Read() then Datatext.Refresh('coords') end
     end,
     build = function(config, valueHex, self)
-        return Datatext.Label(config, self) .. Datatext.Colored(coordX, valueHex) .. ', ' .. Datatext.Colored(coordY, valueHex)
+        return Datatext.Label(config, self) .. Datatext.Colored(coordX, valueHex) .. SEPARATORS[config.coordsSeparator] .. Datatext.Colored(coordY, valueHex)
     end,
     OnClick = function(_, button)
         return button == 'LeftButton'
@@ -55,5 +65,14 @@ Datatext.Register('coords', {
         tooltip:AddLine('Left-Click  |cffffffffWorld Map|r', 1, 0.82, 0)
         tooltip:Show()
     end,
-    sample = function(config, label, colorize) return label .. colorize('50.0') .. ', ' .. colorize('50.0') end,
+    options = function(getConfig, apply)
+        return {
+            {
+                label = 'Separator', items = SEPARATOR_CHOICES,
+                get = function() return getConfig().coordsSeparator end,
+                set = function(value) getConfig().coordsSeparator = value; apply() end,
+            },
+        }
+    end,
+    sample = function(config, label, colorize) return label .. colorize('50.0') .. SEPARATORS[config.coordsSeparator] .. colorize('50.0') end,
 })
