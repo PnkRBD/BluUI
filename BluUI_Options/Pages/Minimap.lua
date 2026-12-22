@@ -1346,9 +1346,11 @@ local function TextBoard(ui, parent, width)
 					Interface().minimapZoneColor = { r = red, g = green, b = blue }
 					MinimapModule.RefreshZoneText()
 				end },
-			{ label = 'Your own color, off colors by zone type', get = function() return Interface().minimapZoneColorCustom == true end, set = function(value) Interface().minimapZoneColorCustom = value MinimapModule.RefreshZoneText() end },
 		} },
 		TextPlace('minimapZone', MinimapModule.RefreshZoneText),
+		{ title = 'Zone name', options = {
+			{ label = 'Your own color, off colors by zone type', get = function() return Interface().minimapZoneColorCustom == true end, set = function(value) Interface().minimapZoneColorCustom = value MinimapModule.RefreshZoneText() end },
+		} },
 		{ get = function() return Interface().minimapZone == true end, set = function(value) Interface().minimapZone = value MinimapModule.RefreshZoneText() end },
 	}, RefreshPreview)
 	board:AddTools('Difficulty', 'Letters like M+10 or H25, or the instance banner', {
