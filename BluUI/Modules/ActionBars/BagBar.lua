@@ -2,38 +2,52 @@ local _, BUI = ...
 
 local ActionBars = BUI.ActionBars
 
-local RELEASE_INSET = 4
-local BAG_BUTTON_NAMES = {
+local BACKPACK_ICON = 133633
+local MASKED_REGIONS = { 'icon', 'searchOverlay', 'ItemContextOverlay' }
+
+ActionBars.BAG_BUTTON_NAMES = {
 	'MainMenuBarBackpackButton', 'CharacterBag0Slot', 'CharacterBag1Slot', 'CharacterBag2Slot', 'CharacterBag3Slot',
 	'CharacterReagentBag0Slot',
 }
-ActionBars.BAG_BUTTON_NAMES = BAG_BUTTON_NAMES
-local MASKED_REGIONS = { 'icon', 'searchOverlay', 'ItemContextOverlay' }
-local COUNT_SIZE = 12
-local BACKPACK_ICON = 133633
-local EXPAND_CVAR = 'expandBagBar'
 
 local bagBar
 local QueueMeasure
-local bagButtonsSkinned = false
-local singleApplied = false
+local skinned = false
+local singleBag = false
 
-local function ApplySingleBag(barSettings)
-	local single = barSettings.singleBag == true
-	if single then
-		C_CVar.SetCVar(EXPAND_CVAR, '0')
-	elseif singleApplied then
-		C_CVar.SetCVar(EXPAND_CVAR, '1')
-	end
-	singleApplied = single
+local function ShowSingleBag(single)
+	-- never touch the player's cvar unless we were the ones who shut the bags
+	if single or singleBag then C_CVar.SetCVar('expandBagBar', single and '0' or '1') end
+	singleBag = single
 	MainMenuBarBagManager:SetExpandBar(not single)
 	CharacterReagentBag0Slot:SetShown(not single)
+end
+
+local function ShowExpandToggle(shown)
+	if BagBarExpandToggle:IsShown() == shown then return end
+
+	BagBarExpandToggle:SetShown(shown)
 	BagsBar:Layout()
+end
+
+-- Blizzard leaves a hole where the arrow was
+local function CloseToggleGap()
+	if BagBarExpandToggle:IsShown() or MainMenuBarBackpackButton:GetParent() ~= BagsBar then return end
+
+	local point, relativePoint, offsetX, offsetY = BagsBar:GetBagButtonAnchorPoints()
+	for _, button in MainMenuBarBagManager:EnumerateBagButtons() do
+		if button:IsShown() and button ~= MainMenuBarBackpackButton then
+			button:ClearAllPoints()
+			button:SetPoint(point, MainMenuBarBackpackButton, relativePoint, offsetX, offsetY)
+			return
+		end
+	end
 end
 
 local function StyleBagState(button)
 	button:GetNormalTexture():SetAlpha(0)
 	button:GetPushedTexture():SetAlpha(0)
+
 	local highlight = button:GetHighlightTexture()
 	highlight:SetBlendMode('BLEND')
 	highlight:SetAlpha(1)
@@ -50,31 +64,7 @@ local function ShowBackpackIcon(button)
 	button.icon:Show()
 end
 
-local function CloseToggleGap()
-	if BagBarExpandToggle:IsShown() or MainMenuBarBackpackButton:GetParent() ~= BagsBar then return end
-	local point, relativePoint, offsetX, offsetY = BagsBar:GetBagButtonAnchorPoints()
-	for _, button in MainMenuBarBagManager:EnumerateBagButtons() do
-		if button:IsShown() and button ~= MainMenuBarBackpackButton then
-			button:ClearAllPoints()
-			button:SetPoint(point, MainMenuBarBackpackButton, relativePoint, offsetX, offsetY)
-			return
-		end
-	end
-end
-
-local function HideExpandToggle()
-	if not BagBarExpandToggle:IsShown() then return end
-	BagBarExpandToggle:Hide()
-	BagsBar:Layout()
-end
-
-local function RestoreExpandToggle()
-	if BagBarExpandToggle:IsShown() then return end
-	BagBarExpandToggle:Show()
-	BagsBar:Layout()
-end
-
-local function SkinBagButton(button, settings)
+local function SkinBagButton(button)
 	for _, key in ipairs(MASKED_REGIONS) do
 		local region = button[key]
 		if region then region:RemoveMaskTexture(button.CircleMask) end
@@ -83,76 +73,65 @@ local function SkinBagButton(button, settings)
 	button.icon:SetAllPoints()
 	button.icon:SetDrawLayer('BACKGROUND')
 	ActionBars.ApplyIconCrop(button)
+
 	StyleBagState(button)
 	hooksecurefunc(button, 'UpdateTextures', StyleBagState)
-	local borderColor = settings.borderColor
-	BUI.Pixel.ApplyBorder(button, settings.borderSize, borderColor[1], borderColor[2], borderColor[3], borderColor[4])
-	BUI.Pixel.ApplyFont(button.Count, COUNT_SIZE, BUI.GetGlobalFont(), 'OUTLINE')
+	ActionBars.ApplyBorder(button)
+	BUI.Pixel.ApplyFont(button.Count, 12, BUI.GetGlobalFont(), 'OUTLINE')
 end
 
 local function SkinBagButtons()
-	if bagButtonsSkinned then return end
-	bagButtonsSkinned = true
-	local settings = ActionBars.GetSettings()
-	for _, name in ipairs(BAG_BUTTON_NAMES) do SkinBagButton(_G[name], settings) end
+	if skinned then return end
+	skinned = true
+
+	for _, name in ipairs(ActionBars.BAG_BUTTON_NAMES) do SkinBagButton(_G[name]) end
+
 	local backpack = MainMenuBarBackpackButton
 	backpack.Count:ClearAllPoints()
-	backpack.Count:SetPoint('BOTTOM', backpack, 'BOTTOM', 0, 2)
+	backpack.Count:SetPoint('BOTTOM', 0, 2)
 	hooksecurefunc(backpack, 'UpdateFreeSlots', ShowFreeSlots)
 	hooksecurefunc(backpack, 'SetItemButtonTexture', ShowBackpackIcon)
 	ShowBackpackIcon(backpack)
 	ShowFreeSlots(backpack)
 end
 
-local function VisibleBounds()
-	local left, right, top, bottom
+local function ShownChildren()
+	local shown = {}
 	for _, child in ipairs({ BagsBar:GetChildren() }) do
-		if child:IsShown() then
-			local childLeft, childRight, childTop, childBottom = child:GetLeft(), child:GetRight(), child:GetTop(), child:GetBottom()
-			if childLeft and childRight and childTop and childBottom then
-				left = left and math.min(left, childLeft) or childLeft
-				right = right and math.max(right, childRight) or childRight
-				top = top and math.max(top, childTop) or childTop
-				bottom = bottom and math.min(bottom, childBottom) or childBottom
-			end
-		end
+		if child:IsShown() then shown[#shown + 1] = child end
 	end
-	return left, right, top, bottom
+	return shown
 end
 
-local function Measure(self)
-	if not self:Owned() or not self:Enabled() then return end
-	local left, right, top, bottom = VisibleBounds()
+local function SizeHeader(width, height)
+	local scale = BagsBar:GetScale()
+	bagBar.bar.header:SetSize(math.max(1, width * scale), math.max(1, height * scale))
+end
+
+-- BagsBar is bigger than what you see, so wrap the bar around the buttons
+local function Measure()
+	if not bagBar:Owned() or not bagBar:Enabled() then return end
+
+	local left, right, top, bottom = ActionBars.Bounds(ShownChildren())
 	local barLeft, barTop = BagsBar:GetLeft(), BagsBar:GetTop()
 	if not left or not barLeft then return end
-	local header = self.bar.header
-	self:Apply(function()
+
+	bagBar:Apply(function()
 		BagsBar:ClearAllPoints()
-		BagsBar:SetPoint('TOPLEFT', header, 'TOPLEFT', barLeft - left, barTop - top)
-		local scale = BagsBar:GetScale()
-		header:SetSize(math.max(1, (right - left) * scale), math.max(1, (top - bottom) * scale))
+		BagsBar:SetPoint('TOPLEFT', bagBar.bar.header, barLeft - left, barTop - top)
+		SizeHeader(right - left, top - bottom)
 	end)
-	ActionBars.PositionBar(self.bar)
+	ActionBars.PositionBar(bagBar.bar)
 end
 
 local function Retake(self)
-	if not self.bar or not self:Enabled() then return end
-	local header = self.bar.header
-	local barSettings = self:Settings()
 	self:Apply(function()
 		SkinBagButtons()
-		ApplySingleBag(barSettings)
-		HideExpandToggle()
-		BagsBar:SetParent(header)
-		BagsBar:ClearAllPoints()
-		BagsBar:SetPoint('TOPLEFT', header, 'TOPLEFT', 0, 0)
-		BagsBar:SetFrameLevel(header:GetFrameLevel() + 1)
-		BagsBar:SetAlpha(1)
-		BagsBar:Show()
-		local scale = BagsBar:GetScale()
-		header:SetSize(math.max(1, BagsBar:GetWidth() * scale), math.max(1, BagsBar:GetHeight() * scale))
-		BUI.Pixel.SetScale(header, barSettings.scale / 100)
-		header:Show()
+		ShowSingleBag(self:Settings().singleBag)
+		BagsBar:Layout()
+		ShowExpandToggle(false)
+		self:Hold()
+		SizeHeader(BagsBar:GetSize())
 	end)
 	ActionBars.PositionBar(self.bar)
 	self:SyncHover()
@@ -160,16 +139,11 @@ local function Retake(self)
 end
 
 local function Release()
-	if singleApplied then
-		singleApplied = false
-		C_CVar.SetCVar(EXPAND_CVAR, '1')
-		MainMenuBarBagManager:SetExpandBar(true)
-		CharacterReagentBag0Slot:Show()
-	end
-	RestoreExpandToggle()
+	if singleBag then ShowSingleBag(false) end
+	ShowExpandToggle(true)
 	BagsBar:SetParent(UIParent)
 	BagsBar:ClearAllPoints()
-	BagsBar:SetPoint('BOTTOMRIGHT', UIParent, 'BOTTOMRIGHT', -RELEASE_INSET, RELEASE_INSET)
+	BagsBar:SetPoint('BOTTOMRIGHT', -4, 4)
 end
 
 local function OnBlizzardAnchor()
@@ -185,27 +159,28 @@ local function AfterBlizzardLayout()
 	OnBlizzardLayout()
 end
 
+local function WatchShown(frame)
+	frame:HookScript('OnShow', OnBlizzardLayout)
+	frame:HookScript('OnHide', OnBlizzardLayout)
+end
+
 local function InstallHooks()
 	hooksecurefunc(BagsBar, 'ApplySystemAnchor', OnBlizzardAnchor)
 	hooksecurefunc(BagsBar, 'Layout', AfterBlizzardLayout)
 	hooksecurefunc(BagsBar, 'UpdateSystemSettingSize', OnBlizzardLayout)
-	local function HookSlot(slot)
-		slot:HookScript('OnShow', OnBlizzardLayout)
-		slot:HookScript('OnHide', OnBlizzardLayout)
-	end
-	for _, name in ipairs(BAG_BUTTON_NAMES) do HookSlot(_G[name]) end
-	HookSlot(BagBarExpandToggle)
+	for _, name in ipairs(ActionBars.BAG_BUTTON_NAMES) do WatchShown(_G[name]) end
+	WatchShown(BagBarExpandToggle)
 end
 
 bagBar = ActionBars.NewBlizzardBar({
 	key = 'bags',
-	headerName = 'BUI_BagBar',
-	frame = function() return BagsBar end,
-	retake = Retake,
-	release = Release,
-	installHooks = InstallHooks,
+	frameName = 'BUI_BagBar',
+	Frame = function() return BagsBar end,
+	Retake = Retake,
+	Release = Release,
+	InstallHooks = InstallHooks,
 })
-QueueMeasure = BUI.Dispatcher.New(function() Measure(bagBar) end)
+QueueMeasure = BUI.Dispatcher.New(Measure)
 
 function ActionBars.RefreshBagBar()
 	bagBar:Refresh()

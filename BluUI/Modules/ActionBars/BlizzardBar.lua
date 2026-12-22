@@ -2,21 +2,26 @@ local _, BUI = ...
 
 local ActionBars = BUI.ActionBars
 
+-- Blizzard's own micro menu, bags and extra button, sat inside one of our bars
 local BlizzardBar = {}
 BlizzardBar.__index = BlizzardBar
 
-function ActionBars.NewBlizzardBar(spec)
-	return setmetatable({
-		key = spec.key,
-		headerName = spec.headerName,
-		Frame = spec.frame,
-		Retake = spec.retake,
-		Release = spec.release,
-		InstallHooks = spec.installHooks,
-		applying = false,
-		hooked = false,
-		hideHooked = false,
-	}, BlizzardBar)
+-- needs key, frameName, Frame, Retake, Release and InstallHooks
+function ActionBars.NewBlizzardBar(blizzardBar)
+	return setmetatable(blizzardBar, BlizzardBar)
+end
+
+function ActionBars.Bounds(frames)
+	local left, right, top, bottom = math.huge, -math.huge, -math.huge, math.huge
+	for _, frame in ipairs(frames) do
+		local frameLeft, frameBottom, width, height = frame:GetRect()
+		if frameLeft then
+			left, right = math.min(left, frameLeft), math.max(right, frameLeft + width)
+			bottom, top = math.min(bottom, frameBottom), math.max(top, frameBottom + height)
+		end
+	end
+	if left == math.huge then return nil end
+	return left, right, top, bottom
 end
 
 function BlizzardBar:Settings()
@@ -33,86 +38,93 @@ function BlizzardBar:Enabled()
 end
 
 function BlizzardBar:Owned()
-	local frame = self.Frame()
-	return self.bar ~= nil and frame ~= nil and frame:GetParent() == self.bar.header
+	return self.bar ~= nil and self.Frame():GetParent() == self.bar.header
 end
 
 function BlizzardBar:Active()
 	return self.bar ~= nil and not self.applying and self:Enabled()
 end
 
+-- our own moves fire the hooks too, this keeps them from chasing their tail
 function BlizzardBar:Apply(task)
 	self.applying = true
 	task()
 	self.applying = false
 end
 
+function BlizzardBar:Hold()
+	local frame, header = self.Frame(), self.bar.header
+	frame:SetParent(header)
+	frame:ClearAllPoints()
+	frame:SetPoint('TOPLEFT', header)
+	frame:SetFrameLevel(header:GetFrameLevel() + 1)
+	frame:SetAlpha(1)
+	frame:Show()
+
+	BUI.Pixel.SetScale(header, self:Settings().scale / 100)
+	header:Show()
+end
+
 function BlizzardBar:SyncHover()
-	local frame = self.Frame()
-	if not self.bar or not frame then return end
-	local frames = { frame:GetChildren() }
-	frames[#frames + 1] = frame
+	local frames = { self.Frame():GetChildren() }
+	frames[#frames + 1] = self.Frame()
 	ActionBars.HookFadeFrames(self.bar, frames)
 end
 
-function BlizzardBar:EnsureBar()
-	if not self.bar then
-		self.bar = ActionBars.RegisterBar({
-			key = self.key,
-			kind = 'blizzard',
-			label = ActionBars.BarLabel(self.key),
-			header = ActionBars.CreateHeader(self.headerName, false),
-			buttons = {},
-		})
-		self.bar.MouseFrames = function() return { self.Frame():GetChildren() } end
-	end
-	return self.bar
-end
-
+-- the Edit Mode box around it
 function BlizzardBar:MuteSelection(muted)
 	local selection = self.Frame().Selection
 	if not selection then return end
+
 	selection:SetAlpha(muted and 0 or 1)
 	selection:EnableMouse(not muted)
 end
 
-function BlizzardBar:ReleaseFrame()
+-- everything click through has to reach
+function BlizzardBar:MouseFrames()
+	return { self.Frame():GetChildren() }
+end
+
+function BlizzardBar:GiveBack()
 	if not self:Owned() then return end
-	self.Release(self)
+
+	self:Release()
 	self:MuteSelection(false)
 	self.bar.header:Hide()
-	if self.bar.mouseEnabled == false then
-		for _, child in ipairs({ self.Frame():GetChildren() }) do child:EnableMouse(true) end
+	if self.bar.mouse == 'hover' then
+		for _, frame in ipairs(self:MouseFrames()) do frame:EnableMouse(true) end
 	end
-	self.bar.mouseEnabled = nil
-	self.bar.mouseState = nil
+	self.bar.mouse = nil
+end
+
+function BlizzardBar:Hide()
+	local frame = self.Frame()
+	self:GiveBack()
+	if not self.hideHooked then
+		self.hideHooked = true
+		frame:HookScript('OnShow', function()
+			if self:Hidden() then frame:Hide() end
+		end)
+	end
+	frame:Hide()
+end
+
+function BlizzardBar:Build()
+	self.bar = ActionBars.NewBar({
+		key = self.key,
+		frameName = self.frameName,
+		MouseFrames = function() return self:MouseFrames() end,
+	})
+	self:InstallHooks()
 end
 
 function BlizzardBar:Refresh()
-	local frame = self.Frame()
-	if not frame then return end
-	if self:Hidden() then
-		self:ReleaseFrame()
-		if not self.hideHooked then
-			self.hideHooked = true
-			frame:HookScript('OnShow', function(shown)
-				if self:Hidden() then shown:Hide() end
-			end)
-		end
-		frame:Hide()
-		return
-	end
-	if self.hideHooked and not frame:IsShown() then frame:Show() end
-	if not self:Enabled() then
-		self:ReleaseFrame()
-		return
-	end
-	self:EnsureBar()
-	if not self.hooked then
-		self.hooked = true
-		self.InstallHooks(self)
-	end
-	self.Retake(self)
+	if self:Hidden() then return self:Hide() end
+	if self.hideHooked and not self.Frame():IsShown() then self.Frame():Show() end
+	if not self:Enabled() then return self:GiveBack() end
+
+	if not self.bar then self:Build() end
+	self:Retake()
 	self:MuteSelection(true)
 	self:SyncHover()
 	ActionBars.ApplyBarMouse(self.bar)

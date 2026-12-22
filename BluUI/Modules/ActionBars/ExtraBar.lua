@@ -5,167 +5,160 @@ local Pixel = BUI.Pixel
 
 local EVENT_KEY = 'ActionBars.ExtraBar'
 local EMPTY_SIZE = 52
-local RELEASE_OFFSET_Y = 150
 
 local extraBar
-local QueueRetake, QueueMeasure
-
-local function Container()
-	return _G.ExtraAbilityContainer
-end
+local QueueMeasure
 
 local function ArtTextures()
-	return { _G.ExtraActionButton1.style, _G.ZoneAbilityFrame.Style }
+	return { ExtraActionButton1.style, ZoneAbilityFrame.Style }
 end
 
 local function ZoneButtons()
-	return { _G.ZoneAbilityFrame.SpellButtonContainer:GetChildren() }
+	return { ZoneAbilityFrame.SpellButtonContainer:GetChildren() }
 end
 
-local function Buttons()
-	local buttons = ZoneButtons()
-	buttons[#buttons + 1] = _G.ExtraActionButton1
-	return buttons
+-- the real buttons sit one level deeper than on the other Blizzard bars
+local function MouseFrames()
+	local frames = ZoneButtons()
+	table.insert(frames, ExtraActionButton1)
+	tAppendAll(frames, { ExtraAbilityContainer:GetChildren() })
+	return frames
 end
 
-local function StyleText(fontString, button, size, color, anchor, offsetX, offsetY)
-	Pixel.ApplyFont(fontString, size, BUI.GetAddonFont(), 'OUTLINE')
-	fontString:SetTextColor(color[1], color[2], color[3], color[4])
-	fontString:SetSize(0, 0)
-	fontString:ClearAllPoints()
-	fontString:SetPoint(anchor, button, anchor, offsetX, offsetY)
-	fontString:SetJustifyH(ActionBars.JustifyForAnchor(anchor))
-end
-
-local function StyleCount(button)
+local function StyleText(button, text, name)
 	local settings = ActionBars.GetSettings()
-	StyleText(button.Count, button, settings.countFontSize, settings.countColor, settings.countAnchor, settings.countOffsetX, settings.countOffsetY)
+	local color, anchor = settings[name .. 'Color'], settings[name .. 'Anchor']
+	Pixel.ApplyFont(text, settings[name .. 'FontSize'], BUI.GetAddonFont(), 'OUTLINE')
+	text:SetTextColor(color[1], color[2], color[3], color[4])
+	text:SetSize(0, 0)
+	text:ClearAllPoints()
+	text:SetPoint(anchor, button, anchor, settings[name .. 'OffsetX'], settings[name .. 'OffsetY'])
+	text:SetJustifyH(ActionBars.JustifyForAnchor(anchor))
 end
 
 local function StyleHotkey(button)
-	local settings = ActionBars.GetSettings()
-	local hotkey = button.HotKey
-	StyleText(hotkey, button, settings.hotkeyFontSize, settings.hotkeyColor, settings.hotkeyAnchor, settings.hotkeyOffsetX, settings.hotkeyOffsetY)
-	local text = BUI.Keybinds.Format(GetBindingKey(button.commandName)) or ''
-	hotkey:SetText(text)
-	hotkey:SetShown(text ~= '' and extraBar:Settings().showHotkey)
+	StyleText(button, button.HotKey, 'hotkey')
+	local key = BUI.Keybinds.Format(GetBindingKey(button.commandName)) or ''
+	button.HotKey:SetText(key)
+	button.HotKey:SetShown(key ~= '' and extraBar:Settings().showHotkey)
 end
 
-local function ShowBorder(button, showArt)
-	if showArt then Pixel.HideBorder(button) else Pixel.ShowBorder(button) end
-end
-
-local function StyleExtraButton(button, showArt)
-	button._buiBar = 'extra'
-	ActionBars.SkinButtonArt(button)
-	for _, region in ipairs({ button.lossOfControlCooldown, button.chargeCooldown, button.QuickKeybindHighlightTexture }) do
+local function FillButton(button, regions)
+	for _, region in ipairs(regions) do
 		region:ClearAllPoints()
 		region:SetAllPoints(button)
 	end
-	StyleCount(button)
-	StyleHotkey(button)
-	ShowBorder(button, showArt)
 end
 
-local function StyleZoneButton(button, showArt)
+-- Blizzard's art already has a frame drawn in it
+local function ShowBorder(button)
+	if extraBar:Settings().blizzardArt then Pixel.HideBorder(button) else Pixel.ShowBorder(button) end
+end
+
+local function StyleExtraButton(button)
+	button._buiBar = 'extra'
+	ActionBars.SkinButtonArt(button)
+	FillButton(button, { button.lossOfControlCooldown, button.chargeCooldown, button.QuickKeybindHighlightTexture })
+	StyleText(button, button.Count, 'count')
+	StyleHotkey(button)
+	ShowBorder(button)
+end
+
+local function StyleZoneButton(button)
 	button._buiBar = 'extra'
 	button._buiExtraStyled = true
 	button.NormalTexture:SetAlpha(0)
-	ActionBars.FlattenStateTexture(button:GetHighlightTexture(), 1, 1, 1, 0.15)
 	button.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	for _, cooldown in ipairs({ button.Cooldown, button.ChargeCooldown }) do
-		cooldown:ClearAllPoints()
-		cooldown:SetAllPoints(button)
-	end
+	ActionBars.FlattenStateTexture(button:GetHighlightTexture(), 1, 1, 1, 0.15)
+	FillButton(button, { button.Cooldown, button.ChargeCooldown })
 	ActionBars.StyleCooldown(button.Cooldown)
-	StyleCount(button)
-	local settings = ActionBars.GetSettings()
-	local borderColor = settings.borderColor
-	Pixel.ApplyBorder(button, settings.borderSize, borderColor[1], borderColor[2], borderColor[3], borderColor[4])
-	ShowBorder(button, showArt)
+	StyleText(button, button.Count, 'count')
+	ActionBars.ApplyBorder(button)
+	ShowBorder(button)
 end
 
-local function ApplyArt(self)
-	local showArt = self:Settings().blizzardArt == true
-	for _, texture in ipairs(ArtTextures()) do texture:SetAlpha(showArt and 1 or 0) end
-	StyleExtraButton(_G.ExtraActionButton1, showArt)
-	for _, button in ipairs(ZoneButtons()) do StyleZoneButton(button, showArt) end
+local function ApplyArt()
+	local artAlpha = extraBar:Settings().blizzardArt and 1 or 0
+	for _, texture in ipairs(ArtTextures()) do texture:SetAlpha(artAlpha) end
+	StyleExtraButton(ExtraActionButton1)
+	for _, button in ipairs(ZoneButtons()) do StyleZoneButton(button) end
 end
 
 local function RefreshArt()
-	if extraBar:Active() then ApplyArt(extraBar) end
+	if extraBar:Active() then ApplyArt() end
 end
 
 local function OnHotkeysUpdated(button)
 	if extraBar:Active() then StyleHotkey(button) end
 end
 
+-- Blizzard makes zone buttons as it needs them, a new one still takes clicks
+local function ReapplyMouse()
+	extraBar.bar.mouse = nil
+	ActionBars.ApplyBarMouse(extraBar.bar)
+end
+
 local function OnZoneAbilitiesUpdated()
 	if not extraBar:Active() then return end
-	local showArt = extraBar:Settings().blizzardArt == true
-	for button in _G.ZoneAbilityFrame.SpellButtonContainer:EnumerateActive() do
+
+	for button in ZoneAbilityFrame.SpellButtonContainer:EnumerateActive() do
 		if not button._buiExtraStyled then
-			StyleZoneButton(button, showArt)
+			StyleZoneButton(button)
 			ActionBars.HookFadeFrames(extraBar.bar, { button })
+			ActionBars.RunSecure('ExtraBar.Mouse', ReapplyMouse)
 		end
 	end
 end
 
-local function Measure(self)
-	if not self.bar or not self:Owned() or not self:Enabled() then return end
-	if InCombatLockdown() then
-		BUI.Events:AfterCombat(QueueMeasure, EVENT_KEY .. '.Measure')
-		return
-	end
-	local container = Container()
-	local width, height = EMPTY_SIZE, EMPTY_SIZE
-	if container:IsShown() then
-		local containerWidth, containerHeight = container:GetSize()
-		width = math.max(EMPTY_SIZE, containerWidth)
-		height = math.max(EMPTY_SIZE, containerHeight)
-	end
-	self:Apply(function() self.bar.header:SetSize(width, height) end)
+local function Measure()
+	if not extraBar:Owned() or not extraBar:Enabled() then return end
+	if InCombatLockdown() then return ActionBars.RunSecure('ExtraBar.Measure', QueueMeasure) end
+
+	local width, height = 0, 0
+	if ExtraAbilityContainer:IsShown() then width, height = ExtraAbilityContainer:GetSize() end
+	extraBar:Apply(function()
+		extraBar.bar.header:SetSize(math.max(EMPTY_SIZE, width), math.max(EMPTY_SIZE, height))
+	end)
 end
 
-local function LeaveFrameManager(self)
-	local header = self.bar.header
+-- Blizzard's frame manager would keep stacking it with the bottom bars
+local function LeaveFrameManager()
+	local header = extraBar.bar.header
 	local centerX, centerY = header:GetCenter()
-	local parentX, parentY = UIParent:GetCenter()
-	if not centerX or not parentX then return end
+	local screenX, screenY = UIParent:GetCenter()
+	if not centerX or not screenX then return end
+
 	local ratio = header:GetEffectiveScale() / UIParent:GetEffectiveScale()
-	BUI.LeaveFrameManager(Container(), 'CENTER', 'CENTER', centerX * ratio - parentX, centerY * ratio - parentY)
+	BUI.LeaveFrameManager(ExtraAbilityContainer, 'CENTER', 'CENTER', centerX * ratio - screenX, centerY * ratio - screenY)
 end
 
 local function Retake(self)
-	if not self.bar or not self:Enabled() then return end
+	if not self:Enabled() then return end
 	if InCombatLockdown() then
-		BUI.Events:AfterCombat(QueueRetake, EVENT_KEY .. '.Retake')
-		return
+		return ActionBars.RunSecure('ExtraBar.Retake', function() Retake(self) end)
 	end
-	local container = Container()
+
 	local header = self.bar.header
-	local barSettings = self:Settings()
 	self:Apply(function()
-		container:SetParent(header)
-		container:ClearAllPoints()
-		container:SetPoint('CENTER', header, 'CENTER', 0, 0)
-		Pixel.SetScale(header, barSettings.scale / 100)
+		ExtraAbilityContainer:SetParent(header)
+		ExtraAbilityContainer:ClearAllPoints()
+		ExtraAbilityContainer:SetPoint('CENTER', header)
+		Pixel.SetScale(header, self:Settings().scale / 100)
 		header:Show()
 	end)
 	ActionBars.PositionBar(self.bar)
 	self:SyncHover()
-	ActionBars.HookFadeFrames(self.bar, Buttons())
-	ApplyArt(self)
-	LeaveFrameManager(self)
+	ActionBars.HookFadeFrames(self.bar, { ExtraActionButton1, unpack(ZoneButtons()) })
+	ApplyArt()
+	LeaveFrameManager()
 	QueueMeasure()
 end
 
 local function Release(self)
-	local container = Container()
 	self:Apply(function()
-		container:SetParent(UIParent)
-		container:ClearAllPoints()
-		container:SetPoint('BOTTOM', UIParent, 'BOTTOM', 0, RELEASE_OFFSET_Y)
+		ExtraAbilityContainer:SetParent(UIParent)
+		ExtraAbilityContainer:ClearAllPoints()
+		ExtraAbilityContainer:SetPoint('BOTTOM', 0, 150)
 	end)
 	for _, texture in ipairs(ArtTextures()) do texture:SetAlpha(1) end
 end
@@ -184,38 +177,30 @@ local function OnFrameAdded()
 end
 
 local function InstallHooks()
-	local container = Container()
-	container:SetScript('OnShow', nil)
-	hooksecurefunc(container, 'ApplySystemAnchor', OnBlizzardAnchor)
-	hooksecurefunc(container, 'Layout', OnBlizzardLayout)
-	hooksecurefunc(container, 'AddFrame', OnFrameAdded)
-	hooksecurefunc(container, 'RemoveFrame', OnBlizzardLayout)
-	container:HookScript('OnHide', OnBlizzardLayout)
-	hooksecurefunc(_G.ExtraActionButton1, 'UpdateHotkeys', OnHotkeysUpdated)
-	hooksecurefunc(_G.ZoneAbilityFrame, 'UpdateDisplayedZoneAbilities', OnZoneAbilitiesUpdated)
-	BUI.Events:Register('UPDATE_EXTRA_ACTIONBAR', EVENT_KEY .. '.Art', RefreshArt)
-	BUI.Events:Register('ZONE_CHANGED_NEW_AREA', EVENT_KEY .. '.Art', RefreshArt)
+	ExtraAbilityContainer:SetScript('OnShow', nil)
+	ExtraAbilityContainer:HookScript('OnHide', OnBlizzardLayout)
+	hooksecurefunc(ExtraAbilityContainer, 'ApplySystemAnchor', OnBlizzardAnchor)
+	hooksecurefunc(ExtraAbilityContainer, 'Layout', OnBlizzardLayout)
+	hooksecurefunc(ExtraAbilityContainer, 'AddFrame', OnFrameAdded)
+	hooksecurefunc(ExtraAbilityContainer, 'RemoveFrame', OnBlizzardLayout)
+	hooksecurefunc(ExtraActionButton1, 'UpdateHotkeys', OnHotkeysUpdated)
+	hooksecurefunc(ZoneAbilityFrame, 'UpdateDisplayedZoneAbilities', OnZoneAbilitiesUpdated)
+	BUI.Events:Register('UPDATE_EXTRA_ACTIONBAR', EVENT_KEY, RefreshArt)
+	BUI.Events:Register('ZONE_CHANGED_NEW_AREA', EVENT_KEY, RefreshArt)
 end
 
 extraBar = ActionBars.NewBlizzardBar({
 	key = 'extra',
-	headerName = 'BUI_ExtraBar',
-	frame = Container,
-	retake = Retake,
-	release = Release,
-	installHooks = InstallHooks,
+	frameName = 'BUI_ExtraBar',
+	Frame = function() return ExtraAbilityContainer end,
+	MouseFrames = MouseFrames,
+	Retake = Retake,
+	Release = Release,
+	InstallHooks = InstallHooks,
 })
-QueueRetake = BUI.Dispatcher.New(function() Retake(extraBar) end)
-QueueMeasure = BUI.Dispatcher.New(function() Measure(extraBar) end)
+QueueMeasure = BUI.Dispatcher.New(Measure)
 
 function ActionBars.RefreshExtraBar()
-	if not Container() then return end
-	if InCombatLockdown() then
-		ActionBars.RunSecure('ExtraBar.Refresh', ActionBars.RefreshExtraBar)
-		return
-	end
-	extraBar:Refresh()
-	if extraBar.bar and extraBar:Enabled() then
-		ActionBars.ApplyBarMouse(extraBar.bar, Buttons())
-	end
+	-- the extra button is protected, unlike the bags and the menu
+	ActionBars.RunSecure('ExtraBar.Refresh', function() extraBar:Refresh() end)
 end

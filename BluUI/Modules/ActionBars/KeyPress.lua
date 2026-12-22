@@ -2,10 +2,6 @@ local _, BUI = ...
 
 local ActionBars = BUI.ActionBars
 
-local pairs = pairs
-
-local TAP_SECONDS = 0.12
-
 local running = false
 local held = {}
 
@@ -16,11 +12,13 @@ end
 
 local function Tap(button)
 	button:SetButtonState('PUSHED')
-	BUI.Tools.ReplaceTimer(button, '_buiTapTimer', TAP_SECONDS, Release, button)
+	BUI.Tools.ReplaceTimer(button, '_buiTapTimer', 0.12, Release, button)
 end
 
-local OnPostClick = function(button, _, down)
+-- keybinds don't push the button in like a mouse click does, so fake it
+local function OnPostClick(button, _, down)
 	if not running then return end
+
 	if down then
 		held[button] = true
 		if button:GetButtonState() == 'NORMAL' then button:SetButtonState('PUSHED') end
@@ -36,7 +34,8 @@ function ActionBars.TrackKeyPresses(button)
 end
 
 function ActionBars.RefreshKeyPress()
-	running = BUI.IsModuleEnabled('actionBars') and ActionBars.GetSettings().showKeyPresses == true
+	running = ActionBars.GetSettings().showKeyPresses
 	if running then return end
+
 	for button in pairs(held) do Release(button) end
 end
