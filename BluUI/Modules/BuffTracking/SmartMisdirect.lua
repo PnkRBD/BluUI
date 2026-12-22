@@ -1,411 +1,302 @@
 local _, BUI = ...
 
-local CreateFrame = CreateFrame
-local InCombatLockdown = InCombatLockdown
-local IsInRaid = IsInRaid
-local IsInInstance = IsInInstance
-local IsMounted = IsMounted
-local GetNumGroupMembers = GetNumGroupMembers
-local UnitExists = UnitExists
-local UnitIsDead = UnitIsDead
-local UnitIsFriend = UnitIsFriend
-local UnitIsPlayer = UnitIsPlayer
-local UnitIsUnit = UnitIsUnit
-local UnitIsVisible = UnitIsVisible
-local UnitName = UnitName
-local UnitGroupRolesAssigned = UnitGroupRolesAssigned
-local GetPartyAssignment = GetPartyAssignment
-local strcmputf8i = strcmputf8i
-
-local Tools = BUI.Tools
+local BuffTracking = BUI.BuffTracking
+local Display = BuffTracking.Display
+local Dispatcher = BUI.Dispatcher
+local Events = BUI.Events
+local IsSecret = BUI.Tools.IsSecretValue
+local ReplaceTimer = BUI.Tools.ReplaceTimer
 
 local SmartMisdirect = {}
-BUI.BuffTracking.SmartMisdirect = SmartMisdirect
+BuffTracking.SmartMisdirect = SmartMisdirect
 
-local MISDIRECTION_SPELL = 34477
+local EVENT_KEY = 'SmartMisdirect'
+local MISDIRECTION = 34477
 local BUTTON_NAME = 'BUI_SmartMisdirect'
 local MACRO_NAME = 'BluUI Misdirect'
-local MACRO_FALLBACK_ICON = 134400
-
-local TANK_ROLE_ONLY = 'roleOnly'
-local TANK_ROLE_OR_MAIN = 'roleOrMain'
-local TANK_MAIN_THEN_ROLE = 'mainThenRole'
-local TANK_MAIN_ONLY = 'mainOnly'
-
-SmartMisdirect.TANK_METHOD_ITEMS = {
-	{ value = TANK_ROLE_ONLY,      text = 'Assigned Tank Role'   },
-	{ value = TANK_ROLE_OR_MAIN,   text = 'Role Or Main Tank'    },
-	{ value = TANK_MAIN_THEN_ROLE, text = 'Main Tank, Then Role' },
-	{ value = TANK_MAIN_ONLY,      text = 'Main Tank Only'       },
-}
-
-local ALERT_KEY = 'misdirectAlert'
-local ALERT_FRAME = 'BUI_MisdirectAlert'
+local QUESTION_MARK = 134400
 local FADE_IN_SECONDS = 0.25
 local FADE_OUT_SECONDS = 0.6
+local MENUS = { 'MENU_UNIT_PARTY', 'MENU_UNIT_RAID_PLAYER', 'MENU_UNIT_FOCUS', 'MENU_UNIT_TARGET' }
 
-local RAID_UNITS, PARTY_UNITS = {}, {}
-for memberIndex = 1, MAX_RAID_MEMBERS do RAID_UNITS[memberIndex] = 'raid' .. memberIndex end
-for memberIndex = 1, MAX_PARTY_MEMBERS do PARTY_UNITS[memberIndex] = 'party' .. memberIndex end
+SmartMisdirect.TANK_METHOD_ITEMS = {
+	{ value = 'roleOnly', text = 'Assigned Tank Role' },
+	{ value = 'roleOrMain', text = 'Role Or Main Tank' },
+	{ value = 'mainThenRole', text = 'Main Tank, Then Role' },
+	{ value = 'mainOnly', text = 'Main Tank Only' },
+}
 
-local playerIsHunter = BUI.BuffTracking.Hunter.PlayerIsHunter
+BINDING_HEADER_BLUUI = 'BluUI'
+_G['BINDING_NAME_CLICK ' .. BUTTON_NAME .. ':LeftButton'] = 'Smart Misdirection'
 
-local button
-local currentLabel
+if not BuffTracking.Hunter.PlayerIsHunter then return end
+
+local button, alert
+-- who the button points at right now
+local targetName
 local wasMounted = false
-local alertTracker
-local flashShowing = false
-local flashToken = 0
-local listening = false
-local castWatched = false
-local SyncEvents
+local flashing = false
+local flashTimers = {}
 
-local function Settings()
-	return BUI.GetDB().smartMisdirect
-end
+local function GetSettings() return BUI.GetDB().smartMisdirect end
+local function GetAlertSettings() return BUI.GetDB().misdirectAlert end
 
-local function AlertSettings()
-	return BUI.GetDB().misdirectAlert
-end
-
-local function FindGroupUnit(test, argumentA, argumentB)
-	local units, lastIndex
-	if IsInRaid() then
-		units, lastIndex = RAID_UNITS, GetNumGroupMembers()
-	else
-		units, lastIndex = PARTY_UNITS, GetNumGroupMembers() - 1
-	end
-	for memberIndex = 1, lastIndex do
-		local unit = units[memberIndex]
-		if UnitExists(unit) and test(unit, argumentA, argumentB) then return unit end
+local function FindGroupUnit(test, ...)
+	local inRaid = IsInRaid()
+	local prefix = inRaid and 'raid' or 'party'
+	-- party units leave you out, raid units don't
+	for index = 1, GetNumGroupMembers() - (inRaid and 0 or 1) do
+		local unit = prefix .. index
+		if UnitExists(unit) and test(unit, ...) then return unit end
 	end
 end
 
-local function SafeName(unit)
+local function ReadName(unit)
 	local name, realm = UnitName(unit)
-	if Tools.IsSecretValue(name) or type(name) ~= 'string' or name == '' then return nil end
-	if Tools.IsSecretValue(realm) or type(realm) ~= 'string' then realm = nil end
+	if IsSecret(name) or not name or name == '' then return nil end
+	if IsSecret(realm) then realm = nil end
 	return name, realm
 end
 
-local function IsCandidate(unit)
+local function CanTake(unit)
 	return UnitIsVisible(unit) and not UnitIsUnit(unit, 'player')
 end
 
 local function IsRoleTank(unit)
-	if not IsCandidate(unit) then return false end
+	if not CanTake(unit) then return false end
 	local role = UnitGroupRolesAssigned(unit)
-	return not Tools.IsSecretValue(role) and role == 'TANK'
+	return not IsSecret(role) and role == 'TANK'
 end
 
 local function IsMainTank(unit)
-	return IsCandidate(unit) and GetPartyAssignment('MAINTANK', unit, true)
+	return CanTake(unit) and GetPartyAssignment('MAINTANK', unit, true)
 end
 
-local function IsEitherTank(unit)
+local function IsAnyTank(unit)
 	return IsMainTank(unit) or IsRoleTank(unit)
 end
 
-local function TankUnit(method)
-	if method == TANK_MAIN_ONLY then return FindGroupUnit(IsMainTank) end
-	if method == TANK_MAIN_THEN_ROLE then return FindGroupUnit(IsMainTank) or FindGroupUnit(IsRoleTank) end
-	if method == TANK_ROLE_OR_MAIN then return FindGroupUnit(IsEitherTank) end
-	return FindGroupUnit(IsRoleTank)
+-- tried in order
+local TANK_TESTS = {
+	roleOnly = { IsRoleTank },
+	roleOrMain = { IsAnyTank },
+	mainThenRole = { IsMainTank, IsRoleTank },
+	mainOnly = { IsMainTank },
+}
+
+local function FindTank(method)
+	for _, test in ipairs(TANK_TESTS[method]) do
+		local unit = FindGroupUnit(test)
+		if unit then return unit end
+	end
 end
 
-local function MatchesPinnedName(unit, wantedName, wantedRealm)
-	if not IsCandidate(unit) then return false end
-	local name, realm = SafeName(unit)
+local function HasPinnedName(unit, wantedName, wantedRealm)
+	if not CanTake(unit) then return false end
+	local name, realm = ReadName(unit)
 	if not name or strcmputf8i(name, wantedName) ~= 0 then return false end
-	if not wantedRealm then return true end
-	return realm ~= nil and strcmputf8i(realm, wantedRealm) == 0
+	return wantedRealm == '' or (realm ~= nil and strcmputf8i(realm, wantedRealm) == 0)
 end
 
-local function OverrideUnit(settings)
-	local wantedName = settings.overrideName
-	if wantedName == '' then return nil end
-	local wantedRealm = settings.overrideRealm
-	if wantedRealm == '' then wantedRealm = nil end
-	return FindGroupUnit(MatchesPinnedName, wantedName, wantedRealm)
+local function FindPinned(settings)
+	if settings.overrideName == '' then return nil end
+	return FindGroupUnit(HasPinnedName, settings.overrideName, settings.overrideRealm)
 end
 
-local function MisdirectSpell()
-	return C_Spell.GetOverrideSpell(MISDIRECTION_SPELL) or MISDIRECTION_SPELL
-end
-
-local function ResolveTarget()
-	local settings = Settings()
+local function PickTarget()
+	local settings = GetSettings()
 	if not settings.enabled then return nil end
-	local override = OverrideUnit(settings)
-	if override then return override end
-	if settings.useFocus and UnitExists('focus') and UnitIsFriend('player', 'focus') and not UnitIsUnit('focus', 'player') then
-		return 'focus'
-	end
-	if settings.preferTank then
-		local tank = TankUnit(settings.tankMethod)
-		if tank then return tank end
-	end
+	local pinned = FindPinned(settings)
+	if pinned then return pinned end
+	if settings.useFocus and UnitExists('focus') and UnitIsFriend('player', 'focus') and not UnitIsUnit('focus', 'player') then return 'focus' end
+	local tank = settings.preferTank and FindTank(settings.tankMethod)
+	if tank then return tank end
 	if settings.fallbackPet and UnitExists('pet') and not UnitIsDead('pet') then return 'pet' end
 end
 
-local function TargetLabel(unit)
-	if not unit then return nil end
-	if unit == 'pet' then return SafeName('pet') or 'Pet' end
-	return SafeName(unit)
-end
-
 local function AlertStacks()
-	if not currentLabel then return 0 end
-	if flashShowing or AlertSettings().alertMode ~= 'flash' then return 1 end
-	return 0
+	if not targetName then return 0 end
+	return (flashing or GetAlertSettings().alertMode ~= 'flash') and 1 or 0
 end
 
 local function AlertText(settings)
-	if not currentLabel then return nil end
-	local prefix = settings.customText
-	if prefix ~= '' then return prefix .. ' ' .. currentLabel end
-	return currentLabel
+	if not targetName or settings.customText == '' then return targetName end
+	return settings.customText .. ' ' .. targetName
 end
 
-function SmartMisdirect.Create()
-	local Display = BUI.BuffTracking.Display
-	alertTracker = Display.CreateTracker({
-		settingsKey   = ALERT_KEY,
-		frameName     = ALERT_FRAME,
-		getStacks     = AlertStacks,
-		getCustomText = AlertText,
-		isActive      = Display.AlwaysActive,
-		maxStacks     = 1,
-		textOnly      = true,
-		selfDriven    = true,
-		onRecheck     = SyncEvents,
-	})
-	return alertTracker
-end
-
-local function RefreshAlert(shouldFlash)
-	if not alertTracker then return end
-	local settings = AlertSettings()
-	if not shouldFlash or not currentLabel or not settings.enabled or settings.alertMode ~= 'flash' then
-		alertTracker.Update()
-		return
-	end
-
-	flashToken = flashToken + 1
-	local token = flashToken
-	flashShowing = true
-	alertTracker.Update()
-
-	local frame = alertTracker.frame
+local function Flash()
+	local settings = GetAlertSettings()
+	if not targetName or not settings.enabled or settings.alertMode ~= 'flash' then return end
+	local frame = alert.frame
+	flashing = true
+	alert.Update()
 	UIFrameFadeRemoveFrame(frame)
-	frame:SetAlpha(0)
 	UIFrameFadeIn(frame, FADE_IN_SECONDS, 0, 1)
 
-	local holdSeconds = settings.flashSeconds
-	C_Timer.After(holdSeconds, function()
-		if flashToken ~= token then return end
+	ReplaceTimer(flashTimers, 'fade', settings.flashSeconds, function()
 		UIFrameFadeOut(frame, FADE_OUT_SECONDS, frame:GetAlpha(), 0)
 	end)
-	C_Timer.After(holdSeconds + FADE_OUT_SECONDS, function()
-		if flashToken ~= token then return end
+	ReplaceTimer(flashTimers, 'done', settings.flashSeconds + FADE_OUT_SECONDS, function()
 		UIFrameFadeRemoveFrame(frame)
-		flashShowing = false
-		alertTracker.Update()
+		flashing = false
+		alert.Update()
 		frame:SetAlpha(1)
 	end)
 end
 
-local function Announce(unit)
-	local mounted = IsMounted()
-	local suppressed = mounted or wasMounted
-	wasMounted = mounted
-
-	local name = TargetLabel(unit)
-	if name == currentLabel then return end
-	currentLabel = name
-	if alertTracker then alertTracker.MarkDirty() end
-
+-- not in pvp, not while mounted and not right after getting off
+local function ShouldFlash(mountedBefore)
+	if IsMounted() or mountedBefore or not GetAlertSettings().flashOnTargetChange then return false end
 	local _, instanceType = IsInInstance()
-	if instanceType == 'pvp' or instanceType == 'arena' then suppressed = true end
-	RefreshAlert(not suppressed and AlertSettings().flashOnTargetChange)
+	return instanceType ~= 'pvp' and instanceType ~= 'arena'
 end
 
-local function ApplyTarget()
-	if not button then return end
-	if InCombatLockdown() then
-		BUI.Events:AfterCombat(ApplyTarget, 'SmartMisdirect.Apply')
-		return
-	end
+local function ShowTarget(unit)
+	local mountedBefore = wasMounted
+	wasMounted = IsMounted()
 
-	button:SetAttribute('spell', MisdirectSpell())
-	local unit = ResolveTarget()
-	if unit then
-		button:SetAttribute('type', 'spell')
-		button:SetAttribute('typerelease', 'spell')
-		button:SetAttribute('unit', unit)
-	else
-		button:SetAttribute('type', nil)
-		button:SetAttribute('typerelease', nil)
-		button:SetAttribute('unit', nil)
-	end
-	Announce(unit)
+	local name = unit and ReadName(unit) or nil
+	if unit == 'pet' then name = name or 'Pet' end
+	if name == targetName then return end
+	targetName = name
+	alert.MarkDirty()
+	alert.Update()
+	if ShouldFlash(mountedBefore) then Flash() end
 end
 
-local DispatchApply = BUI.Dispatcher.New(ApplyTarget)
-local DispatchApplySoon = BUI.Dispatcher.NewDelayed(ApplyTarget, 2)
-local DispatchApplyLate = BUI.Dispatcher.NewDelayed(ApplyTarget, 5)
+local function AimButton()
+	if InCombatLockdown() then return Events:AfterCombat(AimButton, 'SmartMisdirect.Apply') end
 
-local function DispatchApplyStaggered()
-	DispatchApply()
-	DispatchApplySoon()
-	DispatchApplyLate()
+	local unit = PickTarget()
+	local action = unit and 'spell' or nil
+	button:SetAttribute('spell', C_Spell.GetOverrideSpell(MISDIRECTION))
+	button:SetAttribute('type', action)
+	button:SetAttribute('typerelease', action)
+	button:SetAttribute('unit', unit)
+	ShowTarget(unit)
 end
 
-local function SetPinnedName(name, realm)
-	local settings = Settings()
-	settings.overrideName = name
-	settings.overrideRealm = realm
-	DispatchApply()
+local QueueAim = Dispatcher.New(AimButton)
+local AimSoon = Dispatcher.NewDelayed(AimButton, 2)
+local AimLate = Dispatcher.NewDelayed(AimButton, 5)
+
+-- not everything is ready right after a loading screen
+local function OnWorld()
+	QueueAim()
+	AimSoon()
+	AimLate()
 end
 
-local function ClearPinnedName()
-	SetPinnedName('', '')
-end
-
-local function MacroContent()
-	local spellID = MisdirectSpell()
-	local name = C_Spell.GetSpellName(spellID) or C_Spell.GetSpellName(MISDIRECTION_SPELL) or 'Misdirection'
-	return '#showtooltip ' .. name .. '\n/click ' .. BUTTON_NAME .. ' LeftButton', C_Spell.GetSpellTexture(spellID) or MACRO_FALLBACK_ICON
+local function MacroText()
+	local spellID = C_Spell.GetOverrideSpell(MISDIRECTION)
+	local name = C_Spell.GetSpellName(spellID) or 'Misdirection'
+	return '#showtooltip ' .. name .. '\n/click ' .. BUTTON_NAME .. ' LeftButton', C_Spell.GetSpellTexture(spellID) or QUESTION_MARK
 end
 
 local function SyncMacro()
 	local index = GetMacroIndexByName(MACRO_NAME)
 	if index == 0 then return end
-	if InCombatLockdown() then
-		BUI.Events:AfterCombat(SyncMacro, 'SmartMisdirect.SyncMacro')
-		return
-	end
-	local body, icon = MacroContent()
+	if InCombatLockdown() then return Events:AfterCombat(SyncMacro, 'SmartMisdirect.SyncMacro') end
+	local body, icon = MacroText()
 	local _, _, current = GetMacroInfo(index)
 	if current ~= body then EditMacro(index, MACRO_NAME, icon, body) end
 end
 
-local DispatchSync = BUI.Dispatcher.New(SyncMacro)
-
-local function OnSpellsChanged()
-	DispatchSync()
-	DispatchApply()
-end
+local QueueMacro = Dispatcher.New(SyncMacro)
 
 function SmartMisdirect.CreateMacro()
-	if InCombatLockdown() then
-		BUI.Print('Leave combat before creating the macro.')
-		return
-	end
-	local body, icon = MacroContent()
+	if InCombatLockdown() then return BUI.Print('Leave combat before creating the macro.') end
+	local body, icon = MacroText()
 	local index = GetMacroIndexByName(MACRO_NAME)
 	if index > 0 then
 		EditMacro(index, MACRO_NAME, icon, body)
+	elseif GetNumMacros() >= Constants.MacroConsts.MAX_ACCOUNT_MACROS then
+		return BUI.Print('No free account macro slots. Delete one and try again.')
 	else
-		if GetNumMacros() >= Constants.MacroConsts.MAX_ACCOUNT_MACROS then
-			BUI.Print('No free account macro slots. Delete one and try again.')
-			return
-		end
 		index = CreateMacro(MACRO_NAME, icon, body, false)
 	end
-	if not index or index <= 0 then
-		BUI.Print('Could not create the Misdirection macro.')
-		return
-	end
+	if not index then return BUI.Print('Could not create the Misdirection macro.') end
 	BUI.Print('Macro "' .. MACRO_NAME .. '" is on your cursor, drop it on an action bar.')
 	PickupMacro(index)
 end
 
-local function AddMenuEntry(_, rootDescription, contextData)
-	local settings = Settings()
-	if not settings.enabled then return end
-	local unit = contextData.unit
-	if not unit or not UnitExists(unit) or not UnitIsPlayer(unit) or UnitIsUnit(unit, 'player') then return end
-	local groupUnit = FindGroupUnit(UnitIsUnit, unit)
-	if not groupUnit then return end
-	local name, realm = SafeName(groupUnit)
+local function Pin(name, realm)
+	local settings = GetSettings()
+	settings.overrideName, settings.overrideRealm = name, realm
+	QueueAim()
+end
+
+local function Unpin() Pin('', '') end
+
+local function AddMenuEntry(_, menu, context)
+	local settings, unit = GetSettings(), context.unit
+	if not settings.enabled or not unit then return end
+	if not UnitExists(unit) or not UnitIsPlayer(unit) or UnitIsUnit(unit, 'player') then return end
+	local member = FindGroupUnit(UnitIsUnit, unit)
+	local name, realm
+	if member then name, realm = ReadName(member) end
 	if not name then return end
 
-	rootDescription:CreateDivider()
-	rootDescription:CreateTitle('Misdirection')
-	local pinnedUnit = OverrideUnit(settings)
-	if pinnedUnit and UnitIsUnit(pinnedUnit, groupUnit) then
-		rootDescription:CreateButton('Remove ' .. name .. ' as override', ClearPinnedName)
+	menu:CreateDivider()
+	menu:CreateTitle('Misdirection')
+	local pinned = FindPinned(settings)
+	if pinned and UnitIsUnit(pinned, member) then
+		menu:CreateButton('Remove ' .. name .. ' as override', Unpin)
 		return
 	end
-	rootDescription:CreateButton('Set ' .. name .. ' as override', function()
-		SetPinnedName(name, realm or '')
-	end)
-	if settings.overrideName ~= '' then
-		rootDescription:CreateButton('Remove override (' .. settings.overrideName .. ')', ClearPinnedName)
-	end
+	menu:CreateButton('Set ' .. name .. ' as override', function() Pin(name, realm or '') end)
+	if settings.overrideName ~= '' then menu:CreateButton('Remove override (' .. settings.overrideName .. ')', Unpin) end
 end
 
-local function OnSpellCast(_, _, _, spellID)
-	if spellID ~= MISDIRECTION_SPELL and spellID ~= MisdirectSpell() then return end
-	RefreshAlert(true)
+local function OnCast(_, _, _, spellID)
+	if spellID == MISDIRECTION or spellID == C_Spell.GetOverrideSpell(MISDIRECTION) then Flash() end
 end
 
-SyncEvents = function()
-	local enabled = Settings().enabled == true
-	if enabled ~= listening then
-		listening = enabled
-		if enabled then
-			BUI.Events:Register('GROUP_ROSTER_UPDATE', 'SmartMisdirect', DispatchApply)
-			BUI.Events:Register('PLAYER_ROLES_ASSIGNED', 'SmartMisdirect', DispatchApply)
-			BUI.Events:Register('PLAYER_FOCUS_CHANGED', 'SmartMisdirect', DispatchApply)
-			BUI.Events:Register('PLAYER_ENTERING_WORLD', 'SmartMisdirect', DispatchApplyStaggered)
-			BUI.Events:Register('SPELLS_CHANGED', 'SmartMisdirect', OnSpellsChanged)
-			BUI.Events:RegisterUnit('UNIT_PET', 'player', 'SmartMisdirect', DispatchApply)
-		else
-			BUI.Events:UnregisterAll('SmartMisdirect')
-			castWatched = false
-		end
-		DispatchApply()
-	end
-	local wantCast = enabled and AlertSettings().flashOnCast == true
-	if wantCast == castWatched then return end
-	castWatched = wantCast
-	if wantCast then
-		BUI.Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED', 'player', 'SmartMisdirect', OnSpellCast)
+local function OnSpells()
+	QueueMacro()
+	QueueAim()
+end
+
+local function WatchEvents()
+	QueueAim()
+	if not GetSettings().enabled then return Events:UnregisterAll(EVENT_KEY) end
+
+	Events:Register('GROUP_ROSTER_UPDATE', EVENT_KEY, QueueAim)
+	Events:Register('PLAYER_ROLES_ASSIGNED', EVENT_KEY, QueueAim)
+	Events:Register('PLAYER_FOCUS_CHANGED', EVENT_KEY, QueueAim)
+	Events:Register('PLAYER_ENTERING_WORLD', EVENT_KEY, OnWorld)
+	Events:Register('SPELLS_CHANGED', EVENT_KEY, OnSpells)
+	Events:RegisterUnit('UNIT_PET', 'player', EVENT_KEY, QueueAim)
+	if GetAlertSettings().flashOnCast then
+		Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED', 'player', EVENT_KEY, OnCast)
 	else
-		BUI.Events:Unregister('UNIT_SPELLCAST_SUCCEEDED', 'SmartMisdirect')
+		Events:Unregister('UNIT_SPELLCAST_SUCCEEDED', EVENT_KEY)
 	end
 end
 
 function SmartMisdirect.Refresh()
-	SyncEvents()
-	DispatchApply()
+	-- the settings page still works with the module off, there's just no button
+	if button then WatchEvents() end
 end
 
-function SmartMisdirect.Setup()
+Events:OnLogin(EVENT_KEY, function()
 	button = CreateFrame('Button', BUTTON_NAME, UIParent, 'SecureActionButtonTemplate')
-	button:SetAttribute('spell', MISDIRECTION_SPELL)
 	button:SetAttribute('pressAndHoldAction', '1')
 	button:RegisterForClicks('LeftButtonDown', 'LeftButtonUp')
 	button:SetSize(1, 1)
-	button:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', -500, 500)
+	button:SetPoint('TOPLEFT', -500, 500)
 	button:SetAlpha(0)
 	button:EnableMouse(false)
-	button:Show()
 
-	Menu.ModifyMenu('MENU_UNIT_PARTY', AddMenuEntry)
-	Menu.ModifyMenu('MENU_UNIT_RAID_PLAYER', AddMenuEntry)
-	Menu.ModifyMenu('MENU_UNIT_FOCUS', AddMenuEntry)
-	Menu.ModifyMenu('MENU_UNIT_TARGET', AddMenuEntry)
+	for _, menu in ipairs(MENUS) do Menu.ModifyMenu(menu, AddMenuEntry) end
 
-	SyncEvents()
-	if listening then DispatchApplyStaggered() end
-end
-
-BINDING_HEADER_BLUUI = 'BluUI'
-_G['BINDING_NAME_CLICK ' .. BUTTON_NAME .. ':LeftButton'] = 'Smart Misdirection'
-
-if playerIsHunter then
-	BUI.Events:OnLogin('SmartMisdirect', SmartMisdirect.Setup, 'buffTracking')
-end
+	alert = Display.CreateTracker({
+		settingsKey = 'misdirectAlert',
+		frameName = 'BUI_MisdirectAlert',
+		getStacks = AlertStacks,
+		getText = AlertText,
+		onRecheck = WatchEvents,
+		selfDriven = true,
+	})
+	alert.Refresh()
+end, 'buffTracking')

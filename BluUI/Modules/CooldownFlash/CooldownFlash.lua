@@ -94,11 +94,6 @@ end
 
 local function Known(value) return not Tools.IsSecretValue(value) end
 
-local function BuffShowing(spellID)
-    local entry = scan.GetEntry(spellID)
-    return entry ~= nil and scan.FrameHasAura(entry)
-end
-
 local function ReadState(spellID)
     local charges = GetSpellCharges(spellID)
     if charges and Known(charges.currentCharges) and Known(charges.maxCharges) and charges.maxCharges > 1 then
@@ -106,7 +101,7 @@ local function ReadState(spellID)
     end
     local info = GetSpellCooldown(spellID)
     if not info or not Known(info.isActive) or not Known(info.isOnGCD) then return nil end
-    return (info.isActive and not info.isOnGCD) or BuffShowing(spellID)
+    return (info.isActive and not info.isOnGCD) or scan.HasAura(spellID) == true
 end
 
 local function AnyBusy()

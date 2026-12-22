@@ -1,409 +1,234 @@
 local _, BUI = ...
+
+local BuffTracking = BUI.BuffTracking
+local BeastCycle = BuffTracking.BeastCycle
+local CDM = BUI.CDM
+local Engine = BUI.AuraEngine
+local Events = BUI.Events
 local Pixel = BUI.Pixel
+local Scheduler = BUI.Scheduler
 
 local KillCommandOverlay = {}
-BUI.BuffTracking.KillCommandOverlay = KillCommandOverlay
+BuffTracking.KillCommandOverlay = KillCommandOverlay
 
-local KILL_COMMAND_IDS = { 34026, 259489 }
-local SETTINGS_KEY = 'killCommandOverlay'
+local EVENT_KEY = 'BuffTrackingKCO'
+local WAKE_KEY = 'KCO.Wake'
+-- beast mastery and survival have their own
+local KILL_COMMANDS = { 34026, 259489 }
 local PREVIEW_READY_SECONDS = 4
 local PREVIEW_TICK_SECONDS = 8
 
-local function GetHunter() return BUI.BuffTracking.Hunter end
+local icon, overlay
+-- look for the icon again and restyle on the next pass
+local stale = true
+local previewing = false
+local previewIndex = 1
+local started = false
+local awake = false
+local QueueSync
 
-local function IsHunterLoaded()
-    return GetHunter().PlayerIsHunter
+local function GetSettings() return BUI.GetDB().killCommandOverlay end
+
+local function IsKillCommand(candidate)
+	for _, spellID in ipairs(KILL_COMMANDS) do
+		if CDM.IconMatchesSpell(candidate, spellID) then return true end
+	end
+	return false
 end
 
-local function GetConfig() return BUI.GetDB()[SETTINGS_KEY] end
-
-local function StyleFontString(fontString, size)
-    Pixel.ApplyFont(fontString, size, BUI.GetGlobalFont(), 'OUTLINE')
+local function FindIcon()
+	for _, spellID in ipairs(KILL_COMMANDS) do
+		local found = CDM.FindIconForSpell(spellID, true)
+		if found then return found end
+	end
 end
 
-local cachedIcon
-local cacheDirty = true
-local cachedTimerStamp
-
-local function ResolveKillCommandIcon()
-    local CDM = BUI.CDM
-    for spellIndex = 1, #KILL_COMMAND_IDS do
-        local icon = CDM.FindIconForSpell(KILL_COMMAND_IDS[spellIndex], true)
-        if icon then return icon end
-    end
-    return nil
+local function CreateOverlay()
+	local frame = CreateFrame('Frame', nil, UIParent)
+	local cooldown = CreateFrame('Cooldown', nil, frame, 'CooldownFrameTemplate')
+	cooldown:SetAllPoints()
+	return {
+		frame = frame,
+		-- only the preview uses this one, live it's a Blizzard aura button
+		cooldown = cooldown,
+		beast = frame:CreateFontString(nil, 'OVERLAY', nil, 7),
+		timer = Engine.NewAuraDriver(frame),
+	}
 end
 
-local function CachedIconIsStillKillCommand()
-    for spellIndex = 1, #KILL_COMMAND_IDS do
-        if BUI.CDM.IconMatchesSpell(cachedIcon, KILL_COMMAND_IDS[spellIndex]) then return true end
-    end
-    return false
+local function StyleTimer(cooldown)
+	local settings = GetSettings()
+	local color, anchor = settings.timerColor, settings.timerAnchor
+	cooldown:SetDrawSwipe(false)
+	cooldown:SetDrawEdge(false)
+	cooldown:SetDrawBling(false)
+	cooldown:SetHideCountdownNumbers(false)
+	cooldown:SetCountdownMillisecondsThreshold(settings.showDecimals and settings.decimalThreshold or 0)
+
+	local number = BUI.Tools.CooldownFontString(cooldown)
+	if not number then return end
+	BUI.SetFont(number, BUI.GetGlobalFont(), settings.timerSize, 'OUTLINE')
+	number:SetTextColor(color.r, color.g, color.b, 1)
+	number:ClearAllPoints()
+	number:SetPoint(anchor, icon.Icon, anchor, Pixel.Scale(settings.timerOffsetX), Pixel.Scale(settings.timerOffsetY))
 end
 
-local function GetCachedIcon()
-    if cachedIcon and not CachedIconIsStillKillCommand() then
-        cachedIcon = nil
-        cacheDirty = true
-    end
-    if cacheDirty then
-        cachedIcon = ResolveKillCommandIcon()
-        cacheDirty = false
-    end
-    return cachedIcon
+local function TimerStamp(settings)
+	local color = settings.timerColor
+	return table.concat({
+		settings.timerSize, settings.timerAnchor, settings.timerOffsetX, settings.timerOffsetY,
+		settings.showDecimals and settings.decimalThreshold or 0,
+		('%.2f:%.2f:%.2f'):format(color.r, color.g, color.b),
+		BUI.GetGlobalFont(), math.floor(icon:GetWidth() + 0.5),
+	}, '|')
 end
 
-local function MarkCacheDirty()
-    cacheDirty = true
-    cachedIcon = nil
-    cachedTimerStamp = nil
+local function SyncTimer(wanted)
+	-- an icon that was never laid out is 0 wide
+	local width, height = icon:GetSize()
+	if width <= 0 then width = 40 end
+	if height <= 0 then height = 40 end
+	Engine.SyncAuraCooldownDriver(overlay.timer, wanted, BeastCycle.SPELLS, overlay.stamp, width, height, StyleTimer)
 end
 
-local overlay
+local function PlaceOverlay(settings)
+	local frame, beast = overlay.frame, overlay.beast
+	frame:SetFrameStrata(icon:GetFrameStrata())
+	frame:SetFrameLevel(icon:GetFrameLevel() + CDM.GLOW_LAYER + 1)
+	frame:SetAllPoints(icon)
+	frame:Show()
 
-local function EnsureOverlay(icon)
-    if not overlay then
-        local frame = CreateFrame('Frame', nil, UIParent)
+	StyleTimer(overlay.cooldown)
+	Pixel.ApplyFont(beast, settings.beastSize, BUI.GetGlobalFont(), 'OUTLINE')
+	beast:ClearAllPoints()
+	beast:SetPoint(settings.beastAnchor, icon.Icon, settings.beastAnchor, Pixel.Scale(settings.beastOffsetX), Pixel.Scale(settings.beastOffsetY))
 
-        local cooldown = CreateFrame('Cooldown', nil, frame, 'CooldownFrameTemplate')
-        cooldown:SetDrawSwipe(false)
-        cooldown:SetDrawEdge(false)
-        cooldown:SetDrawBling(false)
-        cooldown:SetHideCountdownNumbers(false)
-        cooldown:SetAllPoints(frame)
-        cooldown:SetCountdownMillisecondsThreshold(0)
-
-        local beastText = frame:CreateFontString(nil, 'OVERLAY', nil, 7)
-        beastText:SetJustifyH('CENTER')
-        beastText:SetJustifyV('MIDDLE')
-        StyleFontString(beastText, 12)
-
-        overlay = {
-            frame            = frame,
-            cooldown         = cooldown,
-            timerFS          = BUI.Tools.CooldownFontString(cooldown),
-            beastText        = beastText,
-        }
-    end
-
-    if overlay.icon ~= icon then
-        overlay.icon = icon
-        overlay.frame:SetFrameStrata(icon:GetFrameStrata())
-        overlay.frame:SetFrameLevel(icon:GetFrameLevel() + BUI.CDM.GLOW_LAYER + 1)
-        overlay.frame:ClearAllPoints()
-        overlay.frame:SetPoint('TOPLEFT',     icon, 'TOPLEFT', 0, 0)
-        overlay.frame:SetPoint('BOTTOMRIGHT', icon, 'BOTTOMRIGHT', 0, 0)
-        overlay.timerSize, overlay.timerAnchor, overlay.timerOX, overlay.timerOY = nil, nil, nil, nil
-        overlay.beastSize, overlay.beastAnchor, overlay.beastOX, overlay.beastOY = nil, nil, nil, nil
-        overlay.timerR, overlay.cdThreshold = nil, nil
-        overlay.lastPreviewPhase = nil
-        if overlay.liveDriver then overlay.liveDriver.stamp = nil end
-    end
-
-    return overlay
+	overlay.stamp = TimerStamp(settings)
+	if overlay.icon ~= icon then overlay.timer.stamp = nil end
+	overlay.icon = icon
+	-- made ahead of time, it can't be made while auras are secret
+	SyncTimer(settings.showTimer and not previewing)
 end
 
-local function LiveTimerStamp(config, icon)
-    if cachedTimerStamp then return cachedTimerStamp end
-    local timerColor = config.timerColor
-    cachedTimerStamp = table.concat({
-        config.timerSize, config.timerAnchor,
-        config.timerOffsetX, config.timerOffsetY,
-        config.showDecimals and config.decimalThreshold or 0,
-        ('%.2f:%.2f:%.2f'):format(timerColor.r, timerColor.g, timerColor.b),
-        BUI.GetGlobalFont(),
-        math.floor(icon:GetWidth() + 0.5),
-    }, '|')
-    return cachedTimerStamp
+local function CheckIcon(settings)
+	if icon and not IsKillCommand(icon) then stale = true end
+	if not stale then return end
+	stale = false
+	icon = FindIcon()
+	if not icon then return end
+	overlay = overlay or CreateOverlay()
+	PlaceOverlay(settings)
 end
 
-local function StyleLiveTimer(cooldown)
-    local config = GetConfig()
-    cooldown:SetDrawSwipe(false)
-    cooldown:SetDrawEdge(false)
-    cooldown:SetDrawBling(false)
-    cooldown:SetHideCountdownNumbers(false)
-    cooldown:SetCountdownMillisecondsThreshold(config.showDecimals and config.decimalThreshold or 0)
-    local fontString = BUI.Tools.CooldownFontString(cooldown)
-    if not fontString then return end
-    local color = config.timerColor
-    local anchor = config.timerAnchor
-    BUI.SetFont(fontString, BUI.GetGlobalFont(), config.timerSize, 'OUTLINE')
-    fontString:SetTextColor(color.r, color.g, color.b, 1)
-    fontString:ClearAllPoints()
-    fontString:SetPoint(anchor, overlay.icon.Icon, anchor, Pixel.Scale(config.timerOffsetX), Pixel.Scale(config.timerOffsetY))
+local function ShowBeast(beast)
+	overlay.beast:SetShown(beast ~= nil)
+	if not beast then return end
+	local color = BeastCycle.Color(beast)
+	overlay.beast:SetText(beast.short)
+	overlay.beast:SetTextColor(color.r, color.g, color.b, 1)
 end
 
-local function EnsureLiveTimer(entry, config, wanted)
-    local Hunter = GetHunter()
-    local Engine = BUI.AuraEngine
-    if not entry.liveDriver then entry.liveDriver = Engine.NewAuraDriver(entry.frame) end
-    local icon = entry.icon
-    local width, height = icon:GetWidth(), icon:GetHeight()
-    if width <= 0 then width = 40 end
-    if height <= 0 then height = 40 end
-    Engine.SyncAuraCooldownDriver(entry.liveDriver, wanted, Hunter.PackLeaderSpellSet,
-        LiveTimerStamp(config, icon), width, height, StyleLiveTimer)
+local function PaintPreview(settings)
+	local elapsed = GetTime() % (PREVIEW_READY_SECONDS + PREVIEW_TICK_SECONDS)
+	local start, seconds = GetTime() - elapsed, PREVIEW_READY_SECONDS
+	local ready = elapsed < PREVIEW_READY_SECONDS
+	if not ready then start, seconds = start + PREVIEW_READY_SECONDS, PREVIEW_TICK_SECONDS end
+
+	overlay.frame:Show()
+	overlay.cooldown:SetCooldown(start, seconds)
+	overlay.cooldown:SetShown(settings.showTimer)
+	SyncTimer(false)
+	ShowBeast(ready and settings.showBeastName and BeastCycle.BEASTS[previewIndex] or nil)
 end
 
-local function ClearOverlay()
-    if overlay.cleared then return end
-    overlay.cleared = true
-    overlay.cooldown:Clear()
-    overlay.cooldown:Hide()
-    overlay.beastText:SetText('')
-    overlay.beastText:Hide()
-    overlay.beastId = nil
-    overlay.lastPreviewPhase = nil
-end
+-- true while there is something to keep an eye on
+local function Paint()
+	local settings = GetSettings()
+	local wanted = settings.enabled or previewing
+	if wanted then CheckIcon(settings) end
+	if not overlay then return false end
+	if not wanted or not icon then
+		overlay.frame:Hide()
+		if icon then SyncTimer(false) end
+		return false
+	end
+	if previewing then
+		PaintPreview(settings)
+		return true
+	end
 
-local function HideAllOverlays()
-    if not overlay then return end
-    ClearOverlay()
-    overlay.frame:Hide()
-end
+	overlay.cooldown:Hide()
+	BeastCycle.Poll()
+	local phase = BeastCycle.Phase()
+	if phase == 'off' then
+		ShowBeast(nil)
+		return false
+	end
+	overlay.frame:SetShown(icon:IsShown())
+	if not icon:IsShown() then return false end
 
-local function SoftIdle()
-    if overlay then ClearOverlay() end
-end
-
-local function ApplyTimerLayout(entry, icon, config)
-    local fontString = entry.timerFS
-    if not fontString then return end
-
-    local size    = config.timerSize
-    local anchor  = config.timerAnchor
-    local offsetX = config.timerOffsetX
-    local offsetY = config.timerOffsetY
-    local color   = config.timerColor
-    local threshold = config.showDecimals and config.decimalThreshold or 0
-
-    if entry.timerSize ~= size then
-        BUI.SetFont(fontString, BUI.GetGlobalFont(), size, 'OUTLINE')
-        entry.timerSize = size
-        entry.timerR = nil
-    end
-    if entry.timerR ~= color.r or entry.timerG ~= color.g or entry.timerB ~= color.b then
-        fontString:SetTextColor(color.r, color.g, color.b, 1)
-        entry.timerR, entry.timerG, entry.timerB = color.r, color.g, color.b
-    end
-
-    if entry.timerAnchor ~= anchor or entry.timerOX ~= offsetX or entry.timerOY ~= offsetY then
-        fontString:ClearAllPoints()
-        fontString:SetPoint(anchor, icon.Icon, anchor, Pixel.Scale(offsetX), Pixel.Scale(offsetY))
-        entry.timerAnchor, entry.timerOX, entry.timerOY = anchor, offsetX, offsetY
-    end
-
-    if entry.cdThreshold ~= threshold then
-        entry.cooldown:SetCountdownMillisecondsThreshold(threshold)
-        entry.cdThreshold = threshold
-    end
-end
-
-local function ApplyBeastLayout(entry, icon, config)
-    local size    = config.beastSize
-    local anchor  = config.beastAnchor
-    local offsetX = config.beastOffsetX
-    local offsetY = config.beastOffsetY
-
-    if entry.beastSize ~= size then
-        StyleFontString(entry.beastText, size)
-        entry.beastSize = size
-    end
-    if entry.beastAnchor ~= anchor or entry.beastOX ~= offsetX or entry.beastOY ~= offsetY then
-        entry.beastText:ClearAllPoints()
-        entry.beastText:SetPoint(anchor, icon.Icon, anchor, Pixel.Scale(offsetX), Pixel.Scale(offsetY))
-        entry.beastAnchor, entry.beastOX, entry.beastOY = anchor, offsetX, offsetY
-    end
-end
-
-local previewActive = false
-local previewBeastIndex = 1
-
-local function GetPreviewState(Hunter)
-    if not previewActive then return nil end
-    local total = PREVIEW_READY_SECONDS + PREVIEW_TICK_SECONDS
-    local elapsedInCycle = GetTime() % total
-    local beast = Hunter.PackLeaderBeasts[previewBeastIndex]
-    if elapsedInCycle < PREVIEW_READY_SECONDS then
-        return 'ready', beast, PREVIEW_READY_SECONDS - elapsedInCycle
-    end
-    return 'ticking', beast, total - elapsedInCycle
-end
-
-local function Tick()
-    local config = GetConfig()
-    if not config.enabled and not previewActive then
-        HideAllOverlays()
-        return nil
-    end
-
-    local icon = GetCachedIcon()
-    local Hunter = GetHunter()
-    if not icon then
-        HideAllOverlays()
-        return nil
-    end
-
-    local phase, beast, remaining = GetPreviewState(Hunter)
-    local isPreview = phase ~= nil
-    if not isPreview then
-        Hunter.UpdatePackLeader()
-        phase = Hunter.GetPackLeaderPhase()
-        if phase == 'off' then
-            SoftIdle()
-            return nil
-        end
-        if phase == 'ready' then beast = Hunter.GetPackLeaderReadyBeast() end
-        if not icon:IsShown() then
-            HideAllOverlays()
-            return nil
-        end
-    end
-
-    local entry = EnsureOverlay(icon)
-    entry.frame:Show()
-    entry.cleared = false
-
-    ApplyTimerLayout(entry, icon, config)
-    ApplyBeastLayout(entry, icon, config)
-
-    if config.showTimer and isPreview then
-        local total = phase == 'ready' and PREVIEW_READY_SECONDS or PREVIEW_TICK_SECONDS
-        if entry.lastPreviewPhase ~= phase then
-            entry.cooldown:SetCooldown(GetTime() - (total - remaining), total)
-            entry.lastPreviewPhase = phase
-        end
-        entry.cooldown:Show()
-    else
-        entry.cooldown:Clear()
-        entry.cooldown:Hide()
-        entry.lastPreviewPhase = nil
-    end
-    EnsureLiveTimer(entry, config, config.showTimer and not isPreview)
-
-    if config.showBeastName and phase == 'ready' and beast then
-        local red, green, blue = Hunter.BeastColor(beast.id)
-        if entry.beastId ~= beast.id or entry.beastR ~= red or entry.beastG ~= green or entry.beastB ~= blue then
-            entry.beastId = beast.id
-            entry.beastR, entry.beastG, entry.beastB = red, green, blue
-            entry.beastText:SetText(beast.short)
-            entry.beastText:SetTextColor(red, green, blue, 1)
-        end
-        entry.beastText:Show()
-    else
-        if entry.beastId then
-            entry.beastId = nil
-            entry.beastText:SetText('')
-        end
-        entry.beastText:Hide()
-    end
-
-    return true
-end
-
-local ticker
-local wakeArmed = false
-local QueueTick
-local SyncWrapped
-
-local function StopTicker()
-    if ticker then ticker:Cancel() end
-    ticker = nil
-end
-
-local function StartTicker()
-    StopTicker()
-    ticker = C_Timer.NewTicker(1, SyncWrapped)
-end
-
-local function DisarmWake()
-    if not wakeArmed then return end
-    wakeArmed = false
-    BUI.Events:Unregister('UNIT_AURA', 'KCO.Wake')
-    BUI.Events:Unregister('SPELL_UPDATE_COOLDOWN', 'KCO.Wake')
-end
-
-local function ArmWake()
-    if wakeArmed then return end
-    wakeArmed = true
-    BUI.Events:RegisterUnit('UNIT_AURA', 'player', 'KCO.Wake', QueueTick)
-    BUI.Events:Register('SPELL_UPDATE_COOLDOWN', 'KCO.Wake', QueueTick)
+	SyncTimer(settings.showTimer)
+	ShowBeast(settings.showBeastName and BeastCycle.ReadyBeast() or nil)
+	return true
 end
 
 local function Sync()
-    local live = Tick()
-    if previewActive or (GetConfig().enabled and GetHunter().IsPackLeaderActive()) then
-        ArmWake()
-    else
-        DisarmWake()
-    end
-    if live then
-        if not ticker then StartTicker() end
-    else
-        StopTicker()
-    end
+	Scheduler.SetUpdateEnabled(EVENT_KEY, Paint())
+	local wanted = previewing or (GetSettings().enabled and BeastCycle.IsTalented())
+	if wanted == awake then return end
+	awake = wanted
+	if wanted then
+		Events:RegisterUnit('UNIT_AURA', 'player', WAKE_KEY, QueueSync)
+		Events:Register('SPELL_UPDATE_COOLDOWN', WAKE_KEY, QueueSync)
+	else
+		Events:UnregisterAll(WAKE_KEY)
+	end
 end
 
-SyncWrapped = Sync
-QueueTick = BUI.Dispatcher.New(Sync)
+QueueSync = BUI.Dispatcher.New(Sync)
+
+local function MarkStale()
+	stale = true
+end
+
+local function Recheck()
+	stale = true
+	QueueSync()
+end
 
 function KillCommandOverlay.Refresh()
-    if not IsHunterLoaded() or not BUI.IsModuleEnabled('buffTracking') then return end
-    MarkCacheDirty()
-    local config = GetConfig()
-    if config.enabled or previewActive then
-        if config.enabled then
-            local icon = GetCachedIcon()
-            if icon then
-                local entry = EnsureOverlay(icon)
-                entry.frame:Show()
-                EnsureLiveTimer(entry, config, config.showTimer)
-            end
-        end
-        Sync()
-    else
-        StopTicker()
-        DisarmWake()
-        HideAllOverlays()
-        if overlay then EnsureLiveTimer(overlay, config, false) end
-    end
+	-- only hunters with the module on get this far
+	if not started then return end
+	stale = true
+	Sync()
 end
 
 function KillCommandOverlay.StartPreview()
-    previewActive = true
-    previewBeastIndex = previewBeastIndex % #GetHunter().PackLeaderBeasts + 1
-    Sync()
+	previewing = true
+	previewIndex = previewIndex % #BeastCycle.BEASTS + 1
+	Sync()
 end
 
 function KillCommandOverlay.StopPreview()
-    previewActive = false
-    Sync()
+	previewing = false
+	Sync()
 end
 
-function KillCommandOverlay.IsPreviewing() return previewActive end
+function KillCommandOverlay.IsPreviewing() return previewing end
 
-local QueueRefresh = BUI.Dispatcher.New(KillCommandOverlay.Refresh)
+if not BuffTracking.Hunter.PlayerIsHunter then return end
 
-local function DirtyAndRefresh()
-    MarkCacheDirty()
-    QueueRefresh()
-end
-
-function KillCommandOverlay.Initialize()
-    if not IsHunterLoaded() then return end
-    BUI.CDM.OnTrackedIconsChanged(function(viewerKey)
-        if viewerKey == 'buffs' then return end
-        MarkCacheDirty()
-        QueueTick()
-    end)
-    BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'BuffTrackingKCO', DirtyAndRefresh)
-    BUI.Events:Register('TRAIT_CONFIG_UPDATED', 'BuffTrackingKCO', DirtyAndRefresh)
-    BUI.Events:Register('PLAYER_ENTERING_WORLD', 'BuffTrackingKCO', DirtyAndRefresh)
-    BUI.Events:Register('PLAYER_REGEN_DISABLED', 'BuffTrackingKCO', MarkCacheDirty)
-    BUI.Events:Register('PLAYER_REGEN_ENABLED', 'BuffTrackingKCO', DirtyAndRefresh)
-    BUI.Events:Register('COOLDOWN_VIEWER_DATA_LOADED', 'BuffTrackingKCO', DirtyAndRefresh)
-    KillCommandOverlay.Refresh()
-end
-
-BUI.Events:OnLogin('BuffTrackingKCO', KillCommandOverlay.Initialize, 'buffTracking')
+Events:OnLogin(EVENT_KEY, function()
+	started = true
+	Scheduler.RegisterUpdate(EVENT_KEY, Sync, 1, false)
+	CDM.OnTrackedIconsChanged(function(viewer)
+		if viewer ~= 'buffs' then Recheck() end
+	end)
+	Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', EVENT_KEY, Recheck)
+	Events:Register('TRAIT_CONFIG_UPDATED', EVENT_KEY, Recheck)
+	Events:Register('PLAYER_ENTERING_WORLD', EVENT_KEY, Recheck)
+	Events:Register('PLAYER_REGEN_DISABLED', EVENT_KEY, MarkStale)
+	Events:Register('PLAYER_REGEN_ENABLED', EVENT_KEY, Recheck)
+	Events:Register('COOLDOWN_VIEWER_DATA_LOADED', EVENT_KEY, Recheck)
+	KillCommandOverlay.Refresh()
+end, 'buffTracking')

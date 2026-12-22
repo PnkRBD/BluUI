@@ -338,7 +338,7 @@ end
 local function Sections(ui, _, parent, width)
 	fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
 	sounds = BUI.BuildSoundDropdownItems()
-	local Hunter, Monk, Druid, Mage, Paladin = BuffTracking.Hunter, BuffTracking.Monk, BuffTracking.Druid, BuffTracking.Mage, BuffTracking.Paladin
+	local Hunter, IsSpec = BuffTracking.Hunter, BuffTracking.IsSpec
 	local boards = {}
 	previews = {}
 	local function Board(title, description)
@@ -404,9 +404,9 @@ local function Sections(ui, _, parent, width)
 			end,
 		})
 	end
-	if Monk.IsMistweaver() then
+	if IsSpec('MONK', 2) then
 		TextAlert(Board('Mistweaver', 'Reminders for Mistweaver procs.'), { key = 'monkVivaciousVivification', frame = 'BUI_MonkVivaciousVivification', title = 'Vivacious Vivification', description = 'Reminder when your instant Vivify is ready', spell = 392883 })
-	elseif Druid.IsRestoration() then
+	elseif IsSpec('DRUID', 4) then
 		local restoration = Board('Restoration', 'Reminders for Restoration upkeep and procs.')
 		TextAlert(restoration, {
 			key = 'druidLifebloom', frame = 'BUI_DruidLifebloom', title = 'Lifebloom refresh', description = 'REFRESH when your Lifebloom is about to fall off', spell = 33763,
@@ -414,13 +414,13 @@ local function Sections(ui, _, parent, width)
 			soundTiming = function(db) return { Seconds(db, 'soundSeconds', 'Play at seconds left') } end,
 		})
 		TextAlert(restoration, { key = 'druidClearcasting', frame = 'BUI_DruidClearcasting', title = 'Clearcasting', description = 'Text alert while Clearcasting makes your next Regrowth free', spell = 16870 })
-	elseif Druid.IsFeral() then
+	elseif IsSpec('DRUID', 2) then
 		TextAlert(Board('Feral', 'Reminders for Feral procs.'), { key = 'druidClearcasting', frame = 'BUI_DruidClearcasting', title = 'Clearcasting', description = 'Text alert while Clearcasting makes your next Shred, Thrash or Swipe free', spell = 135700 })
-	elseif Mage.IsArcane() then
+	elseif IsSpec('MAGE', 1) then
 		TextAlert(Board('Arcane', 'Stack callouts for Arcane. The eye on a row lets you drag it, right-click the text to lock it again.'), {
 			key = 'mageArcaneSalvo', frame = 'BUI_MageArcaneSalvo', title = 'Arcane Salvo', description = 'Live stack count, built by Arcane Missiles and spent by Arcane Barrage', spell = 1242974, textLabel = 'Label', counted = true,
 		})
-	elseif Paladin.IsHoly() then
+	elseif IsSpec('PALADIN', 1) then
 		local holy = Board('Holy', 'Reminders for Holy procs.')
 		TextAlert(holy, { key = 'paladinInfusionOfLight', frame = 'BUI_PaladinInfusionOfLight', title = 'Infusion of Light', description = 'Reminder while your next Flash of Light is instant', spell = 54149, counted = true })
 		TextAlert(holy, { key = 'paladinHandOfDivinity', frame = 'BUI_PaladinHandOfDivinity', title = 'Hand of Divinity', description = 'Reminder while your next Holy Light is instant at half mana', spell = 414273, counted = true })

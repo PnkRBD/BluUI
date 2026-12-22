@@ -1,562 +1,372 @@
 local _, BUI = ...
 
+local Anchor = BUI.Anchor
+local Dragging = BUI.Dragging
+local Events = BUI.Events
+local Pixel = BUI.Pixel
+local Scheduler = BUI.Scheduler
+
 local Display = {}
 BUI.BuffTracking.Display = Display
 
-local Pixel = BUI.Pixel
-local pairs, ipairs = pairs, ipairs
+local STACK_COLORS = { 'stack1Color', 'stack2Color', 'stack3Color' }
+local STACKS_TOKEN = '[stacks]'
 
 local trackers = {}
 local inCombat = false
+local watching = false
 
-local STACK_COLOR_KEYS = { "stack1Color", "stack2Color", "stack3Color" }
-
-function Display.GetTrackers() return trackers end
 function Display.GetTracker(settingsKey) return trackers[settingsKey] end
 function Display.IsInCombat() return inCombat end
-function Display.AlwaysActive() return true end
-
-local function SpokenText(settings)
-    if settings.ttsText:match("%S") then return settings.ttsText end
-    return settings.customText
-end
 
 function Display.PlayAlert(settings)
-    BUI.PlaySoundByName(settings.sound)
-    if settings.tts then BUI.TTS.Speak(SpokenText(settings)) end
+	BUI.PlaySoundByName(settings.sound)
+	if not settings.tts then return end
+	BUI.TTS.Speak(settings.ttsText:match('%S') and settings.ttsText or settings.customText)
 end
 
+-- a few alerts have no playSound switch, those always play
 function Display.Announce(settings)
-    if settings.playSound ~= false then Display.PlayAlert(settings) end
+	if settings.playSound ~= false then Display.PlayAlert(settings) end
 end
+
+local function IsLive(tracker)
+	local settings = tracker.GetSettings()
+	return settings.showAnchor or (settings.enabled and tracker.IsActive())
+end
+
+local UpdateAll = BUI.Dispatcher.New(function()
+	for _, tracker in pairs(trackers) do
+		if not tracker.selfDriven and IsLive(tracker) then tracker.Update() end
+	end
+end)
+
+Display.RecheckAllActive = BUI.Dispatcher.New(function()
+	for _, tracker in pairs(trackers) do tracker.RecheckActive() end
+end)
 
 function Display.RefreshAll()
-    for _, tracker in pairs(trackers) do
-        tracker.Refresh()
-    end
+	for _, tracker in pairs(trackers) do tracker.Refresh() end
 end
 
-function Display.UpdateOpacity()
-    local opacity = BUI.Visibility.GetContextualOpacity("BuffTracking") / 100
-    for _, tracker in pairs(trackers) do
-        if tracker.frame then
-            tracker.frame:SetAlpha(opacity)
-        end
-    end
+local function AnyLive()
+	for _, tracker in pairs(trackers) do
+		if not tracker.selfDriven and IsLive(tracker) then return true end
+	end
+	return false
 end
 
-function Display.MakeAnchorOverlay(frame)
-    frame.anchor = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
-    frame.anchor:SetAllPoints()
-    BUI.Tools.SetColorTex(frame.anchor, 0, 0, 0, 0.3)
-    frame.anchor:Hide()
+-- the busy events only run while something is on
+local function WatchLive()
+	local wanted = AnyLive()
+	if wanted == watching then return end
+	watching = wanted
+	if not wanted then return Events:UnregisterAll('BuffTrackingLive') end
 
-    frame.anchorText = frame:CreateFontString(nil, "OVERLAY")
-    Pixel.ApplyFont(frame.anchorText, 10, BUI.GetGlobalFont(), "OUTLINE")
-    frame.anchorText:SetPoint("BOTTOM", frame, "TOP", 0, Pixel.Scale(2))
-    frame.anchorText:SetText("Drag to Reposition | Right-Click to Lock")
-    frame.anchorText:Hide()
+	Events:RegisterUnit('UNIT_AURA', 'player', 'BuffTrackingLive', UpdateAll)
+	Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED', 'player', 'BuffTrackingLive', UpdateAll)
+	Events:Register('SPELL_UPDATE_CHARGES', 'BuffTrackingLive', UpdateAll)
 end
-
-function Display.EnableDragging(tracker, GetConfig)
-    local frame = tracker.frame
-    if not frame then return end
-
-    BUI.Dragging.EnableAnchorDrag(frame, {
-        isCentered = function() return GetConfig().centerHorizontally and (not frame._isAnchored or BUI.Anchor.CentersOnAnchor(GetConfig())) end,
-        onSave     = function() BUI.Anchor.SaveDrop(frame, GetConfig()) end,
-        onRightClick = function()
-            GetConfig().showAnchor = false
-            tracker.DisableDragging()
-            tracker.RecheckActive()
-            BUI.NotifyModuleChange(tracker.settingsKey)
-        end,
-    })
-
-    frame.anchor:Show()
-    frame.anchorText:Show()
-end
-
-function Display.DisableDragging(tracker)
-    local frame = tracker.frame
-    if not frame then return end
-
-    BUI.Dragging.DisableAnchorDrag(frame)
-
-    frame.anchor:Hide()
-    frame.anchorText:Hide()
-end
-
-local function TrackerLive(tracker)
-    local settings = BUI.GetDB()[tracker.settingsKey]
-    return settings.showAnchor or (settings.enabled and tracker.isActive())
-end
-
-local UpdateAllTrackers = BUI.Dispatcher.New(function()
-    for _, tracker in pairs(trackers) do
-        if not tracker.selfDriven and TrackerLive(tracker) then tracker.Update() end
-    end
-end)
-
-local RecheckAllActive = BUI.Dispatcher.New(function()
-    for _, tracker in pairs(trackers) do
-        tracker.RecheckActive()
-    end
-end)
-Display.RecheckAllActive = RecheckAllActive
-
-local liveEvents = false
-
-local function SyncLiveEvents()
-    local wanted = false
-    for _, tracker in pairs(trackers) do
-        if not tracker.selfDriven and TrackerLive(tracker) then
-            wanted = true
-            break
-        end
-    end
-    if wanted == liveEvents then return end
-    liveEvents = wanted
-    if wanted then
-        BUI.Events:RegisterUnit("UNIT_AURA", "player", "BuffTrackingAura", UpdateAllTrackers)
-        BUI.Events:RegisterUnit("UNIT_SPELLCAST_SUCCEEDED", "player", "BuffTrackingCast", UpdateAllTrackers)
-        BUI.Events:Register("SPELL_UPDATE_CHARGES", "BuffTrackingCharges", UpdateAllTrackers)
-    else
-        BUI.Events:Unregister("UNIT_AURA", "BuffTrackingAura")
-        BUI.Events:Unregister("UNIT_SPELLCAST_SUCCEEDED", "BuffTrackingCast")
-        BUI.Events:Unregister("SPELL_UPDATE_CHARGES", "BuffTrackingCharges")
-    end
-end
-Display.SyncLiveEvents = SyncLiveEvents
 
 local function OnCombat(event)
-    inCombat = (event == "PLAYER_REGEN_DISABLED")
-    SyncLiveEvents()
-    UpdateAllTrackers()
+	inCombat = event == 'PLAYER_REGEN_DISABLED'
+	WatchLive()
+	UpdateAll()
 end
 
-local eventsRegistered = false
-
-local function RegisterTrackerEvents()
-    if eventsRegistered then return end
-    eventsRegistered = true
-    BUI.Events:Register("PLAYER_REGEN_DISABLED", "BuffTrackingDisplay", OnCombat)
-    BUI.Events:Register("PLAYER_REGEN_ENABLED",  "BuffTrackingDisplay", OnCombat)
-    BUI.Events:RegisterUnit("PLAYER_SPECIALIZATION_CHANGED", "player", "BuffTrackingDisplay", RecheckAllActive)
-    BUI.Events:Register("PLAYER_TALENT_UPDATE", "BuffTrackingDisplay", RecheckAllActive)
-    BUI.Events:Register("TRAIT_CONFIG_UPDATED", "BuffTrackingDisplay", RecheckAllActive)
-    BUI.Visibility.Register("BuffTracking", Display.UpdateOpacity, true)
+local function UpdateOpacity()
+	local opacity = BUI.Visibility.GetContextualOpacity('BuffTracking') / 100
+	for _, tracker in pairs(trackers) do tracker.frame:SetAlpha(opacity) end
 end
 
-local STACKS_TOKEN = "[stacks]"
+local function Start()
+	Events:Register('PLAYER_REGEN_DISABLED', 'BuffTrackingDisplay', OnCombat)
+	Events:Register('PLAYER_REGEN_ENABLED', 'BuffTrackingDisplay', OnCombat)
+	Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'BuffTrackingDisplay', Display.RecheckAllActive)
+	Events:Register('PLAYER_TALENT_UPDATE', 'BuffTrackingDisplay', Display.RecheckAllActive)
+	Events:Register('TRAIT_CONFIG_UPDATED', 'BuffTrackingDisplay', Display.RecheckAllActive)
+	BUI.Visibility.Register('BuffTracking', UpdateOpacity, true)
+end
 
+local function TrackerFrame(name)
+	local frame = CreateFrame('Frame', name, UIParent)
+	frame:SetFrameStrata('MEDIUM')
+	frame:SetFrameLevel(10)
+	frame:SetClampedToScreen(true)
+
+	frame.shade = frame:CreateTexture(nil, 'BACKGROUND', nil, -8)
+	frame.shade:SetAllPoints()
+	BUI.Tools.SetColorTex(frame.shade, 0, 0, 0, 0.3)
+
+	frame.hint = frame:CreateFontString(nil, 'OVERLAY')
+	Pixel.ApplyFont(frame.hint, 10, BUI.GetGlobalFont(), 'OUTLINE')
+	frame.hint:SetPoint('BOTTOM', frame, 'TOP', 0, Pixel.Scale(2))
+	frame.hint:SetText('Drag to Reposition | Right-Click to Lock')
+	return frame
+end
+
+-- the frame, dragging, anchoring and the slow tick every tracker needs
+-- the caller adds Style (after a settings change), Repaint and Update
+function Display.NewTracker(config)
+	local key = config.settingsKey
+	local frame = TrackerFrame(config.frameName)
+	local tracker = { frame = frame, selfDriven = config.selfDriven }
+
+	local function GetSettings() return BUI.GetDB()[key] end
+	tracker.GetSettings = GetSettings
+
+	function tracker.IsActive()
+		return not config.isActive or config.isActive()
+	end
+
+	local function SetDragging(unlocked)
+		frame.shade:SetShown(unlocked)
+		frame.hint:SetShown(unlocked)
+		if not unlocked then return Dragging.DisableAnchorDrag(frame) end
+
+		Dragging.EnableAnchorDrag(frame, {
+			isCentered = function()
+				local settings = GetSettings()
+				return settings.centerHorizontally and (not frame._isAnchored or Anchor.CentersOnAnchor(settings))
+			end,
+			onSave = function() Anchor.SaveDrop(frame, GetSettings()) end,
+			onRightClick = function()
+				GetSettings().showAnchor = false
+				SetDragging(false)
+				tracker.RecheckActive()
+				BUI.NotifyModuleChange(key)
+			end,
+		})
+	end
+
+	function tracker.RecheckActive()
+		Scheduler.SetUpdateEnabled(config.frameName, GetSettings().enabled and tracker.IsActive())
+		WatchLive()
+		tracker.Repaint()
+	end
+
+	function tracker.Refresh()
+		tracker.Style()
+		Anchor.ApplyPosition(frame, GetSettings())
+		SetDragging(GetSettings().showAnchor)
+		tracker.RecheckActive()
+	end
+
+	Anchor.Follow('BuffTracking.' .. key, function()
+		local settings = GetSettings()
+		return (settings.enabled or settings.showAnchor) and frame
+	end, GetSettings)
+
+	-- self driven ones call Update themselves, they only tick when they ask for it
+	if config.interval or not config.selfDriven then
+		Scheduler.RegisterUpdate(config.frameName, function() tracker.Update() end, config.interval or 1, false)
+	end
+
+	if not next(trackers) then Start() end
+	trackers[key] = tracker
+	return tracker
+end
+
+local function StackBar(frame)
+	local bar = CreateFrame('Frame', nil, frame, 'BackdropTemplate')
+	bar.empty = bar:CreateTexture(nil, 'BACKGROUND')
+	bar.fill = bar:CreateTexture(nil, 'ARTWORK')
+	bar.fill:SetTexture(BUI.GetGlobalTexture())
+	return bar
+end
+
+local function StyleBar(bar, settings, left)
+	local thickness, border, empty = settings.borderThickness, settings.borderColor, settings.emptyColor
+	local inset = Pixel.Scale(thickness)
+
+	bar:SnapSize(settings.barWidth, settings.barHeight)
+	bar:ClearAllPoints()
+	bar:SetPoint('LEFT', Pixel.Scale(left), 0)
+	for _, texture in ipairs({ bar.empty, bar.fill }) do
+		texture:SetPoint('TOPLEFT', inset, -inset)
+		texture:SetPoint('BOTTOMRIGHT', -inset, inset)
+	end
+
+	if thickness > 0 then
+		Pixel.ApplyBorder(bar, thickness, border.r, border.g, border.b, border.a)
+	else
+		Pixel.HideBorder(bar)
+	end
+	BUI.Tools.SetColorTex(bar.empty, empty.r, empty.g, empty.b, empty.a)
+end
+
+local function StackColor(settings, stacks)
+	if not settings.colorByStacks then return settings.filledColor end
+	return settings[STACK_COLORS[stacks] or 'stack3Color']
+end
+
+local function PaintBars(bars, settings, stacks)
+	local color = StackColor(settings, stacks)
+	for index, bar in ipairs(bars) do
+		bar.fill:SetVertexColor(color.r, color.g, color.b, color.a)
+		bar.fill:SetShown(index <= stacks)
+		bar.empty:SetShown(index > stacks)
+	end
+end
+
+local function StyleText(text, settings)
+	local color = settings.textColor
+	Pixel.ApplyFont(text, settings.textSize, BUI.GetModuleFont(settings), BUI.GetFontOutline())
+	text:SetTextColor(color.r, color.g, color.b, 1)
+end
+
+-- 'AiS' counts as 'AiS 2', '[stacks] left' as '2 left'
 local function CountFormat(label)
-    local escaped = label:gsub("%%", "%%%%")
-    local start, stop = escaped:lower():find(STACKS_TOKEN, 1, true)
-    if start then return escaped:sub(1, start - 1) .. "%d" .. escaped:sub(stop + 1) end
-    if escaped == "" then return "%d" end
-    return escaped .. " %d"
+	local escaped = label:gsub('%%', '%%%%')
+	local start, stop = escaped:lower():find(STACKS_TOKEN, 1, true)
+	if start then return escaped:sub(1, start - 1) .. '%d' .. escaped:sub(stop + 1) end
+	return escaped == '' and '%d' or escaped .. ' %d'
 end
 
-local function CountText(settings, stacks)
-    return CountFormat(settings.customText):format(stacks)
+-- Blizzard draws this one, so it keeps working when we're not allowed to read the buff
+local function AuraText(tracker, config, text)
+	local Engine = BUI.AuraEngine
+	local Sync = config.counted and Engine.SyncAuraStackDriver or Engine.SyncAuraTextDriver
+	local driver = Engine.NewAuraDriver(tracker.frame)
+	local stamp, width, height, countFormat
+	local aura = {}
+
+	local function StyleButton(label)
+		local settings = tracker.GetSettings()
+		StyleText(label, settings)
+		if not config.counted then label:SetText(settings.customText) end
+	end
+
+	function aura.Style(settings)
+		local color = settings.textColor
+		stamp = table.concat({
+			settings.customText, settings.textSize, BUI.GetModuleFont(settings), BUI.GetFontOutline(),
+			('%.2f:%.2f:%.2f'):format(color.r, color.g, color.b),
+		}, '|')
+		height = settings.textSize * 2
+		width = height
+		if not config.counted then return end
+
+		countFormat = CountFormat(settings.customText)
+		StyleText(text, settings)
+		text:SetText(countFormat:format(8))
+		width = math.max(height, text:GetStringWidth() + Pixel.Scale(10))
+	end
+
+	-- false when the container isn't there yet, it can't be made while auras are secret
+	function aura.Show()
+		Sync(driver, true, config.spells, stamp, width, height, StyleButton, countFormat)
+		return driver.container ~= nil
+	end
+
+	function aura.Hide() Sync(driver, false) end
+
+	return aura
 end
 
-local function GetStackColor(stacks, settings)
-    if not settings.colorByStacks then
-        local color = settings.filledColor
-        return color.r, color.g, color.b, color.a
-    end
-    local color = settings[STACK_COLOR_KEYS[stacks] or STACK_COLOR_KEYS[#STACK_COLOR_KEYS]]
-    return color.r, color.g, color.b, color.a
-end
-
+-- bars     how many stack bars, leave it out for a text alert
+-- counted  the text shows the stack count
+-- spells   buffs Blizzard can draw the text for
+-- quiet    the caller plays the sound
 function Display.CreateTracker(config)
-    local tracker = {
-        settingsKey    = config.settingsKey,
-        frameName      = config.frameName,
-        getStacks      = config.getStacks,
-        getColorStacks = config.getColorStacks,
-        isActive       = config.isActive,
-        maxStacks      = config.maxStacks,
-        selfDriven     = config.selfDriven,
-        bars           = {},
-    }
+	local tracker = Display.NewTracker(config)
+	local frame = tracker.frame
+	local text = frame:CreateFontString(nil, 'OVERLAY')
+	text:SetPoint('CENTER')
+	local aura = config.spells and AuraText(tracker, config, text)
+	local bars = {}
+	for index = 1, config.bars or 0 do bars[index] = StackBar(frame) end
 
-    local function GetSettings() return BUI.GetDB()[tracker.settingsKey] end
+	-- 'aura' or 'own', nil after a settings change
+	local layout
+	-- nil while hidden
+	local lastStacks
 
-    local function BuildMainFrame()
-        if tracker.frame then return end
-        local frame = CreateFrame("Frame", tracker.frameName, UIParent)
-        frame:SetFrameStrata("MEDIUM")
-        frame:SetFrameLevel(10)
-        frame:SetClampedToScreen(true)
-        Display.MakeAnchorOverlay(frame)
-        tracker.frame = frame
-    end
+	local function Hide()
+		if aura then aura.Hide() end
+		frame:Hide()
+		lastStacks = nil
+	end
 
-    local function MakeBar()
-        local bar = CreateFrame("Frame", nil, tracker.frame, "BackdropTemplate")
-        bar.bg = bar:CreateTexture(nil, "BACKGROUND")
-        bar.bg:SetAllPoints()
-        bar.fill = bar:CreateTexture(nil, "ARTWORK")
-        bar.fill:SetAllPoints()
-        bar.fill:SetTexture(BUI.GetGlobalTexture())
-        return bar
-    end
+	local function ShowAura(settings, stacks)
+		frame:SetShown(settings.showText ~= false)
+		if layout ~= 'aura' then
+			layout = 'aura'
+			frame:SnapSize(settings.textSize * 2)
+			text:Hide()
+		end
+		if stacks > 0 and not lastStacks then Display.Announce(settings) end
+		lastStacks = stacks > 0 and stacks or nil
+	end
 
-    local function MakeTextDisplay()
-        local frame = CreateFrame("Frame", nil, tracker.frame)
-        frame.text = frame:CreateFontString(nil, "OVERLAY")
-        frame.text:SetPoint("CENTER")
-        return frame
-    end
+	local function StyleOwn(settings, asBars)
+		layout = 'own'
+		text:SetShown(not asBars)
+		for index, bar in ipairs(bars) do
+			bar:SetShown(asBars)
+			StyleBar(bar, settings, (index - 1) * (settings.barWidth + settings.barSpacing))
+		end
+		if asBars then
+			frame:SnapSize(#bars * settings.barWidth + (#bars - 1) * settings.barSpacing, settings.barHeight)
+		else
+			StyleText(text, settings)
+			frame:SnapSize(settings.textSize * 2)
+		end
+	end
 
-    local function StyleBar(bar, settings, barIndex)
-        local barWidth = settings.barWidth
-        local barHeight = settings.barHeight
-        local borderThickness = settings.borderThickness
+	local function TextFor(settings, stacks)
+		if config.counted then return CountFormat(settings.customText):format(stacks) end
+		local shown = config.getText and config.getText(settings, stacks)
+		if shown and shown ~= '' then return shown end
+		return settings.customText or stacks
+	end
 
-        bar:SnapSize(barWidth, barHeight)
-        bar:ClearAllPoints()
-        bar:SetPoint("LEFT", tracker.frame, "LEFT", Pixel.Scale((barIndex - 1) * (barWidth + settings.barSpacing)), 0)
+	local function PaintOwn(settings, stacks)
+		if stacks > 0 and not lastStacks and not config.quiet then Display.Announce(settings) end
+		lastStacks = stacks
 
-        if borderThickness > 0 then
-            local borderColor = settings.borderColor
-            Pixel.ApplyBorder(bar, borderThickness, borderColor.r, borderColor.g, borderColor.b, borderColor.a)
-            Pixel.ShowBorder(bar)
-            local edge = Pixel.Scale(borderThickness)
-            bar.bg:ClearAllPoints()
-            bar.bg:SetPoint("TOPLEFT", bar, "TOPLEFT", edge, -edge)
-            bar.bg:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -edge, edge)
-            bar.fill:ClearAllPoints()
-            bar.fill:SetPoint("TOPLEFT", bar, "TOPLEFT", edge, -edge)
-            bar.fill:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -edge, edge)
-        else
-            Pixel.HideBorder(bar)
-            bar.bg:ClearAllPoints()
-            bar.bg:SetAllPoints()
-            bar.fill:ClearAllPoints()
-            bar.fill:SetAllPoints()
-        end
+		local asBars = #bars > 0 and settings.displayMode == 'BARS'
+		if layout ~= 'own' then StyleOwn(settings, asBars) end
+		if asBars then return PaintBars(bars, settings, stacks) end
 
-        local emptyColor = settings.emptyColor
-        BUI.Tools.SetColorTex(bar.bg, emptyColor.r, emptyColor.g, emptyColor.b, emptyColor.a)
-    end
+		local color = settings.colorByStacks and stacks > 0 and StackColor(settings, stacks) or settings.textColor
+		text:SetText(TextFor(settings, stacks))
+		text:SetTextColor(color.r, color.g, color.b, 1)
+	end
 
-    local function UpdateBars(stacks, colorStacks, restyle)
-        local settings = GetSettings()
-        if restyle and tracker.textDisplay then tracker.textDisplay:Hide() end
+	local function StaysHidden(settings, stacks)
+		if #bars == 0 then return stacks == 0 end
+		return (settings.showOnlyInCombat and not inCombat) or (settings.hideWhenEmpty and stacks == 0)
+	end
 
-        local red, green, blue, alpha = GetStackColor(colorStacks, settings)
-        for barIndex = 1, tracker.maxStacks do
-            local bar = tracker.bars[barIndex]
-            local created = bar == nil
-            if created then
-                bar = MakeBar()
-                tracker.bars[barIndex] = bar
-            end
-            if restyle or created then StyleBar(bar, settings, barIndex) end
+	function tracker.Update()
+		if not IsLive(tracker) then return Hide() end
 
-            if barIndex <= stacks then
-                bar.fill:SetVertexColor(red, green, blue, alpha)
-                bar.fill:Show()
-                bar.bg:Hide()
-            else
-                bar.bg:Show()
-                bar.fill:Hide()
-            end
-            bar:Show()
-        end
+		local settings = tracker.GetSettings()
+		local placing = settings.showAnchor
+		local stacks = config.getStacks()
+		if aura and placing then aura.Hide() end
+		if aura and not placing and aura.Show() then return ShowAura(settings, stacks) end
+		if not placing and StaysHidden(settings, stacks) then return Hide() end
 
-        if restyle then
-            local barWidth = settings.barWidth
-            tracker.frame:SnapSize(tracker.maxStacks * barWidth + (tracker.maxStacks - 1) * settings.barSpacing, settings.barHeight)
-        end
-    end
+		frame:SetShown(placing or settings.showText ~= false)
+		if stacks ~= lastStacks or layout ~= 'own' then PaintOwn(settings, stacks) end
+	end
 
-    local function StyleText(settings)
-        local fontSize = settings.textSize
-        Pixel.ApplyFont(tracker.textDisplay.text, fontSize, BUI.GetModuleFont(settings), BUI.GetFontOutline())
-        tracker.textDisplay:SnapSize(fontSize * 2)
-        tracker.textDisplay:ClearAllPoints()
-        tracker.textDisplay:SetPoint("CENTER", tracker.frame, "CENTER")
-        tracker.textDisplay:Show()
-        tracker.frame:SnapSize(fontSize * 2)
-    end
+	-- for text that changes while the stacks don't
+	function tracker.MarkDirty()
+		layout = nil
+	end
 
-    local function UpdateText(stacks, colorStacks, restyle)
-        local settings = GetSettings()
-        if restyle then
-            for barIndex = 1, #tracker.bars do tracker.bars[barIndex]:Hide() end
-        end
+	function tracker.Style()
+		layout = nil
+		if aura then aura.Style(tracker.GetSettings()) end
+	end
 
-        local created = tracker.textDisplay == nil
-        if created then tracker.textDisplay = MakeTextDisplay() end
-        if restyle or created then StyleText(settings) end
+	function tracker.Repaint()
+		if config.onRecheck then config.onRecheck() end
+		tracker.Update()
+	end
 
-        local displayText
-        if config.getCustomText then
-            displayText = config.getCustomText(settings, stacks, colorStacks)
-        end
-        if displayText == nil or displayText == "" then
-            displayText = settings.customText or stacks
-        end
-        tracker.textDisplay.text:SetText(displayText)
-
-        local red, green, blue
-        if settings.colorByStacks and colorStacks > 0 then
-            red, green, blue = GetStackColor(colorStacks, settings)
-        else
-            local textColor = settings.textColor
-            red, green, blue = textColor.r, textColor.g, textColor.b
-        end
-        tracker.textDisplay.text:SetTextColor(red, green, blue, 1)
-    end
-
-    local lastStacks = -1
-    local lastColorStacks = -1
-    local layoutDirty = true
-    local auraLayoutDirty = true
-    local showingAuraPath = false
-
-    local auraDriver
-    local auraStamp
-    local auraTextWidth = 0
-    local measureText
-
-    local function StyleAuraText(text)
-        local settings = GetSettings()
-        local textColor = settings.textColor
-        Pixel.ApplyFont(text, settings.textSize, BUI.GetModuleFont(settings), BUI.GetFontOutline())
-        if not config.stackDriver then
-            text:SetText(settings.customText)
-        end
-        text:SetTextColor(textColor.r, textColor.g, textColor.b, 1)
-    end
-
-    local function AuraTextStamp(settings)
-        local textColor = settings.textColor
-        return table.concat({
-            settings.customText,
-            settings.textSize,
-            BUI.GetModuleFont(settings),
-            BUI.GetFontOutline(),
-            ("%.2f:%.2f:%.2f"):format(textColor.r, textColor.g, textColor.b),
-        }, "|")
-    end
-
-    local function MeasureCountText(settings)
-        if not measureText then
-            measureText = tracker.frame:CreateFontString(nil, "OVERLAY")
-            measureText:Hide()
-        end
-        Pixel.ApplyFont(measureText, settings.textSize, BUI.GetModuleFont(settings), BUI.GetFontOutline())
-        measureText:SetText(CountText(settings, 8))
-        return measureText:GetStringWidth()
-    end
-
-    local function RefreshAuraStyle()
-        if not config.auraSpellSet then return end
-        local settings = GetSettings()
-        auraStamp = AuraTextStamp(settings)
-        if config.stackDriver then
-            auraTextWidth = MeasureCountText(settings)
-        end
-    end
-
-    local function SyncAuraText(shouldSync)
-        if not config.auraSpellSet then return false end
-        local Engine = BUI.AuraEngine
-        local syncDriver = config.stackDriver and Engine.SyncAuraStackDriver or Engine.SyncAuraTextDriver
-        if not shouldSync then
-            if auraDriver then syncDriver(auraDriver, false) end
-            return false
-        end
-        if not auraDriver then auraDriver = Engine.NewAuraDriver(tracker.frame) end
-
-        local settings = GetSettings()
-        local sizePixels = settings.textSize * 2
-        local widthPixels = sizePixels
-        local countFormat
-        if config.stackDriver then
-            widthPixels = math.max(sizePixels, auraTextWidth + Pixel.Scale(10))
-            countFormat = CountFormat(settings.customText)
-        end
-        syncDriver(auraDriver, true, config.auraSpellSet, auraStamp, widthPixels, sizePixels, StyleAuraText, countFormat)
-        return auraDriver.container ~= nil
-    end
-
-    local function HideAndReset()
-        SyncAuraText(false)
-        if tracker.frame then tracker.frame:Hide() end
-        lastStacks = -1
-    end
-
-    function tracker.MarkDirty()
-        layoutDirty = true
-        auraLayoutDirty = true
-    end
-
-    local function ShowFrame(settings, forceShow)
-        tracker.frame:SetShown(forceShow or not config.textOnly or settings.showText ~= false)
-    end
-
-    function tracker.Update()
-        if not tracker.frame then HideAndReset(); return end
-
-        local settings = GetSettings()
-        local forceShow = settings.showAnchor
-
-        if not forceShow and not tracker.isActive() then
-            HideAndReset(); return
-        end
-        if not settings.enabled and not forceShow then
-            HideAndReset(); return
-        end
-
-        local stacks = tracker.getStacks()
-
-        if not forceShow and SyncAuraText(true) then
-            ShowFrame(settings, forceShow)
-            if not showingAuraPath or auraLayoutDirty then
-                showingAuraPath = true
-                auraLayoutDirty = false
-                layoutDirty = true
-                tracker.frame:SnapSize(settings.textSize * 2)
-                if tracker.textDisplay then tracker.textDisplay:Hide() end
-            end
-            if stacks == 0 then
-                lastStacks = -1
-            else
-                if lastStacks == -1 then Display.Announce(settings) end
-                lastStacks = stacks
-            end
-            return
-        end
-        if forceShow then SyncAuraText(false) end
-        showingAuraPath = false
-
-        if config.textOnly then
-            if not forceShow and stacks == 0 then
-                HideAndReset(); return
-            end
-        else
-            if not forceShow and settings.showOnlyInCombat and not inCombat then
-                HideAndReset(); return
-            end
-            if not forceShow and settings.hideWhenEmpty and stacks == 0 then
-                HideAndReset(); return
-            end
-        end
-
-        ShowFrame(settings, forceShow)
-        local colorStacks = stacks
-        if tracker.getColorStacks then colorStacks = tracker.getColorStacks() end
-
-        if stacks ~= lastStacks or colorStacks ~= lastColorStacks or layoutDirty then
-            if lastStacks == -1 and stacks > 0 and not config.quiet then Display.Announce(settings) end
-
-            local restyle = layoutDirty
-            lastStacks = stacks
-            lastColorStacks = colorStacks
-            layoutDirty = false
-
-            if not config.textOnly and settings.displayMode == "BARS" then
-                UpdateBars(stacks, colorStacks, restyle)
-            else
-                UpdateText(stacks, colorStacks, restyle)
-            end
-        end
-    end
-
-    function tracker.ApplyPosition()
-        if not tracker.frame then return end
-        BUI.Anchor.ApplyPosition(tracker.frame, GetSettings())
-    end
-
-    function tracker.EnableDragging()  Display.EnableDragging(tracker, GetSettings) end
-    function tracker.DisableDragging() Display.DisableDragging(tracker) end
-
-    BUI.Anchor.Follow("BuffTracking." .. config.settingsKey, function()
-        local settings = GetSettings()
-        return (settings.enabled or settings.showAnchor) and tracker.frame
-    end, GetSettings)
-
-    function tracker.RecheckActive()
-        BUI.Scheduler.SetUpdateEnabled(tracker.frameName, GetSettings().enabled and tracker.isActive())
-        SyncLiveEvents()
-        if config.onRecheck then config.onRecheck() end
-        tracker.Update()
-    end
-
-    function tracker.Refresh()
-        BuildMainFrame()
-        tracker.ApplyPosition()
-        RefreshAuraStyle()
-        tracker.MarkDirty()
-
-        if GetSettings().showAnchor then
-            tracker.EnableDragging()
-        else
-            tracker.DisableDragging()
-        end
-        tracker.RecheckActive()
-    end
-
-    function tracker.Initialize()
-        tracker.Refresh()
-        BUI.Scheduler.RegisterUpdate(tracker.frameName, tracker.Update, config.updateInterval or 1, GetSettings().enabled and tracker.isActive())
-    end
-
-    trackers[config.settingsKey] = tracker
-    RegisterTrackerEvents()
-    return tracker
+	return tracker
 end
-
-Display.CountText = CountText
-
-local function AlternateTextWhenNoTip(settings, _, colorStacks)
-    if colorStacks == 2 then return settings.customTextAlt end
-    return settings.customText
-end
-
-local HUNTER_TRACKERS = {
-    { settingsKey = "hunterTip",          frameName = "BUI_BuffTrackingHunterTip",          stacks = "GetTipStacks",          isActive = "IsSurvivalHunter",     maxStacks = 3 },
-    { settingsKey = "hunterPreciseShots", frameName = "BUI_BuffTrackingHunterPS",           stacks = "GetPreciseShotsStacks", isActive = "IsMarksmanshipHunter", maxStacks = 2, textOnly = true, auraSpellSet = "PreciseShotsSpellSet" },
-    { settingsKey = "hunterLockAndLoad",  frameName = "BUI_BuffTrackingHunterLnL",          stacks = "GetLockAndLoadStacks",  isActive = "IsMarksmanshipHunter", maxStacks = 1, textOnly = true, auraSpellSet = "LockAndLoadSpellSet" },
-    { settingsKey = "hunterBulletstorm",  frameName = "BUI_BuffTrackingHunterBS",           stacks = "GetBulletstormStacks",  isActive = "IsMarksmanshipHunter", maxStacks = 2, textOnly = true, customText = CountText },
-    { settingsKey = "hunterKillCommand",  frameName = "BUI_BuffTrackingHunterKC",           stacks = "GetKillCommandStacks",  isActive = "IsBeastMasteryOrSurvival", maxStacks = 1, textOnly = true, auraSpellSet = "NaturesAllySpellSet" },
-    { settingsKey = "hunterCobraFang",    frameName = "BUI_BuffTrackingHunterCF",           stacks = "GetCobraFangStacks",    isActive = "IsBeastMastery",       maxStacks = 4, textOnly = true, auraSpellSet = "CobraFangSpellSet", stackDriver = true, customText = CountText },
-    { settingsKey = "hunterRaptorSwipe",  frameName = "BUI_BuffTrackingHunterRS",           stacks = "GetRaptorSwipeStacks",  isActive = "IsSurvivalHunter",     maxStacks = 1, textOnly = true, colorStacks = "GetRaptorSwipeColorStacks", customText = AlternateTextWhenNoTip },
-    { settingsKey = "hunterRaptorPrompt", frameName = "BUI_BuffTrackingHunterRaptorPrompt", stacks = "GetRaptorPromptStacks", isActive = "IsSurvivalHunter",     maxStacks = 1, textOnly = true },
-    { settingsKey = "hunterChakram",      frameName = "BUI_BuffTrackingHunterChakram",      stacks = "GetChakramStacks",      isActive = "HasMoonlightChakram",  maxStacks = 1, textOnly = true },
-}
-
-local function CreateHunterTracker(Hunter, definition)
-    local readStacks = Hunter[definition.stacks]
-    return Display.CreateTracker({
-        settingsKey    = definition.settingsKey,
-        frameName      = definition.frameName,
-        auraSpellSet   = definition.auraSpellSet and Hunter[definition.auraSpellSet],
-        stackDriver    = definition.stackDriver,
-        getStacks      = function() Hunter.Update() return readStacks() end,
-        getColorStacks = definition.colorStacks and Hunter[definition.colorStacks],
-        getCustomText  = definition.customText,
-        isActive       = Hunter[definition.isActive],
-        onRecheck      = Hunter.SyncCastWatch,
-        maxStacks      = definition.maxStacks,
-        textOnly       = definition.textOnly,
-    })
-end
-
-BUI.Events:OnLogin("BuffTrackingDisplay", function()
-    local Hunter = BUI.BuffTracking.Hunter
-    if not Hunter.PlayerIsHunter then return end
-    for _, definition in ipairs(HUNTER_TRACKERS) do
-        CreateHunterTracker(Hunter, definition).Initialize()
-    end
-    BUI.BuffTracking.PackLeader.Create().Initialize()
-    BUI.BuffTracking.PetAlert.Create().Initialize()
-    BUI.BuffTracking.SmartMisdirect.Create().Initialize()
-end, "buffTracking")
