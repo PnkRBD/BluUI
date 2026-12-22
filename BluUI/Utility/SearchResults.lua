@@ -196,13 +196,7 @@ end
 
 function SearchResults.NavigateTo(result)
 	local pageEngine = BUI.PageEngine
-	local pageIndex
-	for orderIndex, pageID in ipairs(pageEngine.pageOrder) do
-		if pageID == result.page then pageIndex = orderIndex; break end
-	end
-	if not pageIndex then return end
-
-	pageEngine.ShowPage(pageIndex)
+	pageEngine.NavigateToID(result.page)
 
 	C_Timer.After(0, function()
 		local pageFrame = pageEngine.pages[result.page].frame
