@@ -202,6 +202,8 @@ function AddonButtons.Start()
 	end
 	ScanChildren(_G.Minimap)
 	ScanChildren(_G.MinimapBackdrop)
+	-- a new profile hides different ones
+	QueueRefresh()
 end
 
 function AddonButtons.Entries()
