@@ -57,7 +57,9 @@ local function InsideAndOutside(insidePrefix, outsidePrefix)
 			outside[#outside + 1] = { value = outsidePrefix .. point.value, text = 'Outside ' .. point.text }
 		end
 	end
-	return tAppendAll(inside, outside)
+
+	tAppendAll(inside, outside)
+	return inside
 end
 
 -- yes these are saved differently, no we can't change it now
