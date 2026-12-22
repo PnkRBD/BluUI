@@ -1,97 +1,55 @@
 local _, BUI = ...
 
 local BUILib = BUI.BUILibClient
-local Layout, Widget, Motion = BUILib.Layout, BUILib.Widget, BUILib.Motion
-local Ease = Motion.Ease
-local Pixel = BUI.Pixel
+local Layout, Widget = BUILib.Layout, BUILib.Widget
 
-local PAGE_WIDTH = 960
-local LEFT_WIDTH = 580
-local GAP = 12
-local HEADER_HEIGHT = 50
-local TABS_GAP = 14
-local PAD = 16
-local BOTTOM_PAD = 12
-local TITLE_Y = 20
-local ACCENT_WIDTH, ACCENT_HEIGHT = 3, 16
-local TITLE_GAP = 10
-local CONTENT_TOP = 40
-local TABLE_TOP = 40
-local TABLE_ROWS_TOP = 56
-local STRIP_HEIGHT = 76
-local STAT_ICON = 26
-local STAT_TEXT_X = 56
-local STAT_KICKER_Y = 12
-local STAT_VALUE_Y = 26
-local STAT_VALUE_SIZE = 34
-local VALUE_GAP = 10
-local DIVIDER_INSET = 14
-local STATUS_MARK = 12
-local MARK_GAP = 6
-local VAULT_LABEL = 96
-local VAULT_LABEL_X = 10
-local VAULT_ICON = 14
-local VAULT_TILE = 46
-local VAULT_BIG = 100
-local VAULT_TILE_GAP = 8
-local VAULT_ROW_GAP = 8
-local VAULT_VALUE_Y = 8
-local VAULT_SLOT_PAD = 10
-local VAULT_SLOT_ICON = 40
-local VAULT_VALUE_SIZE = 26
-local VAULT_VALUE_BOX = 20
-local VAULT_KICKER_SIZE = 10
-local VAULT_TEXT_GAP = 0
-local VAULT_TEXT_TOP = 10
-local VAULT_FOOT = 24
-local VAULT_ART = { trim = 0.15, slot = { top = 0, bottom = 0.6 }, tile = { top = 0.3, bottom = 0.6 } }
-local VAULT_SHADE_LIGHT = 0.5
-local VAULT_PILL_HEIGHT = 18
-local VAULT_PILL_PAD = 8
-local VAULT_PILL_GAP = 6
-local VAULT_PILL_FILL = 0.7
-local VAULT_CHIP = 164
-local VAULT_FOLD = 0.18
-local CHEVRON = 10
-local LINK_HEIGHT = 20
-local LINK_GAP = 6
-local RAID_ROW = 38
-local RAID_ROW_GAP = 14
-local RAID_BAR = 2
-local RAID_COUNT_DROP = 2
-local RAID_TEXT_X = 12
-local RAID_DOT = 14
-local RAID_DOT_MARK = 8
-local RAID_DOT_GAP = 4
-local RAID_TICK = { 0.06, 0.06, 0.08 }
-local RAID_MAX_DOTS = 14
+local TOP_HEIGHT = 60
+local TOP_INSET = 22
+local STAT_HEIGHT = 43
+local PAINTING_PAD = 20
+local PAINTING_GAP = 2
+local SCREEN_SHAPE = 16 / 9
+-- everything under this is solid
+local SHADE_END = 0.84
+-- how many characters get a painting
+local PLAYED = 5
+local RESTING = { most = 16, across = 8, height = 38, pad = 18 }
+local SLOT_WIDTH = 68
 local TWO_UPGRADES, THREE_UPGRADES = 0.8, 0.6
-local KEY_ROW = 26
 local KEY_ROWS = 8
-local MIN_TABLE_ROW = 18
-local MIN_FIT_ROOM = 160
-local DUNGEON_ICON = 16
-local ICON_GAP = 10
-local CURRENCY_ROW = 28
-local CURRENCY_ICON = 18
 local CURRENCY_ROWS = 12
-local CURRENCY_HELD = 56
-local CURRENCY_EARNED = 110
-local GROUP_RULE = 9
-local CHAR_ROW = 26
-local CHAR_ROWS = 20
-local CLASS_ICON = 16
 local SESSION_TICK = 30
 local SESSION_RESET_GAP = 120
 local CURRENCY_RESCAN = 30
-local KEYSTONE_ITEM = 180653
-local SLIDE_STAGGER, SLIDE_TIME, SLIDE_OFFSET = 0.045, 0.38, -18
-local WHITE = { 1, 1, 1, 1 }
-local WHITE_TEXTURE = 'Interface\\Buttons\\WHITE8x8'
-local ICON_CROP = { 0.08, 0.92, 0.08, 0.92 }
 
-local KEY_COLUMNS = { key = 0.47, time = 0.66, under = 0.82 }
-local CHAR_COLUMNS = { ilvl = 0.25, score = 0.375, key = 0.505, vault = 0.685, seen = 0.84 }
+local DARK = { 0.027, 0.031, 0.047 }
+local WHITE = { 1, 1, 1 }
+local QUIET = { 1, 1, 1, 0.62 }
+local GOLD = { 0.94, 0.78, 0.36 }
+
+local SHADE_STEPS = {
+    { top = 0.22, bottom = 0.58, topAlpha = 0, bottomAlpha = 0.8 },
+    { top = 0.58, bottom = SHADE_END, topAlpha = 0.8, bottomAlpha = 1 },
+    { top = SHADE_END, bottom = 1, topAlpha = 1, bottomAlpha = 1 },
+}
+
+-- talent page art, first one is what you get when the spec isn't known yet.
+-- holy paladin is missing on purpose, it's ugly
+local CLASS_ART = {
+    WARRIOR = { { 72, 'warrior-fury' }, { 71, 'warrior-arms' }, { 73, 'warrior-protection' } },
+    PALADIN = { { 66, 'paladin-protection' }, { 70, 'paladin-retribution' } },
+    HUNTER = { { 253, 'hunter-beastmastery' }, { 254, 'hunter-marksmanship' }, { 255, 'hunter-survival' } },
+    ROGUE = { { 261, 'rogue-subtlety' }, { 259, 'rogue-assassination' }, { 260, 'rogue-outlaw' } },
+    PRIEST = { { 258, 'priest-shadow' }, { 256, 'priest-discipline' }, { 257, 'priest-holy' } },
+    DEATHKNIGHT = { { 251, 'deathknight-frost' }, { 250, 'deathknight-blood' }, { 252, 'deathknight-unholy' } },
+    SHAMAN = { { 263, 'shaman-enhancement' }, { 262, 'shaman-elemental' }, { 264, 'shaman-restoration' } },
+    MAGE = { { 62, 'mage-arcane' }, { 63, 'mage-fire' }, { 64, 'mage-frost' } },
+    WARLOCK = { { 267, 'warlock-destruction' }, { 265, 'warlock-affliction' }, { 266, 'warlock-demonology' } },
+    MONK = { { 269, 'monk-windwalker' }, { 268, 'monk-brewmaster' }, { 270, 'monk-mistweaver' } },
+    DRUID = { { 104, 'druid-guardian' }, { 102, 'druid-balance' }, { 103, 'druid-feral' }, { 105, 'druid-restoration' } },
+    DEMONHUNTER = { { 577, 'demonhunter-havoc' }, { 581, 'demonhunter-vengeance' }, { 1480, 'demonhunter-devourer' } },
+    EVOKER = { { 1467, 'evoker-devastation' }, { 1468, 'evoker-preservation' }, { 1473, 'evoker-augmentation' } },
+}
 
 local RAID_DIFFICULTIES = {
     { label = 'Normal', short = 'N', color = { 0.35, 0.85, 0.35 } },
@@ -99,40 +57,21 @@ local RAID_DIFFICULTIES = {
     { label = 'Mythic', short = 'M', color = { 0.7, 0.4, 0.95 } },
 }
 for _, difficulty in ipairs(RAID_DIFFICULTIES) do
-    local red, green, blue = unpack(difficulty.color)
-    difficulty.hex = BUI.Hex(red, green, blue)
-    difficulty.paint = function(region) region:SetVertexColor(red, green, blue) end
+    difficulty.hex = BUI.Hex(unpack(difficulty.color))
 end
 
-local CARDS = {
-    { id = 'stat_mscore', label = 'M+ score' },
-    { id = 'stat_ilvl', label = 'Item level' },
-    { id = 'weeklyMplus', label = 'Weekly M+' },
-    { id = 'stat_session', label = 'Session' },
-    { id = 'vault', label = 'Great Vault', separator = true },
-    { id = 'raidprog', label = 'Raid progress' },
-    { id = 'dungeons', label = 'Best keys' },
-    { id = 'crests', label = 'Currencies' },
-}
-
 local VaultType = Enum.WeeklyRewardChestThresholdType
-local RAID_DIFFICULTY_NAMES = { [17] = 'LFR', [14] = 'Normal', [15] = 'Heroic', [16] = 'Mythic' }
 local LOCKOUT_DIFFICULTY_KEY = { [14] = 1, [15] = 2, [16] = 3 }
+
+-- loading screens. top and bottom cut off the black bars baked into the file.
+-- swap the raid and dungeon ones when the season changes
 local VAULT_ROWS = {
-    { key = 'raid', type = VaultType.Raid, label = 'Raid', icon = 'markers', atlas = 'evergreen-weeklyrewards-category-raids', slot = 'raid', one = 'boss', many = 'bosses' },
-    { key = 'dungeons', type = VaultType.Activities, label = 'Dungeons', icon = 'dashboard', atlas = 'evergreen-weeklyrewards-category-dungeons', slot = 'dungeon', one = 'run', many = 'runs' },
-    { key = 'world', type = VaultType.World, label = 'World', icon = 'minimap', atlas = 'evergreen-weeklyrewards-category-world', slot = 'world', one = 'activity', many = 'activities' },
+    { key = 'raid', type = VaultType.Raid, label = 'Raid', art = { file = 8039537, top = 0.165, bottom = 0.835, focus = 0.62 } },
+    { key = 'dungeons', type = VaultType.Activities, label = 'Dungeons', one = 'run', many = 'runs', art = { file = 2061464, top = 0.3, bottom = 0.84, focus = 0.52 } },
+    { key = 'world', type = VaultType.World, label = 'World', one = 'activity', many = 'activities', art = { file = 7816620, top = 0.165, bottom = 0.835, focus = 0.66 } },
 }
 
 local sessionStart
-
-local function DashboardDB()
-    return BUI.GetDB().dashboard
-end
-
-local function CardShown(id)
-    return DashboardDB().cardVisibility[id] ~= false
-end
 
 local function CharacterKey()
     return UnitName('player') .. '-' .. GetRealmName()
@@ -152,17 +91,6 @@ end
 
 local function ColorOf(color)
     return color.r, color.g, color.b
-end
-
-local function SpecLine()
-    local className = UnitClass('player')
-    local specIndex = C_SpecializationInfo.GetSpecialization()
-    local specName = specIndex and select(2, C_SpecializationInfo.GetSpecializationInfo(specIndex))
-    return (specName and (specName .. ' ' .. className) or className) .. '  ·  ' .. GetRealmName()
-end
-
-local function Greeting()
-    return 'Welcome back, ' .. UnitName('player')
 end
 
 local function OwnedKeystone()
@@ -188,49 +116,6 @@ local function UnlockedCount(activities)
         if Unlocked(activity) then count = count + 1 end
     end
     return count
-end
-
-local function RewardLink(activity)
-    return (C_WeeklyRewards.GetExampleRewardItemHyperlinks(activity.id))
-end
-
-local function RewardItemLevel(activity)
-    local link = RewardLink(activity)
-    return link and C_Item.GetDetailedItemLevelInfo(link)
-end
-
-local function VaultSlotLabel(activity)
-    if activity.type == VaultType.Raid then
-        local difficulty = RAID_DIFFICULTIES[LOCKOUT_DIFFICULTY_KEY[activity.level]]
-        return RAID_DIFFICULTY_NAMES[activity.level] or GetDifficultyInfo(activity.level), difficulty and difficulty.hex
-    end
-    if activity.type == VaultType.Activities then
-        return '+' .. activity.level, BUI.Hex(ColorOf(BUI.Tools.KeystoneLevelColor(activity.level)))
-    end
-    return 'Tier ' .. activity.level
-end
-
-local function Plural(count, one, many)
-    return count .. ' ' .. (count == 1 and one or many)
-end
-
-local function NextLocked(activities)
-    for _, activity in ipairs(activities) do
-        if not Unlocked(activity) then return activity end
-    end
-end
-
-local function WeeklyRunsByLevel()
-    local runs = C_MythicPlus.GetRunHistory(false, true)
-    table.sort(runs, function(left, right) return left.level > right.level end)
-    return runs
-end
-
-local function SlotIcon(spec, activity, runs)
-    if spec.type ~= VaultType.Activities or not Unlocked(activity) then return nil end
-    local run = runs[activity.threshold]
-    if not run then return nil end
-    return (select(4, C_ChallengeMode.GetMapUIInfo(run.mapChallengeModeID)))
 end
 
 local function WeeklyMplusCount()
@@ -337,11 +222,11 @@ local function DiscoverSeasonCurrencies()
     seasonCurrencies = { crests = crestIDs, extras = extras }
 end
 
-local function CurrencyRows(ids, rows, crest)
+local function CurrencyRows(ids, rows)
     for _, currencyID in ipairs(ids) do
         local info = C_CurrencyInfo.GetCurrencyInfo(currencyID)
         local earned, cap, weekly = BUI.Currency.Progress(currencyID, info)
-        rows[#rows + 1] = { name = info.name, icon = info.iconFileID, quality = info.quality, quantity = info.quantity, earned = earned, cap = cap, weekly = weekly, crest = crest }
+        rows[#rows + 1] = { name = info.name, quality = info.quality, quantity = info.quantity, earned = earned, cap = cap, weekly = weekly }
     end
 end
 
@@ -349,8 +234,8 @@ local function SeasonCurrencies()
     if not seasonCurrencies then DiscoverSeasonCurrencies() end
     if not seasonCurrencies then return {} end
     local rows = {}
-    CurrencyRows(seasonCurrencies.crests, rows, true)
-    CurrencyRows(seasonCurrencies.extras, rows, false)
+    CurrencyRows(seasonCurrencies.crests, rows)
+    CurrencyRows(seasonCurrencies.extras, rows)
     return rows
 end
 
@@ -543,10 +428,12 @@ local function SnapshotCurrentChar()
     if itemLevel == 0 and previous then itemLevel = previous.ilvl end
     local keyLevel, keyMap = OwnedKeystone()
     local _, classFile = UnitClass('player')
+    local specIndex = C_SpecializationInfo.GetSpecialization()
     store[key] = {
         name = UnitName('player'),
         realm = GetRealmName(),
         class = classFile,
+        spec = specIndex and C_SpecializationInfo.GetSpecializationInfo(specIndex),
         ilvl = itemLevel,
         score = math.floor(C_ChallengeMode.GetOverallDungeonScore() + 0.5),
         keyLevel = keyLevel,
@@ -627,9 +514,9 @@ local function SeasonBestRuns()
         local best = intime
         if overtime and (not best or overtime.dungeonScore > best.dungeonScore) then best = overtime end
         if best then
-            local name, _, timeLimit, icon = C_ChallengeMode.GetMapUIInfo(mapID)
+            local name, _, timeLimit = C_ChallengeMode.GetMapUIInfo(mapID)
             runs[#runs + 1] = {
-                name = name, icon = icon, level = best.level, duration = best.durationSec, limit = timeLimit,
+                name = name, level = best.level, duration = best.durationSec, limit = timeLimit,
                 score = best.dungeonScore, upgrades = KeyUpgrades(best.durationSec, timeLimit),
             }
         end
@@ -653,36 +540,7 @@ local function SeasonSummary()
     return best, timed, total
 end
 
-local slideEasings = {}
-
-local function SlideEasing(index)
-    local easing = slideEasings[index]
-    if not easing then
-        local wait = (index - 1) * SLIDE_STAGGER / (SLIDE_TIME + (index - 1) * SLIDE_STAGGER)
-        easing = function(progress)
-            if progress <= wait then return 0 end
-            return Ease.outCubic((progress - wait) / (1 - wait))
-        end
-        slideEasings[index] = easing
-    end
-    return easing
-end
-
-local function SlideIn(cards)
-    local index = 0
-    for _, card in ipairs(cards) do
-        if card:IsShown() then
-            index = index + 1
-            local _, _, _, _, y = card:GetPoint(1)
-            local duration = SLIDE_TIME + (index - 1) * SLIDE_STAGGER
-            local easing = SlideEasing(index)
-            Motion.To(card, 'y', y, duration, { from = y + SLIDE_OFFSET, easing = easing })
-            Motion.To(card, 'alpha', 1, duration, { from = 0, easing = easing })
-        end
-    end
-end
-
-local window, kit, cardKit, block, Relayout
+local window, kit
 
 local pendingRefresh = {}
 local FlushRefresh = BUI.Dispatcher.New(function()
@@ -690,488 +548,50 @@ local FlushRefresh = BUI.Dispatcher.New(function()
         pendingRefresh[refresh] = nil
         refresh()
     end
-    Relayout()
 end)
 
-local function Tint(region, red, green, blue)
-    window:Paint(region, function(target) target:SetTextColor(red, green, blue) end)
-end
-
-local function PillFill(region)
-    local red, green, blue = window:Color('card')
-    region:SetVertexColor(red, green, blue, VAULT_PILL_FILL)
-end
-
-local function PaintTick(mark)
-    mark:SetVertexColor(RAID_TICK[1], RAID_TICK[2], RAID_TICK[3])
-end
-
-local function PaintFoot(foot)
-    local tile = foot.tile
-    foot:SetTextColor(window:Color('text'))
-    if tile.footLabel then
-        foot:SetText(('|cff%s%s|r  ·  %s'):format(tile.footHex or BUI.Hex(window:Color('text')), tile.footLabel, tile.footRest))
-    else
-        foot:SetText(tile.footRest or '')
-    end
-end
-
-local function Card(title)
-    local card = CreateFrame('Frame', nil, block)
-    kit.Fill(card, 'panel', 'BACKGROUND'):SetAllPoints()
-    if title then
-        local bar = kit.Fill(card, 'muted', 'ARTWORK')
-        bar:SetSize(ACCENT_WIDTH, ACCENT_HEIGHT)
-        bar:SetPoint('TOPLEFT', PAD, -TITLE_Y + ACCENT_HEIGHT / 2)
-        card.title = kit.Text(card, title, 14, 'text')
-        card.title:SetPoint('LEFT', bar, 'RIGHT', TITLE_GAP, 0)
-    end
-    return card
-end
-
-local function Inset(parent)
-    local frame = CreateFrame('Frame', nil, parent)
-    local fill, edges = Widget.DrawSquareShape(frame, WHITE, WHITE, 'BACKGROUND', 1, Pixel.PixelSize(1))
-    fill:Hide()
-    for index = 1, 4 do window:Paint(edges[index], 'inputEdge') end
-    return frame
-end
-
-local function Empty(card, text)
-    local label = kit.Text(card, text, 12, 'muted')
-    label:SetPoint('TOPLEFT', PAD, -CONTENT_TOP)
-    label:Hide()
-    return label
-end
-
-local function Rule(parent)
-    local rule = kit.Fill(parent, 'rule', 'ARTWORK')
-    Widget.HairlineHeight(rule)
-    return rule
+local function Tint(region, red, green, blue, alpha)
+    window:Paint(region, function(target) target:SetTextColor(red, green, blue, alpha or 1) end)
 end
 
 local function Tip(owner, title, rows)
     Widget.ShowTipRows(owner, title, rows, { anchor = 'RIGHT', window = window })
 end
 
-local function Dash(region)
-    region:SetText('—')
-    window:Paint(region, 'muted')
+-- text on a painting stays light no matter the theme
+local function PaintingText(parent, size, color)
+    local label = kit.Text(parent, '', size, 'text')
+    label:SetShadowColor(0, 0, 0, 0.9)
+    label:SetShadowOffset(1, -1)
+    label:SetWordWrap(false)
+    Tint(label, unpack(color))
+    return label
 end
 
-local function Place(region, y)
-    region:ClearAllPoints()
-    region:SetPoint('TOPLEFT', PAD, -y)
-    region:SetPoint('TOPRIGHT', -PAD, -y)
+local function RightColumn(row, right, width)
+    local label = PaintingText(row, 13, WHITE)
+    label:SetPoint('RIGHT', -right, 0)
+    label:SetWidth(width)
+    label:SetJustifyH('RIGHT')
+    return label
 end
 
-local function TableHead(card, columns)
-    local heads = {}
-    for _, column in ipairs(columns) do
-        heads[#heads + 1] = { label = kit.Text(card, column[1], 11, 'faint'), x = column[2] }
-    end
-    return heads
-end
-
-local function PlaceHead(heads, width)
-    local inner = width - PAD * 2
-    for _, head in ipairs(heads) do
-        head.label:ClearAllPoints()
-        head.label:SetPoint('TOPLEFT', PAD + inner * head.x, -TABLE_TOP)
-    end
-end
-
-local function BuildHeader(onCards)
-    local greeting = kit.Text(block, Greeting(), 22, 'text')
-    greeting:SetPoint('TOPLEFT')
-    local specLine = kit.Text(block, '', 13, 'muted')
-    specLine:SetPoint('TOPLEFT', greeting, 'BOTTOMLEFT', 0, -2)
-    local options = {}
-    for _, entry in ipairs(CARDS) do
-        options[#options + 1] = {
-            label = entry.label, separator = entry.separator,
-            get = function() return CardShown(entry.id) end,
-            set = function(value) DashboardDB().cardVisibility[entry.id] = value end,
-        }
-    end
-    kit.Tool(block, { icon = 'cog', size = 18, tooltip = 'Choose cards', title = 'Cards', options = options }, onCards):SetPoint('LEFT', greeting, 'RIGHT', 6, 0)
-    return { Refresh = function() specLine:SetText(SpecLine()) end }
-end
-
-local function BuildStats()
-    local strip = Card()
-    strip.cells = {}
-    local function Stat(id, kicker)
-        local cell = CreateFrame('Frame', nil, strip)
-        cell.id = id
-        cell.icon = cell:CreateTexture(nil, 'ARTWORK')
-        cell.icon:SetSize(STAT_ICON, STAT_ICON)
-        cell.icon:SetPoint('LEFT', PAD, 0)
-        cell.kicker = kit.Text(cell, kicker, 10, 'muted')
-        cell.kicker:SetPoint('TOPLEFT', STAT_TEXT_X, -STAT_KICKER_Y)
-        cell.value = cardKit.Readout(cell, STAT_TEXT_X, STAT_VALUE_Y, STAT_VALUE_SIZE)
-        window:Paint(cell.value, 'text')
-        cell.sub = kit.Text(cell, '', 12, 'muted')
-        cell.sub:SetPoint('BOTTOMLEFT', cell.value, 'BOTTOMRIGHT', VALUE_GAP, 3)
-        cell.divider = kit.Fill(cell, 'rule', 'ARTWORK')
-        cell.divider:SetPoint('TOPLEFT', 0, -DIVIDER_INSET)
-        cell.divider:SetPoint('BOTTOMLEFT', 0, DIVIDER_INSET)
-        Widget.HairlineWidth(cell.divider)
-        strip.cells[#strip.cells + 1] = cell
-        return cell
-    end
-
-    local score = Stat('stat_mscore', 'M+ SCORE')
-    score.icon:SetTexture(C_Item.GetItemIconByID(KEYSTONE_ITEM))
-    score.icon:SetTexCoord(unpack(ICON_CROP))
-    score.sub:SetText('This season')
-    local level = Stat('stat_ilvl', 'ITEM LEVEL')
-    level.icon:SetTexCoord(unpack(ICON_CROP))
-    level.icon:SetDesaturated(true)
-    local weekly = Stat('weeklyMplus', 'WEEKLY M+')
-    Widget.SetGlyph(weekly.icon, BUILib.GetLibMedia('dungeon'))
-    window:Paint(weekly.icon, 'muted')
-    weekly.sub:SetText('Runs completed')
-    weekly:EnableMouse(true)
-    weekly:SetScript('OnEnter', function(self)
-        local rows = WeeklyHistoryRows()
-        rows[#rows + 1] = { space = true }
-        rows[#rows + 1] = { left = 'This season', right = tostring(#C_MythicPlus.GetRunHistory(true, false, true)) }
-        Tip(self, 'Weekly M+ runs', rows)
-    end)
-    weekly:SetScript('OnLeave', Widget.HideTip)
-    local session = Stat('stat_session', 'SESSION')
-    Widget.SetGlyph(session.icon, BUILib.GetLibMedia('clock'))
-    window:Paint(session.icon, 'muted')
-
-    function strip.RefreshSession()
-        session.value:SetText(SessionText())
-    end
-
-    function strip.Refresh()
-        local rating = math.floor(C_ChallengeMode.GetOverallDungeonScore())
-        local red, green, blue = ColorOf(BUI.Tools.DungeonScoreColor(rating))
-        score.value:SetText(rating)
-        Tint(score.value, red, green, blue)
-        local overall, equipped = GetAverageItemLevel()
-        level.value:SetText(math.floor(equipped + 0.5))
-        level.sub:SetText(math.floor(overall + 0.5) .. ' overall')
-        level.icon:SetTexture(GetInventoryItemTexture('player', INVSLOT_HEAD))
-        local runs = WeeklyMplusCount()
-        RecordWeeklyMplus(runs)
-        weekly.value:SetText(runs)
-        strip.RefreshSession()
-    end
-
-    function strip:Layout(width, shown)
-        local cellWidth = width / #shown
-        for index, cell in ipairs(shown) do
-            cell:ClearAllPoints()
-            cell:SetPoint('TOPLEFT', (index - 1) * cellWidth, 0)
-            cell:SetSize(cellWidth, STRIP_HEIGHT)
-            cell.divider:SetShown(index > 1)
-        end
-    end
-    return strip
-end
-
-local function VaultArt(tile, atlas, shades)
-    local info = C_Texture.GetAtlasInfo(atlas)
-    local art = tile:CreateTexture(nil, 'BACKGROUND', nil, -2)
-    art:SetPoint('TOPLEFT', 2, -2)
-    art:SetPoint('BOTTOMRIGHT', -2, 2)
-    art:SetTexture(info.file)
-    local spanX = (info.rightTexCoord - info.leftTexCoord) * (1 - VAULT_ART.trim * 2)
-    local spanY = (info.bottomTexCoord - info.topTexCoord) * (1 - VAULT_ART.trim * 2)
-    local left = info.leftTexCoord + (info.rightTexCoord - info.leftTexCoord) * VAULT_ART.trim
-    local top = info.topTexCoord + (info.bottomTexCoord - info.topTexCoord) * VAULT_ART.trim
-    local artWidth, artHeight = info.width * (1 - VAULT_ART.trim * 2), info.height * (1 - VAULT_ART.trim * 2)
-    tile:HookScript('OnSizeChanged', function(_, width, height)
-        if width <= 0 or height <= 0 then return end
-        local scale = math.max(width / artWidth, height / artHeight)
-        local cropX = (1 - width / (artWidth * scale)) / 2 * spanX
-        local cropY = (1 - height / (artHeight * scale)) / 2 * spanY
-        art:SetTexCoord(left + cropX, left + spanX - cropX, top + cropY, top + spanY - cropY)
-    end)
-    local shade = tile:CreateTexture(nil, 'BACKGROUND', nil, -1)
-    shade:SetTexture(WHITE_TEXTURE)
-    shade:SetPoint('TOPLEFT', 1, -1)
-    shade:SetPoint('BOTTOMRIGHT', -1, 1)
-    window:Paint(shade, function(texture)
-        local red, green, blue = window:Color('card')
-        if (red + green + blue) / 3 < VAULT_SHADE_LIGHT then red, green, blue = 0, 0, 0 end
-        texture:SetGradient('VERTICAL', CreateColor(red, green, blue, shades.bottom), CreateColor(red, green, blue, shades.top))
-    end)
-end
-
-local function VaultTile(parent, atlas)
-    local tile = Inset(parent)
-    VaultArt(tile, atlas, VAULT_ART.tile)
-    tile.value = kit.Text(tile, '', 16, 'text')
-    tile.value:SetPoint('TOP', 0, -VAULT_VALUE_Y)
-    tile.sub = kit.Text(tile, '', 10, 'text')
-    tile.sub:SetPoint('TOP', tile.value, 'BOTTOM', 0, -3)
-    tile.sub.tile = tile
-    window:Bind(tile.sub, PaintFoot)
-    return tile
-end
-
-local function VaultSlot(parent, atlas)
-    local tile = Inset(parent)
-    VaultArt(tile, atlas, VAULT_ART.slot)
-
-    local iconFrame = CreateFrame('Frame', nil, tile)
-    iconFrame:SetSize(VAULT_SLOT_ICON, VAULT_SLOT_ICON)
-    iconFrame:SetPoint('TOPLEFT', VAULT_SLOT_PAD, -VAULT_SLOT_PAD)
-    local edge = Pixel.PixelSize(1)
-    tile.icon = iconFrame:CreateTexture(nil, 'ARTWORK')
-    tile.icon:SetPoint('TOPLEFT', edge, -edge)
-    tile.icon:SetPoint('BOTTOMRIGHT', -edge, edge)
-    tile.icon:SetTexCoord(unpack(ICON_CROP))
-    Pixel.ApplyBorder(iconFrame, 1, 0, 0, 0, 1)
-    tile.iconFrame = iconFrame
-
-    local block = CreateFrame('Frame', nil, tile)
-    block:SetSize(1, VAULT_VALUE_BOX + VAULT_TEXT_GAP + VAULT_KICKER_SIZE)
-    tile.value = kit.Text(block, '', VAULT_VALUE_SIZE, 'text', nil, 'title')
-    tile.value:SetHeight(VAULT_VALUE_BOX)
-    tile.value:SetPoint('TOPLEFT')
-    tile.kicker = kit.Text(block, 'Item level', VAULT_KICKER_SIZE, 'text', nil, 'hint')
-    tile.kicker:SetHeight(VAULT_KICKER_SIZE)
-    tile.kicker:SetPoint('TOPLEFT', tile.value, 'BOTTOMLEFT', 1, -VAULT_TEXT_GAP)
-    tile.block = block
-
-    local pill = CreateFrame('Frame', nil, tile)
-    pill:SetHeight(VAULT_PILL_HEIGHT)
-    pill:SetPoint('BOTTOMRIGHT', -VAULT_SLOT_PAD, VAULT_FOOT + VAULT_PILL_GAP)
-    local pillFill = pill:CreateTexture(nil, 'BACKGROUND')
-    pillFill:SetTexture(WHITE_TEXTURE)
-    pillFill:SetAllPoints()
-    window:Paint(pillFill, PillFill)
-    tile.mark = kit.Glyph(pill, 'check', STATUS_MARK, 'positive')
-    tile.mark:SetPoint('LEFT', VAULT_PILL_PAD, 0)
-    tile.state = kit.Text(pill, '', 11, 'positive')
-    tile.pill = pill
-
-    tile.foot = kit.Text(tile, '', 12, 'text')
-    tile.foot:SetPoint('CENTER', tile, 'BOTTOM', 0, VAULT_FOOT / 2)
-    tile.foot.tile = tile
-    window:Bind(tile.foot, PaintFoot)
-    return tile
-end
-
-local function VaultChip(parent)
-    local chip = Inset(parent)
-    chip.kicker = kit.Text(chip, '', 10, 'text')
-    chip.kicker:SetPoint('TOPLEFT', VAULT_SLOT_PAD, -VAULT_VALUE_Y)
-    chip.text = kit.Text(chip, '', 12, 'text')
-    chip.text:SetPoint('TOPLEFT', chip.kicker, 'BOTTOMLEFT', 0, -2)
-    cardKit.Chevron(chip, CHEVRON, 'text'):SetPoint('RIGHT', -VAULT_SLOT_PAD, 0)
-    return chip
-end
-
-local function BuildVault(onChange)
-    local vault = Card('Great Vault')
-    vault.id = 'vault'
-    local status = kit.Text(vault, '', 12, 'text')
-    status:SetPoint('RIGHT', vault, 'TOPRIGHT', -PAD, -TITLE_Y)
-    local statusKicker = kit.Text(vault, '', 10, 'text')
-    statusKicker:SetPoint('RIGHT', status, 'LEFT', -VAULT_VALUE_Y, 0)
-    local statusMark = kit.Glyph(vault, 'check', STATUS_MARK, 'positive')
-    statusMark:SetPoint('RIGHT', statusKicker, 'LEFT', -MARK_GAP, 0)
-
+local function DetailRows(detail, count, height, build)
     local rows = {}
-    local folding
-
-    local function SetAlphas(regions, alpha)
-        for _, region in ipairs(regions) do region:SetAlpha(alpha) end
-    end
-
-    local function FinishFold()
-        if not folding then return end
-        Motion.Stop(folding.opening, 'height')
-        for _, row in ipairs({ folding.opening, folding.closing }) do
-            row.foldHeight = nil
-            SetAlphas(row.big, 1)
-            SetAlphas(row.small, 1)
-            SetAlphas(row.chrome, 1)
-        end
-        folding = nil
-    end
-
-    local function FoldStep(opening, height)
-        local closing = folding.closing
-        local eased = (height - VAULT_TILE) / (VAULT_BIG - VAULT_TILE)
-        opening.foldHeight = math.floor(height + 0.5)
-        closing.foldHeight = math.floor(VAULT_BIG + VAULT_TILE - height + 0.5)
-        SetAlphas(opening.big, eased)
-        SetAlphas(closing.small, eased)
-        SetAlphas(closing.chrome, eased)
-        onChange()
-    end
-
-    local function FoldDone()
-        FinishFold()
-        onChange()
-    end
-
-    local function StartFold(opening, closing)
-        FinishFold()
-        folding = { opening = opening, closing = closing }
-        SetAlphas(opening.big, 0)
-        SetAlphas(closing.small, 0)
-        SetAlphas(closing.chrome, 0)
-        Motion.To(opening, 'height', VAULT_BIG, VAULT_FOLD, { from = VAULT_TILE, easing = Ease.outCubic, onUpdate = FoldStep, onComplete = FoldDone })
-    end
-
-    for index, spec in ipairs(VAULT_ROWS) do
-        local row = CreateFrame('Button', nil, vault)
-        row.spec = spec
-        row:SetClipsChildren(true)
-        row.hover = kit.Fill(row, 'hover', 'BACKGROUND')
-        row.hover:SetAllPoints()
-        row.hover:Hide()
-        row.icon = kit.Glyph(row, spec.icon, VAULT_ICON, 'text')
-        row.icon:SetPoint('LEFT', VAULT_LABEL_X, 0)
-        row.label = kit.Text(row, spec.label:upper(), 11, 'text')
-        row.label:SetPoint('LEFT', row.icon, 'RIGHT', VAULT_VALUE_Y, 0)
-        row.small, row.big = {}, {}
-        for slot = 1, 3 do
-            row.small[slot] = VaultTile(row, spec.atlas)
-            row.big[slot] = VaultSlot(row, spec.atlas)
-        end
-        row.chip = VaultChip(row)
-        row.chrome = { row.icon, row.label, row.chip }
-        row:SetScript('OnClick', function(self)
-            if self.open then return end
-            local closing
-            for _, other in ipairs(rows) do
-                if other.open then closing = other end
-            end
-            DashboardDB().vaultOpen = spec.key
-            vault.Refresh()
-            if closing then StartFold(self, closing) end
-            onChange()
-        end)
-        row:SetScript('OnEnter', function(self) self.hover:SetShown(not self.open) end)
-        row:SetScript('OnLeave', function(self) self.hover:Hide() end)
+    for index = 1, count do
+        local row = CreateFrame('Frame', nil, detail)
+        row:SetHeight(height)
+        row:SetPoint('TOPLEFT', 0, -(index - 1) * height)
+        row:SetPoint('TOPRIGHT', 0, -(index - 1) * height)
+        build(row, index)
         rows[index] = row
     end
 
-    local waiting = false
-    local function WaitForItem(link)
-        if waiting then return end
-        local item = Item:CreateFromItemLink(link)
-        if item:IsItemEmpty() then return end
-        waiting = true
-        item:ContinueOnItemLoad(function()
-            waiting = false
-            vault.Refresh()
-        end)
+    function detail:ShowRows(shown)
+        for index, row in ipairs(rows) do row:SetShown(index <= shown) end
+        self:SetHeight(math.max(1, shown * height))
     end
-
-    local function FillValue(tile, activity, open)
-        local itemLevel = open and RewardItemLevel(activity)
-        tile.value:SetText(open and (itemLevel or '...') or '—')
-        tile.footLabel, tile.footHex = nil, nil
-        if open then tile.footLabel, tile.footHex = VaultSlotLabel(activity) end
-        if open and not itemLevel then
-            local link = RewardLink(activity)
-            if link then WaitForItem(link) end
-        end
-    end
-
-    local function FillTile(tile, activity)
-        FillValue(tile, activity, Unlocked(activity))
-        tile.footRest = ('%d/%d'):format(math.min(activity.progress, activity.threshold), activity.threshold)
-        PaintFoot(tile.sub)
-    end
-
-    local runs
-    local function FillSlot(tile, spec, activity)
-        local icon = SlotIcon(spec, activity, runs)
-        tile.icon:SetTexture(icon)
-        tile.iconFrame:SetShown(icon ~= nil)
-        tile.block:ClearAllPoints()
-        if icon then
-            tile.block:SetPoint('TOPLEFT', tile.iconFrame, 'TOPRIGHT', VAULT_SLOT_PAD, -VAULT_TEXT_TOP)
-        else
-            tile.block:SetPoint('TOPLEFT', VAULT_SLOT_PAD, -VAULT_SLOT_PAD)
-        end
-        local open = Unlocked(activity)
-        FillValue(tile, activity, open)
-        tile.state:SetText(open and 'Unlocked' or 'Locked')
-        window:Paint(tile.state, open and 'positive' or 'text')
-        tile.mark:SetShown(open)
-        local markWidth = open and (STATUS_MARK + MARK_GAP) or 0
-        tile.state:ClearAllPoints()
-        tile.state:SetPoint('LEFT', VAULT_PILL_PAD + markWidth, 0)
-        tile.pill:SetWidth(VAULT_PILL_PAD * 2 + markWidth + math.ceil(tile.state:GetStringWidth()))
-        tile.footRest = ('%d / %d %s'):format(math.min(activity.progress, activity.threshold), activity.threshold, spec.many)
-        PaintFoot(tile.foot)
-    end
-
-    function vault.Refresh()
-        runs = WeeklyRunsByLevel()
-        local openKey = DashboardDB().vaultOpen
-        local openRow
-        for _, row in ipairs(rows) do
-            local spec = row.spec
-            local activities = VaultActivities(spec.type)
-            row.activities = activities
-            row.open = spec.key == openKey
-            if row.open then openRow = row end
-            row.icon:SetShown(not row.open)
-            row.label:SetShown(not row.open)
-            for slot = 1, 3 do
-                local activity = activities[slot]
-                row.small[slot]:SetShown(not row.open and activity ~= nil)
-                row.big[slot]:SetShown(row.open and activity ~= nil)
-                if activity then
-                    if row.open then FillSlot(row.big[slot], spec, activity) else FillTile(row.small[slot], activity) end
-                end
-            end
-            local nextSlot = not row.open and NextLocked(activities)
-            row.chipShown = nextSlot and nextSlot.progress > 0 or false
-            row.chip:SetShown(row.chipShown)
-            if row.chipShown then
-                row.chip.kicker:SetText('Next ' .. spec.slot .. ' slot:')
-                row.chip.text:SetText(Plural(nextSlot.threshold - nextSlot.progress, 'more ' .. spec.one, 'more ' .. spec.many))
-            end
-        end
-        local activities = openRow and openRow.activities or {}
-        local unlocked = UnlockedCount(activities)
-        local complete = #activities > 0 and unlocked == #activities
-        statusKicker:SetText(openRow and openRow.spec.label:upper() or '')
-        status:SetText(#activities > 0 and ('%d / %d unlocked'):format(unlocked, #activities) or '')
-        window:Paint(status, complete and 'positive' or 'text')
-        statusMark:SetShown(complete)
-    end
-
-    function vault:Layout(width)
-        local inner = width - PAD * 2
-        local y = CONTENT_TOP
-        for _, row in ipairs(rows) do
-            local tileHeight = row.open and VAULT_BIG or VAULT_TILE
-            local height = row.foldHeight or tileHeight
-            Place(row, y)
-            row:SetHeight(height)
-            local left = row.open and 0 or VAULT_LABEL
-            local chipWidth = row.chipShown and (VAULT_CHIP + VAULT_TILE_GAP) or 0
-            local tileWidth = math.floor((inner - left - chipWidth - VAULT_TILE_GAP * 2) / 3)
-            for slot, tile in ipairs(row.open and row.big or row.small) do
-                tile:ClearAllPoints()
-                tile:SetPoint('TOPLEFT', left + (slot - 1) * (tileWidth + VAULT_TILE_GAP), 0)
-                tile:SetSize(tileWidth, tileHeight)
-            end
-            row.chip:ClearAllPoints()
-            row.chip:SetPoint('TOPRIGHT')
-            row.chip:SetSize(VAULT_CHIP, VAULT_TILE)
-            y = y + height + VAULT_ROW_GAP
-        end
-        return y - VAULT_ROW_GAP + BOTTOM_PAD
-    end
-    return vault
+    return rows
 end
 
 local function BossRows(raid)
@@ -1182,270 +602,407 @@ local function BossRows(raid)
         for key, difficulty in ipairs(RAID_DIFFICULTIES) do
             local info = raid.diffs[key]
             local killed = info and (info.kills[bossIndex] or 0) > 0
-            marks[#marks + 1] = ('|cff%s%s|r'):format(killed and difficulty.hex or dim, difficulty.short)
+            marks[key] = ('|cff%s%s|r'):format(killed and difficulty.hex or dim, difficulty.short)
         end
-        rows[#rows + 1] = { left = (raid.bosses and raid.bosses[bossIndex]) or ('Boss ' .. bossIndex), right = table.concat(marks, ' ') }
+        rows[bossIndex] = { left = (raid.bosses and raid.bosses[bossIndex]) or ('Boss ' .. bossIndex), right = table.concat(marks, ' ') }
     end
     return rows
 end
 
-local function BuildRaid()
-    local raid = Card('Raid progress')
-    raid.id = 'raidprog'
-    local name = kit.Text(raid, '', 12, 'muted')
-    name:SetPoint('LEFT', raid.title, 'RIGHT', TITLE_GAP, 0)
-    name:SetPoint('RIGHT', raid, 'TOPRIGHT', -PAD, -TITLE_Y)
-    name:SetJustifyH('LEFT')
-    name:SetWordWrap(false)
-    local empty = Empty(raid, 'No raid data yet.')
+local function RaidDetail(painting)
+    local detail = painting.detail
     local current
-    local rows = {}
-    for key, difficulty in ipairs(RAID_DIFFICULTIES) do
-        local row = CreateFrame('Frame', nil, raid)
-        row:SetHeight(RAID_ROW)
-        local red, green, blue = unpack(difficulty.color)
-        local bar = row:CreateTexture(nil, 'ARTWORK')
-        bar:SetColorTexture(red, green, blue, 1)
-        bar:SetWidth(RAID_BAR)
-        bar:SetPoint('TOPLEFT')
-        bar:SetPoint('BOTTOMLEFT')
-        kit.Text(row, difficulty.label, 13, 'text'):SetPoint('TOPLEFT', RAID_TEXT_X, 0)
-        row.count = kit.Text(row, '', 11, 'muted')
-        row.count:SetPoint('TOPRIGHT', 0, -RAID_COUNT_DROP)
-        row.clearMark = kit.Glyph(row, 'check', STATUS_MARK, 'positive')
-        row.clearMark:SetPoint('TOPRIGHT', 0, -RAID_COUNT_DROP)
-        row.clear = kit.Text(row, 'Clear', 11, 'positive')
-        row.clear:SetPoint('RIGHT', row.clearMark, 'LEFT', -MARK_GAP, 0)
-        row.dots = {}
-        for dot = 1, RAID_MAX_DOTS do
-            local disc = kit.Disc(row, RAID_DOT, 'control', 'ARTWORK', 1)
-            disc:SetPoint('BOTTOMLEFT', RAID_TEXT_X + (dot - 1) * (RAID_DOT + RAID_DOT_GAP), 0)
-            local mark = kit.Glyph(row, 'check', RAID_DOT_MARK, PaintTick, 'OVERLAY')
-            mark:SetPoint('CENTER', disc)
-            row.dots[dot] = { disc = disc, mark = mark }
-        end
-        rows[key] = row
-    end
-    local link = CreateFrame('Button', nil, raid)
-    link:SetHeight(LINK_HEIGHT)
-    local chevron = cardKit.Chevron(link, CHEVRON, 'accent')
-    chevron:SetPoint('RIGHT')
-    local linkText = kit.Text(link, 'View bosses', 12, 'accent')
-    linkText:SetPoint('RIGHT', chevron, 'LEFT', -LINK_GAP, 0)
-    window:Bind(link, function() link:SetWidth(math.ceil(linkText:GetStringWidth()) + LINK_GAP + CHEVRON) end)
-    link:SetScript('OnEnter', function(self) Tip(self, current.name, BossRows(current)) end)
-    link:SetScript('OnLeave', Widget.HideTip)
-    local bossCount = 0
+    local rows = DetailRows(detail, #RAID_DIFFICULTIES, 26, function(row, key)
+        local difficulty = RAID_DIFFICULTIES[key]
+        local name = PaintingText(row, 13, difficulty.color)
+        name:SetPoint('LEFT')
+        name:SetText(difficulty.label)
+        row.count = PaintingText(row, 13, QUIET)
+        row.count:SetPoint('LEFT', 62, 0)
+        -- hover only, clicks go through to the painting
+        row:EnableMouseMotion(true)
+        row:SetScript('OnEnter', function(self) Tip(self, current.name, BossRows(current)) end)
+        row:SetScript('OnLeave', Widget.HideTip)
+    end)
 
-    function raid.Refresh()
+    return function()
         current = RaidProgress()
-        bossCount = current and current.bossCount or 0
-        empty:SetShown(bossCount == 0)
-        name:SetShown(bossCount > 0)
-        link:SetShown(bossCount > 0)
-        if bossCount > 0 then name:SetText(current.name .. (current.source == 'lockout' and '  ·  this week' or '')) end
-        local shown = math.min(bossCount, RAID_MAX_DOTS)
-        for key, row in ipairs(rows) do
-            row:SetShown(bossCount > 0)
-            local info = current and current.diffs[key]
-            local killed = info and info.killed or 0
-            row.count:SetText(('%d / %d bosses'):format(killed, bossCount))
-            local clear = bossCount > 0 and killed >= bossCount
-            row.count:SetShown(not clear)
-            row.clear:SetShown(clear)
-            row.clearMark:SetShown(clear)
-            local paint = RAID_DIFFICULTIES[key].paint
-            for dot, pieces in ipairs(row.dots) do
-                local visible = dot <= shown
-                local dead = visible and info ~= nil and (info.kills[dot] or 0) > 0
-                pieces.disc:SetShown(visible)
-                pieces.mark:SetShown(dead)
-                if visible then window:Paint(pieces.disc, dead and paint or 'control') end
-            end
+        local bossCount = current and current.bossCount or 0
+        detail:ShowRows(bossCount > 0 and #rows or 0)
+        if bossCount == 0 then
+            painting.about:SetText('No raid data yet')
+            return
         end
-    end
 
-    function raid:Layout()
-        local y = CONTENT_TOP
-        if bossCount == 0 then return y + LINK_HEIGHT + BOTTOM_PAD end
-        for _, row in ipairs(rows) do
-            Place(row, y)
-            y = y + RAID_ROW + RAID_ROW_GAP
+        -- a lockout only knows about this week
+        painting.about:SetText(current.source == 'lockout' and current.name .. ', this week' or current.name)
+        for key, row in ipairs(rows) do
+            local info = current.diffs[key]
+            local killed = info and info.killed or 0
+            row.count:SetText(('%d / %d'):format(killed, bossCount))
+            Tint(row.count, unpack(killed > 0 and WHITE or QUIET))
         end
-        link:ClearAllPoints()
-        link:SetPoint('TOPRIGHT', -PAD, -y)
-        return y + LINK_HEIGHT + BOTTOM_PAD
     end
-    return raid
 end
 
-local function BuildKeys()
-    local keys = Card('Best keys')
-    keys.id = 'dungeons'
-    kit.Text(keys, 'This season', 12, 'muted'):SetPoint('LEFT', keys.title, 'RIGHT', TITLE_GAP + 4, 0)
-    local summary = kit.Text(keys, '', 12, 'muted')
-    summary:SetPoint('RIGHT', keys, 'TOPRIGHT', -PAD, -TITLE_Y)
-    local empty = Empty(keys, 'No timed keys this season yet.')
-    local heads = TableHead(keys, { { 'Dungeon', 0 }, { 'Key', KEY_COLUMNS.key }, { 'Time', KEY_COLUMNS.time }, { 'Under time', KEY_COLUMNS.under } })
-    local rows = {}
-    for index = 1, KEY_ROWS do
-        local row = CreateFrame('Frame', nil, keys)
-        row:SetHeight(KEY_ROW)
-        row.rule = Rule(row)
-        row.rule:SetPoint('TOPLEFT')
-        row.rule:SetPoint('TOPRIGHT')
-        row.rule:SetShown(index > 1)
-        row.icon = row:CreateTexture(nil, 'ARTWORK')
-        row.icon:SetSize(DUNGEON_ICON, DUNGEON_ICON)
-        row.icon:SetPoint('LEFT')
-        row.icon:SetTexCoord(unpack(ICON_CROP))
-        row.name = kit.Text(row, '', 12, 'text')
-        row.name:SetPoint('LEFT', DUNGEON_ICON + ICON_GAP, 0)
-        row.name:SetWordWrap(false)
-        row.key = kit.Text(row, '', 12, 'text')
-        row.time = kit.Text(row, '', 12, 'text')
-        row.under = kit.Text(row, '', 12, 'text')
-        rows[index] = row
-    end
+local function KeysDetail(painting)
+    local detail = painting.detail
+    local rows = DetailRows(detail, KEY_ROWS, 22, function(row)
+        row.under = RightColumn(row, 0, 60)
+        row.time = RightColumn(row, 80, 60)
+        row.key = RightColumn(row, 160, 60)
+        row.name = PaintingText(row, 13, WHITE)
+        row.name:SetPoint('LEFT')
+        row.name:SetPoint('RIGHT', row.key, 'LEFT', -10, 0)
+    end)
 
-    function keys.Refresh()
+    return function()
         local runs = SeasonBestRuns()
-        empty:SetShown(#runs == 0)
-        for _, head in ipairs(heads) do head.label:SetShown(#runs > 0) end
+        detail:ShowRows(math.min(#runs, #rows))
         for index, row in ipairs(rows) do
             local run = runs[index]
-            row:SetShown(run ~= nil)
-            if run then
-                row.icon:SetTexture(run.icon)
-                row.name:SetText(run.name)
-                if run.upgrades > 0 then
-                    row.key:SetText(('+'):rep(run.upgrades) .. run.level)
-                    Tint(row.key, ColorOf(BUI.Tools.KeystoneLevelColor(run.level)))
-                else
-                    row.key:SetText(run.level)
-                    window:Paint(row.key, 'muted')
-                end
-                row.time:SetText(Clock(run.duration))
-                local spare = run.limit - run.duration
-                row.under:SetText(spare >= 0 and Clock(spare) or ('+' .. Clock(-spare)))
-                window:Paint(row.under, spare >= 0 and 'positive' or 'danger')
+            if not run then break end
+            row.name:SetText(run.name)
+            row.key:SetText(('+'):rep(run.upgrades) .. run.level)
+            if run.upgrades > 0 then
+                Tint(row.key, ColorOf(BUI.Tools.KeystoneLevelColor(run.level)))
+            else
+                Tint(row.key, unpack(QUIET))
             end
+            row.time:SetText(Clock(run.duration))
+            local spare = run.limit - run.duration
+            row.under:SetText(spare >= 0 and Clock(spare) or ('+' .. Clock(-spare)))
+            window:Paint(row.under, spare >= 0 and 'positive' or 'danger')
         end
-        local best, timed, total = SeasonSummary()
-        local parts = { ('Score %d'):format(math.floor(C_ChallengeMode.GetOverallDungeonScore())) }
-        local previous = PreviousSeasonScore()
-        if previous > 0 then parts[#parts + 1] = ('Prev %d'):format(previous) end
-        if total > 0 then parts[#parts + 1] = ('Best +%d  ·  Timed %d/%d'):format(best, timed, total) end
-        summary:SetText(table.concat(parts, '  ·  '))
     end
-
-    function keys:Layout(width, room)
-        local inner = width - PAD * 2
-        local rowHeight = KEY_ROW
-        if room then rowHeight = math.max(MIN_TABLE_ROW, math.min(KEY_ROW, math.floor((room - TABLE_ROWS_TOP - BOTTOM_PAD) / KEY_ROWS))) end
-        PlaceHead(heads, width)
-        local y = TABLE_ROWS_TOP
-        for _, row in ipairs(rows) do
-            Place(row, y)
-            row:SetHeight(rowHeight)
-            row.name:SetWidth(inner * KEY_COLUMNS.key - DUNGEON_ICON - ICON_GAP * 2)
-            row.key:SetPoint('LEFT', inner * KEY_COLUMNS.key, 0)
-            row.time:SetPoint('LEFT', inner * KEY_COLUMNS.time, 0)
-            row.under:SetPoint('LEFT', inner * KEY_COLUMNS.under, 0)
-            y = y + rowHeight
-        end
-        return y + BOTTOM_PAD
-    end
-    return keys
 end
 
-local function BuildCurrencies()
-    local currencies = Card('Currencies')
-    currencies.id = 'crests'
-    local empty = Empty(currencies, 'No season currencies found yet.')
-    local rule = Rule(currencies)
-    local heldHead = kit.Text(currencies, 'Held', 11, 'faint')
-    heldHead:SetPoint('TOPRIGHT', -PAD, -TABLE_TOP)
-    heldHead:SetWidth(CURRENCY_HELD)
-    heldHead:SetJustifyH('RIGHT')
-    local earnedHead = kit.Text(currencies, 'Earned', 11, 'faint')
-    earnedHead:SetPoint('TOPRIGHT', heldHead, 'TOPLEFT', -ICON_GAP, 0)
-    earnedHead:SetWidth(CURRENCY_EARNED)
-    earnedHead:SetJustifyH('RIGHT')
-    local rows = {}
-    for index = 1, CURRENCY_ROWS do
-        local row = CreateFrame('Frame', nil, currencies)
-        row:SetHeight(CURRENCY_ROW)
-        row.icon = row:CreateTexture(nil, 'ARTWORK')
-        row.icon:SetSize(CURRENCY_ICON, CURRENCY_ICON)
-        row.icon:SetPoint('LEFT')
-        row.icon:SetTexCoord(unpack(ICON_CROP))
-        row.held = kit.Text(row, '', 12, 'text')
-        row.held:SetPoint('RIGHT')
-        row.held:SetWidth(CURRENCY_HELD)
-        row.held:SetJustifyH('RIGHT')
-        row.earned = kit.Text(row, '', 12, 'text')
-        row.earned:SetPoint('RIGHT', row.held, 'LEFT', -ICON_GAP, 0)
-        row.earned:SetWidth(CURRENCY_EARNED)
-        row.earned:SetJustifyH('RIGHT')
-        row.name = kit.Text(row, '', 12, 'text')
-        row.name:SetPoint('LEFT', CURRENCY_ICON + ICON_GAP, 0)
-        row.name:SetPoint('RIGHT', row.earned, 'LEFT', -ICON_GAP, 0)
-        row.name:SetWordWrap(false)
-        rows[index] = row
-    end
-    local data = {}
+local function CurrenciesDetail(painting)
+    local detail = painting.detail
+    local rows = DetailRows(detail, CURRENCY_ROWS, 22, function(row)
+        row.held = RightColumn(row, 0, 60)
+        row.earned = RightColumn(row, 70, 100)
+        row.name = PaintingText(row, 13, WHITE)
+        row.name:SetPoint('LEFT')
+        row.name:SetPoint('RIGHT', row.earned, 'LEFT', -10, 0)
+        row:EnableMouseMotion(true)
+        row:SetScript('OnEnter', function(self)
+            local currency = self.currency
+            local tip = { { left = 'Held', right = BreakUpLargeNumbers(currency.quantity) } }
+            if currency.cap then
+                tip[2] = { left = currency.weekly and 'Earned this week' or 'Earned this season', right = self.earned:GetText() }
+            end
+            Tip(self, currency.name, tip)
+        end)
+        row:SetScript('OnLeave', Widget.HideTip)
+    end)
 
-    function currencies.Refresh()
-        data = SeasonCurrencies()
-        empty:SetShown(#data == 0)
-        heldHead:SetShown(#data > 0)
-        earnedHead:SetShown(#data > 0)
+    return function()
+        local currencies = SeasonCurrencies()
+        detail:ShowRows(math.min(#currencies, #rows))
         for index, row in ipairs(rows) do
-            local currency = data[index]
-            row:SetShown(currency ~= nil)
-            if currency then
-                row.icon:SetTexture(currency.icon)
-                row.name:SetText(currency.name)
-                Tint(row.name, ColorOf(ITEM_QUALITY_COLORS[currency.quality]))
-                row.held:SetText(BreakUpLargeNumbers(currency.quantity))
-                if currency.cap then
-                    row.earned:SetText(('%s / %s%s'):format(BreakUpLargeNumbers(currency.earned), BreakUpLargeNumbers(currency.cap), currency.weekly and ' wk' or ''))
-                    window:Paint(row.earned, currency.earned >= currency.cap and 'positive' or 'text')
+            local currency = currencies[index]
+            if not currency then break end
+            row.currency = currency
+            row.name:SetText(currency.name)
+            Tint(row.name, ColorOf(ITEM_QUALITY_COLORS[currency.quality]))
+            row.held:SetText(BreakUpLargeNumbers(currency.quantity))
+            if currency.cap then
+                row.earned:SetText(('%s / %s'):format(BreakUpLargeNumbers(currency.earned), BreakUpLargeNumbers(currency.cap)))
+                if currency.earned >= currency.cap then
+                    window:Paint(row.earned, 'positive')
                 else
-                    Dash(row.earned)
+                    Tint(row.earned, unpack(WHITE))
                 end
+            else
+                row.earned:SetText('')
+            end
+        end
+    end
+end
+
+local DETAILS = { raid = RaidDetail, dungeons = KeysDetail, world = CurrenciesDetail }
+
+local function BuildSlots(painting)
+    local slots = CreateFrame('Frame', nil, painting.foot)
+    slots:SetHeight(40)
+    for index = 1, 3 do
+        local slot = CreateFrame('Frame', nil, slots)
+        slot:SetSize(SLOT_WIDTH, 40)
+        slot:SetPoint('LEFT', (index - 1) * SLOT_WIDTH, 0)
+        slot.value = PaintingText(slot, 22, WHITE)
+        slot.value:SetPoint('TOPLEFT')
+        slot.goal = PaintingText(slot, 12, QUIET)
+        slot.goal:SetPoint('BOTTOMLEFT')
+        slots[index] = slot
+    end
+
+    -- the reward link shows up before the item does
+    local waiting = false
+    local function WaitForItem(link)
+        if waiting then return end
+        local item = Item:CreateFromItemLink(link)
+        if item:IsItemEmpty() then return end
+        waiting = true
+        item:ContinueOnItemLoad(function()
+            waiting = false
+            slots.Refresh()
+        end)
+    end
+
+    function slots.Refresh()
+        local activities = VaultActivities(painting.row.type)
+        local unlocked, done = 0, 0
+        for index, slot in ipairs(slots) do
+            local activity = activities[index]
+            slot:SetShown(activity ~= nil)
+            if not activity then break end
+
+            done = math.max(done, activity.progress)
+            local isOpen = activity.progress >= activity.threshold
+            slot.value:SetText(isOpen and '...' or '–')
+            Tint(slot.value, unpack(isOpen and WHITE or QUIET))
+            slot.goal:SetText(('%d / %d'):format(math.min(activity.progress, activity.threshold), activity.threshold))
+            if isOpen then
+                unlocked = unlocked + 1
+                local link = C_WeeklyRewards.GetExampleRewardItemHyperlinks(activity.id)
+                local itemLevel = link and C_Item.GetDetailedItemLevelInfo(link)
+                if itemLevel then
+                    slot.value:SetText(itemLevel)
+                elseif link then
+                    WaitForItem(link)
+                end
+                if activity.type == VaultType.Activities and activity.level > 0 then slot.goal:SetText('+' .. activity.level) end
+            end
+        end
+        painting.note:SetText(('%d of %d unlocked'):format(unlocked, #slots))
+        if painting.row.one then
+            painting.about:SetText(done == 0 and 'Nothing done yet' or ('%d %s this week'):format(done, done == 1 and painting.row.one or painting.row.many))
+        end
+    end
+    return slots
+end
+
+-- fades down to solid so the text has something to sit on
+local function BuildShade(painting)
+    local shades = {}
+    for index, step in ipairs(SHADE_STEPS) do
+        local shade = painting:CreateTexture(nil, 'BACKGROUND', nil, 2)
+        shade:SetTexture(Widget.WHITE)
+        shade:SetGradient('VERTICAL', CreateColor(DARK[1], DARK[2], DARK[3], step.bottomAlpha), CreateColor(DARK[1], DARK[2], DARK[3], step.topAlpha))
+        shades[index] = shade
+    end
+
+    return function(height)
+        for index, shade in ipairs(shades) do
+            local step = SHADE_STEPS[index]
+            shade:SetPoint('TOPLEFT', 0, -height * step.top)
+            shade:SetPoint('BOTTOMRIGHT', painting, 'TOPRIGHT', 0, -height * step.bottom)
+        end
+    end
+end
+
+local function BuildPainting(parent, onOpen)
+    local painting = CreateFrame('Button', nil, parent)
+    local back = painting:CreateTexture(nil, 'BACKGROUND')
+    back:SetAllPoints()
+    back:SetColorTexture(DARK[1], DARK[2], DARK[3], 1)
+    local picture = painting:CreateTexture(nil, 'BACKGROUND', nil, 1)
+    picture:SetPoint('TOPLEFT')
+    picture:SetPoint('TOPRIGHT')
+    local PlaceShade = BuildShade(painting)
+
+    local foot = CreateFrame('Frame', nil, painting)
+    foot:SetPoint('BOTTOMLEFT', PAINTING_PAD, 24)
+    foot:SetPoint('BOTTOMRIGHT', -PAINTING_PAD, 24)
+    foot:SetHeight(1)
+    painting.foot = foot
+
+    local function Line(size, color, y)
+        local label = PaintingText(foot, size, color)
+        label:SetPoint('BOTTOMLEFT', 0, y)
+        label:SetPoint('BOTTOMRIGHT', 0, y)
+        return label
+    end
+    painting.note = Line(13, QUIET, 0)
+    painting.about = Line(13, QUIET, 18)
+    painting.name = Line(22, WHITE, 37)
+
+    function painting:SetArt(art)
+        self.art = art
+        picture:SetTexture(art.texture)
+    end
+
+    function painting:Light()
+        local light = self.open and 1 or (self:IsMouseOver() and 0.85 or 0.5)
+        picture:SetVertexColor(light, light, light)
+        picture:SetDesaturation(self.open and 0 or 0.3)
+        foot:SetAlpha(light)
+    end
+
+    function painting:SetOpen(open)
+        self.open = open
+        self.detail:SetShown(open)
+        self:Light()
+    end
+
+    function painting:Fit(width, height)
+        self:SetSize(width, height)
+        PlaceShade(height)
+
+        local art = self.art
+        local tall = height * art.share
+        picture:SetHeight(tall)
+        local across, down = width / (tall * art.shape), 1
+        -- wider than the picture, so cut the bottom off instead
+        if across > 1 then across, down = 1, 1 / across end
+        local wide = art.right - art.left
+        local left = art.left + (1 - across) * art.focus * wide
+        picture:SetTexCoord(left, left + across * wide, art.top, art.top + (art.bottom - art.top) * down)
+    end
+
+    painting:SetScript('OnEnter', painting.Light)
+    painting:SetScript('OnLeave', painting.Light)
+    painting:SetScript('OnClick', function() onOpen(painting) end)
+    return painting
+end
+
+-- paintings side by side, the open one gets the extra room
+local function BuildAccordion(parent, openShare)
+    local accordion = CreateFrame('Frame', nil, parent)
+    local list = {}
+    accordion.list = list
+
+    function accordion.Fit()
+        local count = 0
+        for _, painting in ipairs(list) do
+            if painting:IsShown() then count = count + 1 end
+        end
+        local width, height = accordion:GetSize()
+        local share = (width - PAINTING_GAP * (count - 1)) / (count - 1 + openShare)
+        local x = 0
+        for _, painting in ipairs(list) do
+            if painting:IsShown() then
+                local wide = painting.open and share * openShare or share
+                painting:SetPoint('TOPLEFT', x, 0)
+                painting:Fit(wide, height)
+                x = x + wide + PAINTING_GAP
             end
         end
     end
 
-    function currencies:Layout(_, room)
-        local count = math.min(#data, CURRENCY_ROWS)
-        local hasGroups = count > 0 and data[1].crest and not data[count].crest
-        local rowHeight = CURRENCY_ROW
-        if room and count > 0 then
-            local spare = room - TABLE_ROWS_TOP - BOTTOM_PAD - (hasGroups and GROUP_RULE or 0)
-            rowHeight = math.max(MIN_TABLE_ROW, math.min(CURRENCY_ROW, math.floor(spare / count)))
-        end
-        local y = TABLE_ROWS_TOP
-        local previousCrest = false
-        rule:Hide()
-        for index = 1, count do
-            local currency = data[index]
-            if previousCrest and not currency.crest then
-                Place(rule, y + GROUP_RULE / 2)
-                rule:Show()
-                y = y + GROUP_RULE
-            end
-            previousCrest = currency.crest
-            local row = rows[index]
-            Place(row, y)
-            row:SetHeight(rowHeight)
-            y = y + rowHeight
-        end
-        return y + BOTTOM_PAD
+    function accordion.Open(chosen)
+        for _, painting in ipairs(list) do painting:SetOpen(painting == chosen) end
+        accordion.Fit()
     end
-    return currencies
+    return accordion
+end
+
+local function BuildVaultPainting(parent, row, onOpen)
+    local painting = BuildPainting(parent, onOpen)
+    painting.row = row
+    painting.name:SetText(row.label)
+    Tint(painting.note, unpack(GOLD))
+    local art = row.art
+    painting:SetArt({
+        texture = art.file, share = 0.84, focus = art.focus, shape = SCREEN_SHAPE / (art.bottom - art.top),
+        left = 0, right = 1, top = art.top, bottom = art.bottom,
+    })
+
+    painting.slots = BuildSlots(painting)
+    painting.slots:SetPoint('BOTTOMLEFT', 0, 74)
+    painting.slots:SetPoint('BOTTOMRIGHT', 0, 74)
+    painting.detail = CreateFrame('Frame', nil, painting.foot)
+    painting.detail:SetPoint('BOTTOMLEFT', painting.slots, 'TOPLEFT', 0, 20)
+    painting.detail:SetPoint('BOTTOMRIGHT', painting.slots, 'TOPRIGHT', 0, 20)
+    painting.RefreshDetail = DETAILS[row.key](painting)
+    return painting
+end
+
+local function BuildPaintings(parent)
+    local paintings = BuildAccordion(parent, 2.1)
+    for index, row in ipairs(VAULT_ROWS) do
+        local painting = BuildVaultPainting(paintings, row, paintings.Open)
+        painting:SetOpen(row.key == 'dungeons')
+        paintings.list[index] = painting
+        paintings[row.key] = painting
+    end
+    paintings:SetScript('OnSizeChanged', paintings.Fit)
+
+    function paintings.RefreshVault()
+        for _, painting in ipairs(paintings.list) do painting.slots.Refresh() end
+    end
+    return paintings
+end
+
+local function SeasonRows()
+    local best, timed, total = SeasonSummary()
+    local rows = {
+        { left = 'Best key in time', right = best > 0 and '+' .. best or 'None' },
+        { left = 'Timed', right = ('%d of %d'):format(timed, total) },
+    }
+    local previous = PreviousSeasonScore()
+    if previous > 0 then rows[3] = { left = 'Last season', right = tostring(previous) } end
+    return rows
+end
+
+local function WeeklyRows()
+    local rows = WeeklyHistoryRows()
+    rows[#rows + 1] = { space = true }
+    rows[#rows + 1] = { left = 'This season', right = tostring(#C_MythicPlus.GetRunHistory(true, false, true)) }
+    return rows
+end
+
+local function OverallRows()
+    return { { left = 'With your bags', right = tostring(math.floor(GetAverageItemLevel() + 0.5)) } }
+end
+
+local STATS = {
+    { key = 'score', label = 'Mythic+ score', tip = SeasonRows },
+    { key = 'itemLevel', label = 'Item level', tip = OverallRows },
+    { key = 'runs', label = 'Runs this week', tip = WeeklyRows },
+    { key = 'session', label = 'This session' },
+}
+
+-- these live in the empty bit of the menu, under Profiles
+local function BuildStats(pageFrame)
+    local stats = CreateFrame('Frame', nil, pageFrame)
+    stats:SetPoint('BOTTOMLEFT', window.sidebar, 'BOTTOMLEFT', 26, 18)
+    stats:SetSize(window.sidebar:GetWidth() - 52, #STATS * STAT_HEIGHT)
+
+    local values = {}
+    for index, stat in ipairs(STATS) do
+        local cell = CreateFrame('Frame', nil, stats)
+        cell:SetPoint('TOPLEFT', 0, -(index - 1) * STAT_HEIGHT)
+        cell:SetPoint('TOPRIGHT', 0, -(index - 1) * STAT_HEIGHT)
+        cell:SetHeight(STAT_HEIGHT)
+        local value = kit.Text(cell, '', 22, 'text', nil, 'title')
+        value:SetPoint('TOPLEFT')
+        kit.Text(cell, stat.label, 12, 'muted'):SetPoint('TOPLEFT', 0, -23)
+        values[stat.key] = value
+        if stat.tip then
+            cell:EnableMouse(true)
+            cell:SetScript('OnEnter', function(self) Tip(self, stat.label, stat.tip()) end)
+            cell:SetScript('OnLeave', Widget.HideTip)
+        end
+    end
+
+    function stats.RefreshSession()
+        values.session:SetText(SessionText())
+    end
+
+    function stats.Refresh()
+        local score = math.floor(C_ChallengeMode.GetOverallDungeonScore())
+        values.score:SetText(score)
+        Tint(values.score, ColorOf(BUI.Tools.DungeonScoreColor(score)))
+        local _, equipped = GetAverageItemLevel()
+        values.itemLevel:SetText(math.floor(equipped + 0.5))
+        local runs = WeeklyMplusCount()
+        RecordWeeklyMplus(runs)
+        values.runs:SetText(runs)
+        stats.RefreshSession()
+    end
+    return stats
 end
 
 local function SortedCharacters(me)
@@ -1458,237 +1015,291 @@ local function SortedCharacters(me)
     return list
 end
 
-local function FillCharacterRow(row, character, isMe, now, lastReset)
-    row.highlight:SetShown(isMe)
-    row.icon:SetAtlas('classicon-' .. character.class:lower())
-    row.name:SetText(character.realm ~= GetRealmName() and (character.name .. '-' .. character.realm) or character.name)
-    Tint(row.name, ColorOf(RAID_CLASS_COLORS[character.class]))
-    if character.ilvl > 0 then
-        row.ilvl:SetText(character.ilvl)
-        window:Paint(row.ilvl, 'text')
-    else
-        Dash(row.ilvl)
-    end
-    row.score:SetText(character.score)
-    Tint(row.score, ColorOf(BUI.Tools.DungeonScoreColor(character.score)))
-    local fresh = isMe or character.lastSeen >= lastReset
-    if fresh and character.keyLevel then
-        row.key:SetText(('+%d %s'):format(character.keyLevel, character.keyMap))
-        window:Paint(row.key, 'text')
-    else
-        Dash(row.key)
-    end
-    if fresh then
-        row.vault:SetText(('%d / %d / %d'):format(character.vault[1], character.vault[2], character.vault[3]))
-        window:Paint(row.vault, 'text')
-    else
-        Dash(row.vault)
-    end
-    row.seen:SetText(isMe and 'Now' or FormatAgo(now - character.lastSeen))
-    window:Paint(row.seen, 'muted')
+local function About(character)
+    local class = LOCALIZED_CLASS_NAMES_MALE[character.class]
+    return character.realm ~= GetRealmName() and class .. ', ' .. character.realm or class
 end
 
-local function BuildCharacters()
-    local characters = Card('Characters')
-    local count = kit.Text(characters, '', 12, 'muted')
-    count:SetPoint('LEFT', characters.title, 'RIGHT', TITLE_GAP + 4, 0)
-    local heads = TableHead(characters, {
-        { 'Character', 0 }, { 'Item level', CHAR_COLUMNS.ilvl }, { 'M+ score', CHAR_COLUMNS.score },
-        { 'Keystone', CHAR_COLUMNS.key }, { 'Vault', CHAR_COLUMNS.vault }, { 'Last seen', CHAR_COLUMNS.seen },
-    })
-    local rows = {}
-    for index = 1, CHAR_ROWS do
-        local row = CreateFrame('Frame', nil, characters)
-        row:SetHeight(CHAR_ROW)
-        row.highlight = kit.Fill(row, 'hover', 'BACKGROUND')
-        row.highlight:SetAllPoints()
-        row.icon = row:CreateTexture(nil, 'ARTWORK')
-        row.icon:SetSize(CLASS_ICON, CLASS_ICON)
-        row.icon:SetPoint('LEFT', 4, 0)
-        row.name = kit.Text(row, '', 12, 'text')
-        row.name:SetPoint('LEFT', CLASS_ICON + ICON_GAP + 4, 0)
-        row.name:SetWordWrap(false)
-        for field in pairs(CHAR_COLUMNS) do
-            row[field] = kit.Text(row, '', 12, 'text')
-            row[field]:SetWordWrap(false)
+-- nobody shares a picture until the class runs out of them
+local function GiveArt(people)
+    local used, atlases = {}, {}
+    for _, person in ipairs(people) do
+        for _, art in ipairs(CLASS_ART[person.data.class]) do
+            if art[1] == person.data.spec and not used[art[2]] then
+                used[art[2]] = true
+                atlases[person.key] = art[2]
+            end
         end
-        rows[index] = row
     end
-    local total = 0
+    for _, person in ipairs(people) do
+        local arts = CLASS_ART[person.data.class]
+        for _, art in ipairs(arts) do
+            if not atlases[person.key] and not used[art[2]] then
+                used[art[2]] = true
+                atlases[person.key] = art[2]
+            end
+        end
+        atlases[person.key] = atlases[person.key] or arts[1][2]
+    end
+    return atlases
+end
+
+local function TalentArt(name)
+    local info = C_Texture.GetAtlasInfo('talents-background-' .. name)
+    return {
+        texture = info.file, share = 1, focus = 0.97, shape = info.width / info.height,
+        left = info.leftTexCoord, right = info.rightTexCoord, top = info.topTexCoord, bottom = info.bottomTexCoord,
+    }
+end
+
+-- a value with its label under it
+local function Fact(parent, size, labelOnTop)
+    local fact = CreateFrame('Frame', nil, parent)
+    fact.value = PaintingText(fact, size, WHITE)
+    fact.label = PaintingText(fact, 12, QUIET)
+    fact.value:SetPoint(labelOnTop and 'BOTTOMLEFT' or 'TOPLEFT')
+    fact.label:SetPoint(labelOnTop and 'TOPLEFT' or 'BOTTOMLEFT')
+    fact:SetHeight(size + 16)
+
+    function fact:Set(value, label)
+        self.value:SetText(value)
+        self.label:SetText(label)
+        self:SetWidth(math.max(self.value:GetStringWidth(), self.label:GetStringWidth()))
+    end
+    return fact
+end
+
+local function PlaceFacts(facts, bottom)
+    local x = 0
+    for _, fact in ipairs(facts) do
+        if fact:IsShown() then
+            fact:SetPoint('BOTTOMLEFT', x, bottom)
+            x = x + fact:GetWidth() + 26
+        end
+    end
+end
+
+local function BuildCharacterPainting(parent, onOpen)
+    local painting = BuildPainting(parent, onOpen)
+    local detail = CreateFrame('Frame', nil, painting.foot)
+    detail:SetPoint('BOTTOMLEFT', 0, 74)
+    detail:SetPoint('BOTTOMRIGHT', 0, 74)
+    detail:SetHeight(1)
+    painting.detail = detail
+
+    local score, itemLevel, keystone = Fact(detail, 26), Fact(detail, 26), Fact(detail, 26)
+    local vault = { Fact(detail, 14, true), Fact(detail, 14, true), Fact(detail, 14, true) }
+    local away = PaintingText(detail, 13, QUIET)
+    away:SetPoint('BOTTOMLEFT')
+    away:SetText('Not logged in this week')
+
+    function painting:ShowCharacter(character, art, seen, thisWeek)
+        self:SetArt(TalentArt(art))
+        self.name:SetText(character.name)
+        Tint(self.name, ColorOf(RAID_CLASS_COLORS[character.class]))
+        self.about:SetText(About(character))
+        self.note:SetText(seen)
+
+        score:SetShown(character.score > 0)
+        score:Set(character.score, 'Mythic+ score')
+        Tint(score.value, ColorOf(BUI.Tools.DungeonScoreColor(character.score)))
+        itemLevel:SetShown(character.ilvl > 0)
+        itemLevel:Set(character.ilvl, 'Item level')
+        local hasKey = thisWeek and character.keyLevel ~= nil
+        keystone:SetShown(hasKey)
+        if hasKey then keystone:Set('+' .. character.keyLevel, character.keyMap) end
+
+        away:SetShown(not thisWeek)
+        for index, fact in ipairs(vault) do
+            fact:SetShown(thisWeek)
+            fact:Set(character.vault[index] .. ' / 3', VAULT_ROWS[index].label)
+        end
+        PlaceFacts(vault, 0)
+        PlaceFacts({ score, itemLevel, keystone }, thisWeek and 48 or 32)
+    end
+    return painting
+end
+
+-- the ones you haven't touched in ages
+local function BuildResting(parent)
+    local resting = CreateFrame('Frame', nil, parent)
+    local spots = {}
+    for index = 1, RESTING.most do
+        local spot = CreateFrame('Frame', nil, resting)
+        spot:SetHeight(RESTING.height)
+        spot.name = kit.Text(spot, '', 13, 'text')
+        spot.name:SetPoint('TOPLEFT')
+        spot.name:SetPoint('TOPRIGHT', -6, 0)
+        spot.name:SetWordWrap(false)
+        spot.seen = kit.Text(spot, '', 12, 'muted')
+        spot.seen:SetPoint('TOPLEFT', 0, -16)
+        spot:EnableMouse(true)
+        spot:SetScript('OnEnter', function(self)
+            local character = self.character
+            local rows = { { left = About(character), right = '' } }
+            if character.ilvl > 0 then rows[#rows + 1] = { left = 'Item level', right = tostring(character.ilvl) } end
+            if character.score > 0 then rows[#rows + 1] = { left = 'Mythic+ score', right = tostring(character.score) } end
+            Tip(self, character.name, rows)
+        end)
+        spot:SetScript('OnLeave', Widget.HideTip)
+        spots[index] = spot
+    end
+
+    resting:SetScript('OnSizeChanged', function(_, width)
+        local across = width / RESTING.across
+        for index, spot in ipairs(spots) do
+            local column = (index - 1) % RESTING.across
+            spot:SetPoint('TOPLEFT', column * across, -math.floor((index - 1) / RESTING.across) * RESTING.height)
+            spot:SetWidth(across)
+        end
+    end)
+
+    -- hands back how much room it needs
+    function resting:ShowPeople(people, now)
+        for index, spot in ipairs(spots) do
+            local person = people[index]
+            spot:SetShown(person ~= nil)
+            if person then
+                spot.character = person.data
+                spot.name:SetText(person.data.name)
+                Tint(spot.name, ColorOf(RAID_CLASS_COLORS[person.data.class]))
+                spot.seen:SetText(FormatAgo(now - person.data.lastSeen))
+            end
+        end
+        local lines = math.ceil(math.min(#people, #spots) / RESTING.across)
+        self:SetHeight(math.max(1, lines * RESTING.height))
+        return lines > 0 and lines * RESTING.height + RESTING.pad * 2 or 0
+    end
+    return resting
+end
+
+local function BuildCharacters(parent)
+    local characters = CreateFrame('Frame', nil, parent)
+    local paintings = BuildAccordion(characters, 2.8)
+    paintings:SetPoint('TOPLEFT')
+    for index = 1, PLAYED do
+        local painting = BuildCharacterPainting(paintings, paintings.Open)
+        painting:SetOpen(index == 1)
+        paintings.list[index] = painting
+    end
+    paintings:SetScript('OnSizeChanged', paintings.Fit)
+    local resting = BuildResting(characters)
+    resting:SetPoint('BOTTOMLEFT', PAINTING_PAD, RESTING.pad)
+    resting:SetPoint('BOTTOMRIGHT', -PAINTING_PAD, RESTING.pad)
 
     function characters.Refresh()
         SnapshotCurrentChar()
         local me = CharacterKey()
-        local list = SortedCharacters(me)
-        total = #list
-        count:SetText(total == 1 and '1 character' or (total .. ' characters'))
         local now = time()
         local lastReset = now + C_DateAndTime.GetSecondsUntilWeeklyReset() - 7 * 86400
-        for index, row in ipairs(rows) do
-            local entry = list[index]
-            row:SetShown(entry ~= nil)
-            if entry then FillCharacterRow(row, entry.data, entry.key == me, now, lastReset) end
+        local played, rest = {}, {}
+        for index, person in ipairs(SortedCharacters(me)) do
+            local list = index <= PLAYED and played or rest
+            list[#list + 1] = person
+        end
+
+        local art = GiveArt(played)
+        for index, painting in ipairs(paintings.list) do
+            local person = played[index]
+            painting:SetShown(person ~= nil)
+            if person then
+                local isMe = person.key == me
+                local seen = isMe and 'Now' or FormatAgo(now - person.data.lastSeen)
+                painting:ShowCharacter(person.data, art[person.key], seen, isMe or person.data.lastSeen >= lastReset)
+            end
+        end
+        paintings:SetPoint('BOTTOMRIGHT', 0, resting:ShowPeople(rest, now))
+        paintings.Fit()
+    end
+    return characters
+end
+
+local function BuildTop(pageFrame, onSelect)
+    local top = CreateFrame('Frame', nil, pageFrame)
+    top:SetPoint('TOPLEFT')
+    top:SetPoint('TOPRIGHT')
+    top:SetHeight(TOP_HEIGHT)
+    kit.Text(top, 'Welcome back, ' .. UnitName('player'), 24, 'text', nil, 'title'):SetPoint('LEFT', TOP_INSET, 0)
+
+    local tabs = {}
+    local selected = 1
+    local function PaintTabs()
+        for index, tab in ipairs(tabs) do
+            window:Paint(tab.label, (index == selected or tab:IsMouseOver()) and 'text' or 'muted')
         end
     end
 
-    function characters:Layout(width)
-        local inner = width - PAD * 2
-        PlaceHead(heads, width)
-        local y = TABLE_ROWS_TOP
-        for index = 1, math.min(total, CHAR_ROWS) do
-            local row = rows[index]
-            Place(row, y)
-            row.name:SetWidth(inner * CHAR_COLUMNS.ilvl - CLASS_ICON - ICON_GAP * 2)
-            for field, fraction in pairs(CHAR_COLUMNS) do row[field]:SetPoint('LEFT', inner * fraction, 0) end
-            y = y + CHAR_ROW
-        end
-        return y + BOTTOM_PAD
+    local characterCount = 0
+    for _ in pairs(BUI.db.global.altOverview) do characterCount = characterCount + 1 end
+    for index, text in ipairs({ 'Overview', 'Characters (' .. characterCount .. ')' }) do
+        local tab = CreateFrame('Button', nil, top)
+        tab.label = kit.Text(tab, text, 14, 'muted', nil, 'title')
+        tab.label:SetPoint('CENTER')
+        tab:SetSize(math.ceil(tab.label:GetStringWidth()), 28)
+        tab:SetScript('OnEnter', PaintTabs)
+        tab:SetScript('OnLeave', PaintTabs)
+        tab:SetScript('OnClick', function()
+            selected = index
+            PaintTabs()
+            onSelect(index)
+        end)
+        tabs[index] = tab
     end
-    return characters
+    tabs[2]:SetPoint('RIGHT', -TOP_INSET, 0)
+    tabs[1]:SetPoint('RIGHT', tabs[2], 'LEFT', -24, 0)
+    PaintTabs()
 end
 
 local function BuildDashboard(pageFrame)
     window = BUI.PageEngine.window
     kit = Layout.TableKit(window)
-    cardKit = Layout.CardKit(window)
-    local page = Layout.Page(pageFrame, PAGE_WIDTH)
-    local tab = page:GetTab(1)
-    block = CreateFrame('Frame', nil, tab.child)
-    block:SetWidth(PAGE_WIDTH)
-
-    local header = BuildHeader(function() Relayout() end)
-    local strip = BuildStats()
-    local vault, raid, keys, currencies, characters = BuildVault(function() Relayout() end), BuildRaid(), BuildKeys(), BuildCurrencies(), BuildCharacters()
-    local cards = { strip, vault, raid, keys, currencies, characters }
-    local panes = {
-        { cards = { strip, vault, raid, keys, currencies }, strip = true, rows = { { vault, raid }, { keys, currencies } } },
-        { cards = { characters }, rows = { { characters } } },
-    }
-    local selected = 1
-
-    local function PlaceStrip(y)
-        local shown = {}
-        for _, cell in ipairs(strip.cells) do
-            cell:SetShown(CardShown(cell.id))
-            if cell:IsShown() then shown[#shown + 1] = cell end
-        end
-        strip:SetShown(#shown > 0)
-        if #shown == 0 then return y end
-        strip:ClearAllPoints()
-        strip:SetPoint('TOPLEFT', 0, -y)
-        strip:SetSize(PAGE_WIDTH, STRIP_HEIGHT)
-        strip:Layout(PAGE_WIDTH, shown)
-        return y + STRIP_HEIGHT + GAP
-    end
-
-    local function VisibleBottom()
-        local height = tab.frame:GetHeight()
-        if height <= 0 then return nil end
-        return height - Layout.DEFAULT_PADDING
-    end
-
-    local function PlaceRows(rows, y)
-        local bottom = VisibleBottom()
-        local shownRows = {}
-        for _, row in ipairs(rows) do
-            local shown = {}
-            for _, card in ipairs(row) do
-                card:SetShown(not card.id or CardShown(card.id))
-                if card:IsShown() then shown[#shown + 1] = card end
-            end
-            if #shown > 0 then shownRows[#shownRows + 1] = shown end
-        end
-        for rowIndex, shown in ipairs(shownRows) do
-            local room = rowIndex == #shownRows and bottom and bottom - y or nil
-            if room and room < MIN_FIT_ROOM then room = nil end
-            local widths = #shown == 2 and { LEFT_WIDTH, PAGE_WIDTH - LEFT_WIDTH - GAP } or { PAGE_WIDTH }
-            local height = 0
-            for index, card in ipairs(shown) do height = math.max(height, card:Layout(widths[index], room)) end
-            local x = 0
-            for index, card in ipairs(shown) do
-                card:ClearAllPoints()
-                card:SetPoint('TOPLEFT', x, -y)
-                card:SetSize(widths[index], height)
-                x = x + widths[index] + GAP
-            end
-            y = y + height + GAP
-        end
-        return y
-    end
-
     SnapshotCurrentChar()
-    local characterCount = 0
-    for _ in pairs(BUI.db.global.altOverview) do characterCount = characterCount + 1 end
-    local contentTop = kit.Tabs(block, HEADER_HEIGHT, { 'Overview', 'Characters (' .. characterCount .. ')' }, function(index)
-        selected = index
-        Relayout()
-        SlideIn(panes[index].cards)
-    end) + TABS_GAP
 
-    local function RefreshTab() tab:Refresh() end
-    Relayout = function()
-        for _, card in ipairs(cards) do card:Hide() end
-        local pane = panes[selected]
-        local y = contentTop
-        if pane.strip then y = PlaceStrip(y) end
-        y = PlaceRows(pane.rows, y)
-        block:SetHeight(y)
-        block.layoutHeight = y
-        BUILib.Defer(RefreshTab)
-    end
+    local stats = BuildStats(pageFrame)
+    local paintings = BuildPaintings(pageFrame)
+    paintings:SetPoint('TOPLEFT', 0, -TOP_HEIGHT)
+    paintings:SetPoint('BOTTOMRIGHT')
+    local characters = BuildCharacters(pageFrame)
+    characters:SetPoint('TOPLEFT', 0, -TOP_HEIGHT)
+    characters:SetPoint('BOTTOMRIGHT')
+    characters:Hide()
 
-    local handlers = {
-        PLAYER_EQUIPMENT_CHANGED = { strip.Refresh },
-        PLAYER_AVG_ITEM_LEVEL_UPDATE = { strip.Refresh },
-        PLAYER_SPECIALIZATION_CHANGED = { header.Refresh },
-        CHALLENGE_MODE_COMPLETED = { strip.Refresh, keys.Refresh },
-        CHALLENGE_MODE_MAPS_UPDATE = { strip.Refresh, keys.Refresh },
-        WEEKLY_REWARDS_UPDATE = { strip.Refresh, vault.Refresh },
-        UPDATE_INSTANCE_INFO = { raid.Refresh },
-        BOSS_KILL = { raid.Refresh },
-        CURRENCY_DISPLAY_UPDATE = { currencies.Refresh },
+    BuildTop(pageFrame, function(index)
+        paintings:SetShown(index == 1)
+        characters:SetShown(index == 2)
+    end)
+
+    local raid, dungeons, world = paintings.raid.RefreshDetail, paintings.dungeons.RefreshDetail, paintings.world.RefreshDetail
+    local everything = { stats.Refresh, paintings.RefreshVault, raid, dungeons, world, characters.Refresh }
+    local refreshes = {
+        PLAYER_EQUIPMENT_CHANGED = { stats.Refresh },
+        PLAYER_AVG_ITEM_LEVEL_UPDATE = { stats.Refresh },
+        CHALLENGE_MODE_COMPLETED = { stats.Refresh, dungeons },
+        CHALLENGE_MODE_MAPS_UPDATE = { stats.Refresh, dungeons },
+        WEEKLY_REWARDS_UPDATE = { stats.Refresh, paintings.RefreshVault },
+        UPDATE_INSTANCE_INFO = { raid },
+        BOSS_KILL = { raid },
+        CURRENCY_DISPLAY_UPDATE = { world },
     }
-    local function Listen()
-        for event in pairs(handlers) do
-            if event == 'PLAYER_SPECIALIZATION_CHANGED' then
-                pageFrame:RegisterUnitEvent(event, 'player')
-            else
-                pageFrame:RegisterEvent(event)
-            end
-        end
-    end
-    Listen()
-    pageFrame:SetScript('OnEvent', function(self, event)
-        if not self:IsVisible() then return end
-        for _, refresh in ipairs(handlers[event]) do pendingRefresh[refresh] = true end
+
+    pageFrame:SetScript('OnEvent', function(_, event)
+        for _, refresh in ipairs(refreshes[event]) do pendingRefresh[refresh] = true end
         FlushRefresh()
     end)
 
     local sessionTicker
-    block:SetScript('OnShow', function()
-        Listen()
+    pageFrame:SetScript('OnShow', function(self)
+        for event in pairs(refreshes) do self:RegisterEvent(event) end
         C_MythicPlus.RequestMapInfo()
         RequestRaidInfo()
-        header.Refresh()
-        for _, card in ipairs(cards) do card.Refresh() end
-        Relayout()
-        sessionTicker = C_Timer.NewTicker(SESSION_TICK, strip.RefreshSession)
-        SlideIn(panes[selected].cards)
+        for _, refresh in ipairs(everything) do refresh() end
+        sessionTicker = C_Timer.NewTicker(SESSION_TICK, stats.RefreshSession)
     end)
-    block:SetScript('OnHide', function()
-        pageFrame:UnregisterAllEvents()
-        if sessionTicker then
-            sessionTicker:Cancel()
-            sessionTicker = nil
-        end
+    pageFrame:SetScript('OnHide', function(self)
+        self:UnregisterAllEvents()
+        if sessionTicker then sessionTicker:Cancel() end
+        sessionTicker = nil
     end)
-
-    tab.frame:HookScript('OnSizeChanged', function()
-        if block:IsVisible() then Relayout() end
-    end)
-
-    Relayout()
-    Layout.Add(tab, block, -Layout.DEFAULT_PADDING)
 end
 
 BUI.PageEngine.RegisterPage('dashboard', {
