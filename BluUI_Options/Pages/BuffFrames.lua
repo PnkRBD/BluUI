@@ -182,6 +182,21 @@ local function FindSpells(kind, query)
 	return ids
 end
 
+-- the lust ones are what everybody comes here for
+local function CommonFirst(ids)
+	local lustIDs = BUI.GroupFrames.AuraRegistry.satedIDs
+	local lust, others = {}, {}
+	for _, spellID in ipairs(ids) do
+		local list = lustIDs[spellID] and lust or others
+		list[#list + 1] = spellID
+	end
+	local groups = { { heading = 'Bloodlust and Heroism' } }
+	tAppendAll(groups, BUI.AuraLists.GroupByName(lust))
+	groups[#groups + 1] = { heading = 'Others' }
+	tAppendAll(groups, BUI.AuraLists.GroupByName(others))
+	return groups
+end
+
 -- the ones blizzard won't let us touch go last
 local function FoundGroups(kind, query)
 	local open, blocked = {}, {}
@@ -189,8 +204,8 @@ local function FoundGroups(kind, query)
 		local list = BUI.AuraBlacklist.HidesOnFriendly(spellID, kind.polarity) and open or blocked
 		list[#list + 1] = spellID
 	end
+	if query == '' then return kind.polarity == 'HARMFUL' and CommonFirst(open) or open end
 	local groups = BUI.AuraLists.GroupByName(open)
-	if query == '' then return groups end
 	for _, group in ipairs(BUI.AuraLists.GroupByName(blocked)) do
 		group.blocked = true
 		groups[#groups + 1] = group
@@ -211,7 +226,7 @@ end
 local function AddList(ui, kind, onChanged)
 	local rows = {}
 	local query = ''
-	local scroll, note, empty
+	local scroll, empty
 	local Fill
 
 	local function Row(index)
@@ -232,6 +247,8 @@ local function AddList(ui, kind, onChanged)
 		row.name:SetPoint('LEFT', row.icon, 'RIGHT', GAP, 0)
 		row.name:SetPoint('RIGHT', row.status, 'LEFT', -GAP, 0)
 		row.name:SetWordWrap(false)
+		row.heading = ui.Text(row, '', 11, 'muted')
+		row.heading:SetPoint('LEFT', 8, 0)
 		row:HookScript('OnEnter', function() if row.listed then Widget.ShowTip(row, 'Take it off the list') end end)
 		row:HookScript('OnLeave', Widget.HideTip)
 		row:SetScript('OnClick', function()
@@ -248,20 +265,21 @@ local function AddList(ui, kind, onChanged)
 		local groups = FoundGroups(kind, query)
 		for index, group in ipairs(groups) do
 			local row = Row(index)
-			local status = GroupNote(kind.list, group)
+			local status = group.heading and '' or GroupNote(kind.list, group)
 			row.ids = group.ids
+			row.heading:SetText(group.heading or '')
+			row.icon:SetShown(not group.heading)
 			row.icon:SetTexture(group.icon)
 			row.icon:SetDesaturated(group.blocked == true)
-			row.name:SetText(group.name)
+			row.name:SetText(group.name or '')
 			row.status:SetText(status)
 			row.listed = not group.blocked and status ~= ''
 			row.cross:SetShown(row.listed)
-			row:SetEnabled(not group.blocked)
+			row:SetEnabled(not group.blocked and not group.heading)
 			row:SetAlpha(group.blocked and BLOCKED_ALPHA or 1)
 			row:Show()
 		end
 		for index = #groups + 1, #rows do rows[index]:Hide() end
-		if note then note:SetText(query == '' and kind.note or 'Matches') end
 		empty:SetText(query == '' and 'Type a name to find a buff.' or 'Nothing matches.')
 		empty:SetShown(#groups == 0)
 		scroll:SetChildHeight(math.max(1, #groups * FOUND.row))
@@ -277,11 +295,6 @@ local function AddList(ui, kind, onChanged)
 			search:SetPoint('TOPLEFT', x, -y)
 			search:SetWidth(width)
 			y = y + search:GetHeight() + GAP
-			if kind.note then
-				note = ui.Text(frame, kind.note, 11, 'muted')
-				note:SetPoint('TOPLEFT', x, -y)
-				y = y + 20
-			end
 			scroll = Widget.Unwrap(Controls.ScrollFrame(frame, width, FOUND.row * FOUND.shown, width - 16))
 			scroll:SetPoint('TOPLEFT', x, -y)
 			empty = ui.Text(scroll.child, '', 12, 'muted')
@@ -387,18 +400,32 @@ local function PickedGroups(kind)
 	return groups
 end
 
+-- no box, the button look was ugly up here
+local function AddButton(ui, heading, text, popup)
+	local window = BUI.OptionsKit.Window()
+	local button = CreateFrame('Button', nil, heading)
+	button:SetPoint('RIGHT')
+	local label = ui.Text(button, text, 12, 'muted', nil, 'control')
+	label:SetPoint('RIGHT')
+	local plus = ui.Glyph(button, 'plus', 10, 'muted')
+	plus:SetPoint('RIGHT', label, 'LEFT', -GAP, 0)
+	ui.Bind(button, function() button:SetSize(math.ceil(label:GetUnboundedStringWidth()) + GAP + 10, 30) end)
+
+	local function Color(role)
+		window:Paint(label, role)
+		window:Paint(plus, role)
+	end
+	button:SetScript('OnEnter', function() Color('text') end)
+	button:SetScript('OnLeave', function() Color('muted') end)
+	button:SetScript('OnClick', function() ui.Popover(button, popup) end)
+end
+
 local function FilterBoard(ui, parent, width, kind, page)
 	local board = ui.Board(parent, width, { stacked = true, compact = true, striped = false })
 	local heading = board:AddHeading(44)
 	ui.Text(heading, kind.title, 18, 'text', nil, 'title'):SetPoint('LEFT')
 	local Refill
-	local popup = AddList(ui, kind, function() Refill() end)
-	local tools = ui.Tools(heading, { { slot = 'input', build = function(slot)
-		local button
-		button = ui.Button(slot, kind.add, 'control', function() ui.Popover(button, popup) end, 'plus')
-		return button
-	end } })
-	tools.Place(tools.widths)
+	AddButton(ui, heading, kind.add, AddList(ui, kind, function() Refill() end))
 
 	kind.AddRows(ui, board, kind)
 	board:AddHeading(10)
@@ -425,11 +452,11 @@ local function FilterBoard(ui, parent, width, kind, page)
 end
 
 local FILTERS = {
-	{ list = 'buff', polarity = 'HELPFUL', title = 'Buffs', add = 'Add buffs', AddRows = BuffRows,
+	{ list = 'buff', polarity = 'HELPFUL', title = 'Buffs', add = 'Add a buff', AddRows = BuffRows,
 		choices = { { value = false, text = 'Everything' }, { value = true, text = 'Pinned only' } },
 		onlyTip = 'Pinned only leaves out every other buff and your weapon enchants',
 		pickTip = 'Pin a buff first' },
-	{ list = 'debuff', polarity = 'HARMFUL', title = 'Debuffs', add = 'Add debuffs', note = 'The ones Blizzard lets addons touch', AddRows = DebuffRows,
+	{ list = 'debuff', polarity = 'HARMFUL', title = 'Debuffs', add = 'Add a debuff', AddRows = DebuffRows,
 		choices = { { value = false, text = 'Everything' }, { value = true, text = 'Picked only' } },
 		onlyTip = 'Picked only shows the types you turn on and the debuffs you pin',
 		pickTip = 'Turn on a type or pin a debuff first' },
