@@ -11,6 +11,9 @@ local ICON_SIZE = 13
 local ICON_CROP = 0.08
 local REST_ICON_ALPHA = 0.7
 local LABEL_X = 38
+local UNDER_X = 52
+local UNDER_ICON = 9
+local UNDER_ICON_ROOM = 17
 local COUNT_WIDTH = 56
 local ACCENT_BAR = 2
 local STEP_HEIGHT = 50
@@ -19,6 +22,11 @@ local STEP_LABEL_X = 42
 
 local Rail = {}
 Rail.__index = Rail
+
+local function Value(setting)
+	if type(setting) == 'function' then return setting() end
+	return setting
+end
 
 local function ListButton(window, kit, parent, item, width, iconColumn)
 	local button = CreateFrame('Button', nil, parent)
@@ -32,6 +40,11 @@ local function ListButton(window, kit, parent, item, width, iconColumn)
 	kit.Hover(button)
 
 	local textX = iconColumn and LABEL_X or ITEM_INSET
+	local iconX, iconSize = ITEM_INSET, ICON_SIZE
+	if item.under then
+		iconX, iconSize = UNDER_X, UNDER_ICON
+		textX = item.icon and UNDER_X + UNDER_ICON_ROOM or UNDER_X
+	end
 	if item.texture then
 		button.texture = button:CreateTexture(nil, 'ARTWORK')
 		button.texture:SetTexture(item.texture)
@@ -39,10 +52,10 @@ local function ListButton(window, kit, parent, item, width, iconColumn)
 		button.texture:SetSize(ICON_SIZE, ICON_SIZE)
 		button.texture:SetPoint('LEFT', ITEM_INSET, 0)
 	elseif item.icon then
-		button.icon = kit.Glyph(button, item.icon, ICON_SIZE, 'muted')
-		button.icon:SetPoint('LEFT', ITEM_INSET, 0)
+		button.icon = kit.Glyph(button, item.icon, iconSize, 'muted')
+		button.icon:SetPoint('LEFT', iconX, 0)
 	end
-	button.label = kit.Text(button, item.label, 12, 'muted', nil, 'title')
+	button.label = kit.Text(button, '', 12, 'muted', nil, 'title')
 	button.label:SetPoint('LEFT', textX, 0)
 	button.label:SetWidth(width - textX - (item.count and COUNT_WIDTH or ITEM_INSET))
 	button.label:SetWordWrap(false)
@@ -50,9 +63,11 @@ local function ListButton(window, kit, parent, item, width, iconColumn)
 	button.count:SetPoint('RIGHT', -ITEM_INSET, 0)
 
 	function button:SetState(selected, count)
-		fill:SetShown(selected)
-		bar:SetShown(selected)
-		local role = selected and 'text' or 'muted'
+		-- a header's own lines get the highlight instead
+		fill:SetShown(selected and not item.header)
+		bar:SetShown(selected and not item.header and not item.under)
+		local role = selected and 'text' or Value(item.faint) and 'faint' or 'muted'
+		self.label:SetText(Value(item.label))
 		window:Paint(self.label, role)
 		if self.icon then window:Paint(self.icon, role) end
 		if self.texture then
@@ -93,7 +108,37 @@ end
 
 function Rail:Click(item)
 	if self.steps and not (self.spec.isDone(item) or item == self.current) then return end
-	self.spec.onSelect(item)
+	if item.onClick then
+		item.onClick()
+	else
+		self.spec.onSelect(item)
+	end
+end
+
+function Rail:Place()
+	local y = 0
+	for _, group in ipairs(self.groups) do
+		if group.caption then
+			group.caption:SetPoint('TOPLEFT', ITEM_INSET, -(y + 4))
+			y = y + CAPTION_HEIGHT
+		end
+		for _, entry in ipairs(group) do
+			local shown = entry.item.shown == nil or entry.item.shown()
+			entry.button:SetShown(shown)
+			if shown then
+				entry.button:SetPoint('TOPLEFT', 0, -y)
+				y = y + entry.button:GetHeight() + ITEM_GAP
+			end
+		end
+		y = y - ITEM_GAP + GROUP_GAP
+	end
+	self.height = math.max(1, y - GROUP_GAP)
+	self.frame:SetHeight(self.height)
+end
+
+function Rail:IsSelected(item)
+	if item.under then return self.current ~= nil and self.current.id == item.under and item.isOn ~= nil and item.isOn() end
+	return item == self.current
 end
 
 function Rail:Select(id)
@@ -103,14 +148,13 @@ function Rail:Select(id)
 end
 
 function Rail:Refresh()
+	self:Place()
 	for _, entry in ipairs(self.entries) do
 		local item = entry.item
 		if self.steps then
 			entry.button:SetState(item == self.current and 'current' or (self.spec.isDone(item) and 'done' or 'todo'))
-		else
-			local count = item.count
-			if type(count) == 'function' then count = count() end
-			entry.button:SetState(item == self.current, count)
+		elseif entry.button:IsShown() then
+			entry.button:SetState(self:IsSelected(item), Value(item.count))
 		end
 	end
 	if self.steps and self.current then self.progress:SetPoint('BOTTOM', self.byID[self.current.id].button.disc, 'CENTER') end
@@ -120,7 +164,7 @@ function Layout.Rail(window, parent, width, spec)
 	local kit = Layout.TableKit(window)
 	local frame = CreateFrame('Frame', nil, parent)
 	frame:SetWidth(width)
-	local rail = setmetatable({ window = window, frame = frame, spec = spec, entries = {}, byID = {}, steps = spec.style == 'steps' }, Rail)
+	local rail = setmetatable({ window = window, frame = frame, spec = spec, groups = {}, entries = {}, byID = {}, steps = spec.style == 'steps' }, Rail)
 
 	if rail.steps then
 		rail.line = window:Fill(frame, 'rule', 'ARTWORK', 0)
@@ -136,26 +180,19 @@ function Layout.Rail(window, parent, width, spec)
 		end
 	end
 
-	local y = 0
-	for _, group in ipairs(spec.groups) do
-		if group.title then
-			kit.Text(frame, group.title:upper(), 9, 'faint'):SetPoint('TOPLEFT', ITEM_INSET, -(y + 4))
-			y = y + CAPTION_HEIGHT
-		end
+	for position, group in ipairs(spec.groups) do
+		local placed = { caption = group.title and kit.Text(frame, group.title:upper(), 9, 'faint') }
+		rail.groups[position] = placed
 		for _, item in ipairs(group.items) do
 			local index = #rail.entries + 1
 			local button = rail.steps and StepButton(window, kit, frame, item, index, width) or ListButton(window, kit, frame, item, width, iconColumn)
-			button:SetPoint('TOPLEFT', 0, -y)
 			button:SetScript('OnClick', function() rail:Click(item) end)
 			local entry = { item = item, button = button }
 			rail.entries[index] = entry
 			rail.byID[item.id] = entry
-			y = y + button:GetHeight() + ITEM_GAP
+			placed[#placed + 1] = entry
 		end
-		y = y - ITEM_GAP + GROUP_GAP
 	end
-	rail.height = math.max(1, y - GROUP_GAP)
-	frame:SetHeight(rail.height)
 
 	if rail.steps and rail.entries[1] then
 		rail.line:SetPoint('TOP', rail.entries[1].button.disc, 'CENTER')

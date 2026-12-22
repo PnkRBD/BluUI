@@ -245,7 +245,8 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 		frame:EnableMouse(true)
 		frame:EnableMouseWheel(true)
 		frame:SetScript('OnMouseWheel', function() end)
-		frame:SetPoint('TOPRIGHT', anchor, 'BOTTOMRIGHT', 0, -POP_OFFSET)
+		local side = spec.fromLeft and 'LEFT' or 'RIGHT'
+		frame:SetPoint('TOP' .. side, anchor, 'BOTTOM' .. side, 0, -POP_OFFSET)
 		frame:Hide()
 		-- not the page colour, that one is glass and the rows show through
 		kit.Box(frame, 'input', 'inputEdge')
