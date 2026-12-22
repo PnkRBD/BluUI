@@ -821,7 +821,7 @@ local function MapBoard(ui, parent, width)
 			{ label = 'From the right edge', min = 0, max = floor(GetScreenWidth()), step = 1, get = function() return -(MinimapModule.GetPosition()) end, set = function(value) MinimapModule.SetPositionX(-value) end },
 			{ label = 'From the top edge', min = 0, max = floor(GetScreenHeight()), step = 1, get = function() local _, y = MinimapModule.GetPosition() return -y end, set = function(value) MinimapModule.SetPositionY(-value) end },
 		}),
-		{ tooltip = 'Size, border and rotation', title = 'Minimap', options = {
+		{ title = 'Minimap', options = {
 			{ label = 'Size in pixels', min = 100, max = 600, step = 1, get = MinimapModule.GetSizePixels, set = MinimapModule.SetSizePixels, default = ShippedMapSize },
 			{ label = 'Border width', min = 0, max = 10, step = 1, get = function() return Interface().minimapBorderWidth end, set = MinimapModule.SetBorderWidth },
 			{ label = 'Rotate with you', separator = true, get = function() return Interface().rotateMinimap == true end, set = function(value)
@@ -1193,11 +1193,11 @@ local function LookTool(bar)
 		{ label = 'Background behind each icon', get = function() return bar().background end, set = function(value) bar().background = value end },
 	}
 	if #Bars() < 2 then
-		return { tooltip = 'Size, spacing, icons per line and background', title = 'Bar look', options = options }
+		return { title = 'Bar look', options = options }
 	end
 	options[#options + 1] = { label = 'Holds the flyout', get = function() return IconBars.Home() == editing end, set = SetHoldsFlyout }
 	options[#options + 1] = { label = 'Moves with other linked bars', get = function() return bar().linked == true end, set = function(value) SetLinked(editing, value) end }
-	return { tooltip = 'This bar: its look, the flyout and linking', title = 'Bar look', options = options }
+	return { title = 'Bar look', options = options }
 end
 
 local function BarAbout()
@@ -1227,7 +1227,7 @@ local function BarRows(ui, board, page)
 
 	local barRow = board:AddTools('Bar', nil, {
 		BarCombo(ui),
-		{ icon = 'pencil', tooltip = 'Rename this bar', title = 'Rename', options = {
+		{ icon = 'pencil', title = 'Rename', options = {
 			{ kind = 'input', label = 'Name', placeholder = 'Bar name', get = function() return EditingBar().name end, set = function(value)
 				value = strtrim(value)
 				if value ~= '' then EditingBar().name = value end
@@ -1265,7 +1265,7 @@ local function BarRows(ui, board, page)
 			{ kind = 'onoff', slot = 'button', width = PLACE_WIDTH, choices = PLACE_CHOICES,
 				get = function() return IconBars.Parked(bar, entry.key) end,
 				set = function(parked) IconBars.Park(bar, entry.key, parked) end },
-			{ tooltip = 'Icon settings', title = entry.name, options = {
+			{ title = entry.name, options = {
 				{ label = 'Zoom in percent', min = 50, max = 200, step = 5, get = function() return IconConfig().zoom[entry.key] or 100 end, set = function(value) IconConfig().zoom[entry.key] = value end },
 			} },
 			EyeTool(ui, 'Show or hide this icon everywhere', function() return entry.hidden end, function(off) SetHidden(entry, off) end),
@@ -1317,7 +1317,7 @@ local function TextBoard(ui, parent, width)
 		title = 'Text',
 	}))
 	board:AddTools('Clock', 'The time in the corner of the map', {
-		{ icon = 'text', tooltip = 'Font, size and color', title = 'Clock', options = {
+		{ icon = 'text', title = 'Clock', options = {
 			{ label = 'Font', entries = fonts, width = MENU_WIDTH,
 				get = function() return Interface().minimapClockFont end,
 				set = function(value) Interface().minimapClockFont = value MinimapModule.RefreshClock() end },
@@ -1327,14 +1327,14 @@ local function TextBoard(ui, parent, width)
 				set = function(red, green, blue) Interface().minimapClockColor = { r = red, g = green, b = blue } MinimapModule.RefreshClock() end },
 		} },
 		TextPlace('minimapClock', MinimapModule.RefreshClock),
-		{ tooltip = 'Format', title = 'Clock', options = {
+		{ title = 'Clock', options = {
 			{ label = '24-hour', get = function() return Interface().minimapClock24h == true end, set = function(value) Interface().minimapClock24h = value MinimapModule.RefreshClock() end },
 			{ label = 'Server time', get = function() return Interface().minimapClockServer == true end, set = function(value) Interface().minimapClockServer = value MinimapModule.RefreshClock() end },
 		} },
 		{ get = function() return Interface().minimapClock == true end, set = function(value) Interface().minimapClock = value MinimapModule.RefreshClock() end },
 	}, RefreshPreview)
 	board:AddTools('Zone name', 'The zone you are in, at the top of the map', {
-		{ icon = 'text', tooltip = 'Font, size and color', title = 'Zone name', options = {
+		{ icon = 'text', title = 'Zone name', options = {
 			{ label = 'Font', entries = fonts, width = MENU_WIDTH,
 				get = function() return Interface().minimapZoneFont end,
 				set = function(value) Interface().minimapZoneFont = value MinimapModule.RefreshZoneText() end },
@@ -1352,14 +1352,14 @@ local function TextBoard(ui, parent, width)
 		{ get = function() return Interface().minimapZone == true end, set = function(value) Interface().minimapZone = value MinimapModule.RefreshZoneText() end },
 	}, RefreshPreview)
 	board:AddTools('Difficulty', 'Letters like M+10 or H25, or the instance banner', {
-		{ icon = 'text', tooltip = 'Font and size', title = 'Difficulty', options = {
+		{ icon = 'text', title = 'Difficulty', options = {
 			{ label = 'Font', entries = fonts, width = MENU_WIDTH,
 				get = function() return Interface().minimapDifficultyFont end,
 				set = function(value) Interface().minimapDifficultyFont = value MinimapModule.RefreshDifficulty() end },
 			{ label = 'Size', min = 8, max = 24, step = 1, get = function() return Interface().minimapDifficultySize end, set = function(value) Interface().minimapDifficultySize = value MinimapModule.RefreshDifficulty() end },
 		} },
 		TextPlace('minimapDifficulty', MinimapModule.RefreshDifficulty),
-		{ tooltip = 'Letters or icon', title = 'Difficulty', options = {
+		{ title = 'Difficulty', options = {
 			{ label = 'Show as', entries = DIFFICULTY_STYLES, get = function() return Interface().minimapDifficultyStyle end, set = function(value) Interface().minimapDifficultyStyle = value MinimapModule.RefreshDifficulty() end },
 		} },
 		{ get = function() return not Interface().minimapHideDifficulty end, set = function(value) Interface().minimapHideDifficulty = not value MinimapModule.RefreshDifficulty() end },
@@ -1416,7 +1416,7 @@ BUI.PageEngine.RegisterPage('minimap', {
 				return not enabled
 			end,
 			tools = {
-				{ icon = 'eye', tooltip = 'Unlock the map to drag it, right-click it to lock', get = MinimapModule.IsUnlocked, set = MinimapModule.ToggleUnlock },
+				{ icon = 'eye', tooltip = 'Unlock to drag it', get = MinimapModule.IsUnlocked, set = MinimapModule.ToggleUnlock },
 				{ icon = 'enable', get = function() return BUI.IsModuleEnabled('minimap') end, set = ConfirmModule },
 			},
 			preview = {

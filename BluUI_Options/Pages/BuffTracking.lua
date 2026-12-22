@@ -71,17 +71,17 @@ local function Seconds(db, key, label)
 end
 
 local function TextTool(title, options)
-	return { icon = 'text', tooltip = 'Text and size', title = title, options = options }
+	return { icon = 'text', title = title, options = options }
 end
 
 local function Timing(options)
-	return { tooltip = 'Timing', title = 'Timing', options = options }
+	return { title = 'Timing', options = options }
 end
 
 local function SoundRow(board, db, Refresh, timing)
 	local tools = {
 		Sound(db),
-		{ icon = 'sound', tooltip = 'What to say', title = 'Sound', options = {
+		{ icon = 'sound', title = 'Sound', options = {
 			Option(db, 'Spoken text', 'ttsText', { kind = 'input', placeholder = 'Same as the alert text' }),
 			Toggle(db, 'Say it', 'tts'),
 		} },
@@ -94,7 +94,7 @@ end
 
 local function Eye(db, Refresh, spec)
 	BUI.OnModuleChange(spec.key, Repaint)
-	return { icon = 'eye', tooltip = 'Unlock to drag it, right-click it to lock', get = function() return db.showAnchor == true end, set = function(value)
+	return { icon = 'eye', tooltip = 'Unlock to drag it', get = function() return db.showAnchor == true end, set = function(value)
 		db.showAnchor = value
 		Refresh()
 	end }
@@ -182,7 +182,7 @@ local function StackAlert(board, spec)
 			Color(db, 'Filled color', 'filledColor', true),
 			Color(db, 'Empty color', 'emptyColor', true),
 			Color(db, 'Border color', 'borderColor', true),
-			{ tooltip = 'Size', title = 'Bars', options = {
+			{ title = 'Bars', options = {
 				Option(db, 'Bar width', 'barWidth', { min = 30, max = 200, step = 1 }),
 				Option(db, 'Bar height', 'barHeight', { min = 4, max = 50, step = 1 }),
 				Option(db, 'Bar spacing', 'barSpacing', { min = 0, max = 20, step = 1 }),
@@ -235,7 +235,7 @@ local function PackLeader(board)
 				}),
 			}, Refresh)
 			cycle:AddTools('Icons', 'Size of the current and next icon, the gap between them and where they sit', {
-				{ tooltip = 'Sizes', title = 'Icons', options = {
+				{ title = 'Icons', options = {
 					Option(db, 'Icon size', 'iconSize', { min = 16, max = 64, step = 1 }),
 					Option(db, 'Next icon size', 'nextIconSize', { min = 8, max = 64, step = 1 }),
 					Option(db, 'Spacing', 'spacing', { min = 0, max = 16, step = 1 }),
@@ -285,7 +285,7 @@ local function SmartMisdirect(board)
 			Switch(picks, db, 'Prefer the tank', 'preferTank', Refresh)
 			Switch(picks, db, 'Fall back to your pet', 'fallbackPet', Refresh)
 			picks:AddTools('Override and tank', 'A player to always pick, and how the tank is found', {
-				{ tooltip = 'Override and tank', title = 'Who it picks', options = {
+				{ title = 'Who it picks', options = {
 					{ label = 'Override target', kind = 'input', placeholder = 'Name', get = function() return db.overrideName end, set = function(text)
 						db.overrideName = text
 						db.overrideRealm = ''
@@ -304,7 +304,7 @@ local function HuntersMark(board)
 		position = MARK_POSITION,
 		eye = function(db, Refresh)
 			BUI.OnModuleChange('markWarning', Repaint)
-			return { icon = 'eye', tooltip = 'Preview, drag to move, right-click it to lock', get = function() return db.markLocked == false end, set = function(value)
+			return { icon = 'eye', tooltip = 'Unlock to drag it', get = function() return db.markLocked == false end, set = function(value)
 				db.markLocked = not value
 				Refresh()
 			end }
@@ -324,7 +324,7 @@ local function HuntersMark(board)
 				BUI.PositionTool(db, MARK_POSITION),
 			}, Refresh)
 			mark:AddTools('Icon', 'Spell icon beside the text', {
-				{ icon = 'resize', tooltip = 'Size and pulse', title = 'Icon', options = {
+				{ icon = 'resize', title = 'Icon', options = {
 					Option(db, 'Icon size', 'markIconSize', { min = 12, max = 56, step = 1 }),
 					Toggle(db, 'Icon only', 'markIconOnly'),
 					Toggle(db, 'Pulse', 'markPulse'),
@@ -395,7 +395,7 @@ local function Sections(ui, _, parent, width)
 			extra = function(alert, db, Refresh)
 				alert:AddTools('When it shows', 'Flash it briefly or keep it up', {
 					Option(db, 'Show', 'alertMode', { entries = ALERT_MODES }),
-					{ tooltip = 'Flashing', title = 'When it shows', options = {
+					{ title = 'When it shows', options = {
 						Option(db, 'Flash for seconds', 'flashSeconds', { min = 1, max = 10, step = 1 }),
 						Toggle(db, 'Flash on cast', 'flashOnCast'),
 						Toggle(db, 'Flash on target change', 'flashOnTargetChange'),

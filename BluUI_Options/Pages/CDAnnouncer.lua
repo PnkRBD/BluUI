@@ -194,7 +194,7 @@ local function Sound(entry, key)
 end
 
 local function Phrase(entry, key, placeholder)
-	return { icon = 'text', tooltip = 'Phrase', title = 'Phrase', options = {
+	return { icon = 'text', title = 'Phrase', options = {
 		{ label = 'Phrase, [spell] and [time] fill in', kind = 'input', placeholder = placeholder, get = function() return entry[key] end, set = function(text) entry[key] = text ~= '' and text or placeholder end },
 	} }
 end
@@ -274,17 +274,17 @@ local function SpellBoard(ui, parent, width, entry)
 		cooldown[#cooldown + 1] = { label = 'Extra trigger IDs', kind = 'input', placeholder = 'Comma separated', get = function() return FormatAliases(entry.aliases) end, set = function(text) entry.aliases = ParseAliases(text, id) end }
 	end
 	board:AddTools('Countdown', 'Remaining time while it is on cooldown', {
-		{ icon = 'text', tooltip = 'Text and icon', title = 'Countdown', options = {
+		{ icon = 'text', title = 'Countdown', options = {
 			Color(entry, 'Countdown color', 'color', function() return Config().cdColor end),
 			{ label = 'Text, [spell] and [time] fill in', kind = 'input', placeholder = '[spell] [time]', get = function() return entry.cdDisplayFormat end, set = function(text) entry.cdDisplayFormat = text ~= '' and text or '[spell] [time]' end },
 			Toggle(entry, 'Show text', 'showText'),
 			Toggle(entry, 'Show spell icon', 'showIcon'),
 		} },
-		{ tooltip = 'Duration and triggers', title = 'Cooldown', options = cooldown },
+		{ title = 'Cooldown', options = cooldown },
 		Toggle(entry, nil, 'cdPhase'),
 	}, Apply)
 	board:AddTools('Countdown inside icon', 'Remaining seconds drawn on the spell icon', {
-		{ icon = 'text', tooltip = 'Size and placement', title = 'Countdown inside icon', options = {
+		{ icon = 'text', title = 'Countdown inside icon', options = {
 			{ label = 'Text size', min = 6, max = 40, step = 1, get = function() return entry.iconTimeSize or math.max(8, math.floor(entry.iconSize * 0.45)) end, set = function(value) entry.iconTimeSize = value end },
 			Option(entry, 'Placement', 'iconTimeAnchor', { entries = BUI.C.ANCHOR_POINT_OPTIONS_SHORT }),
 		} },
@@ -297,7 +297,7 @@ local function SpellBoard(ui, parent, width, entry)
 	board:AddTools('Final seconds', 'Recolor the countdown when it is almost ready', {
 		Color(entry, 'Final seconds color', 'lowColor', function() return LOW_COLOR end),
 		Sound(entry, 'soundLow'),
-		{ tooltip = 'Threshold and flash', title = 'Final seconds', options = {
+		{ title = 'Final seconds', options = {
 			Option(entry, 'Starts at seconds left', 'lowThreshold', { min = 1, max = 30, step = 1 }),
 			Toggle(entry, 'Flash the text', 'flashLow'),
 		} },
@@ -311,13 +311,13 @@ local function SpellBoard(ui, parent, width, entry)
 	board:AddTools('Ready', 'The moment it is back up', {
 		{ entries = READY_MODES, width = MENU_WIDTH, get = function() return entry.readyMode end, set = function(value) entry.readyMode = value end },
 		Sound(entry, 'soundReady'),
-		{ icon = 'text', tooltip = 'Text and icon', title = 'Ready', options = {
+		{ icon = 'text', title = 'Ready', options = {
 			Color(entry, 'Ready color', 'readyColor', function() return Config().readyColor end),
 			{ label = 'Text, [spell] fills in', kind = 'input', placeholder = '[spell] Ready', get = function() return entry.readyDisplayFormat end, set = function(text) entry.readyDisplayFormat = text ~= '' and text or '[spell] Ready' end },
 			Toggle(entry, 'Show text', 'showTextReady'),
 			Toggle(entry, 'Show spell icon', 'showIconReady'),
 		} },
-		{ tooltip = 'Flash', title = 'Ready', options = {
+		{ title = 'Ready', options = {
 			Option(entry, 'Flash', 'flashScope', { entries = FLASH_SCOPES }),
 			Option(entry, 'Flash for seconds', 'glowDuration', { min = 0.25, max = 5, step = 0.25 }),
 		} },
@@ -329,11 +329,11 @@ local function SpellBoard(ui, parent, width, entry)
 		Toggle(entry, nil, 'tts'),
 	}, Apply)
 	board:AddTools('Text and icon', 'Font, sizes and where the text sits', {
-		{ icon = 'text', tooltip = 'Font and size', title = 'Text', options = {
+		{ icon = 'text', title = 'Text', options = {
 			Font(entry),
 			Option(entry, 'Font size', 'fontSize', { min = 8, max = 48, step = 1 }),
 		} },
-		{ tooltip = 'Icon size and text side', title = 'Text and icon', options = {
+		{ title = 'Text and icon', options = {
 			Option(entry, 'Icon size', 'iconSize', { min = 12, max = 64, step = 1 }),
 			Option(entry, 'Text sits', 'textAnchor', { entries = TEXT_SIDES }),
 		} },
@@ -361,7 +361,7 @@ local function AnnouncerBoard(ui, parent, width)
 		Apply()
 	end, 'Skip cooldowns you cannot use right now')
 	board:AddTools('Announcements', 'Default colors, font, stacking and the shared position', {
-		{ icon = 'text', tooltip = 'Font and colors', title = 'Announcements', options = {
+		{ icon = 'text', title = 'Announcements', options = {
 			Font(cfg),
 			Color(cfg, 'Countdown color', 'cdColor'),
 			Color(cfg, 'Ready color', 'readyColor'),
@@ -614,7 +614,7 @@ BUI.PageEngine.RegisterPage('cdAnnouncer', {
 					cfg.enabled = value
 					Apply()
 				end },
-				{ icon = 'eye', tooltip = 'Unlock the shared anchor to drag it, right-click it to lock', get = function() return cfg.showAnchor == true end, set = function(value)
+				{ icon = 'eye', tooltip = 'Unlock to drag it', get = function() return cfg.showAnchor == true end, set = function(value)
 					cfg.showAnchor = value
 					Apply()
 				end },

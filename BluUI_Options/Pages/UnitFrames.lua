@@ -363,11 +363,11 @@ local function AppearanceBoards(ui, parent, width, page)
 	end
 	local health = ToolGrid(ui, parent, width, 'Frames', 'Texture, font, behavior, bar colors and absorbs. The eye shows a movable preview of the player frame.', BAR_COLUMNS)
 	health:AddTools('Look and behavior', 'Texture, font, tooltips, targeting and sync', {
-		{ icon = 'text', tooltip = 'Texture and font', title = 'Look', options = {
+		{ icon = 'text', title = 'Look', options = {
 			Option(settings, 'Bar texture', 'texture', { entries = textures, width = WIDE_MENU }),
 			Option(settings, 'Font', 'font', { entries = fonts, width = WIDE_MENU }),
 		} },
-		{ tooltip = 'Behavior options', title = 'Behavior', options = {
+		{ title = 'Behavior', options = {
 			OnUnlessOff(settings, 'Tooltips on the frame and its auras', 'showTooltips'),
 			OnUnlessOff(settings, 'Clicking a frame targets its unit', 'clickToTarget', { onChange = function() module.ApplyClickToTarget() end }),
 			Toggle(BUI.GetDB().general, 'Abbreviate numbers with one decimal, 7.5K', 'showDecimalAbbreviations', { onChange = module.RefreshAbbreviationSetting }),
@@ -379,19 +379,19 @@ local function AppearanceBoards(ui, parent, width, page)
 		Color(settings, 'Health', 'healthColor'),
 		Color(settings, 'Background', 'bgColor'),
 		Color(settings, 'Border', 'borderColor'),
-		{ tooltip = 'Health bar options', title = 'Health bar', options = {
+		{ title = 'Health bar', options = {
 			Toggle(settings, 'Fill with the class color', 'classColorHealth'),
 		} },
 	}, RefreshFrames)
 	health:AddTools('Transparent health', 'See through health fill', {
-		{ tooltip = 'Fill opacity', title = 'Transparent health', options = {
+		{ title = 'Transparent health', options = {
 			{ label = 'Fill opacity %', min = 0, max = 100, step = 5, get = function() return math.floor(settings.healthBarAlpha * 100) end, set = function(value) settings.healthBarAlpha = value / 100 end, default = function() return math.floor(BUI.FactoryOf(settings).healthBarAlpha * 100) end },
 		} },
 		Toggle(settings, nil, 'transparentHealth'),
 	}, RefreshFrames)
 	health:AddTools('Damage absorb', 'Absorb shield overlay on the health bar', {
 		Color(settings, 'Fill color', 'shieldColor'),
-		{ tooltip = 'Texture and direction', title = 'Damage absorb', options = {
+		{ title = 'Damage absorb', options = {
 			Option(settings, 'Texture', 'shieldOverlay', { entries = ABSORB_TEXTURES }),
 			Option(settings, 'Direction', 'shieldDirection', { entries = ABSORB_DIRECTIONS }),
 		} },
@@ -400,7 +400,7 @@ local function AppearanceBoards(ui, parent, width, page)
 	}, RefreshFrames)
 	health:AddTools('Heal absorb', 'Heal absorb overlay on the health bar', {
 		Color(settings, 'Fill color', 'healAbsorbColor'),
-		{ tooltip = 'Texture and direction', title = 'Heal absorb', options = {
+		{ title = 'Heal absorb', options = {
 			Option(settings, 'Texture', 'healAbsorbOverlay', { entries = ABSORB_TEXTURES }),
 			Option(settings, 'Direction', 'healAbsorbDirection', { entries = ABSORB_DIRECTIONS }),
 		} },
@@ -419,7 +419,7 @@ local function AppearanceBoards(ui, parent, width, page)
 	health:AddTools('Power bar', 'Power fill and background colors', {
 		Color(settings, 'Power', 'powerColor'),
 		powerBackground,
-		{ tooltip = 'Power bar options', title = 'Power bar', options = {
+		{ title = 'Power bar', options = {
 			Toggle(settings, 'Color by resource type, mana blue, energy yellow', 'classColorPower'),
 			Toggle(settings, 'Color by class or reaction', 'useClassColorPowerBar'),
 		} },
@@ -439,7 +439,7 @@ local function AppearanceBoards(ui, parent, width, page)
 	end
 	local dispel = ToolGrid(ui, parent, width, 'Dispels', 'Color your own frame when a dispellable debuff lands.', DISPEL_COLUMNS)
 	dispel:AddTools('Dispel highlight', 'Frame reaction to a dispellable debuff', {
-		{ tooltip = 'Style, source and strength', title = 'Dispel highlight', options = {
+		{ title = 'Dispel highlight', options = {
 			Option(player, 'Style', 'debuffHighlightStyle', { entries = DISPEL_STYLES }),
 			{ label = 'Show', entries = DISPEL_SOURCES, get = function() return player.debuffHighlightClassFilter ~= false and 'mine' or 'all' end, set = function(value) player.debuffHighlightClassFilter = value == 'mine' end, default = function() return BUI.FactoryOf(player).debuffHighlightClassFilter ~= false and 'mine' or 'all' end },
 			Option(settings, 'Bar tint opacity %', 'dispelOpacity', { min = 0, max = 100, step = 5 }),
@@ -452,7 +452,7 @@ local function AppearanceBoards(ui, parent, width, page)
 	for _, typeName in ipairs(DISPEL_TYPES) do
 		typeIcons[#typeIcons + 1] = StoreColor(BUI.AuraEngine.DispelColorKey(typeName), typeName .. ', shared with the party and raid frames')
 	end
-	typeIcons[#typeIcons + 1] = { tooltip = 'Prompts', title = 'Type colors', options = {
+	typeIcons[#typeIcons + 1] = { title = 'Type colors', options = {
 		Toggle(player, 'Cleanse callouts, FD, TURT and SF prompts', 'debuffHighlightTypeText'),
 	} }
 	typeIcons[#typeIcons + 1] = DispelPreviewEye()
@@ -460,7 +460,7 @@ local function AppearanceBoards(ui, parent, width, page)
 
 	local indicators = ToolGrid(ui, parent, width, 'Indicators', 'Icons layered on every frame.', SETTING_COLUMNS)
 	indicators:AddTools('Raid icon', 'Raid target marker on each frame', {
-		{ tooltip = 'Position and size', title = 'Raid icon', options = {
+		{ title = 'Raid icon', options = {
 			Option(settings, 'Position', 'raidIconPosition', { entries = BUI.C.ANCHOR_POINT_OPTIONS }),
 			Option(settings, 'Size', 'raidIconSize', { min = 8, max = 50, step = 1 }),
 			Kit.Pixels(Option(settings, 'Horizontal', 'raidIconOffsetX', { min = -ICON_RANGE, max = ICON_RANGE, step = 1 })),
@@ -469,7 +469,7 @@ local function AppearanceBoards(ui, parent, width, page)
 		{ get = function() return settings.raidIconMode ~= 'off' end, set = function(value) settings.raidIconMode = value and 'icon' or 'off' end, default = function() return BUI.FactoryOf(settings).raidIconMode ~= 'off' end },
 	}, RefreshFrames)
 	indicators:AddTools('Leader icon', 'Leader and assist crown on the frames', {
-		{ tooltip = 'Position and size', title = 'Leader icon', options = {
+		{ title = 'Leader icon', options = {
 			Option(settings, 'Position', 'leaderIconPosition', { entries = BUI.C.ANCHOR_POINT_OPTIONS }),
 			Option(settings, 'Size', 'leaderIconSize', { min = 8, max = 32, step = 1 }),
 			Kit.Pixels(Option(settings, 'Horizontal', 'leaderIconOffsetX', { min = -ICON_RANGE, max = ICON_RANGE, step = 1 })),
@@ -503,7 +503,7 @@ local function CustomTagsBoard(ui, parent, width, page)
 	for index, entry in ipairs(unitSettings.customTags) do
 		local label = entry.name or ('Tag ' .. index)
 		custom:AddTools(label, entry.tag or '', {
-			{ icon = 'text', tooltip = 'Name, tag, font and layer', title = label, options = {
+			{ icon = 'text', title = label, options = {
 				Color(entry, 'Text color', 'color'),
 				{ label = 'Name', kind = 'input', placeholder = 'Name', get = function() return entry.name or '' end, set = function(text)
 					entry.name = text ~= '' and text or nil
@@ -636,7 +636,7 @@ local function DefaultTagsBoard(ui, parent, width, page)
 		local input = TagInput(settings, prefix .. 'Format', placeholder)
 		input.square = true
 		tools[#tools + 1] = input
-		tools[#tools + 1] = { icon = 'text', tooltip = 'Text size', title = label, options = {
+		tools[#tools + 1] = { icon = 'text', title = label, options = {
 			Option(settings, 'Text size', prefix .. 'TextSize', { min = 8, max = sizeMax, step = 1 }),
 		} }
 		tools[#tools + 1] = Kit.Position({
@@ -809,8 +809,8 @@ local function AuraRow(board, unitKey, unitSettings, isDebuff)
 			onChanged = RefreshFrames,
 		}),
 		Kit.Position(layout),
-		{ icon = 'resize', tooltip = 'Size, spacing and count', title = title, options = sizing },
-		{ icon = 'text', tooltip = 'Stacks, cooldown text and sorting', title = title, options = text },
+		{ icon = 'resize', title = title, options = sizing },
+		{ icon = 'text', title = title, options = text },
 		Toggle(unitSettings, nil, isDebuff and 'showDebuffs' or 'showBuffs'),
 	}, RefreshFrames)
 end
@@ -825,7 +825,7 @@ local function BossBoards(ui, parent, width)
 	})
 	stacking:AddTools('Stacking', 'Direction and spacing', {
 		Menu(boss, 'growthDirection', STACKINGS, 220),
-		{ tooltip = 'Spacing between frames', title = 'Stacking', options = { Option(boss, 'Spacing', 'spacing', { min = 0, max = 100, step = 1 }) } },
+		{ title = 'Stacking', options = { Option(boss, 'Spacing', 'spacing', { min = 0, max = 100, step = 1 }) } },
 	}, RefreshFrames)
 	local CastBar = BUI.CastBar
 	local castbar = CastBar.GetSettings('boss')
@@ -836,7 +836,7 @@ local function BossBoards(ui, parent, width)
 	})
 	board:AddTools('Cast bar', 'Texture, size and layer', {
 		Menu(castbar, 'texture', textures, MENU_WIDTH),
-		{ tooltip = 'Size and layer', title = 'Cast bar', options = {
+		{ title = 'Cast bar', options = {
 			Option(castbar, 'Height', 'height', { min = 4, max = 50, step = 1 }),
 			Option(castbar, 'Border size', 'borderSize', { min = 0, max = 5, step = 1 }),
 			Option(castbar, 'Layer', 'frameStrata', { entries = BUI.C.STRATA_OPTIONS }),
@@ -848,7 +848,7 @@ local function BossBoards(ui, parent, width)
 		RefreshFrames()
 	end, 'The spell icon beside the bar')
 	board:AddTools('Text', 'Timer, spell name and size', {
-		{ icon = 'text', tooltip = 'What the bar shows', title = 'Text', options = {
+		{ icon = 'text', title = 'Text', options = {
 			Toggle(castbar, 'Show timer', 'showTimer'),
 			OnUnlessOff(castbar, 'Show total time', 'showTotalTime'),
 			OnUnlessOff(castbar, 'Countdown', 'countdown'),
@@ -877,7 +877,7 @@ local function BossBoards(ui, parent, width)
 	}, RefreshFrames)
 	board:AddTools('Ready line', 'Line marking when your kick is back up', {
 		Color(castbar, 'Line color', 'interruptTickColor'),
-		{ tooltip = 'Line width and window', title = 'Ready line', options = {
+		{ title = 'Ready line', options = {
 			Option(castbar, 'Line width', 'interruptTickWidth', { min = 1, max = 6, step = 1 }),
 			OnUnlessOff(castbar, 'Show interrupt window', 'interruptWindow'),
 		} },
@@ -895,11 +895,11 @@ local function UnitBoards(ui, parent, width, unit)
 	local board = ToolGrid(ui, parent, width, unit.title, description, FRAME_COLUMNS)
 	board:AddTools('Frame', 'Position, size, preview and on or off', {
 		PositionTool(unitKey, unitSettings),
-		{ icon = 'resize', tooltip = 'Width and height', title = unit.title, options = {
+		{ icon = 'resize', title = unit.title, options = {
 			Option(unitSettings, 'Width', 'width', { min = 50, max = 1500, step = 1 }),
 			Option(unitSettings, 'Height', 'height', { min = 1, max = 500, step = 1 }),
 		} },
-		{ tooltip = 'Raid icon and level', title = unit.title, options = {
+		{ title = unit.title, options = {
 			Toggle(unitSettings, 'Hide the raid icon', 'hideRaidIcon'),
 			Toggle(unitSettings, 'Hide the level', 'hideLevel'),
 		} },
@@ -907,7 +907,7 @@ local function UnitBoards(ui, parent, width, unit)
 		OnUnlessOff(unitSettings, nil, 'enabled'),
 	}, RefreshFrames)
 	board:AddTools('Power bar', 'Resource bar under the health bar', {
-		{ icon = 'resize', tooltip = 'Height', title = 'Power bar', options = { Option(unitSettings, 'Bar height', 'powerHeight', { min = 1, max = 20, step = 1 }) } },
+		{ icon = 'resize', title = 'Power bar', options = { Option(unitSettings, 'Bar height', 'powerHeight', { min = 1, max = 20, step = 1 }) } },
 		Toggle(unitSettings, nil, 'showPower'),
 	}, RefreshFrames)
 	if unitKey == 'player' then
@@ -963,7 +963,7 @@ local function UnitBoards(ui, parent, width, unit)
 		options[#options + 1] = Inherit(unitSettings, 'Text size', prefix .. 'TextSize', { min = 8, max = sizeMax, step = 1 })
 		options[#options + 1] = Kit.Pixels(Inherit(unitSettings, 'Horizontal', prefix .. 'OffsetX', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 }))
 		options[#options + 1] = Kit.Pixels(Inherit(unitSettings, 'Vertical', prefix .. 'OffsetY', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 }))
-		return { icon = 'text', tooltip = 'Position and size', title = title, options = options }
+		return { icon = 'text', title = title, options = options }
 	end
 	local nameExtras = { Toggle(unitSettings, 'Class or reaction color', 'classColorName') }
 	if unitKey == 'player' or unitKey == 'pet' then

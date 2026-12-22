@@ -23,11 +23,11 @@ local function Sections(ui, _, parent, width)
 		description = 'Click a tile to mark your target, Shift-Click to place a world marker.',
 	}))
 	board:AddTools('Bar', 'Size, display and position', {
-		{ icon = 'resize', tooltip = 'Size, applied after combat', title = 'Size', options = {
+		{ icon = 'resize', title = 'Size', options = {
 			Option(db, 'Icon size', 'iconSize', { min = 16, max = 40, step = 1 }),
 			Option(db, 'Spacing', 'spacing', { min = 0, max = 12, step = 1 }),
 		} },
-		{ tooltip = 'Display and fade', title = 'Display', options = {
+		{ title = 'Display', options = {
 			Option(db, 'Only in a group', 'onlyInGroup'),
 			Option(db, 'Tooltips', 'tooltips'),
 			Option(db, 'Fade until moused over', 'fadeEnabled', { separator = true }),
@@ -60,7 +60,7 @@ BUI.PageEngine.RegisterPage('markers', {
 			disabled = function() return not BUI.IsModuleEnabled('markers') end,
 			tools = {
 				{ icon = 'enable', tooltip = 'Turn the marker bar on or off', get = function() return BUI.IsModuleEnabled('markers') end, set = function(value) BUI.SetModuleEnabled('markers', value) end },
-				{ icon = 'eye', tooltip = 'Preview, drag to move, right-click it to lock', get = function() return not Config().locked end, set = function(value)
+				{ icon = 'eye', tooltip = 'Unlock to drag it', get = function() return not Config().locked end, set = function(value)
 					BUI.Markers.SetLocked(not value)
 				end },
 			},

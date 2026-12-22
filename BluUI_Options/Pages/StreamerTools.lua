@@ -34,7 +34,7 @@ local function HistoryBoard(ui, parent, width)
 		description = 'A rolling strip of the spells you cast, newest first.',
 	})
 	board:AddTools('Strip', 'Turn it on, or unlock it to drag it around, right-click it to lock it again', {
-		{ icon = 'eye', tooltip = 'Unlock to drag the strip', get = function() return not db.locked end, set = function(value) GCDHistory.SetLocked(not value) end },
+		{ icon = 'eye', tooltip = 'Unlock to drag it', get = function() return not db.locked end, set = function(value) GCDHistory.SetLocked(not value) end },
 		{ get = function() return db.enabled == true end, set = function(value)
 			db.enabled = value
 			GCDHistory.Toggle(value)
@@ -43,7 +43,7 @@ local function HistoryBoard(ui, parent, width)
 	board:AddTools('Icons', 'Size, count, spacing and border of the strip', {
 		Kit.Color(db, nil, 'borderColor', { tooltip = 'Border color' }),
 		Option(db, nil, 'growDirection', { entries = GROWTH, width = MENU_WIDTH }),
-		{ tooltip = 'Size, count, spacing and border', title = 'Icons', options = {
+		{ title = 'Icons', options = {
 			Option(db, 'Icon size', 'iconSize', { min = 20, max = 80, step = 1 }),
 			Option(db, 'Max icons', 'maxIcons', { min = 1, max = 20, step = 1 }),
 			Option(db, 'Spacing', 'spacing', { min = -10, max = 20, step = 1 }),
@@ -53,11 +53,11 @@ local function HistoryBoard(ui, parent, width)
 		BUI.PositionTool(db, { noCenter = true }),
 	}, Refresh)
 	board:AddTools('Active cast', 'Enlarged icon for the spell you are casting or channeling', {
-		{ tooltip = 'Scale', title = 'Active cast', options = { Option(db, 'Scale', 'activeCastScale', { min = 1, max = 2, step = 0.1 }) } },
+		{ title = 'Active cast', options = { Option(db, 'Scale', 'activeCastScale', { min = 1, max = 2, step = 0.1 }) } },
 		Option(db, nil, 'showActiveCast'),
 	}, Refresh)
 	board:AddTools('Auto-expire', 'Fade icons out after they have been on screen for a while', {
-		{ tooltip = 'Lifetime', title = 'Auto-expire', options = { Option(db, 'Lifetime in seconds', 'fadeTime', { min = 1, max = 15, step = 0.5 }) } },
+		{ title = 'Auto-expire', options = { Option(db, 'Lifetime in seconds', 'fadeTime', { min = 1, max = 15, step = 0.5 }) } },
 		Option(db, nil, 'fadeOldIcons'),
 	}, Refresh)
 	board:AddSwitch('Hide auto attacks', function() return db.hideAutoAttacks == true end, function(value)

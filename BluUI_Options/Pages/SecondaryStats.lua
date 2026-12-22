@@ -85,7 +85,7 @@ local function TextBoard(ui, parent, width)
 		description = 'How the readout looks, what each stat shows and where it sits.',
 	}))
 	board:AddTools('Text', 'Font, size, alignment and position', {
-		{ icon = 'text', tooltip = 'Text', title = 'Text', options = {
+		{ icon = 'text', title = 'Text', options = {
 			Option(db, 'Font', 'font', { entries = fonts, width = MENU_WIDTH }),
 			Option(db, 'Font size', 'fontSize', { min = 8, max = 40, step = 1 }),
 			Option(db, 'Align', 'align', { entries = ALIGNMENTS }),
@@ -94,7 +94,7 @@ local function TextBoard(ui, parent, width)
 	}, Refresh)
 	board:AddTools('Readout', 'Rating, percent or both for each stat, and when it shows', {
 		Option(db, 'Show', 'display', { entries = DISPLAYS, width = MENU_WIDTH }),
-		{ tooltip = 'When it shows', title = 'Readout', options = {
+		{ title = 'Readout', options = {
 			Option(db, 'Combat only', 'combatOnly'),
 		} },
 	}, Refresh)
@@ -124,7 +124,7 @@ BUI.PageEngine.RegisterPage('secondaryStats', {
 					Config().enabled = value
 					Refresh()
 				end },
-				{ icon = 'eye', tooltip = 'Preview, drag to move, right-click it to lock', get = function() return not Config().locked end, set = function(value)
+				{ icon = 'eye', tooltip = 'Unlock to drag it', get = function() return not Config().locked end, set = function(value)
 					SecondaryStats.SetLocked(not value)
 				end },
 			},

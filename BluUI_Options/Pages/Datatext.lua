@@ -150,8 +150,8 @@ local function TextBarTools(config, fontItems, nameOption)
 	if nameOption then table.insert(textOptions, 1, nameOption) end
 	return {
 		BackgroundSwatch(config),
-		{ icon = 'text', tooltip = nameOption and 'Name, font, size and flow' or 'Font, size and flow', title = 'Text', options = textOptions },
-		{ tooltip = 'Size, border and behavior', title = 'Bar', options = {
+		{ icon = 'text', title = 'Text', options = textOptions },
+		{ title = 'Bar', options = {
 			Option(config, 'Width', 'width', { min = 0, max = 1200, step = 1 }),
 			Option(config, 'Height', 'height', { min = 0, max = 600, step = 1 }),
 			Option(config, 'Border', 'border', { separator = true }),
@@ -168,7 +168,7 @@ BUI.DatatextBarTools = TextBarTools
 local function PanelTools(config)
 	return {
 		BackgroundSwatch(config),
-		{ icon = 'text', tooltip = 'Name, title text, color and placement', title = 'Title', options = {
+		{ icon = 'text', title = 'Title', options = {
 			NameOption(config),
 			Option(config, 'Title', 'title', { kind = 'input', placeholder = 'No title' }),
 			Swatch(config, 'Title color', 'titleColor', false),
@@ -177,7 +177,7 @@ local function PanelTools(config)
 			Kit.Pixels(Option(config, 'Horizontal offset', 'titleX', { min = -300, max = 300, step = 1 })),
 			Kit.Pixels(Option(config, 'Vertical offset', 'titleY', { min = -300, max = 300, step = 1 })),
 		} },
-		{ tooltip = 'Size and backdrop', title = 'Panel', options = {
+		{ title = 'Panel', options = {
 			Option(config, 'Width', 'width', { min = 0, max = 1200, step = 1 }),
 			Option(config, 'Height', 'height', { min = 0, max = 600, step = 1 }),
 			Option(config, 'Border', 'border', { separator = true }),
@@ -303,7 +303,7 @@ local function DatatextOptions(entry, config)
 		local settings = option.shared and BUI.GetDB() or config
 		options[index] = Option(settings, option.label, option.key, { entries = option.entries })
 	end
-	return { tooltip = entry.name .. ' settings', title = entry.name, options = options }
+	return { title = entry.name, options = options }
 end
 
 local function LabelToggle(entry, config, after)
@@ -485,7 +485,7 @@ BUI.PageEngine.RegisterPage('datatext', {
 			placeholder = 'Search datatext settings...',
 			disabled = function() return not Datatext.ModuleEnabled() end,
 			tools = {
-				{ icon = 'eye', tooltip = 'Unlock the selected bar or panel to drag it, right-click it to lock', get = function()
+				{ icon = 'eye', tooltip = 'Unlock to drag it', get = function()
 					local current = Current()
 					return current and not current.lock or false
 				end, set = function(value)

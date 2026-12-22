@@ -55,7 +55,7 @@ local function AddKind(board, spec)
 	if spec.cancel then behavior[#behavior + 1] = Option(db, 'Right-click a buff to cancel it', 'rightClickCancel', { separator = true }) end
 	return board:AddTools(spec.title, spec.sub, {
 		BUI.PositionTool(db, { selfTag = spec.frameName }),
-		{ icon = 'resize', tooltip = 'Size and grid', title = spec.title, options = {
+		{ icon = 'resize', title = spec.title, options = {
 			Option(db, 'Icon size', 'size', { min = 16, max = 64, step = 1 }),
 			Option(db, 'Per row', 'perRow', { min = 1, max = 40, step = 1 }),
 			Option(db, 'Rows', 'rows', { min = 1, max = 8, step = 1 }),
@@ -64,7 +64,7 @@ local function AddKind(board, spec)
 			Option(db, 'Grow sideways', 'growX', { entries = GROWTH_SIDEWAYS, separator = true }),
 			Option(db, 'Grow rows', 'growY', { entries = GROWTH_ROWS }),
 		} },
-		{ icon = 'text', tooltip = 'Font, timer and stacks', title = spec.title, options = {
+		{ icon = 'text', title = spec.title, options = {
 			Option(db, 'Font', 'font', { entries = fonts, width = WIDE_MENU }),
 			Option(db, 'Outline', 'fontOutline', { entries = OUTLINES, width = WIDE_MENU }),
 			Option(db, 'Timer', 'timer', { entries = TIMER_PLACES, width = WIDE_MENU, separator = true }),
@@ -80,8 +80,8 @@ local function AddKind(board, spec)
 			Option(db, 'Stack X offset', 'countOffsetX', TEXT_OFFSET),
 			Option(db, 'Stack Y offset', 'countOffsetY', TEXT_OFFSET),
 		} },
-		{ tooltip = 'Sorting, swipe and tooltips', title = spec.title, options = behavior },
-		{ icon = 'eye', tooltip = 'Show the ' .. spec.title:lower() .. ' frame, drag to move', noReset = true, get = function() return db.locked == false end, set = function(value)
+		{ title = spec.title, options = behavior },
+		{ icon = 'eye', tooltip = 'Unlock to drag it', noReset = true, get = function() return db.locked == false end, set = function(value)
 			db.locked = not value
 			Apply()
 		end },

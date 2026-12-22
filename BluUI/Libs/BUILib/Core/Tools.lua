@@ -12,6 +12,8 @@ local ALIGNED = { box = true, erase = true, switch = true, toggle = true, positi
 -- same order on every row, icons not listed sit between the T and the cog
 local ICON_ORDER = { location = 1, resize = 2, text = 3, cog = 5, eye = 6, x = 7 }
 local OTHER_ICONS = 4
+-- same icon, same name, whatever row it's on
+local ICON_NAMES = { location = 'Position', resize = 'Size', text = 'Text', cog = 'Options', pencil = 'Rename', sound = 'Sound' }
 local BOX_KINDS = { colorbox = true, onoff = true }
 local BOX_WIDTH = 200
 local BOX_SWATCH = 20
@@ -330,8 +332,9 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 		if kind == 'custom' then
 			return tool.build(parent)
 		elseif kind == 'options' then
+			local icon = tool.icon or 'cog'
 			local button
-			button = kit.IconButton(parent, tool.icon or 'cog', tool.tooltip, function() kit.Popover(button, tool, after) end, tool.hover, tool.size)
+			button = kit.IconButton(parent, icon, ICON_NAMES[icon] or tool.tooltip, function() kit.Popover(button, tool, after) end, tool.hover, tool.size)
 			return button
 		elseif kind == 'icon' then
 			return kit.IconButton(parent, tool.icon, tool.tooltip, tool.onClick, tool.hover, tool.size)

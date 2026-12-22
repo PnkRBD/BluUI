@@ -58,10 +58,10 @@ local CLICK_THROUGH = { { key = 'clickThrough', label = 'Click through' } }
 local EXTRA_BARS = {
 	{ key = 'pet', title = 'Pet bar', icon = 'paw', description = 'Replaces the Blizzard pet bar. Turning it off needs a reload to bring the Blizzard one back.', selfTag = 'BUI_PetBar', buttons = true, maxButtons = 10, rows = { hotkeys = true, cooldownText = true, hideEmpty = true, clickThrough = true } },
 	{ key = 'stance', title = 'Stance bar', icon = 'stance', description = 'Replaces the Blizzard stance and form bar. Turning it off needs a reload to bring the Blizzard one back.', selfTag = 'BUI_StanceBar', buttons = true, maxButtons = 10, countLabel = 'Max buttons, one per stance', rows = { hotkeys = true, cooldownText = true, clickThrough = true } },
-	{ key = 'vehicle', title = 'Vehicle exit', icon = 'exit', description = 'One button to leave a vehicle, land a taxi early or cancel possession. Only shows when it can act.', size = true, toggles = CLICK_THROUGH, cogTooltip = 'Layer and click through' },
-	{ key = 'micro', title = 'Micro menu', icon = 'apps', description = 'The Blizzard micro buttons on a bar you control.', micro = true, toggles = CLICK_THROUGH, cogTooltip = 'Layer and click through' },
-	{ key = 'bags', title = 'Bag bar', icon = 'bag', description = 'The Blizzard bag buttons on a bar you control.', scaleOnly = true, toggles = { { key = 'singleBag', label = 'Single bag' } }, cogTooltip = 'Layer and single bag' },
-	{ key = 'extra', title = 'Extra action', icon = 'sparkle', description = 'The Blizzard extra action and zone ability buttons on a bar you control. Turning it off needs a reload to bring the Blizzard one back.', scaleOnly = true, toggles = { { key = 'clickThrough', label = 'Click through' }, { key = 'blizzardArt', label = 'Blizzard art' } }, cogTooltip = 'Layer, click through and Blizzard art' },
+	{ key = 'vehicle', title = 'Vehicle exit', icon = 'exit', description = 'One button to leave a vehicle, land a taxi early or cancel possession. Only shows when it can act.', size = true, toggles = CLICK_THROUGH },
+	{ key = 'micro', title = 'Micro menu', icon = 'apps', description = 'The Blizzard micro buttons on a bar you control.', micro = true, toggles = CLICK_THROUGH },
+	{ key = 'bags', title = 'Bag bar', icon = 'bag', description = 'The Blizzard bag buttons on a bar you control.', scaleOnly = true, toggles = { { key = 'singleBag', label = 'Single bag' } } },
+	{ key = 'extra', title = 'Extra action', icon = 'sparkle', description = 'The Blizzard extra action and zone ability buttons on a bar you control. Turning it off needs a reload to bring the Blizzard one back.', scaleOnly = true, toggles = { { key = 'clickThrough', label = 'Click through' }, { key = 'blizzardArt', label = 'Blizzard art' } } },
 }
 local EXTRA_BY_KEY = {}
 for _, extra in ipairs(EXTRA_BARS) do EXTRA_BY_KEY[extra.key] = extra end
@@ -121,7 +121,7 @@ local function GeneralBoards(ui, parent, width)
 	})
 	for _, kind in ipairs(TEXT_KINDS) do
 		text:AddTools(kind.title, kind.description, {
-			{ icon = 'text', tooltip = 'Color and size', title = kind.title, options = {
+			{ icon = 'text', title = kind.title, options = {
 				Color(db, kind.title .. ' color', kind.key .. 'Color'),
 				Option(db, 'Size', kind.key .. 'FontSize', { min = 6, max = kind.sizeMax, step = 1 }),
 			} },
@@ -130,7 +130,7 @@ local function GeneralBoards(ui, parent, width)
 	end
 	text:AddTools('Cooldown text', 'Countdown on a button on cooldown, each bar turns it on and sets its size', {
 		Color(db, 'Countdown color', 'cooldownColor'),
-		{ tooltip = 'Decimals and the final seconds', title = 'Cooldown text', options = {
+		{ title = 'Cooldown text', options = {
 			Toggle(db, 'Decimals', 'showCooldownDecimals'),
 			Option(db, 'Decimals under seconds', 'cooldownDecimalThreshold', { min = 1, max = 30, step = 1 }),
 			Option(db, 'Warning under seconds', 'cooldownThreshold', { min = 0, max = 10, step = 1 }),
@@ -139,7 +139,7 @@ local function GeneralBoards(ui, parent, width)
 		TextPlacement(db, 'cooldown'),
 	}, Apply)
 	text:AddTools('Item rank', 'Crafting quality badge on potions, flasks and other ranked items', {
-		{ tooltip = 'Size', title = 'Item rank', options = { Option(db, 'Size', 'itemRankSize', { min = 8, max = 48, step = 1 }) } },
+		{ title = 'Item rank', options = { Option(db, 'Size', 'itemRankSize', { min = 8, max = 48, step = 1 }) } },
 		TextPlacement(db, 'itemRank'),
 		Toggle(db, nil, 'showItemRank'),
 	}, Apply)
@@ -151,7 +151,7 @@ local function GeneralBoards(ui, parent, width)
 	})
 	look:AddTools('Border', 'Pixel outline around every button', {
 		Color(db, 'Border color', 'borderColor'),
-		{ tooltip = 'Thickness', title = 'Border', options = { Option(db, 'Thickness', 'borderSize', { min = 1, max = 4, step = 1 }) } },
+		{ title = 'Border', options = { Option(db, 'Thickness', 'borderSize', { min = 1, max = 4, step = 1 }) } },
 	}, Apply)
 	look:AddTools('Active pet ability', 'Outline on pet abilities that are autocasting or set as the active mode, follows the accent until you pick a color', {
 		{ kind = 'swatch', tooltip = 'Active pet ability color',
@@ -182,13 +182,13 @@ local function GeneralBoards(ui, parent, width)
 	}, Apply)
 	look:AddTools('Key presses', 'Flash a button while its keybind is held', {
 		Color(db, 'Flash color', 'pressColor', { opacity = false }),
-		{ tooltip = 'Strength', title = 'Key presses', options = { Option(db, 'Flash opacity %', 'pressOpacity', { min = 5, max = 100, step = 1 }) } },
+		{ title = 'Key presses', options = { Option(db, 'Flash opacity %', 'pressOpacity', { min = 5, max = 100, step = 1 }) } },
 		Toggle(db, nil, 'showKeyPresses'),
 	}, Apply)
 	look:AddTools('Proc glow', 'Glow when a spell procs', {
 		Color(db, 'Glow tint', 'procGlowColor', { opacity = false }),
 		{ entries = GLOW_STYLES, width = MENU_WIDTH, get = function() return db.procGlowStyle end, set = function(value) db.procGlowStyle = value end },
-		{ tooltip = 'Speed, lines and thickness', title = 'Proc glow', options = {
+		{ title = 'Proc glow', options = {
 			Option(db, 'Speed %', 'procGlowSpeed', { min = 25, max = 400, step = 25 }),
 			Option(db, 'Lines, pixel style', 'procGlowLines', { min = 4, max = 16, step = 1 }),
 			Option(db, 'Thickness, pixel style', 'procGlowThickness', { min = 1, max = 5, step = 1 }),
@@ -221,11 +221,11 @@ local function GeneralBoards(ui, parent, width)
 		{ text = 'Start', onClick = ActionBars.ToggleKeybindMode },
 	})
 	control:AddTools('Lock buttons', 'Spells only leave a button while the pick-up key is held', {
-		{ tooltip = 'Pick-up key', title = 'Lock buttons', options = { Option(db, 'Pick-up key', 'pickupKey', { entries = PICKUP_KEYS }) } },
+		{ title = 'Lock buttons', options = { Option(db, 'Pick-up key', 'pickupKey', { entries = PICKUP_KEYS }) } },
 		Toggle(db, nil, 'lockButtons'),
 	}, Apply)
 	control:AddTools('Unlock bars', 'Drag handles on every bar. Bars snap to each other and the screen edges, hold Shift to drag freely', {
-		{ tooltip = 'Snapping', title = 'Moving bars', options = {
+		{ title = 'Moving bars', options = {
 			Toggle(db, 'Snap while dragging', 'snapBars'),
 			Option(db, 'Snap gap in pixels', 'snapGap', { min = 0, max = 12, step = 1 }),
 		} },
@@ -244,10 +244,10 @@ local function BarRows(ui, board, key, title, db, spec)
 	end
 	local tools = { position }
 	if spec.scaleOnly then
-		tools[#tools + 1] = { icon = 'resize', tooltip = 'Scale', title = title, options = { Option(db, 'Scale %', 'scale', { min = 50, max = 200, step = 1 }) } }
+		tools[#tools + 1] = { icon = 'resize', title = title, options = { Option(db, 'Scale %', 'scale', { min = 50, max = 200, step = 1 }) } }
 	end
-	tools[#tools + 1] = { tooltip = spec.cogTooltip or (spec.fill and 'Fill direction and layer' or 'Layer'), title = title, options = layering }
-	tools[#tools + 1] = { icon = 'eye', tooltip = 'Preview and unlock just this bar to drag it', get = function() return ActionBars.BarUnlocked(key) end, set = function(value)
+	tools[#tools + 1] = { title = title, options = layering }
+	tools[#tools + 1] = { icon = 'eye', tooltip = 'Unlock to drag it', get = function() return ActionBars.BarUnlocked(key) end, set = function(value)
 		ActionBars.SetBarUnlocked(key, value)
 		Repaint()
 	end }
@@ -255,11 +255,11 @@ local function BarRows(ui, board, key, title, db, spec)
 	board:AddTools(title, spec.description, tools, apply)
 	if spec.buttons then
 		board:AddTools('Buttons', 'How many, how big and how they are spaced, height 0 keeps buttons square', {
-			{ tooltip = 'Count and rows', title = title, options = {
+			{ title = title, options = {
 				Option(db, spec.countLabel or 'Buttons', 'buttonCount', { min = 1, max = spec.maxButtons, step = 1 }),
 				Option(db, 'Per row', 'buttonsPerRow', { min = 1, max = spec.maxButtons, step = 1 }),
 			} },
-			{ icon = 'resize', tooltip = 'Size, spacing and scale', title = title, options = {
+			{ icon = 'resize', title = title, options = {
 				Option(db, 'Button size', 'buttonSize', { min = 20, max = 64, step = 1 }),
 				Option(db, 'Height', 'buttonHeight', { min = 0, max = 64, step = 1 }),
 				Option(db, 'Spacing', 'spacing', { min = 0, max = 16, step = 1 }),
@@ -268,14 +268,14 @@ local function BarRows(ui, board, key, title, db, spec)
 		}, apply)
 	elseif spec.size then
 		board:AddTools('Size', 'Button size and overall scale', {
-			{ icon = 'resize', tooltip = 'Size and scale', title = title, options = {
+			{ icon = 'resize', title = title, options = {
 				Option(db, 'Button size', 'buttonSize', { min = 24, max = 80, step = 1 }),
 				Option(db, 'Scale %', 'scale', { min = 50, max = 200, step = 1 }),
 			} },
 		}, apply)
 	elseif spec.micro then
 		board:AddTools('Arrangement', 'Buttons per row, spacing and scale, or a vertical stack', {
-			{ icon = 'resize', tooltip = 'Rows, spacing and scale', title = title, options = {
+			{ icon = 'resize', title = title, options = {
 				Option(db, 'Per row', 'buttonsPerRow', { min = 1, max = MICRO_COUNT, step = 1 }),
 				Option(db, 'Spacing', 'spacing', { min = -3, max = 12, step = 1 }),
 				Option(db, 'Scale %', 'scale', { min = 50, max = 200, step = 1 }),
@@ -284,7 +284,7 @@ local function BarRows(ui, board, key, title, db, spec)
 		}, apply)
 	end
 	board:AddTools('Mouseover fade', 'Fade the bar out until the cursor is over it', {
-		{ tooltip = 'Opacity and timing', title = 'Mouseover fade', options = {
+		{ title = 'Mouseover fade', options = {
 			Option(db, 'Bar opacity %', 'alpha', { min = 10, max = 100, step = 1 }),
 			Option(db, 'Faded opacity %', 'fadeAlpha', { min = 0, max = 100, step = 1 }),
 			Option(db, 'Fade time in seconds', 'fadeDuration', { min = 0, max = 1, step = 0.05 }),
@@ -297,7 +297,7 @@ local function BarRows(ui, board, key, title, db, spec)
 			pages[#pages + 1] = Option(db.modifierPages, modifier.label, modifier.key, { entries = MODIFIER_PAGES })
 		end
 		board:AddTools('Page switching', spec.paging, {
-			{ tooltip = 'Pages shown while a modifier is held', title = 'Modifier pages', options = pages },
+			{ title = 'Modifier pages', options = pages },
 			Toggle(db, nil, 'pagingEnabled'),
 		}, apply)
 	end
@@ -322,7 +322,7 @@ local function ButtonsBoard(ui, parent, width, key, db, rows)
 	if rows.clickThrough then Cell('Click through', 'clickThrough', 'Clicks pass through this bar, keybinds and tooltips still work') end
 	if rows.cooldownText then
 		board:AddTools('Cooldown text', 'Countdown numbers on this bar', {
-			{ icon = 'text', tooltip = 'Size', title = 'Cooldown text', options = { Option(db, 'Text size', 'cooldownFontSize', { min = 8, max = 24, step = 1 }) } },
+			{ icon = 'text', title = 'Cooldown text', options = { Option(db, 'Text size', 'cooldownFontSize', { min = 8, max = 24, step = 1 }) } },
 			Toggle(db, nil, 'showCooldownText'),
 		}, apply)
 	end
@@ -365,7 +365,6 @@ local function ExtraBoards(ui, parent, width, extra)
 		micro = extra.micro,
 		scaleOnly = extra.scaleOnly,
 		toggles = extra.toggles,
-		cogTooltip = extra.cogTooltip,
 		description = extra.scaleOnly and 'On or off, position, scale and layer' or extra.buttons and 'On or off, position, fill direction and layer' or 'On or off, position and layer',
 	})
 	if not extra.rows then return { board } end
@@ -651,7 +650,7 @@ BUI.PageEngine.RegisterPage('actionbars', {
 				{ icon = 'enable', tooltip = 'Turn the action bars module on or off, needs a reload', get = function() return BUI.IsModuleEnabled('actionBars') end, set = function(value)
 					BUI.ModulesPage.ConfirmReload('actionBars', value, Repaint)
 				end },
-				{ icon = 'eye', tooltip = 'Unlock every bar to drag it, right-click a bar to lock again', get = function() return enabled and ActionBars.MoversUnlocked() end, set = function(value)
+				{ icon = 'eye', tooltip = 'Unlock to drag it', get = function() return enabled and ActionBars.MoversUnlocked() end, set = function(value)
 					if enabled then ActionBars.SetMoversUnlocked(value) end
 					Repaint()
 				end },

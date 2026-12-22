@@ -29,7 +29,7 @@ local function Font(db, key)
 end
 
 local function TextTool(options)
-	return { icon = 'text', tooltip = 'Text', title = 'Text', slot = 'text', options = options }
+	return { icon = 'text', title = 'Text', slot = 'text', options = options }
 end
 
 local function PageCog(label, id)
@@ -81,7 +81,7 @@ local function CombatTimerRow()
 				ChannelColor(db, 'Text color'),
 				Option(db, 'Font size', 'fontSize', { min = 10, max = 40, step = 1 }),
 			}),
-			{ tooltip = 'Readout', title = 'Combat timer', slot = 'settings', options = {
+			{ title = 'Combat timer', slot = 'settings', options = {
 				Option(db, 'Milliseconds', 'showMilliseconds'),
 			} },
 			Pin(db, { selfTag = 'BUI_CombatTimer' }),
@@ -113,7 +113,7 @@ local function CombatResRow()
 				Kit.Pixels(Option(db, 'Charges horizontal', 'chargesOffsetX', { min = -TEXT_OFFSET_RANGE, max = TEXT_OFFSET_RANGE, step = 1 })),
 				Kit.Pixels(Option(db, 'Charges vertical', 'chargesOffsetY', { min = -TEXT_OFFSET_RANGE, max = TEXT_OFFSET_RANGE, step = 1 })),
 			}),
-			{ tooltip = 'Icon', title = 'Icon', slot = 'settings', options = {
+			{ title = 'Icon', slot = 'settings', options = {
 				Option(db, 'Show icon', 'showIcon'),
 				TableColor(db, 'Border color', 'borderColor'),
 				Option(db, 'Icon size', 'size', { min = 24, max = 96, step = 1 }),
@@ -139,7 +139,7 @@ local function CombatMessagesRow()
 				Color(db, 'Leave combat', 'leaveColor'),
 				Option(db, 'Font size', 'fontSize', { min = 10, max = 40, step = 1 }),
 			}),
-			{ tooltip = 'Timing', title = 'Messages', slot = 'settings', options = {
+			{ title = 'Messages', slot = 'settings', options = {
 				Option(db, 'Fade time', 'fadeTime', { min = 0.2, max = 3, step = 0.1 }),
 			} },
 			Pin(db, { selfTag = 'BUI_CombatMessage' }),
@@ -191,7 +191,7 @@ local function KeyRerollRow()
 				Option(db, 'Text', 'customText', { kind = 'input', placeholder = 'Text above the key' }),
 				Option(db, 'Font size', 'textSize', { min = 10, max = 48, step = 1 }),
 			}),
-			{ icon = 'sound', tooltip = 'Sound and time', title = 'Key re-roll', slot = 'settings', options = {
+			{ icon = 'sound', title = 'Key re-roll', slot = 'settings', options = {
 				{ label = 'Sound', entries = sounds, get = function() return db.sound end, set = function(value)
 					db.sound = value
 					BUI.PlaySoundByName(value)
@@ -220,7 +220,7 @@ local function TalentReminderRow()
 				TableColor(db, 'Text color', 'textColor', true),
 				Option(db, 'Font size', 'fontSize', { min = 10, max = 60, step = 1 }),
 			}),
-			{ tooltip = 'When it shows', title = 'Talent reminder', slot = 'settings', options = {
+			{ title = 'Talent reminder', slot = 'settings', options = {
 				Option(db, 'On ready check', 'onReadyCheck'),
 				Option(db, 'On pull countdown', 'onCountdown'),
 				Option(db, 'On entering a dungeon or raid', 'onInstance'),
@@ -264,7 +264,7 @@ local function LowHpRow()
 				Option(db, 'Warning text', 'lowHpText', { kind = 'input', placeholder = 'Warning text' }),
 				Option(db, 'Font size', 'lowHpFontSize', { min = 10, max = 60, step = 1 }),
 			}),
-			{ tooltip = 'Threshold', title = 'Low HP warning', slot = 'settings', options = {
+			{ title = 'Low HP warning', slot = 'settings', options = {
 				Option(db, 'Threshold %', 'lowHpThreshold', { min = 5, max = 95, step = 5 }),
 			} },
 			Pin(db, { selfTag = 'BUI_LowHpWarning', fields = LOW_HP_FIELDS }),
@@ -288,7 +288,7 @@ local function DurabilityWarningRow()
 				Option(db, 'Font size', 'fontSize', { min = 10, max = 60, step = 1 }),
 				Option(db, 'Show percent', 'showPercent'),
 			}),
-			{ tooltip = 'Threshold', title = 'Durability warning', slot = 'settings',
+			{ title = 'Durability warning', slot = 'settings',
 				onShow = function() DurabilityWarning.SetPreview(true) end,
 				onHide = function() DurabilityWarning.SetPreview(false) end,
 				options = {
@@ -314,7 +314,7 @@ local function PetWarningsRow()
 				TableColor(db, 'Warning color', 'warningColor', true),
 				Option(db, 'Font size', 'fontSize', { min = 14, max = 48, step = 1 }),
 			}),
-			{ tooltip = 'Warning types', title = 'Pet warnings', slot = 'settings', options = {
+			{ title = 'Pet warnings', slot = 'settings', options = {
 				Toggle(db.petAttackWarning, 'Pet not attacking', 'enabled'),
 				Toggle(db.petDeadWarning, 'Pet dead or missing', 'enabled'),
 				Toggle(db.grimoireSacrificeWarning, 'Grimoire of Sacrifice', 'enabled'),
@@ -342,7 +342,7 @@ local function GatewayRow()
 				Option(db, 'Text', 'customText', { kind = 'input', placeholder = 'Alert text' }),
 				Option(db, 'Font size', 'textSize', { min = 10, max = 48, step = 1 }),
 			}),
-			{ icon = 'sound', tooltip = 'Sound', title = 'Gateway alert', slot = 'settings', options = {
+			{ icon = 'sound', title = 'Gateway alert', slot = 'settings', options = {
 				{ label = 'Sound', entries = sounds, get = function() return db.sound end, set = function(value)
 					db.sound = value
 					BUI.PlaySoundByName(value)
@@ -503,7 +503,7 @@ local function CrosshairRow(ui)
 			ChannelColor(db, 'Crosshair color', 'alpha'),
 			{ entries = STYLES, width = MENU_WIDTH, get = function() return db.style end, set = function(value) db.style = value end },
 			SpecsTool(ui, db, Crosshair.Refresh),
-			{ tooltip = 'Appearance and visibility', title = 'Crosshair', slot = 'settings', options = {
+			{ title = 'Crosshair', slot = 'settings', options = {
 				Option(db, 'Size', 'size', { min = 5, max = 100, step = 1 }),
 				Option(db, 'Thickness', 'thickness', { min = 1, max = 10, step = 1 }),
 				Option(db, 'Center gap', 'gap', { min = 0, max = 30, step = 1 }),
