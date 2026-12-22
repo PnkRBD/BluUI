@@ -35,7 +35,7 @@ local function Sound(db, label, key)
 end
 
 local function Color(db, key)
-	return Kit.Color(db, nil, key, { tooltip = 'Text color' })
+	return Kit.Color(db, 'Text color', key)
 end
 
 local function Sections(ui, _, parent, width)
@@ -47,8 +47,8 @@ local function Sections(ui, _, parent, width)
 	}))
 	display:AddTools('Look', 'Text or icon, font, size and position', {
 		Kit.Menu(db, 'style', BUI.C.TEXT_OR_ICON_OPTIONS, MENU_WIDTH),
-		Kit.Menu(db, 'font', fonts, MENU_WIDTH),
-		{ icon = 'text', tooltip = 'Size', title = 'Text', options = {
+		{ icon = 'text', tooltip = 'Font and size', title = 'Text', options = {
+			Option(db, 'Font', 'font', { entries = fonts, width = MENU_WIDTH }),
 			Option(db, 'Font size', 'fontSize', { min = 8, max = 48, step = 1 }),
 		} },
 		{ tooltip = 'Icon', title = 'Icon', options = {
@@ -65,9 +65,11 @@ local function Sections(ui, _, parent, width)
 		description = 'One-off announcements, each with its own sound.',
 	}))
 	alerts:AddTools('Used', 'When someone pops Bloodlust', {
-		Color(db, 'usedColor'),
 		Sound(db, 'Sound', 'soundOnUsed'),
-		{ icon = 'text', tooltip = 'Message text', title = 'Used', options = { Text(db, 'Text', 'usedFormat') } },
+		{ icon = 'text', tooltip = 'Message text', title = 'Used', options = {
+			Color(db, 'usedColor'),
+			Text(db, 'Text', 'usedFormat'),
+		} },
 		{ tooltip = 'Timing and speech', title = 'Used', options = {
 			Option(db, 'Hold seconds', 'usedHoldDuration', { min = 0.5, max = 10, step = 0.5 }),
 			Option(db, 'Flash', 'flashOnUsed'),
@@ -77,9 +79,11 @@ local function Sections(ui, _, parent, width)
 		} },
 	}, Refresh)
 	alerts:AddTools('Available', 'When Bloodlust comes off cooldown', {
-		Color(db, 'readyColor'),
 		Sound(db, 'Sound', 'soundOnReady'),
-		{ icon = 'text', tooltip = 'Message text', title = 'Available', options = { Text(db, 'Text', 'readyFormat') } },
+		{ icon = 'text', tooltip = 'Message text', title = 'Available', options = {
+			Color(db, 'readyColor'),
+			Text(db, 'Text', 'readyFormat'),
+		} },
 		{ tooltip = 'Timing and speech', title = 'Available', options = {
 			Option(db, 'Hold seconds', 'readyHoldDuration', { min = 0.5, max = 10, step = 0.5 }),
 			Option(db, 'Keep on screen', 'showWhenReady'),
@@ -98,13 +102,17 @@ local function Sections(ui, _, parent, width)
 		description = 'Live timers while the buff runs or recharges.',
 	}))
 	countdowns:AddTools('Active', 'Timer while the buff runs', {
-		Color(db, 'activeColor'),
-		{ icon = 'text', tooltip = 'Timer text', title = 'Active', options = { Text(db, 'Text', 'activeFormat') } },
+		{ icon = 'text', tooltip = 'Timer text', title = 'Active', options = {
+			Color(db, 'activeColor'),
+			Text(db, 'Text', 'activeFormat'),
+		} },
 		Option(db, nil, 'showWhenActive'),
 	}, Refresh)
 	countdowns:AddTools('On cooldown', 'Timer until Bloodlust is ready, with an optional warning before', {
-		Color(db, 'cdColor'),
-		{ icon = 'text', tooltip = 'Timer text', title = 'On cooldown', options = { Text(db, 'Text', 'cdFormat') } },
+		{ icon = 'text', tooltip = 'Timer text', title = 'On cooldown', options = {
+			Color(db, 'cdColor'),
+			Text(db, 'Text', 'cdFormat'),
+		} },
 		{ tooltip = 'Where it shows and the warning', title = 'On cooldown', options = {
 			Option(db, 'Hide in town', 'cdHideInTown'),
 			Option(db, 'Dungeons only', 'cdDungeonOnly'),

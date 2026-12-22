@@ -48,7 +48,7 @@ local function Switch(board, db, label, key, Refresh)
 end
 
 local function Font(db)
-	return { entries = fonts, get = function() return db.font end, set = function(value) db.font = value end }
+	return { label = 'Font', entries = fonts, get = function() return db.font end, set = function(value) db.font = value end }
 end
 
 local function Sound(db)
@@ -137,10 +137,14 @@ local function TextAlert(board, spec)
 		local alert = Board(spec.title, 'What it shows and how it sounds.')
 		local textLabel = spec.textLabel or 'Text'
 		if spec.counted then textLabel = textLabel .. ', [stacks] is the count' end
-		local text = { Option(db, textLabel, 'customText', { kind = 'input', placeholder = 'Text' }) }
+		local text = {
+			Font(db),
+			Color(db, 'Text color', 'textColor', true),
+			Option(db, textLabel, 'customText', { kind = 'input', placeholder = 'Text' }),
+		}
 		if spec.altTextLabel then text[#text + 1] = Option(db, spec.altTextLabel, 'customTextAlt', { kind = 'input', placeholder = 'Text' }) end
 		text[#text + 1] = Option(db, 'Text size', 'textSize', { min = 10, max = 48, step = 1 })
-		local tools = { Color(db, 'Text color', 'textColor', true), Font(db), TextTool('Text', text) }
+		local tools = { TextTool('Text', text) }
 		if spec.textTiming then tools[#tools + 1] = Timing(spec.textTiming(db)) end
 		tools[#tools + 1] = BUI.PositionTool(db, spec.position)
 		tools[#tools + 1] = Toggle(db, nil, 'showText')
@@ -167,9 +171,11 @@ local function StackAlert(board, spec)
 		for stack = 1, spec.stacks do
 			text[#text + 1] = Color(db, stack == 1 and '1 stack' or stack .. ' stacks', 'stack' .. stack .. 'Color', true)
 		end
-		text[#text + 1] = Color(db, 'Text color', 'textColor', true)
-		text[#text + 1] = Font(db)
-		text[#text + 1] = TextTool('Text', { Option(db, 'Text size', 'textSize', { min = 10, max = 48, step = 1 }) })
+		text[#text + 1] = TextTool('Text', {
+			Font(db),
+			Color(db, 'Text color', 'textColor', true),
+			Option(db, 'Text size', 'textSize', { min = 10, max = 48, step = 1 }),
+		})
 		text[#text + 1] = BUI.PositionTool(db, spec.position)
 		alert:AddTools('Text', 'A color per stack count, the number itself and where it sits', text, Refresh)
 		alert:AddTools('Bars', 'Filled, empty and border colors, and the size of each bar', {
@@ -247,8 +253,8 @@ local function PackLeader(board)
 			Switch(overlay, db, 'Beast name', 'showBeastName', Refresh)
 			Switch(overlay, db, 'Decimals', 'showDecimals', Refresh)
 			overlay:AddTools('Timer', 'Color, size and where it sits on the icon', {
-				Color(db, 'Timer color', 'timerColor', false),
 				TextTool('Timer', {
+					Color(db, 'Timer color', 'timerColor', false),
 					Option(db, 'Timer size', 'timerSize', { min = 6, max = 72, step = 1 }),
 					Option(db, 'Timer anchor', 'timerAnchor', { entries = BUI.C.ANCHOR_POINT_OPTIONS }),
 					Kit.Pixels(Option(db, 'Timer horizontal', 'timerOffsetX', { min = -OVERLAY_RANGE, max = OVERLAY_RANGE, step = 1 })),
@@ -292,10 +298,9 @@ local function SmartMisdirect(board)
 end
 
 local function HuntersMark(board)
-	local Auras = BUI.Auras
 	Alert(board, {
 		key = 'auras', flag = 'markWarning', title = "Hunter's Mark", description = "Callout while your target is missing Hunter's Mark", spell = 257284,
-		refresh = Auras.UpdateMark,
+		refresh = BUI.Auras.HuntersMark.Refresh,
 		position = MARK_POSITION,
 		eye = function(db, Refresh)
 			BUI.OnModuleChange('markWarning', Repaint)
@@ -310,9 +315,9 @@ local function HuntersMark(board)
 			Switch(mark, db, 'Group only', 'markGroupOnly', Refresh)
 			Switch(mark, db, 'Hide in town', 'markHideInTown', Refresh)
 			mark:AddTools('Text', 'Wording, font, size, color and where it sits', {
-				Color(db, 'Text color', 'markColor', true),
-				{ entries = fonts, get = function() return db.markFont end, set = function(value) db.markFont = value end },
 				TextTool('Text', {
+					{ label = 'Font', entries = fonts, get = function() return db.markFont end, set = function(value) db.markFont = value end },
+					Color(db, 'Text color', 'markColor', true),
 					Option(db, 'Text', 'markText', { kind = 'input', placeholder = 'Text' }),
 					Option(db, 'Text size', 'markFontSize', { min = 10, max = 48, step = 1 }),
 				}),

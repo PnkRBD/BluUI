@@ -25,7 +25,7 @@ local Kit = BUI.OptionsKit
 local Window, Repaint, Option, Toggle, Color, TableColor = Kit.Window, Kit.Repaint, Kit.Option, Kit.Toggle, Kit.Color, Kit.TableColor
 
 local function Font(db, key)
-	return { entries = fonts, width = MENU_WIDTH, get = function() return db[key] end, set = function(value) db[key] = value end }
+	return { label = 'Font', entries = fonts, width = MENU_WIDTH, get = function() return db[key] end, set = function(value) db[key] = value end }
 end
 
 local function TextTool(options)
@@ -73,12 +73,14 @@ local function CombatTimerRow()
 	local CombatTimer = BUI.CombatTimer
 	BUI.OnModuleChange('combatTimer', Repaint)
 	return {
-		id = 'combatTimer', name = 'Combat Timer', sub = 'How long you have been in combat', after = CombatTimer.ApplySettings,
-		switch = { get = function() return db.enabled == true end, set = CombatTimer.Toggle },
+		id = 'combatTimer', name = 'Combat Timer', sub = 'How long you have been in combat', after = CombatTimer.Refresh,
+		switch = Toggle(db, nil, 'enabled'),
 		tools = {
-			ChannelColor(db, 'Text color'),
-			Font(db, 'font'),
-			TextTool({ Option(db, 'Font size', 'fontSize', { min = 10, max = 40, step = 1 }) }),
+			TextTool({
+				Font(db, 'font'),
+				ChannelColor(db, 'Text color'),
+				Option(db, 'Font size', 'fontSize', { min = 10, max = 40, step = 1 }),
+			}),
 			{ tooltip = 'Readout', title = 'Combat timer', slot = 'settings', options = {
 				Option(db, 'Milliseconds', 'showMilliseconds'),
 			} },
@@ -93,13 +95,13 @@ local function CombatResRow()
 	local CombatRes = BUI.CombatRes
 	BUI.OnModuleChange('combatRes', Repaint)
 	return {
-		id = 'combatRes', name = 'Combat Rez', sub = 'Charges and recharge time in raids and keys', after = CombatRes.ApplySettings,
-		switch = { get = function() return db.enabled == true end, set = CombatRes.Toggle },
+		id = 'combatRes', name = 'Combat Rez', sub = 'Charges and recharge time in raids and keys', after = CombatRes.Refresh,
+		switch = Toggle(db, nil, 'enabled'),
 		tools = {
-			TableColor(db, 'Text color', 'textColor'),
-			TableColor(db, 'No charges color', 'emptyColor'),
-			Font(db, 'font'),
 			TextTool({
+				Font(db, 'font'),
+				TableColor(db, 'Text color', 'textColor'),
+				TableColor(db, 'No charges color', 'emptyColor'),
 				Option(db, 'Show timer', 'showTimer'),
 				Option(db, 'Timer size', 'timerSize', { min = 8, max = 40, step = 1 }),
 				Option(db, 'Timer position', 'timerPosition', { entries = BUI.C.TEXT_PLACEMENT_OPTIONS, width = MENU_WIDTH }),
@@ -129,15 +131,14 @@ local function CombatMessagesRow()
 	BUI.OnModuleChange('combatMessage', Repaint)
 	return {
 		id = 'combatMessage', name = 'Combat Messages', sub = 'Text when combat starts and ends', after = CombatMessage.Refresh,
-		switch = { get = function() return db.enabled == true end, set = function(value)
-			db.enabled = value
-			if value then CombatMessage.Enable() else CombatMessage.Disable() end
-		end },
+		switch = Toggle(db, nil, 'enabled'),
 		tools = {
-			Color(db, 'Enter combat', 'enterColor'),
-			Color(db, 'Leave combat', 'leaveColor'),
-			Font(db, 'font'),
-			TextTool({ Option(db, 'Font size', 'fontSize', { min = 10, max = 40, step = 1 }) }),
+			TextTool({
+				Font(db, 'font'),
+				Color(db, 'Enter combat', 'enterColor'),
+				Color(db, 'Leave combat', 'leaveColor'),
+				Option(db, 'Font size', 'fontSize', { min = 10, max = 40, step = 1 }),
+			}),
 			{ tooltip = 'Timing', title = 'Messages', slot = 'settings', options = {
 				Option(db, 'Fade time', 'fadeTime', { min = 0.2, max = 3, step = 0.1 }),
 			} },
@@ -168,10 +169,7 @@ local function KeystoneReminderRow()
 	BUI.OnModuleChange('keystoneReminder', Repaint)
 	return {
 		id = 'keystoneReminder', name = 'Keystone Reminder', sub = 'Dungeon and teleport when a key group forms', after = KeystoneReminder.Refresh,
-		switch = { get = function() return db.enabled == true end, set = function(value)
-			db.enabled = value
-			if value then KeystoneReminder.Enable() else KeystoneReminder.Disable() end
-		end },
+		switch = Toggle(db, nil, 'enabled'),
 		tools = {
 			Pin(db, { selfTag = 'BUI_KeystoneReminder' }),
 			Eye('Preview, drag to move', function() return not db.locked end, function(value) KeystoneReminder.SetLocked(not value) end),
@@ -181,19 +179,15 @@ end
 
 local function KeyRerollRow()
 	local db = BUI.GetDB().keyReroll
-	local Display = BUI.BuffTracking.Display
-	local function Apply()
-		local tracker = Display.GetTracker('keyReroll')
-		if tracker then tracker.Refresh() end
-	end
+	local KeyReroll = BUI.Auras.KeyReroll
 	BUI.OnModuleChange('keyReroll', Repaint)
 	return {
-		id = 'keyReroll', name = 'Key Re-roll', sub = 'Your new key when a key ends', after = Apply,
+		id = 'keyReroll', name = 'Key Re-roll', sub = 'Your new key when a key ends', after = KeyReroll.Refresh,
 		switch = Toggle(db, nil, 'enabled'),
 		tools = {
-			TableColor(db, 'Text color', 'textColor', true),
-			Font(db, 'font'),
 			TextTool({
+				Font(db, 'font'),
+				TableColor(db, 'Text color', 'textColor', true),
 				Option(db, 'Text', 'customText', { kind = 'input', placeholder = 'Text above the key' }),
 				Option(db, 'Font size', 'textSize', { min = 10, max = 48, step = 1 }),
 			}),
@@ -207,7 +201,7 @@ local function KeyRerollRow()
 			Pin(db, { selfTag = 'BUI_KeyReroll' }),
 			Eye('Unlock, drag to move', function() return db.showAnchor == true end, function(value)
 				db.showAnchor = value
-				Apply()
+				KeyReroll.Refresh()
 			end),
 		},
 	}
@@ -221,9 +215,11 @@ local function TalentReminderRow()
 		id = 'talentReminder', name = 'Talent Reminder', sub = 'Your spec and loadout on ready check', after = TalentReminder.Refresh,
 		switch = Toggle(db, nil, 'enabled'),
 		tools = {
-			TableColor(db, 'Text color', 'textColor', true),
-			Font(db, 'font'),
-			TextTool({ Option(db, 'Font size', 'fontSize', { min = 10, max = 60, step = 1 }) }),
+			TextTool({
+				Font(db, 'font'),
+				TableColor(db, 'Text color', 'textColor', true),
+				Option(db, 'Font size', 'fontSize', { min = 10, max = 60, step = 1 }),
+			}),
 			{ tooltip = 'When it shows', title = 'Talent reminder', slot = 'settings', options = {
 				Option(db, 'On ready check', 'onReadyCheck'),
 				Option(db, 'On pull countdown', 'onCountdown'),
@@ -256,15 +252,15 @@ end
 
 local function LowHpRow()
 	local db = BUI.GetDB().auras
-	local Auras = BUI.Auras
+	local LowHealth = BUI.Auras.LowHealth
 	BUI.OnModuleChange('lowHp', Repaint)
 	return {
-		id = 'lowHp', name = 'Low HP Warning', sub = 'Text when your health is low', after = Auras.UpdateLowHp,
+		id = 'lowHp', name = 'Low HP Warning', sub = 'Text when your health is low', after = LowHealth.Refresh,
 		switch = Toggle(db, nil, 'lowHpWarning'),
 		tools = {
-			TableColor(db, 'Text color', 'lowHpColor', true),
-			Font(db, 'lowHpFont'),
 			TextTool({
+				Font(db, 'lowHpFont'),
+				TableColor(db, 'Text color', 'lowHpColor', true),
 				Option(db, 'Warning text', 'lowHpText', { kind = 'input', placeholder = 'Warning text' }),
 				Option(db, 'Font size', 'lowHpFontSize', { min = 10, max = 60, step = 1 }),
 			}),
@@ -272,10 +268,7 @@ local function LowHpRow()
 				Option(db, 'Threshold %', 'lowHpThreshold', { min = 5, max = 95, step = 5 }),
 			} },
 			Pin(db, { selfTag = 'BUI_LowHpWarning', fields = LOW_HP_FIELDS }),
-			Eye('Preview, drag to move', function() return db.lowHpLocked == false end, function(value)
-				db.lowHpLocked = not value
-				Auras.UpdateLowHp()
-			end),
+			Eye('Preview, drag to move', function() return not db.lowHpLocked end, function(value) LowHealth.SetLocked(not value) end),
 		},
 	}
 end
@@ -288,9 +281,9 @@ local function DurabilityWarningRow()
 		id = 'durabilityWarning', name = 'Durability Warning', sub = 'Text when your gear needs repair', after = DurabilityWarning.Refresh,
 		switch = Toggle(db, nil, 'enabled'),
 		tools = {
-			TableColor(db, 'Text color', 'textColor', true),
-			Font(db, 'font'),
 			TextTool({
+				Font(db, 'font'),
+				TableColor(db, 'Text color', 'textColor', true),
 				Option(db, 'Warning text', 'text', { kind = 'input', placeholder = 'Warning text' }),
 				Option(db, 'Font size', 'fontSize', { min = 10, max = 60, step = 1 }),
 				Option(db, 'Show percent', 'showPercent'),
@@ -310,15 +303,17 @@ end
 
 local function PetWarningsRow()
 	local db = BUI.GetDB().auras
-	local Auras = BUI.Auras
+	local PetWarnings = BUI.Auras.PetWarnings
 	BUI.OnModuleChange('petWarnings', Repaint)
 	return {
-		id = 'petWarnings', name = 'Pet Warnings', sub = 'Dead, missing, idle or hurt pet', after = Auras.Update,
+		id = 'petWarnings', name = 'Pet Warnings', sub = 'Dead, missing, idle or hurt pet', after = PetWarnings.Refresh,
 		switch = Toggle(db, nil, 'petWarningsEnabled'),
 		tools = {
-			TableColor(db, 'Warning color', 'warningColor', true),
-			Font(db, 'font'),
-			TextTool({ Option(db, 'Font size', 'fontSize', { min = 14, max = 48, step = 1 }) }),
+			TextTool({
+				Font(db, 'font'),
+				TableColor(db, 'Warning color', 'warningColor', true),
+				Option(db, 'Font size', 'fontSize', { min = 14, max = 48, step = 1 }),
+			}),
 			{ tooltip = 'Warning types', title = 'Pet warnings', slot = 'settings', options = {
 				Toggle(db.petAttackWarning, 'Pet not attacking', 'enabled'),
 				Toggle(db.petDeadWarning, 'Pet dead or missing', 'enabled'),
@@ -328,26 +323,22 @@ local function PetWarningsRow()
 				{ label = 'Low health %', min = 10, max = 80, step = 5, get = function() return db.petHealthWarning.threshold end, set = function(value) db.petHealthWarning.threshold = value end },
 			} },
 			Pin(db, { selfTag = 'BUI_PetWarning' }),
-			Eye('Preview, drag to move', function() return not db.locked end, function(value) Auras.SetLocked(not value) end),
+			Eye('Preview, drag to move', function() return not db.locked end, function(value) PetWarnings.SetLocked(not value) end),
 		},
 	}
 end
 
 local function GatewayRow()
 	local db = BUI.GetDB().gatewayAlert
-	local Display = BUI.BuffTracking.Display
-	local function Apply()
-		local tracker = Display.GetTracker('gatewayAlert')
-		if tracker then tracker.Refresh() end
-	end
+	local GatewayAlert = BUI.Auras.GatewayAlert
 	BUI.OnModuleChange('gatewayAlert', Repaint)
 	return {
-		id = 'gatewayAlert', name = 'Gateway Alert', sub = 'Text when a Demonic Gateway is in reach', after = Apply,
+		id = 'gatewayAlert', name = 'Gateway Alert', sub = 'Text when a Demonic Gateway is in reach', after = GatewayAlert.Refresh,
 		switch = Toggle(db, nil, 'enabled'),
 		tools = {
-			TableColor(db, 'Text color', 'textColor', true),
-			Font(db, 'font'),
 			TextTool({
+				Font(db, 'font'),
+				TableColor(db, 'Text color', 'textColor', true),
 				Option(db, 'Text', 'customText', { kind = 'input', placeholder = 'Alert text' }),
 				Option(db, 'Font size', 'textSize', { min = 10, max = 48, step = 1 }),
 			}),
@@ -360,7 +351,7 @@ local function GatewayRow()
 			Pin(db, { selfTag = 'BUI_GatewayAlert' }),
 			Eye('Unlock, drag to move', function() return db.showAnchor == true end, function(value)
 				db.showAnchor = value
-				Apply()
+				GatewayAlert.Refresh()
 			end),
 		},
 	}
@@ -375,8 +366,10 @@ local function BloodlustRow()
 		switch = Toggle(db, nil, 'enabled'),
 		tools = {
 			Kit.Menu(db, 'style', BUI.C.TEXT_OR_ICON_OPTIONS, MENU_WIDTH),
-			Font(db, 'font'),
-			TextTool({ Option(db, 'Font size', 'fontSize', { min = 8, max = 48, step = 1 }) }),
+			TextTool({
+				Font(db, 'font'),
+				Option(db, 'Font size', 'fontSize', { min = 8, max = 48, step = 1 }),
+			}),
 			PageCog('Bloodlust', 'bloodlust'),
 			Pin(db),
 			Eye('Preview the alerts', Bloodlust.IsPreviewing, function(value)
@@ -627,29 +620,11 @@ BUI.PageEngine.RegisterPage('auras', {
 		page:AutoRefresh()
 	end,
 	OnHide = function()
-		local settings = BUI.GetDB().auras
-		if not settings.locked then BUI.Auras.SetLocked(true) end
-		if settings.lowHpLocked == false then
-			settings.lowHpLocked = true
-			BUI.Auras.UpdateLowHp()
-		end
+		BUI.Auras.LockAll()
 		BUI.Crosshair.SetPreview(false)
 		if BUI.Bloodlust.IsPreviewing() then BUI.Bloodlust.StopPreview() end
 		if not BUI.GetDB().gcdHistory.locked then BUI.GCDHistory.SetLocked(true) end
-		local db = BUI.GetDB()
-		if not db.combatTimer.locked then BUI.CombatTimer.SetLocked(true) end
-		if not db.combatRes.locked then BUI.CombatRes.SetLocked(true) end
-		if not db.combatMessage.locked then BUI.CombatMessage.SetLocked(true) end
-		if not db.secondaryStats.locked then BUI.Auras.SecondaryStats.SetLocked(true) end
-		if not db.keystoneReminder.locked then BUI.Auras.KeystoneReminder.SetLocked(true) end
-		if not db.privateWarning.locked then BUI.Auras.PrivateWarning.SetLocked(true) end
-		if not db.durabilityWarning.locked then BUI.Auras.DurabilityWarning.SetLocked(true) end
-		if not db.talentReminder.locked then BUI.Auras.TalentReminder.SetLocked(true) end
-		if not settings.markLocked then
-			settings.markLocked = true
-			BUI.Auras.UpdateMark()
-		end
-		local overlays = BUI.BuffTracking
-		if overlays.KillCommandOverlay.IsPreviewing() then overlays.KillCommandOverlay.StopPreview() end
+		local KillCommand = BUI.BuffTracking.KillCommandOverlay
+		if KillCommand.IsPreviewing() then KillCommand.StopPreview() end
 	end,
 })

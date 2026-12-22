@@ -183,7 +183,7 @@ local function Color(holder, label, key, fallback)
 end
 
 local function Font(holder)
-	return { entries = fonts, width = MENU_WIDTH, get = function() return holder.font end, set = function(value) holder.font = value end }
+	return { label = 'Font', entries = fonts, width = MENU_WIDTH, get = function() return holder.font end, set = function(value) holder.font = value end }
 end
 
 local function Sound(entry, key)
@@ -274,8 +274,8 @@ local function SpellBoard(ui, parent, width, entry)
 		cooldown[#cooldown + 1] = { label = 'Extra trigger IDs', kind = 'input', placeholder = 'Comma separated', get = function() return FormatAliases(entry.aliases) end, set = function(text) entry.aliases = ParseAliases(text, id) end }
 	end
 	board:AddTools('Countdown', 'Remaining time while it is on cooldown', {
-		Color(entry, 'Countdown color', 'color', function() return Config().cdColor end),
 		{ icon = 'text', tooltip = 'Text and icon', title = 'Countdown', options = {
+			Color(entry, 'Countdown color', 'color', function() return Config().cdColor end),
 			{ label = 'Text, [spell] and [time] fill in', kind = 'input', placeholder = '[spell] [time]', get = function() return entry.cdDisplayFormat end, set = function(text) entry.cdDisplayFormat = text ~= '' and text or '[spell] [time]' end },
 			Toggle(entry, 'Show text', 'showText'),
 			Toggle(entry, 'Show spell icon', 'showIcon'),
@@ -309,10 +309,10 @@ local function SpellBoard(ui, parent, width, entry)
 		Toggle(entry, nil, 'countdownLow'),
 	}, Apply)
 	board:AddTools('Ready', 'The moment it is back up', {
-		Color(entry, 'Ready color', 'readyColor', function() return Config().readyColor end),
 		{ entries = READY_MODES, width = MENU_WIDTH, get = function() return entry.readyMode end, set = function(value) entry.readyMode = value end },
 		Sound(entry, 'soundReady'),
 		{ icon = 'text', tooltip = 'Text and icon', title = 'Ready', options = {
+			Color(entry, 'Ready color', 'readyColor', function() return Config().readyColor end),
 			{ label = 'Text, [spell] fills in', kind = 'input', placeholder = '[spell] Ready', get = function() return entry.readyDisplayFormat end, set = function(text) entry.readyDisplayFormat = text ~= '' and text or '[spell] Ready' end },
 			Toggle(entry, 'Show text', 'showTextReady'),
 			Toggle(entry, 'Show spell icon', 'showIconReady'),
@@ -329,8 +329,10 @@ local function SpellBoard(ui, parent, width, entry)
 		Toggle(entry, nil, 'tts'),
 	}, Apply)
 	board:AddTools('Text and icon', 'Font, sizes and where the text sits', {
-		Font(entry),
-		{ icon = 'text', tooltip = 'Size', title = 'Text', options = { Option(entry, 'Font size', 'fontSize', { min = 8, max = 48, step = 1 }) } },
+		{ icon = 'text', tooltip = 'Font and size', title = 'Text', options = {
+			Font(entry),
+			Option(entry, 'Font size', 'fontSize', { min = 8, max = 48, step = 1 }),
+		} },
 		{ tooltip = 'Icon size and text side', title = 'Text and icon', options = {
 			Option(entry, 'Icon size', 'iconSize', { min = 12, max = 64, step = 1 }),
 			Option(entry, 'Text sits', 'textAnchor', { entries = TEXT_SIDES }),
@@ -359,9 +361,11 @@ local function AnnouncerBoard(ui, parent, width)
 		Apply()
 	end, 'Skip cooldowns you cannot use right now')
 	board:AddTools('Announcements', 'Default colors, font, stacking and the shared position', {
-		Color(cfg, 'Countdown color', 'cdColor'),
-		Color(cfg, 'Ready color', 'readyColor'),
-		Font(cfg),
+		{ icon = 'text', tooltip = 'Font and colors', title = 'Announcements', options = {
+			Font(cfg),
+			Color(cfg, 'Countdown color', 'cdColor'),
+			Color(cfg, 'Ready color', 'readyColor'),
+		} },
 		{ entries = GROWTH, width = MENU_WIDTH, get = function() return cfg.growth or 'center' end, set = function(value) cfg.growth = value end },
 		BUI.PositionTool(cfg, { noAnchor = true }),
 	}, Apply)

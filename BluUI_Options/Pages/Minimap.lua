@@ -101,6 +101,8 @@ local PICK_TABS = { 'All', 'Map icons', 'Addon buttons' }
 
 -- Darnassus, because it's pretty
 local PREVIEW_PICTURE = 207727
+-- the same map again, blurry, behind it
+local PREVIEW_ART = { file = 'Interface\\AddOns\\BluUI\\Media\\Textures\\map_blur.tga' }
 
 local preview
 local fonts
@@ -404,8 +406,6 @@ local function BuildPreview(band, kit)
 	ghosts:SetScript('OnEnter', function(self) Widget.ShowTip(self, 'Also draw the icons that are not on the map right now') end)
 	ghosts:SetScript('OnLeave', Widget.HideTip)
 
-	kit.Shadowed(card, 'Drag bars and text to move them  ·  Click a bar to edit it', 11):SetPoint('BOTTOM', 0, 6)
-
 	local function ApplyBorder()
 		local borderWidth = PreviewMeasure(max(0, interfaceDB.minimapBorderWidth))
 		borderFrame:SetSize(PREVIEW_MAP + borderWidth * 2, PREVIEW_MAP + borderWidth * 2)
@@ -686,8 +686,7 @@ local function BuildPreview(band, kit)
 	textBarFill:SetAllPoints()
 	local textSizer = textBar:CreateFontString(nil, 'ARTWORK')
 	textSizer:SetAlpha(0)
-	local textParts, textWidths = {}, {}
-	local textLayout = { textLeft = {}, textWidth = {}, hitLeft = {}, hitWidth = {}, lineTop = {} }
+	local textParts = {}
 
 	local function TextPart(index)
 		local part = textParts[index]
@@ -702,7 +701,7 @@ local function BuildPreview(band, kit)
 
 	local function RefreshTextBar()
 		local config = Bar()
-		local texts = Datatext.ModuleEnabled() and config.enabled and Datatext.BuildSampleParts(config) or {}
+		local texts = Datatext.ModuleEnabled() and config.enabled and Datatext.BuildTexts(config, 'Sample') or {}
 		local count = #texts
 		for index = count + 1, #textParts do textParts[index]:Hide() end
 		if count == 0 then
@@ -717,8 +716,9 @@ local function BuildPreview(band, kit)
 		local fontPath = BUI.GetModuleFont(config)
 		local fontSize = max(6, floor(config.fontSize * uiScale + 0.5))
 		Pixel.ApplyFont(textSizer, fontSize, fontPath)
-		for index = 1, count do
-			textSizer:SetText(texts[index])
+		local textWidths = {}
+		for index, text in ipairs(texts) do
+			textSizer:SetText(text)
 			textWidths[index] = math.ceil(textSizer:GetStringWidth())
 		end
 
@@ -727,11 +727,16 @@ local function BuildPreview(band, kit)
 		local spacing = PreviewMeasure(config.spacing)
 		local lineHeight = PreviewMeasure(config.fontSize + layout.lineExtra)
 		local vertical = config.orientation == 'VERTICAL'
-		local width, height
+		local width, height, column, cells
 		if vertical then
-			width, height = Datatext.LayoutColumn(textWidths, count, spacing, PreviewMeasure(layout.columnInset), lineHeight, fixedWidth, fixedHeight, textLayout)
+			column = Datatext.LayoutColumn(textWidths, {
+				spacing = spacing, inset = PreviewMeasure(layout.columnInset), lineHeight = lineHeight, width = fixedWidth, height = fixedHeight,
+			})
+			width, height = column.width, column.height
 		else
-			width = Datatext.LayoutRow(textWidths, count, spacing, PreviewMeasure(layout.rowInset), fixedWidth, config.align, textLayout)
+			cells, width = Datatext.LayoutRow(textWidths, {
+				spacing = spacing, inset = PreviewMeasure(layout.rowInset), align = config.align, width = fixedWidth,
+			})
 			height = fixedHeight or PreviewMeasure(layout.rowHeight)
 		end
 
@@ -742,11 +747,11 @@ local function BuildPreview(band, kit)
 			part:SetText(texts[index])
 			part:ClearAllPoints()
 			if vertical then
-				part:SetPoint('TOPLEFT', textBar, 'TOPLEFT', textLayout.lineLeft, -textLayout.lineTop[index])
-				part:SetSize(textLayout.lineWidth, lineHeight)
+				part:SetPoint('TOPLEFT', textBar, 'TOPLEFT', column.left, -column.tops[index])
+				part:SetSize(column.lineWidth, lineHeight)
 				part:SetJustifyH(justify)
 			else
-				part:SetPoint('LEFT', textBar, 'LEFT', floor(textLayout.textLeft[index] + 0.5), 0)
+				part:SetPoint('LEFT', textBar, 'LEFT', floor(cells[index].left + 0.5), 0)
 				part:SetSize(textWidths[index] + 1, height)
 				part:SetJustifyH('LEFT')
 			end
@@ -811,31 +816,19 @@ local function MapBoard(ui, parent, width)
 		compact = true,
 		title = 'Map',
 	}))
-	local left, right = board:AddHalves()
-	board:AddTools('Rotate with you', 'The map turns so you always face up', {
-		half = left,
-		{ get = function() return Interface().rotateMinimap == true end, set = function(value)
-			Interface().rotateMinimap = value
-			MinimapModule.ToggleRotation(value)
-		end },
-	}, RefreshPreview)
-	board:AddTools('Hide the BluUI button', nil, {
-		half = right,
-		{ get = BUI.IsMinimapButtonHidden, set = BUI.SetMinimapButtonHidden },
-	}, RefreshPreview)
-	left, right = board:AddHalves()
-	board:AddTools('Size and frame', 'How big the map is and the border around it', {
-		half = left,
-		{ tooltip = 'Size and border', title = 'Map', options = {
-			{ label = 'Size in pixels', min = 100, max = 600, step = 1, get = MinimapModule.GetSizePixels, set = MinimapModule.SetSizePixels, default = ShippedMapSize },
-			{ label = 'Border width', min = 0, max = 10, step = 1, get = function() return Interface().minimapBorderWidth end, set = MinimapModule.SetBorderWidth },
-		} },
-	}, RefreshPreview)
-	board:AddTools('Position', 'Distance from the right and top edges of the screen', {
-		half = right,
+	board:AddTools('Minimap', 'Size, border, rotation and where it sits', {
 		{ icon = 'location', tooltip = 'Position', title = 'Position', options = {
 			{ label = 'From the right edge', min = 0, max = floor(GetScreenWidth()), step = 1, get = function() return -(MinimapModule.GetPosition()) end, set = function(value) MinimapModule.SetPositionX(-value) end },
 			{ label = 'From the top edge', min = 0, max = floor(GetScreenHeight()), step = 1, get = function() local _, y = MinimapModule.GetPosition() return -y end, set = function(value) MinimapModule.SetPositionY(-value) end },
+		} },
+		{ tooltip = 'Size, border and rotation', title = 'Minimap', options = {
+			{ label = 'Size in pixels', min = 100, max = 600, step = 1, get = MinimapModule.GetSizePixels, set = MinimapModule.SetSizePixels, default = ShippedMapSize },
+			{ label = 'Border width', min = 0, max = 10, step = 1, get = function() return Interface().minimapBorderWidth end, set = MinimapModule.SetBorderWidth },
+			{ label = 'Rotate with you', separator = true, get = function() return Interface().rotateMinimap == true end, set = function(value)
+				Interface().rotateMinimap = value
+				MinimapModule.ToggleRotation(value)
+			end },
+			{ label = 'Hide the BluUI button', get = BUI.IsMinimapButtonHidden, set = BUI.SetMinimapButtonHidden },
 		} },
 	}, RefreshPreview)
 	return board
@@ -1128,7 +1121,7 @@ local function IconPicker(ui)
 end
 
 local function EyeTool(ui, tooltip, isOff, turn)
-	return { slot = 'icon', build = function(parent)
+	return { slot = 'icon', icon = 'eye', build = function(parent)
 		local button
 		button = ui.IconButton(parent, 'eye', tooltip, function()
 			turn(not isOff())
@@ -1234,7 +1227,7 @@ local function BarRows(ui, board, page)
 
 	local barRow = board:AddTools('Bar', nil, {
 		BarCombo(ui),
-		{ icon = 'text', tooltip = 'Rename this bar', title = 'Rename', options = {
+		{ icon = 'pencil', tooltip = 'Rename this bar', title = 'Rename', options = {
 			{ kind = 'input', label = 'Name', placeholder = 'Bar name', get = function() return EditingBar().name end, set = function(value)
 				value = strtrim(value)
 				if value ~= '' then EditingBar().name = value end
@@ -1324,14 +1317,14 @@ local function TextBoard(ui, parent, width)
 		title = 'Text',
 	}))
 	board:AddTools('Clock', 'The time in the corner of the map', {
-		{ kind = 'swatch', tooltip = 'Text color',
-			get = function() local color = Interface().minimapClockColor return color.r, color.g, color.b, 1 end,
-			set = function(red, green, blue) Interface().minimapClockColor = { r = red, g = green, b = blue } MinimapModule.RefreshClock() end },
-		{ entries = fonts, width = MENU_WIDTH,
-			get = function() return Interface().minimapClockFont end,
-			set = function(value) Interface().minimapClockFont = value MinimapModule.RefreshClock() end },
-		{ icon = 'text', tooltip = 'Size', title = 'Clock', options = {
+		{ icon = 'text', tooltip = 'Font, size and color', title = 'Clock', options = {
+			{ label = 'Font', entries = fonts, width = MENU_WIDTH,
+				get = function() return Interface().minimapClockFont end,
+				set = function(value) Interface().minimapClockFont = value MinimapModule.RefreshClock() end },
 			{ label = 'Size', min = 8, max = 24, step = 1, get = function() return Interface().minimapClockSize end, set = function(value) Interface().minimapClockSize = value MinimapModule.RefreshClock() end },
+			{ kind = 'swatch', label = 'Text color',
+				get = function() local color = Interface().minimapClockColor return color.r, color.g, color.b, 1 end,
+				set = function(red, green, blue) Interface().minimapClockColor = { r = red, g = green, b = blue } MinimapModule.RefreshClock() end },
 		} },
 		TextPlace('Clock', 'minimapClock', MinimapModule.RefreshClock),
 		{ tooltip = 'Format', title = 'Clock', options = {
@@ -1341,30 +1334,28 @@ local function TextBoard(ui, parent, width)
 		{ get = function() return Interface().minimapClock == true end, set = function(value) Interface().minimapClock = value MinimapModule.ToggleClock(value) end },
 	}, RefreshPreview)
 	board:AddTools('Zone name', 'The zone you are in, at the top of the map', {
-		{ kind = 'swatch', tooltip = 'Custom color',
-			get = function() local color = Interface().minimapZoneColor return color.r, color.g, color.b, 1 end,
-			set = function(red, green, blue)
-				Interface().minimapZoneColorCustom = true
-				Interface().minimapZoneColor = { r = red, g = green, b = blue }
-				MinimapModule.RefreshZoneText()
-			end },
-		{ entries = fonts, width = MENU_WIDTH,
-			get = function() return Interface().minimapZoneFont end,
-			set = function(value) Interface().minimapZoneFont = value MinimapModule.RefreshZoneText() end },
-		{ icon = 'text', tooltip = 'Size', title = 'Zone name', options = {
+		{ icon = 'text', tooltip = 'Font, size and color', title = 'Zone name', options = {
+			{ label = 'Font', entries = fonts, width = MENU_WIDTH,
+				get = function() return Interface().minimapZoneFont end,
+				set = function(value) Interface().minimapZoneFont = value MinimapModule.RefreshZoneText() end },
 			{ label = 'Size', min = 8, max = 24, step = 1, get = function() return Interface().minimapZoneSize end, set = function(value) Interface().minimapZoneSize = value MinimapModule.RefreshZoneText() end },
+			{ kind = 'swatch', label = 'Text color',
+				get = function() local color = Interface().minimapZoneColor return color.r, color.g, color.b, 1 end,
+				set = function(red, green, blue)
+					Interface().minimapZoneColorCustom = true
+					Interface().minimapZoneColor = { r = red, g = green, b = blue }
+					MinimapModule.RefreshZoneText()
+				end },
+			{ label = 'Your own color, off colors by zone type', get = function() return Interface().minimapZoneColorCustom == true end, set = function(value) Interface().minimapZoneColorCustom = value MinimapModule.RefreshZoneText() end },
 		} },
 		TextPlace('Zone name', 'minimapZone', MinimapModule.RefreshZoneText),
-		{ tooltip = 'Color', title = 'Zone name', options = {
-			{ label = 'Custom color, off colors by zone type', get = function() return Interface().minimapZoneColorCustom == true end, set = function(value) Interface().minimapZoneColorCustom = value MinimapModule.RefreshZoneText() end },
-		} },
 		{ get = function() return Interface().minimapZone == true end, set = function(value) Interface().minimapZone = value MinimapModule.ToggleZoneText(value) end },
 	}, RefreshPreview)
 	board:AddTools('Difficulty', 'Letters like M+10 or H25, or the instance banner', {
-		{ entries = fonts, width = MENU_WIDTH,
-			get = function() return Interface().minimapDifficultyFont end,
-			set = function(value) Interface().minimapDifficultyFont = value MinimapModule.RefreshDifficulty() end },
-		{ icon = 'text', tooltip = 'Size', title = 'Difficulty', options = {
+		{ icon = 'text', tooltip = 'Font and size', title = 'Difficulty', options = {
+			{ label = 'Font', entries = fonts, width = MENU_WIDTH,
+				get = function() return Interface().minimapDifficultyFont end,
+				set = function(value) Interface().minimapDifficultyFont = value MinimapModule.RefreshDifficulty() end },
 			{ label = 'Size', min = 8, max = 24, step = 1, get = function() return Interface().minimapDifficultySize end, set = function(value) Interface().minimapDifficultySize = value MinimapModule.RefreshDifficulty() end },
 		} },
 		TextPlace('Difficulty', 'minimapDifficulty', MinimapModule.RefreshDifficulty),
@@ -1403,7 +1394,7 @@ local function Panes(ui, shell, parent, width, item, page)
 	if item.id == 'map' then return { MapBoard(ui, parent, width) } end
 	if item.id == 'icons' then return IconsBoards(ui, parent, width, page) end
 	if item.id == 'text' then return { TextBoard(ui, parent, width) } end
-	return { DatatextBoard(ui, parent, width), BUI.DatatextsBoard(ui, parent, width, Bar(), page, ApplyDatatext, true) }
+	return { DatatextBoard(ui, parent, width), BUI.DatatextsBoard(ui, parent, width, Bar(), page, ApplyDatatext) }
 end
 
 BUI.PageEngine.RegisterPage('minimap', {
@@ -1429,7 +1420,7 @@ BUI.PageEngine.RegisterPage('minimap', {
 				{ icon = 'enable', get = function() return BUI.IsModuleEnabled('minimap') end, set = ConfirmModule },
 			},
 			preview = {
-				title = 'Live preview',
+				art = PREVIEW_ART,
 				build = function(card, kit) preview = BuildPreview(card, kit) end,
 				shown = function(item) return not BuffFramesPage.Owns(item.id) end,
 			},

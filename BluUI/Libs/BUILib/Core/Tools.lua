@@ -7,14 +7,16 @@ local Motion = BUILib.Motion
 
 local TOOL_GAP = 12
 local GROUP_GAP = 8
-local SLOT_ORDER = { 'box', 'erase', 'switch', 'toggle', 'position', 'reset', 'settings', 'text', 'icon', 'button', 'menu', 'slider', 'input', 'swatch' }
+local SLOT_ORDER = { 'box', 'erase', 'switch', 'toggle', 'reset', 'settings', 'text', 'position', 'icon', 'button', 'menu', 'slider', 'input', 'swatch' }
 local ALIGNED = { box = true, erase = true, switch = true, toggle = true, position = true, reset = true, settings = true, text = true }
-local BOX_KINDS = { colorbox = true, barslider = true, onoff = true }
+-- same order on every row, icons not listed sit between the T and the cog
+local ICON_ORDER = { location = 1, resize = 2, text = 3, cog = 5, eye = 6, x = 7 }
+local OTHER_ICONS = 4
+local BOX_KINDS = { colorbox = true, onoff = true }
 local BOX_WIDTH = 200
 local BOX_SWATCH = 20
 local BOX_PAD = 5
 local BOX_INSET = 3
-local BAR_FILL_ALPHA = 0.35
 local ON_OFF = { { value = false, text = 'Off' }, { value = true, text = 'On' } }
 local SLIDE_TIME = 0.18
 local MENU_WIDTH = 150
@@ -65,6 +67,23 @@ local function Slot(tool)
 	if BOX_KINDS[kind] then return 'box' end
 	return kind
 end
+
+local function IconPlace(tool)
+	local icon = tool.icon or tool.options and 'cog'
+	return ICON_ORDER[icon] or OTHER_ICONS
+end
+
+local function InOrder(tools)
+	local sorted, given = {}, {}
+	for index, tool in ipairs(tools) do sorted[index], given[tool] = tool, index end
+	table.sort(sorted, function(first, second)
+		local firstPlace, secondPlace = IconPlace(first), IconPlace(second)
+		if firstPlace ~= secondPlace then return firstPlace < secondPlace end
+		return given[first] < given[second]
+	end)
+	return sorted, given
+end
+Layout.ToolsInOrder = InOrder
 
 local function Hex(red, green, blue)
 	return ('#%02X%02X%02X'):format(math.floor(red * 255 + 0.5), math.floor(green * 255 + 0.5), math.floor(blue * 255 + 0.5))
@@ -151,61 +170,6 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 			local red, green, blue, alpha = tool.get()
 			swatch.fill:SetVertexColor(red, green, blue, tool.opacity and alpha or 1)
 			code:SetText(Hex(red, green, blue))
-		end)
-		return box
-	end
-
-	function kit.BarSlider(parent, tool, after)
-		local box = ControlBox(parent)
-		local step = tool.step or 1
-		local set = Changed(tool, after)
-		local slider = CreateFrame('Slider', nil, box)
-		slider:SetAllPoints()
-		slider:SetOrientation('HORIZONTAL')
-		slider:SetMinMaxValues(tool.min, tool.max)
-		slider:SetValueStep(step)
-		slider:SetObeyStepOnDrag(true)
-		slider:SetThumbTexture(Widget.WHITE)
-		local thumb = slider:GetThumbTexture()
-		thumb:SetSize(2, CONTROL_HEIGHT - 2)
-		thumb:SetDrawLayer('OVERLAY')
-		window:Paint(thumb, 'text')
-		local fill = kit.Fill(slider, 'accent', 'ARTWORK')
-		fill:SetPoint('LEFT', 1, 0)
-		fill:SetPoint('RIGHT', thumb, 'CENTER')
-		fill:SetHeight(CONTROL_HEIGHT - 2)
-		fill:SetAlpha(BAR_FILL_ALPHA)
-		local readout = CreateFrame('Frame', nil, box)
-		readout:SetAllPoints()
-		readout:SetFrameLevel(slider:GetFrameLevel() + 2)
-		local number = kit.Text(readout, '', 12, 'text', nil, 'control')
-		local fontPath, fontSize = number:GetFont()
-		BUILib.WriteFont(number, fontPath, fontSize, 'OUTLINE')
-		number:SetPoint('RIGHT', -(BOX_PAD + 6), 0)
-		local function Snap(value)
-			local snapped = tool.min + math.floor((value - tool.min) / step + 0.5) * step
-			return math.max(tool.min, math.min(tool.max, snapped))
-		end
-		local function Show(value)
-			number:SetText(step >= 1 and ('%d'):format(value) or ('%.2f'):format(value))
-		end
-		local holding = false
-		slider:SetScript('OnValueChanged', function(_, value, userInput)
-			if holding then return end
-			value = Snap(value)
-			Show(value)
-			if userInput then set(value) end
-		end)
-		if tool.tooltip then
-			slider:SetScript('OnEnter', function(self) Widget.ShowTip(self, tool.tooltip) end)
-			slider:SetScript('OnLeave', Widget.HideTip)
-		end
-		kit.Bind(box, function()
-			local value = Snap(tool.get())
-			holding = true
-			slider:SetValue(value)
-			holding = false
-			Show(value)
 		end)
 		return box
 	end
@@ -386,11 +350,10 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 			return kit.ColorSwatch(parent, tool, after)
 		elseif kind == 'colorbox' then
 			return kit.ColorBox(parent, tool, after)
-		elseif kind == 'barslider' then
-			return kit.BarSlider(parent, tool, after)
 		elseif kind == 'onoff' then
 			return kit.OnOff(parent, tool, after)
 		elseif kind == 'slider' then
+			compact = compact or tool.compact
 			return kit.Slider(parent, tool.width or (compact and POP_SLIDER or POP_CONTROL), { min = tool.min, max = tool.max, step = tool.step, get = tool.get, set = Changed(tool, after), compact = compact })
 		elseif kind == 'input' then
 			return kit.Input(parent, tool.width or POP_CONTROL, { placeholder = tool.placeholder, square = tool.square, get = tool.get, set = Changed(tool, after) })
@@ -399,10 +362,11 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 	end
 
 	function kit.Tools(row, tools, after)
+		local sorted, given = InOrder(tools)
 		local controls, groups, widths = {}, {}, {}
-		for index, tool in ipairs(tools) do
+		for _, tool in ipairs(sorted) do
 			local control = kit.Tool(row, tool, after)
-			controls[tool.key or index] = control
+			controls[tool.key or given[tool]] = control
 			local slot = Slot(tool)
 			local group = groups[slot] or {}
 			groups[slot] = group

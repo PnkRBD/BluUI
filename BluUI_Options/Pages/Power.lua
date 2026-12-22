@@ -164,7 +164,7 @@ end
 
 local function FontMenu(key)
 	local general = BUI.GetDB().general
-	return { entries = fonts, width = MENU_WIDTH, get = function() return general[key] or BUI.C.GLOBAL_OPTION end, set = function(value)
+	return { label = 'Font', entries = fonts, width = MENU_WIDTH, get = function() return general[key] or BUI.C.GLOBAL_OPTION end, set = function(value)
 		general[key] = value ~= BUI.C.GLOBAL_OPTION and value or nil
 	end, default = function() return BUI.FactoryOf(general)[key] or BUI.C.GLOBAL_OPTION end }
 end
@@ -336,9 +336,9 @@ local function PrimaryBoards(ui, parent, width, page)
 		}, Apply)
 		TickRow(board, db, Apply)
 		board:AddTools('Bar text', 'The value on the bar', {
-			Channels(db, 'barTextColor', 'Text color'),
-			FontMenu('powerFont'),
 			TextIcon('Bar text', {
+				FontMenu('powerFont'),
+				Channels(db, 'barTextColor', 'Text color'),
 				Option(db, 'Text size', 'barTextSize', { min = 8, max = 50, step = 1 }),
 				Inverse(db, 'Percent sign', 'hidePercentSign'),
 				Layer(db, 'textStrata'),
@@ -348,9 +348,9 @@ local function PrimaryBoards(ui, parent, width, page)
 		}, Apply)
 	else
 		board:AddTools('Text', 'Size, color and font of the number', {
-			Channels(db, 'textColor', 'Text color'),
-			FontMenu('powerFont'),
 			TextIcon('Text', {
+				FontMenu('powerFont'),
+				Channels(db, 'textColor', 'Text color'),
 				Option(db, 'Text size', 'textSize', { min = 10, max = 50, step = 1 }),
 				Inverse(db, 'Percent sign', 'hidePercentSign'),
 				Layer(db, 'frameStrata'),
@@ -493,9 +493,9 @@ local function SecondaryBoards(ui, parent, width, page)
 		if textOnly then
 			ClassColorCell()
 			board:AddTools('Text', 'Size, color and font of the number', {
-				Channels(db, 'runeTextColor', 'Text color'),
-				FontMenu('secondaryPowerFont'),
 				TextIcon('Text', {
+					FontMenu('secondaryPowerFont'),
+					Channels(db, 'runeTextColor', 'Text color'),
 					Option(db, 'Text size', 'runeTextSize', { min = 10, max = 50, step = 1 }),
 					Toggle(db, 'Show the maximum', 'runeShowMax'),
 					Layer(db, 'textStrata'),
@@ -503,9 +503,9 @@ local function SecondaryBoards(ui, parent, width, page)
 			}, Apply)
 		else
 			board:AddTools('Rune cooldown', 'Countdown on recharging runes', {
-				Channels(db, 'runeCooldownColor', 'Text color'),
-				FontMenu('secondaryPowerFont'),
 				TextIcon('Rune cooldown', {
+					FontMenu('secondaryPowerFont'),
+					Channels(db, 'runeCooldownColor', 'Text color'),
 					Option(db, 'Text size', 'runeCooldownSize', { min = 6, max = 20, step = 1 }),
 					Layer(db, 'textStrata'),
 				}),
@@ -516,9 +516,9 @@ local function SecondaryBoards(ui, parent, width, page)
 		if textOnly then
 			ClassColorCell()
 			board:AddTools('Text', 'Size, color and font', {
-				Channels(db, 'staggerTextColor', 'Text color'),
-				FontMenu('secondaryPowerFont'),
 				TextIcon('Text', {
+					FontMenu('secondaryPowerFont'),
+					Channels(db, 'staggerTextColor', 'Text color'),
 					OnUnlessOff(db, 'Show the value', 'staggerShowValue'),
 					OnUnlessOff(db, 'Show the percent', 'staggerShowPercent'),
 					Option(db, 'Text size', 'textSize', { min = 10, max = 50, step = 1 }),
@@ -527,9 +527,9 @@ local function SecondaryBoards(ui, parent, width, page)
 			}, Apply)
 		else
 			board:AddTools('Bar text', 'The stagger value on the bar', {
-				Channels(db, 'staggerValueColor', 'Text color'),
-				FontMenu('secondaryPowerFont'),
 				TextIcon('Bar text', {
+					FontMenu('secondaryPowerFont'),
+					Channels(db, 'staggerValueColor', 'Text color'),
 					OnUnlessOff(db, 'Show the value', 'staggerShowValue'),
 					OnUnlessOff(db, 'Show the percent', 'staggerShowPercent'),
 					Option(db, 'Text size', 'staggerValueSize', { min = 8, max = 50, step = 1 }),
@@ -543,9 +543,9 @@ local function SecondaryBoards(ui, parent, width, page)
 		if textOnly then
 			ClassColorCell()
 			board:AddTools('Text', 'Size, color and font of the number', {
-				Channels(db, prefix .. 'TextColor', 'Text color', nil, function() return Secondary.GetBarColor(config) end),
-				FontMenu('secondaryPowerFont'),
 				TextIcon('Text', {
+					FontMenu('secondaryPowerFont'),
+					Channels(db, prefix .. 'TextColor', 'Text color', nil, function() return Secondary.GetBarColor(config) end),
 					Toggle(db, 'Show the percent', prefix .. 'ShowPercent'),
 					Option(db, 'Text size', 'textSize', { min = 10, max = 50, step = 1 }),
 					Layer(db, 'textStrata'),
@@ -553,9 +553,9 @@ local function SecondaryBoards(ui, parent, width, page)
 			}, Apply)
 		else
 			board:AddTools('Bar text', 'The value on the bar', {
-				Channels(db, prefix .. 'ValueColor', 'Text color'),
-				FontMenu('secondaryPowerFont'),
 				TextIcon('Bar text', {
+					FontMenu('secondaryPowerFont'),
+					Channels(db, prefix .. 'ValueColor', 'Text color'),
 					Toggle(db, 'Show the percent', prefix .. 'ShowPercent'),
 					Toggle(db, 'Hide the percent sign', prefix .. 'HidePercentSign'),
 					Option(db, 'Text size', prefix .. 'ValueSize', { min = 8, max = 50, step = 1 }),
@@ -570,9 +570,9 @@ local function SecondaryBoards(ui, parent, width, page)
 		if textOnly then
 			ClassColorCell()
 			board:AddTools('Text', 'Size, color and font of the number', {
-				Channels(db, prefix .. 'TextColor', 'Text color', nil, function() return Secondary.GetResourceColor(config) end),
-				FontMenu('secondaryPowerFont'),
 				TextIcon('Text', {
+					FontMenu('secondaryPowerFont'),
+					Channels(db, prefix .. 'TextColor', 'Text color', nil, function() return Secondary.GetResourceColor(config) end),
 					Toggle(db, 'Show the maximum', prefix .. 'ShowMax'),
 					Option(db, 'Text size', 'textSize', { min = 10, max = 50, step = 1 }),
 					Layer(db, 'textStrata'),
@@ -580,9 +580,9 @@ local function SecondaryBoards(ui, parent, width, page)
 			}, Apply)
 		else
 			board:AddTools('Count', 'The number on the segments', {
-				Channels(db, prefix .. 'ValueColor', 'Text color'),
-				FontMenu('secondaryPowerFont'),
 				TextIcon('Count', {
+					FontMenu('secondaryPowerFont'),
+					Channels(db, prefix .. 'ValueColor', 'Text color'),
 					Option(db, 'Text size', prefix .. 'CenterTextSize', { min = 8, max = 50, step = 1 }),
 					Layer(db, 'textStrata'),
 				}),

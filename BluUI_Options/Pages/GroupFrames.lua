@@ -137,7 +137,7 @@ local function TextOptions(text, extra)
 	if extra then
 		for _, option in ipairs(extra) do options[#options + 1] = option end
 	end
-	return { icon = 'text', tooltip = 'Size and placement', title = 'Text', options = options }
+	return { icon = 'text', tooltip = 'Size, color and placement', title = 'Text', options = options }
 end
 
 local PLACEMENT_BY_POINTS = {}
@@ -230,7 +230,6 @@ local function AurasBoards(ui, parent, width, key)
 				local player = BUI.GetDB().unitFrames.player
 				player.debuffHighlightBar = TINT_MODES[value] == true
 				if player.debuffHighlightBar then player.debuffHighlightStyle = value end
-				BUI.UnitFrames.InvalidateSettingsCache()
 				BUI.UnitFrames:Refresh()
 				return
 			end
@@ -455,24 +454,21 @@ local function FramesBoard(ui, parent, width, key)
 	})
 	text:AddTools('Font', 'Shared by all text on the frames', { Menu(section, 'font', fonts, WIDE_MENU) }, Refresh)
 	text:AddTools('Name', nil, {
-		Color(section.name, 'Name color', 'color'),
-		TextOptions(section.name, { Option(section, 'Max letters, 0 for all', 'nameMaxLength', { min = 0, max = 20, step = 1 }) }),
+		TextOptions(section.name, { Color(section.name, 'Name color', 'color'), Option(section, 'Max letters, 0 for all', 'nameMaxLength', { min = 0, max = 20, step = 1 }) }),
 		Toggle(section, nil, 'showName'),
 	}, Refresh)
 	text:AddTools('Health text', nil, {
-		Color(section.hpText, 'Text color', 'color'),
 		Color(section, 'Absorb color', 'absorbColor'),
 		Menu(section.hpText, 'format', HP_FORMATS, WIDE_MENU),
-		TextOptions(section.hpText, { Toggle(section.hpText, 'Class color', 'classColor') }),
+		TextOptions(section.hpText, { Color(section.hpText, 'Text color', 'color'), Toggle(section.hpText, 'Class color', 'classColor') }),
 		Toggle(section, nil, 'showHpText'),
 	}, function()
 		Refresh()
 		Colors()
 	end)
 	text:AddTools('Power text', nil, {
-		Color(section.pwrText, 'Text color', 'color'),
 		Menu(section.pwrText, 'format', POWER_FORMATS, WIDE_MENU),
-		TextOptions(section.pwrText, { Toggle(section.pwrText, 'Class color', 'classColor') }),
+		TextOptions(section.pwrText, { Color(section.pwrText, 'Text color', 'color'), Toggle(section.pwrText, 'Class color', 'classColor') }),
 		Toggle(section, nil, 'showPwrText'),
 	}, function()
 		Refresh()
@@ -483,10 +479,9 @@ local function FramesBoard(ui, parent, width, key)
 	statusTools[#statusTools + 1] = Toggle(section, nil, 'showStatusText')
 	text:AddTools('Status text', 'Dead, ghost, offline, AFK and DND labels. The colors live on the Unit Frames Appearance pane.', statusTools, Refresh)
 	if isParty then
-		local keystone = TextOptions(section.keystone)
+		local keystone = TextOptions(section.keystone, { Color(section.keystone, 'Key color', 'color') })
 		table.remove(keystone.options, 2)
 		text:AddTools('Mythic+ key', 'Party keystones, hidden once a run starts', {
-			Color(section.keystone, 'Key color', 'color'),
 			keystone,
 			Toggle(section, nil, 'showKeystone'),
 		}, Refresh)
@@ -536,16 +531,12 @@ local function GeneralBoards(ui, parent, width)
 		description = 'Party and raid frames rebuilt, replacing the Blizzard group frames.',
 	})
 	if C_AddOns.IsAddOnLoaded('BluFrames') then
-		board:AddRow('Standalone Blu Frames detected', 'Your settings were imported, but the module stays idle while the standalone addon runs. Remove it, then reload')
+		board:AddRow('Standalone Blu Frames detected', 'This module stays idle while the standalone addon runs. Remove it, then reload')
 	end
 	board:AddSwitch('Hide the Blizzard frames', function() return config.hideBlizzardFrames ~= false end, function(value)
 		config.hideBlizzardFrames = value
 		if value then
-			if GroupFrames.IsActive() then
-				GroupFrames.HideBlizzardParty()
-				GroupFrames.HideBlizzardRaid()
-				GroupFrames.HideBlizzardRaidManager()
-			end
+			if GroupFrames.IsActive() then GroupFrames.HideBlizzardFrames() end
 			return
 		end
 		Modals.Confirm({

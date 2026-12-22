@@ -44,6 +44,13 @@ end
 local function CardArt(card, width, height, art)
 	local picture = card:CreateTexture(nil, 'BACKGROUND', nil, 1)
 	picture:SetAllPoints()
+	if art.file then
+		-- our own pictures are twice as wide as tall, show the middle
+		local cut = (1 - 2 * height / width) / 2
+		picture:SetTexture(art.file)
+		picture:SetTexCoord(0, 1, cut, 1 - cut)
+		return
+	end
 	local info = C_Texture.GetAtlasInfo(art.atlas)
 	if not info then return end
 	-- blizzard baked a dark smudge around it, cut that off
@@ -70,6 +77,7 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 		card:SetSize(width, height)
 		kit.Fill(card, 'card', 'BACKGROUND'):SetAllPoints()
 		if art then CardArt(card, width, height, art) end
+		if not title then return card end
 		local dot = kit.Disc(card, LIVE_DOT, 'positive')
 		dot:SetPoint('LEFT', card, 'TOPLEFT', CARD_PAD, -LIVE_Y)
 		kit.Shadowed(card, title:upper(), 10):SetPoint('LEFT', dot, 'RIGHT', LIVE_GAP, 0)

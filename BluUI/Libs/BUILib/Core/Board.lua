@@ -842,7 +842,7 @@ end
 function Grid:AddTools(name, sub, tools, after)
 	local kit = self.kit
 	local groups = {}
-	for _, tool in ipairs(tools) do
+	for _, tool in ipairs((Layout.ToolsInOrder(tools))) do
 		local slot = Layout.ToolSlot(tool)
 		groups[slot] = groups[slot] or {}
 		table.insert(groups[slot], tool)
