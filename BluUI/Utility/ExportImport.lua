@@ -3,31 +3,6 @@ local LibSerialize = LibStub("LibSerialize")
 local LibDeflate = LibStub("LibDeflate")
 local DeepCopy = BUI.Tools.DeepCopy
 
-local LegacyKeyMigrations = {
-    { from = "hideName",       to = "showName" },
-    { from = "hideHealthText", to = "showHealthText" },
-    { from = "hidePower",      to = "showPower" },
-}
-
-local function StripLegacyHideKeys(unitSettings)
-    if not unitSettings then return end
-    for _, migration in ipairs(LegacyKeyMigrations) do
-        if unitSettings[migration.from] ~= nil then
-            if unitSettings[migration.to] == nil then unitSettings[migration.to] = not unitSettings[migration.from] end
-            unitSettings[migration.from] = nil
-        end
-    end
-end
-
-local LEGACY_UNIT_KEYS = { "player", "target", "focus", "pet", "targettarget", "focustarget", "boss" }
-
-local function MigrateLegacyKeysInUnitFrames(data)
-    if not data.unitFrames then return end
-    for _, unitKey in ipairs(LEGACY_UNIT_KEYS) do
-        StripLegacyHideKeys(data.unitFrames[unitKey])
-    end
-end
-
 local function ProfileExists(aceDB, name)
     for _, profile in pairs(aceDB:GetProfiles()) do
         if profile == name then return true end
@@ -149,7 +124,6 @@ local function KeepImportedLook(look, profileName)
 end
 
 local function ApplyImportData(db, data, selectedKeys)
-    MigrateLegacyKeysInUnitFrames(data)
     local keySet
     if selectedKeys then
         keySet = {}
@@ -186,7 +160,6 @@ local function SerializeProfile(db, profileName)
             exportData[key] = DeepCopyClean(value)
         end
     end
-    MigrateLegacyKeysInUnitFrames(exportData)
     CompletePartialArrays(exportData, BUI.Defaults.profile)
     exportData._migrations = MigrationMarkers(db.general)
     exportData._savedTheme = ActiveSavedTheme(db)
@@ -196,9 +169,7 @@ local function SerializeProfile(db, profileName)
 end
 
 local function ExportSettings()
-    local aceDB = BUI.GetAceDB()
-    if not aceDB then return nil, "Database not available" end
-    local profileName = aceDB:GetCurrentProfile()
+    local profileName = BUI.db:GetCurrentProfile()
     return SerializeProfile(BUI.GetDB(), profileName), profileName
 end
 
@@ -206,7 +177,7 @@ local function DecodeImportString(importString)
     if not importString or importString == "" then return nil, "Empty import string" end
 
     importString = importString:gsub("^%s+", ""):gsub("%s+$", "")
-    if not (importString:match("^BUI2=") or importString:match("^AUI2=")) then return nil, "Not a BUI2 string" end
+    if not importString:match("^BUI2=") then return nil, "Not a BUI2 string" end
 
     local decoded = LibDeflate:DecodeForPrint(importString:sub(6))
     if not decoded then return nil, "Failed to decode string" end
@@ -218,9 +189,7 @@ local function DecodeImportString(importString)
     if not success then return nil, "Failed to deserialize: " .. tostring(data) end
 
     if type(data) ~= "table" then return nil, "Invalid data format" end
-    if data._addon ~= "BluUI" and data._addon ~= "AzortharionUI" then return nil, "Not a BluUI or AzortharionUI profile" end
-
-    BUI.FixLegacyValues(data)
+    if data._addon ~= "BluUI" then return nil, "Not a BluUI profile" end
 
     return data
 end
@@ -240,8 +209,7 @@ local function ImportSettings(importString, forceOverwrite)
     if not data then return false, errorMessage end
 
     local profileName = UsableProfileName(data._profileName)
-    local aceDB = BUI.GetAceDB()
-    if not aceDB then return false, "Database not available" end
+    local aceDB = BUI.db
 
     if ProfileExists(aceDB, profileName) and not forceOverwrite then
         return "conflict", profileName, data
@@ -346,26 +314,20 @@ local function GetNumericTemplate(defaults)
     return nil
 end
 
-local function WalkKeys(saved, defaults, prefix, result, nilKeys, deprecatedSet, protectedSet, doDelete)
-    local deleted = 0
-
+local function WalkKeys(saved, defaults, prefix, result)
     for key, value in pairs(saved) do
         if type(key) == 'string' and not key:match('^_') then
             local path = prefix and (prefix .. '.' .. key) or key
             local defaultValue = defaults and defaults[key]
 
-            if protectedSet[path] then
+            if BUI.LiveOverrideKeys[path] then
                 result.protected[#result.protected + 1] = path
-            elseif deprecatedSet[path] then
+            elseif BUI.DeprecatedKeys[path] then
                 result.deprecated[#result.deprecated + 1] = path
-                if doDelete then
-                    saved[key] = nil
-                    deleted = deleted + 1
-                end
-            elseif defaultValue == nil and not nilKeys[key] then
+            elseif defaultValue == nil and not BUI.NilDefaultKeys[key] then
                 result.unknown[#result.unknown + 1] = path
             elseif type(value) == 'table' and type(defaultValue) == 'table' and HasStringKeys(defaultValue) then
-                deleted = deleted + WalkKeys(value, defaultValue, path, result, nilKeys, deprecatedSet, protectedSet, doDelete)
+                WalkKeys(value, defaultValue, path, result)
             end
         end
     end
@@ -376,22 +338,16 @@ local function WalkKeys(saved, defaults, prefix, result, nilKeys, deprecatedSet,
             for key, value in pairs(saved) do
                 if type(key) == 'number' and type(value) == 'table' then
                     local path = prefix and (prefix .. '[' .. key .. ']') or ('[' .. key .. ']')
-                    deleted = deleted + WalkKeys(value, template, path, result, nilKeys, deprecatedSet, protectedSet, doDelete)
+                    WalkKeys(value, template, path, result)
                 end
             end
         end
     end
-
-    return deleted
 end
 
 local function ClassifyData(data)
     local result = { deprecated = {}, protected = {}, unknown = {} }
-    WalkKeys(data, BUI.Defaults.profile, nil, result,
-        BUI.NilDefaultKeys,
-        BUI.DeprecatedKeys,
-        BUI.LiveOverrideKeys,
-        false)
+    WalkKeys(data, BUI.Defaults.profile, nil, result)
     table.sort(result.deprecated)
     table.sort(result.protected)
     table.sort(result.unknown)
@@ -405,7 +361,6 @@ local function GetDefaultProfileData()
         local data = DecodeImportString(BUI.DefaultProfileString)
         if data then
             data._version, data._addon, data._profileName, data._cdmLayoutData = nil, nil, nil, nil
-            MigrateLegacyKeysInUnitFrames(data)
         end
         defaultProfileData = data or false
     end
@@ -540,7 +495,7 @@ local function OfferCDMLayouts(data, andThen)
 end
 
 local function DoImport(data, profileKey)
-    local aceDB = BUI.GetAceDB()
+    local aceDB = BUI.db
     data._version, data._addon, data._profileName = nil, nil, nil
 
     local currentRaw = DeepCopy(aceDB.profiles[profileKey] or {})

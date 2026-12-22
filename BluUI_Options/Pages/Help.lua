@@ -40,7 +40,7 @@ local function GatherDiagnostics()
 
 	Section('BluUI')
 	Row('Version', BUI.Version)
-	Row('Profile', BUI.GetAceDB():GetCurrentProfile())
+	Row('Profile', BUI.db:GetCurrentProfile())
 	Row('Theme', theme.name or 'Custom')
 	local fonts = theme.fonts or {}
 	Row('Window font', fonts.base or 'Default')

@@ -39,10 +39,6 @@ local PANE_IDS = { 'profiles', 'transfer', 'addons', 'specs' }
 
 local Window, RebuildPage = BUI.OptionsKit.Window, BUI.OptionsKit.RebuildPage
 
-local function AceDB()
-    return BUI.GetAceDB()
-end
-
 local function ToastOptions()
     return { style = 'bar', position = 'bottom', parent = Window().frame }
 end
@@ -132,13 +128,13 @@ end
 
 local function SortedProfiles()
     local names = {}
-    for _, name in pairs(AceDB():GetProfiles()) do names[#names + 1] = name end
+    for _, name in pairs(BUI.db:GetProfiles()) do names[#names + 1] = name end
     table.sort(names, function(first, second) return first:lower() < second:lower() end)
     return names
 end
 
 local function Exists(name)
-    for _, existing in pairs(AceDB():GetProfiles()) do
+    for _, existing in pairs(BUI.db:GetProfiles()) do
         if existing == name then return true end
     end
     return false
@@ -149,12 +145,12 @@ local function RebuildAllPages()
 end
 
 local function SwitchTo(name)
-    AceDB():SetProfile(name)
+    BUI.db:SetProfile(name)
     Notify('Now using "' .. name .. '"', DescribeProfile(name))
 end
 
 local function RequestSwitch(name)
-    if name == AceDB():GetCurrentProfile() then return end
+    if name == BUI.db:GetCurrentProfile() then return end
     if BUI.SpecProfiles.IsEnabled() then
         Modals.Confirm({
             title = 'Spec Profiles Are On',
@@ -169,7 +165,7 @@ local function RequestSwitch(name)
 end
 
 local function CreateProfile(name, copyFrom, switchToIt)
-    local aceDB = AceDB()
+    local aceDB = BUI.db
     local previous = aceDB:GetCurrentProfile()
     BUI._suppressProfileCallback = true
     aceDB:SetProfile(name)
@@ -182,7 +178,7 @@ local function CreateProfile(name, copyFrom, switchToIt)
 end
 
 local function RenameProfile(oldName, newName)
-    local aceDB = AceDB()
+    local aceDB = BUI.db
     local affected = {}
     for charKey, value in pairs(aceDB.sv.profileKeys) do
         if value == oldName then affected[#affected + 1] = charKey end
@@ -201,14 +197,14 @@ local function RenameProfile(oldName, newName)
 end
 
 local function DeleteProfile(name)
-    AceDB():DeleteProfile(name, true)
+    BUI.db:DeleteProfile(name, true)
     DropReferences(name)
     Notify('Deleted "' .. name .. '"', 'Characters that used it fall back to Default')
     RebuildPage()
 end
 
 local function UseEverywhere(name)
-    local aceDB = AceDB()
+    local aceDB = BUI.db
     for charKey in pairs(aceDB.sv.profileKeys) do aceDB.sv.profileKeys[charKey] = name end
     aceDB.global.defaultProfile = name
     Notify('"' .. name .. '" set on every character', 'New characters will start on it too')
@@ -255,7 +251,7 @@ local function OpenPicker(anchorFrame, config)
 end
 
 local function OpenNewMenu(anchorFrame)
-    local current = AceDB():GetCurrentProfile()
+    local current = BUI.db:GetCurrentProfile()
     OpenMenu({
         { text = 'Create A Profile', title = true },
         { text = 'Empty profile', callback = function()
@@ -284,7 +280,7 @@ local function OpenNewMenu(anchorFrame)
 end
 
 local function OpenProfileMenu(name, anchorFrame)
-    local isActive = name == AceDB():GetCurrentProfile()
+    local isActive = name == BUI.db:GetCurrentProfile()
     local isDefault = name == DEFAULT_NAME
     local items = { { text = name, title = true } }
     local function Add(item) items[#items + 1] = item end
@@ -321,7 +317,7 @@ local function OpenProfileMenu(name, anchorFrame)
                 message = 'Put every setting in "' .. name .. '" back to BluUI defaults?\n\nThis cannot be undone.',
                 confirmText = 'Reset',
                 onConfirm = function()
-                    AceDB():ResetProfile()
+                    BUI.db:ResetProfile()
                     Notify('Reset "' .. name .. '"', 'Back to BluUI defaults')
                 end,
             })
@@ -340,7 +336,7 @@ local function OpenProfileMenu(name, anchorFrame)
                                 '"?\n\n"' .. other .. '" itself is left alone.',
                             confirmText = 'Copy',
                             onConfirm = function()
-                                AceDB():CopyProfile(other, true)
+                                BUI.db:CopyProfile(other, true)
                                 Notify('Copied "' .. other .. '"', 'Into "' .. name .. '"')
                             end,
                         })
@@ -376,7 +372,7 @@ local function OpenProfileMenu(name, anchorFrame)
 end
 
 local function ProfileCards()
-    local current = AceDB():GetCurrentProfile()
+    local current = BUI.db:GetCurrentProfile()
     local cards = {}
     for _, name in ipairs(SortedProfiles()) do
         local specs = SpecsUsing(name)
@@ -423,7 +419,7 @@ local function SpecSection(ui, shell, parent, width)
         icon:SetMask(BUILib.GetLibMedia('circle_mask'))
         ui.RowTitle(specRow, spec.name, 'Loaded whenever you play ' .. spec.name, ui.NAME_X, NAME_WIDTH)
         local dropdown = ui.Dropdown(specRow, DROPDOWN_WIDTH, function()
-            local paired = SpecProfiles.GetProfileForSpec(spec.id) or AceDB():GetCurrentProfile()
+            local paired = SpecProfiles.GetProfileForSpec(spec.id) or BUI.db:GetCurrentProfile()
             local items = {}
             for _, name in ipairs(SortedProfiles()) do
                 items[#items + 1] = { text = name, checked = name == paired, callback = function()
@@ -436,7 +432,7 @@ local function SpecSection(ui, shell, parent, width)
         dropdown:SetPoint('LEFT', PROFILE_COLUMN, 0)
         ui.Bind(specRow, function()
             specRow:SetAlpha(SpecProfiles.IsEnabled() and 1 or DIM_ALPHA)
-            dropdown.label:SetText(SpecProfiles.GetProfileForSpec(spec.id) or AceDB():GetCurrentProfile())
+            dropdown.label:SetText(SpecProfiles.GetProfileForSpec(spec.id) or BUI.db:GetCurrentProfile())
         end)
     end
     return section
@@ -605,36 +601,20 @@ local function TransferSection(ui, shell, parent, width)
 end
 
 local function OtherAddonsSection(ui, parent, width)
-    local azorInstalled = C_AddOns.DoesAddOnExist('AzortharionUI')
-    local azorPending = type(AzortharionUI_DB) == 'table'
-        or (BluUI_DB.__azorImportDeclined and not (BluUI_DB.__adoptedLegacySettings or BluUI_DB.__adoptedLegacySettings_v2))
     local platynator = Platynator and Platynator.API and Platynator.API.ImportString
 
     local board = ui.Board(parent, width, {
         stacked = true,
         title = 'Other addons',
-        description = 'Bring an older setup across, or hand the BluUI nameplate profile to Platynator.',
+        description = 'Give the BluUI nameplate profile to Platynator.',
     })
-    local function Action(name, sub, text, onClick)
-        local row = board:AddRow(name, sub, BUTTON_ROOM)
-        ui.Button(row, text, 'control', onClick):SetPoint('RIGHT', -ui.ROW_INSET, 0)
+    if not platynator then
+        board:AddRow('Nothing to import', 'This fills in when Platynator is installed')
+        return board
     end
-    if azorInstalled then
-        Action('AzortharionUI profiles', 'Replaces every BluUI profile with a fresh copy of your AzortharionUI ones, then reloads', 'Copy and reload', function()
-            Modals.Confirm({
-                title = 'Copy AzortharionUI Profiles',
-                message = 'Replace ALL BluUI profiles with your current AzortharionUI profiles?\n\nThe UI will reload.',
-                confirmText = 'Copy & Reload',
-                onConfirm = BUI.ImportAzorProfiles,
-            })
-        end)
-    elseif azorPending then
-        board:AddRow('AzortharionUI profiles', 'AzortharionUI is uninstalled. Reinstall it to import.')
-    end
-    if platynator then
-        Action('Platynator nameplates', 'Adds the BluUI profile to Platynator. Updated ' .. BUI.PlatynatorProfileDate .. '.', 'Import', BUI.ImportPlatynatorProfile)
-    end
-    if not azorInstalled and not azorPending and not platynator then board:AddRow('Nothing to bring across', 'This fills in when a supported addon is installed') end
+
+    local row = board:AddRow('Platynator nameplates', 'Adds the BluUI profile to Platynator. Updated ' .. BUI.PlatynatorProfileDate .. '.', BUTTON_ROOM)
+    ui.Button(row, 'Import', 'control', BUI.ImportPlatynatorProfile):SetPoint('RIGHT', -ui.ROW_INSET, 0)
     return board
 end
 

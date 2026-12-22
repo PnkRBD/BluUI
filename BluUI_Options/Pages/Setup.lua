@@ -130,14 +130,14 @@ local function WriteLook(profile, look, withTheme, withScale)
 end
 
 local function ProfileExists(name)
-	for _, existing in pairs(BUI.GetAceDB():GetProfiles()) do
+	for _, existing in pairs(BUI.db:GetProfiles()) do
 		if existing == name then return true end
 	end
 	return false
 end
 
 local function CommitProfile()
-	local aceDB = BUI.GetAceDB()
+	local aceDB = BUI.db
 	if not pendingProfile or pendingProfile == aceDB:GetCurrentProfile() then return end
 	local edited = CaptureLook(BUI.GetDB())
 	WriteLook(BUI.GetDB(), lookSnapshot, true, true)
@@ -152,7 +152,7 @@ end
 
 local function KeptProfiles()
 	local keep = { Default = true }
-	keep[BUI.GetAceDB():GetCurrentProfile()] = true
+	keep[BUI.db:GetCurrentProfile()] = true
 	for _, profileName in pairs(BUI.db.sv.profileKeys) do keep[profileName] = true end
 	for _, character in pairs(BUI.db.sv.char) do
 		local store = character.specProfiles
@@ -174,7 +174,7 @@ local function CharacterNames()
 end
 
 local function RemoveLeftoverProfiles()
-	local aceDB = BUI.GetAceDB()
+	local aceDB = BUI.db
 	local keep, characters = KeptProfiles(), CharacterNames()
 	for _, name in pairs(aceDB:GetProfiles()) do
 		local base = name:match('^(.-) %d+$') or name
@@ -501,7 +501,7 @@ end
 
 local function FreshProfileName()
 	local taken = {}
-	for _, name in pairs(BUI.GetAceDB():GetProfiles()) do taken[name] = true end
+	for _, name in pairs(BUI.db:GetProfiles()) do taken[name] = true end
 	local base = UnitName('player')
 	local name, suffix = base, 1
 	while taken[name] do
@@ -1050,7 +1050,7 @@ BUI.OptionsWindow.New('setup', {
 		SeedSelection()
 		barsChoice, barsVisited = 'ours', false
 		scaleChoice = nil
-		openingProfile = BUI.GetAceDB():GetCurrentProfile()
+		openingProfile = BUI.db:GetCurrentProfile()
 		pendingProfile, pendingNew = openingProfile, false
 		themeVisited, scaleVisited, finishing = false, false, false
 		lookSnapshot = CaptureLook(BUI.GetDB())

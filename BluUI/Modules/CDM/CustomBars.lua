@@ -113,7 +113,7 @@ local function SpellStores()
 end
 
 local function ProfileName()
-	return BUI.GetAceDB():GetCurrentProfile()
+	return BUI.db:GetCurrentProfile()
 end
 
 local function ProfileBucket(store, profileName)

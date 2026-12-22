@@ -142,7 +142,7 @@ Datatext.Register('combat', {
     events = { 'ENCOUNTER_START', 'PLAYER_REGEN_DISABLED', 'PLAYER_REGEN_ENABLED' },
     interval = 1,
     OnInit = function()
-        local store = BUI.GetAceDB()
+        local store = BUI.db
         store.char.pullHistory = store.char.pullHistory or {}
         pullHistory = store.char.pullHistory
         for pullIndex = #pullHistory, PULL_HISTORY_MAX + 1, -1 do pullHistory[pullIndex] = nil end

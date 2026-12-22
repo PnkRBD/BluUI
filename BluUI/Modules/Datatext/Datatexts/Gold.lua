@@ -10,7 +10,7 @@ local sessionEarned, sessionSpent = 0, 0
 local realmName, characterName
 
 local function Store()
-    return BUI.GetAceDB().global.datatextGold
+    return BUI.db.global.datatextGold
 end
 
 local function RememberCharacter()

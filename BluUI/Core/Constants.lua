@@ -1,115 +1,108 @@
 local _, BUI = ...
+
 BUI.C = {}
 
 BUI.C.BASE_MEDIA_PATH = [[Interface\AddOns\BluUI\Media\]]
-BUI.C.MEDIA_PATH      = [[Interface\AddOns\BluUI\Media\Textures\]]
-BUI.C.FONT_PATH     = [[Interface\AddOns\BluUI\Media\Fonts\gotham_narrow_ultra.ttf]]
-BUI.C.BLIZZARD_FONT = [[Fonts\FRIZQT__.TTF]]
+BUI.C.MEDIA_PATH = BUI.C.BASE_MEDIA_PATH .. [[Textures\]]
+BUI.C.FONT_PATH = BUI.C.BASE_MEDIA_PATH .. [[Fonts\gotham_narrow_ultra.ttf]]
 BUI.C.ICON_PATH = BUI.C.BASE_MEDIA_PATH .. [[Icon\logo_small]]
-BUI.C.FALLBACK_TEXTURE    = [[Interface\Buttons\WHITE8X8]]
-BUI.C.FADE_TEXTURE        = BUI.C.MEDIA_PATH .. 'bui_fade.tga'
+BUI.C.BLIZZARD_FONT = [[Fonts\FRIZQT__.TTF]]
+
+BUI.C.FALLBACK_TEXTURE = [[Interface\Buttons\WHITE8X8]]
+BUI.C.RAID_ICON_TEXTURE = [[Interface\TargetingFrame\UI-RaidTargetingIcons]]
+BUI.C.FADE_TEXTURE = BUI.C.MEDIA_PATH .. 'bui_fade.tga'
 BUI.C.CURSOR_RING_TEXTURE = BUI.C.MEDIA_PATH .. 'cursor_ring.tga'
-BUI.C.RAID_ICON_TEXTURE   = [[Interface\TargetingFrame\UI-RaidTargetingIcons]]
-BUI.C.COLOR_PINK         = 'FD008B'
-BUI.C.COLOR_BRAND        = '6D00FD'
-BUI.C.CHAT_PREFIX        = '|cff' .. BUI.C.COLOR_BRAND .. 'BluUI:|r '
+
+BUI.C.COLOR_PINK = 'FD008B'
+BUI.C.COLOR_BRAND = '6D00FD'
+BUI.C.CHAT_PREFIX = '|cff' .. BUI.C.COLOR_BRAND .. 'BluUI:|r '
+
 BUI.C.DEFAULT_ACCENT = { 0.667, 0.831, 0.451, 1 }
-BUI.C.DEFAULT_FONT       = 'Gotham Narrow Ultra'
-BUI.C.WINDOW_FONT        = 'Expressway'
-BUI.C.DEFAULT_TEXTURE    = 'Solid'
-BUI.C.GLOBAL_OPTION      = 'GLOBAL'
+BUI.C.DEFAULT_FONT = 'Gotham Narrow Ultra'
+BUI.C.WINDOW_FONT = 'Expressway'
+BUI.C.DEFAULT_TEXTURE = 'Solid'
+BUI.C.GLOBAL_OPTION = 'GLOBAL'
 
 BUI.C.ANCHOR_POINT_OPTIONS = {
-	{ value = 'TOPLEFT',     text = 'Top Left'     },
-	{ value = 'TOP',         text = 'Top Center'   },
-	{ value = 'TOPRIGHT',    text = 'Top Right'    },
-	{ value = 'LEFT',        text = 'Center Left'  },
-	{ value = 'CENTER',      text = 'Center'       },
-	{ value = 'RIGHT',       text = 'Center Right' },
-	{ value = 'BOTTOMLEFT',  text = 'Bottom Left'  },
-	{ value = 'BOTTOM',      text = 'Bottom Center'},
+	{ value = 'TOPLEFT', text = 'Top Left' },
+	{ value = 'TOP', text = 'Top Center' },
+	{ value = 'TOPRIGHT', text = 'Top Right' },
+	{ value = 'LEFT', text = 'Center Left' },
+	{ value = 'CENTER', text = 'Center' },
+	{ value = 'RIGHT', text = 'Center Right' },
+	{ value = 'BOTTOMLEFT', text = 'Bottom Left' },
+	{ value = 'BOTTOM', text = 'Bottom Center' },
 	{ value = 'BOTTOMRIGHT', text = 'Bottom Right' },
 }
+
 BUI.C.ANCHOR_POINT_OPTIONS_SHORT = {
-	{ value = 'TOPLEFT',     text = 'Top Left'     },
-	{ value = 'TOP',         text = 'Top'          },
-	{ value = 'TOPRIGHT',    text = 'Top Right'    },
-	{ value = 'LEFT',        text = 'Left'         },
-	{ value = 'CENTER',      text = 'Center'       },
-	{ value = 'RIGHT',       text = 'Right'        },
-	{ value = 'BOTTOMLEFT',  text = 'Bottom Left'  },
-	{ value = 'BOTTOM',      text = 'Bottom'       },
+	{ value = 'TOPLEFT', text = 'Top Left' },
+	{ value = 'TOP', text = 'Top' },
+	{ value = 'TOPRIGHT', text = 'Top Right' },
+	{ value = 'LEFT', text = 'Left' },
+	{ value = 'CENTER', text = 'Center' },
+	{ value = 'RIGHT', text = 'Right' },
+	{ value = 'BOTTOMLEFT', text = 'Bottom Left' },
+	{ value = 'BOTTOM', text = 'Bottom' },
 	{ value = 'BOTTOMRIGHT', text = 'Bottom Right' },
 }
-BUI.C.TEXT_PLACEMENT_OPTIONS = {
-	{ value = 'TOPLEFT',             text = 'Inside Top Left'      },
-	{ value = 'TOP',                 text = 'Inside Top'           },
-	{ value = 'TOPRIGHT',            text = 'Inside Top Right'     },
-	{ value = 'LEFT',                text = 'Inside Left'          },
-	{ value = 'CENTER',              text = 'Center'               },
-	{ value = 'RIGHT',               text = 'Inside Right'         },
-	{ value = 'BOTTOMLEFT',          text = 'Inside Bottom Left'   },
-	{ value = 'BOTTOM',              text = 'Inside Bottom'        },
-	{ value = 'BOTTOMRIGHT',         text = 'Inside Bottom Right'  },
-	{ value = 'OUTSIDE_TOPLEFT',     text = 'Outside Top Left'     },
-	{ value = 'OUTSIDE_TOP',         text = 'Outside Top'          },
-	{ value = 'OUTSIDE_TOPRIGHT',    text = 'Outside Top Right'    },
-	{ value = 'OUTSIDE_LEFT',        text = 'Outside Left'         },
-	{ value = 'OUTSIDE_RIGHT',       text = 'Outside Right'        },
-	{ value = 'OUTSIDE_BOTTOMLEFT',  text = 'Outside Bottom Left'  },
-	{ value = 'OUTSIDE_BOTTOM',      text = 'Outside Bottom'       },
-	{ value = 'OUTSIDE_BOTTOMRIGHT', text = 'Outside Bottom Right' },
-}
+
+local function InsideAndOutside(insidePrefix, outsidePrefix)
+	local inside, outside = {}, {}
+	for _, point in ipairs(BUI.C.ANCHOR_POINT_OPTIONS_SHORT) do
+		if point.value == 'CENTER' then
+			inside[#inside + 1] = CopyTable(point)
+		else
+			inside[#inside + 1] = { value = insidePrefix .. point.value, text = 'Inside ' .. point.text }
+			outside[#outside + 1] = { value = outsidePrefix .. point.value, text = 'Outside ' .. point.text }
+		end
+	end
+	return tAppendAll(inside, outside)
+end
+
+-- yes these are saved differently, no we can't change it now
+BUI.C.TEXT_PLACEMENT_OPTIONS = InsideAndOutside('', 'OUTSIDE_')
+BUI.C.ANCHOR_PLACEMENT_OPTIONS = InsideAndOutside('INSIDE_', '')
+
 BUI.C.TEXT_OR_ICON_OPTIONS = {
 	{ value = 'text', text = 'Text' },
 	{ value = 'icon', text = 'Icon' },
 }
-BUI.C.ANCHOR_PLACEMENT_OPTIONS = {
-	{ value = 'INSIDE_TOPLEFT',     text = 'Inside Top Left'      },
-	{ value = 'INSIDE_TOP',         text = 'Inside Top'           },
-	{ value = 'INSIDE_TOPRIGHT',    text = 'Inside Top Right'     },
-	{ value = 'INSIDE_LEFT',        text = 'Inside Left'          },
-	{ value = 'CENTER',             text = 'Center'               },
-	{ value = 'INSIDE_RIGHT',       text = 'Inside Right'         },
-	{ value = 'INSIDE_BOTTOMLEFT',  text = 'Inside Bottom Left'   },
-	{ value = 'INSIDE_BOTTOM',      text = 'Inside Bottom'        },
-	{ value = 'INSIDE_BOTTOMRIGHT', text = 'Inside Bottom Right'  },
-	{ value = 'TOPLEFT',            text = 'Outside Top Left'     },
-	{ value = 'TOP',                text = 'Outside Top'          },
-	{ value = 'TOPRIGHT',           text = 'Outside Top Right'    },
-	{ value = 'LEFT',               text = 'Outside Left'         },
-	{ value = 'RIGHT',              text = 'Outside Right'        },
-	{ value = 'BOTTOMLEFT',         text = 'Outside Bottom Left'  },
-	{ value = 'BOTTOM',             text = 'Outside Bottom'       },
-	{ value = 'BOTTOMRIGHT',        text = 'Outside Bottom Right' },
-}
+
 BUI.C.STRATA_OPTIONS = {
 	{ value = 'BACKGROUND', text = 'Background' },
-	{ value = 'LOW',        text = 'Low' },
-	{ value = 'MEDIUM',     text = 'Medium' },
-	{ value = 'HIGH',       text = 'High' },
-	{ value = 'DIALOG',     text = 'Dialog' },
-	{ value = 'TOOLTIP',    text = 'Tooltip' },
+	{ value = 'LOW', text = 'Low' },
+	{ value = 'MEDIUM', text = 'Medium' },
+	{ value = 'HIGH', text = 'High' },
+	{ value = 'DIALOG', text = 'Dialog' },
+	{ value = 'TOOLTIP', text = 'Tooltip' },
 }
+
 BUI.C.ROW_GROWTH_OPTIONS = {
-	{ value = 'Up',   text = 'Up'   },
+	{ value = 'Up', text = 'Up' },
 	{ value = 'Down', text = 'Down' },
 }
 
-local sharedMedia = LibStub('LibSharedMedia-3.0')
-local fontPath    = BUI.C.BASE_MEDIA_PATH .. [[Fonts\]]
-local texturePath = BUI.C.MEDIA_PATH
+local FONTS = {
+	{ file = 'PTSansNarrow', name = 'PT Sans Narrow' },
+	{ file = 'Accidental Presidency', name = 'Accidental Presidency' },
+	{ file = 'Expressway', name = 'Expressway' },
+	{ file = 'gotham_narrow_ultra', name = 'Gotham Narrow Ultra' },
+	{ file = 'gotham_narrow_ultra_french', name = 'Gotham Narrow Ultra FR' },
+}
 
-for _, entry in ipairs({
-	{ 'PTSansNarrow',               'PT Sans Narrow'         },
-	{ 'Accidental Presidency',      'Accidental Presidency'  },
-	{ 'Expressway',                 'Expressway'             },
-	{ 'gotham_narrow_ultra',        'Gotham Narrow Ultra'    },
-	{ 'gotham_narrow_ultra_french', 'Gotham Narrow Ultra FR' },
-}) do sharedMedia:Register('font', entry[2], fontPath .. entry[1] .. '.ttf') end
+local BAR_TEXTURES = {
+	{ file = 'melli', name = 'Melli' },
+	{ file = 'solid', name = 'Solid' },
+	{ file = 'bui_gradient', name = 'BUI Gradient' },
+}
 
-for _, entry in ipairs({
-	{ 'melli',        'Melli'        },
-	{ 'solid',        'Solid'        },
-	{ 'bui_gradient', 'BUI Gradient' },
-}) do sharedMedia:Register('statusbar', entry[2], texturePath .. entry[1] .. '.tga') end
+local SharedMedia = LibStub('LibSharedMedia-3.0')
+
+for _, font in ipairs(FONTS) do
+	SharedMedia:Register('font', font.name, BUI.C.BASE_MEDIA_PATH .. [[Fonts\]] .. font.file .. '.ttf')
+end
+
+for _, texture in ipairs(BAR_TEXTURES) do
+	SharedMedia:Register('statusbar', texture.name, BUI.C.MEDIA_PATH .. texture.file .. '.tga')
+end

@@ -790,9 +790,7 @@ local function GeneralBoards(ui, parent, width, page)
 			module._emStatusRefresh()
 		end }
 	end
-	blizzard[#blizzard + 1] = { text = 'Advanced CDM', onClick = function()
-		CooldownViewerSettings:SetShown(not CooldownViewerSettings:IsShown())
-	end }
+	blizzard[#blizzard + 1] = { text = 'Advanced CDM', onClick = BUI.ToggleCooldownSettings }
 	blizzard[#blizzard + 1] = { key = 'editMode', text = 'Edit Mode', onClick = SLASH_EDITMODE1 and nop or BUI.ToggleEditMode }
 	blizzard[#blizzard + 1] = { tooltip = 'Blizzard settings panel', title = 'Advanced CDM', options = {
 		Toggle(cdm, 'BluUI overlay on the panel', 'showBlizzardOverlay'),
