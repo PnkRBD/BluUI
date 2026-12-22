@@ -69,7 +69,7 @@ local function WatchLive()
 end
 
 local function OnCombat(event)
-	inCombat = event == 'PLAYER_REGEN_DISABLED'
+	inCombat = event == 'PLAYER_REGEN_DISABLED' or (event == 'PLAYER_ENTERING_WORLD' and UnitAffectingCombat('player'))
 	WatchLive()
 	UpdateAll()
 end
@@ -86,6 +86,8 @@ end
 local function Start()
 	Events:Register('PLAYER_REGEN_DISABLED', 'BuffTrackingDisplay', OnCombat)
 	Events:Register('PLAYER_REGEN_ENABLED', 'BuffTrackingDisplay', OnCombat)
+	-- a reload mid fight never sends the combat event
+	Events:Register('PLAYER_ENTERING_WORLD', 'BuffTrackingDisplay', OnCombat)
 	Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'BuffTrackingDisplay', Display.RecheckAllActive)
 	Events:Register('PLAYER_TALENT_UPDATE', 'BuffTrackingDisplay', Display.RecheckAllActive)
 	Events:Register('TRAIT_CONFIG_UPDATED', 'BuffTrackingDisplay', Display.RecheckAllActive)

@@ -227,4 +227,5 @@ Events:OnLogin('BuffTrackingPackLeader', function()
 	-- for 'only in combat'
 	Events:Register('PLAYER_REGEN_DISABLED', 'BuffTrackingPackLeader', BeastCycle.MarkChanged)
 	Events:Register('PLAYER_REGEN_ENABLED', 'BuffTrackingPackLeader', BeastCycle.MarkChanged)
+	Events:Register('PLAYER_ENTERING_WORLD', 'BuffTrackingPackLeader', BeastCycle.MarkChanged)
 end, 'buffTracking')
