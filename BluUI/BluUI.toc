@@ -205,9 +205,14 @@ Modules\Datatext\Datatexts\Time.lua
 Modules\Datatext\Initialize.lua
 
 Modules\Minimap\AddonButtons.lua
+Modules\Minimap\IconStrip.lua
+Modules\Minimap\BarLayout.lua
+Modules\Minimap\IconFlyout.lua
 Modules\Minimap\IconBars.lua
 Modules\Minimap\Menu.lua
 Modules\Minimap\Minimap.lua
+Modules\Minimap\MapText.lua
+Modules\Minimap\Indicators.lua
 Modules\Minimap\MinimapButton.lua
 
 Modules\WorldMap\ZoneLabels.lua

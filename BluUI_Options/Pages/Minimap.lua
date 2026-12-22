@@ -147,8 +147,8 @@ local function Catalog()
 		list[#list + 1], byKey[def.key] = entry, entry
 	end
 	for _, button in ipairs(AddonButtons.Entries()) do
-		local entry = { key = button.id, name = button.label, art = button.icon or MISSING_ICON, hidden = button.hidden, live = live[button.id] == true }
-		list[#list + 1], byKey[button.id] = entry, entry
+		local entry = { key = button.key, name = button.label, art = button.icon or MISSING_ICON, hidden = button.hidden, live = live[button.key] == true }
+		list[#list + 1], byKey[button.key] = entry, entry
 	end
 	return list, byKey
 end
@@ -221,7 +221,7 @@ local function SetHidden(entry, hidden)
 	entry.hidden = hidden
 	if entry.def then
 		Interface()[entry.def.hide] = hidden
-		MinimapModule.ApplyVisibility()
+		MinimapModule.RefreshIndicators()
 	else
 		AddonButtons.SetHidden(entry.key, hidden)
 	end
@@ -485,7 +485,7 @@ local function BuildPreview(band, kit)
 		local counts, layouts = {}, {}
 		for index, bar in ipairs(bars) do
 			local more = (index == home and loose > 0) and 1 or 0
-			local drawn = IconBars.Shows(bar) and (#lists[index] > 0 or index == editing or more > 0)
+			local drawn = not bar.hidden and (#lists[index] > 0 or index == editing or more > 0)
 			counts[index] = drawn and max(1, #lists[index] + more) or 0
 			if drawn then layouts[index] = IconBars.Arrange(bar, counts[index], Pixel.Scale, room) end
 		end
@@ -1170,7 +1170,7 @@ end
 
 local function MoveFlyoutAway(index)
 	for other, bar in ipairs(Bars()) do
-		if other ~= index and IconBars.Shows(bar) then
+		if other ~= index and not bar.hidden then
 			IconBars.SetHome(other)
 			return
 		end
@@ -1328,10 +1328,10 @@ local function TextBoard(ui, parent, width)
 		} },
 		TextPlace('minimapClock', MinimapModule.RefreshClock),
 		{ tooltip = 'Format', title = 'Clock', options = {
-			{ label = '24-hour', get = function() return Interface().minimapClock24h == true end, set = function(value) Interface().minimapClock24h = value MinimapModule.SetClockFormat(value) end },
-			{ label = 'Server time', get = function() return Interface().minimapClockServer == true end, set = function(value) Interface().minimapClockServer = value MinimapModule.SetClockSource(value) end },
+			{ label = '24-hour', get = function() return Interface().minimapClock24h == true end, set = function(value) Interface().minimapClock24h = value MinimapModule.RefreshClock() end },
+			{ label = 'Server time', get = function() return Interface().minimapClockServer == true end, set = function(value) Interface().minimapClockServer = value MinimapModule.RefreshClock() end },
 		} },
-		{ get = function() return Interface().minimapClock == true end, set = function(value) Interface().minimapClock = value MinimapModule.ToggleClock(value) end },
+		{ get = function() return Interface().minimapClock == true end, set = function(value) Interface().minimapClock = value MinimapModule.RefreshClock() end },
 	}, RefreshPreview)
 	board:AddTools('Zone name', 'The zone you are in, at the top of the map', {
 		{ icon = 'text', tooltip = 'Font, size and color', title = 'Zone name', options = {
@@ -1349,7 +1349,7 @@ local function TextBoard(ui, parent, width)
 			{ label = 'Your own color, off colors by zone type', get = function() return Interface().minimapZoneColorCustom == true end, set = function(value) Interface().minimapZoneColorCustom = value MinimapModule.RefreshZoneText() end },
 		} },
 		TextPlace('minimapZone', MinimapModule.RefreshZoneText),
-		{ get = function() return Interface().minimapZone == true end, set = function(value) Interface().minimapZone = value MinimapModule.ToggleZoneText(value) end },
+		{ get = function() return Interface().minimapZone == true end, set = function(value) Interface().minimapZone = value MinimapModule.RefreshZoneText() end },
 	}, RefreshPreview)
 	board:AddTools('Difficulty', 'Letters like M+10 or H25, or the instance banner', {
 		{ icon = 'text', tooltip = 'Font and size', title = 'Difficulty', options = {
@@ -1360,9 +1360,9 @@ local function TextBoard(ui, parent, width)
 		} },
 		TextPlace('minimapDifficulty', MinimapModule.RefreshDifficulty),
 		{ tooltip = 'Letters or icon', title = 'Difficulty', options = {
-			{ label = 'Show as', entries = DIFFICULTY_STYLES, get = function() return Interface().minimapDifficultyStyle end, set = function(value) Interface().minimapDifficultyStyle = value MinimapModule.ToggleTextDifficulty(not Interface().minimapHideDifficulty) end },
+			{ label = 'Show as', entries = DIFFICULTY_STYLES, get = function() return Interface().minimapDifficultyStyle end, set = function(value) Interface().minimapDifficultyStyle = value MinimapModule.RefreshDifficulty() end },
 		} },
-		{ get = function() return not Interface().minimapHideDifficulty end, set = function(value) Interface().minimapHideDifficulty = not value MinimapModule.ToggleTextDifficulty(value) end },
+		{ get = function() return not Interface().minimapHideDifficulty end, set = function(value) Interface().minimapHideDifficulty = not value MinimapModule.RefreshDifficulty() end },
 	}, RefreshPreview)
 	return board
 end
