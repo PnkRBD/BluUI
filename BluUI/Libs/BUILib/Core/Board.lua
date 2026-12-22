@@ -58,12 +58,18 @@ local function RowTip(row, tip)
 end
 Layout.RowTip = RowTip
 
+-- hides with its rows when a search finds none of them
+function Board:AddHeading(height)
+	local heading = Section.AddRow(self, '')
+	heading:SetHeight(height)
+	self.rows[#self.rows].kind = 'caption'
+	return heading
+end
+
 function Board:AddCaption(text, tip, buttons)
 	local kit = self.kit
-	local caption = Section.AddRow(self, '')
-	caption:SetHeight(CAPTION_HEIGHT)
+	local caption = self:AddHeading(CAPTION_HEIGHT)
 	RowTip(caption, tip)
-	self.rows[#self.rows].kind = 'caption'
 	local label = kit.Text(caption, text:upper(), CAPTION_FONT, 'text', nil, 'title')
 	label:SetPoint('LEFT', 0, -CAPTION_DROP)
 	local line = self.window:Fill(caption, 'captionLine', 'ARTWORK')
@@ -556,6 +562,7 @@ end
 local function ShowGrip(row, shown)
 	row.grip:SetShown(shown)
 	row.place:SetShown(not shown)
+	if row.onHover then row.onHover(shown) end
 end
 
 local function WatchGrip(watcher)
@@ -626,6 +633,10 @@ function Board:AddDragTools(label, sub, icon, tools, after, group)
 	local kit = self.kit
 	local row, title, subtitle = self:AddDragRow(label, 0, sub, icon, group)
 	local placer = kit.Tools(row, tools, after)
+	-- the mouse can land on a button without ever touching the row
+	for _, control in pairs(placer.controls) do
+		if control:IsObjectType('Button') then control:HookScript('OnEnter', function() Grip(self, row) end) end
+	end
 	local textWidth = self.panelWidth - DragTextX(icon) - kit.ROW_INSET - CONTROL_GAP
 	row.tools = {
 		widths = placer.widths,
@@ -795,7 +806,7 @@ function Board:Layout(y, query)
 					stripes = 0
 				else
 					stripes = stripes + 1
-					row.stripe:SetShown(stripes % 2 == 1)
+					row.stripe:SetShown(self.striped and stripes % 2 == 1)
 				end
 				row.frame:SetPoint('TOPLEFT', indent, -height)
 				row.frame:SetWidth(self.panelWidth - indent)
@@ -815,6 +826,7 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit)
 		board.kit = kit
 		board.stacked = spec.stacked == true
 		board.compact = spec.compact == true
+		board.striped = spec.striped ~= false
 		board.dragRow = spec.dragRow or (spec.compact and COMPACT_ROW) or DRAG_ROW
 		board.bands = {}
 		return board

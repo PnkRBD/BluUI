@@ -222,6 +222,14 @@ function AddonButtons.Entries()
 	return entries
 end
 
+-- turned off in the settings of the addon it belongs to
+function AddonButtons.IsOff(name)
+	for _, icon in ipairs(icons) do
+		if icon.key == name then return icon.off and true or false end
+	end
+	return false
+end
+
 function AddonButtons.SetHidden(name, hide)
 	HiddenNames()[name] = hide or nil
 	AddonButtons.Refresh()

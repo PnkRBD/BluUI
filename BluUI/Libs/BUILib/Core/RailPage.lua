@@ -122,6 +122,7 @@ function Layout.RailPage(tab, shell, spec)
 		current = rail.byID[id].item
 		if adapter then adapter.currentTab = adapter.index[id] end
 		rail:Select(id)
+		railScroll:SetChildHeight(rail.height)
 		FitPreview()
 		local pane = panes[id]
 		if not pane then
@@ -133,6 +134,11 @@ function Layout.RailPage(tab, shell, spec)
 		end
 		pane.frame:Show()
 		self:Resize()
+	end
+
+	function page:RefreshRail()
+		rail:Refresh()
+		railScroll:SetChildHeight(rail.height)
 	end
 
 	function page:RebuildCurrent()

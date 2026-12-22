@@ -23,38 +23,23 @@ local DIFFICULTY_STYLES = {
 	{ value = 'icon', text = 'Icon' },
 }
 local OFFSET_RANGE = 250
-local COMBO_WIDTH = 230
 local CORNER_WIDTH = 230
-local LIST_WIDTH = 420
-local LIST_ROW = 38
 local PICK_WIDTH = 380
 local PICK_ROW = 32
 local PICK_ROWS = 8
 local PICK_ICON = 18
-local ICON_ROW = 34
+local HEADING = { height = 44, font = 18, longest = 400 }
+local ICON_ROW = { height = 40, gap = 2, dimmed = 0.4 }
 local PLACE_WIDTH = 120
 local PLACE_CHOICES = { { value = false, text = 'Bar' }, { value = true, text = 'Flyout' } }
-local STRIP_ICONS = 4
-local STRIP_ICON = 16
-local STRIP_X = 176
 local GAP = 8
 local DASH_LENGTH = 4
 local DASH_STEP = 8
 local GHOST = { ALPHA = 0.38, EDGE = { 0.55, 0.55, 0.6 }, INSET = 10, HEIGHT = 24, PAD = 9, GAP = 6, GLYPH = 12 }
 local OFF_ALPHA = 0.35
 local MISSING_ICON = 134400
+local OFF_TEXT = 'Off in its addon'
 
-local RAIL_GROUPS = {
-	{ title = 'Map', items = {
-		{ id = 'map', label = 'Map', icon = 'minimap' },
-		{ id = 'icons', label = 'Icons', icon = 'layout' },
-		{ id = 'text', label = 'Clock and zone', icon = 'clock' },
-	} },
-	{ title = 'Around the map', items = {
-		{ id = 'datatext', label = 'Datatext bar', icon = 'textbar' },
-	} },
-	BuffFramesPage.group,
-}
 local PANE_IDS = { 'map', 'icons', 'text', 'datatext', 'buffFrames', 'buffBlacklist' }
 
 local ANCHORS = {
@@ -107,6 +92,7 @@ local PREVIEW_ART = { file = 'Interface\\AddOns\\BluUI\\Media\\Textures\\map_blu
 local preview
 local fonts
 local railPage
+local addIcons
 local editing = 1
 local showInactive = false
 
@@ -128,10 +114,6 @@ local function EditingBar()
 	local bars = Bars()
 	editing = max(1, min(editing, #bars))
 	return bars[editing]
-end
-
-local function CornerText(bar)
-	return PlaceName(bar.corner, bar.grow, bar.outside)
 end
 
 local function PlaceValue(bar)
@@ -162,8 +144,17 @@ local function ApplyArt(texture, entry)
 	texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 end
 
+-- only the addon itself can turn these back on
+local function IsOff(entry)
+	return AddonButtons.IsOff(entry.key)
+end
+
+local function Dimmed(entry)
+	return entry.hidden or IsOff(entry)
+end
+
 local function Shown(entry)
-	return not entry.hidden
+	return not Dimmed(entry)
 end
 
 local function Live(entry)
@@ -207,14 +198,20 @@ end
 local function IconBarsChanged()
 	IconBars.Refresh()
 	RefreshPreview()
+	railPage:RefreshRail()
 	Repaint()
 end
 
 local function SelectBar(index)
 	editing = index
 	RefreshPreview()
-	if railPage then railPage:Rebuild('icons') end
+	railPage:Rebuild('icons')
 	Repaint()
+end
+
+local function OpenBar(index)
+	SelectBar(index)
+	railPage:Select('icons')
 end
 
 local function SetHidden(entry, hidden)
@@ -465,8 +462,7 @@ local function BuildPreview(band, kit)
 			SelectBar(self.index)
 		end)
 		frame:SetScript('OnClick', function(self)
-			SelectBar(self.index)
-			railPage:Select('icons')
+			OpenBar(self.index)
 		end)
 		frame:SetScript('OnEnter', function(self)
 			local bar = Bars()[self.index]
@@ -834,147 +830,6 @@ local function MapBoard(ui, parent, width)
 	return board
 end
 
-local function BarCombo(ui)
-	local rows = {}
-	local dirty = false
-	local anchor, host, left, top, inner, addButton
-	local spec = { width = LIST_WIDTH }
-	local Fill
-
-	local function PaintLine(row)
-		local bar = Bars()[row.index]
-		if not bar then return end
-		Widget.SetGlyph(row.eye.glyph, BUILib.GetLibMedia(bar.hidden and 'hide' or 'eye'))
-		Window():Paint(row.eye.glyph, bar.hidden and 'muted' or 'text')
-	end
-
-	local function Close()
-		if anchor.popover then anchor.popover:Hide() end
-	end
-
-	local function ListRow(index)
-		local row = rows[index]
-		if row then return row end
-		row = CreateFrame('Button', nil, host)
-		row:SetHeight(LIST_ROW)
-		ui.Hover(row)
-		row.mark = ui.Fill(row, 'accent', 'ARTWORK')
-		row.mark:SetPoint('TOPLEFT')
-		row.mark:SetPoint('BOTTOMLEFT')
-		row.mark:SetWidth(2)
-		row.name = ui.Text(row, '', 12, 'text')
-		row.name:SetPoint('TOPLEFT', 12, -5)
-		row.name:SetWidth(STRIP_X - 20)
-		row.name:SetWordWrap(false)
-		row.corner = ui.Text(row, '', 11, 'muted')
-		row.corner:SetPoint('BOTTOMLEFT', 12, 5)
-		row.corner:SetWidth(STRIP_X - 20)
-		row.corner:SetWordWrap(false)
-		row.strip = {}
-		for slot = 1, STRIP_ICONS do
-			local icon = row:CreateTexture(nil, 'ARTWORK')
-			icon:SetSize(STRIP_ICON, STRIP_ICON)
-			icon:SetPoint('LEFT', STRIP_X + (slot - 1) * (STRIP_ICON + 2), 0)
-			row.strip[slot] = icon
-		end
-		row.extra = ui.Text(row, '', 11, 'muted')
-		row.trash = ui.IconButton(row, 'delete', 'Delete this bar, its icons go to the flyout', function()
-			IconBars.Remove(row.index)
-			TidyLinks()
-			if editing > row.index or (editing == row.index and editing > 1) then editing = editing - 1 end
-			dirty = true
-			Fill()
-		end)
-		row.trash:SetPoint('RIGHT', -6, 0)
-		row.eye = ui.IconButton(row, 'eye', 'Show or hide this bar and everything on it', function()
-			local bar = Bars()[row.index]
-			bar.hidden = not bar.hidden or nil
-			IconBars.Refresh()
-			RefreshPreview()
-			dirty = true
-			Fill()
-		end)
-		row.eye:SetPoint('RIGHT', row.trash, 'LEFT', -4, 0)
-		row.eye:HookScript('OnLeave', function() PaintLine(row) end)
-		row:SetScript('OnClick', function()
-			editing = row.index
-			dirty = true
-			Close()
-		end)
-		rows[index] = row
-		return row
-	end
-
-	Fill = function()
-		local bars = Bars()
-		local _, byKey = Catalog()
-		local y = top
-		for index, bar in ipairs(bars) do
-			local row = ListRow(index)
-			row.index = index
-			row:ClearAllPoints()
-			row:SetPoint('TOPLEFT', left, -y)
-			row:SetWidth(inner)
-			row.mark:SetShown(index == editing)
-			row.name:SetText(bar.name)
-			row.corner:SetText(bar.hidden and 'Turned off' or CornerText(bar))
-			local count = 0
-			for _, key in ipairs(bar.items) do
-				local entry = byKey[key]
-				if entry then
-					count = count + 1
-					if count <= STRIP_ICONS then ApplyArt(row.strip[count], entry) end
-				end
-			end
-			for slot = 1, STRIP_ICONS do row.strip[slot]:SetShown(slot <= count) end
-			row.extra:ClearAllPoints()
-			row.extra:SetPoint('LEFT', STRIP_X + min(count, STRIP_ICONS) * (STRIP_ICON + 2) + (count > 0 and 2 or 0), 0)
-			row.extra:SetText(count > STRIP_ICONS and ('+' .. (count - STRIP_ICONS)) or (count == 0 and 'Empty' or ''))
-			row.trash:SetShown(#bars > 1)
-			PaintLine(row)
-			row:Show()
-			y = y + LIST_ROW
-		end
-		for index = #bars + 1, #rows do rows[index]:Hide() end
-		addButton:SetShown(#bars < IconBars.MAX)
-		if addButton:IsShown() then
-			addButton:ClearAllPoints()
-			addButton:SetPoint('TOPLEFT', left, -(y + GAP))
-			y = y + GAP + addButton:GetHeight()
-		end
-		host:SetHeight(y + left)
-	end
-
-	spec.build = function(frame, x, y, width)
-		host, left, top, inner = frame, x, y, width
-		addButton = ui.Button(frame, 'Add a bar', 'control', function()
-			local index = IconBars.Add()
-			if index then editing = index end
-			dirty = true
-			Close()
-		end, 'plus')
-	end
-	spec.onShow = Fill
-	spec.onHide = function()
-		if not dirty then return end
-		dirty = false
-		SelectBar(editing)
-	end
-
-	return { build = function(parent)
-		anchor = ui.Dropdown(parent, COMBO_WIDTH)
-		anchor.label:SetPoint('RIGHT', -84, 0)
-		local count = ui.Text(anchor, '', 11, 'muted')
-		count:SetPoint('RIGHT', -28, 0)
-		anchor:SetScript('OnClick', function(self) ui.Popover(self, spec) end)
-		ui.Bind(anchor, function()
-			anchor.label:SetText(EditingBar().name)
-			count:SetText(format('%d of %d', editing, #Bars()))
-		end)
-		return anchor
-	end }
-end
-
 local function IconPicker(ui)
 	local rows = {}
 	local tab, query = 1, ''
@@ -1048,11 +903,11 @@ local function IconPicker(ui)
 				row:SetPoint('TOPLEFT', 0, -(count - 1) * PICK_ROW)
 				row:SetWidth(scroll.child:GetWidth())
 				ApplyArt(row.icon, entry)
-				row.icon:SetDesaturated(entry.hidden)
-				row.icon:SetAlpha(entry.hidden and 0.35 or 1)
+				row.icon:SetDesaturated(Dimmed(entry))
+				row.icon:SetAlpha(Dimmed(entry) and 0.35 or 1)
 				row.name:SetText(entry.name)
 				local parked = barIndex ~= nil and IconBars.Parked(bars[barIndex], entry.key)
-				row.where:SetText(entry.hidden and 'Hidden' or parked and 'In the flyout' or barIndex == editing and 'On this bar' or barIndex and bars[barIndex].name or 'In the flyout')
+				row.where:SetText(entry.hidden and 'Hidden' or IsOff(entry) and OFF_TEXT or parked and 'In the flyout' or barIndex == editing and 'On this bar' or barIndex and bars[barIndex].name or 'In the flyout')
 				row.check:SetShown(barIndex == editing)
 				Widget.SetGlyph(row.eyeGlyph, BUILib.GetLibMedia(entry.hidden and 'hide' or 'eye'))
 				row:Show()
@@ -1114,9 +969,8 @@ local function IconPicker(ui)
 	end
 
 	return { slot = 'input', build = function(parent)
-		local button
-		button = ui.Button(parent, 'Add icons', 'control', function() ui.Popover(button, spec) end, 'plus')
-		return button
+		addIcons = ui.Button(parent, 'Add icons', 'control', function() ui.Popover(addIcons, spec) end, 'plus')
+		return addIcons
 	end }
 end
 
@@ -1133,34 +987,51 @@ local function EyeTool(ui, tooltip, isOff, turn)
 	end }
 end
 
-local function DimWhenOff(ui, icon, isOff)
-	ui.Bind(icon, function()
-		local off = isOff()
-		icon:SetDesaturated(off)
-		icon:SetAlpha(off and OFF_ALPHA or 1)
+local function StatusText(entry)
+	if entry.hidden then return 'Hidden' end
+	return IsOff(entry) and OFF_TEXT or ''
+end
+
+local function PaintIconRow(ui, row, entry)
+	local choice, cog, eye, remove = unpack(row.controls)
+	local base = ui.Fill(row, 'panel', 'BACKGROUND', 1)
+	base:SetPoint('TOPLEFT')
+	base:SetPoint('BOTTOMRIGHT', 0, ICON_ROW.gap)
+	local status = ui.Text(row, '', 11, 'muted')
+	status:SetPoint('RIGHT', choice, 'LEFT', -GAP, 0)
+	ApplyArt(row.icon, entry)
+	Window():Paint(row.place, 'text')
+
+	ui.Bind(row.icon, function()
+		local dimmed = Dimmed(entry)
+		row.icon:SetDesaturated(dimmed)
+		row.icon:SetAlpha(dimmed and OFF_ALPHA or 1)
+		status:SetText(StatusText(entry))
 	end)
+
+	function row.onHover(hovered)
+		for _, button in ipairs({ cog, eye, remove }) do button:SetAlpha(hovered and 1 or ICON_ROW.dimmed) end
+	end
+	row.onHover(false)
 end
 
-local function CornerTool(bar)
-	return { entries = CORNERS, width = CORNER_WIDTH,
-		get = function() return PlaceValue(bar()) end,
-		set = function(value)
-			local current = bar()
-			local corner, grow, where = strsplit(':', value)
-			current.corner, current.grow, current.outside = corner, grow, where == 'OUT'
-			current.offsetX, current.offsetY = 0, 0
-		end }
-end
-
-local function OffsetTool(bar)
+local function PlaceTool(bar)
 	return Kit.Position({
+		{ label = 'Anchor', entries = CORNERS, width = CORNER_WIDTH,
+			get = function() return PlaceValue(bar()) end,
+			set = function(value)
+				local current = bar()
+				local corner, grow, where = strsplit(':', value)
+				current.corner, current.grow, current.outside = corner, grow, where == 'OUT'
+				current.offsetX, current.offsetY = 0, 0
+			end },
 		Kit.Pixels({ label = 'Horizontal', min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1, get = function() return bar().offsetX end, set = function(value) ShiftBar(bar(), value, bar().offsetY) end }),
 		Kit.Pixels({ label = 'Vertical', min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1, get = function() return bar().offsetY end, set = function(value) ShiftBar(bar(), bar().offsetX, value) end }),
 	})
 end
 
-local function TileColorTool(bar)
-	return { kind = 'swatch', tooltip = 'Tile colour', opacity = true,
+local function TileColor(bar)
+	return { kind = 'swatch', label = 'Tile color', opacity = true,
 		get = function()
 			local color = bar().tileColor
 			return color[1], color[2], color[3], color[4]
@@ -1185,65 +1056,61 @@ local function SetHoldsFlyout(value)
 	end
 end
 
+local function DeleteBar()
+	IconBars.Remove(editing)
+	TidyLinks()
+	SelectBar(max(1, editing - 1))
+end
+
 local function LookTool(bar)
 	local options = {
 		{ label = 'Icon size', min = 12, max = 40, step = 1, get = function() return bar().size end, set = function(value) bar().size = value end },
 		{ label = 'Spacing', min = -10, max = 10, step = 1, get = function() return bar().spacing end, set = function(value) bar().spacing = value end },
 		{ label = 'Icons per line, 0 wraps where the map ends', min = 0, max = IconBars.MAX_PER_LINE, step = 1, get = function() return bar().perLine end, set = function(value) bar().perLine = value end },
 		{ label = 'Background behind each icon', get = function() return bar().background end, set = function(value) bar().background = value end },
+		TileColor(bar),
+		{ label = 'Show this bar', get = function() return not bar().hidden end, set = function(value) bar().hidden = not value or nil end },
 	}
 	if #Bars() < 2 then
 		return { title = 'Bar look', options = options }
 	end
 	options[#options + 1] = { label = 'Holds the flyout', get = function() return IconBars.Home() == editing end, set = SetHoldsFlyout }
 	options[#options + 1] = { label = 'Moves with other linked bars', get = function() return bar().linked == true end, set = function(value) SetLinked(editing, value) end }
+	options[#options + 1] = { kind = 'button', label = 'Delete this bar', text = 'Delete', style = 'control', tooltip = 'Its icons go to the flyout', onClick = DeleteBar }
 	return { title = 'Bar look', options = options }
 end
 
-local function BarAbout()
-	local bars = Bars()
-	local bar = EditingBar()
-	local mates = {}
-	for _, other in ipairs(bars) do
-		if bar.linked and other.linked and other ~= bar then mates[#mates + 1] = other.name end
+local function BarHeading(ui, board)
+	local heading = board:AddHeading(HEADING.height)
+	local name = ui.Text(heading, '', HEADING.font, 'text', nil, 'title')
+	name:SetPoint('LEFT')
+	name:SetWordWrap(false)
+	local function ShowName()
+		name:SetText(EditingBar().name)
+		name:SetWidth(min(HEADING.longest, math.ceil(name:GetUnboundedStringWidth())))
 	end
-	if #mates > 0 then return 'Linked: it moves together with ' .. table.concat(mates, ' and ') end
-	return format('%d of %d bars. Pick one to edit it, or drag it on the preview to move it', #bars, IconBars.MAX)
-end
+	ShowName()
+	local rename = ui.Tool(heading, { icon = 'pencil', title = 'Rename', fromLeft = true, options = {
+		{ kind = 'input', label = 'Name', placeholder = 'Bar name', get = function() return EditingBar().name end, set = function(value)
+			value = strtrim(value)
+			if value ~= '' then EditingBar().name = value end
+		end },
+	} }, function()
+		ShowName()
+		IconBarsChanged()
+	end)
+	rename:SetPoint('LEFT', name, 'RIGHT', GAP, 0)
 
-local function OnBarAbout(bar, entries)
-	local _, loose = Placement(Shown)
-	local parkedCount = 0
-	for _, entry in ipairs(entries) do
-		if IconBars.Parked(bar, entry.key) then parkedCount = parkedCount + 1 end
-	end
-	return format('%d on it, %d in the flyout', #entries - parkedCount, loose)
+	local tools = ui.Tools(heading, { IconPicker(ui), PlaceTool(EditingBar), LookTool(EditingBar) }, IconBarsChanged)
+	tools.Place(tools.widths)
 end
 
 local function BarRows(ui, board, page)
 	local bar = EditingBar()
-	local _, _, byKey = Placement(Shown)
+	local _, byKey = Catalog()
 	local entries = BarEntries(bar, byKey, {})
 
-	local barRow = board:AddTools('Bar', nil, {
-		BarCombo(ui),
-		{ icon = 'pencil', title = 'Rename', options = {
-			{ kind = 'input', label = 'Name', placeholder = 'Bar name', get = function() return EditingBar().name end, set = function(value)
-				value = strtrim(value)
-				if value ~= '' then EditingBar().name = value end
-			end },
-		} },
-	}, IconBarsChanged)
-	Layout.RowTip(barRow, BarAbout)
-	local onBarRow = board:AddTools('On the bar', nil, {
-		IconPicker(ui),
-		CornerTool(EditingBar),
-		OffsetTool(EditingBar),
-		TileColorTool(EditingBar),
-		LookTool(EditingBar),
-	}, IconBarsChanged)
-	Layout.RowTip(onBarRow, function() return OnBarAbout(bar, entries) end)
-
+	BarHeading(ui, board)
 	if #entries == 0 then
 		board:AddRow('Nothing on this bar yet, add icons above')
 		return
@@ -1274,8 +1141,7 @@ local function BarRows(ui, board, page)
 				SelectBar(editing)
 			end },
 		}, IconBarsChanged)
-		ApplyArt(row.icon, entry)
-		DimWhenOff(ui, row.icon, function() return entry.hidden end)
+		PaintIconRow(ui, row, entry)
 	end
 end
 
@@ -1283,8 +1149,8 @@ local function IconsBoards(ui, parent, width, page)
 	local board = ui.Board(parent, width, {
 		stacked = true,
 		compact = true,
-		dragRow = ICON_ROW,
-		title = 'Icons',
+		striped = false,
+		dragRow = ICON_ROW.height,
 	})
 	BarRows(ui, board, page)
 	return { board }
@@ -1399,6 +1265,45 @@ local function Panes(ui, shell, parent, width, item, page)
 	return { DatatextBoard(ui, parent, width), BUI.DatatextsBoard(ui, parent, width, Bar(), page, ApplyDatatext) }
 end
 
+local function AddBar()
+	OpenBar(IconBars.Add())
+	-- an empty bar is no use to anyone
+	addIcons:Click()
+end
+
+local function BarLines()
+	local lines = {}
+	for index = 1, IconBars.MAX do
+		lines[index] = {
+			id = 'bar' .. index,
+			under = 'icons',
+			label = function() return Bars()[index].name end,
+			shown = function() return Bars()[index] ~= nil end,
+			isOn = function() return index == editing end,
+			faint = function() return Bars()[index].hidden end,
+			onClick = function() OpenBar(index) end,
+		}
+	end
+	lines[#lines + 1] = { id = 'newBar', under = 'icons', icon = 'plus', label = 'New bar', shown = function() return #Bars() < IconBars.MAX end, onClick = AddBar }
+	return lines
+end
+
+local function RailGroups()
+	local map = {
+		{ id = 'map', label = 'Map', icon = 'minimap' },
+		{ id = 'icons', label = 'Icons', icon = 'layout', header = true },
+	}
+	tAppendAll(map, BarLines())
+	map[#map + 1] = { id = 'text', label = 'Clock and zone', icon = 'clock' }
+	return {
+		{ title = 'Map', items = map },
+		{ title = 'Around the map', items = {
+			{ id = 'datatext', label = 'Datatext bar', icon = 'textbar' },
+		} },
+		BuffFramesPage.group,
+	}
+end
+
 BUI.PageEngine.RegisterPage('minimap', {
 	title = 'Minimap',
 	buttonText = 'Minimap',
@@ -1426,7 +1331,7 @@ BUI.PageEngine.RegisterPage('minimap', {
 				build = function(card, kit) preview = BuildPreview(card, kit) end,
 				shown = function(item) return not BuffFramesPage.Owns(item.id) end,
 			},
-			rail = { groups = RAIL_GROUPS, width = RAIL_WIDTH, tall = true },
+			rail = { groups = RailGroups(), width = RAIL_WIDTH, tall = true },
 			build = Panes,
 		})
 		local Select = rail.Select
