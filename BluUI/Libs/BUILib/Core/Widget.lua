@@ -81,12 +81,20 @@ function Widget.SnapY(value, pixel)
 	return math.floor(value / pixel + 0.5 + SNAP_TOLERANCE) * pixel
 end
 
+-- centered text sits right on half a pixel and flips on rounding noise, this gets it off the fence
+local PIXEL_NUDGE = 0.07
+
+function Widget.PlaceOnPixels(frame, left, top)
+	local pixel = PixelUtil.GetPixelToUIUnitFactor() / frame:GetEffectiveScale()
+	local nudge = PIXEL_NUDGE * pixel
+	frame:ClearAllPoints()
+	frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", Widget.SnapX(left, pixel) + nudge, Widget.SnapY(top, pixel) + nudge)
+end
+
 function Widget.PinToPixels(frame)
 	local left, top = frame:GetLeft(), frame:GetTop()
 	if not left or not top or (issecretvalue and (issecretvalue(left) or issecretvalue(top))) then return end
-	local pixel = PixelUtil.GetPixelToUIUnitFactor() / frame:GetEffectiveScale()
-	frame:ClearAllPoints()
-	frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", Widget.SnapX(left, pixel), Widget.SnapY(top, pixel))
+	Widget.PlaceOnPixels(frame, left, top)
 end
 
 local hairlines = setmetatable({}, { __mode = "k" })
