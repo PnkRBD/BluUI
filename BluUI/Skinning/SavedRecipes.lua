@@ -15,7 +15,7 @@ local PANEL = {
 	footerH = 112, buyH = 32, footerGap = 8, bar = 2,
 }
 local ROW_CONTROL = { size = 16, glyph = 10, tickScale = 0.75, starRoom = 24 }
-local FORM_CONTROL = { width = 136, buttonW = 104, height = 22, font = 11, tick = 12, tickGap = 8, gap = 4 }
+local SAVE_SWITCH = { width = 92, height = 22, font = 11, labelGap = 10, right = 10, top = 28 }
 local CRAFTING_DROP = 10
 local PROFESSIONS_ADDON = 'Blizzard_Professions'
 local SAVED_BUTTON = { width = 76, gap = 8 }
@@ -1497,29 +1497,26 @@ function Orders.OnButton(button)
 	end
 end
 
-function Orders.NewControl(parent, look)
-	local control = CreateFrame('Frame', nil, parent)
-	control:SetSize(Pixel.Scale(look.width), Pixel.Scale(look.height))
-	control:SetFrameLevel(parent:GetFrameLevel() + 5)
+function Orders.NewSwitch(parent)
+	local switch
+	switch = Skin.Segments(parent, SAVE_SWITCH.width, SAVE_SWITCH.height, { 'Off', 'On' }, function(index)
+		if index == 2 then Saved.Add(switch.option) else Saved.Remove(switch.option.spellID) end
+	end)
+	switch:SetFrameLevel(parent:GetFrameLevel() + 5)
 
-	control.button = Skin.SmallButton(control, look.buttonW, look.height, '')
-	Pixel.ApplyFont(control.button.label, look.font, BodyFont(), '')
-	control.button:SetPoint('RIGHT')
-	control.button:SetScript('OnClick', Orders.OnButton)
-
-	control.tick = control:CreateTexture(nil, 'OVERLAY')
-	control.tick:SetTexture(BUILib.GetLibMedia('check'))
-	control.tick:SetSize(Pixel.Scale(look.tick), Pixel.Scale(look.tick))
-	control.tick:SetPoint('RIGHT', control.button, 'LEFT', -Pixel.Scale(look.tickGap), 0)
-	Painter.Tint(control.tick, 'skinText')
-	return control
+	local label = switch:CreateFontString(nil, 'OVERLAY')
+	Pixel.ApplyFont(label, SAVE_SWITCH.font, BodyFont(), '')
+	Painter.Text(label, 'skinLabel')
+	label:SetText('Saved recipe')
+	label:SetPoint('RIGHT', switch, 'LEFT', -Pixel.Scale(SAVE_SWITCH.labelGap), 0)
+	return switch
 end
 
-function Orders.PaintControl(control, option, saved)
-	control.option, control.isSaved = option, saved
-	control.button.label:SetText(saved and 'Remove' or 'Save recipe')
-	Painter.Text(control.button.label, saved and 'skinText' or 'skinLabel')
-	control.tick:SetShown(saved)
+-- no option means there's nothing to save, like a recraft
+function Orders.PaintSwitch(switch, option)
+	switch.option = option
+	switch:SetShown(option ~= nil)
+	if option then switch.Select(Saved.Find(option.spellID) and 2 or 1) end
 end
 
 function Orders.OnAddEnter(button)
@@ -1602,15 +1599,12 @@ end
 function Orders.PaintForm()
 	local control = Orders.formControl
 	if not control then return end
-	local option = Orders.FormOption(Orders.form)
-	control:SetShown(option ~= nil)
-	if not option then return end
-	Orders.PaintControl(control, option, Saved.Find(option.spellID) ~= nil)
+	Orders.PaintSwitch(control, Orders.FormOption(Orders.form))
 end
 
 function Orders.BuildFormControl(form)
-	local control = Orders.NewControl(form, FORM_CONTROL)
-	control:SetPoint('LEFT', form.BackButton, 'RIGHT', Pixel.Scale(FORM_CONTROL.gap), 0)
+	local control = Orders.NewSwitch(form)
+	control:SetPoint('TOPRIGHT', -SAVE_SWITCH.right, SAVE_SWITCH.top)
 	Orders.form = form
 	Orders.formControl = control
 	hooksecurefunc(form, 'Init', Orders.PaintForm)
@@ -1681,10 +1675,7 @@ end
 function Crafting.Paint()
 	local control = Crafting.control
 	if not control then return end
-	local option = Crafting.Option()
-	control:SetShown(option ~= nil)
-	if not option then return end
-	Orders.PaintControl(control, option, Saved.Find(option.spellID) ~= nil)
+	Orders.PaintSwitch(control, Crafting.Option())
 end
 
 function Crafting.Install()
@@ -1693,7 +1684,7 @@ function Crafting.Install()
 	local form = page and page.SchematicForm
 	if not form then return end
 	Crafting.form = form
-	local control = Orders.NewControl(form, FORM_CONTROL)
+	local control = Orders.NewSwitch(form)
 	control:SetPoint('TOPRIGHT', form.TrackRecipeCheckbox.Text, 'BOTTOMRIGHT', 0, -Pixel.Scale(CRAFTING_DROP))
 	Crafting.control = control
 	hooksecurefunc(form, 'Init', Crafting.Paint)
