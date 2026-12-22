@@ -20,6 +20,8 @@ local ICON_COLUMN = 22
 local TEXT_INSET = 10
 local CHECK_SIZE = 12
 local CHECK_GAP = 8
+local REMOVE_SIZE = 10
+local REMOVE_HIT = 20
 local FONT_SIZE = 12
 local TITLE_FONT_SIZE = 11
 local SUBTLE_FONT_SIZE = 11
@@ -97,6 +99,14 @@ local function MakeRow(parent)
 	row.check:SetPoint('RIGHT', -TEXT_INSET, 0)
 	row.check:Hide()
 
+	row.remove = CreateFrame('Button', nil, row)
+	row.remove:SetSize(REMOVE_HIT, REMOVE_HIT)
+	row.remove:SetPoint('CENTER', row, 'RIGHT', -(TEXT_INSET + REMOVE_SIZE / 2), 0)
+	row.remove.glyph = row.remove:CreateTexture(nil, 'OVERLAY')
+	row.remove.glyph:SetSize(REMOVE_SIZE, REMOVE_SIZE)
+	row.remove.glyph:SetPoint('CENTER')
+	row.remove:Hide()
+
 	row.sub = row:CreateFontString(nil, 'OVERLAY')
 	row.sub:SetJustifyH('RIGHT')
 	row.sub:SetPoint('RIGHT', -(TEXT_INSET + CHECK_SIZE + CHECK_GAP), 0)
@@ -137,6 +147,31 @@ local function ShowSub(row, item)
 	if hasSub then row.sub:SetText(item.sub) end
 end
 
+local function BindRemove(row, item, palette)
+	local remove = row.remove
+	local canRemove = item.onRemove ~= nil
+	remove:SetShown(canRemove)
+	row.check:SetPoint('RIGHT', canRemove and -(TEXT_INSET + REMOVE_SIZE + CHECK_GAP) or -TEXT_INSET, 0)
+	if not canRemove then return end
+
+	Widget.SetGlyph(remove.glyph, BUILib.GetLibMedia('x'))
+	remove.glyph:SetVertexColor(unpack(palette.muted))
+	remove:SetScript('OnEnter', function()
+		PaintRow(row, palette, true)
+		remove.glyph:SetVertexColor(1, 0.4, 0.4)
+		Widget.ShowTip(remove, 'Remove')
+	end)
+	remove:SetScript('OnLeave', function()
+		PaintRow(row, palette, false)
+		remove.glyph:SetVertexColor(unpack(palette.muted))
+		Widget.HideTip()
+	end)
+	remove:SetScript('OnClick', function()
+		local keepOpen = item.onRemove(item) == true
+		if not keepOpen then CloseActive() end
+	end)
+end
+
 local function BindRow(row, item, palette, textX, textRight)
 	row.round:Hide()
 	row.flat:Hide()
@@ -150,6 +185,7 @@ local function BindRow(row, item, palette, textX, textRight)
 	if item.icon then Widget.SetGlyph(row.icon, item.icon) end
 	ShowCheck(row, item, palette)
 	ShowSub(row, item)
+	BindRemove(row, item, palette)
 	PaintRow(row, palette, false)
 
 	if item.disabled then
@@ -165,8 +201,14 @@ local function BindRow(row, item, palette, textX, textRight)
 	row:EnableMouse(true)
 	row.text:SetTextColor(unpack(item.color or palette.text))
 	row.sub:SetTextColor(unpack(palette.muted))
-	row:SetScript('OnEnter', function() PaintRow(row, palette, true) end)
-	row:SetScript('OnLeave', function() PaintRow(row, palette, false) end)
+	row:SetScript('OnEnter', function()
+		PaintRow(row, palette, true)
+		if item.onEnter then item.onEnter(row, item) end
+	end)
+	row:SetScript('OnLeave', function()
+		PaintRow(row, palette, false)
+		if item.onLeave then item.onLeave(row, item) end
+	end)
 	row:SetScript('OnClick', function()
 		local build = menuBuilds
 		local keepOpen = false
@@ -291,7 +333,7 @@ function Controls.ContextMenu(items, options)
 	end
 	HidePools()
 
-	local totalHeight, hasIcons, hasMarks = PADDING_Y, false, false
+	local totalHeight, hasIcons, hasMarks, hasRemove = PADDING_Y, false, false, false
 	for itemIndex, item in ipairs(items) do
 		if item.separator then
 			totalHeight = totalHeight + SEPARATOR_HEIGHT
@@ -303,11 +345,13 @@ function Controls.ContextMenu(items, options)
 			totalHeight = totalHeight + rowHeight
 			if item.icon then hasIcons = true end
 			if item.checked ~= nil or item.sub then hasMarks = true end
+			if item.onRemove then hasRemove = true end
 		end
 	end
 	totalHeight = totalHeight + PADDING_Y
 	local textX = hasIcons and (TEXT_INSET + ICON_COLUMN) or TEXT_INSET
 	local textRight = hasMarks and (TEXT_INSET + CHECK_SIZE + CHECK_GAP) or TEXT_INSET
+	if hasRemove then textRight = textRight + REMOVE_SIZE + CHECK_GAP end
 
 	local visibleHeight = math.min(totalHeight, PADDING_Y * 2 + MAX_ROWS * ROW_HEIGHT)
 	local trackSpace = totalHeight > visibleHeight and (TRACK_WIDTH + TRACK_INSET * 2) or 0
