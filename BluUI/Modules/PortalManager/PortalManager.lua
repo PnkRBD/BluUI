@@ -62,7 +62,8 @@ local context = Skin.Define('portalManager', {
 local panel, slide
 local rows = {}
 local lists, activeList
-local mapIDByName, timeLimitByMap = {}, {}
+local entryByName
+local mapIDByEntry, timeLimitByMap = {}, {}
 local castingRow, castingSpellID, castStart, castEnd
 local RefreshContent
 
@@ -82,17 +83,23 @@ local function ResolveSpellID(entry)
     return entry.spellID
 end
 
+-- ours are English, the game's might not be
+local function IndexEntries()
+    entryByName = {}
+    for _, expansion in ipairs(BUI.PortalData.expansions) do
+        for _, entry in ipairs(expansion.entries) do
+            entryByName[entry.name] = entry
+            for _, mapID in ipairs(entry.keys or {}) do
+                local localName = C_ChallengeMode.GetMapUIInfo(mapID)
+                if localName then entryByName[localName] = entry end
+            end
+        end
+    end
+end
+
 local function FindEntry(name)
-    for _, season in ipairs(BUI.PortalData.seasons) do
-        for _, entry in ipairs(season.dungeons) do
-            if entry.name == name then return entry end
-        end
-    end
-    for _, entries in pairs(BUI.PortalData.expansions) do
-        for _, entry in ipairs(entries) do
-            if entry.name == name then return entry end
-        end
-    end
+    if not entryByName then IndexEntries() end
+    return entryByName[name]
 end
 
 function BUI.PortalManager.TeleportSpell(name)
@@ -115,30 +122,36 @@ local function CurrentSeason()
     return seasons[#seasons]
 end
 
+local function SeasonEntries(season)
+    local entries = {}
+    for index, name in ipairs(season.dungeons) do entries[index] = FindEntry(name) end
+    return entries
+end
+
 local function BuildLists()
     local data = BUI.PortalData
     local built = {}
     if PartyEnabled() then built[1] = { label = PARTY_LABEL, party = true, entries = {} } end
-    built[#built + 1] = { label = 'Current Season', entries = CurrentSeason().dungeons }
+    built[#built + 1] = { label = 'Current Season', entries = SeasonEntries(CurrentSeason()) }
     for _, season in ipairs(data.seasons) do
-        built[#built + 1] = { label = season.name, entries = season.dungeons }
+        built[#built + 1] = { label = season.name, entries = SeasonEntries(season) }
     end
-    for _, name in ipairs(data.expansionOrder) do
-        local entries = data.expansions[name]
-        if entries and AnyEntryExists(entries) then
-            built[#built + 1] = { label = name, entries = entries }
+    for _, expansion in ipairs(data.expansions) do
+        if AnyEntryExists(expansion.entries) then
+            built[#built + 1] = { label = expansion.name, entries = expansion.entries }
         end
     end
     return built
 end
 
 local function RebuildMapLookup()
-    wipe(mapIDByName)
+    wipe(mapIDByEntry)
     wipe(timeLimitByMap)
     for _, mapID in ipairs(C_ChallengeMode.GetMapTable()) do
         local name, _, timeLimit = C_ChallengeMode.GetMapUIInfo(mapID)
         if name then
-            mapIDByName[name] = mapID
+            local entry = FindEntry(name)
+            if entry then mapIDByEntry[entry] = mapID end
             timeLimitByMap[mapID] = timeLimit
         end
     end
@@ -358,7 +371,7 @@ end
 local function SortedEntries(entries)
     local sorted = {}
     for index, entry in ipairs(entries) do
-        local mapID = mapIDByName[entry.name]
+        local mapID = mapIDByEntry[entry]
         sorted[index] = { entry = entry, mapID = mapID, run = mapID and BestRun(mapID), order = index }
     end
     table.sort(sorted, function(a, b)
@@ -434,7 +447,8 @@ local function PartyItems()
             local dungeon = level > 0 and C_ChallengeMode.GetMapUIInfo(key.mapID) or nil
             local classFile = select(2, UnitClass(unit))
             items[#items + 1] = {
-                entry = dungeon and (FindEntry(dungeon) or { name = dungeon }) or { name = NO_KEY_TEXT },
+                entry = dungeon and FindEntry(dungeon) or {},
+                name = dungeon or NO_KEY_TEXT,
                 mapID = dungeon and key.mapID or nil,
                 level = dungeon and level or nil,
                 player = UnitName(unit),
@@ -469,7 +483,7 @@ local function FillRow(row, item, inCombat)
 
     row.icon:SetTexture(spellID and C_Spell.GetSpellTexture(spellID) or KEYSTONE_ICON)
     row.icon:SetDesaturated(not known)
-    row.nameText:SetText(item.entry.name)
+    row.nameText:SetText(item.name or item.entry.name)
     Painter.Text(row.nameText, known and 'skinText' or 'skinLabel')
 
     row.nameText:ClearAllPoints()
@@ -588,22 +602,19 @@ local function StripPitch()
     return Pixel.Scale(STRIP.icon) + Pixel.PixelSize(1)
 end
 
-local function ShortName(entry)
-    if entry.short then return entry.short end
+function BUI.PortalManager.ShortName(name)
+    local entry = FindEntry(name)
+    if entry and entry.short then return entry.short end
+
     local letters = ''
-    for word in entry.name:gmatch('%a+') do
+    for word in name:gmatch('%a+') do
         if not SHORT_SKIP[word:lower()] then letters = letters .. word:sub(1, 1):upper() end
     end
     return letters
 end
 
-function BUI.PortalManager.ShortName(name)
-    return ShortName(FindEntry(name) or { name = name })
-end
-
 local function StripEntries()
-    local entries = {}
-    for index, entry in ipairs(CurrentSeason().dungeons) do entries[index] = entry end
+    local entries = SeasonEntries(CurrentSeason())
     table.sort(entries, function(a, b) return a.name < b.name end)
     return entries
 end
@@ -663,7 +674,7 @@ end
 local function FillStripButton(button, entry, inCombat)
     local spellID = ResolveSpellID(entry)
     local known = spellID ~= nil and C_SpellBook.IsSpellInSpellBook(spellID)
-    local mapID = mapIDByName[entry.name]
+    local mapID = mapIDByEntry[entry]
     local run = mapID and BestRun(mapID)
     button._spellID, button._known, button._name, button._mapID, button._run = spellID, known, entry.name, mapID, run
     if not inCombat then
@@ -672,7 +683,7 @@ local function FillStripButton(button, entry, inCombat)
     end
     button.icon:SetTexture(spellID and C_Spell.GetSpellTexture(spellID) or KEYSTONE_ICON)
     button.icon:SetDesaturated(not known)
-    button.nameText:SetText(ShortName(entry))
+    button.nameText:SetText(BUI.PortalManager.ShortName(entry.name))
     if run and strip.options.levels() then
         local color = CHEST_COLORS[run.chests]
         button.levelText:SetText('+' .. run.level)
