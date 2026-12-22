@@ -183,8 +183,8 @@ function Secondary.HasSecondary()
 end
 
 function Secondary.GetResourceColor(resource)
-	-- runes keep their own color
-	local key = resource.id ~= 'runes' and BUI.Colors.ResourceKey(resource)
+	-- runes don't have one, their colors are on the power page
+	local key = BUI.Colors.ResourceKey(resource)
 	if key then return BUI.Colors.Get(key) end
 	return SettingColor(resource, 'Color')
 end
