@@ -41,17 +41,17 @@ local function SpellTools(entry, name)
 			local color = DEFAULTS.color
 			return color[1], color[2], color[3], 1
 		end },
-		{ kind = 'swatch', tooltip = 'Text color', opacity = true, get = function()
-			local color = entry.textColor
-			return color.r, color.g, color.b, color.a
-		end, set = function(red, green, blue, alpha)
-			entry.textColor = { r = red, g = green, b = blue, a = alpha }
-		end, default = function()
-			local color = DEFAULTS.textColor
-			return color.r, color.g, color.b, color.a
-		end },
-		Option(entry, nil, 'font', { entries = fonts, width = MENU_WIDTH }),
 		{ icon = 'text', tooltip = 'Text', title = name, options = {
+			Option(entry, 'Font', 'font', { entries = fonts, width = MENU_WIDTH }),
+			{ kind = 'swatch', label = 'Text color', opacity = true, get = function()
+				local color = entry.textColor
+				return color.r, color.g, color.b, color.a
+			end, set = function(red, green, blue, alpha)
+				entry.textColor = { r = red, g = green, b = blue, a = alpha }
+			end, default = function()
+				local color = DEFAULTS.textColor
+				return color.r, color.g, color.b, color.a
+			end },
 			Option(entry, 'Text', 'text', { kind = 'input', placeholder = name }),
 			Option(entry, 'Text size', 'textSize', { min = 10, max = 48, step = 1 }),
 			Option(entry, 'Show text', 'showText', { separator = true }),

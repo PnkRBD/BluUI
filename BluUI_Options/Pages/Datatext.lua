@@ -5,8 +5,10 @@ local Datatext = BUI.Datatext
 local Pixel = BUI.Pixel
 
 local PAGE_WIDTH = 960
+local RAIL_WIDTH = 176
+local PREVIEW_HEIGHT = 110
 local SAMPLE_HEIGHT = 56
-local SAMPLE_LIMIT = PAGE_WIDTH - 40
+local SAMPLE_LIMIT = 710
 local PANEL_SAMPLE = 24
 local PANEL_SAMPLE_MAX = 120
 local CAPTION_GAP = 10
@@ -138,17 +140,17 @@ end
 
 local function TextBarTools(config, fontItems, nameOption)
 	local textOptions = {
-		Option(config, 'Font size', 'fontSize', { min = 8, max = 24, step = 1, separator = nameOption ~= nil }),
+		Option(config, 'Font', 'font', { entries = fontItems, width = MENU_WIDTH, separator = nameOption ~= nil }),
+		Swatch(config, 'Value color', 'colorValue', true),
+		Option(config, 'Font size', 'fontSize', { min = 8, max = 24, step = 1 }),
 		Option(config, 'Spacing', 'spacing', { min = 0, max = 160, step = 1 }),
 		Option(config, 'Orientation', 'orientation', { entries = ORIENTATIONS, separator = true }),
 		Option(config, 'Align', 'align', { entries = ALIGNMENTS }),
 	}
 	if nameOption then table.insert(textOptions, 1, nameOption) end
 	return {
-		Swatch(config, 'Value color', 'colorValue', true),
 		BackgroundSwatch(config),
-		Option(config, nil, 'font', { entries = fontItems, width = MENU_WIDTH }),
-		{ icon = 'text', tooltip = nameOption and 'Name, size and flow' or 'Size and flow', title = 'Text', options = textOptions },
+		{ icon = 'text', tooltip = nameOption and 'Name, font, size and flow' or 'Font, size and flow', title = 'Text', options = textOptions },
 		{ tooltip = 'Size, border and behavior', title = 'Bar', options = {
 			Option(config, 'Width', 'width', { min = 0, max = 1200, step = 1 }),
 			Option(config, 'Height', 'height', { min = 0, max = 600, step = 1 }),
@@ -163,39 +165,29 @@ end
 
 BUI.DatatextBarTools = TextBarTools
 
-local function BarTools(config, index)
-	local tools
-	if Datatext.IsPanel(config) then
-		tools = {
+local function PanelTools(config)
+	return {
+		BackgroundSwatch(config),
+		{ icon = 'text', tooltip = 'Name, title text, color and placement', title = 'Title', options = {
+			NameOption(config),
+			Option(config, 'Title', 'title', { kind = 'input', placeholder = 'No title' }),
 			Swatch(config, 'Title color', 'titleColor', false),
-			BackgroundSwatch(config),
-			{ icon = 'text', tooltip = 'Name, title text and placement', title = 'Title', options = {
-				NameOption(config),
-				Option(config, 'Title', 'title', { kind = 'input', placeholder = 'No title' }),
-				Option(config, 'Anchor', 'titleAnchor', { entries = BUI.C.ANCHOR_POINT_OPTIONS_SHORT }),
-				Option(config, 'Size', 'titleSize', { min = 8, max = 32, step = 1 }),
-				Kit.Pixels(Option(config, 'Horizontal offset', 'titleX', { min = -300, max = 300, step = 1 })),
-				Kit.Pixels(Option(config, 'Vertical offset', 'titleY', { min = -300, max = 300, step = 1 })),
-			} },
-			{ tooltip = 'Size and backdrop', title = 'Panel', options = {
-				Option(config, 'Width', 'width', { min = 0, max = 1200, step = 1 }),
-				Option(config, 'Height', 'height', { min = 0, max = 600, step = 1 }),
-				Option(config, 'Border', 'border', { separator = true }),
-				Swatch(config, 'Border color', 'borderColor', true),
-				Option(config, 'Only on mouseover', 'mouseover', { separator = true }),
-			} },
-		}
-	else
-		tools = TextBarTools(config, fonts, NameOption(config))
-	end
-	tools[#tools + 1] = PositionTool(config)
-	tools[#tools + 1] = { get = function() return config.enabled == true end, set = function(value) config.enabled = value end }
-	tools[#tools + 1] = { slot = 'erase', icon = 'x', size = ERASE_SIZE, hover = 'danger', tooltip = 'Delete ' .. config.name, onClick = function() ConfirmDelete(index) end }
-	return tools
+			Option(config, 'Anchor', 'titleAnchor', { entries = BUI.C.ANCHOR_POINT_OPTIONS_SHORT }),
+			Option(config, 'Size', 'titleSize', { min = 8, max = 32, step = 1 }),
+			Kit.Pixels(Option(config, 'Horizontal offset', 'titleX', { min = -300, max = 300, step = 1 })),
+			Kit.Pixels(Option(config, 'Vertical offset', 'titleY', { min = -300, max = 300, step = 1 })),
+		} },
+		{ tooltip = 'Size and backdrop', title = 'Panel', options = {
+			Option(config, 'Width', 'width', { min = 0, max = 1200, step = 1 }),
+			Option(config, 'Height', 'height', { min = 0, max = 600, step = 1 }),
+			Option(config, 'Border', 'border', { separator = true }),
+			Swatch(config, 'Border color', 'borderColor', true),
+			Option(config, 'Only on mouseover', 'mouseover', { separator = true }),
+		} },
+	}
 end
 
 local function BarSample(kit, cell, config)
-	local layout = { textLeft = {}, textWidth = {}, hitLeft = {}, hitWidth = {}, lineTop = {} }
 	local edge = cell:CreateTexture(nil, 'BACKGROUND', nil, 0)
 	local fill = cell:CreateTexture(nil, 'BACKGROUND', nil, 1)
 	local parts = {}
@@ -204,9 +196,8 @@ local function BarSample(kit, cell, config)
 	sizer:SetPoint('LEFT')
 	local note = kit.Text(cell, 'No datatexts on this bar yet', 12, 'faint')
 	note:SetPoint('LEFT')
-	local widths = {}
 	return function()
-		local texts = Datatext.BuildSampleParts(config)
+		local texts = Datatext.BuildTexts(config, 'Sample')
 		local count = #texts
 		for partIndex = count + 1, #parts do parts[partIndex]:Hide() end
 		fill:SetShown(count > 0)
@@ -215,12 +206,17 @@ local function BarSample(kit, cell, config)
 		if count == 0 then return math.ceil(note:GetStringWidth()) end
 		local fontPath = BUI.GetModuleFont(config)
 		Pixel.ApplyFont(sizer, config.fontSize, fontPath, '')
-		for partIndex = 1, count do
-			sizer:SetText(texts[partIndex])
+		local widths = {}
+		for partIndex, text in ipairs(texts) do
+			sizer:SetText(text)
 			widths[partIndex] = math.ceil(sizer:GetStringWidth())
 		end
-		local fixedWidth = config.width > 0 and math.min(Pixel.Scale(config.width), SAMPLE_LIMIT) or nil
-		local barWidth = Datatext.LayoutRow(widths, count, Pixel.Scale(config.spacing), Pixel.Scale(Datatext.LAYOUT.rowInset), fixedWidth, config.align, layout)
+		local cells, barWidth = Datatext.LayoutRow(widths, {
+			spacing = Pixel.Scale(config.spacing),
+			inset = Pixel.Scale(Datatext.LAYOUT.rowInset),
+			align = config.align,
+			width = config.width > 0 and math.min(Pixel.Scale(config.width), SAMPLE_LIMIT) or nil,
+		})
 		local barHeight = Pixel.Scale(config.fontSize + Datatext.LAYOUT.lineExtra)
 		for partIndex = 1, count do
 			local part = parts[partIndex]
@@ -233,7 +229,7 @@ local function BarSample(kit, cell, config)
 			Pixel.ApplyFont(part, config.fontSize, fontPath, '')
 			part:SetText(texts[partIndex])
 			part:ClearAllPoints()
-			part:SetPoint('LEFT', cell, 'LEFT', math.floor(layout.textLeft[partIndex] + 1.5), 0)
+			part:SetPoint('LEFT', cell, 'LEFT', math.floor(cells[partIndex].left + 1.5), 0)
 			part:SetSize(widths[partIndex] + 1, barHeight)
 			part:Show()
 		end
@@ -303,8 +299,9 @@ end
 
 local function DatatextOptions(entry, config)
 	local options = {}
-	for _, option in ipairs(entry.options(function() return config end, function() end)) do
-		options[#options + 1] = { label = option.label, entries = option.items, get = option.get, set = option.set }
+	for index, option in ipairs(entry.options) do
+		local settings = option.shared and BUI.GetDB() or config
+		options[index] = Option(settings, option.label, option.key, { entries = option.entries })
 	end
 	return { tooltip = entry.name .. ' settings', title = entry.name, options = options }
 end
@@ -334,7 +331,7 @@ local function OpenAddMenu(anchor, entries, onPick)
 	Controls.ContextMenu(menu, { anchor = anchor, width = ADD_MENU_WIDTH, point = 'TOPRIGHT', relPt = 'BOTTOMRIGHT', offsetY = -4, window = Window() })
 end
 
-local function DatatextsBoard(ui, parent, width, config, page, after, compact)
+local function DatatextsBoard(ui, parent, width, config, page, after)
 	local order = Datatext.ResolveOrder(config)
 	local active, off = {}, {}
 	for _, id in ipairs(order) do
@@ -353,9 +350,8 @@ local function DatatextsBoard(ui, parent, width, config, page, after, compact)
 	local buttons = #off > 0 and { { text = 'Add', style = 'control', icon = 'plus', onClick = function() OpenAddMenu(addButton, off, Add) end } } or nil
 	local board = ui.Board(parent, width, {
 		stacked = true,
-		compact = compact,
+		compact = true,
 		title = 'Datatexts',
-		description = not compact and 'Top to bottom here is left to right on the bar. Drag a row to move it.' or nil,
 		buttons = buttons,
 	})
 	addButton = board.buttons[1]
@@ -407,15 +403,31 @@ end
 BUI.DatatextsBoard = DatatextsBoard
 
 local function SettingsBoard(ui, parent, width, config, index)
-	local isPanel = Datatext.IsPanel(config)
 	if not BUI.FactoryOf(config) then BUI.SetFactory(config, Datatext.NewBarDefaults(config.kind)) end
-	local board = BUI.ResetLinkBoard(ui, ui.Board(parent, width, {
-		stacked = true,
-		title = config.name,
-		description = isPanel and 'A blank backdrop to tuck other frames on. Unlock it with the eye in the header to drag it around, right-click it to lock it again.'
-			or 'A strip of datatexts. Unlock it with the eye in the header to drag it around, right-click it to lock it again.',
-	}), 'Reset all')
-	board:AddTools('Settings', isPanel and 'Colors, title, size and position' or 'Colors, text, layout, behavior and position', BarTools(config, index), Apply)
+	local board = BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, compact = true, title = config.name }), 'Reset all')
+	local function Row(name, about, half, ...)
+		board:AddTools(name, about, { half = half, ... }, Apply)
+	end
+
+	local left, right = board:AddHalves()
+	Row('Show it', nil, left, { get = function() return config.enabled == true end, set = function(value) config.enabled = value end })
+	Row('Position', 'Anchor, offsets and layering. The eye up top lets you drag it', right, PositionTool(config))
+
+	left, right = board:AddHalves()
+	if Datatext.IsPanel(config) then
+		local background, title, size = unpack(PanelTools(config))
+		Row('Title', 'Name, title text, color and placement', left, title)
+		Row('Background', nil, right, background)
+		left, right = board:AddHalves()
+		Row('Size and border', 'And whether it only shows on mouseover', left, size)
+	else
+		local background, text, size = unpack(TextBarTools(config, fonts, NameOption(config)))
+		Row('Text', 'Name, font, value color, size, spacing and direction', left, text)
+		Row('Background', nil, right, background)
+		left, right = board:AddHalves()
+		Row('Size and border', 'And what the mouse does', left, size)
+	end
+	Row('Delete ' .. config.name, nil, right, { icon = 'x', size = ERASE_SIZE, hover = 'danger', tooltip = 'Delete ' .. config.name, onClick = function() ConfirmDelete(index) end })
 	return board
 end
 
@@ -468,14 +480,11 @@ BUI.PageEngine.RegisterPage('datatext', {
 		Current()
 		local rail
 		rail = Layout.RailPage(page:GetTab(1), { window = Window() }, {
+			plain = true,
 			title = 'Datatext',
 			placeholder = 'Search datatext settings...',
 			disabled = function() return not Datatext.ModuleEnabled() end,
 			tools = {
-				{ icon = 'enable', tooltip = 'Turn the datatext module on or off', get = Datatext.ModuleEnabled, set = function(value)
-					BUI.GetDB().datatextEnabled = value
-					Apply()
-				end },
 				{ icon = 'eye', tooltip = 'Unlock the selected bar or panel to drag it, right-click it to lock', get = function()
 					local current = Current()
 					return current and not current.lock or false
@@ -485,9 +494,13 @@ BUI.PageEngine.RegisterPage('datatext', {
 					current.lock = not value
 					Datatext.Apply()
 				end },
+				{ icon = 'enable', get = Datatext.ModuleEnabled, set = function(value)
+					BUI.GetDB().datatextEnabled = value
+					Apply()
+				end },
 			},
-			preview = { height = SAMPLE_HEIGHT, build = function(band, kit) preview = BuildPreview(band, kit) end },
-			rail = { groups = RailGroups(), selected = ActiveID() },
+			preview = { title = 'Live preview', height = PREVIEW_HEIGHT, build = function(card, kit) preview = BuildPreview(card, kit) end },
+			rail = { groups = RailGroups(), selected = ActiveID(), width = RAIL_WIDTH, tall = true },
 			build = Panes,
 		})
 		local Select = rail.Select

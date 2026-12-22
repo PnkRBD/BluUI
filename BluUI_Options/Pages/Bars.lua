@@ -56,6 +56,8 @@ end
 
 local function TextTools(settings, unit)
 	local options = {
+		{ label = 'Font', entries = fonts, width = MENU_WIDTH, get = function() return settings.font end, set = function(value) settings.font = value end },
+		Color(settings, 'Text color', 'textColor'),
 		Option(settings, 'Text size', 'textSize', { min = 8, max = 24, step = 1 }),
 		Toggle(settings, 'Show timer', 'showTimer'),
 		OnUnlessOff(settings, 'Show total time', 'showTotalTime'),
@@ -65,18 +67,17 @@ local function TextTools(settings, unit)
 		{ label = 'Name length, 0 for no limit', min = 0, max = 30, step = 1, get = function() return settings.spellNameMaxLength or 0 end, set = function(value) settings.spellNameMaxLength = value > 0 and value or nil end },
 		Option(settings, 'Text strata', 'textStrata', { entries = BUI.C.STRATA_OPTIONS }),
 	}
-	local tools = { Color(settings, 'Text color', 'textColor') }
 	if unit == 'player' then
-		tools[#tools + 1] = Color(settings, 'Latency color', 'latencyColor')
 		options[#options + 1] = Toggle(settings, 'Show latency', 'showLatency')
+		options[#options + 1] = Color(settings, 'Latency color', 'latencyColor')
 	end
-	tools[#tools + 1] = { entries = fonts, width = MENU_WIDTH, get = function() return settings.font end, set = function(value) settings.font = value end }
-	tools[#tools + 1] = { icon = 'text', tooltip = 'Size and what the bar shows', title = 'Text', options = options }
-	tools[#tools + 1] = { icon = 'location', tooltip = 'Text offset', title = 'Text offset', options = {
-		Kit.Pixels(Option(settings, 'Horizontal', 'textOffsetX', { min = -TEXT_OFFSET_RANGE, max = TEXT_OFFSET_RANGE, step = 1 })),
-		Kit.Pixels(Option(settings, 'Vertical', 'textOffsetY', { min = -TEXT_OFFSET_RANGE, max = TEXT_OFFSET_RANGE, step = 1 })),
-	} }
-	return tools
+	return {
+		{ icon = 'location', tooltip = 'Text offset', title = 'Text offset', options = {
+			Kit.Pixels(Option(settings, 'Horizontal', 'textOffsetX', { min = -TEXT_OFFSET_RANGE, max = TEXT_OFFSET_RANGE, step = 1 })),
+			Kit.Pixels(Option(settings, 'Vertical', 'textOffsetY', { min = -TEXT_OFFSET_RANGE, max = TEXT_OFFSET_RANGE, step = 1 })),
+		} },
+		{ icon = 'text', tooltip = 'Font, color and what the bar shows', title = 'Text', options = options },
+	}
 end
 
 local function BarBoard(ui, parent, width, unit)

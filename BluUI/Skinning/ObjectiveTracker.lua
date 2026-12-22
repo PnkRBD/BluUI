@@ -2245,8 +2245,8 @@ local function BuildBoards(ui, parent, width)
 
 	local text = BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, title = 'Text', description = 'The font on quest titles and objectives, and the colors they use.' }), 'Reset all')
 	text:AddTools('Font', 'Typeface, size, outline and line wrapping', {
-		{ entries = fontItems, get = function() return settings.font end, set = Store('font'), default = ShippedValue('font') },
-		{ icon = 'text', tooltip = 'Size, outline and wrapping', title = 'Font', options = {
+		{ icon = 'text', tooltip = 'Font, size, outline and wrapping', title = 'Font', options = {
+			{ label = 'Font', entries = fontItems, get = function() return settings.font end, set = Store('font'), default = ShippedValue('font') },
 			{ label = 'Size', min = 8, max = 16, step = 1, get = function() return settings.fontSize end, set = Store('fontSize'), default = ShippedValue('fontSize') },
 			{ label = 'Outlined text', get = OffByDefault('fontOutline'), set = Store('fontOutline'), default = ShippedOff('fontOutline') },
 			{ label = 'Single-line titles', separator = true, get = OffByDefault('singleLineTitles'), set = Store('singleLineTitles', ApplyTitleWrap), default = ShippedOff('singleLineTitles') },

@@ -151,8 +151,8 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 		local function Header(group, index)
 			group.tint = group.tint or Tint(index)
 			local row, title, count = board:AddDragHeader(group.name, MemberText(group, items, noun), {
-				{ kind = 'swatch', label = 'Color', tooltip = 'Group color', slot = 'settings', get = function() return unpack(group.tint) end, set = function(red, green, blue) group.tint = { red, green, blue } end },
-				{ icon = 'text', tooltip = 'Rename', title = 'Group', slot = 'position', options = {
+				{ kind = 'swatch', label = 'Color', tooltip = 'Group color', slot = 'position', get = function() return unpack(group.tint) end, set = function(red, green, blue) group.tint = { red, green, blue } end },
+				{ icon = 'pencil', tooltip = 'Rename', title = 'Group', slot = 'settings', options = {
 					{ label = 'Name', kind = 'input', placeholder = 'Group name', get = function() return group.name end, set = function(text)
 						if text ~= '' then group.name = text end
 					end },

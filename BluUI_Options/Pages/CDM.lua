@@ -1003,8 +1003,8 @@ local function ViewerBoards(ui, parent, width, viewer)
 		description = 'Countdown, stacks and keybinds on each icon.',
 	}))
 	text:AddTools('Cooldown text', 'Remaining time on each icon', {
-		SyncedColor('Text color', 'cooldownTextColor'),
 		{ icon = 'text', tooltip = 'Position, size, decimals and the warning color', title = 'Cooldown text', options = {
+			SyncedColor('Text color', 'cooldownTextColor'),
 			Synced('Position', 'cooldownTextPosition', { entries = POINTS }),
 			Synced('Size', 'cooldownTextSize', { min = 1, max = 30, step = 1 }),
 			Kit.Pixels(Synced('Horizontal', 'cooldownTextOffsetX', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
@@ -1016,8 +1016,8 @@ local function ViewerBoards(ui, parent, width, viewer)
 		} },
 	})
 	text:AddTools('Stack text', 'Charge and stack counts on each icon', {
-		SyncedColor('Text color', 'textColor'),
 		{ icon = 'text', tooltip = 'Position and size', title = 'Stack text', options = {
+			SyncedColor('Text color', 'textColor'),
 			Synced('Position', 'textPosition', { entries = POINTS }),
 			Synced('Size', 'textSize', { min = 1, max = 30, step = 1 }),
 			Kit.Pixels(Synced('Horizontal', 'textOffsetX', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
@@ -1027,9 +1027,9 @@ local function ViewerBoards(ui, parent, width, viewer)
 	if viewer.keybinds then
 		local function Style() module.Keybinds.StyleViewer(viewerKey) end
 		text:AddTools('Keybind text', 'Key labels on each icon, read from your action bars', {
-			Color(viewerSettings, 'Text color', 'keybindColor'),
-			Menu(viewerSettings, 'keybindFont', fonts),
 			{ icon = 'text', tooltip = 'Anchor, size and offset', title = 'Keybind text', options = {
+				Option(viewerSettings, 'Font', 'keybindFont', { entries = fonts, width = MENU_WIDTH }),
+				Color(viewerSettings, 'Text color', 'keybindColor'),
 				Option(viewerSettings, 'Anchor', 'keybindAnchor', { entries = POINTS }),
 				Option(viewerSettings, 'Size', 'keybindFontSize', { min = 8, max = 24, step = 1 }),
 				Kit.Pixels(Option(viewerSettings, 'Horizontal', 'keybindOffsetX', { min = -KEYBIND_RANGE, max = KEYBIND_RANGE, step = 1 })),
@@ -1127,8 +1127,8 @@ local function BuffBarBoards(ui, parent, width)
 		Toggle(config, nil, 'showDuration'),
 	}, Refresh)
 	text:AddTools('Stacks', 'Stack count on each bar', {
-		Color(config, 'Stack color', 'stackColor'),
 		{ icon = 'text', tooltip = 'Placement and size', title = 'Stacks', options = {
+			Color(config, 'Stack color', 'stackColor'),
 			Option(config, 'Attach to', 'stackAttach', { entries = STACK_ATTACH }),
 			Option(config, 'Position', 'stackPoint', { entries = POINTS }),
 			Option(config, 'Size', 'stackSize', { min = 6, max = 24, step = 1 }),

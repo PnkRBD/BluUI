@@ -121,8 +121,10 @@ local function GeneralBoards(ui, parent, width)
 	})
 	for _, kind in ipairs(TEXT_KINDS) do
 		text:AddTools(kind.title, kind.description, {
-			Color(db, kind.title .. ' color', kind.key .. 'Color'),
-			{ icon = 'text', tooltip = 'Size', title = kind.title, options = { Option(db, 'Size', kind.key .. 'FontSize', { min = 6, max = kind.sizeMax, step = 1 }) } },
+			{ icon = 'text', tooltip = 'Color and size', title = kind.title, options = {
+				Color(db, kind.title .. ' color', kind.key .. 'Color'),
+				Option(db, 'Size', kind.key .. 'FontSize', { min = 6, max = kind.sizeMax, step = 1 }),
+			} },
 			TextPlacement(db, kind.title, kind.key),
 		}, Apply)
 	end
@@ -317,7 +319,7 @@ local function ButtonsBoard(ui, parent, width, key, db, rows)
 	if rows.hotkeys then Cell('Hotkeys', 'showHotkey', 'Keybind labels on this bar') end
 	if rows.macroText then Cell('Macro text', 'showMacroText', 'Macro and spell names on this bar') end
 	if rows.hideEmpty then Cell('Hide empty buttons', 'hideEmptyButtons', 'Collapse slots with nothing in them') end
-	if rows.clickThrough then Cell('Click through', 'clickThrough', 'The mouse passes through this bar, keybinds still work, clicks and tooltips do not') end
+	if rows.clickThrough then Cell('Click through', 'clickThrough', 'Clicks pass through this bar, keybinds and tooltips still work') end
 	if rows.cooldownText then
 		board:AddTools('Cooldown text', 'Countdown numbers on this bar', {
 			{ icon = 'text', tooltip = 'Size', title = 'Cooldown text', options = { Option(db, 'Text size', 'cooldownFontSize', { min = 8, max = 24, step = 1 }) } },

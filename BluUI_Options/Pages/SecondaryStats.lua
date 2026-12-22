@@ -85,8 +85,8 @@ local function TextBoard(ui, parent, width)
 		description = 'How the readout looks, what each stat shows and where it sits.',
 	}))
 	board:AddTools('Text', 'Font, size, alignment and position', {
-		Option(db, nil, 'font', { entries = fonts, width = MENU_WIDTH }),
 		{ icon = 'text', tooltip = 'Text', title = 'Text', options = {
+			Option(db, 'Font', 'font', { entries = fonts, width = MENU_WIDTH }),
 			Option(db, 'Font size', 'fontSize', { min = 8, max = 40, step = 1 }),
 			Option(db, 'Align', 'align', { entries = ALIGNMENTS }),
 		} },

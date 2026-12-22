@@ -980,14 +980,14 @@ function context.info.buildBoards(ui, parent, width, item)
 		table.insert(fontItems, 1, { value = LIBRARY_FONT_OPTION, text = 'Window font' })
 		local text = NewBoard('Font')
 		text:AddTools('Font', 'Typeface, size and outline', {
-			{ entries = fontItems, get = Read('font'), set = Store('font'), default = Shipped('font') },
-			{ icon = 'text', tooltip = 'Size and outline', title = 'Font', options = {
+			{ icon = 'text', tooltip = 'Font, size and outline', title = 'Font', options = {
+				{ label = 'Font', entries = fontItems, get = Read('font'), set = Store('font'), default = Shipped('font') },
 				{ label = 'Size', min = 9, max = 18, step = 1, get = Read('fontSize'), set = Store('fontSize'), default = Shipped('fontSize') },
 				{ label = 'Outlined text', get = Read('fontOutline'), set = Store('fontOutline'), default = Shipped('fontOutline') },
 			} },
 		}, Guard(Tooltip.DressFonts))
 		text:AddTools('Scale', 'Size of the whole tooltip, in percent', {
-			{ kind = 'barslider', min = 50, max = 200, step = 5, get = Read('scale'), set = Store('scale'), default = Shipped('scale') },
+			{ slot = 'box', compact = true, min = 50, max = 200, step = 5, get = Read('scale'), set = Store('scale'), default = Shipped('scale') },
 		}, Guard(Tooltip.Repaint))
 		return { text }
 	end
@@ -1003,7 +1003,7 @@ function context.info.buildBoards(ui, parent, width, item)
 			end, default = ShippedBackground },
 		}, Guard(Tooltip.Repaint))
 		panel:AddTools('Background opacity', 'Lower shows more of the game through it', {
-			{ kind = 'barslider', min = 0, max = 100, step = 1, get = Read('opacity'), set = Store('opacity'), default = Shipped('opacity') },
+			{ slot = 'box', compact = true, min = 0, max = 100, step = 1, get = Read('opacity'), set = Store('opacity'), default = Shipped('opacity') },
 		}, Guard(Tooltip.Repaint))
 		panel:AddTools('Border', 'A thin line around the tooltip', {
 			{ kind = 'onoff', get = Read('border'), set = Store('border'), default = Shipped('border') },

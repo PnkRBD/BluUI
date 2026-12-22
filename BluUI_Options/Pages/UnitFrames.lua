@@ -250,7 +250,6 @@ end
 local RefreshFrames = BUI.Dispatcher.NewDelayed(function()
 	PropagatePlayer()
 	local module = UnitFrames()
-	module.InvalidateSettingsCache()
 	module:Refresh()
 	module.UpdatePreviews()
 	RefreshPreview()
@@ -259,19 +258,10 @@ end, 0.1)
 local function RefreshAuras()
 	PropagatePlayer()
 	local module = UnitFrames()
-	module.InvalidateSettingsCache()
-	for _, unit in ipairs(UNITS) do
-		if module.GetUnitConfig(unit.key).hasAuras then
-			if unit.key == 'boss' then
-				for index = 1, 5 do
-					local boss = module['boss' .. index]
-					if boss then module.RefreshAuraLayout(boss, 'boss') end
-				end
-			elseif module[unit.key] then
-				module.RefreshAuraLayout(module[unit.key], unit.key)
-			end
-		end
+	for unitType in pairs(module.AURA_UNITS) do
+		if module[unitType] then module.RefreshAuraLayout(module[unitType]) end
 	end
+	module.EachBoss(module.RefreshAuraLayout)
 	module.UpdatePreviews()
 	RefreshPreview()
 end
@@ -513,8 +503,8 @@ local function CustomTagsBoard(ui, parent, width, page)
 	for index, entry in ipairs(unitSettings.customTags) do
 		local label = entry.name or ('Tag ' .. index)
 		custom:AddTools(label, entry.tag or '', {
-			Color(entry, 'Text color', 'color'),
 			{ icon = 'text', tooltip = 'Name, tag, font and layer', title = label, options = {
+				Color(entry, 'Text color', 'color'),
 				{ label = 'Name', kind = 'input', placeholder = 'Name', get = function() return entry.name or '' end, set = function(text)
 					entry.name = text ~= '' and text or nil
 					page:RebuildCurrent()
@@ -1008,7 +998,7 @@ local function UnitBoards(ui, parent, width, unit)
 	}, RefreshFrames)
 
 	local boards = { board, text }
-	if UnitFrames().GetUnitConfig(unitKey).hasAuras then
+	if UnitFrames().AURA_UNITS[unitKey] then
 		local auras = ui.Board(parent, width, {
 			stacked = true,
 			title = 'Auras',

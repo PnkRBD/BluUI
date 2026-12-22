@@ -240,7 +240,7 @@ local function SettingsBoard(ui, parent, width, bar, index, page)
 		},
 	})
 	board:AddTools('Bar', 'Name, position and on or off', {
-		{ icon = 'text', tooltip = 'Name', title = 'Bar', options = { NameOption(bar) } },
+		{ icon = 'pencil', tooltip = 'Name', title = 'Bar', options = { NameOption(bar) } },
 		BUI.PositionTool(bar, { noCenter = true, frames = ANCHORS }),
 		{ icon = 'eye', tooltip = 'Unlock to drag, right-click the bar to lock', get = function() return not bar.locked end, set = function(value)
 			bar.locked = not value
