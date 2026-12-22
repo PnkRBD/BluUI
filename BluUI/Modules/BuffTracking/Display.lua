@@ -74,8 +74,12 @@ local function OnCombat(event)
 	UpdateAll()
 end
 
+function Display.Opacity()
+	return BUI.Visibility.GetContextualOpacity('BuffTracking') / 100
+end
+
 local function UpdateOpacity()
-	local opacity = BUI.Visibility.GetContextualOpacity('BuffTracking') / 100
+	local opacity = Display.Opacity()
 	for _, tracker in pairs(trackers) do tracker.frame:SetAlpha(opacity) end
 end
 
