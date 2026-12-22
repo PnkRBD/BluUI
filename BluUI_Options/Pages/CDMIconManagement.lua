@@ -2699,29 +2699,24 @@ local function BuildIconManagementContent(container, viewerKey, viewerSettings, 
 			end
 			if isBuffRow or isTrinketRow or isRacialRow or procRowSpellID then
 				if not frame._cogBtn then
-					local cogConfig = { size = Pixel.Scale(ROW_ICON_BOX), iconScale = Layout.TOOL_GLYPH / ROW_ICON_BOX, tooltip = 'Edit' }
+					local cogConfig = { size = Pixel.Scale(ROW_ICON_BOX), iconScale = Layout.TOOL_GLYPH / ROW_ICON_BOX, tooltip = 'Options' }
 					local cog = Widget.Unwrap(Controls.Icon(frame, cogConfig))
 					cog:SetFrameLevel(frame:GetFrameLevel() + 5)
 					frame._cogBtn = cog
-					frame._cogConfig = cogConfig
 				end
 				if isTrinketRow then
-					frame._cogConfig.tooltip = 'Edit trinket slot'
 					frame._cogBtn:SetCallback(function()
 						ShowTrinketSlotModal(CDM, viewerSettings, viewerKey, entry.id, RefreshIconList)
 					end)
 				elseif isRacialRow then
-					frame._cogConfig.tooltip = 'Edit racial slot'
 					frame._cogBtn:SetCallback(function()
 						ShowRacialSlotModal(CDM, viewerSettings, viewerKey, entry.id, RefreshIconList)
 					end)
 				elseif isBuffRow then
-					frame._cogConfig.tooltip = 'Edit manual buff'
 					frame._cogBtn:SetCallback(function()
 						ShowManualBuffModal(CDM, viewerSettings, viewerKey, entry.id, RefreshIconList)
 					end)
 				else
-					frame._cogConfig.tooltip = 'Settings'
 					frame._cogBtn:SetCallback(function()
 						ShowProcModal(CDM, procRowSpellID, RefreshIconList, nil, viewerSettings)
 					end)

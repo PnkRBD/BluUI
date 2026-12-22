@@ -170,7 +170,7 @@ local function RingRow(board, ring)
 			local factory = shipped()
 			return factory.colorR, factory.colorG, factory.colorB, factory.alpha
 		end },
-		{ tooltip = 'Size and layer', title = ring.name, options = {
+		{ title = ring.name, options = {
 			SizeOption('Size offset', slot, 'offset', -40, 80),
 			SizeOption('Layer', slot, 'zOrder', 1, 10),
 		} },

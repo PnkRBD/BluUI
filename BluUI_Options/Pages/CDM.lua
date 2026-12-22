@@ -792,7 +792,7 @@ local function GeneralBoards(ui, parent, width, page)
 	end
 	blizzard[#blizzard + 1] = { text = 'Advanced CDM', onClick = BUI.ToggleCooldownSettings }
 	blizzard[#blizzard + 1] = { key = 'editMode', text = 'Edit Mode', onClick = SLASH_EDITMODE1 and nop or BUI.ToggleEditMode }
-	blizzard[#blizzard + 1] = { tooltip = 'Blizzard settings panel', title = 'Advanced CDM', options = {
+	blizzard[#blizzard + 1] = { title = 'Advanced CDM', options = {
 		Toggle(cdm, 'BluUI overlay on the panel', 'showBlizzardOverlay'),
 	} }
 	local blizzardRow = setup:AddTools('Blizzard settings', status, blizzard)
@@ -825,7 +825,7 @@ local function GeneralBoards(ui, parent, width, page)
 	effects:AddTools('Custom glows', 'Proc glow on the icons', {
 		Color(glow, 'Glow color', 'color', module.RefreshGlowPreview),
 		Menu(glow, 'type', GLOW_TYPES),
-		{ tooltip = 'Speed, lines and thickness', title = 'Glow shape', options = {
+		{ title = 'Glow shape', options = {
 			Option(glow, 'Speed %', 'speed', { min = 25, max = 400, step = 25 }),
 			Option(glow, 'Lines, pixel style', 'lines', { min = 4, max = 16, step = 1 }),
 			Option(glow, 'Thickness, pixel style', 'thickness', { min = 1, max = 5, step = 1 }),
@@ -852,7 +852,7 @@ local function GeneralBoards(ui, parent, width, page)
 	effects:AddTools('Keypress highlight', 'Flash the icon when its key is pressed', {
 		Color(press, 'Tint color', 'tintColor'),
 		Menu(press, 'overlayStyle', module.PressHighlight.OVERLAY_STYLES),
-		{ tooltip = 'Tint and border', title = 'Keypress highlight', options = {
+		{ title = 'Keypress highlight', options = {
 			Toggle(press, 'Tint the icon', 'showTint'),
 			Toggle(press, 'Show the border', 'showBorder'),
 			Color(press, 'Border color', 'borderColor'),
@@ -960,10 +960,10 @@ local function ViewerBoards(ui, parent, width, viewer)
 	end
 	rows[#rows + 1] = SyncedToggle('Vertical', 'vertical', true)
 	board:AddTools('Rows', 'Growth, counts and direction', {
-		{ tooltip = 'Growth and row counts', title = 'Icon rows', options = rows },
+		{ title = 'Icon rows', options = rows },
 	})
 	board:AddTools('Icons', 'Size, spacing and zoom', {
-		{ icon = 'resize', tooltip = 'Size, spacing and zoom', title = 'Icons', options = {
+		{ icon = 'resize', title = 'Icons', options = {
 			Synced('Width', 'iconWidth', { min = 20, max = 100, step = 1 }),
 			Synced('Height', 'iconHeight', { min = 10, max = 100, step = 1 }),
 			Synced('Spacing', 'spacing', { min = -20, max = 20, step = 1 }, true),
@@ -979,7 +979,7 @@ local function ViewerBoards(ui, parent, width, viewer)
 	})
 	board:AddTools('Border', 'Outline around each icon', {
 		SyncedColor('Border color', 'borderColor'),
-		{ tooltip = 'Thickness', title = 'Border', options = { Synced('Thickness', 'borderSize', { min = 0, max = 5, step = 1 }) } },
+		{ title = 'Border', options = { Synced('Thickness', 'borderSize', { min = 0, max = 5, step = 1 }) } },
 	})
 	local function SweepFlag(label, key)
 		return { label = label, get = function() return viewerSettings[key] == true end, set = function(value)
@@ -990,7 +990,7 @@ local function ViewerBoards(ui, parent, width, viewer)
 	end
 	board:AddTools('Swipe', 'Color, edge, flash and direction', {
 		SyncedColor('Swipe color', 'swipeColor'),
-		{ tooltip = 'Edge, flash and direction', title = 'Swipe', options = {
+		{ title = 'Swipe', options = {
 			SweepFlag('Bright edge', 'showEdge'),
 			SweepFlag('Flash when ready', 'showFlash'),
 			SyncedToggle('Reverse the sweep', 'reverseSwipe'),
@@ -1003,7 +1003,7 @@ local function ViewerBoards(ui, parent, width, viewer)
 		description = 'Countdown, stacks and keybinds on each icon.',
 	}))
 	text:AddTools('Cooldown text', 'Remaining time on each icon', {
-		{ icon = 'text', tooltip = 'Position, size, decimals and the warning color', title = 'Cooldown text', options = {
+		{ icon = 'text', title = 'Cooldown text', options = {
 			SyncedColor('Text color', 'cooldownTextColor'),
 			Synced('Position', 'cooldownTextPosition', { entries = POINTS }),
 			Synced('Size', 'cooldownTextSize', { min = 1, max = 30, step = 1 }),
@@ -1016,7 +1016,7 @@ local function ViewerBoards(ui, parent, width, viewer)
 		} },
 	})
 	text:AddTools('Stack text', 'Charge and stack counts on each icon', {
-		{ icon = 'text', tooltip = 'Position and size', title = 'Stack text', options = {
+		{ icon = 'text', title = 'Stack text', options = {
 			SyncedColor('Text color', 'textColor'),
 			Synced('Position', 'textPosition', { entries = POINTS }),
 			Synced('Size', 'textSize', { min = 1, max = 30, step = 1 }),
@@ -1027,7 +1027,7 @@ local function ViewerBoards(ui, parent, width, viewer)
 	if viewer.keybinds then
 		local function Style() module.Keybinds.StyleViewer(viewerKey) end
 		text:AddTools('Keybind text', 'Key labels on each icon, read from your action bars', {
-			{ icon = 'text', tooltip = 'Anchor, size and offset', title = 'Keybind text', options = {
+			{ icon = 'text', title = 'Keybind text', options = {
 				Option(viewerSettings, 'Font', 'keybindFont', { entries = fonts, width = MENU_WIDTH }),
 				Color(viewerSettings, 'Text color', 'keybindColor'),
 				Option(viewerSettings, 'Anchor', 'keybindAnchor', { entries = POINTS }),
@@ -1087,21 +1087,21 @@ local function BuffBarBoards(ui, parent, width)
 		end, default = function() return BUI.FactoryOf(config).skinEnabled == true end },
 	}, Reposition)
 	board:AddTools('Size', 'Width, height and spacing', {
-		{ icon = 'resize', tooltip = 'Width, height and spacing', title = 'Bars', options = {
+		{ icon = 'resize', title = 'Bars', options = {
 			Option(config, 'Width', 'barWidth', { min = 80, max = 400, step = 1 }),
 			Option(config, 'Height', 'barHeight', { min = 10, max = 50, step = 1 }),
 			Option(config, 'Spacing', 'spacing', { min = 0, max = 30, step = 1 }),
 		} },
 	}, Refresh)
 	board:AddTools('Icon', 'Buff icon beside each bar', {
-		{ icon = 'resize', tooltip = 'Size', title = 'Icon', options = { Option(config, 'Icon size', 'iconSize', { min = 12, max = 64, step = 1 }) } },
+		{ icon = 'resize', title = 'Icon', options = { Option(config, 'Icon size', 'iconSize', { min = 12, max = 64, step = 1 }) } },
 		Toggle(config, nil, 'showIcon'),
 	}, Reposition)
 	board:AddTools('Colors', 'Bar, background and border', {
 		Color(config, 'Bar color', 'barColor'),
 		Color(config, 'Background', 'bgColor'),
 		Color(config, 'Border', 'borderColor'),
-		{ tooltip = 'Border size', title = 'Colors', options = { Option(config, 'Border size', 'borderSize', { min = 0, max = 5, step = 1 }) } },
+		{ title = 'Colors', options = { Option(config, 'Border size', 'borderSize', { min = 0, max = 5, step = 1 }) } },
 	}, Refresh)
 	board:AddSwitch('Class color bar', function() return config.useClassColor == true end, function(value)
 		config.useClassColor = value
@@ -1114,11 +1114,11 @@ local function BuffBarBoards(ui, parent, width)
 		description = 'Name, duration and stacks on each bar.',
 	}))
 	text:AddTools('Name', 'Buff name on each bar', {
-		{ icon = 'text', tooltip = 'Size', title = 'Name', options = { Option(config, 'Size', 'nameSize', { min = 6, max = 24, step = 1 }) } },
+		{ icon = 'text', title = 'Name', options = { Option(config, 'Size', 'nameSize', { min = 6, max = 24, step = 1 }) } },
 		Toggle(config, nil, 'showName'),
 	}, Refresh)
 	text:AddTools('Duration', 'Remaining time on each bar', {
-		{ icon = 'text', tooltip = 'Placement and size', title = 'Duration', options = {
+		{ icon = 'text', title = 'Duration', options = {
 			Option(config, 'Position', 'durationPoint', { entries = POINTS }),
 			Option(config, 'Size', 'durationSize', { min = 6, max = 24, step = 1 }),
 			Kit.Pixels(Option(config, 'Horizontal', 'durationOffsetX', { min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1 })),
@@ -1127,7 +1127,7 @@ local function BuffBarBoards(ui, parent, width)
 		Toggle(config, nil, 'showDuration'),
 	}, Refresh)
 	text:AddTools('Stacks', 'Stack count on each bar', {
-		{ icon = 'text', tooltip = 'Placement and size', title = 'Stacks', options = {
+		{ icon = 'text', title = 'Stacks', options = {
 			Color(config, 'Stack color', 'stackColor'),
 			Option(config, 'Attach to', 'stackAttach', { entries = STACK_ATTACH }),
 			Option(config, 'Position', 'stackPoint', { entries = POINTS }),

@@ -170,7 +170,7 @@ local function FontMenu(key)
 end
 
 local function TextIcon(title, options)
-	return { icon = 'text', tooltip = 'Text', title = title, options = options }
+	return { icon = 'text', title = title, options = options }
 end
 
 local function Offsets(db, xKey, yKey, extra)
@@ -187,7 +187,7 @@ local function Layer(db, key)
 end
 
 local function Eye(db, module, after)
-	return { icon = 'eye', tooltip = 'Unlock to drag it, right-click it to lock', get = function() return not db.locked end, set = function(value)
+	return { icon = 'eye', tooltip = 'Unlock to drag it', get = function() return not db.locked end, set = function(value)
 		module.SetLocked(not value)
 		if after then after() end
 	end }
@@ -244,7 +244,7 @@ local function TickRow(board, db, Apply)
 			return editor
 		end },
 		Color(db, 'Tick color', 'tickMarkColor'),
-		{ tooltip = 'Width', title = 'Tick marks', options = { Option(db, 'Tick width', 'tickMarkWidth', { min = 1, max = 4, step = 1 }) } },
+		{ title = 'Tick marks', options = { Option(db, 'Tick width', 'tickMarkWidth', { min = 1, max = 4, step = 1 }) } },
 		{ icon = 'x', size = Layout.ERASE_SIZE, tooltip = 'Clear every tick mark', hover = 'danger', onClick = function()
 			wipe(db.tickMarks)
 			Refresh()
@@ -256,7 +256,7 @@ local function LowPowerRow(board, db, Apply)
 	board:AddTools('Low power colors', 'Recolor the bar as power runs out', {
 		Channels(db, 'medPowerColor', 'Medium'),
 		Channels(db, 'lowPowerColor', 'Low'),
-		{ tooltip = 'Thresholds', title = 'Low power', options = {
+		{ title = 'Low power', options = {
 			Option(db, 'Low below %', 'lowPowerThreshold', { min = 5, max = 95, step = 1 }),
 			Option(db, 'Medium below %', 'highPowerThreshold', { min = 5, max = 95, step = 1 }),
 		} },
@@ -319,13 +319,13 @@ local function PrimaryBoards(ui, parent, width, page)
 		board:AddTools('Bar', 'Colors and size', {
 			colorKey and StoreColor(colorKey, 'Bar color') or Channels(db, 'barColor', 'Bar color'),
 			Channels(db, 'barBgColor', 'Background', true),
-			{ tooltip = 'Size', title = 'Bar', options = {
+			{ title = 'Bar', options = {
 				Option(db, 'Width', 'barWidth', { min = 50, max = 400, step = 1 }),
 				Option(db, 'Height', 'barHeight', { min = 4, max = 40, step = 1 }),
 			} },
 		}, Apply)
 		board:AddTools('Transparent bar', 'See through bar fill', {
-			{ tooltip = 'Fill opacity', title = 'Transparent bar', options = {
+			{ title = 'Transparent bar', options = {
 				Option(db, 'Fill opacity %', 'barFillOpacity', { min = 0, max = 100, step = 5 }),
 			} },
 			Toggle(db, nil, 'transparentBar'),
@@ -441,7 +441,7 @@ local function SecondaryBoards(ui, parent, width, page)
 				Channels(db, 'runeColor', 'Ready'),
 				Channels(db, 'runeRechargingColor', 'Recharging'),
 				Channels(db, 'runeBgColor', 'Background', true),
-				{ tooltip = 'Size and spacing', title = 'Runes', options = {
+				{ title = 'Runes', options = {
 					Option(db, 'Width', 'runeTotalWidth', { min = 100, max = 400, step = 1 }),
 					Option(db, 'Height', 'runeHeight', { min = 4, max = 30, step = 1 }),
 					Option(db, 'Spacing', 'runeSpacing', { min = 0, max = 20, step = 1 }),
@@ -453,7 +453,7 @@ local function SecondaryBoards(ui, parent, width, page)
 				Channels(db, 'staggerModerateColor', 'Moderate, 30 to 60%'),
 				Channels(db, 'staggerHeavyColor', 'Heavy, 60% and up'),
 				Channels(db, 'staggerBgColor', 'Background', true),
-				{ tooltip = 'Size', title = 'Bar', options = {
+				{ title = 'Bar', options = {
 					Option(db, 'Width', 'staggerBarWidth', { min = 50, max = 400, step = 1 }),
 					Option(db, 'Height', 'staggerBarHeight', { min = 4, max = 40, step = 1 }),
 				} },
@@ -462,7 +462,7 @@ local function SecondaryBoards(ui, parent, width, page)
 			board:AddTools('Bar', 'Colors and size', {
 				ResourceColor(db, config, 'Bar color'),
 				Channels(db, prefix .. 'BgColor', 'Background', true),
-				{ tooltip = 'Size', title = 'Bar', options = {
+				{ title = 'Bar', options = {
 					Option(db, 'Width', prefix .. 'BarWidth', { min = 50, max = 400, step = 1 }),
 					Option(db, 'Height', prefix .. 'BarHeight', { min = 4, max = 40, step = 1 }),
 				} },
@@ -474,7 +474,7 @@ local function SecondaryBoards(ui, parent, width, page)
 				Channels(db, prefix .. 'BgColor', 'Background', true),
 			}
 			if prefix == 'combo' then table.insert(style, 2, Channels(db, 'comboChargedColor', 'Charged')) end
-			style[#style + 1] = { tooltip = 'Size and spacing', title = 'Segments', options = {
+			style[#style + 1] = { title = 'Segments', options = {
 				Option(db, 'Width', prefix .. 'TotalWidth', { min = 100, max = 400, step = 1 }),
 				Option(db, 'Height', prefix .. 'Height', { min = 4, max = 30, step = 1 }),
 				Option(db, 'Spacing', prefix .. 'Spacing', { min = 0, max = 20, step = 1 }),
@@ -635,7 +635,7 @@ local function StackingBoards(ui, parent, width, page)
 	enabled.set = Container.SetEnabled
 	board:AddTools('Stack', 'Position, width and the gap between every bar', {
 		BUI.PositionTool(settings, { frames = frames, matchWidth = true }),
-		{ tooltip = 'Width and gap', title = 'Stack', options = {
+		{ title = 'Stack', options = {
 			Option(settings, 'Width', 'width', { min = 60, max = 600, step = 1 }),
 			Option(settings, 'Gap between every bar', 'gap', { min = -10, max = 40, step = 1 }),
 			Toggle(settings, 'Match member widths', 'matchWidth'),

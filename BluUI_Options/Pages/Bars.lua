@@ -76,7 +76,7 @@ local function TextTools(settings, unit)
 			Kit.Pixels(Option(settings, 'Horizontal', 'textOffsetX', { min = -TEXT_OFFSET_RANGE, max = TEXT_OFFSET_RANGE, step = 1 })),
 			Kit.Pixels(Option(settings, 'Vertical', 'textOffsetY', { min = -TEXT_OFFSET_RANGE, max = TEXT_OFFSET_RANGE, step = 1 })),
 		}),
-		{ icon = 'text', tooltip = 'Font, color and what the bar shows', title = 'Text', options = options },
+		{ icon = 'text', title = 'Text', options = options },
 	}
 end
 
@@ -100,7 +100,7 @@ local function BarBoard(ui, parent, width, unit)
 		Color(settings, 'Border color', 'borderColor'),
 		Color(settings, 'Background color', 'bgColor'),
 		{ entries = textures, width = MENU_WIDTH, get = function() return settings.texture end, set = function(value) settings.texture = value end },
-		{ tooltip = 'Size, border and layer', title = 'Bar', options = {
+		{ title = 'Bar', options = {
 			Option(settings, 'Width', 'width', { min = 100, max = 500, step = 1 }),
 			Option(settings, 'Height', 'height', { min = 4, max = 50, step = 1 }),
 			Option(settings, 'Border size', 'borderSize', { min = 0, max = 5, step = 1 }),
@@ -111,7 +111,7 @@ local function BarBoard(ui, parent, width, unit)
 	board:AddTools('Text', 'Font, color and what the bar shows', TextTools(settings, unit), Apply)
 	board:AddTools('Channel ticks', 'Tick marks on channeled casts', {
 		Color(settings, 'Tick color', 'channelTickColor'),
-		{ tooltip = 'Tick width', title = 'Channel ticks', options = { Option(settings, 'Tick width', 'channelTickWidth', { min = 1, max = 6, step = 1 }) } },
+		{ title = 'Channel ticks', options = { Option(settings, 'Tick width', 'channelTickWidth', { min = 1, max = 6, step = 1 }) } },
 		Toggle(settings, nil, 'channelTicks'),
 	}, Apply)
 	return board
@@ -139,7 +139,7 @@ local function InterruptsBoard(ui, parent, width, unit)
 	}, Apply)
 	board:AddTools('Ready line', 'Line marking when your kick is back up', {
 		Color(settings, 'Line color', 'interruptTickColor'),
-		{ tooltip = 'Line width and window', title = 'Ready line', options = {
+		{ title = 'Ready line', options = {
 			Option(settings, 'Line width', 'interruptTickWidth', { min = 1, max = 6, step = 1 }),
 			OnUnlessOff(settings, 'Show interrupt window', 'interruptWindow'),
 		} },
@@ -147,7 +147,7 @@ local function InterruptsBoard(ui, parent, width, unit)
 		OnUnlessOff(settings, nil, 'interruptTick'),
 	}, Apply)
 	board:AddTools('Interrupt voice', 'Spoken alerts when your kick is ready, or will be before the cast ends', {
-		{ tooltip = 'Voice lines and timing', title = 'Interrupt voice', options = {
+		{ title = 'Interrupt voice', options = {
 			Toggle(settings, 'Kick ready', 'interruptTTS'),
 			{ label = 'Ready text', kind = 'input', placeholder = 'Kick', get = function() return settings.interruptTTSText end, set = function(text) settings.interruptTTSText = text ~= '' and text or 'Kick' end },
 			Toggle(settings, 'Kick soon', 'interruptTTSSoon'),
@@ -172,7 +172,7 @@ local function EmpowerBoard(ui, parent, width)
 	})
 	board:AddTools('Stage pips', 'Lines splitting the empower stages', {
 		Color(settings, 'Pip color', 'pipColor'),
-		{ tooltip = 'Width and glow', title = 'Stage pips', options = {
+		{ title = 'Stage pips', options = {
 			Option(settings, 'Line width', 'pipWidth', { min = 1, max = 6, step = 1 }),
 			OnUnlessOff(settings, 'Glow', 'pipGlow'),
 		} },
@@ -333,7 +333,7 @@ BUI.PageEngine.RegisterPage('castbars', {
 					Settings().enabled = value
 					Apply()
 				end },
-				{ icon = 'eye', tooltip = 'Unlock this cast bar to drag it, right-click it to lock', get = function() return not Settings().locked end, set = function(value)
+				{ icon = 'eye', tooltip = 'Unlock to drag it', get = function() return not Settings().locked end, set = function(value)
 					Settings().locked = not value
 					Apply()
 				end },

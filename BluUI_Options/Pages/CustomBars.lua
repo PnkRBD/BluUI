@@ -240,9 +240,9 @@ local function SettingsBoard(ui, parent, width, bar, index, page)
 		},
 	})
 	board:AddTools('Bar', 'Name, position and on or off', {
-		{ icon = 'pencil', tooltip = 'Name', title = 'Bar', options = { NameOption(bar) } },
+		{ icon = 'pencil', title = 'Bar', options = { NameOption(bar) } },
 		BUI.PositionTool(bar, { noCenter = true, frames = ANCHORS }),
-		{ icon = 'eye', tooltip = 'Unlock to drag, right-click the bar to lock', get = function() return not bar.locked end, set = function(value)
+		{ icon = 'eye', tooltip = 'Unlock to drag it', get = function() return not bar.locked end, set = function(value)
 			bar.locked = not value
 			Apply()
 			Repaint()
@@ -270,7 +270,7 @@ local function SettingsBoard(ui, parent, width, bar, index, page)
 		Apply()
 	end, 'No cooldown swipe while only the global cooldown is running')
 	board:AddTools('Trinkets', 'Add your equipped trinkets', {
-		{ tooltip = 'Which trinkets', title = 'Trinkets', options = { Toggle(bar, 'Usable trinkets only', 'trinketsUsableOnly') } },
+		{ title = 'Trinkets', options = { Toggle(bar, 'Usable trinkets only', 'trinketsUsableOnly') } },
 		{ get = function() return bar.showTrinkets == true end, set = function(value)
 			bar.showTrinkets = value
 			RefreshList(page)
@@ -278,7 +278,7 @@ local function SettingsBoard(ui, parent, width, bar, index, page)
 	}, Apply)
 	board:AddTools('Icons', 'Size, border and opacity', {
 		Color(bar, 'Border color', 'borderColor'),
-		{ tooltip = 'Icon size, border and opacity', title = 'Icons', options = {
+		{ title = 'Icons', options = {
 			Option(bar, 'Icon size', 'iconSize', { min = 20, max = 80, step = 1 }),
 			Option(bar, 'Spacing', 'spacing', { min = -20, max = 20, step = 1 }),
 			{ label = 'Zoom %', min = 0, max = 20, step = 1, get = function() return math.floor(bar.zoom * 100 + 0.5) end, set = function(value) bar.zoom = value / 100 end },
@@ -288,7 +288,7 @@ local function SettingsBoard(ui, parent, width, bar, index, page)
 	}, Apply)
 	board:AddTools('Layout', 'Grow direction, rows and layering', {
 		{ entries = GROW_OPTIONS, width = MENU_WIDTH, get = function() return bar.growDirection end, set = function(value) bar.growDirection = value end },
-		{ tooltip = 'Rows and layering', title = 'Layout', options = {
+		{ title = 'Layout', options = {
 			Option(bar, 'Row growth', 'growVertical', { entries = ROW_OPTIONS }),
 			Option(bar, 'Icons per row, 0 for one row', 'maxPerRow', { min = 0, max = 20, step = 1 }),
 			Option(bar, 'Strata', 'frameStrata', { entries = BUI.C.STRATA_OPTIONS }),
@@ -301,7 +301,7 @@ local function SettingsBoard(ui, parent, width, bar, index, page)
 		end },
 	}, CustomBars.RefreshAllBars)
 	board:AddTools('Cooldown text', 'Time left on each icon', {
-		{ icon = 'text', tooltip = 'Size and placement', title = 'Cooldown text', options = {
+		{ icon = 'text', title = 'Cooldown text', options = {
 			Option(bar, 'Size', 'cooldownTextSize', { min = 8, max = 24, step = 1 }),
 			Option(bar, 'Position', 'cooldownTextPosition', { entries = BUI.C.ANCHOR_POINT_OPTIONS }),
 			Kit.Pixels(Option(bar, 'Horizontal', 'cooldownTextOffsetX', { min = -20, max = 20, step = 1 })),
@@ -310,7 +310,7 @@ local function SettingsBoard(ui, parent, width, bar, index, page)
 		OnUnlessOff(bar, nil, 'showCooldownText'),
 	}, Apply)
 	board:AddTools('Stack text', 'Charges and item counts', {
-		{ icon = 'text', tooltip = 'Size and placement', title = 'Stack text', options = {
+		{ icon = 'text', title = 'Stack text', options = {
 			Option(bar, 'Size', 'stackTextSize', { min = 8, max = 20, step = 1 }),
 			Option(bar, 'Position', 'stackTextPosition', { entries = BUI.C.ANCHOR_POINT_OPTIONS }),
 			Kit.Pixels(Option(bar, 'Horizontal', 'stackTextOffsetX', { min = -20, max = 20, step = 1 })),
@@ -402,7 +402,7 @@ local function TrackedBoard(ui, parent, width, bar, page)
 			local skipped = entry.itemID and bar.trinketBlacklist[entry.itemID] and ', skipped' or ''
 			subtitle:SetText(entry.sub .. skipped .. SpecSuffix(bar, entry, specs))
 		end)
-		Put(ui.Tool(row, { tooltip = entry.name .. ' options', title = entry.name, options = options }, function()
+		Put(ui.Tool(row, { title = entry.name, options = options }, function()
 			Apply()
 			Repaint()
 		end), TOOL_SIZE)

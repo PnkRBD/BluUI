@@ -41,7 +41,7 @@ local function SpellTools(entry, name)
 			local color = DEFAULTS.color
 			return color[1], color[2], color[3], 1
 		end },
-		{ icon = 'text', tooltip = 'Text', title = name, options = {
+		{ icon = 'text', title = name, options = {
 			Option(entry, 'Font', 'font', { entries = fonts, width = MENU_WIDTH }),
 			{ kind = 'swatch', label = 'Text color', opacity = true, get = function()
 				local color = entry.textColor
@@ -56,7 +56,7 @@ local function SpellTools(entry, name)
 			Option(entry, 'Text size', 'textSize', { min = 10, max = 48, step = 1 }),
 			Option(entry, 'Show text', 'showText', { separator = true }),
 		} },
-		{ icon = 'sound', tooltip = 'Sound and speech', title = name, options = {
+		{ icon = 'sound', title = name, options = {
 			{ label = 'Sound', entries = sounds, get = function() return entry.sound end, set = function(value)
 				entry.sound = value
 				BUI.PlaySoundByName(value)
@@ -64,7 +64,7 @@ local function SpellTools(entry, name)
 			Option(entry, 'Spoken text', 'ttsText', { kind = 'input', placeholder = name, separator = true }),
 			Option(entry, 'Say it', 'tts'),
 		} },
-		{ tooltip = 'Icon size, opacity, glow and timing', title = name, options = {
+		{ title = name, options = {
 			Option(entry, 'Size', 'size', { min = 24, max = 96, step = 1 }),
 			Option(entry, 'Opacity', 'opacity', { min = 10, max = 100, step = 5 }),
 			Option(entry, 'Stay for seconds', 'holdSeconds', { min = 0.5, max = 10, step = 0.5 }),

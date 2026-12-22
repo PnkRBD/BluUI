@@ -137,7 +137,7 @@ local function TextOptions(text, extra)
 	if extra then
 		for _, option in ipairs(extra) do options[#options + 1] = option end
 	end
-	return { icon = 'text', tooltip = 'Size, color and placement', title = 'Text', options = options }
+	return { icon = 'text', title = 'Text', options = options }
 end
 
 local PLACEMENT_BY_POINTS = {}
@@ -177,7 +177,7 @@ local function AurasBoards(ui, parent, width, key)
 				withoutSorts = GroupFrames.FeedsExclusions(container.key),
 				onChanged = Refresh,
 			}),
-			{ tooltip = 'Layout and sizing', title = container.title, options = {
+			{ title = container.title, options = {
 				Option(settings, 'Max per rule', 'max', { min = 1, max = 20, step = 1 }),
 				Option(settings, 'Hide longer than', 'maxDuration', { entries = AuraLists.MAX_DURATIONS }),
 				Option(settings, 'Per row', 'perRow', { min = 1, max = 20, step = 1 }),
@@ -189,7 +189,7 @@ local function AurasBoards(ui, parent, width, key)
 				Kit.Pixels(Option(settings, 'Horizontal', 'offsetX', { min = -AURA_RANGE, max = AURA_RANGE, step = 1 })),
 				Kit.Pixels(Option(settings, 'Vertical', 'offsetY', { min = -AURA_RANGE, max = AURA_RANGE, step = 1 })),
 			} },
-			{ icon = 'text', tooltip = 'Stacks, cooldown text and sorting', title = container.title, options = {
+			{ icon = 'text', title = container.title, options = {
 				{ label = 'Sort by', entries = sortItems, get = function() return settings.sortMethod end, set = function(value) settings.sortMethod = value end },
 				Option(settings, 'Stack size', 'stackSize', { min = 6, max = 24, step = 1 }),
 				Option(settings, 'Stack position', 'stackPos', { entries = BUI.C.ANCHOR_POINT_OPTIONS }),
@@ -236,7 +236,7 @@ local function AurasBoards(ui, parent, width, key)
 			border.tintBar = TINT_MODES[value] == true
 			if border.tintBar then border.tintStyle = value end
 		end },
-		{ tooltip = 'Trigger, badge icon and opacity', title = 'Dispel highlight', options = {
+		{ title = 'Dispel highlight', options = {
 			Toggle(border, 'Match the player frame', 'matchPlayer'),
 			Option(border, 'Trigger', 'source', { entries = DISPEL_SOURCES, separator = true }),
 			Toggle(border, 'Dispel icon', 'showBadge'),
@@ -314,14 +314,14 @@ local function FramesBoard(ui, parent, width, key)
 	if isParty then
 		board:AddTools('Sorting', 'How party members are ordered', {
 			Menu(section, 'sortBy', SORT_BYS),
-			{ tooltip = 'Role and class order', title = 'Sorting', options = {
+			{ title = 'Sorting', options = {
 				Option(section, 'Role order', 'roleOrder', { entries = ROLE_ORDERS }),
 				Option(section, 'Class order', 'classOrder', { entries = CLASS_ORDERS }),
 			} },
 		}, Refresh)
 		board:AddTools('Visibility', 'When the party frames show', {
 			Menu(section, 'raidGroup', RAID_GROUPS, WIDE_MENU),
-			{ tooltip = 'Yourself and solo play', title = 'Visibility', options = {
+			{ title = 'Visibility', options = {
 				Toggle(section, 'Show yourself in the party', 'showPlayer'),
 				Toggle(section, 'Show while solo', 'showSolo'),
 			} },
@@ -341,7 +341,7 @@ local function FramesBoard(ui, parent, width, key)
 					section.wideSortBy = value
 				end
 			end },
-			{ tooltip = 'Order and column size', title = 'Sorting', options = {
+			{ title = 'Sorting', options = {
 				Option(section, 'Role order', 'roleOrder', { entries = ROLE_ORDERS }),
 				Option(section, 'Class order', 'classOrder', { entries = CLASS_ORDERS }),
 				Option(section, 'Units per column', 'wideUnitsPerColumn', { min = 5, max = 40, step = 5 }),
@@ -349,7 +349,7 @@ local function FramesBoard(ui, parent, width, key)
 		}, Refresh)
 		local large = section.large
 		board:AddTools('Large raid layout', 'Different sizing once the raid grows', {
-			{ tooltip = 'Threshold and sizing', title = 'Large raid', options = {
+			{ title = 'Large raid', options = {
 				Option(large, 'Switch at raid size', 'threshold', { min = 11, max = 40, step = 1 }),
 				Option(large, 'Width', 'width', { min = 40, max = 300, step = 1 }),
 				Option(large, 'Height', 'height', { min = 14, max = 80, step = 1 }),
@@ -366,7 +366,7 @@ local function FramesBoard(ui, parent, width, key)
 		Option(section, 'Height', 'height', { min = 18, max = 80, step = 1 }),
 		Option(section, 'Frame spacing', 'spacing', { min = 0, max = 40, step = 1 }),
 	}
-	local size = { icon = 'resize', tooltip = 'Size and spacing', title = 'Size', options = sizing }
+	local size = { icon = 'resize', title = 'Size', options = sizing }
 	if isParty then
 		board:AddTools('Layout', 'Growth, size and spacing', {
 			{ entries = GROWTHS, get = function() return section.growDirection end, set = function(value)
@@ -379,14 +379,14 @@ local function FramesBoard(ui, parent, width, key)
 		sizing[#sizing + 1] = Option(section, 'Groups per row', 'groupsPerRow', { min = 1, max = 8, step = 1 })
 		board:AddTools('Layout', 'Size, spacing and growth', {
 			size,
-			{ tooltip = 'Direction', title = 'Layout', options = {
+			{ title = 'Layout', options = {
 				Toggle(section, 'Vertical layout', 'vertical'),
 				Toggle(section, 'Grow upward', 'growUp'),
 			} },
 		}, Refresh)
 	end
 	board:AddTools('Power bar', 'Resource bar under the health bar', {
-		{ icon = 'resize', tooltip = 'Height and healer-only mana', title = 'Power bar', options = {
+		{ icon = 'resize', title = 'Power bar', options = {
 			Option(section, 'Bar height', 'powerHeight', { min = 0, max = 16, step = 1 }),
 			Toggle(section, 'Mana on healers only', 'healerOnlyPower'),
 		} },
@@ -407,7 +407,7 @@ local function FramesBoard(ui, parent, width, key)
 		Color(section, 'Border', 'borderColor'),
 		Color(section, 'Background', 'bgColor'),
 		Color(section, 'Dead background', 'deadBackgroundColor'),
-		{ tooltip = 'Class colors and opacity', title = 'Health and colors', options = {
+		{ title = 'Health and colors', options = {
 			Toggle(section, 'Class color the health', 'useClassColor'),
 			Toggle(section, 'Class color the names', 'classColorNames'),
 			Toggle(section, 'Class color the background', 'classColorBackground'),
@@ -420,7 +420,7 @@ local function FramesBoard(ui, parent, width, key)
 		local settings = section[absorb.key]
 		look:AddTools(absorb.title, absorb.description, {
 			Color(settings, 'Bar color', 'color'),
-			{ tooltip = 'Texture and direction', title = absorb.title, options = {
+			{ title = absorb.title, options = {
 				Option(settings, 'Texture', 'texture', { entries = ABSORB_TEXTURES }),
 				Option(settings, 'Direction', 'direction', { entries = ABSORB_DIRECTIONS }),
 			} },
@@ -431,7 +431,7 @@ local function FramesBoard(ui, parent, width, key)
 		local settings = section[border.key]
 		look:AddTools(border.title, border.description, {
 			Color(settings, 'Border color', 'color'),
-			{ tooltip = 'Thickness', title = border.title, options = { Option(settings, 'Thickness', 'thickness', { min = 1, max = 6, step = 1 }) } },
+			{ title = border.title, options = { Option(settings, 'Thickness', 'thickness', { min = 1, max = 6, step = 1 }) } },
 			Toggle(settings, nil, 'enabled'),
 		}, Colors)
 	end
@@ -439,7 +439,7 @@ local function FramesBoard(ui, parent, width, key)
 		local aggro = section.aggroBorder
 		look:AddTools('Aggro border', 'Outline on members the enemies are hitting', {
 			Color(aggro, 'Border color', 'color'),
-			{ tooltip = 'Thickness and who sees it', title = 'Aggro border', options = {
+			{ title = 'Aggro border', options = {
 				Option(aggro, 'Thickness', 'thickness', { min = 1, max = 6, step = 1 }),
 				Toggle(aggro, 'Only as tank or healer', 'tankOrHealerOnly'),
 			} },
@@ -496,7 +496,7 @@ local function FramesBoard(ui, parent, width, key)
 		local settings = section[indicator.key]
 		indicators:AddTools(indicator.label, nil, {
 			Menu(settings, 'anchor', BUI.C.ANCHOR_POINT_OPTIONS),
-			{ tooltip = 'Size and offset', title = indicator.label, options = {
+			{ title = indicator.label, options = {
 				Option(settings, 'Size', 'size', { min = 6, max = 48, step = 1 }),
 				Kit.Pixels(Option(settings, 'Horizontal', 'offsetX', { min = -ICON_RANGE, max = ICON_RANGE, step = 1 })),
 				Kit.Pixels(Option(settings, 'Vertical', 'offsetY', { min = -ICON_RANGE, max = ICON_RANGE, step = 1 })),
@@ -550,7 +550,7 @@ local function GeneralBoards(ui, parent, width)
 	board:AddTools('Click casting', 'When clicks on frames register', { Menu(config, 'clickMode', CLICK_MODES) }, GroupFrames.RefreshClickMode)
 	local range = config.range
 	board:AddTools('Fade out of range', 'Dim members you cannot reach', {
-		{ tooltip = 'Opacity and offline fading', title = 'Range fading', options = {
+		{ title = 'Range fading', options = {
 			Toggle(range, 'Fade offline members', 'fadeOffline'),
 			Option(range, 'In range opacity', 'insideAlpha', { min = 0.1, max = 1, step = 0.05 }),
 			Option(range, 'Out of range opacity', 'outsideAlpha', { min = 0.1, max = 1, step = 0.05 }),
@@ -613,7 +613,7 @@ local function HotLayoutBoard(ui, parent, width)
 		local slots = Config()[section.key].hotSlots
 		board:AddTools(section.label, nil, {
 			Menu(slots, 'anchor', BUI.C.ANCHOR_POINT_OPTIONS),
-			{ tooltip = 'Size, spacing and offset', title = section.label .. ' HoT slots', options = {
+			{ title = section.label .. ' HoT slots', options = {
 				Option(slots, 'Size', 'size', { min = 4, max = 24, step = 1 }),
 				Option(slots, 'Spacing', 'spacing', { min = 0, max = 8, step = 1 }),
 				Option(slots, 'Grow', 'growth', { entries = GROWTHS }),
