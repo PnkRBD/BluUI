@@ -1,5 +1,6 @@
 local BUI = BluUI
-local Layout = BUI.BUILibClient.Layout
+local BUILib = BUI.BUILibClient
+local Controls, Layout, Widget = BUILib.Controls, BUILib.Layout, BUILib.Widget
 
 local MODULE_KEY = 'buffFrames'
 local WIDE_MENU = 200
@@ -27,6 +28,30 @@ local OUTLINES = {
 local KINDS = {
 	{ key = 'buffs', title = 'Buffs', frameName = 'BUI_BuffFrame', sub = 'Your buffs and weapon enchants', cancel = true },
 	{ key = 'debuffs', title = 'Debuffs', frameName = 'BUI_DebuffFrame', sub = 'Edged in their dispel type color' },
+}
+
+local GAP = 8
+local FILTER_ROW = 40
+local CHOICE_WIDTH = 180
+local SWITCH_WIDTH = 110
+local BLOCKED_ALPHA = 0.35
+local FOUND = { width = 360, row = 30, icon = 20, shown = 8 }
+local RULES = { { value = false, text = 'Pin' }, { value = true, text = 'Hide' } }
+local BUFF_LENGTHS = {
+	{ value = 0, text = 'Off' },
+	{ value = 60, text = 'Over 1 minute' },
+	{ value = 600, text = 'Over 10 minutes' },
+	{ value = 1800, text = 'Over 30 minutes' },
+	{ value = 3600, text = 'Over 1 hour' },
+}
+local DEBUFF_TYPES = {
+	{ id = 'lust', label = 'Lust debuffs', tip = 'Sated, Exhaustion and the others you get after a lust' },
+	{ id = 'bossAura', label = 'Boss and role debuffs' },
+	{ id = 'crowdControl', label = 'Crowd control' },
+	{ id = 'dispellable', label = 'Dispellable by me' },
+	{ id = 'anyDispellable', label = 'Dispellable by anyone' },
+	{ id = 'npcHarmful', label = 'From monsters' },
+	{ id = 'priorityDebuff', label = 'Priority debuffs' },
 }
 
 local fonts
@@ -106,28 +131,314 @@ local function Sections(ui, _, parent, width)
 	return { board }
 end
 
-local function BlacklistSections(ui, _, parent, width, page)
-	local AuraLists = BUI.AuraLists
-	local settings = BUI.GetDB().buffFrames
-	local function PinsChanged() BUI.BuffFrames.Refresh() end
-	local function OnlySwitch(list, label, tip)
-		return { label = label, tip = tip, get = function() return settings.pinnedOnly[list] == true end, set = function(value) settings.pinnedOnly[list] = value end }
+local function NothingPicked(list)
+	local settings = Config()
+	return next(settings.pinned[list]) == nil and not (list == 'debuff' and next(settings.debuffTypes))
+end
+
+-- a leftover 'only' from before would hide everything else on the first pick
+local function ForgetOnly(list)
+	if NothingPicked(list) then Config().pinnedOnly[list] = false end
+end
+
+local function SetRule(list, ids, rule)
+	local settings = Config()
+	if rule == 'pin' then ForgetOnly(list) end
+	for _, spellID in ipairs(ids) do
+		settings.pinned[list][spellID] = rule == 'pin' or nil
+		settings.blacklist[list][spellID] = rule == 'hide' or nil
 	end
+	Apply()
+end
+
+local function RuleOf(list, spellID)
+	local settings = Config()
+	if settings.blacklist[list][spellID] then return 'hide' end
+	return settings.pinned[list][spellID] and 'pin' or nil
+end
+
+local function FindSpells(kind, query)
+	local ids, seen = {}, {}
+	local function Take(spellID)
+		if seen[spellID] or not C_Spell.GetSpellName(spellID) then return end
+		seen[spellID] = true
+		ids[#ids + 1] = spellID
+	end
+	-- too long to be a spell ID
+	if tonumber(query) and #query > 9 then return ids end
+
+	local harmful = kind.polarity == 'HARMFUL'
+	if harmful then
+		for _, spellID in ipairs(BUI.AuraBlacklist.KnownDebuffs()) do
+			local name = C_Spell.GetSpellName(spellID)
+			if name and name:lower():find(query, 1, true) then Take(spellID) end
+		end
+	end
+	for _, hit in ipairs(BUI.Lookup.SearchSpells(query)) do
+		if not harmful or not BUI.AuraLists.WrongKind(hit.id, 'HARMFUL') then Take(hit.id) end
+	end
+	local exact = BUI.Lookup.ParseSpellInput(query)
+	if exact then Take(exact) end
+	return ids
+end
+
+-- the ones blizzard won't let us touch go last
+local function FoundGroups(kind, query)
+	local open, blocked = {}, {}
+	for _, spellID in ipairs(FindSpells(kind, query)) do
+		local list = BUI.AuraBlacklist.HidesOnFriendly(spellID, kind.polarity) and open or blocked
+		list[#list + 1] = spellID
+	end
+	local groups = BUI.AuraLists.GroupByName(open)
+	if query == '' then return groups end
+	for _, group in ipairs(BUI.AuraLists.GroupByName(blocked)) do
+		group.blocked = true
+		groups[#groups + 1] = group
+	end
+	return groups
+end
+
+local function GroupNote(list, group)
+	if group.blocked then return 'Blizzard blocks this one' end
+	local rule
+	for _, spellID in ipairs(group.ids) do
+		rule = RuleOf(list, spellID)
+		if not rule then return '' end
+	end
+	return rule == 'hide' and 'Hidden' or 'Pinned'
+end
+
+local function AddList(ui, kind, onChanged)
+	local rows = {}
+	local query = ''
+	local scroll, note, empty
+	local Fill
+
+	local function Row(index)
+		if rows[index] then return rows[index] end
+		local row = CreateFrame('Button', nil, scroll.child)
+		row:SetSize(scroll.child:GetWidth(), FOUND.row)
+		row:SetPoint('TOPLEFT', 0, -(index - 1) * FOUND.row)
+		ui.Hover(row)
+		row.icon = row:CreateTexture(nil, 'ARTWORK')
+		row.icon:SetSize(FOUND.icon, FOUND.icon)
+		row.icon:SetPoint('LEFT', 8, 0)
+		row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+		row.status = ui.Text(row, '', 11, 'muted')
+		row.status:SetPoint('RIGHT', -30, 0)
+		row.cross = ui.Glyph(row, 'x', 10, 'text')
+		row.cross:SetPoint('RIGHT', -10, 0)
+		row.name = ui.Text(row, '', 12, 'text')
+		row.name:SetPoint('LEFT', row.icon, 'RIGHT', GAP, 0)
+		row.name:SetPoint('RIGHT', row.status, 'LEFT', -GAP, 0)
+		row.name:SetWordWrap(false)
+		row:HookScript('OnEnter', function() if row.listed then Widget.ShowTip(row, 'Take it off the list') end end)
+		row:HookScript('OnLeave', Widget.HideTip)
+		row:SetScript('OnClick', function()
+			Widget.HideTip()
+			SetRule(kind.list, row.ids, not row.listed and 'pin' or nil)
+			onChanged()
+			Fill()
+		end)
+		rows[index] = row
+		return row
+	end
+
+	Fill = function()
+		local groups = FoundGroups(kind, query)
+		for index, group in ipairs(groups) do
+			local row = Row(index)
+			local status = GroupNote(kind.list, group)
+			row.ids = group.ids
+			row.icon:SetTexture(group.icon)
+			row.icon:SetDesaturated(group.blocked == true)
+			row.name:SetText(group.name)
+			row.status:SetText(status)
+			row.listed = not group.blocked and status ~= ''
+			row.cross:SetShown(row.listed)
+			row:SetEnabled(not group.blocked)
+			row:SetAlpha(group.blocked and BLOCKED_ALPHA or 1)
+			row:Show()
+		end
+		for index = #groups + 1, #rows do rows[index]:Hide() end
+		if note then note:SetText(query == '' and kind.note or 'Matches') end
+		empty:SetText(query == '' and 'Type a name to find a buff.' or 'Nothing matches.')
+		empty:SetShown(#groups == 0)
+		scroll:SetChildHeight(math.max(1, #groups * FOUND.row))
+	end
+
 	return {
-		AuraLists.Pinned(ui, parent, width, page, {
-			polarity = 'HELPFUL', title = 'Pinned buffs', compact = true, noRules = true,
-			get = function() return settings.pinned.buff end, onChange = PinsChanged,
-			only = OnlySwitch('buff', 'Only show pinned buffs', 'The buff frame shows nothing but your pinned buffs'),
-		}),
-		AuraLists.Pinned(ui, parent, width, page, {
-			polarity = 'HARMFUL', title = 'Pinned debuffs', compact = true, description = 'Pick types, or search for one. Blizzard only lets addons pick out a few by name, like Sated.', onYou = true, noRules = true,
-			get = function() return settings.pinned.debuff end, onChange = PinsChanged,
-			types = { ids = BUI.BuffFrames.DEBUFF_TYPES, picked = settings.debuffTypes, onChange = PinsChanged },
-			only = OnlySwitch('debuff', 'Only show these', 'The debuff frame shows nothing but the types and debuffs picked here'),
-		}),
-		AuraLists.Blacklist(ui, parent, width, page, { scope = 'frames', polarity = 'HELPFUL', title = 'Buff blacklist', compact = true }),
-		AuraLists.Blacklist(ui, parent, width, page, { scope = 'frames', polarity = 'HARMFUL', title = 'Debuff blacklist', compact = true, description = 'Blizzard only lets addons hide a few on you, like Sated.' }),
+		width = FOUND.width,
+		build = function(frame, x, y, width)
+			local search = ui.Search(frame, 'Name, ID or spell link', function(text)
+				query = strtrim(text)
+				Fill()
+			end)
+			search:SetPoint('TOPLEFT', x, -y)
+			search:SetWidth(width)
+			y = y + search:GetHeight() + GAP
+			if kind.note then
+				note = ui.Text(frame, kind.note, 11, 'muted')
+				note:SetPoint('TOPLEFT', x, -y)
+				y = y + 20
+			end
+			scroll = Widget.Unwrap(Controls.ScrollFrame(frame, width, FOUND.row * FOUND.shown, width - 16))
+			scroll:SetPoint('TOPLEFT', x, -y)
+			empty = ui.Text(scroll.child, '', 12, 'muted')
+			empty:SetPoint('TOPLEFT', 8, -8)
+			frame:SetHeight(y + scroll:GetHeight() + x)
+		end,
+		onShow = Fill,
 	}
+end
+
+local function DarkRow(ui, row)
+	row:SetHeight(FILTER_ROW)
+	local base = ui.Fill(row, 'panel', 'BACKGROUND', 1)
+	base:SetPoint('TOPLEFT', 0, -1)
+	base:SetPoint('BOTTOMRIGHT', 0, 1)
+end
+
+local function ShowTool(board, kind, half)
+	local settings, list = Config(), kind.list
+	local row = board:AddTools('Show', kind.onlyTip, {
+		half = half,
+		{ kind = 'onoff', width = CHOICE_WIDTH, choices = kind.choices,
+			get = function() return settings.pinnedOnly[list] and not NothingPicked(list) end,
+			set = function(value) settings.pinnedOnly[list] = value end },
+	}, Apply)
+	local blocker = Layout.DisableWhen(BUI.OptionsKit.Window(), function() return NothingPicked(list) end, row, { row })
+	blocker:SetAllPoints(row)
+	Layout.RowTip(blocker, kind.pickTip)
+	return row
+end
+
+local function BuffRows(ui, board, kind)
+	local left, right = board:AddHalves()
+	DarkRow(ui, left:GetParent())
+	ShowTool(board, kind, left)
+	board:AddTools('Hide long buffs', 'Buffs with no timer hide too. Pinned ones always show.', {
+		half = right,
+		Option(Config(), nil, 'maxBuffDuration', { entries = BUFF_LENGTHS }),
+	}, Apply)
+end
+
+local function DebuffRows(ui, board, kind)
+	DarkRow(ui, ShowTool(board, kind))
+	local picked = Config().debuffTypes
+	local left, right
+	for index, spec in ipairs(DEBUFF_TYPES) do
+		local half
+		if index % 2 == 0 then
+			half = right
+		elseif index < #DEBUFF_TYPES then
+			left, right = board:AddHalves()
+			DarkRow(ui, left:GetParent())
+			half = left
+		end
+		local row = board:AddTools(spec.label, spec.tip or BUI.AuraRules.Description(spec.id), {
+			half = half,
+			{ kind = 'onoff', width = SWITCH_WIDTH, get = function() return picked[spec.id] == true end, set = function(value)
+				if value then ForgetOnly('debuff') end
+				picked[spec.id] = value or nil
+			end },
+		}, Apply)
+		if not half then DarkRow(ui, row) end
+	end
+end
+
+local function RowTip(kind, group)
+	local tip = 'Spell ' .. table.concat(group.ids, ', ')
+	if group.blocked then return tip .. '\nBlizzard blocks this one on you, so it does nothing here.' end
+	if kind.polarity == 'HELPFUL' and BUI.AuraLists.WrongKind(group.ids[1], 'HELPFUL') then return tip .. '\nThis is a debuff, so it never shows here.' end
+	return tip
+end
+
+local function SpellRow(ui, board, kind, group, onRemoved)
+	local row = board:AddTools(group.name, RowTip(kind, group), {
+		{ kind = 'onoff', slot = 'button', width = SWITCH_WIDTH, choices = RULES,
+			get = function() return RuleOf(kind.list, group.ids[1]) == 'hide' end,
+			set = function(hidden) SetRule(kind.list, group.ids, hidden and 'hide' or 'pin') end },
+		{ slot = 'erase', icon = 'x', size = Layout.ERASE_SIZE, hover = 'danger', tooltip = 'Take it off the list', onClick = function()
+			SetRule(kind.list, group.ids, nil)
+			onRemoved()
+		end },
+	}, nil, group.icon)
+	DarkRow(ui, row)
+	if group.blocked then
+		row.icon:SetDesaturated(true)
+		row.icon:SetAlpha(BLOCKED_ALPHA)
+	end
+end
+
+local function PickedGroups(kind)
+	local settings = Config()
+	local ids = {}
+	for spellID in pairs(settings.pinned[kind.list]) do ids[#ids + 1] = spellID end
+	for spellID in pairs(settings.blacklist[kind.list]) do
+		if not settings.pinned[kind.list][spellID] then ids[#ids + 1] = spellID end
+	end
+	local groups = BUI.AuraLists.GroupByName(ids)
+	for _, group in ipairs(groups) do
+		for _, spellID in ipairs(group.ids) do
+			if not BUI.AuraBlacklist.HidesOnFriendly(spellID, kind.polarity) then group.blocked = true end
+		end
+	end
+	return groups
+end
+
+local function FilterBoard(ui, parent, width, kind, page)
+	local board = ui.Board(parent, width, { stacked = true, compact = true, striped = false })
+	local heading = board:AddHeading(44)
+	ui.Text(heading, kind.title, 18, 'text', nil, 'title'):SetPoint('LEFT')
+	local Refill
+	local popup = AddList(ui, kind, function() Refill() end)
+	local tools = ui.Tools(heading, { { slot = 'input', build = function(slot)
+		local button
+		button = ui.Button(slot, kind.add, 'control', function() ui.Popover(button, popup) end, 'plus')
+		return button
+	end } })
+	tools.Place(tools.widths)
+
+	kind.AddRows(ui, board, kind)
+	board:AddHeading(10)
+	local above = #board.rows
+	local function FillList()
+		local groups = PickedGroups(kind)
+		for _, group in ipairs(groups) do SpellRow(ui, board, kind, group, Refill) end
+		if #groups == 0 then DarkRow(ui, (board:AddRow('Nothing here yet'))) end
+	end
+
+	-- just the list, rebuilding the page would close the add box
+	Refill = function()
+		for _ = above + 1, #board.rows do
+			local frame = table.remove(board.rows).frame
+			frame:Hide()
+			frame:SetParent(nil)
+		end
+		FillList()
+		page:Resize()
+		BUI.OptionsKit.Repaint()
+	end
+	FillList()
+	return board
+end
+
+local FILTERS = {
+	{ list = 'buff', polarity = 'HELPFUL', title = 'Buffs', add = 'Add buffs', AddRows = BuffRows,
+		choices = { { value = false, text = 'Everything' }, { value = true, text = 'Pinned only' } },
+		onlyTip = 'Pinned only leaves out every other buff and your weapon enchants',
+		pickTip = 'Pin a buff first' },
+	{ list = 'debuff', polarity = 'HARMFUL', title = 'Debuffs', add = 'Add debuffs', note = 'The ones Blizzard lets addons touch', AddRows = DebuffRows,
+		choices = { { value = false, text = 'Everything' }, { value = true, text = 'Picked only' } },
+		onlyTip = 'Picked only shows the types you turn on and the debuffs you pin',
+		pickTip = 'Turn on a type or pin a debuff first' },
+}
+
+local function FilterSections(ui, parent, width, page)
+	local boards = {}
+	for index, kind in ipairs(FILTERS) do boards[index] = FilterBoard(ui, parent, width, kind, page) end
+	return boards
 end
 
 local ITEMS = {
@@ -142,7 +453,7 @@ BUI.BuffFramesPage = {
 	Owns = function(id) return OWNED[id] == true end,
 	Disabled = function(id) return id ~= 'buffFrames' and not IsOn() end,
 	Build = function(ui, shell, parent, width, item, page)
-		if item.id == 'buffBlacklist' then return BlacklistSections(ui, shell, parent, width, page) end
+		if item.id == 'buffBlacklist' then return FilterSections(ui, parent, width, page) end
 		return Sections(ui, shell, parent, width)
 	end,
 }

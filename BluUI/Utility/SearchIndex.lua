@@ -26,7 +26,7 @@ local entries = {
 	{ label = "Stacking", page = "unitframes", tab = 8, panel = "Boss frames", keywords = "boss frames stacking spacing direction" },
 	{ label = "Cast bar", page = "unitframes", tab = 8, panel = "Boss frames", keywords = "boss cast bar texture height icon text colors per boss interrupt ready line" },
 	{ label = "Pinned buffs", page = "unitframes", tab = 9, panel = "Filters", keywords = "pinned whitelist buffs debuffs only show" },
-	{ label = "Buff blacklist", page = "unitframes", tab = 9, panel = "Filters", keywords = "blacklist filter buff debuff hide spell recently seen built-in share" },
+	{ label = "Buff blacklist", page = "unitframes", tab = 9, panel = "Filters", keywords = "blacklist filter buff debuff hide spell built-in share" },
 	{ label = "Hide my pet's debuffs", page = "unitframes", tab = 9, panel = "Filters", keywords = "pet summon guardian demon ghoul debuffs hide hunter warlock target" },
 	{ label = "Show anyone's pinned debuffs", page = "unitframes", tab = 9, panel = "Filters", keywords = "pinned whitelist debuffs mine other players hunter's mark" },
 	{ label = "Show anyone's pinned buffs", page = "unitframes", tab = 9, panel = "Filters", keywords = "pinned whitelist buffs mine other players" },
@@ -93,9 +93,9 @@ local entries = {
 
 	{ label = "Buffs", page = "minimap", tab = 5, panel = "Frames", keywords = "buff aura weapon enchant size rows growth sort timer stack anchor offset font outline swipe edge tooltip cancel right click position" },
 	{ label = "Debuffs", page = "minimap", tab = 5, panel = "Frames", keywords = "debuff aura dispel border size rows growth sort timer stack anchor offset font outline swipe edge tooltip position" },
-	{ label = "Buff blacklist", page = "minimap", tab = 6, panel = "Filters", keywords = "blacklist hide filter buff debuff spell recently seen share unit frames" },
-	{ label = "Pinned debuffs", page = "minimap", tab = 6, panel = "Filters", keywords = "pinned whitelist only show debuffs sated exhaustion bloodlust heroism hero" },
-	{ label = "Pinned buffs", page = "minimap", tab = 6, panel = "Filters", keywords = "pinned whitelist only show buffs" },
+	{ label = "Hide long buffs", page = "minimap", tab = 6, panel = "Filters", keywords = "duration timer length minutes hour filter buff" },
+	{ label = "Debuffs", page = "minimap", tab = 6, panel = "Filters", keywords = "pin pinned hide blacklist whitelist only show debuffs lust sated exhaustion bloodlust heroism hero boss crowd control dispellable" },
+	{ label = "Buffs", page = "minimap", tab = 6, panel = "Filters", keywords = "pin pinned hide blacklist whitelist only show buffs" },
 	{ label = "Player cast bar", page = "castbars", tab = 1, panel = "Player cast bar", keywords = "cast bar player enable unlock position anchor class color spell icon" },
 	{ label = "Bar", page = "castbars", tab = 1, panel = "Player cast bar", keywords = "cast bar color border background texture width height border size strata layer" },
 	{ label = "Text", page = "castbars", tab = 1, panel = "Player cast bar", keywords = "cast bar text size spell name cast target name length latency lag strata offset" },
@@ -309,7 +309,7 @@ local entries = {
 	{ label = "Dispel type colors", page = "unitframes", tab = 11, panel = "Dispels", keywords = "dispel color magic curse poison disease bleed shared palette" },
 	{ label = "Buffs", page = "unitframes", tab = 12, panel = "Auras", keywords = "raid aura buff debuff defensive crowd control icons rules" },
 	{ label = "Dispel highlight", page = "unitframes", tab = 12, panel = "Dispels", keywords = "raid dispel highlight tint badge" },
-	{ label = "Debuff blacklist", page = "unitframes", tab = 13, panel = "Filters", keywords = "blacklist filter debuff buff hide spell recently seen built-in share" },
+	{ label = "Debuff blacklist", page = "unitframes", tab = 13, panel = "Filters", keywords = "blacklist filter debuff buff hide spell built-in share" },
 }
 
 local pageTitles = {}
