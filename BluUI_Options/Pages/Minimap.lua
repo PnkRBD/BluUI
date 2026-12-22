@@ -15,11 +15,9 @@ local FONT = BUI.C.FONT_PATH
 
 local PAGE_WIDTH = 960
 local RAIL_WIDTH = 176
-local PREVIEW_HEIGHT = 264
 local PREVIEW_MAP = 200
 local PREVIEW_TICK = 2
 local MENU_WIDTH = 160
-local STYLE_MENU_WIDTH = 100
 local DIFFICULTY_STYLES = {
 	{ value = 'letters', text = 'Letters' },
 	{ value = 'icon', text = 'Icon' },
@@ -53,7 +51,7 @@ local RAIL_GROUPS = {
 		{ id = 'text', label = 'Clock and zone', icon = 'clock' },
 	} },
 	{ title = 'Around the map', items = {
-		{ id = 'datatext', label = 'Datatext bar', icon = 'text' },
+		{ id = 'datatext', label = 'Datatext bar', icon = 'textbar' },
 	} },
 	BuffFramesPage.group,
 }
@@ -262,13 +260,6 @@ local function Pin(entry, barIndex)
 	IconBars.Pin({ entry.key }, barIndex)
 end
 
-local function Switch(board, label, get, set, tip)
-	board:AddSwitch(label, get, function(value)
-		set(value)
-		RefreshPreview()
-	end, tip)
-end
-
 local function ConfirmModule(value)
 	Modals.Confirm({
 		parent = Window().frame,
@@ -337,7 +328,7 @@ local function HideDashes(frame)
 	for _, dash in ipairs(frame.dashes) do dash:Hide() end
 end
 
-local function BuildPreview(band)
+local function BuildPreview(band, kit)
 	local card = CreateFrame('Frame', nil, band)
 	card:SetAllPoints()
 	local stage = CreateFrame('Frame', nil, card)
@@ -394,44 +385,26 @@ local function BuildPreview(band)
 	vignette:SetVertexColor(0, 0, 0, 0.45)
 
 	local ghosts = CreateFrame('Button', nil, card)
-	ghosts:SetPoint('TOPLEFT', GHOST.INSET, -GHOST.INSET)
+	ghosts:SetPoint('TOPRIGHT', -GHOST.INSET, -GHOST.INSET)
 	ghosts:SetFrameLevel(stage:GetFrameLevel() + 20)
+	local ghostEdges = kit.Box(ghosts, 'input', 'inputEdge')
 	local ghostGlyph = ghosts:CreateTexture(nil, 'ARTWORK')
 	Widget.SetGlyph(ghostGlyph, BUILib.GetLibMedia('eye'))
 	ghostGlyph:SetSize(GHOST.GLYPH, GHOST.GLYPH)
 	ghostGlyph:SetPoint('LEFT', GHOST.PAD, 0)
-	local ghostLabel = Window():Text(ghosts, 'Show inactive icons', 11, 'muted')
+	local ghostLabel = Window():Text(ghosts, 'Show inactive icons', 11, 'text')
 	ghostLabel:SetPoint('LEFT', ghostGlyph, 'RIGHT', GHOST.GAP, 0)
 	ghosts:SetSize(Widget.EvenSize(GHOST.PAD * 2 + GHOST.GLYPH + GHOST.GAP + ghostLabel:GetStringWidth()), GHOST.HEIGHT)
-	local ghostEdges = {}
-	for index, side in ipairs({ 'TOP', 'BOTTOM', 'LEFT', 'RIGHT' }) do
-		local edge = Window():Fill(ghosts, 'rule', 'BORDER')
-		if index < 3 then
-			edge:SetPoint(side .. 'LEFT')
-			edge:SetPoint(side .. 'RIGHT')
-			Widget.HairlineHeight(edge)
-		else
-			edge:SetPoint('TOP' .. side)
-			edge:SetPoint('BOTTOM' .. side)
-			Widget.HairlineWidth(edge)
-		end
-		ghostEdges[index] = edge
-	end
 
 	local function PaintGhosts()
-		for _, edge in ipairs(ghostEdges) do Window():Paint(edge, showInactive and 'accent' or 'rule') end
-		Window():Paint(ghostGlyph, showInactive and 'accent' or 'muted')
-		Window():Paint(ghostLabel, showInactive and 'text' or 'muted')
+		for _, edge in ipairs(ghostEdges) do Window():Paint(edge, showInactive and 'accent' or 'inputEdge') end
+		Window():Paint(ghostGlyph, showInactive and 'accent' or 'text')
 	end
 	PaintGhosts()
 	ghosts:SetScript('OnEnter', function(self) Widget.ShowTip(self, 'Also draw the icons that are not on the map right now') end)
 	ghosts:SetScript('OnLeave', Widget.HideTip)
 
-	local hint = card:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(hint, 9, FONT, '')
-	hint:SetPoint('BOTTOM', card, 'BOTTOM', 0, 6)
-	hint:SetTextColor(0.42, 0.42, 0.47, 0.9)
-	hint:SetText('Drag bars and text to move them  ·  Click a bar to edit it')
+	kit.Shadowed(card, 'Drag bars and text to move them  ·  Click a bar to edit it', 11):SetPoint('BOTTOM', 0, 6)
 
 	local function ApplyBorder()
 		local borderWidth = PreviewMeasure(max(0, interfaceDB.minimapBorderWidth))
@@ -606,8 +579,9 @@ local function BuildPreview(band)
 		bannerMark:SetPoint('TOP', -art.rightPadding / 2 * scale, -art.topPadding * scale)
 		banner:SetSize(live:GetWidth() * scale, live:GetHeight() * scale)
 		banner:ClearAllPoints()
-		local inset = MinimapModule.TEXT_INSET
-		banner:SetPoint('BOTTOMRIGHT', mapFrame, 'BOTTOMRIGHT', (interfaceDB.minimapDifficultyX - inset) * scale, (interfaceDB.minimapDifficultyY + inset) * scale)
+		local anchor = interfaceDB.minimapDifficultyAnchor
+		local _, insetX, insetY = MinimapModule.TextSpot(anchor)
+		banner:SetPoint(anchor, mapFrame, anchor, (interfaceDB.minimapDifficultyX + insetX) * scale, (interfaceDB.minimapDifficultyY + insetY) * scale)
 	end
 
 	local textDraggers = {}
@@ -665,20 +639,26 @@ local function BuildPreview(band)
 		end
 	end
 
+	local function PlaceLabel(label, key, forcedSide)
+		local anchor = interfaceDB[key .. 'Anchor']
+		local side, insetX, insetY = MinimapModule.TextSpot(anchor)
+		side = forcedSide or side
+		local halfBox = MinimapModule.TEXT_BOX_HEIGHT / 2
+		if insetY < 0 then halfBox = -halfBox elseif insetY == 0 then halfBox = 0 end
+		label:ClearAllPoints()
+		label:SetPoint(side, mapFrame, anchor, (interfaceDB[key .. 'X'] + insetX) * scale, (interfaceDB[key .. 'Y'] + insetY + halfBox) * scale)
+		label:SetJustifyH(side)
+	end
+
 	PlaceText = function()
 		clockLabel:SetText(date('%H:%M'))
 		zoneLabel:SetText(GetMinimapZoneText())
 		Pixel.ApplyFont(clockLabel, interfaceDB.minimapClockSize * scale, BUI.GetFontByName(interfaceDB.minimapClockFont))
 		Pixel.ApplyFont(zoneLabel, interfaceDB.minimapZoneSize * scale, BUI.GetFontByName(interfaceDB.minimapZoneFont))
-		clockLabel:ClearAllPoints()
-		zoneLabel:ClearAllPoints()
 		clockLabel:SetShown(interfaceDB.minimapClock ~= false)
 		zoneLabel:SetShown(interfaceDB.minimapZone ~= false)
-		local inset, middle = MinimapModule.TEXT_INSET, MinimapModule.TEXT_INSET + MinimapModule.TEXT_BOX_HEIGHT / 2
-		clockLabel:SetPoint('RIGHT', mapFrame, 'TOPRIGHT', (interfaceDB.minimapClockX - inset) * scale, (interfaceDB.minimapClockY - middle) * scale)
-		clockLabel:SetJustifyH('RIGHT')
-		zoneLabel:SetPoint('LEFT', mapFrame, 'TOPLEFT', (interfaceDB.minimapZoneX + inset) * scale, (interfaceDB.minimapZoneY - middle) * scale)
-		zoneLabel:SetJustifyH('LEFT')
+		PlaceLabel(clockLabel, 'minimapClock')
+		PlaceLabel(zoneLabel, 'minimapZone')
 		local clockColor = interfaceDB.minimapClockColor
 		clockLabel:SetTextColor(clockColor.r, clockColor.g, clockColor.b, 0.9)
 		if interfaceDB.minimapZoneColorCustom then
@@ -691,10 +671,7 @@ local function BuildPreview(band)
 		difficultyLabel:SetText(label)
 		Pixel.ApplyFont(difficultyLabel, interfaceDB.minimapDifficultySize * scale, BUI.GetFontByName(interfaceDB.minimapDifficultyFont))
 		difficultyLabel:SetTextColor(color[1], color[2], color[3], 0.9)
-		difficultyLabel:ClearAllPoints()
-		local difficultySide = MinimapModule.DifficultySide()
-		difficultyLabel:SetPoint(difficultySide, mapFrame, 'BOTTOMRIGHT', (interfaceDB.minimapDifficultyX - inset) * scale, (interfaceDB.minimapDifficultyY + middle) * scale)
-		difficultyLabel:SetJustifyH(difficultySide)
+		PlaceLabel(difficultyLabel, 'minimapDifficulty', MinimapModule.DifficultySide())
 		local showsDifficulty = not interfaceDB.minimapHideDifficulty
 		local showsBanner = interfaceDB.minimapDifficultyStyle == 'icon'
 		difficultyLabel:SetShown(showsDifficulty and not showsBanner)
@@ -831,21 +808,31 @@ end
 local function MapBoard(ui, parent, width)
 	local board = BUI.FullResetBoard(ui, ui.Board(parent, width, {
 		stacked = true,
+		compact = true,
 		title = 'Map',
-		description = 'The square minimap: where it sits, how big it is and the frame around it. The eye in the header unlocks the real map to drag it, right-click it there to lock it again.',
 	}))
-	Switch(board, 'Rotate with you', function() return Interface().rotateMinimap == true end, function(value)
-		Interface().rotateMinimap = value
-		MinimapModule.ToggleRotation(value)
-	end)
-	Switch(board, 'Hide the BluUI button', BUI.IsMinimapButtonHidden, BUI.SetMinimapButtonHidden)
+	local left, right = board:AddHalves()
+	board:AddTools('Rotate with you', 'The map turns so you always face up', {
+		half = left,
+		{ get = function() return Interface().rotateMinimap == true end, set = function(value)
+			Interface().rotateMinimap = value
+			MinimapModule.ToggleRotation(value)
+		end },
+	}, RefreshPreview)
+	board:AddTools('Hide the BluUI button', nil, {
+		half = right,
+		{ get = BUI.IsMinimapButtonHidden, set = BUI.SetMinimapButtonHidden },
+	}, RefreshPreview)
+	left, right = board:AddHalves()
 	board:AddTools('Size and frame', 'How big the map is and the border around it', {
+		half = left,
 		{ tooltip = 'Size and border', title = 'Map', options = {
 			{ label = 'Size in pixels', min = 100, max = 600, step = 1, get = MinimapModule.GetSizePixels, set = MinimapModule.SetSizePixels, default = ShippedMapSize },
 			{ label = 'Border width', min = 0, max = 10, step = 1, get = function() return Interface().minimapBorderWidth end, set = MinimapModule.SetBorderWidth },
 		} },
 	}, RefreshPreview)
 	board:AddTools('Position', 'Distance from the right and top edges of the screen', {
+		half = right,
 		{ icon = 'location', tooltip = 'Position', title = 'Position', options = {
 			{ label = 'From the right edge', min = 0, max = floor(GetScreenWidth()), step = 1, get = function() return -(MinimapModule.GetPosition()) end, set = function(value) MinimapModule.SetPositionX(-value) end },
 			{ label = 'From the top edge', min = 0, max = floor(GetScreenHeight()), step = 1, get = function() local _, y = MinimapModule.GetPosition() return -y end, set = function(value) MinimapModule.SetPositionY(-value) end },
@@ -967,7 +954,7 @@ local function BarCombo(ui)
 
 	spec.build = function(frame, x, y, width)
 		host, left, top, inner = frame, x, y, width
-		addButton = ui.Button(frame, 'Add a bar', 'secondary', function()
+		addButton = ui.Button(frame, 'Add a bar', 'control', function()
 			local index = IconBars.Add()
 			if index then editing = index end
 			dirty = true
@@ -982,20 +969,13 @@ local function BarCombo(ui)
 	end
 
 	return { build = function(parent)
-		anchor = CreateFrame('Button', nil, parent)
-		anchor:SetSize(COMBO_WIDTH, 30)
-		ui.Fill(anchor, 'control'):SetAllPoints()
-		ui.Hover(anchor, true)
-		local label = ui.Text(anchor, '', 12, 'controlText')
-		label:SetPoint('LEFT', 12, 0)
-		label:SetPoint('RIGHT', -84, 0)
-		label:SetWordWrap(false)
+		anchor = ui.Dropdown(parent, COMBO_WIDTH)
+		anchor.label:SetPoint('RIGHT', -84, 0)
 		local count = ui.Text(anchor, '', 11, 'muted')
 		count:SetPoint('RIGHT', -28, 0)
-		ui.Glyph(anchor, 'dropdown', 9, 'controlText'):SetPoint('RIGHT', -12, 0)
 		anchor:SetScript('OnClick', function(self) ui.Popover(self, spec) end)
 		ui.Bind(anchor, function()
-			label:SetText(EditingBar().name)
+			anchor.label:SetText(EditingBar().name)
 			count:SetText(format('%d of %d', editing, #Bars()))
 		end)
 		return anchor
@@ -1119,12 +1099,12 @@ local function IconPicker(ui)
 		empty = ui.Text(scroll.child, 'Nothing matches.', 12, 'muted', width - 32)
 		empty:SetPoint('TOPLEFT', 8, -10)
 		y = y + scroll:GetHeight() + GAP
-		local clear = ui.Button(frame, 'Clear the bar', 'secondary', function()
+		local clear = ui.Button(frame, 'Clear the bar', 'control', function()
 			IconBars.Pin(Keys(function(entry) return IconBars.BarOf(entry.key) == editing end), nil)
 			Changed()
 		end)
 		clear:SetPoint('TOPRIGHT', -x, -y)
-		local all = ui.Button(frame, 'Add all', 'secondary', function()
+		local all = ui.Button(frame, 'Add all', 'control', function()
 			IconBars.Pin(Keys(function(entry) return Matches(entry) and not entry.hidden and IconBars.BarOf(entry.key) ~= editing end), editing)
 			Changed()
 		end)
@@ -1252,7 +1232,7 @@ local function BarRows(ui, board, page)
 	local _, _, byKey = Placement(Shown)
 	local entries = BarEntries(bar, byKey, {})
 
-	local barRow, _, barAbout = board:AddTools('Bar', BarAbout(), {
+	local barRow = board:AddTools('Bar', nil, {
 		BarCombo(ui),
 		{ icon = 'text', tooltip = 'Rename this bar', title = 'Rename', options = {
 			{ kind = 'input', label = 'Name', placeholder = 'Bar name', get = function() return EditingBar().name end, set = function(value)
@@ -1261,18 +1241,18 @@ local function BarRows(ui, board, page)
 			end },
 		} },
 	}, IconBarsChanged)
-	ui.Bind(barRow, function() barAbout:SetText(BarAbout()) end)
-	local onBarRow, _, onBarAbout = board:AddTools('On the bar', OnBarAbout(bar, entries), {
+	Layout.RowTip(barRow, BarAbout)
+	local onBarRow = board:AddTools('On the bar', nil, {
 		IconPicker(ui),
 		CornerTool(EditingBar),
 		OffsetTool(EditingBar),
 		TileColorTool(EditingBar),
 		LookTool(EditingBar),
 	}, IconBarsChanged)
-	ui.Bind(onBarRow, function() onBarAbout:SetText(OnBarAbout(bar, entries)) end)
+	Layout.RowTip(onBarRow, function() return OnBarAbout(bar, entries) end)
 
 	if #entries == 0 then
-		board:AddRow('Nothing on this bar yet', 'Add icons above, everything else waits in the flyout')
+		board:AddRow('Nothing on this bar yet, add icons above')
 		return
 	end
 	board:DragList(function(index, delta, count)
@@ -1309,19 +1289,39 @@ end
 local function IconsBoards(ui, parent, width, page)
 	local board = ui.Board(parent, width, {
 		stacked = true,
+		compact = true,
 		dragRow = ICON_ROW,
 		title = 'Icons',
-		description = 'Bars on and around the map hold the icons you pin, each in its own place. Every other icon waits in the flyout, behind the dots tile on one bar.',
 	})
 	BarRows(ui, board, page)
 	return { board }
 end
 
+local function TextPlace(title, key, Refresh)
+	local anchorKey, xKey, yKey = key .. 'Anchor', key .. 'X', key .. 'Y'
+	local function Offset(label, offsetKey)
+		return Kit.Pixels({ label = label, min = -300, max = 300, step = 1, get = function() return Interface()[offsetKey] end, set = function(value)
+			Interface()[offsetKey] = value
+			Refresh()
+		end })
+	end
+	return { icon = 'location', tooltip = 'Anchor and offsets', title = title, options = {
+		{ label = 'Anchor', entries = BUI.C.ANCHOR_POINT_OPTIONS, get = function() return Interface()[anchorKey] end, set = function(value)
+			local interface = Interface()
+			-- old offsets make no sense from a new corner
+			interface[anchorKey], interface[xKey], interface[yKey] = value, 0, 0
+			Refresh()
+		end },
+		Offset('Horizontal offset', xKey),
+		Offset('Vertical offset', yKey),
+	} }
+end
+
 local function TextBoard(ui, parent, width)
 	local board = BUI.FullResetBoard(ui, ui.Board(parent, width, {
 		stacked = true,
+		compact = true,
 		title = 'Text',
-		description = 'The clock, the zone name and the instance difficulty on the map. Drag them in the preview above, or nudge them from their cogs.',
 	}))
 	board:AddTools('Clock', 'The time in the corner of the map', {
 		{ kind = 'swatch', tooltip = 'Text color',
@@ -1333,11 +1333,10 @@ local function TextBoard(ui, parent, width)
 		{ icon = 'text', tooltip = 'Size', title = 'Clock', options = {
 			{ label = 'Size', min = 8, max = 24, step = 1, get = function() return Interface().minimapClockSize end, set = function(value) Interface().minimapClockSize = value MinimapModule.RefreshClock() end },
 		} },
-		{ tooltip = 'Format and offsets', title = 'Clock', options = {
+		TextPlace('Clock', 'minimapClock', MinimapModule.RefreshClock),
+		{ tooltip = 'Format', title = 'Clock', options = {
 			{ label = '24-hour', get = function() return Interface().minimapClock24h == true end, set = function(value) Interface().minimapClock24h = value MinimapModule.SetClockFormat(value) end },
 			{ label = 'Server time', get = function() return Interface().minimapClockServer == true end, set = function(value) Interface().minimapClockServer = value MinimapModule.SetClockSource(value) end },
-			Kit.Pixels({ label = 'Horizontal offset', min = -300, max = 300, step = 1, get = function() return Interface().minimapClockX end, set = function(value) Interface().minimapClockX = value MinimapModule.RefreshClock() end }),
-			Kit.Pixels({ label = 'Vertical offset', min = -300, max = 300, step = 1, get = function() return Interface().minimapClockY end, set = function(value) Interface().minimapClockY = value MinimapModule.RefreshClock() end }),
 		} },
 		{ get = function() return Interface().minimapClock == true end, set = function(value) Interface().minimapClock = value MinimapModule.ToggleClock(value) end },
 	}, RefreshPreview)
@@ -1355,26 +1354,22 @@ local function TextBoard(ui, parent, width)
 		{ icon = 'text', tooltip = 'Size', title = 'Zone name', options = {
 			{ label = 'Size', min = 8, max = 24, step = 1, get = function() return Interface().minimapZoneSize end, set = function(value) Interface().minimapZoneSize = value MinimapModule.RefreshZoneText() end },
 		} },
-		{ tooltip = 'Color and offsets', title = 'Zone name', options = {
+		TextPlace('Zone name', 'minimapZone', MinimapModule.RefreshZoneText),
+		{ tooltip = 'Color', title = 'Zone name', options = {
 			{ label = 'Custom color, off colors by zone type', get = function() return Interface().minimapZoneColorCustom == true end, set = function(value) Interface().minimapZoneColorCustom = value MinimapModule.RefreshZoneText() end },
-			Kit.Pixels({ label = 'Horizontal offset', min = -300, max = 300, step = 1, get = function() return Interface().minimapZoneX end, set = function(value) Interface().minimapZoneX = value MinimapModule.RefreshZoneText() end }),
-			Kit.Pixels({ label = 'Vertical offset', min = -300, max = 300, step = 1, get = function() return Interface().minimapZoneY end, set = function(value) Interface().minimapZoneY = value MinimapModule.RefreshZoneText() end }),
 		} },
 		{ get = function() return Interface().minimapZone == true end, set = function(value) Interface().minimapZone = value MinimapModule.ToggleZoneText(value) end },
 	}, RefreshPreview)
 	board:AddTools('Difficulty', 'Letters like M+10 or H25, or the instance banner', {
-		{ entries = DIFFICULTY_STYLES, width = STYLE_MENU_WIDTH,
-			get = function() return Interface().minimapDifficultyStyle end,
-			set = function(value) Interface().minimapDifficultyStyle = value MinimapModule.ToggleTextDifficulty(not Interface().minimapHideDifficulty) end },
 		{ entries = fonts, width = MENU_WIDTH,
 			get = function() return Interface().minimapDifficultyFont end,
 			set = function(value) Interface().minimapDifficultyFont = value MinimapModule.RefreshDifficulty() end },
 		{ icon = 'text', tooltip = 'Size', title = 'Difficulty', options = {
 			{ label = 'Size', min = 8, max = 24, step = 1, get = function() return Interface().minimapDifficultySize end, set = function(value) Interface().minimapDifficultySize = value MinimapModule.RefreshDifficulty() end },
 		} },
-		{ tooltip = 'Offsets', title = 'Difficulty', options = {
-			Kit.Pixels({ label = 'Horizontal offset', min = -300, max = 300, step = 1, get = function() return Interface().minimapDifficultyX end, set = function(value) Interface().minimapDifficultyX = value MinimapModule.RefreshDifficulty() end }),
-			Kit.Pixels({ label = 'Vertical offset', min = -300, max = 300, step = 1, get = function() return Interface().minimapDifficultyY end, set = function(value) Interface().minimapDifficultyY = value MinimapModule.RefreshDifficulty() end }),
+		TextPlace('Difficulty', 'minimapDifficulty', MinimapModule.RefreshDifficulty),
+		{ tooltip = 'Letters or icon', title = 'Difficulty', options = {
+			{ label = 'Show as', entries = DIFFICULTY_STYLES, get = function() return Interface().minimapDifficultyStyle end, set = function(value) Interface().minimapDifficultyStyle = value MinimapModule.ToggleTextDifficulty(not Interface().minimapHideDifficulty) end },
 		} },
 		{ get = function() return not Interface().minimapHideDifficulty end, set = function(value) Interface().minimapHideDifficulty = not value MinimapModule.ToggleTextDifficulty(value) end },
 	}, RefreshPreview)
@@ -1396,8 +1391,8 @@ local function DatatextBoard(ui, parent, width)
 	tools[#tools + 1] = Kit.Toggle(config, nil, 'enabled')
 	local board = BUI.FullResetBoard(ui, ui.Board(parent, width, {
 		stacked = true,
+		compact = true,
 		title = 'Datatext bar',
-		description = 'A strip of datatexts attached to the map. It spans the side it hangs on, so width counts on the left and right, height on the top and bottom, and zero fits the text.',
 	}))
 	board:AddTools('Settings', 'Colors, text, layout and where it sits on the map', tools, ApplyDatatext)
 	return board
@@ -1408,7 +1403,7 @@ local function Panes(ui, shell, parent, width, item, page)
 	if item.id == 'map' then return { MapBoard(ui, parent, width) } end
 	if item.id == 'icons' then return IconsBoards(ui, parent, width, page) end
 	if item.id == 'text' then return { TextBoard(ui, parent, width) } end
-	return { DatatextBoard(ui, parent, width), BUI.DatatextsBoard(ui, parent, width, Bar(), page, ApplyDatatext) }
+	return { DatatextBoard(ui, parent, width), BUI.DatatextsBoard(ui, parent, width, Bar(), page, ApplyDatatext, true) }
 end
 
 BUI.PageEngine.RegisterPage('minimap', {
@@ -1421,7 +1416,7 @@ BUI.PageEngine.RegisterPage('minimap', {
 		local enabled = BUI.IsModuleEnabled('minimap')
 		local rail
 		rail = Layout.RailPage(page:GetTab(1), { window = Window() }, {
-			icon = 'minimap',
+			plain = true,
 			title = 'Minimap',
 			placeholder = 'Search minimap settings...',
 			tabs = PANE_IDS,
@@ -1430,12 +1425,12 @@ BUI.PageEngine.RegisterPage('minimap', {
 				return not enabled
 			end,
 			tools = {
-				{ icon = 'enable', tooltip = 'Turn the minimap module on or off, needs a reload', get = function() return BUI.IsModuleEnabled('minimap') end, set = ConfirmModule },
 				{ icon = 'eye', tooltip = 'Unlock the map to drag it, right-click it to lock', get = MinimapModule.IsUnlocked, set = MinimapModule.ToggleUnlock },
+				{ icon = 'enable', get = function() return BUI.IsModuleEnabled('minimap') end, set = ConfirmModule },
 			},
 			preview = {
-				height = PREVIEW_HEIGHT,
-				build = function(band) preview = BuildPreview(band) end,
+				title = 'Live preview',
+				build = function(card, kit) preview = BuildPreview(card, kit) end,
 				shown = function(item) return not BuffFramesPage.Owns(item.id) end,
 			},
 			rail = { groups = RAIL_GROUPS, width = RAIL_WIDTH, tall = true },
