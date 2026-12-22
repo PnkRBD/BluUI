@@ -725,11 +725,6 @@ BUI.Defaults = {
 			}),
 		},
 
-		dashboard = {
-			cardVisibility = {},
-			vaultOpen = 'dungeons',
-		},
-
 		cursor = {
 			enabled = false,
 			combatOnly = false,
@@ -1911,7 +1906,7 @@ AddKeys(BUI.DeprecatedKeys, '', {
 	'huntersMark', 'minimapRecentTracking', 'notes',
 	'skinning.objectivetrackerSettings.showDashes', 'skinning.objectivetrackerSettings.trackerTrackSpec',
 	'actionBars.bagBar.clickThrough', 'automation.autoLoot', 'combatRes.fontSize', 'datatextMinimap.spread',
-	'dashboard.layout', 'dashboard.topCols', 'modules.customBars',
+	'dashboard', 'modules.customBars',
 	'powerBar.stack', 'powerBar.stackFlushEdge', 'powerBar.opacity',
 	'secondaryPower.stackFlushEdge', 'secondaryPower.opacity',
 })

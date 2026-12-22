@@ -50,7 +50,6 @@ local GROUPS = {
 	{ header = 'HUD', sections = {
 		{ key = 'datatext',     name = 'Datatext (Legacy)' },
 		{ key = 'datatextBars', name = 'Datatext Bars' },
-		{ key = 'dashboard',    name = 'Dashboard' },
 		{ key = 'cursor',       name = 'Cursor' },
 		{ key = 'crosshair',    name = 'Crosshair' },
 		{ key = 'markers',      name = 'Markers' },
