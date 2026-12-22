@@ -1,150 +1,95 @@
 local _, BUI = ...
 
 local Datatext = BUI.Datatext
+local Tip = Datatext.Tip
 
-local localHour, localMinute = -1, -1
-local realmHour, realmMinute = -1, -1
+local GREY, GREEN = { 0.8, 0.8, 0.8 }, { 0.3, 1, 0.3 }
+
 local lastMinute
+local localTime, realmTime = {}, {}
+local lockouts = {}
 
-local raids, dungeons, worldBosses = {}, {}, {}
-
-local function ReadClock()
-    local minute = math.floor(time() / 60)
-    if minute == lastMinute then return end
-    lastMinute = minute
-    local localTime = date('*t')
-    local realmTime = C_DateAndTime.GetCurrentCalendarTime()
-    localHour, localMinute, realmHour, realmMinute = localTime.hour, localTime.min, realmTime.hour, realmTime.minute
-    return true
+local function ClockText(clock, is24Hour)
+	if is24Hour then return ('%02d:%02d'):format(clock.hour, clock.minute) end
+	local hour = clock.hour % 12
+	return ('%d:%02d %s'):format(hour == 0 and 12 or hour, clock.minute, clock.hour >= 12 and 'PM' or 'AM')
 end
 
-local function FormatClock(hour, minute, twentyFour)
-    if twentyFour then return string.format('%02d:%02d', hour, minute) end
-    local suffix = hour >= 12 and 'PM' or 'AM'
-    local displayHour = hour % 12
-    if displayHour == 0 then displayHour = 12 end
-    return string.format('%d:%02d %s', displayHour, minute, suffix)
-end
-
-local function SortByName(first, second) return first.name < second.name end
+local function ByName(first, second) return first.name < second.name end
 
 local function ReadLockouts()
-    wipe(raids); wipe(dungeons); wipe(worldBosses)
-    for instanceIndex = 1, GetNumSavedInstances() do
-        local name, _, reset, _, locked, extended, _, isRaid, _, difficultyName, numEncounters, encounterProgress = GetSavedInstanceInfo(instanceIndex)
-        if name and (locked or extended) then
-            local list = isRaid and raids or dungeons
-            list[#list + 1] = {
-                name = name, reset = reset, extended = extended,
-                difficulty = difficultyName, encounters = numEncounters, progress = encounterProgress,
-            }
-        end
-    end
-    table.sort(raids, SortByName)
-    table.sort(dungeons, SortByName)
-    for bossIndex = 1, GetNumSavedWorldBosses() do
-        local name, _, reset = GetSavedWorldBossInfo(bossIndex)
-        if name then worldBosses[#worldBosses + 1] = { name = name, reset = reset } end
-    end
-    table.sort(worldBosses, SortByName)
+	lockouts = { raids = {}, dungeons = {}, worldBosses = {} }
+	for index = 1, GetNumSavedInstances() do
+		local name, _, reset, _, locked, extended, _, isRaid, _, difficulty, bosses, killed = GetSavedInstanceInfo(index)
+		if locked or extended then
+			table.insert(isRaid and lockouts.raids or lockouts.dungeons, {
+				name = name, reset = reset, extended = extended, difficulty = difficulty, bosses = bosses, killed = killed,
+			})
+		end
+	end
+	for index = 1, GetNumSavedWorldBosses() do
+		local name, _, reset = GetSavedWorldBossInfo(index)
+		table.insert(lockouts.worldBosses, { name = name, reset = reset })
+	end
+	for _, list in pairs(lockouts) do table.sort(list, ByName) end
 end
 
 local function ResetText(seconds)
-    if not seconds or seconds <= 0 then return '--' end
-    return SecondsToTime(seconds, true, nil, 2)
+	if seconds <= 0 then return '--' end
+	return SecondsToTime(seconds, true, nil, 2)
 end
 
-local function AddLockoutRows(tooltip, list)
-    for rowIndex = 1, #list do
-        local lockout = list[rowIndex]
-        local left = lockout.name
-        if lockout.difficulty and lockout.difficulty ~= '' then left = left .. ' |cff8a8a90(' .. lockout.difficulty .. ')|r' end
-        if lockout.encounters and lockout.encounters > 0 then
-            left = left .. ' |cff8a8a90' .. (lockout.progress or 0) .. '/' .. lockout.encounters .. '|r'
-        end
-        local red, green, blue = 0.8, 0.8, 0.8
-        if lockout.extended then red, green, blue = 0.3, 1, 0.3 end
-        tooltip:AddDoubleLine(left, ResetText(lockout.reset), 1, 1, 1, red, green, blue)
-    end
+local function AddLockouts(title, list)
+	if not list or #list == 0 then return end
+	Tip.Heading(title)
+	for _, lockout in ipairs(list) do
+		local name = lockout.name
+		-- world bosses have neither of these
+		if lockout.difficulty then name = name .. ' ' .. Datatext.Tint(Datatext.DIM, '(' .. lockout.difficulty .. ')') end
+		if lockout.bosses and lockout.bosses > 0 then name = name .. ' ' .. Datatext.Tint(Datatext.DIM, lockout.killed .. '/' .. lockout.bosses) end
+		local red, green, blue = unpack(lockout.extended and GREEN or GREY)
+		GameTooltip:AddDoubleLine(name, ResetText(lockout.reset), 1, 1, 1, red, green, blue)
+	end
 end
 
 Datatext.Register('time', {
-    name = 'Time', show = 'showTime', label = 'Time:',
-    events = { 'UPDATE_INSTANCE_INFO', 'BOSS_KILL', 'PLAYER_ENTERING_WORLD' },
-    interval = 1,
-    defaults = { time24 = false, timeLocal = true },
-    OnActivate = function()
-        RequestRaidInfo()
-    end,
-    OnEvent = function(event)
-        if event == 'UPDATE_INSTANCE_INFO' then
-            ReadLockouts()
-        else
-            RequestRaidInfo()
-        end
-    end,
-    OnUpdate = function()
-        if ReadClock() then Datatext.Refresh('time') end
-    end,
-    build = function(config, valueHex, self)
-        local hour, minute = localHour, localMinute
-        if config.timeLocal == false then hour, minute = realmHour, realmMinute end
-        if hour < 0 then return '' end
-        return Datatext.Label(config, self) .. Datatext.Colored(FormatClock(hour, minute, config.time24), valueHex)
-    end,
-    OnClick = function(_, button)
-        return button == 'LeftButton'
-    end,
-    secure = function() return 'click', GameTimeFrame end,
-    OnEnter = function(hit, bar)
-        local twentyFour = bar.getConfig().time24
-        local tooltip = Datatext.Tooltip(hit)
-        tooltip:AddLine('Time', 1, 1, 1)
-        tooltip:AddDoubleLine('Local', FormatClock(localHour, localMinute, twentyFour), 0.7, 0.7, 0.7, 1, 1, 1)
-        tooltip:AddDoubleLine('Realm', FormatClock(realmHour, realmMinute, twentyFour), 0.7, 0.7, 0.7, 1, 1, 1)
-
-        local daily = C_DateAndTime.GetSecondsUntilDailyReset()
-        local weekly = C_DateAndTime.GetSecondsUntilWeeklyReset()
-        tooltip:AddLine(' ')
-        tooltip:AddDoubleLine('Daily Reset', ResetText(daily), 0.7, 0.7, 0.7, 0.8, 0.8, 0.8)
-        tooltip:AddDoubleLine('Weekly Reset', ResetText(weekly), 0.7, 0.7, 0.7, 0.8, 0.8, 0.8)
-
-        if #raids > 0 then
-            tooltip:AddLine(' ')
-            tooltip:AddLine('Saved Raids', 1, 1, 1)
-            AddLockoutRows(tooltip, raids)
-        end
-        if #dungeons > 0 then
-            tooltip:AddLine(' ')
-            tooltip:AddLine('Saved Dungeons', 1, 1, 1)
-            AddLockoutRows(tooltip, dungeons)
-        end
-        if #worldBosses > 0 then
-            tooltip:AddLine(' ')
-            tooltip:AddLine('World Bosses', 1, 1, 1)
-            for bossIndex = 1, #worldBosses do
-                local boss = worldBosses[bossIndex]
-                tooltip:AddDoubleLine(boss.name, ResetText(boss.reset), 1, 1, 1, 0.8, 0.8, 0.8)
-            end
-        end
-
-        tooltip:AddLine(' ')
-        tooltip:AddLine('Left-Click  |cffffffffCalendar|r', 1, 0.82, 0)
-        tooltip:Show()
-    end,
-    options = function(getConfig, apply)
-        return {
-            {
-                label = '24-Hour Clock',
-                get = function() return getConfig().time24 == true end,
-                set = function(value) getConfig().time24 = value; apply() end,
-            },
-            {
-                label = 'Local Time',
-                get = function() return getConfig().timeLocal ~= false end,
-                set = function(value) getConfig().timeLocal = value; apply() end,
-            },
-        }
-    end,
-    sample = function(config, label, colorize) return label .. colorize(FormatClock(14, 30, config.time24)) end,
+	name = 'Time', show = 'showTime', label = 'Time:',
+	events = { 'UPDATE_INSTANCE_INFO', 'BOSS_KILL', 'PLAYER_ENTERING_WORLD' },
+	interval = 1,
+	defaults = { time24 = false, timeLocal = true },
+	OnActivate = RequestRaidInfo,
+	OnEvent = function(event)
+		-- you ask the server, it answers later with UPDATE_INSTANCE_INFO
+		if event == 'UPDATE_INSTANCE_INFO' then ReadLockouts() else RequestRaidInfo() end
+	end,
+	Read = function()
+		local minute = math.floor(time() / 60)
+		if minute == lastMinute then return end
+		lastMinute = minute
+		local now = date('*t')
+		localTime = { hour = now.hour, minute = now.min }
+		realmTime = C_DateAndTime.GetCurrentCalendarTime()
+		return true
+	end,
+	Value = function(bar, Colored) return Colored(ClockText(bar.timeLocal and localTime or realmTime, bar.time24)) end,
+	Sample = function(bar, Colored) return Colored(ClockText({ hour = 14, minute = 30 }, bar.time24)) end,
+	OnClick = function(button) return button == 'LeftButton' end,
+	secure = function() return 'click', GameTimeFrame end,
+	OnEnter = function(hit)
+		local is24Hour = hit.bar.config.time24
+		Tip.Open(hit, 'Time')
+		Tip.Row('Local', ClockText(localTime, is24Hour))
+		Tip.Row('Realm', ClockText(realmTime, is24Hour))
+		GameTooltip:AddLine(' ')
+		Tip.Row('Daily Reset', ResetText(C_DateAndTime.GetSecondsUntilDailyReset()), GREY)
+		Tip.Row('Weekly Reset', ResetText(C_DateAndTime.GetSecondsUntilWeeklyReset()), GREY)
+		AddLockouts('Saved Raids', lockouts.raids)
+		AddLockouts('Saved Dungeons', lockouts.dungeons)
+		AddLockouts('World Bosses', lockouts.worldBosses)
+		Tip.Hints('Left-Click', 'Calendar')
+	end,
+	options = {
+		{ label = '24-Hour Clock', key = 'time24' },
+		{ label = 'Local Time', key = 'timeLocal' },
+	},
 })
