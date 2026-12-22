@@ -1,5 +1,6 @@
 local _, BUI = ...
 
+-- names are just for us, only the numbers matter
 BUI.PetDebuffs = {
 	HUNTER = {
 		[2649] = 'Growl',
