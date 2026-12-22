@@ -2049,7 +2049,7 @@ function context.info.buildBoards(ui, parent, width)
 		Cog('Height', 'Edit box', { Slider('Height', 'editboxHeight', 16, 40) }),
 	}, ApplySettings)
 	panel:AddTools('Layout', 'Where the panel sits, its size and padding, and how it moves', {
-		Cog('Position on screen', 'Position', {
+		Cog('Position', 'Position', {
 			Geo('x', 'From the left', 0, screenWidth),
 			Geo('y', 'From the bottom', 0, screenHeight),
 		}, 'location'),

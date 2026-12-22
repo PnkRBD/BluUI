@@ -72,10 +72,10 @@ local function TextTools(settings, unit)
 		options[#options + 1] = Color(settings, 'Latency color', 'latencyColor')
 	end
 	return {
-		{ icon = 'location', tooltip = 'Text offset', title = 'Text offset', options = {
+		Kit.Position({
 			Kit.Pixels(Option(settings, 'Horizontal', 'textOffsetX', { min = -TEXT_OFFSET_RANGE, max = TEXT_OFFSET_RANGE, step = 1 })),
 			Kit.Pixels(Option(settings, 'Vertical', 'textOffsetY', { min = -TEXT_OFFSET_RANGE, max = TEXT_OFFSET_RANGE, step = 1 })),
-		} },
+		}),
 		{ icon = 'text', tooltip = 'Font, color and what the bar shows', title = 'Text', options = options },
 	}
 end

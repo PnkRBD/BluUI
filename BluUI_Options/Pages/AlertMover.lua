@@ -51,12 +51,12 @@ local function PositionTool(db, options)
 	if not options.noAnchor then
 		rows[#rows + 1] = Option('Anchor to', 'anchorFrame', { entries = frames, width = ANCHOR_MENU_WIDTH, separator = true })
 		rows[#rows + 1] = Option('Anchor side', 'anchorPoint', { entries = BUI.C.ANCHOR_PLACEMENT_OPTIONS, width = ANCHOR_MENU_WIDTH, disabled = Free })
-		rows[#rows + 1] = Pixels(Option('Anchor offset X', 'anchorOffsetX', { min = -rangeX, max = rangeX, step = 1, disabled = OffsetXLocked }))
-		rows[#rows + 1] = Pixels(Option('Anchor offset Y', 'anchorOffsetY', { min = -rangeY, max = rangeY, step = 1, disabled = Free }))
+		rows[#rows + 1] = Pixels(Option('Anchor horizontal', 'anchorOffsetX', { min = -rangeX, max = rangeX, step = 1, disabled = OffsetXLocked }))
+		rows[#rows + 1] = Pixels(Option('Anchor vertical', 'anchorOffsetY', { min = -rangeY, max = rangeY, step = 1, disabled = Free }))
 	end
 	if options.matchWidth then rows[#rows + 1] = Option('Match anchor width', 'matchAnchorWidth', { disabled = Free }) end
 	if options.matchHeight then rows[#rows + 1] = Option('Match anchor height', 'matchAnchorHeight', { disabled = Free }) end
-	return { icon = 'location', tooltip = options.noAnchor and 'Position' or 'Position and anchor', title = 'Position', options = rows }
+	return BUI.OptionsKit.Position(rows)
 end
 
 BUI.PositionTool = PositionTool

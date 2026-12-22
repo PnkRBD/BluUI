@@ -113,8 +113,8 @@ local function PositionTool(config)
 			config.point, config.relPoint = value, value
 			config.alignMinimap = false
 		end },
-		Kit.Pixels(Option(config, 'Horizontal offset', 'x', { min = -1500, max = 1500, step = 1 })),
-		Kit.Pixels(Option(config, 'Vertical offset', 'y', { min = -1500, max = 1500, step = 1 })),
+		Kit.Pixels(Option(config, 'Horizontal', 'x', { min = -1500, max = 1500, step = 1 })),
+		Kit.Pixels(Option(config, 'Vertical', 'y', { min = -1500, max = 1500, step = 1 })),
 		{ label = 'Center horizontally', get = function() return CENTERED[config.point] == true and config.x == 0 end, set = function(value)
 			if not value then return end
 			config.point = CENTER_POINT[config.point] or config.point
@@ -127,7 +127,7 @@ local function PositionTool(config)
 		Option(config, 'Frame level', 'frameLevel', { min = 0, max = 100, step = 1 }),
 	}
 	if Datatext.IsPanel(config) then table.insert(options, 6, Option(config, 'Mirror the chat window', 'mirrorChat')) end
-	return { icon = 'location', tooltip = 'Position and layering', title = 'Position', options = options }
+	return Kit.Position(options)
 end
 
 local function NameOption(config)

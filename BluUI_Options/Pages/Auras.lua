@@ -513,10 +513,10 @@ local function CrosshairRow(ui)
 				ArrayColor(db, 'In range color', 'inRangeColor'),
 				ArrayColor(db, 'Out of range color', 'outOfRangeColor'),
 			} },
-			{ icon = 'location', tooltip = 'Screen offset', title = 'Position', slot = 'position', options = {
-				Kit.Pixels(Option(db, 'Horizontal offset', 'offsetX', { min = -500, max = 500, step = 1 })),
-				Kit.Pixels(Option(db, 'Vertical offset', 'offsetY', { min = -500, max = 500, step = 1 })),
-			} },
+			Kit.Position({
+				Kit.Pixels(Option(db, 'Horizontal', 'offsetX', { min = -500, max = 500, step = 1 })),
+				Kit.Pixels(Option(db, 'Vertical', 'offsetY', { min = -500, max = 500, step = 1 })),
+			}, 'position'),
 			Eye('Preview', Crosshair.IsPreviewing, Crosshair.SetPreview),
 		},
 	}

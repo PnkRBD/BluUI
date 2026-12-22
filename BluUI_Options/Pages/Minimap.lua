@@ -817,10 +817,10 @@ local function MapBoard(ui, parent, width)
 		title = 'Map',
 	}))
 	board:AddTools('Minimap', 'Size, border, rotation and where it sits', {
-		{ icon = 'location', tooltip = 'Position', title = 'Position', options = {
+		Kit.Position({
 			{ label = 'From the right edge', min = 0, max = floor(GetScreenWidth()), step = 1, get = function() return -(MinimapModule.GetPosition()) end, set = function(value) MinimapModule.SetPositionX(-value) end },
 			{ label = 'From the top edge', min = 0, max = floor(GetScreenHeight()), step = 1, get = function() local _, y = MinimapModule.GetPosition() return -y end, set = function(value) MinimapModule.SetPositionY(-value) end },
-		} },
+		}),
 		{ tooltip = 'Size, border and rotation', title = 'Minimap', options = {
 			{ label = 'Size in pixels', min = 100, max = 600, step = 1, get = MinimapModule.GetSizePixels, set = MinimapModule.SetSizePixels, default = ShippedMapSize },
 			{ label = 'Border width', min = 0, max = 10, step = 1, get = function() return Interface().minimapBorderWidth end, set = MinimapModule.SetBorderWidth },
@@ -1153,10 +1153,10 @@ local function CornerTool(bar)
 end
 
 local function OffsetTool(bar)
-	return { icon = 'location', tooltip = 'Nudge this bar', title = 'Offsets', options = {
-		Kit.Pixels({ label = 'Horizontal offset', min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1, get = function() return bar().offsetX end, set = function(value) ShiftBar(bar(), value, bar().offsetY) end }),
-		Kit.Pixels({ label = 'Vertical offset', min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1, get = function() return bar().offsetY end, set = function(value) ShiftBar(bar(), bar().offsetX, value) end }),
-	} }
+	return Kit.Position({
+		Kit.Pixels({ label = 'Horizontal', min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1, get = function() return bar().offsetX end, set = function(value) ShiftBar(bar(), value, bar().offsetY) end }),
+		Kit.Pixels({ label = 'Vertical', min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1, get = function() return bar().offsetY end, set = function(value) ShiftBar(bar(), bar().offsetX, value) end }),
+	})
 end
 
 local function TileColorTool(bar)
@@ -1290,7 +1290,7 @@ local function IconsBoards(ui, parent, width, page)
 	return { board }
 end
 
-local function TextPlace(title, key, Refresh)
+local function TextPlace(key, Refresh)
 	local anchorKey, xKey, yKey = key .. 'Anchor', key .. 'X', key .. 'Y'
 	local function Offset(label, offsetKey)
 		return Kit.Pixels({ label = label, min = -300, max = 300, step = 1, get = function() return Interface()[offsetKey] end, set = function(value)
@@ -1298,16 +1298,16 @@ local function TextPlace(title, key, Refresh)
 			Refresh()
 		end })
 	end
-	return { icon = 'location', tooltip = 'Anchor and offsets', title = title, options = {
+	return Kit.Position({
 		{ label = 'Anchor', entries = BUI.C.ANCHOR_POINT_OPTIONS, get = function() return Interface()[anchorKey] end, set = function(value)
 			local interface = Interface()
 			-- old offsets make no sense from a new corner
 			interface[anchorKey], interface[xKey], interface[yKey] = value, 0, 0
 			Refresh()
 		end },
-		Offset('Horizontal offset', xKey),
-		Offset('Vertical offset', yKey),
-	} }
+		Offset('Horizontal', xKey),
+		Offset('Vertical', yKey),
+	})
 end
 
 local function TextBoard(ui, parent, width)
@@ -1326,7 +1326,7 @@ local function TextBoard(ui, parent, width)
 				get = function() local color = Interface().minimapClockColor return color.r, color.g, color.b, 1 end,
 				set = function(red, green, blue) Interface().minimapClockColor = { r = red, g = green, b = blue } MinimapModule.RefreshClock() end },
 		} },
-		TextPlace('Clock', 'minimapClock', MinimapModule.RefreshClock),
+		TextPlace('minimapClock', MinimapModule.RefreshClock),
 		{ tooltip = 'Format', title = 'Clock', options = {
 			{ label = '24-hour', get = function() return Interface().minimapClock24h == true end, set = function(value) Interface().minimapClock24h = value MinimapModule.SetClockFormat(value) end },
 			{ label = 'Server time', get = function() return Interface().minimapClockServer == true end, set = function(value) Interface().minimapClockServer = value MinimapModule.SetClockSource(value) end },
@@ -1348,7 +1348,7 @@ local function TextBoard(ui, parent, width)
 				end },
 			{ label = 'Your own color, off colors by zone type', get = function() return Interface().minimapZoneColorCustom == true end, set = function(value) Interface().minimapZoneColorCustom = value MinimapModule.RefreshZoneText() end },
 		} },
-		TextPlace('Zone name', 'minimapZone', MinimapModule.RefreshZoneText),
+		TextPlace('minimapZone', MinimapModule.RefreshZoneText),
 		{ get = function() return Interface().minimapZone == true end, set = function(value) Interface().minimapZone = value MinimapModule.ToggleZoneText(value) end },
 	}, RefreshPreview)
 	board:AddTools('Difficulty', 'Letters like M+10 or H25, or the instance banner', {
@@ -1358,7 +1358,7 @@ local function TextBoard(ui, parent, width)
 				set = function(value) Interface().minimapDifficultyFont = value MinimapModule.RefreshDifficulty() end },
 			{ label = 'Size', min = 8, max = 24, step = 1, get = function() return Interface().minimapDifficultySize end, set = function(value) Interface().minimapDifficultySize = value MinimapModule.RefreshDifficulty() end },
 		} },
-		TextPlace('Difficulty', 'minimapDifficulty', MinimapModule.RefreshDifficulty),
+		TextPlace('minimapDifficulty', MinimapModule.RefreshDifficulty),
 		{ tooltip = 'Letters or icon', title = 'Difficulty', options = {
 			{ label = 'Show as', entries = DIFFICULTY_STYLES, get = function() return Interface().minimapDifficultyStyle end, set = function(value) Interface().minimapDifficultyStyle = value MinimapModule.ToggleTextDifficulty(not Interface().minimapHideDifficulty) end },
 		} },
@@ -1375,10 +1375,10 @@ end
 local function DatatextBoard(ui, parent, width)
 	local config = Bar()
 	local tools = BUI.DatatextBarTools(config, fonts)
-	tools[#tools + 1] = { icon = 'location', tooltip = 'Where it hangs on the map', title = 'Position', options = {
+	tools[#tools + 1] = Kit.Position({
 		Kit.Option(config, 'Side of the map', 'anchor', { entries = ANCHORS }),
 		Kit.Option(config, 'Gap from the map', 'gap', { min = 0, max = 40, step = 1 }),
-	} }
+	})
 	tools[#tools + 1] = Kit.Toggle(config, nil, 'enabled')
 	local board = BUI.FullResetBoard(ui, ui.Board(parent, width, {
 		stacked = true,
