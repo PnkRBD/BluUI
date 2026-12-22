@@ -1,152 +1,132 @@
 local _, BUI = ...
 
+local Events = BUI.Events
+local Tools = BUI.Tools
+local IsSecret = Tools.IsSecretValue
 local GetCooldownInfo = C_CooldownViewer.GetCooldownViewerCooldownInfo
-local GetCategorySet  = C_CooldownViewer.GetCooldownViewerCategorySet
-local IsSecret = BUI.Tools.IsSecretValue
-local next, pairs, ipairs, wipe = next, pairs, ipairs, wipe
+local GetCategorySet = C_CooldownViewer.GetCooldownViewerCategorySet
 
 BUI.BuffTracking = {}
 
-local CDM_CATEGORIES = {
-    Enum.CooldownViewerCategory.Essential,
-    Enum.CooldownViewerCategory.Utility,
-    Enum.CooldownViewerCategory.TrackedBuff,
-    Enum.CooldownViewerCategory.TrackedBar,
+local CATEGORIES = {
+	Enum.CooldownViewerCategory.Essential,
+	Enum.CooldownViewerCategory.Utility,
+	Enum.CooldownViewerCategory.TrackedBuff,
+	Enum.CooldownViewerCategory.TrackedBar,
 }
+local VIEWERS = { 'BuffBarCooldownViewer', 'BuffIconCooldownViewer' }
+local REBUILD_EVENTS = {
+	'COOLDOWN_VIEWER_DATA_LOADED', 'COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED',
+	'PLAYER_TALENT_UPDATE', 'TRAIT_CONFIG_UPDATED',
+}
+local EMPTY_TRIES = 2
 
-local CDM_FRAME_NAMES = { 'BuffBarCooldownViewer', 'BuffIconCooldownViewer' }
-local EMPTY_RECHECKS = 2
+-- every scan shares this map, Blizzard shuffles the frames around all the time
+local framesByID = {}
+local mapStale = true
+local hooked = false
+local scanCount = 0
 
-local framesByCooldownID = {}
-local frameMapStale = true
-local viewersHooked = false
-local scannerCount = 0
-
-local function MarkFrameMapStale()
-    frameMapStale = true
+local function MarkStale()
+	mapStale = true
 end
 
-local function HookCDMViewers()
-    if viewersHooked then return end
-    viewersHooked = true
-    for _, name in ipairs(CDM_FRAME_NAMES) do
-        local viewer = _G[name]
-        hooksecurefunc(viewer, 'RefreshLayout', MarkFrameMapStale)
-        hooksecurefunc(viewer, 'RefreshData', MarkFrameMapStale)
-    end
+local function HookViewers()
+	if hooked then return end
+	hooked = true
+	for _, name in ipairs(VIEWERS) do
+		hooksecurefunc(_G[name], 'RefreshLayout', MarkStale)
+		hooksecurefunc(_G[name], 'RefreshData', MarkStale)
+	end
 end
 
-local function RebuildFrameMap()
-    wipe(framesByCooldownID)
-    for _, name in ipairs(CDM_FRAME_NAMES) do
-        for itemFrame in _G[name].itemFramePool:EnumerateActive() do
-            local cooldownID = itemFrame.cooldownID
-            if cooldownID and not IsSecret(cooldownID) then
-                framesByCooldownID[cooldownID] = itemFrame
-            end
-        end
-    end
-    frameMapStale = false
+local function MapFrames()
+	wipe(framesByID)
+	for _, name in ipairs(VIEWERS) do
+		for frame in _G[name].itemFramePool:EnumerateActive() do
+			local cooldownID = frame.cooldownID
+			if cooldownID and not IsSecret(cooldownID) then framesByID[cooldownID] = frame end
+		end
+	end
+	mapStale = false
 end
 
-local function CDMFrameForCooldownID(targetID)
-    HookCDMViewers()
-    if frameMapStale then RebuildFrameMap() end
-    return framesByCooldownID[targetID]
+local function FrameFor(entry)
+	local frame = entry.frame
+	if frame then
+		local cooldownID = frame.cooldownID
+		if IsSecret(cooldownID) or cooldownID == entry.cooldownID then return frame end
+		mapStale = true
+	end
+	if mapStale then MapFrames() end
+	entry.frame = framesByID[entry.cooldownID]
+	return entry.frame
 end
 
-function BUI.BuffTracking.NewCDMScan(trackedSpellIDs, onRebuilt)
-    local scanner = {}
-    local cache = {}
-    local pendingBuild = false
-    local built = false
-    local emptyRechecks = 0
+local function MatchedSpell(info, spells)
+	if not info then return end
+	if spells[info.spellID] then return info.spellID end
+	if info.overrideSpellID and spells[info.overrideSpellID] then return info.overrideSpellID end
+	for _, linkedID in ipairs(info.linkedSpellIDs) do
+		if spells[linkedID] then return linkedID end
+	end
+end
 
-    local function MatchTrackedSpell(info)
-        if not info then return nil end
-        if info.spellID and trackedSpellIDs[info.spellID] then return info.spellID end
-        if info.overrideSpellID and trackedSpellIDs[info.overrideSpellID] then
-            return info.overrideSpellID
-        end
-        for _, linkedID in ipairs(info.linkedSpellIDs) do
-            if trackedSpellIDs[linkedID] then return linkedID end
-        end
-        return nil
-    end
+-- tells if a buff is up by looking at Blizzard's own cooldown manager, that still works when auras are secret
+function BUI.BuffTracking.NewCDMScan(spells, onRebuilt)
+	local scan = {}
+	local entries = {}
+	local waiting, built = false, false
+	local emptyTries = 0
 
-    function scanner.Build()
-        if BUI.Tools.ShouldAurasBeSecret() then
-            pendingBuild = true
-            return
-        end
-        pendingBuild = false
-        wipe(cache)
+	function scan.Build()
+		waiting = Tools.ShouldAurasBeSecret()
+		if waiting then return end
 
-        HookCDMViewers()
-        RebuildFrameMap()
-        for cooldownID, itemFrame in pairs(framesByCooldownID) do
-            local matched = MatchTrackedSpell(GetCooldownInfo(cooldownID))
-            if matched then
-                cache[matched] = { cdmFrame = itemFrame, cooldownID = cooldownID }
-            end
-        end
+		wipe(entries)
+		HookViewers()
+		MapFrames()
+		for cooldownID, frame in pairs(framesByID) do
+			local spellID = MatchedSpell(GetCooldownInfo(cooldownID), spells)
+			if spellID then entries[spellID] = { frame = frame, cooldownID = cooldownID } end
+		end
+		for _, category in ipairs(CATEGORIES) do
+			for _, cooldownID in ipairs(GetCategorySet(category, true)) do
+				local spellID = MatchedSpell(GetCooldownInfo(cooldownID), spells)
+				if spellID and not entries[spellID] then entries[spellID] = { cooldownID = cooldownID } end
+			end
+		end
 
-        for categoryIndex = 1, #CDM_CATEGORIES do
-            local cooldownIDs = GetCategorySet(CDM_CATEGORIES[categoryIndex], true)
-            for _, cooldownID in ipairs(cooldownIDs) do
-                local matched = MatchTrackedSpell(GetCooldownInfo(cooldownID))
-                if matched and not cache[matched] then
-                    cache[matched] = { cooldownID = cooldownID }
-                end
-            end
-        end
+		built = true
+		if next(entries) then emptyTries = 0 end
+		if onRebuilt then onRebuilt() end
+	end
 
-        built = true
-        if next(cache) then emptyRechecks = 0 end
-        if onRebuilt then onRebuilt() end
-    end
+	scan.ScheduleRebuild = BUI.Dispatcher.New(scan.Build)
 
-    scannerCount = scannerCount + 1
-    local key = 'CDMScan' .. scannerCount
-    scanner.ScheduleRebuild = BUI.Dispatcher.New(scanner.Build)
+	-- nil means the buff isn't in the cooldown manager, so we can't tell
+	function scan.HasAura(spellID)
+		local entry = entries[spellID]
+		local frame = entry and FrameFor(entry)
+		if not frame then return nil end
+		local auraID = frame.auraInstanceID
+		if not auraID then return false end
+		return IsSecret(auraID) or auraID > 0
+	end
 
-    function scanner.GetEntry(spellID) return cache[spellID] end
+	scanCount = scanCount + 1
+	local key = 'CDMScan' .. scanCount
+	for _, event in ipairs(REBUILD_EVENTS) do Events:Register(event, key, scan.ScheduleRebuild) end
+	Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', key, scan.ScheduleRebuild)
+	Events:Register('PLAYER_REGEN_DISABLED', key, function()
+		if next(entries) or (built and emptyTries >= EMPTY_TRIES) then return end
+		emptyTries = emptyTries + 1
+		scan.Build()
+	end)
+	Events:Register('PLAYER_REGEN_ENABLED', key, function()
+		if waiting then scan.ScheduleRebuild() end
+	end)
+	EventRegistry:RegisterCallback('CooldownViewerSettings.OnDataChanged', scan.ScheduleRebuild, scan)
 
-    function scanner.FrameHasAura(data)
-        local frame = data.cdmFrame
-        if frame then
-            local currentCooldownID = frame.cooldownID
-            if not IsSecret(currentCooldownID) and currentCooldownID ~= data.cooldownID then
-                frame = nil
-                data.cdmFrame = nil
-                MarkFrameMapStale()
-            end
-        end
-        if not frame then
-            frame = CDMFrameForCooldownID(data.cooldownID)
-            data.cdmFrame = frame
-            if not frame then return false end
-        end
-        local auraInstanceID = frame.auraInstanceID
-        if not auraInstanceID then return false end
-        return IsSecret(auraInstanceID) or auraInstanceID > 0
-    end
-
-    BUI.Events:Register('COOLDOWN_VIEWER_DATA_LOADED', key, scanner.ScheduleRebuild)
-    BUI.Events:Register('COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED', key, scanner.ScheduleRebuild)
-    BUI.Events:Register('PLAYER_TALENT_UPDATE', key, scanner.ScheduleRebuild)
-    BUI.Events:Register('TRAIT_CONFIG_UPDATED', key, scanner.ScheduleRebuild)
-    BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', key, scanner.ScheduleRebuild)
-    BUI.Events:Register('PLAYER_REGEN_DISABLED', key, function()
-        if built and next(cache) then return end
-        if built and emptyRechecks >= EMPTY_RECHECKS then return end
-        emptyRechecks = emptyRechecks + 1
-        scanner.Build()
-    end)
-    BUI.Events:Register('PLAYER_REGEN_ENABLED', key, function()
-        if pendingBuild then scanner.ScheduleRebuild() end
-    end)
-    EventRegistry:RegisterCallback('CooldownViewerSettings.OnDataChanged', scanner.ScheduleRebuild, scanner)
-
-    return scanner
+	return scan
 end

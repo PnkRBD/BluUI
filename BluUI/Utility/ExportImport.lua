@@ -258,12 +258,7 @@ local function RefreshAllModules()
         BUI.CustomBars.RefreshAllBars()
     end
 
-    if on('buffTracking') then
-        for _, tracker in pairs(BUI.BuffTracking.Display.GetTrackers()) do
-            tracker.Refresh()
-            tracker.RecheckActive()
-        end
-    end
+    if on('buffTracking') then BUI.BuffTracking.Display.RefreshAll() end
 
     BUI.Skinning.RefreshAll()
     BUI.MoveFrames.Refresh()

@@ -65,18 +65,16 @@ function Auras.CreateTextTracker(options)
 		frameName = options.frameName,
 		getStacks = function() return options.IsReady() and 1 or 0 end,
 		isActive = options.IsActive,
-		getCustomText = options.Text,
-		maxStacks = 1,
-		textOnly = true,
+		getText = options.Text,
 		selfDriven = true,
-		updateInterval = 0.5,
+		interval = 0.5,
 	})
 	local Refresh = tracker.Refresh
 	function tracker.Refresh()
 		options.WatchEvents()
 		Refresh()
 	end
-	tracker.Initialize()
+	tracker.Refresh()
 	return tracker
 end
 

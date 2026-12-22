@@ -1,479 +1,291 @@
 local _, BUI = ...
 
+local BuffTracking = BUI.BuffTracking
+local BeastCycle = BuffTracking.BeastCycle
+local Display = BuffTracking.Display
+local Events = BUI.Events
+local Tools = BUI.Tools
 local GetPlayerAuraBySpellID = C_UnitAuras.GetPlayerAuraBySpellID
-local GetSpecialization = C_SpecializationInfo.GetSpecialization
 local IsSpellKnown = C_SpellBook.IsSpellKnown
 local GetTime = GetTime
-local Tools = BUI.Tools
 
 local Hunter = {}
-BUI.BuffTracking.Hunter = Hunter
+BuffTracking.Hunter = Hunter
 
 Hunter.PlayerIsHunter = select(2, UnitClass('player')) == 'HUNTER'
 
-local isSurvival     = false
-local isMarksmanship = false
-local isBeastMastery = false
-local hasPackLeader  = false
+local EVENT_KEY = 'BuffTrackingHunter'
+local BEAST_MASTERY, MARKSMANSHIP, SURVIVAL = 1, 2, 3
+
+local PRECISE_SHOTS = { [260242] = true }
+local LOCK_AND_LOAD = { [194594] = true }
+local NATURES_ALLY = { [1273126] = true, [1276720] = true }
+local COBRA_FANG_BUFF = 1299389
+local COBRA_FANG = { [COBRA_FANG_BUFF] = true }
+local COBRA_FANG_LIST = { COBRA_FANG_BUFF }
+local BULLETSTORM = { 389020, 471419, 471574 }
+local TIP_OF_THE_SPEAR = 260286
+local RAPTOR_SWIPE = 1273155
+local MOONLIGHT_CHAKRAM_BUFF = 1264946
+
+local AIMED_SHOT = 19434
+local RAPID_FIRE = 257044
+local TRUESHOT = 288613
+local COBRA_SHOT = 193455
+local BARBED_SHOT = 217200
+local TAKEDOWN = 1250646
+local SURVIVAL_KILL_COMMAND = 259489
+local MOONLIGHT_CHAKRAM = 1264949
+
+local CHAKRAM_TALENT = 1264902
+local CANT_MISS_TALENT = 1253830
+local ACCURACY_BY_VOLUME_TALENT = 471428
+
+local BULLETSTORM_SECONDS = 15
+local COBRA_FANG_MAX = 4
+local COBRA_FANG_PER_BARBED_SHOT = 2
+
+-- nil while the module is off
+local spec
+local scan
 local hasChakram = false
 local chakramSeconds = 15
-
-local chakramShowAt = 0
-local chakramUntil = 0
+local chakramShowAt, chakramUntil = 0, 0
 local chakramTimers = {}
-local tipOfSpearStacks = 0
-local bulletstormShotsLeft = 0
-local bulletstormArmed = false
-local bulletstormArmedUntil = 0
-local cobraFangStacks = 0
+local tipStacks = 0
+local cobraStacks = 0
+-- aimed shots left, nil when bulletstorm is down
+local bulletstormShots
+local bulletstormUntil = 0
 
-local TIP_OF_SPEAR_BUFF  = 260286
-local RAPTOR_SWIPE_BUFF  = 1273155
-local PRECISE_SHOTS_BUFF = 260242
-local LOCK_AND_LOAD_BUFF = 194594
-local BULLETSTORM_BUFFS  = { 389020, 471419, 471574 }
-local BULLETSTORM_WINDOW_SECONDS = 15
-local ACCURACY_BY_VOLUME_TALENT = 471428
-local RAPID_FIRE_SPELL = 257044
-local AIMED_SHOT_SPELL = 19434
-local NATURES_ALLY_PROCS = { 1273126, 1276720 }
+function Hunter.IsBeastMastery() return spec == BEAST_MASTERY end
+function Hunter.IsMarksmanshipHunter() return spec == MARKSMANSHIP end
+function Hunter.IsSurvivalHunter() return spec == SURVIVAL end
+function Hunter.IsBeastMasteryOrSurvival() return spec == BEAST_MASTERY or spec == SURVIVAL end
 
-local KILL_COMMAND_SURVIVAL_ID = 259489
+if not Hunter.PlayerIsHunter then return end
 
-local TRUESHOT_SPELL = 288613
-local TAKEDOWN_SPELL = 1250646
-local MOONLIGHT_CHAKRAM_SPELL = 1264949
-local MOONLIGHT_CHAKRAM_TALENT = 1264902
-local MOONLIGHT_CHAKRAM_BUFF = 1264946
-local CANT_MISS_TALENT = 1253830
-
-local COBRA_SHOT_SPELL  = 193455
-local BARBED_SHOT_SPELL = 217200
-local COBRA_FANG_BUFF   = 1299389
-local COBRA_FANG_MAX_STACKS = 4
-local COBRA_FANG_STACKS_PER_BARBED_SHOT = 2
-
-local PACK_LEADER_TALENT    = 471876
-local PACK_LEADER_COUNTDOWN = 471877
-
-Hunter.PackLeaderCountdownSpell = PACK_LEADER_COUNTDOWN
-
-Hunter.PackLeaderBeasts = {
-	{ spell = 472324, name = 'Boar',   id = 'boar',   short = 'Bo' },
-	{ spell = 472325, name = 'Bear',   id = 'bear',   short = 'Be' },
-	{ spell = 471878, name = 'Wyvern', id = 'wyvern', short = 'Wy' },
-}
-Hunter.NextBeastId = { boar = 'bear', bear = 'wyvern', wyvern = 'boar' }
-Hunter.BeastById = {}
-Hunter.PackLeaderSpellSet = { [PACK_LEADER_TALENT] = true, [PACK_LEADER_COUNTDOWN] = true }
-for _, beast in ipairs(Hunter.PackLeaderBeasts) do
-	Hunter.BeastById[beast.id] = beast
-	Hunter.PackLeaderSpellSet[beast.spell] = true
+local function CanReadAuras()
+	return not Tools.ShouldAurasBeSecret() and not Tools.AuraQueriesBlocked()
 end
 
-function Hunter.BeastColor(beastId)
-	local color = BUI.GetDB().packLeader.beastColors[beastId]
-	return color.r, color.g, color.b
+local function IsBuffUp(spellID)
+	if CanReadAuras() then return GetPlayerAuraBySpellID(spellID) ~= nil end
+	return scan.HasAura(spellID) == true
 end
 
-local TRACKED_SPELL_IDS = {
-	[PRECISE_SHOTS_BUFF] = true,
-	[RAPTOR_SWIPE_BUFF]  = true,
-	[LOCK_AND_LOAD_BUFF] = true,
-	[COBRA_FANG_BUFF]    = true,
-}
-for spellID in pairs(Hunter.PackLeaderSpellSet) do TRACKED_SPELL_IDS[spellID] = true end
-for _, spellID in ipairs(NATURES_ALLY_PROCS) do TRACKED_SPELL_IDS[spellID] = true end
-for _, spellID in ipairs(BULLETSTORM_BUFFS) do TRACKED_SPELL_IDS[spellID] = true end
-
-Hunter.PreciseShotsSpellSet = { [PRECISE_SHOTS_BUFF] = true }
-Hunter.LockAndLoadSpellSet  = { [LOCK_AND_LOAD_BUFF] = true }
-Hunter.CobraFangSpellSet    = { [COBRA_FANG_BUFF] = true }
-Hunter.NaturesAllySpellSet  = {}
-for _, spellID in ipairs(NATURES_ALLY_PROCS) do Hunter.NaturesAllySpellSet[spellID] = true end
-
-local packLeaderPhase = 'off'
-local packLeaderBeast = nil
-local packLeaderNextBeastId = 'boar'
-local packLeaderHasCooldownBuff = false
-local packLeaderDirty = true
-
-local scan
-
-local function UpdateTalents()
-	hasPackLeader = (isBeastMastery or isSurvival) and IsSpellKnown(PACK_LEADER_TALENT)
-	hasChakram = (isMarksmanship or isSurvival) and IsSpellKnown(MOONLIGHT_CHAKRAM_TALENT)
-	chakramSeconds = IsSpellKnown(CANT_MISS_TALENT) and 17 or 15
-end
-
-local function AuraActive(spellID)
-	if not Tools.ShouldAurasBeSecret() and not Tools.AuraQueriesBlocked() then
-		return GetPlayerAuraBySpellID(spellID) ~= nil
+local function AnyUp(spells)
+	for spellID in pairs(spells) do
+		if IsBuffUp(spellID) then return true end
 	end
-	local entry = scan.GetEntry(spellID)
-	return entry ~= nil and scan.FrameHasAura(entry)
+	return false
 end
 
-local function SaveState()
-	BUI.db.char.plNextBeastId = packLeaderNextBeastId
-end
-
-local function RestoreState()
-	local saved = BUI.db.char.plNextBeastId
-	if saved and Hunter.NextBeastId[saved] then packLeaderNextBeastId = saved end
-end
-
-local function ClearPackLeaderState()
-	packLeaderPhase = 'off'
-	packLeaderBeast = nil
-	packLeaderHasCooldownBuff = false
-	packLeaderDirty = true
-end
-
-local function PollPackLeader()
-	if not hasPackLeader then
-		if packLeaderPhase ~= 'off' then ClearPackLeaderState() end
-		return
-	end
-
-	local hadCooldown = packLeaderHasCooldownBuff
-	local hadReady = packLeaderPhase == 'ready'
-	local previousBeast = packLeaderBeast
-
-	local hasCooldownNow = AuraActive(PACK_LEADER_TALENT) or AuraActive(PACK_LEADER_COUNTDOWN)
-	local readyBeast
-	local beasts = Hunter.PackLeaderBeasts
-	for beastIndex = 1, #beasts do
-		if AuraActive(beasts[beastIndex].spell) then
-			readyBeast = beasts[beastIndex]
-			break
+-- up or not, plus the stacks when we may read them. nil when there's no way to tell
+local function ReadStackBuff(spells)
+	if CanReadAuras() then
+		for _, spellID in ipairs(spells) do
+			local aura = GetPlayerAuraBySpellID(spellID)
+			if aura then
+				local stacks = Tools.SafeNum(aura.applications)
+				return true, stacks and stacks > 0 and stacks or nil
+			end
 		end
-	end
-	local isReadyNow = readyBeast ~= nil
-
-	local changed = false
-	if isReadyNow and not hadReady then
-		packLeaderPhase = 'ready'
-		packLeaderBeast = readyBeast
-		packLeaderNextBeastId = readyBeast.id
-		packLeaderHasCooldownBuff = false
-		changed = true
-		SaveState()
-	elseif isReadyNow then
-		packLeaderBeast = readyBeast
-	elseif hadReady then
-		packLeaderPhase = hasCooldownNow and 'ticking' or 'off'
-		packLeaderBeast = nil
-		packLeaderNextBeastId = previousBeast and Hunter.NextBeastId[previousBeast.id] or 'boar'
-		changed = true
-		SaveState()
+		return false
 	end
 
-	if hasCooldownNow ~= hadCooldown then
-		packLeaderHasCooldownBuff = hasCooldownNow
-		if hasCooldownNow and packLeaderPhase == 'off' then packLeaderPhase = 'ticking' end
-		changed = true
+	local isUp
+	for _, spellID in ipairs(spells) do
+		local found = scan.HasAura(spellID)
+		if found then return true end
+		if found == false then isUp = false end
 	end
+	return isUp
+end
 
-	if packLeaderPhase == 'ticking' and not hasCooldownNow and not isReadyNow then
-		packLeaderPhase = 'off'
-		changed = true
+local function TipStacks()
+	if not Tools.AuraQueriesBlocked() then
+		tipStacks = Tools.GetAuraStacks('player', TIP_OF_THE_SPEAR) or tipStacks
 	end
-
-	if changed then packLeaderDirty = true end
+	return tipStacks
 end
 
-function Hunter.GetPackLeaderPhase()      return packLeaderPhase end
-function Hunter.GetPackLeaderReadyBeast() return packLeaderBeast end
-function Hunter.IsPackLeaderActive()      return hasPackLeader end
-function Hunter.GetNextBeastData()        return Hunter.BeastById[packLeaderNextBeastId] end
-
-function Hunter.ConsumePackLeaderDirty()
-	if not packLeaderDirty then return false end
-	packLeaderDirty = false
-	return true
+-- 2 means it's up but there's no tip left to spend on it
+local function RaptorSwipeStacks()
+	if not IsBuffUp(RAPTOR_SWIPE) then return 0 end
+	return TipStacks() == 0 and 2 or 1
 end
 
-function Hunter.GetTipStacks()         return tipOfSpearStacks end
-function Hunter.IsSurvivalHunter()     return isSurvival end
-function Hunter.IsMarksmanshipHunter() return isMarksmanship end
-function Hunter.IsBeastMastery()       return isBeastMastery end
-function Hunter.IsBeastMasteryOrSurvival() return isBeastMastery or isSurvival end
-
-function Hunter.GetPreciseShotsStacks()
-	if isMarksmanship and AuraActive(PRECISE_SHOTS_BUFF) then return 2 end
-	return 0
+local function RaptorSwipeText(settings, stacks)
+	return stacks == 2 and settings.customTextAlt or settings.customText
 end
 
-function Hunter.GetLockAndLoadStacks()
-	if isMarksmanship and AuraActive(LOCK_AND_LOAD_BUFF) then return 1 end
-	return 0
-end
-
-function Hunter.GetKillCommandStacks()
-	for procIndex = 1, #NATURES_ALLY_PROCS do
-		if AuraActive(NATURES_ALLY_PROCS[procIndex]) then return 1 end
-	end
-	return 0
-end
-
-local function HasRaptorSwipe()
-	return isSurvival and AuraActive(RAPTOR_SWIPE_BUFF)
-end
-
-function Hunter.GetRaptorSwipeStacks()
-	return HasRaptorSwipe() and 1 or 0
-end
-
-function Hunter.GetRaptorSwipeColorStacks()
-	if not HasRaptorSwipe() then return 0 end
-	return tipOfSpearStacks == 0 and 2 or 1
-end
-
-function Hunter.GetRaptorPromptStacks()
-	if tipOfSpearStacks > 0 or HasRaptorSwipe() then return 0 end
-	if Tools.IsSpellOnCooldown(KILL_COMMAND_SURVIVAL_ID) ~= true then return 0 end
-	return 1
-end
-
-function Hunter.HasMoonlightChakram() return hasChakram end
-
-function Hunter.GetChakramStacks()
-	local now = GetTime()
-	if hasChakram and now >= chakramShowAt and now < chakramUntil then return 1 end
-	return 0
-end
-
-local function RefreshChakram()
-	BUI.BuffTracking.Display.GetTracker('hunterChakram').Update()
-end
-
-local function SetChakramWindow(untilTime)
-	local now = GetTime()
-	local lead = isMarksmanship and BUI.GetDB().hunterChakram.lastCallSeconds or (untilTime - now)
-	chakramUntil = untilTime
-	chakramShowAt = untilTime - lead
-
-	Tools.ReplaceTimer(chakramTimers, 'show', math.max(0, chakramShowAt - now), RefreshChakram)
-	Tools.ReplaceTimer(chakramTimers, 'hide', math.max(0, untilTime - now), RefreshChakram)
-end
-
-local function NoteChakramCast(spellID)
-	if spellID == MOONLIGHT_CHAKRAM_SPELL then
-		chakramUntil = 0
-		return
-	end
-	if spellID ~= (isMarksmanship and TRUESHOT_SPELL or TAKEDOWN_SPELL) then return end
-
-	SetChakramWindow(GetTime() + chakramSeconds)
-end
-
-local function PollChakramBuff()
-	if chakramUntil == 0 then return end
-	if GetTime() >= chakramUntil then
-		chakramUntil = 0
-		return
-	end
-	if Tools.ShouldAurasBeSecret() or Tools.AuraQueriesBlocked() then return end
-
-	local aura = GetPlayerAuraBySpellID(MOONLIGHT_CHAKRAM_BUFF)
-	local expires = aura and Tools.SafeNum(aura.expirationTime)
-	if expires and math.abs(expires - chakramUntil) > 0.1 then SetChakramWindow(expires) end
+local function RaptorPromptStacks()
+	if TipStacks() > 0 or IsBuffUp(RAPTOR_SWIPE) then return 0 end
+	return Tools.IsSpellOnCooldown(SURVIVAL_KILL_COMMAND) and 1 or 0
 end
 
 local function MaxBulletstormShots()
 	return IsSpellKnown(ACCURACY_BY_VOLUME_TALENT) and 2 or 1
 end
 
-local function ProbeBulletstormBuff()
-	if not Tools.ShouldAurasBeSecret() and not Tools.AuraQueriesBlocked() then
-		for buffIndex = 1, #BULLETSTORM_BUFFS do
-			local aura = GetPlayerAuraBySpellID(BULLETSTORM_BUFFS[buffIndex])
-			if aura then
-				local applications = Tools.SafeNum(aura.applications)
-				if applications and applications > 0 then return true, applications end
-				return true, nil
-			end
-		end
-		return false
-	end
-	local sawFrame = false
-	for buffIndex = 1, #BULLETSTORM_BUFFS do
-		local entry = scan.GetEntry(BULLETSTORM_BUFFS[buffIndex])
-		if entry then
-			if scan.FrameHasAura(entry) then return true, nil end
-			if entry.cdmFrame then sawFrame = true end
-		end
-	end
-	if sawFrame then return false end
-	return nil
+local function StartBulletstorm(shots)
+	bulletstormShots = shots
+	bulletstormUntil = GetTime() + BULLETSTORM_SECONDS
 end
 
-function Hunter.GetBulletstormStacks()
-	if not isMarksmanship then return 0 end
-	local buffPresent, applications = ProbeBulletstormBuff()
-	if buffPresent == false then
-		bulletstormShotsLeft = 0
-		bulletstormArmed = false
-		return 0
+local function BulletstormStacks()
+	local isUp, stacks = ReadStackBuff(BULLETSTORM)
+	if isUp == false or (isUp == nil and GetTime() > bulletstormUntil) then
+		bulletstormShots = nil
+	elseif isUp and not bulletstormShots then
+		StartBulletstorm(stacks or MaxBulletstormShots())
+	elseif stacks then
+		bulletstormShots = stacks
 	end
-	if buffPresent == nil and bulletstormArmed and GetTime() > bulletstormArmedUntil then
-		bulletstormShotsLeft = 0
-		bulletstormArmed = false
-		return 0
-	end
-	if buffPresent then
-		if not bulletstormArmed then
-			bulletstormArmed = true
-			bulletstormShotsLeft = applications or MaxBulletstormShots()
-			bulletstormArmedUntil = GetTime() + BULLETSTORM_WINDOW_SECONDS
-		elseif applications then
-			bulletstormShotsLeft = applications
-		end
-	end
-	if bulletstormArmed then return bulletstormShotsLeft end
-	return 0
+	return bulletstormShots or 0
 end
 
-local function ProbeCobraFangBuff()
-	if not Tools.ShouldAurasBeSecret() and not Tools.AuraQueriesBlocked() then
-		local aura = GetPlayerAuraBySpellID(COBRA_FANG_BUFF)
-		if not aura then return false end
-		local applications = Tools.SafeNum(aura.applications)
-		if applications and applications > 0 then return true, applications end
-		return true, nil
+local function CobraFangStacks()
+	local isUp, stacks = ReadStackBuff(COBRA_FANG_LIST)
+	if isUp == false then
+		cobraStacks = 0
+	elseif stacks then
+		cobraStacks = math.min(stacks, COBRA_FANG_MAX)
 	end
-	local entry = scan.GetEntry(COBRA_FANG_BUFF)
-	if entry then
-		if scan.FrameHasAura(entry) then return true, nil end
-		if entry.cdmFrame then return false end
-	end
-	return nil
+	return cobraStacks
 end
 
-function Hunter.GetCobraFangStacks()
-	if not isBeastMastery then return 0 end
-	local buffPresent, applications = ProbeCobraFangBuff()
-	if buffPresent == false then
-		cobraFangStacks = 0
-		return 0
-	end
-	if applications then
-		cobraFangStacks = math.min(applications, COBRA_FANG_MAX_STACKS)
-	end
-	return cobraFangStacks
+local function UpdateChakram()
+	Display.GetTracker('hunterChakram').Update()
 end
 
-local function PollTipStacks()
-	if not isSurvival then
-		tipOfSpearStacks = 0
-		return
-	end
-	if Tools.AuraQueriesBlocked() then return end
-	local stacks = Tools.GetAuraStacks('player', TIP_OF_SPEAR_BUFF)
-	if stacks then tipOfSpearStacks = stacks end
-end
-
-local lastPolledTime = -1
-function Hunter.Update()
+-- survival sees it the whole time, marksmanship only near the end
+local function SetChakramWindow(untilTime)
 	local now = GetTime()
-	if now == lastPolledTime then return end
-	lastPolledTime = now
-	PollTipStacks()
-	PollChakramBuff()
+	chakramUntil = untilTime
+	chakramShowAt = spec == MARKSMANSHIP and untilTime - BUI.GetDB().hunterChakram.lastCallSeconds or now
+
+	Tools.ReplaceTimer(chakramTimers, 'show', math.max(0, chakramShowAt - now), UpdateChakram)
+	Tools.ReplaceTimer(chakramTimers, 'hide', math.max(0, untilTime - now), UpdateChakram)
 end
 
-local lastPackLeaderPoll = -1
-function Hunter.UpdatePackLeader()
+local function ReadChakramBuff()
+	if chakramUntil == 0 or not CanReadAuras() then return end
+	local aura = GetPlayerAuraBySpellID(MOONLIGHT_CHAKRAM_BUFF)
+	local expires = aura and Tools.SafeNum(aura.expirationTime)
+	if expires and math.abs(expires - chakramUntil) > 0.1 then SetChakramWindow(expires) end
+end
+
+local function ChakramStacks()
+	if GetTime() >= chakramUntil then chakramUntil = 0 end
+	ReadChakramBuff()
 	local now = GetTime()
-	if now == lastPackLeaderPoll then return end
-	lastPackLeaderPoll = now
-	PollPackLeader()
+	return now >= chakramShowAt and now < chakramUntil and 1 or 0
 end
 
-local function DetectSpecialization(isSpecChange)
-	local specializationIndex = GetSpecialization()
-	isBeastMastery = specializationIndex == 1
-	isMarksmanship = specializationIndex == 2
-	isSurvival     = specializationIndex == 3
-	UpdateTalents()
-
-	tipOfSpearStacks = 0
-	bulletstormShotsLeft = 0
-	bulletstormArmed = false
-	bulletstormArmedUntil = 0
-	cobraFangStacks = 0
-	chakramUntil = 0
-	ClearPackLeaderState()
-	if isSpecChange then
-		packLeaderNextBeastId = 'boar'
-		SaveState()
+local function OnChakramCast(spellID)
+	if spellID == MOONLIGHT_CHAKRAM then
+		chakramUntil = 0
+	elseif spellID == (spec == MARKSMANSHIP and TRUESHOT or TAKEDOWN) then
+		SetChakramWindow(GetTime() + chakramSeconds)
 	end
 end
 
-local function OnTalentChange()
-	UpdateTalents()
-	packLeaderDirty = true
-end
+-- counted from casts for when the buffs can't be read
+local function OnCast(_, _, _, spellID)
+	if hasChakram and BUI.GetDB().hunterChakram.enabled then OnChakramCast(spellID) end
 
-local function OnSpellCast(_, _, _, spellID)
-	if hasChakram and BUI.GetDB().hunterChakram.enabled then NoteChakramCast(spellID) end
-
-	if isMarksmanship then
-		if spellID == RAPID_FIRE_SPELL then
-			bulletstormShotsLeft = MaxBulletstormShots()
-			bulletstormArmed = true
-			bulletstormArmedUntil = GetTime() + BULLETSTORM_WINDOW_SECONDS
-		elseif spellID == AIMED_SHOT_SPELL and bulletstormShotsLeft > 0 then
-			bulletstormShotsLeft = bulletstormShotsLeft - 1
+	if spec == MARKSMANSHIP then
+		if spellID == RAPID_FIRE then
+			StartBulletstorm(MaxBulletstormShots())
+		elseif spellID == AIMED_SHOT and bulletstormShots then
+			bulletstormShots = math.max(bulletstormShots - 1, 0)
 		end
-	elseif isBeastMastery then
-		if spellID == BARBED_SHOT_SPELL then
-			cobraFangStacks = math.min(cobraFangStacks + COBRA_FANG_STACKS_PER_BARBED_SHOT, COBRA_FANG_MAX_STACKS)
-		elseif spellID == COBRA_SHOT_SPELL then
-			cobraFangStacks = 0
+	elseif spec == BEAST_MASTERY then
+		if spellID == BARBED_SHOT then
+			cobraStacks = math.min(cobraStacks + COBRA_FANG_PER_BARBED_SHOT, COBRA_FANG_MAX)
+		elseif spellID == COBRA_SHOT then
+			cobraStacks = 0
 		end
 	end
 end
 
-local castsWatched = false
-
-function Hunter.SyncCastWatch()
-	local db = BUI.GetDB()
-	local wanted = (isMarksmanship and db.hunterBulletstorm.enabled == true) or (isBeastMastery and db.hunterCobraFang.enabled == true)
-		or (hasChakram and db.hunterChakram.enabled == true)
-	if wanted == castsWatched then return end
-	castsWatched = wanted
+local function WatchCasts()
+	local profile = BUI.GetDB()
+	local wanted = (spec == MARKSMANSHIP and profile.hunterBulletstorm.enabled)
+		or (spec == BEAST_MASTERY and profile.hunterCobraFang.enabled)
+		or (hasChakram and profile.hunterChakram.enabled)
 	if wanted then
-		BUI.Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED', 'player', 'BuffTrackingHunter', OnSpellCast)
+		Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED', 'player', EVENT_KEY, OnCast)
 	else
-		BUI.Events:Unregister('UNIT_SPELLCAST_SUCCEEDED', 'BuffTrackingHunter')
+		Events:Unregister('UNIT_SPELLCAST_SUCCEEDED', EVENT_KEY)
 	end
 end
 
-local cobraShotGlowColor = {}
+local ALERTS = {
+	{ settingsKey = 'hunterTip', frameName = 'BUI_BuffTrackingHunterTip', isActive = Hunter.IsSurvivalHunter, getStacks = TipStacks, bars = 3 },
+	{ settingsKey = 'hunterRaptorSwipe', frameName = 'BUI_BuffTrackingHunterRS', isActive = Hunter.IsSurvivalHunter, getStacks = RaptorSwipeStacks, getText = RaptorSwipeText },
+	{ settingsKey = 'hunterRaptorPrompt', frameName = 'BUI_BuffTrackingHunterRaptorPrompt', isActive = Hunter.IsSurvivalHunter, getStacks = RaptorPromptStacks },
+	{ settingsKey = 'hunterPreciseShots', frameName = 'BUI_BuffTrackingHunterPS', isActive = Hunter.IsMarksmanshipHunter, spells = PRECISE_SHOTS },
+	{ settingsKey = 'hunterLockAndLoad', frameName = 'BUI_BuffTrackingHunterLnL', isActive = Hunter.IsMarksmanshipHunter, spells = LOCK_AND_LOAD },
+	{ settingsKey = 'hunterBulletstorm', frameName = 'BUI_BuffTrackingHunterBS', isActive = Hunter.IsMarksmanshipHunter, getStacks = BulletstormStacks, counted = true },
+	{ settingsKey = 'hunterKillCommand', frameName = 'BUI_BuffTrackingHunterKC', isActive = Hunter.IsBeastMasteryOrSurvival, spells = NATURES_ALLY },
+	{ settingsKey = 'hunterCobraFang', frameName = 'BUI_BuffTrackingHunterCF', isActive = Hunter.IsBeastMastery, getStacks = CobraFangStacks, counted = true, spells = COBRA_FANG },
+	{ settingsKey = 'hunterChakram', frameName = 'BUI_BuffTrackingHunterChakram', isActive = function() return hasChakram end, getStacks = ChakramStacks },
+}
+
+local function CreateAlert(alert)
+	alert.onRecheck = WatchCasts
+	alert.getStacks = alert.getStacks or function() return AnyUp(alert.spells) and 1 or 0 end
+	Display.CreateTracker(alert).Refresh()
+end
+
+local function ReadTalents()
+	hasChakram = (spec == MARKSMANSHIP or spec == SURVIVAL) and IsSpellKnown(CHAKRAM_TALENT)
+	chakramSeconds = IsSpellKnown(CANT_MISS_TALENT) and 17 or 15
+	BeastCycle.ReadTalent(Hunter.IsBeastMasteryOrSurvival())
+end
+
+local function ReadSpec()
+	spec = C_SpecializationInfo.GetSpecialization()
+	ReadTalents()
+	tipStacks = 0
+	cobraStacks = 0
+	bulletstormShots = nil
+	chakramUntil = 0
+end
+
+local glowColor = {}
 
 local function CobraShotGlowColor()
 	local settings = BUI.GetDB().hunterCobraFang
 	if not settings.glowIcon then return nil end
 	local color = settings.glowColor
-	cobraShotGlowColor[1], cobraShotGlowColor[2], cobraShotGlowColor[3], cobraShotGlowColor[4] = color.r, color.g, color.b, color.a or 1
-	return cobraShotGlowColor
+	glowColor[1], glowColor[2], glowColor[3], glowColor[4] = color.r, color.g, color.b, color.a
+	return glowColor
 end
 
-function Hunter.Initialize()
-	RestoreState()
-	BUI.CDM.RegisterProcGlowColor(COBRA_SHOT_SPELL, CobraShotGlowColor)
-	DetectSpecialization(false)
+local function WatchedSpells()
+	local spells = Mixin({ [RAPTOR_SWIPE] = true }, BeastCycle.SPELLS, PRECISE_SHOTS, LOCK_AND_LOAD, NATURES_ALLY, COBRA_FANG)
+	for _, spellID in ipairs(BULLETSTORM) do spells[spellID] = true end
+	return spells
+end
+
+Events:OnLogin(EVENT_KEY, function()
+	scan = BuffTracking.NewCDMScan(WatchedSpells(), ReadTalents)
+	BeastCycle.Start(IsBuffUp)
+	ReadSpec()
+	BUI.CDM.RegisterProcGlowColor(COBRA_SHOT, CobraShotGlowColor)
+
+	Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', EVENT_KEY, function()
+		ReadSpec()
+		BeastCycle.Restart()
+	end)
+	Events:Register('PLAYER_TALENT_UPDATE', EVENT_KEY, ReadTalents)
+	Events:Register('TRAIT_CONFIG_UPDATED', EVENT_KEY, ReadTalents)
+
+	for _, alert in ipairs(ALERTS) do CreateAlert(alert) end
 	scan.ScheduleRebuild()
-	BUI.BuffTracking.Display.RecheckAllActive()
-end
-
-if Hunter.PlayerIsHunter then
-	scan = BUI.BuffTracking.NewCDMScan(TRACKED_SPELL_IDS, UpdateTalents)
-	BUI.Events:OnLogin('BuffTrackingHunter', Hunter.Initialize, 'buffTracking')
-	BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'BuffTrackingHunter', function() DetectSpecialization(true) end)
-	BUI.Events:Register('PLAYER_TALENT_UPDATE', 'BuffTrackingHunter', OnTalentChange)
-	BUI.Events:Register('TRAIT_CONFIG_UPDATED', 'BuffTrackingHunter', OnTalentChange)
-	BUI.Events:Register('PLAYER_REGEN_ENABLED', 'BuffTrackingHunter', function() packLeaderDirty = true end)
-end
+	Display.RecheckAllActive()
+end, 'buffTracking')

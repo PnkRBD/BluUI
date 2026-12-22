@@ -1,119 +1,74 @@
 local _, BUI = ...
+
+local Display = BUI.BuffTracking.Display
+local Events = BUI.Events
 local IsSecret = BUI.Tools.IsSecretValue
-
-local PA = {}
-BUI.BuffTracking.PetAlert = PA
-
-local GetTime = GetTime
+local UnitCanAttack = UnitCanAttack
+local UnitExists = UnitExists
 local UnitIsDead = UnitIsDead
 local UnitIsUnit = UnitIsUnit
-local UnitExists = UnitExists
-local UnitCanAttack = UnitCanAttack
-local InCombatLockdown = InCombatLockdown
-local C_Timer_NewTimer = C_Timer.NewTimer
 
-local key = 'petAlert'
-local events = 'BuffTrackingPetAlert'
-local grace = 0.5
+if not BUI.BuffTracking.Hunter.PlayerIsHunter then return end
 
-local alerting, watching = false, false
-local idleSince, timer, tracker
+local EVENT_KEY = 'BuffTrackingPetAlert'
+-- or every target swap would set it off
+local GRACE_SECONDS = 0.5
 
-local function ShouldAlert()
-	if not InCombatLockdown() then return end
-	if not UnitExists('pet') or UnitIsDead('pet') then return end
-	if not UnitExists('target') or UnitIsDead('target') or not UnitCanAttack('player', 'target') then return end
-	if not UnitExists('pettarget') then return end
+local alerting = false
+local tracker, timer
 
+local function IsPetElsewhere()
+	if not InCombatLockdown() then return false end
+	if not UnitExists('pet') or UnitIsDead('pet') or not UnitExists('pettarget') then return false end
+	if not UnitExists('target') or UnitIsDead('target') or not UnitCanAttack('player', 'target') then return false end
 	local sameTarget = UnitIsUnit('pettarget', 'target')
-	if IsSecret(sameTarget) then return end
-
-	return not sameTarget
-end
-
-local function StopTimer()
-	if timer and not timer:IsCancelled() then
-		timer:Cancel()
-	end
-
-	timer = nil
+	return not IsSecret(sameTarget) and not sameTarget
 end
 
 local function SetAlerting(value)
 	if alerting == value then return end
-
 	alerting = value
-
-	if tracker then
-		tracker.Update()
-	end
+	tracker.Update()
 end
 
-local function Reset()
-	StopTimer()
-	idleSince = nil
+local function Stop()
+	if timer then timer:Cancel() end
+	timer = nil
 	SetAlerting(false)
 end
 
 local function Check()
-	if not ShouldAlert() then
-		Reset()
-		return
-	end
-
-	local now = GetTime()
-	if not idleSince then idleSince = now end
-
-	local waited = now - idleSince
-	if waited >= grace then
-		StopTimer()
-		SetAlerting(true)
-	elseif not timer or timer:IsCancelled() then
-		timer = C_Timer_NewTimer(grace - waited, Check)
-	end
+	if not IsPetElsewhere() then return Stop() end
+	if alerting or timer then return end
+	timer = C_Timer.NewTimer(GRACE_SECONDS, function()
+		timer = nil
+		SetAlerting(IsPetElsewhere())
+	end)
 end
 
-local function GetStacks()
-	return alerting and 1 or 0
-end
-
-local function UpdateEvents()
-	local enabled = BUI.GetDB()[key].enabled == true
-	if enabled == watching then return end
-
-	watching = enabled
-
-	if not enabled then
-		BUI.Events:UnregisterAll(events)
-		Reset()
-		return
+local function WatchEvents()
+	if not BUI.GetDB().petAlert.enabled then
+		Events:UnregisterAll(EVENT_KEY)
+		return Stop()
 	end
 
-	BUI.Events:RegisterUnit('UNIT_TARGET', 'pet', events, Check)
-	BUI.Events:RegisterUnit('UNIT_FLAGS', 'pet', events, Check)
-	BUI.Events:RegisterUnit('UNIT_FLAGS', 'target', events, Check)
-	BUI.Events:RegisterUnit('UNIT_PET', 'player', events, Check)
-	BUI.Events:Register('PLAYER_TARGET_CHANGED', events, Check)
-	BUI.Events:Register('PLAYER_REGEN_DISABLED', events, Check)
-	BUI.Events:Register('PLAYER_REGEN_ENABLED', events, Check)
-	BUI.Events:Register('PLAYER_ENTERING_WORLD', events, Check)
-
+	Events:RegisterUnit('UNIT_TARGET', 'pet', EVENT_KEY, Check)
+	Events:RegisterUnit('UNIT_FLAGS', { 'pet', 'target' }, EVENT_KEY, Check)
+	Events:RegisterUnit('UNIT_PET', 'player', EVENT_KEY, Check)
+	Events:Register('PLAYER_TARGET_CHANGED', EVENT_KEY, Check)
+	Events:Register('PLAYER_REGEN_DISABLED', EVENT_KEY, Check)
+	Events:Register('PLAYER_REGEN_ENABLED', EVENT_KEY, Check)
+	Events:Register('PLAYER_ENTERING_WORLD', EVENT_KEY, Check)
 	Check()
 end
 
-function PA:Create()
-	local Display = BUI.BuffTracking.Display
-
+Events:OnLogin(EVENT_KEY, function()
 	tracker = Display.CreateTracker({
-		settingsKey = key,
+		settingsKey = 'petAlert',
 		frameName = 'BUI_BuffTrackingPetAlert',
-		getStacks = GetStacks,
-		isActive = Display.AlwaysActive,
-		maxStacks = 1,
-		textOnly = true,
+		getStacks = function() return alerting and 1 or 0 end,
+		onRecheck = WatchEvents,
 		selfDriven = true,
-		onRecheck = UpdateEvents,
 	})
-
-	return tracker
-end
+	tracker.Refresh()
+end, 'buffTracking')

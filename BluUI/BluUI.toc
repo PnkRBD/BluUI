@@ -292,12 +292,11 @@ Skinning\CooldownManager.lua
 Skinning\MicroMenu.lua
 
 Modules\BuffTracking\CDMScan.lua
-Modules\BuffTracking\Hunter.lua
-Modules\BuffTracking\Monk.lua
-Modules\BuffTracking\Druid.lua
-Modules\BuffTracking\Mage.lua
-Modules\BuffTracking\Paladin.lua
 Modules\BuffTracking\Display.lua
+Modules\BuffTracking\ClassAlerts.lua
+Modules\BuffTracking\Druid.lua
+Modules\BuffTracking\BeastCycle.lua
+Modules\BuffTracking\Hunter.lua
 Modules\BuffTracking\PackLeader.lua
 Modules\BuffTracking\PetAlert.lua
 Modules\BuffTracking\SmartMisdirect.lua
