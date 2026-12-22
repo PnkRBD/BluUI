@@ -217,7 +217,13 @@ local function OnDrop(x, y)
 	PlaceStack()
 end
 
+-- a secure frame anchored to the stack locks it in combat
+local function IsLockedDown()
+	return stack and InCombatLockdown() and stack:IsProtected()
+end
+
 local function ShowStack()
+	if IsLockedDown() then return end
 	if stack then return stack:Show() end
 	stack = CreateFrame('Frame', 'BUI_StackLab', UIParent)
 	stack:SetSize(Pixel.Scale(230), Pixel.Scale(30))
@@ -260,15 +266,14 @@ end
 
 function Container.Relayout()
 	local settings = Container.GetDB()
-	-- a secure frame anchored to the stack locks it in combat
-	local isLockedDown = stack and InCombatLockdown() and stack:IsProtected()
+	local isLockedDown = IsLockedDown()
 	if isLockedDown then Events:AfterCombat(Container.Relayout, 'Power.Container relayout') end
 	if not settings.enabled then
 		if stack and not isLockedDown then stack:Hide() end
 		return
 	end
 
-	if not isLockedDown then ShowStack() end
+	ShowStack()
 	HookMembers(settings)
 	local height, placed, spots = Measure(settings)
 	tops = spots
@@ -295,13 +300,18 @@ function Container.ApplyAll()
 	Container.Relayout()
 end
 
-function Container.SetEnabled(isOn)
-	Container.GetDB().enabled = isOn
+-- the stack can be a different one now, or gone
+function Container.Reload()
 	lastLayout = nil
-	if isOn then return Container.ApplyAll() end
-	if stack then stack:Hide() end
+	if Container.IsEnabled() then return Container.ApplyAll() end
+	Container.Relayout()
 	RestyleMembers()
 	Anchor.OnAnchorSizeChanged()
+end
+
+function Container.SetEnabled(isOn)
+	Container.GetDB().enabled = isOn
+	Container.Reload()
 end
 
 -- what 'Power bar' means when you anchor something to it
@@ -337,7 +347,6 @@ Events:OnLogin(EVENT_KEY, function()
 		local settings = Container.GetDB()
 		if stack and settings.enabled and settings.anchorFrame ~= '' then Container.QueueRelayout() end
 	end)
-	Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', EVENT_KEY, RelayoutSoon)
 	if BUI.ClassPowers.IsDruid() then
 		Events:Register('UPDATE_SHAPESHIFT_FORM', EVENT_KEY, OnForm)
 		Events:Register('UPDATE_SHAPESHIFT_FORMS', EVENT_KEY, RelayoutSoon)

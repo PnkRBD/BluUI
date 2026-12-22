@@ -78,7 +78,7 @@ end
 
 function Power.SetScope(scope)
 	BUI.GetDB().powerScope = scope
-	Power.ReapplyAll()
+	Power.Container.Reload()
 end
 
 local function SetupLabel(key)
@@ -105,14 +105,14 @@ end
 function Power.CopyFrom(sourceKey)
 	local profile = BUI.GetDB()
 	CopyBars(sourceKey == 'profile' and profile or SavedSetup(profile, sourceKey), Setup())
-	Power.ReapplyAll()
+	Power.Container.Reload()
 end
 
 BUI.Events:OnLogin('PowerScope', function()
 	BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'PowerScope', function()
 		ClassPowers.UpdateSpecID()
 		Power.Secondary.SetEditPreview(nil)
-		Power.ReapplyAll()
+		Power.Container.Reload()
 	end)
 end)
 
