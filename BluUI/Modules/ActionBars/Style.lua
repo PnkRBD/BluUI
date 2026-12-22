@@ -4,13 +4,17 @@ local ActionBars = BUI.ActionBars
 local Pixel = BUI.Pixel
 local LibActionButton = LibStub('LibActionButton-1.0-BluUI')
 
+local ICON_CROP = 0.08
+local BLIZZARD_BUTTON_SIZE = 45
 local CAST_FRAME_KEYS = { 'SpellCastAnimFrame', 'InterruptDisplay', 'TargetReticleAnimFrame', 'CooldownFlash' }
+local TEMPLATE_SCRIPTS = { 'OnAttributeChanged', 'OnEvent', 'OnUpdate', 'OnMouseDown', 'OnMouseUp', 'OnHide', 'OnShow' }
 
-local function TextBlock(fontPath, size, color, anchor, offsetX, offsetY)
+local function TextBlock(settings, name)
+	local anchor = settings[name .. 'Anchor']
 	return {
-		font = { font = fontPath, size = size, flags = 'OUTLINE' },
-		color = color,
-		position = { anchor = anchor, relAnchor = anchor, offsetX = offsetX, offsetY = offsetY },
+		font = { font = BUI.GetAddonFont(), size = settings[name .. 'FontSize'], flags = 'OUTLINE' },
+		color = settings[name .. 'Color'],
+		position = { anchor = anchor, relAnchor = anchor, offsetX = settings[name .. 'OffsetX'], offsetY = settings[name .. 'OffsetY'] },
 		justifyH = ActionBars.JustifyForAnchor(anchor),
 	}
 end
@@ -18,7 +22,6 @@ end
 function ActionBars.BuildButtonConfig(barIndex, buttonIndex)
 	local settings = ActionBars.GetSettings()
 	local barSettings = ActionBars.GetBarSettings(barIndex)
-	local fontPath = BUI.GetAddonFont()
 	return {
 		outOfRangeColoring = 'button',
 		tooltip = 'enabled',
@@ -36,15 +39,17 @@ function ActionBars.BuildButtonConfig(barIndex, buttonIndex)
 			borderIfEmpty = true,
 		},
 		text = {
-			hotkey = TextBlock(fontPath, settings.hotkeyFontSize, settings.hotkeyColor, settings.hotkeyAnchor, settings.hotkeyOffsetX, settings.hotkeyOffsetY),
-			count = TextBlock(fontPath, settings.countFontSize, settings.countColor, settings.countAnchor, settings.countOffsetX, settings.countOffsetY),
-			macro = TextBlock(fontPath, settings.macroFontSize, settings.macroColor, settings.macroAnchor, settings.macroOffsetX, settings.macroOffsetY),
+			hotkey = TextBlock(settings, 'hotkey'),
+			count = TextBlock(settings, 'count'),
+			macro = TextBlock(settings, 'macro'),
 		},
 	}
 end
 
-local function FlattenStateTexture(texture, red, green, blue, alpha)
+-- the extra button and the vehicle button don't have half of these textures
+function ActionBars.FlattenStateTexture(texture, red, green, blue, alpha)
 	if not texture then return end
+
 	texture:SetAtlas(nil)
 	texture:SetTexture(BUI.C.FALLBACK_TEXTURE)
 	texture:SetTexCoord(0, 1, 0, 1)
@@ -52,116 +57,112 @@ local function FlattenStateTexture(texture, red, green, blue, alpha)
 	texture:ClearAllPoints()
 	texture:SetAllPoints(texture:GetParent())
 end
-ActionBars.FlattenStateTexture = FlattenStateTexture
 
-function ActionBars.FitButtonOverlays(button)
+function ActionBars.ApplyBorder(button)
+	local settings = ActionBars.GetSettings()
+	local color = settings.borderColor
+	Pixel.ApplyBorder(button, settings.borderSize, color[1], color[2], color[3], color[4])
+end
+
+-- crops the long side so a wide button doesn't squash its icon
+function ActionBars.ApplyIconCrop(button)
+	local width, height = button:GetSize()
+	local halfWidth, halfHeight = 0.5 - ICON_CROP, 0.5 - ICON_CROP
+	if width > 0 and height > 0 and math.abs(width - height) > 0.5 then
+		halfWidth = halfWidth * math.min(1, width / height)
+		halfHeight = halfHeight * math.min(1, height / width)
+	end
+	button.icon:SetTexCoord(0.5 - halfWidth, 0.5 + halfWidth, 0.5 - halfHeight, 0.5 + halfHeight)
+end
+
+local function CoverButton(texture, button)
+	if not texture then return end
+
+	texture:ClearAllPoints()
+	texture:SetAllPoints(button)
+end
+
+local function ScaleBlizzardGlows(button, scale, showAssistedCombat)
+	local rotation = button.AssistedCombatRotationFrame
+	if rotation then
+		rotation:SetScale(scale)
+		rotation:ClearAllPoints()
+		rotation:SetPoint('CENTER')
+		rotation:SetAlpha(showAssistedCombat and 1 or 0)
+	end
+	if button.AssistedCombatHighlightFrame then button.AssistedCombatHighlightFrame:SetScale(scale) end
+	if button.SpellActivationAlert then button.SpellActivationAlert:SetScale(scale) end
+	for _, key in ipairs(CAST_FRAME_KEYS) do
+		if button[key] then button[key]:SetScale(scale) end
+	end
+end
+
+local function FitButtonOverlays(button)
 	local width = button:GetWidth()
 	if width == 0 then return end
-	local highlight = button.HighlightTexture
-	if highlight then highlight:ClearAllPoints(); highlight:SetAllPoints(button) end
-	local checked = button.CheckedTexture
-	if checked then checked:ClearAllPoints(); checked:SetAllPoints(button) end
+
+	-- the button library puts these two back to 52 wide on every update
+	CoverButton(button.HighlightTexture, button)
+	CoverButton(button.CheckedTexture, button)
+
 	local showAssistedCombat = ActionBars.GetSettings().showAssistedCombat
-	local rotationFrame = button.AssistedCombatRotationFrame
-	local highlightFrame = button.AssistedCombatHighlightFrame
-	local alert = button.SpellActivationAlert
-	if highlightFrame and not showAssistedCombat then highlightFrame:Hide() end
-	if button._buiFitWidth == width and button._buiFitAssist == showAssistedCombat and button._buiFitRotation == rotationFrame
-		and button._buiFitHighlight == highlightFrame and button._buiFitAlert == alert then return end
+	local rotation, highlight, alert = button.AssistedCombatRotationFrame, button.AssistedCombatHighlightFrame, button.SpellActivationAlert
+	if highlight and not showAssistedCombat then highlight:Hide() end
+
+	-- Blizzard only makes these frames when it needs them, so watch for new ones
+	if button._buiFitWidth == width and button._buiFitAssist == showAssistedCombat and button._buiFitRotation == rotation
+		and button._buiFitHighlight == highlight and button._buiFitAlert == alert then return end
 	button._buiFitWidth, button._buiFitAssist = width, showAssistedCombat
-	button._buiFitRotation, button._buiFitHighlight, button._buiFitAlert = rotationFrame, highlightFrame, alert
-	local assistScale = width / 45
-	if rotationFrame then
-		rotationFrame:SetScale(assistScale)
-		rotationFrame:ClearAllPoints()
-		rotationFrame:SetPoint('CENTER', button, 'CENTER', 0, 0)
-		rotationFrame:SetAlpha(showAssistedCombat and 1 or 0)
-	end
-	if highlightFrame then highlightFrame:SetScale(assistScale) end
-	if alert then alert:SetScale(assistScale) end
-	for _, key in ipairs(CAST_FRAME_KEYS) do
-		local castFrame = button[key]
-		if castFrame then castFrame:SetScale(assistScale) end
-	end
+	button._buiFitRotation, button._buiFitHighlight, button._buiFitAlert = rotation, highlight, alert
+	ScaleBlizzardGlows(button, width / BLIZZARD_BUTTON_SIZE, showAssistedCombat)
 end
-
-function ActionBars.FitAllButtonOverlays()
-	ActionBars.ForEachButton(ActionBars.FitButtonOverlays)
-end
-
-local QueueOverlayFit = BUI.Dispatcher.New(ActionBars.FitAllButtonOverlays)
-
-EventRegistry:RegisterCallback('AssistedCombatManager.OnSetActionSpell', QueueOverlayFit, ActionBars)
-EventRegistry:RegisterCallback('AssistedCombatManager.OnAssistedHighlightSpellChange', QueueOverlayFit, ActionBars)
-EventRegistry:RegisterCallback('AssistedCombatManager.OnSetUseAssistedHighlight', QueueOverlayFit, ActionBars)
 
 local function StripTemplateArt(button)
-	local normal = button.NormalTexture
-	if normal then
-		normal:SetTexture()
-		normal:SetAlpha(0)
+	if button.NormalTexture then
+		button.NormalTexture:SetTexture()
+		button.NormalTexture:SetAlpha(0)
 	end
 	if button.IconMask then button.icon:RemoveMaskTexture(button.IconMask) end
-	local slotArt = button.SlotArt
-	if slotArt then
-		slotArt:SetAlpha(0)
-		slotArt:Hide()
+	if button.SlotArt then
+		button.SlotArt:SetAlpha(0)
+		button.SlotArt:Hide()
 	end
-	local flash = button.Flash
-	if flash then
-		FlattenStateTexture(flash, 1, 0.6, 0.2, 0.35)
-		flash:Hide()
+	if button.Flash then
+		ActionBars.FlattenStateTexture(button.Flash, 1, 0.6, 0.2, 0.35)
+		button.Flash:Hide()
 	end
 	if button.Border then button.Border:Hide() end
 	if button.LevelLinkLockIcon then button.LevelLinkLockIcon:Hide() end
-	local cooldown = button.cooldown
-	if cooldown then
-		cooldown:ClearAllPoints()
-		cooldown:SetAllPoints(button)
-	end
+	button.cooldown:ClearAllPoints()
+	button.cooldown:SetAllPoints(button)
 end
 
-local ICON_CROP = 0.08
-local reassertingCooldown = false
-
-function ActionBars.ApplyIconCrop(button)
-	local width, height = button:GetSize()
-	local left, right, top, bottom = ICON_CROP, 1 - ICON_CROP, ICON_CROP, 1 - ICON_CROP
-	if width > 0 and height > 0 and math.abs(width - height) > 0.5 then
-		local half = 0.5 - ICON_CROP
-		if height < width then
-			half = half * height / width
-			top, bottom = 0.5 - half, 0.5 + half
-		else
-			half = half * width / height
-			left, right = 0.5 - half, 0.5 + half
-		end
-	end
-	button.icon:SetTexCoord(left, right, top, bottom)
-end
+local stylingCooldown = false
 
 local function SwipeAllowed(cooldown)
-	if cooldown.currentCooldownType ~= nil and cooldown.currentCooldownType == COOLDOWN_TYPE_LOSS_OF_CONTROL then return false end
-	local button = cooldown:GetParent()
-	local castFrame = button and button.SpellCastAnimFrame
+	if cooldown.currentCooldownType and cooldown.currentCooldownType == COOLDOWN_TYPE_LOSS_OF_CONTROL then return false end
+
+	local castFrame = cooldown:GetParent().SpellCastAnimFrame
 	return not (castFrame and castFrame:IsShown())
 end
 
 local function ApplyCooldownStyle(cooldown)
-	if reassertingCooldown or (cooldown._buiSwipeApplied and cooldown._buiTextStyled) then return end
-	reassertingCooldown = true
+	if stylingCooldown or (cooldown._buiSwipeApplied and cooldown._buiTextStyled) then return end
+
+	stylingCooldown = true
 	if SwipeAllowed(cooldown) then
 		local color = ActionBars.GetSettings().swipeColor
 		cooldown:SetSwipeColor(color[1], color[2], color[3], color[4])
 		cooldown._buiSwipeApplied = true
 	end
-	local button = cooldown:GetParent()
-	if button then ActionBars.StyleCooldownText(button, cooldown) end
-	reassertingCooldown = false
+	ActionBars.StyleCooldownText(cooldown:GetParent(), cooldown)
+	stylingCooldown = false
 end
 
+-- red is loss of control and no alpha is the cast bar, those stay Blizzard's
 local function OnSwipeColorSet(cooldown, red, _, _, alpha)
-	if reassertingCooldown then return end
+	if stylingCooldown then return end
+
 	cooldown._buiSwipeApplied = nil
 	if alpha == 0 or red > 0 then return end
 	ApplyCooldownStyle(cooldown)
@@ -182,210 +183,188 @@ end
 function ActionBars.EmptyButtonColor()
 	local settings = ActionBars.GetSettings()
 	if not settings.emptyButtonBackground then return 0, 0, 0, 0 end
+
 	local color = settings.emptyButtonColor
 	return color[1], color[2], color[3], color[4]
 end
 
-function ActionBars.SyncEmptyButtonColor(button)
-	local fill = button._buiEmptyFill
-	if not fill then
-		fill = button:CreateTexture(nil, 'BACKGROUND', nil, -1)
-		fill:SetAllPoints(button)
-		button._buiEmptyFill = fill
+local function PaintEmptyFill(button)
+	if not button._buiEmptyFill then
+		button._buiEmptyFill = button:CreateTexture(nil, 'BACKGROUND', nil, -1)
+		button._buiEmptyFill:SetAllPoints()
 	end
-	local red, green, blue, alpha = ActionBars.EmptyButtonColor()
-	if fill._buiRed ~= red or fill._buiGreen ~= green or fill._buiBlue ~= blue or fill._buiAlpha ~= alpha then
-		fill._buiRed, fill._buiGreen, fill._buiBlue, fill._buiAlpha = red, green, blue, alpha
-		fill:SetColorTexture(red, green, blue, alpha)
-	end
-	local empty = not button:HasAction()
-	if fill._buiShown ~= empty then
-		fill._buiShown = empty
-		fill:SetShown(empty)
-	end
-	local slotBackground = button.SlotBackground
-	if slotBackground then
-		slotBackground:SetAlpha(0)
-		slotBackground:Hide()
-	end
+	button._buiEmptyFill:SetColorTexture(ActionBars.EmptyButtonColor())
 end
 
-local TEMPLATE_SCRIPTS = { 'OnAttributeChanged', 'OnEvent', 'OnUpdate', 'OnMouseDown', 'OnMouseUp', 'OnHide', 'OnShow' }
+local function SyncEmptyFill(button)
+	-- the vehicle button is never empty, it has no fill
+	if not button._buiEmptyFill then return end
 
-local function NeutralizeTemplateButton(button)
-	button:UnregisterAllEvents()
-	for _, script in ipairs(TEMPLATE_SCRIPTS) do
-		if button:HasScript(script) then button:SetScript(script, nil) end
-	end
-	local arrow = button.Arrow
-	if arrow then
-		arrow:SetAlpha(0)
-		arrow:Hide()
-	end
-	if button.BorderShadow then button.BorderShadow:Hide() end
-	if button.AutoCastOverlay then button.AutoCastOverlay:Hide() end
+	button._buiEmptyFill:SetShown(not button:HasAction())
+	button.SlotBackground:SetAlpha(0)
+	button.SlotBackground:Hide()
 end
 
-local function StoredHasAction(button) return button._hasAction == true end
-local function StoredSpellId(button) return button._spellID end
-
-function ActionBars.PrepareTemplateButton(button, barKey, command)
-	NeutralizeTemplateButton(button)
-	button.HasAction = StoredHasAction
-	button.GetSpellId = StoredSpellId
-	button._buiBar = barKey
-	button.config = { showGrid = true, keyBoundTarget = command }
-end
-
-function ActionBars.SkinButtonArt(button)
-	local settings = ActionBars.GetSettings()
-	local borderColor = settings.borderColor
-	StripTemplateArt(button)
-	ActionBars.ApplyIconCrop(button)
-	if button.cooldown then ActionBars.StyleCooldown(button.cooldown) end
-	FlattenStateTexture(button.HighlightTexture, 1, 1, 1, 0.15)
-	local pressColor = settings.pressColor
-	local pressAlpha = settings.showKeyPresses and settings.pressOpacity / 100 or 0
-	FlattenStateTexture(button.PushedTexture, pressColor[1], pressColor[2], pressColor[3], pressAlpha)
-	FlattenStateTexture(button.CheckedTexture, 1, 1, 1, (button.config and button.config.actionButtonUI) and 0 or 0.3)
-	FlattenStateTexture(button.SpellHighlightTexture, 1, 0.85, 0.3, 0.35)
-	FlattenStateTexture(button.NewActionTexture, 1, 1, 1, 0.2)
-	Pixel.ApplyBorder(button, settings.borderSize, borderColor[1], borderColor[2], borderColor[3], borderColor[4])
-end
-
-function ActionBars.SkinButton(button)
-	ActionBars.SkinButtonArt(button)
-	ActionBars.SyncEmptyButtonColor(button)
-	button._buiBorderState = nil
-	ActionBars.SyncButtonBorder(button)
-	ActionBars.FitButtonOverlays(button)
+function ActionBars.SyncEmptyButtonAlpha(button)
+	SyncEmptyFill(button)
+	local visible = button.config.showGrid or button:HasAction() or GetCursorInfo()
+	button:SetAlpha(visible and 1 or 0)
 end
 
 function ActionBars.SyncButtonBorder(button)
 	local settings = ActionBars.GetSettings()
 	local state = (button:HasAction() or settings.emptyButtonBackground) and 'shown' or 'hidden'
 	if button._buiBorderState == state then return end
+
 	button._buiBorderState = state
-	if state == 'hidden' then
-		Pixel.HideBorder(button)
-		return
-	end
+	if state == 'hidden' then return Pixel.HideBorder(button) end
+
 	local color = settings.borderColor
 	Pixel.SetBorderColor(button, color[1], color[2], color[3], color[4])
 end
 
-function ActionBars.SyncEmptyButtonAlpha(button)
-	local hasAction = button:HasAction()
-	ActionBars.SyncEmptyButtonColor(button)
-	if button.config.showGrid or hasAction or GetCursorInfo() then
-		button:SetAlpha(1)
-	else
-		button:SetAlpha(0)
-	end
+function ActionBars.SkinButtonArt(button)
+	local settings = ActionBars.GetSettings()
+	local press = settings.pressColor
+	local pressAlpha = settings.showKeyPresses and settings.pressOpacity / 100 or 0
+	local checkedAlpha = button.config and button.config.actionButtonUI and 0 or 0.3
+
+	StripTemplateArt(button)
+	ActionBars.ApplyIconCrop(button)
+	ActionBars.StyleCooldown(button.cooldown)
+	ActionBars.FlattenStateTexture(button.HighlightTexture, 1, 1, 1, 0.15)
+	ActionBars.FlattenStateTexture(button.PushedTexture, press[1], press[2], press[3], pressAlpha)
+	ActionBars.FlattenStateTexture(button.CheckedTexture, 1, 1, 1, checkedAlpha)
+	ActionBars.FlattenStateTexture(button.SpellHighlightTexture, 1, 0.85, 0.3, 0.35)
+	ActionBars.FlattenStateTexture(button.NewActionTexture, 1, 1, 1, 0.2)
+	ActionBars.ApplyBorder(button)
 end
 
-function ActionBars.SyncAllEmptyButtonAlpha()
-	ActionBars.ForEachButton(ActionBars.SyncEmptyButtonAlpha)
+function ActionBars.SkinButton(button)
+	ActionBars.SkinButtonArt(button)
+	PaintEmptyFill(button)
+	SyncEmptyFill(button)
+	button._buiBorderState = nil
+	ActionBars.SyncButtonBorder(button)
+	FitButtonOverlays(button)
 end
-
-local QueueEmptyButtonSync = BUI.Dispatcher.New(ActionBars.SyncAllEmptyButtonAlpha)
-
-local function ResyncAllButtons()
-	if InCombatLockdown() then
-		BUI.Events:AfterCombat(ResyncAllButtons, 'ActionBars.Resync')
-		return
-	end
-	ActionBars.ForEachButton(function(button)
-		if button.UpdateAction then button:UpdateAction(true) end
-	end)
-end
-local QueueResync = BUI.Dispatcher.New(ResyncAllButtons)
-for _, event in ipairs({ 'ENCOUNTER_END', 'PLAYER_ALIVE', 'PLAYER_UNGHOST' }) do
-	BUI.Events:Register(event, 'ActionBars.Resync', QueueResync)
-end
-
-BUI.Events:Register('ACTIONBAR_SHOWGRID', 'ActionBars.GridSync', QueueEmptyButtonSync)
-BUI.Events:Register('ACTIONBAR_HIDEGRID', 'ActionBars.GridSync', QueueEmptyButtonSync)
 
 function ActionBars.ApplyHotkeyText(button)
-	local hotkey = button.HotKey
 	local command = button.config.keyBoundTarget
-	if not hotkey or not command then return end
+	if not command then return end
+
 	local text = BUI.Keybinds.Format(GetBindingKey(command)) or ''
 	button._formattedHotkey = text
-	if hotkey:GetText() ~= text then hotkey:SetText(text) end
+	if button.HotKey:GetText() ~= text then button.HotKey:SetText(text) end
 end
 
-function ActionBars.RefreshAllHotkeyText()
-	ActionBars.ForEachButton(ActionBars.ApplyHotkeyText)
+-- pet and stance buttons, Blizzard's template with its brain taken out
+local function StoredHasAction(button)
+	return button._hasAction == true
 end
 
-local QueueHotkeyText = BUI.Dispatcher.New(ActionBars.RefreshAllHotkeyText)
+local function StoredSpellId(button)
+	return button._spellID
+end
 
-BUI.Events:Register('UPDATE_BINDINGS', 'ActionBars.HotkeyText', QueueHotkeyText)
-
-LibActionButton.RegisterCallback(ActionBars, 'OnButtonUpdate', function(_, button)
-	if button._formattedHotkey == nil then return end
-	local hotkey = button.HotKey
-	if hotkey and hotkey:GetText() ~= button._formattedHotkey then
-		hotkey:SetText(button._formattedHotkey)
+local function NeutralizeTemplateButton(button)
+	button:UnregisterAllEvents()
+	for _, script in ipairs(TEMPLATE_SCRIPTS) do
+		if button:HasScript(script) then button:SetScript(script, nil) end
 	end
-	ActionBars.SyncButtonBorder(button)
-	ActionBars.FitButtonOverlays(button)
-	ActionBars.SyncEmptyButtonAlpha(button)
-	ActionBars.SyncItemRank(button)
-end)
+	if button.Arrow then
+		button.Arrow:SetAlpha(0)
+		button.Arrow:Hide()
+	end
+	if button.BorderShadow then button.BorderShadow:Hide() end
+	if button.AutoCastOverlay then button.AutoCastOverlay:Hide() end
+end
+
+function ActionBars.NewTemplateButton(bar, index, template)
+	local button = CreateFrame('CheckButton', bar.frameName .. 'Button' .. index, bar.header, template)
+	button:SetID(index)
+	NeutralizeTemplateButton(button)
+	button.HasAction = StoredHasAction
+	button.GetSpellId = StoredSpellId
+	button._buiBar = bar.key
+	button.config = { showGrid = true, keyBoundTarget = bar.command .. index }
+	button:SetScript('OnLeave', GameTooltip_Hide)
+	ActionBars.TrackKeyPresses(button)
+	bar.buttons[index] = button
+	return button
+end
+
+function ActionBars.StyleTemplateButtons(bar)
+	local showHotkey = ActionBars.GetBarSettings(bar.key).showHotkey
+	local clicks = GetCVarBool('ActionButtonUseKeyDown') and 'AnyDown' or 'AnyUp'
+	for _, button in ipairs(bar.buttons) do
+		button:RegisterForClicks(clicks)
+		ActionBars.SkinButton(button)
+		button.HotKey:SetShown(showHotkey)
+		ActionBars.ApplyHotkeyText(button)
+	end
+end
 
 local clickThroughSuspended = false
 
-function ActionBars.ApplyBarMouse(bar, frames)
-	local clicks = not bar.contentHidden and (clickThroughSuspended or not ActionBars.GetBarSettings(bar.key).clickThrough)
-	local motion = not bar.contentHidden
-	local state = (clicks and 'c' or '-') .. (motion and 'm' or '-')
-	if bar.mouseState == state then return end
+-- full takes clicks, hover only does tooltips, off is an empty stance bar
+local function WantedMouse(bar)
+	if bar.contentHidden then return 'off' end
+	if clickThroughSuspended or not ActionBars.GetBarSettings(bar.key).clickThrough then return 'full' end
+	return 'hover'
+end
+
+function ActionBars.ApplyBarMouse(bar)
+	local mouse = WantedMouse(bar)
+	if bar.mouse == mouse then return end
 	if InCombatLockdown() then
-		ActionBars.RunSecure('Mouse.' .. tostring(bar.key), function() ActionBars.ApplyBarMouse(bar, frames) end)
-		return
+		return ActionBars.RunSecure('Mouse.' .. bar.key, function() ActionBars.ApplyBarMouse(bar) end)
 	end
-	bar.mouseState = state
-	bar.mouseEnabled = clicks
-	for _, frame in ipairs(frames or (bar.MouseFrames and bar.MouseFrames()) or bar.buttons) do
-		frame:SetMouseClickEnabled(clicks)
-		frame:SetMouseMotionEnabled(motion)
+
+	bar.mouse = mouse
+	for _, frame in ipairs(bar.MouseFrames and bar.MouseFrames() or bar.buttons) do
+		frame:SetMouseClickEnabled(mouse == 'full')
+		frame:SetMouseMotionEnabled(mouse ~= 'off')
 	end
 end
 
 function ActionBars.SetClickThroughSuspended(suspended)
 	clickThroughSuspended = suspended
 	for _, bar in pairs(ActionBars.bars) do
-		if bar.kind ~= 'blizzard' then ActionBars.ApplyBarMouse(bar) end
+		-- Blizzard's own buttons can't be bound from here
+		if not bar.MouseFrames then ActionBars.ApplyBarMouse(bar) end
 	end
 end
 
 function ActionBars.ApplyButtonLock(button)
-	if InCombatLockdown() then return end
 	button:SetAttribute('buttonlock', ActionBars.GetSettings().lockButtons)
 end
 
 function ActionBars.ApplyPickupKey()
 	local key = ActionBars.GetSettings().pickupKey
-	if GetModifiedClick('PICKUPACTION') ~= key then
-		SetModifiedClick('PICKUPACTION', key)
+	if GetModifiedClick('PICKUPACTION') ~= key then SetModifiedClick('PICKUPACTION', key) end
+end
+
+function ActionBars.ApplyButtonConfig(bar)
+	for buttonIndex, button in ipairs(bar.buttons) do
+		button:UpdateConfig(ActionBars.BuildButtonConfig(bar.key, buttonIndex))
+		ActionBars.ApplyButtonLock(button)
+		ActionBars.SkinButton(button)
+		ActionBars.ApplyHotkeyText(button)
+		ActionBars.SyncEmptyButtonAlpha(button)
 	end
 end
 
-function ActionBars.BuildFlyoutConfig()
+local function SkinFlyoutButton(button)
+	button._buiBar = 'flyout'
+	if button:GetScale() ~= 1 and not InCombatLockdown() then button:SetScale(1) end
+
 	local config = ActionBars.BuildButtonConfig(1, 1)
 	config.keyBoundTarget = nil
 	config.hideElements.hotkey = true
 	config.hideElements.macro = true
-	return config
-end
+	button:UpdateConfig(config)
 
-function ActionBars.SkinFlyoutButton(button)
-	button._buiBar = 'flyout'
-	if button:GetScale() ~= 1 and not InCombatLockdown() then button:SetScale(1) end
-	button:UpdateConfig(ActionBars.BuildFlyoutConfig())
 	ActionBars.SkinButton(button)
 	button._formattedHotkey = ''
 	ActionBars.SyncEmptyButtonAlpha(button)
@@ -395,6 +374,7 @@ function ActionBars.SkinFlyoutButton(button)
 	end
 end
 
+-- runs after the library's own layout and resizes it to match our buttons
 local FLYOUT_LAYOUT = [[
 	self:RunAttribute("BUI_LABHandleFlyout", ...)
 	if not self:IsShown() then return end
@@ -433,37 +413,56 @@ local FLYOUT_LAYOUT = [[
 	end
 ]]
 
-local function PrepareFlyoutHandler()
-	local handler = LibActionButton.flyoutHandler
-	if not handler then return end
-	if handler.Background then handler.Background:Hide() end
-	if handler:GetAttribute('HandleFlyout') == FLYOUT_LAYOUT then return end
-	if InCombatLockdown() then
-		ActionBars.RunSecure('FlyoutLayout', PrepareFlyoutHandler)
-		return
-	end
-	handler:SetAttribute('BUI_LABHandleFlyout', handler:GetAttribute('HandleFlyout'))
-	handler:SetAttribute('HandleFlyout', FLYOUT_LAYOUT)
+local function PrepareFlyoutFrame()
+	local flyout = LibActionButton.flyoutHandler
+	if not flyout then return end
+
+	if flyout.Background then flyout.Background:Hide() end
+	if flyout:GetAttribute('HandleFlyout') == FLYOUT_LAYOUT then return end
+	flyout:SetAttribute('BUI_LABHandleFlyout', flyout:GetAttribute('HandleFlyout'))
+	flyout:SetAttribute('HandleFlyout', FLYOUT_LAYOUT)
 end
 
 function ActionBars.RefreshFlyoutButtons()
-	PrepareFlyoutHandler()
-	for _, button in ipairs(LibActionButton.FlyoutButtons) do
-		ActionBars.SkinFlyoutButton(button)
-	end
+	PrepareFlyoutFrame()
+	for _, button in ipairs(LibActionButton.FlyoutButtons) do SkinFlyoutButton(button) end
+end
+
+local function ResyncAllButtons()
+	ActionBars.ForEachButton(function(button)
+		if button.UpdateAction then button:UpdateAction(true) end
+	end)
+end
+
+local QueueOverlayFit = BUI.Dispatcher.New(function() ActionBars.ForEachButton(FitButtonOverlays) end)
+local QueueEmptyButtons = BUI.Dispatcher.New(function() ActionBars.ForEachButton(ActionBars.SyncEmptyButtonAlpha) end)
+local QueueHotkeyText = BUI.Dispatcher.New(function() ActionBars.ForEachButton(ActionBars.ApplyHotkeyText) end)
+local QueueResync = BUI.Dispatcher.New(function() ActionBars.RunSecure('Resync', ResyncAllButtons) end)
+
+EventRegistry:RegisterCallback('AssistedCombatManager.OnSetActionSpell', QueueOverlayFit, ActionBars)
+EventRegistry:RegisterCallback('AssistedCombatManager.OnAssistedHighlightSpellChange', QueueOverlayFit, ActionBars)
+EventRegistry:RegisterCallback('AssistedCombatManager.OnSetUseAssistedHighlight', QueueOverlayFit, ActionBars)
+
+BUI.Events:Register('ACTIONBAR_SHOWGRID', 'ActionBars.GridSync', QueueEmptyButtons)
+BUI.Events:Register('ACTIONBAR_HIDEGRID', 'ActionBars.GridSync', QueueEmptyButtons)
+BUI.Events:Register('UPDATE_BINDINGS', 'ActionBars.HotkeyText', QueueHotkeyText)
+
+-- icons can go stale after a wipe
+for _, event in ipairs({ 'ENCOUNTER_END', 'PLAYER_ALIVE', 'PLAYER_UNGHOST' }) do
+	BUI.Events:Register(event, 'ActionBars.Resync', QueueResync)
 end
 
 LibActionButton.RegisterCallback(ActionBars, 'OnFlyoutButtonCreated', function(_, button)
-	if BUI.IsModuleEnabled('actionBars') then ActionBars.SkinFlyoutButton(button) end
+	if BUI.IsModuleEnabled('actionBars') then SkinFlyoutButton(button) end
 end)
 
-function ActionBars.ApplyButtonConfig(bar)
-	for buttonIndex, button in ipairs(bar.buttons) do
-		button:UpdateConfig(ActionBars.BuildButtonConfig(bar.key, buttonIndex))
-		ActionBars.ApplyButtonLock(button)
-		ActionBars.SkinButton(button)
-		ActionBars.ApplyHotkeyText(button)
-		ActionBars.SyncEmptyButtonAlpha(button)
-	end
-end
+LibActionButton.RegisterCallback(ActionBars, 'OnButtonUpdate', function(_, button)
+	-- still being built, or not one of ours
+	if not button._formattedHotkey then return end
 
+	if button.HotKey:GetText() ~= button._formattedHotkey then button.HotKey:SetText(button._formattedHotkey) end
+	ActionBars.SyncButtonBorder(button)
+	FitButtonOverlays(button)
+	ActionBars.SyncEmptyButtonAlpha(button)
+	ActionBars.SyncItemRank(button)
+end)

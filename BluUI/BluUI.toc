@@ -85,6 +85,7 @@ Modules\UnitFrames\Tags.lua
 Modules\UnitFrames\Layout.lua
 Modules\UnitFrames\Elements.lua
 Modules\UnitFrames\AbsorbBars.lua
+Modules\UnitFrames\Dispel.lua
 Modules\UnitFrames\Auras.lua
 Modules\UnitFrames\Preview.lua
 Modules\UnitFrames\Initialize.lua
@@ -167,6 +168,9 @@ Modules\CDM\Initialize.lua
 Modules\CDM\CustomBars.lua
 
 Modules\Auras\Auras.lua
+Modules\Auras\PetWarnings.lua
+Modules\Auras\LowHealth.lua
+Modules\Auras\HuntersMark.lua
 Modules\Auras\CombatTimer.lua
 Modules\Auras\CombatRes.lua
 Modules\Auras\CombatMessage.lua
@@ -175,12 +179,15 @@ Modules\Auras\TalentReminder.lua
 Modules\Auras\Crosshair.lua
 Modules\Auras\GatewayAlert.lua
 Modules\Auras\KeyReroll.lua
+Modules\Auras\KeystoneCard.lua
 Modules\Auras\KeystoneReminder.lua
 Modules\Auras\PrivateWarning.lua
 Modules\Auras\SecondaryStats.lua
 
 Modules\Datatext\Core.lua
+Modules\Datatext\Layout.lua
 Modules\Datatext\Panel.lua
+Modules\Datatext\Roster.lua
 Modules\Datatext\Social.lua
 Modules\Datatext\Bars.lua
 Modules\Datatext\Datatexts\FPS.lua

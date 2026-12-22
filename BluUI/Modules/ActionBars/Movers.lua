@@ -2,413 +2,391 @@ local _, BUI = ...
 
 local ActionBars = BUI.ActionBars
 local Pixel = BUI.Pixel
-local SNAP_THRESHOLD = 10
-local OVERLAY_LEVEL = 30
-local FILL_ALPHA = 0.26
-local FILL_ALPHA_ACTIVE = 0.42
-local GUIDE_ALPHA = 0.8
+
+local SNAP_DISTANCE = 10
+local MOVER = { level = 30, red = 0.3, green = 0.62, blue = 1, alpha = 0.26, activeAlpha = 0.42 }
+local LABEL = { size = 18, smallest = 8, padding = 6 }
+local HINT_SIZE = 11
 local HINT_TEXT = 'drag to move  ·  right-click to lock'
 local CENTERED_HINT = 'centered  ·  drag up or down'
-local HINT_GAP = 2
-local LABEL_SIZE = 18
-local HINT_SIZE = 11
-local LABEL_MIN_SIZE = 8
-local LABEL_PAD = 6
-local HINT_COLOR = { 0.85, 0.85, 0.85 }
-local MOVER_COLOR = { 0.3, 0.62, 1 }
-local SAVE_PRECISION = 1000
 
-local state = { unlocked = false, dragging = nil, bars = {}, editMode = false }
+local unlocked = false
+local inCombat = false
+local unlockedBars = {}
+local openedByEditMode = false
+local dragging
 local listeners = {}
-local guides
 
+-- everything below works in UIParent units, bars have their own scale
 local function UIScale(frame)
 	return frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
 end
 
 local function UIRect(frame)
-	local left, right, top, bottom = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
-	if not (left and right and top and bottom) then return nil end
+	local left, bottom, width, height = frame:GetRect()
+	if not left then return nil end
+
 	local scale = UIScale(frame)
-	return left * scale, right * scale, top * scale, bottom * scale
+	return left * scale, (left + width) * scale, (bottom + height) * scale, bottom * scale
 end
 
 local function CursorUI()
-	local x, y = GetCursorPosition()
+	local cursorX, cursorY = GetCursorPosition()
 	local scale = UIParent:GetEffectiveScale()
-	return x / scale, y / scale
+	return cursorX / scale, cursorY / scale
 end
 
-local function EnsureGuides()
-	if guides then return guides end
-	guides = CreateFrame('Frame', nil, UIParent)
-	guides:SetFrameStrata('TOOLTIP')
-	guides:SetAllPoints(UIParent)
-	local vertical = guides:CreateTexture(nil, 'OVERLAY')
-	vertical:SetTexture(BUI.C.FALLBACK_TEXTURE)
-	vertical:SetWidth(Pixel.PixelSize(1))
-	local horizontal = guides:CreateTexture(nil, 'OVERLAY')
-	horizontal:SetTexture(BUI.C.FALLBACK_TEXTURE)
-	horizontal:SetHeight(Pixel.PixelSize(1))
-	guides.vertical, guides.horizontal = vertical, horizontal
-	guides:Hide()
-	return guides
-end
+local guides = CreateFrame('Frame', nil, UIParent)
+guides:SetFrameStrata('TOOLTIP')
+guides:SetAllPoints()
 
-local function ShowGuides(snapX, snapY)
-	local frame = EnsureGuides()
-	local red, green, blue = MOVER_COLOR[1], MOVER_COLOR[2], MOVER_COLOR[3]
-	if snapX then
-		frame.vertical:ClearAllPoints()
-		frame.vertical:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', snapX, 0)
-		frame.vertical:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', snapX, 0)
-		frame.vertical:SetVertexColor(red, green, blue, GUIDE_ALPHA)
-		frame.vertical:Show()
-	else
-		frame.vertical:Hide()
-	end
-	if snapY then
-		frame.horizontal:ClearAllPoints()
-		frame.horizontal:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', 0, snapY)
-		frame.horizontal:SetPoint('BOTTOMRIGHT', UIParent, 'BOTTOMRIGHT', 0, snapY)
-		frame.horizontal:SetVertexColor(red, green, blue, GUIDE_ALPHA)
-		frame.horizontal:Show()
-	else
-		frame.horizontal:Hide()
-	end
-	frame:SetShown(snapX ~= nil or snapY ~= nil)
-end
+local function GuideLine(place)
+	local line = guides:CreateTexture(nil, 'OVERLAY')
+	line:SetTexture(BUI.C.FALLBACK_TEXTURE)
+	line:SetVertexColor(MOVER.red, MOVER.green, MOVER.blue, 0.8)
+	line:Hide()
 
-local snap = { threshold = 0, bestDeltaX = nil, bestDeltaY = nil, guideX = nil, guideY = nil }
+	return function(position)
+		line:SetShown(position ~= nil)
+		if not position then return end
 
-local function ConsiderX(target, edge)
-	local delta = target - edge
-	if math.abs(delta) <= snap.threshold and (not snap.bestDeltaX or math.abs(delta) < math.abs(snap.bestDeltaX)) then
-		snap.bestDeltaX, snap.guideX = delta, target
+		line:ClearAllPoints()
+		place(line, position)
 	end
 end
 
-local function ConsiderY(target, edge)
-	local delta = target - edge
-	if math.abs(delta) <= snap.threshold and (not snap.bestDeltaY or math.abs(delta) < math.abs(snap.bestDeltaY)) then
-		snap.bestDeltaY, snap.guideY = delta, target
-	end
+local ShowVerticalGuide = GuideLine(function(line, position)
+	line:SetWidth(Pixel.PixelSize(1))
+	line:SetPoint('TOPLEFT', position, 0)
+	line:SetPoint('BOTTOMLEFT', position, 0)
+end)
+
+local ShowHorizontalGuide = GuideLine(function(line, position)
+	line:SetHeight(Pixel.PixelSize(1))
+	line:SetPoint('BOTTOMLEFT', 0, position)
+	line:SetPoint('BOTTOMRIGHT', 0, position)
+end)
+
+-- closest edge wins, one of these per axis
+local snapX, snapY = {}, {}
+
+local function Consider(snap, target, edge)
+	local distance = target - edge
+	if math.abs(distance) > snap.reach then return end
+	if snap.guide and math.abs(distance) >= math.abs(snap.distance) then return end
+
+	snap.distance, snap.guide = distance, target
 end
 
-local function SnapCenter(bar, centerX, centerY, halfWidth, halfHeight, lockX)
+local function ResetSnap(snap, reach)
+	snap.reach, snap.distance, snap.guide = reach, 0, nil
+end
+
+local function SnapToBar(other, gap, left, right, top, bottom)
+	local otherLeft, otherRight, otherTop, otherBottom = UIRect(other.header)
+	if not otherLeft then return end
+
+	if bottom - snapY.reach <= otherTop and top + snapY.reach >= otherBottom then
+		Consider(snapX, otherRight + gap, left)
+		Consider(snapX, otherLeft - gap, right)
+	end
+	Consider(snapX, otherLeft, left)
+	Consider(snapX, otherRight, right)
+	Consider(snapX, (otherLeft + otherRight) / 2, (left + right) / 2)
+
+	if left - snapX.reach <= otherRight and right + snapX.reach >= otherLeft then
+		Consider(snapY, otherTop + gap, bottom)
+		Consider(snapY, otherBottom - gap, top)
+	end
+	Consider(snapY, otherTop, top)
+	Consider(snapY, otherBottom, bottom)
+	Consider(snapY, (otherTop + otherBottom) / 2, (top + bottom) / 2)
+end
+
+local function FindSnap(bar, left, right, top, bottom, lockedX)
 	local settings = ActionBars.GetSettings()
-	if not settings.snapBars or IsShiftKeyDown() then return centerX, centerY, nil, nil end
-	local threshold = Pixel.Scale(SNAP_THRESHOLD)
-	local gapPixels = settings.snapGap
-	local gap = gapPixels > 0 and Pixel.PixelSize(gapPixels) or 0
-	local left, right = centerX - halfWidth, centerX + halfWidth
-	local top, bottom = centerY + halfHeight, centerY - halfHeight
-	snap.threshold, snap.bestDeltaX, snap.bestDeltaY, snap.guideX, snap.guideY = threshold, nil, nil, nil, nil
+	local reach = Pixel.Scale(SNAP_DISTANCE)
+	ResetSnap(snapX, reach)
+	ResetSnap(snapY, reach)
+	if not settings.snapBars or IsShiftKeyDown() then return end
 
-	local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
-	if not lockX then
-		ConsiderX(0, left)
-		ConsiderX(screenWidth, right)
-		ConsiderX(screenWidth / 2, centerX)
-	end
-	ConsiderY(0, bottom)
-	ConsiderY(screenHeight, top)
-	ConsiderY(screenHeight / 2, centerY)
+	local screenWidth, screenHeight = UIParent:GetSize()
+	Consider(snapX, 0, left)
+	Consider(snapX, screenWidth, right)
+	Consider(snapX, screenWidth / 2, (left + right) / 2)
+	Consider(snapY, 0, bottom)
+	Consider(snapY, screenHeight, top)
+	Consider(snapY, screenHeight / 2, (top + bottom) / 2)
 
+	local gap = settings.snapGap > 0 and Pixel.PixelSize(settings.snapGap) or 0
 	for _, other in pairs(ActionBars.bars) do
-		local otherSettings = ActionBars.GetBarSettings(other.key)
-		if other ~= bar and otherSettings.enabled and not other.empty and other.header:IsShown() then
-			local otherLeft, otherRight, otherTop, otherBottom = UIRect(other.header)
-			if otherLeft then
-				local verticalOverlap = bottom - threshold <= otherTop and top + threshold >= otherBottom
-				local horizontalOverlap = left - threshold <= otherRight and right + threshold >= otherLeft
-				if not lockX then
-					if verticalOverlap then
-						ConsiderX(otherRight + gap, left)
-						ConsiderX(otherLeft - gap, right)
-					end
-					ConsiderX(otherLeft, left)
-					ConsiderX(otherRight, right)
-					ConsiderX((otherLeft + otherRight) / 2, centerX)
-				end
-				if horizontalOverlap then
-					ConsiderY(otherTop + gap, bottom)
-					ConsiderY(otherBottom - gap, top)
-				end
-				ConsiderY(otherTop, top)
-				ConsiderY(otherBottom, bottom)
-				ConsiderY((otherTop + otherBottom) / 2, centerY)
-			end
+		if other ~= bar and not other.empty and other.header:IsShown() and ActionBars.GetBarSettings(other.key).enabled then
+			SnapToBar(other, gap, left, right, top, bottom)
 		end
 	end
-
-	return centerX + (snap.bestDeltaX or 0), centerY + (snap.bestDeltaY or 0), snap.guideX, snap.guideY
-end
-
-local function AlignToPixelGrid(centerX, centerY, halfWidth, halfHeight)
-	local unit = Pixel.PixelSize(1)
-	local left = BUI.Round((centerX - halfWidth) / unit) * unit
-	local top = BUI.Round((centerY + halfHeight) / unit) * unit
-	return left + halfWidth, top - halfHeight
+	if lockedX then ResetSnap(snapX, reach) end
 end
 
 local function SavePosition(header, settings)
 	local centerX, centerY = header:GetCenter()
-	local uiCenterX, uiCenterY = UIParent:GetCenter()
-	if not (centerX and uiCenterX) then return end
+	local screenX, screenY = UIParent:GetCenter()
+	if not centerX or not screenX then return end
+
 	local scale = UIScale(header)
-	local offsetX = (centerX * scale - uiCenterX) / scale
-	local offsetY = (centerY * scale - uiCenterY) / scale
-	settings.posX = settings.centerHorizontally and 0 or BUI.Round(offsetX * SAVE_PRECISION) / SAVE_PRECISION
-	settings.posY = BUI.Round(offsetY * SAVE_PRECISION) / SAVE_PRECISION
+	settings.anchorFrame = ''
+	settings.posX = settings.centerHorizontally and 0 or BUI.Round((centerX - screenX / scale) * 1000) / 1000
+	settings.posY = BUI.Round((centerY - screenY / scale) * 1000) / 1000
 end
 
-local function PlaceHeader(header, centerX, centerY)
-	local uiCenterX, uiCenterY = UIParent:GetCenter()
+local function TellListeners(...)
+	for _, listener in pairs(listeners) do listener(...) end
+end
+
+local Mover = {}
+
+function Mover:Paint(active)
+	self.fill:SetVertexColor(MOVER.red, MOVER.green, MOVER.blue, active and MOVER.activeAlpha or MOVER.alpha)
+	Pixel.ApplyBorder(self, 1, MOVER.red, MOVER.green, MOVER.blue, 1)
+end
+
+function Mover:RefreshHint()
+	self.hint:SetText(ActionBars.GetBarSettings(self.bar.key).centerHorizontally and CENTERED_HINT or HINT_TEXT)
+end
+
+-- shrinks the text until it fits, says no when even the smallest is too big
+local function FitText(text, size, maxWidth, maxHeight)
+	for tryout = size, LABEL.smallest, -1 do
+		Pixel.ApplyFont(text, tryout, BUI.C.FONT_PATH, 'OUTLINE')
+		local scale = text:GetEffectiveScale()
+		if text:GetStringWidth() * scale <= maxWidth and text:GetStringHeight() * scale <= maxHeight then return true end
+	end
+	return false
+end
+
+function Mover:Fit()
+	local scale = self:GetEffectiveScale()
+	local width, height = self:GetWidth() * scale - LABEL.padding, self:GetHeight() * scale - LABEL.padding
+	if width <= 0 or height <= 0 then return end
+
+	self.label:SetShown(FitText(self.label, LABEL.size, width, height))
+	self.hintFits = FitText(self.hint, HINT_SIZE, width, height)
+	if not self.hintFits then self.hint:Hide() end
+end
+
+function Mover:Lift()
+	local header = self.bar.header
+	local level = header:GetFrameLevel()
+	for _, child in ipairs({ header:GetChildren() }) do
+		if child ~= self then level = math.max(level, child:GetFrameLevel()) end
+	end
+	self:SetFrameLevel(level + MOVER.level)
+end
+
+function Mover:Drag()
+	local cursorX, cursorY = CursorUI()
+	local screenX, screenY = UIParent:GetCenter()
+	local halfWidth, halfHeight = self.halfWidth, self.halfHeight
+
+	-- line the corner up with a real pixel or the borders go blurry
+	local pixel = Pixel.PixelSize(1)
+	local left = BUI.Round((self.grabX + cursorX - halfWidth) / pixel) * pixel
+	local top = BUI.Round((self.grabY + cursorY + halfHeight) / pixel) * pixel
+	if self.lockedX then left = UIParent:GetWidth() / 2 - halfWidth end
+
+	FindSnap(self.bar, left, left + halfWidth * 2, top, top - halfHeight * 2, self.lockedX)
+	local offsetX = left + halfWidth + snapX.distance - screenX
+	local offsetY = top - halfHeight + snapY.distance - screenY
+
+	local header = self.bar.header
 	local scale = UIScale(header)
 	header:ClearAllPoints()
-	header:SetPoint('CENTER', UIParent, 'CENTER', (centerX - uiCenterX) / scale, (centerY - uiCenterY) / scale)
+	header:SetPoint('CENTER', offsetX / scale, offsetY / scale)
+	ShowVerticalGuide(snapX.guide)
+	ShowHorizontalGuide(snapY.guide)
+	self.hint:SetText(('%d, %d%s'):format(offsetX, offsetY, (snapX.guide or snapY.guide) and '   snapped' or ''))
 end
 
-local EndDrag
-
-local DragUpdate = function(overlay)
-	local bar = state.dragging
-	if not bar then
-		overlay:SetScript('OnUpdate', nil)
-		return
-	end
-	if InCombatLockdown() then
-		EndDrag(bar, overlay)
-		return
-	end
-	local cursorX, cursorY = CursorUI()
-	local centerX = overlay.startCenterX + (cursorX - overlay.startCursorX)
-	local centerY = overlay.startCenterY + (cursorY - overlay.startCursorY)
-	centerX, centerY = AlignToPixelGrid(centerX, centerY, overlay.halfWidth, overlay.halfHeight)
-	if overlay.lockX then centerX = UIParent:GetWidth() / 2 end
-	local snapX, snapY
-	centerX, centerY, snapX, snapY = SnapCenter(bar, centerX, centerY, overlay.halfWidth, overlay.halfHeight, overlay.lockX)
-	PlaceHeader(bar.header, centerX, centerY)
-	ShowGuides(snapX, snapY)
-	local uiCenterX, uiCenterY = UIParent:GetCenter()
-	overlay.hint:SetText(('%d, %d%s'):format(centerX - uiCenterX, centerY - uiCenterY, (snapX or snapY) and '   snapped' or ''))
-end
-
-local function BeginDrag(bar, overlay)
-	if InCombatLockdown() or state.dragging then return end
-	local header = bar.header
+function Mover:StartDrag()
+	local header = self.bar.header
 	local centerX, centerY = header:GetCenter()
-	if not centerX then return end
-	local settings = ActionBars.GetBarSettings(bar.key)
+	if InCombatLockdown() or dragging or not centerX then return end
+
 	local scale = UIScale(header)
 	local cursorX, cursorY = CursorUI()
-	state.dragging = bar
-	overlay.startCursorX, overlay.startCursorY = cursorX, cursorY
-	overlay.startCenterX, overlay.startCenterY = centerX * scale, centerY * scale
-	overlay.halfWidth, overlay.halfHeight = header:GetWidth() * scale / 2, header:GetHeight() * scale / 2
-	overlay.lockX = settings.centerHorizontally
-	overlay:Paint(true)
-	overlay.hint:Show()
-	overlay:SetScript('OnUpdate', DragUpdate)
+	dragging = self
+	self.grabX, self.grabY = centerX * scale - cursorX, centerY * scale - cursorY
+	self.halfWidth, self.halfHeight = header:GetWidth() * scale / 2, header:GetHeight() * scale / 2
+	self.lockedX = ActionBars.GetBarSettings(self.bar.key).centerHorizontally
+	self:Paint(true)
+	self.hint:Show()
+	self:SetScript('OnUpdate', self.Drag)
 end
 
-EndDrag = function(bar, overlay)
-	overlay:SetScript('OnUpdate', nil)
-	if state.dragging ~= bar then return end
-	state.dragging = nil
-	ShowGuides(nil, nil)
-	overlay:Paint(overlay:IsMouseOver())
-	overlay:RefreshHint()
-	overlay.hint:SetShown(overlay:IsMouseOver())
-	if InCombatLockdown() then return end
-	local settings = ActionBars.GetBarSettings(bar.key)
-	settings.anchorFrame = ''
-	SavePosition(bar.header, settings)
-	ActionBars.PositionBar(bar)
-	for _, listener in pairs(listeners) do listener('position', bar.key) end
+function Mover:StopDrag()
+	if dragging ~= self then return end
+
+	dragging = nil
+	self:SetScript('OnUpdate', nil)
+	ShowVerticalGuide(nil)
+	ShowHorizontalGuide(nil)
+	self:Paint(self:IsMouseOver())
+	self:RefreshHint()
+	self.hint:SetShown(self:IsMouseOver())
+
+	SavePosition(self.bar.header, ActionBars.GetBarSettings(self.bar.key))
+	ActionBars.PositionBar(self.bar)
+	TellListeners('position', self.bar.key)
 end
 
-local function PixelSpan(region)
-	local scale = region:GetEffectiveScale()
-	return region:GetWidth() * scale, region:GetHeight() * scale
+function Mover:OnEnter()
+	self:Paint(true)
+	if self.hintFits then self.hint:Show() end
+	if self.label:IsShown() then return end
+
+	-- no room for the name, put it in a tooltip
+	GameTooltip:SetOwner(self, 'ANCHOR_TOP')
+	GameTooltip:SetText(self.bar.label)
+	GameTooltip:Show()
 end
 
-local function FitFont(fontString, size, maxWidth, maxHeight)
-	while true do
-		Pixel.ApplyFont(fontString, size, BUI.C.FONT_PATH, 'OUTLINE')
-		local width, height = fontString:GetStringWidth() * fontString:GetEffectiveScale(), fontString:GetStringHeight() * fontString:GetEffectiveScale()
-		if width <= maxWidth and height <= maxHeight then return true end
-		if size <= LABEL_MIN_SIZE then return false end
-		size = size - 1
-	end
+function Mover:OnLeave()
+	if dragging == self then return end
+
+	self:Paint(false)
+	self.hint:Hide()
+	if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
 end
 
-local function CreateOverlay(bar)
-	local header = bar.header
-	local overlay = CreateFrame('Frame', nil, header)
-	overlay:SetAllPoints(header)
-	overlay:SetFrameLevel(header:GetFrameLevel() + OVERLAY_LEVEL)
-	overlay:EnableMouse(true)
-	overlay:RegisterForDrag('LeftButton')
-	overlay:Hide()
+function Mover:OnMouseUp(mouseButton)
+	if mouseButton ~= 'RightButton' or dragging then return end
 
-	local fill = overlay:CreateTexture(nil, 'BACKGROUND')
-	fill:SetAllPoints()
-	fill:SetTexture(BUI.C.FALLBACK_TEXTURE)
-	local label = overlay:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(label, LABEL_SIZE, BUI.C.FONT_PATH, 'OUTLINE')
-	label:SetIgnoreParentScale(true)
-	label:SetPoint('CENTER', 0, 0)
-	label:SetText(bar.label)
-	label:SetTextColor(1, 1, 1, 1)
-	local hint = overlay:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(hint, HINT_SIZE, BUI.C.FONT_PATH, 'OUTLINE')
-	hint:SetIgnoreParentScale(true)
-	hint:SetPoint('TOP', label, 'BOTTOM', 0, -HINT_GAP)
-	hint:SetTextColor(HINT_COLOR[1], HINT_COLOR[2], HINT_COLOR[3], 1)
-	hint:Hide()
-	overlay.fill, overlay.label, overlay.hint = fill, label, hint
-	function overlay:Fit()
-		local width, height = PixelSpan(header)
-		width, height = width - LABEL_PAD, height - LABEL_PAD
-		if width <= 0 or height <= 0 then return end
-		label:SetShown(FitFont(label, LABEL_SIZE, width, height))
-		self.hintFits = FitFont(hint, HINT_SIZE, width, height)
-		if not self.hintFits then hint:Hide() end
-	end
-	function overlay:Lift()
-		local level = header:GetFrameLevel()
-		for _, child in ipairs({ header:GetChildren() }) do
-			if child ~= self then level = math.max(level, child:GetFrameLevel()) end
-		end
-		self:SetFrameLevel(level + OVERLAY_LEVEL)
-	end
-	overlay:SetScript('OnSizeChanged', overlay.Fit)
+	if unlocked then ActionBars.SetMoversUnlocked(false) else ActionBars.SetBarUnlocked(self.bar.key, false) end
+end
 
-	function overlay:Paint(active)
-		local red, green, blue = MOVER_COLOR[1], MOVER_COLOR[2], MOVER_COLOR[3]
-		fill:SetVertexColor(red, green, blue, active and FILL_ALPHA_ACTIVE or FILL_ALPHA)
-		Pixel.ApplyBorder(self, 1, red, green, blue, 1)
-	end
-	function overlay:RefreshHint()
-		hint:SetText(ActionBars.GetBarSettings(bar.key).centerHorizontally and CENTERED_HINT or HINT_TEXT)
+local function MoverText(mover, size)
+	local text = mover:CreateFontString(nil, 'OVERLAY')
+	Pixel.ApplyFont(text, size, BUI.C.FONT_PATH, 'OUTLINE')
+	text:SetIgnoreParentScale(true)
+	return text
+end
+
+local function CreateMover(bar)
+	local mover = Mixin(CreateFrame('Frame', nil, bar.header), Mover)
+	mover.bar = bar
+	mover:SetAllPoints()
+	mover:EnableMouse(true)
+	mover:RegisterForDrag('LeftButton')
+	mover:Hide()
+
+	mover.fill = mover:CreateTexture(nil, 'BACKGROUND')
+	mover.fill:SetAllPoints()
+	mover.fill:SetTexture(BUI.C.FALLBACK_TEXTURE)
+
+	mover.label = MoverText(mover, LABEL.size)
+	mover.label:SetPoint('CENTER')
+	mover.label:SetText(bar.label)
+	mover.label:SetTextColor(1, 1, 1)
+	mover.hint = MoverText(mover, HINT_SIZE)
+	mover.hint:SetPoint('TOP', mover.label, 'BOTTOM', 0, -2)
+	mover.hint:SetTextColor(0.85, 0.85, 0.85)
+	mover.hint:Hide()
+
+	mover:SetScript('OnSizeChanged', mover.Fit)
+	mover:SetScript('OnEnter', mover.OnEnter)
+	mover:SetScript('OnLeave', mover.OnLeave)
+	mover:SetScript('OnMouseUp', mover.OnMouseUp)
+	mover:SetScript('OnDragStart', mover.StartDrag)
+	mover:SetScript('OnDragStop', mover.StopDrag)
+	return mover
+end
+
+local function ShowMover(bar)
+	if not bar.forcedShown then
+		bar.forcedShown = true
+		ActionBars.ForceBarShown(bar)
 	end
 
-	overlay:SetScript('OnEnter', function(self)
-		self:Paint(true)
-		if self.hintFits then self.hint:Show() end
-		if not self.label:IsShown() then
-			GameTooltip:SetOwner(self, 'ANCHOR_TOP')
-			GameTooltip:SetText(bar.label)
-			GameTooltip:Show()
-		end
-	end)
-	overlay:SetScript('OnLeave', function(self)
-		if state.dragging == bar then return end
-		self:Paint(false)
-		self.hint:Hide()
-		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
-	end)
-	overlay:SetScript('OnMouseUp', function(_, button)
-		if button ~= 'RightButton' or state.dragging then return end
-		if state.bars[bar.key] and not state.unlocked then
-			ActionBars.SetBarUnlocked(bar.key, false)
-		else
-			ActionBars.SetMoversUnlocked(false)
-		end
-	end)
-	overlay:SetScript('OnDragStart', function(self) BeginDrag(bar, self) end)
-	overlay:SetScript('OnDragStop', function(self) EndDrag(bar, self) end)
-	overlay:Paint(false)
-	overlay:RefreshHint()
-	bar.mover = overlay
-	return overlay
+	-- most people never unlock a thing, so don't build it until they do
+	bar.mover = bar.mover or CreateMover(bar)
+	bar.mover:Paint(false)
+	bar.mover:RefreshHint()
+	bar.mover:Lift()
+	bar.mover:Fit()
+	bar.mover:Show()
+end
+
+local function HideMover(bar)
+	if bar.mover then bar.mover:Hide() end
+	if not bar.forcedShown or InCombatLockdown() then return end
+
+	bar.forcedShown = nil
+	if bar.visibility then ActionBars.SetBarActive(bar, ActionBars.GetBarSettings(bar.key).enabled) end
 end
 
 function ActionBars.MoversUnlocked()
-	return state.unlocked
+	return unlocked
 end
 
 function ActionBars.BarUnlocked(key)
-	return state.unlocked or state.bars[key] == true
+	return unlocked or unlockedBars[key] == true
 end
 
 function ActionBars.RefreshMovers()
-	local allowed = BUI.IsModuleEnabled('actionBars') and not InCombatLockdown()
-	local anyShown = false
+	local allowed = BUI.IsModuleEnabled('actionBars') and not inCombat and not InCombatLockdown()
 	for _, bar in pairs(ActionBars.bars) do
-		local settings = ActionBars.GetBarSettings(bar.key)
-		local overlay = bar.mover or CreateOverlay(bar)
-		local wanted = allowed and (state.unlocked or state.bars[bar.key] == true)
-		local enabled = settings.enabled
-		local visible = wanted and enabled
-		if visible and not bar.forcedShown then
-			bar.forcedShown = true
-			ActionBars.ForceBarShown(bar)
-		elseif not visible and bar.forcedShown and not InCombatLockdown() then
-			bar.forcedShown = nil
-			if bar.visibility then ActionBars.SetBarActive(bar, enabled) end
-		end
-		if visible then
-			overlay:Paint(false)
-			overlay:RefreshHint()
-			overlay:Lift()
-			overlay:Fit()
-			overlay:Show()
-			anyShown = true
+		if allowed and ActionBars.BarUnlocked(bar.key) and ActionBars.GetBarSettings(bar.key).enabled then
+			ShowMover(bar)
 		else
-			overlay:Hide()
+			HideMover(bar)
 		end
 	end
-	if not anyShown then ShowGuides(nil, nil) end
 end
 
-function ActionBars.SetBarUnlocked(key, unlocked)
-	unlocked = unlocked and true or false
-	if (state.bars[key] == true) == unlocked then return end
-	state.bars[key] = unlocked or nil
-	if not unlocked and state.dragging and state.dragging.key == key and not state.unlocked then
-		EndDrag(state.dragging, state.dragging.mover)
-	end
+function ActionBars.SetBarUnlocked(key, wanted)
+	if (unlockedBars[key] == true) == wanted then return end
+
+	unlockedBars[key] = wanted or nil
+	if dragging and dragging.bar.key == key and not ActionBars.BarUnlocked(key) then dragging:StopDrag() end
 	ActionBars.RefreshMovers()
-	for _, listener in pairs(listeners) do listener('barUnlocked', key, unlocked) end
+	TellListeners('barUnlocked', key, wanted)
 end
 
-function ActionBars.SetMoversUnlocked(unlocked)
-	unlocked = unlocked and true or false
-	if state.unlocked == unlocked then return end
-	state.unlocked = unlocked
-	if not unlocked then
-		wipe(state.bars)
-		if state.dragging then
-			local bar = state.dragging
-			EndDrag(bar, bar.mover)
-		end
+function ActionBars.SetMoversUnlocked(wanted)
+	if unlocked == wanted then return end
+
+	unlocked = wanted
+	if not wanted then
+		wipe(unlockedBars)
+		if dragging then dragging:StopDrag() end
 	end
 	ActionBars.RefreshMovers()
-	for _, listener in pairs(listeners) do listener('unlocked', unlocked) end
+	TellListeners('unlocked', wanted)
 end
 
 function ActionBars.OnMoversChanged(key, listener)
 	listeners[key] = listener
 end
 
-BUI.Events:Register('PLAYER_REGEN_DISABLED', 'ActionBars.Movers.Combat', function()
-	if state.dragging then EndDrag(state.dragging, state.dragging.mover) end
+-- this fires a moment before InCombatLockdown turns true, so keep our own flag
+BUI.Events:Register('PLAYER_REGEN_DISABLED', 'ActionBars.Movers', function()
+	inCombat = true
+	if dragging then dragging:StopDrag() end
 	ActionBars.RefreshMovers()
 end)
-BUI.Events:Register('PLAYER_REGEN_ENABLED', 'ActionBars.Movers.Settled', function()
+BUI.Events:Register('PLAYER_REGEN_ENABLED', 'ActionBars.Movers', function()
+	inCombat = false
 	ActionBars.RefreshMovers()
 end)
 
 EditModeManagerFrame:HookScript('OnShow', function()
-	if not BUI.IsModuleEnabled('actionBars') or state.unlocked then return end
-	state.editMode = true
+	if unlocked or not BUI.IsModuleEnabled('actionBars') then return end
+
+	openedByEditMode = true
 	ActionBars.SetMoversUnlocked(true)
 end)
 EditModeManagerFrame:HookScript('OnHide', function()
-	if not state.editMode then return end
-	state.editMode = false
+	if not openedByEditMode then return end
+
+	openedByEditMode = false
 	ActionBars.SetMoversUnlocked(false)
 end)

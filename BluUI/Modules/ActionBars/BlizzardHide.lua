@@ -1,144 +1,99 @@
 local _, BUI = ...
 
 local ActionBars = BUI.ActionBars
-local ipairs = ipairs
 
-local BLIZZARD_BAR_FOR_INDEX = {
-	'MainActionBar', 'MultiBarBottomLeft', 'MultiBarBottomRight', 'MultiBarRight', 'MultiBarLeft',
-	'MultiBar5', 'MultiBar6', 'MultiBar7',
-}
-local MAIN_BAR_COMPANIONS = { 'PossessActionBar', 'OverrideActionBar' }
-local BUTTON_PREFIXES = {
-	MainActionBar = 'ActionButton',
-	MultiBarBottomLeft = 'MultiBarBottomLeftButton',
-	MultiBarBottomRight = 'MultiBarBottomRightButton',
-	MultiBarRight = 'MultiBarRightButton',
-	MultiBarLeft = 'MultiBarLeftButton',
-	MultiBar5 = 'MultiBar5Button',
-	MultiBar6 = 'MultiBar6Button',
-	MultiBar7 = 'MultiBar7Button',
+local BLIZZARD_BARS = {
+	{ 'MainActionBar', 'ActionButton' },
+	{ 'MultiBarBottomLeft', 'MultiBarBottomLeftButton' },
+	{ 'MultiBarBottomRight', 'MultiBarBottomRightButton' },
+	{ 'MultiBarRight', 'MultiBarRightButton' },
+	{ 'MultiBarLeft', 'MultiBarLeftButton' },
+	{ 'MultiBar5', 'MultiBar5Button' },
+	{ 'MultiBar6', 'MultiBar6Button' },
+	{ 'MultiBar7', 'MultiBar7Button' },
 }
 local CONTROLLER_BAR_EVENTS = {
 	'PLAYER_ENTERING_WORLD', 'UPDATE_BONUS_ACTIONBAR', 'UPDATE_VEHICLE_ACTIONBAR', 'UPDATE_OVERRIDE_ACTIONBAR',
 	'ACTIONBAR_PAGE_CHANGED', 'PET_BATTLE_CLOSE', 'PET_BATTLE_OPENING_START', 'UNIT_DISPLAYPOWER',
 }
 local CONTROLLER_STANCE_EVENTS = { 'UPDATE_SHAPESHIFT_FORM', 'UPDATE_SHAPESHIFT_FORMS', 'UPDATE_SHAPESHIFT_USABLE' }
-local CONTROLLER_POSSESS_EVENT = 'UPDATE_POSSESS_BAR'
 
-local hider
-local suppressed = setmetatable({}, { __mode = 'k' })
+local hider = CreateFrame('Frame', 'BUI_ActionBarHider', UIParent)
+hider:Hide()
 
-local function Hider()
-	if not hider then
-		hider = CreateFrame('Frame', 'BUI_ActionBarHider', UIParent)
-		hider:Hide()
-	end
-	return hider
-end
+local suppressed = {}
 
-local function FrameKey(frame)
-	return frame:GetName()
-end
-
+-- Edit Mode swaps Hide for its own on some of these, HideBase is the real one
 local function HideFrame(frame)
 	if frame.HideBase then frame:HideBase() else frame:Hide() end
 end
 
 local function Rehide(frame)
-	if InCombatLockdown() then
-		ActionBars.RunSecure('Rehide.' .. FrameKey(frame), function() HideFrame(frame) end)
-	else
-		HideFrame(frame)
-	end
+	ActionBars.RunSecure('Rehide.' .. frame:GetName(), function() HideFrame(frame) end)
 end
 
 local function SnapParent(frame, parent)
-	if not hider or parent == hider then return end
-	if InCombatLockdown() then
-		ActionBars.RunSecure('Reparent.' .. FrameKey(frame), function() frame:SetParent(hider) end)
-	else
-		frame:SetParent(hider)
-	end
+	if parent == hider then return end
+
+	ActionBars.RunSecure('Reparent.' .. frame:GetName(), function() frame:SetParent(hider) end)
 end
 
 local function Suppress(frame)
 	if suppressed[frame] then return end
-	if InCombatLockdown() then
-		ActionBars.RunSecure('Suppress.' .. FrameKey(frame), function() Suppress(frame) end)
-		return
-	end
 	suppressed[frame] = true
+
 	frame:UnregisterAllEvents()
-	frame:SetParent(Hider())
+	frame:SetParent(hider)
 	frame:HookScript('OnShow', Rehide)
 	hooksecurefunc(frame, 'SetParent', SnapParent)
 	HideFrame(frame)
 end
 
-local function SuppressButtons(barName)
-	local prefix = BUTTON_PREFIXES[barName]
-	if not prefix then return end
+local function SuppressButtons(prefix)
 	for index = 1, ActionBars.BUTTONS_PER_PAGE do
 		local button = _G[prefix .. index]
-		if button then
-			button:UnregisterAllEvents()
-			button:SetAttribute('statehidden', true)
-		end
+		button:UnregisterAllEvents()
+		button:SetAttribute('statehidden', true)
 	end
+end
+
+local function AllBarsSuppressed()
+	for _, names in ipairs(BLIZZARD_BARS) do
+		if not suppressed[_G[names[1]]] then return false end
+	end
+	return true
 end
 
 local function DropControllerEvents(events)
 	for _, event in ipairs(events) do ActionBarController:UnregisterEvent(event) end
 end
 
-local function AllBarsSuppressed()
-	for _, name in ipairs(BLIZZARD_BAR_FOR_INDEX) do
-		if not suppressed[_G[name]] then return false end
-	end
-	return true
+-- the controller still has to run any Blizzard bar that's left
+local function DetachController()
+	if AllBarsSuppressed() then DropControllerEvents(CONTROLLER_BAR_EVENTS) end
+	if not suppressed[StanceBar] then return end
+
+	DropControllerEvents(CONTROLLER_STANCE_EVENTS)
+	if suppressed[PossessActionBar] then ActionBarController:UnregisterEvent('UPDATE_POSSESS_BAR') end
 end
 
-local function DetachController()
-	if InCombatLockdown() then
-		ActionBars.RunSecure('DetachController', DetachController)
-		return
-	end
-	if AllBarsSuppressed() then DropControllerEvents(CONTROLLER_BAR_EVENTS) end
-	if suppressed[_G.StanceBar] then
-		DropControllerEvents(CONTROLLER_STANCE_EVENTS)
-		if suppressed[_G.PossessActionBar] then DropControllerEvents({ CONTROLLER_POSSESS_EVENT }) end
-	end
+-- both of these only get called out of combat, RunSecure sees to that
+function ActionBars.HideBlizzardFrame(frame)
+	Suppress(frame)
+	DetachController()
 end
 
 function ActionBars.HideBlizzardBars()
-	if InCombatLockdown() then
-		ActionBars.RunSecure('HideBars', ActionBars.HideBlizzardBars)
-		return
-	end
-	for barIndex, name in ipairs(BLIZZARD_BAR_FOR_INDEX) do
-		local barSettings = ActionBars.GetBarSettings(barIndex)
-		if barSettings and barSettings.enabled then
-			Suppress(_G[name])
-			SuppressButtons(name)
-			if barIndex == 1 then
-				for _, companion in ipairs(MAIN_BAR_COMPANIONS) do
-					Suppress(_G[companion])
-				end
-			end
+	for barIndex, names in ipairs(BLIZZARD_BARS) do
+		local barName, buttonPrefix = names[1], names[2]
+		if ActionBars.GetBarSettings(barIndex).enabled then
+			Suppress(_G[barName])
+			SuppressButtons(buttonPrefix)
 		end
 	end
+	if ActionBars.GetBarSettings(1).enabled then
+		Suppress(PossessActionBar)
+		Suppress(OverrideActionBar)
+	end
 	DetachController()
-end
-
-function ActionBars.HideBlizzardPetBar()
-	Suppress(PetActionBar)
-end
-
-function ActionBars.HideBlizzardStanceBar()
-	Suppress(StanceBar)
-	DetachController()
-end
-
-function ActionBars.HideBlizzardVehicleButton()
-	Suppress(MainMenuBarVehicleLeaveButton)
 end

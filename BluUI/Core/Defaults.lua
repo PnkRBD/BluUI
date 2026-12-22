@@ -726,7 +726,6 @@ BUI.Defaults = {
 		},
 
 		cursor = {
-			enabled = false,
 			combatOnly = false,
 			size = 50,
 			slots = {
@@ -1921,7 +1920,7 @@ AddKeys(BUI.DeprecatedKeys, 'cdm.', {
 	'utility.opacity', 'buffs.opacity', 'buffs.hideUnavailable', 'buffs.showOnlyOnCD',
 })
 AddKeys(BUI.DeprecatedKeys, 'cursor.', {
-	'hideDuringCinematic', 'hideOverMenus', 'hideOnMouselook', 'perButtonColor', 'pulseDuration', 'pulseScale',
+	'enabled', 'hideDuringCinematic', 'hideOverMenus', 'hideOnMouselook', 'perButtonColor', 'pulseDuration', 'pulseScale',
 	'rotate', 'targetAwareColor', 'texture', 'trailEnabled', 'useClassColor', 'outlineOffset', 'clickSpacing',
 	'clickThickness', 'frameStrata', 'frameLevel', 'gcd', 'cast', 'colorR', 'colorG', 'colorB', 'alpha',
 	'showOutline', 'outlineSize', 'outlineColorR', 'outlineColorG', 'outlineColorB', 'outlineAlpha',

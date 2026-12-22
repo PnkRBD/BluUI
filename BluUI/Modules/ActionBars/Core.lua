@@ -1,15 +1,15 @@
 local _, BUI = ...
+
 local IsSecret = BUI.Tools.IsSecretValue
 
 local ActionBars = {}
 BUI.ActionBars = ActionBars
 
+ActionBars.bars = {}
 ActionBars.BAR_COUNT = 8
 ActionBars.BUTTONS_PER_PAGE = 12
-ActionBars.PAGE_COUNT = 18
-ActionBars.PET_BUTTON_COUNT = 10
-ActionBars.STANCE_BUTTON_COUNT = 10
 
+-- not in order because Blizzard's aren't either
 ActionBars.PAGE_FOR_BAR = { 1, 6, 5, 3, 4, 13, 14, 15 }
 
 ActionBars.COMMAND_FOR_BAR = {
@@ -23,70 +23,49 @@ ActionBars.COMMAND_FOR_BAR = {
 	'MULTIACTIONBAR7BUTTON',
 }
 
-ActionBars.SETTINGS_KEY = {
-	pet = 'petBar',
-	stance = 'stanceBar',
-	vehicle = 'vehicleBar',
-	micro = 'microBar',
-	bags = 'bagBar',
-	extra = 'extraBar',
+local NAMED_BARS = {
+	pet = { settings = 'petBar', label = 'Pet Bar' },
+	stance = { settings = 'stanceBar', label = 'Stance Bar' },
+	vehicle = { settings = 'vehicleBar', label = 'Vehicle Exit' },
+	micro = { settings = 'microBar', label = 'Micro Menu' },
+	bags = { settings = 'bagBar', label = 'Bag Bar' },
+	extra = { settings = 'extraBar', label = 'Extra Action' },
 }
-
-ActionBars.LABELS = {
-	pet = 'Pet Bar',
-	stance = 'Stance Bar',
-	vehicle = 'Vehicle Exit',
-	micro = 'Micro Menu',
-	bags = 'Bag Bar',
-	extra = 'Extra Action',
-}
-
-ActionBars.bars = {}
 
 function ActionBars.GetSettings()
-	local db = BUI.GetDB()
-	return db and db.actionBars
+	return BUI.GetDB().actionBars
 end
 
 function ActionBars.GetBarSettings(key)
 	local settings = ActionBars.GetSettings()
-	if not settings then return nil end
-	if type(key) == 'number' then
-		return settings.bars[key]
-	end
-	local settingsKey = ActionBars.SETTINGS_KEY[key]
-	return settingsKey and settings[settingsKey]
+	if type(key) == 'number' then return settings.bars[key] end
+
+	-- flyout buttons aren't on a bar, they get nothing
+	local named = NAMED_BARS[key]
+	return named and settings[named.settings]
 end
 
-function ActionBars.BarLabel(key)
-	if type(key) == 'number' then return 'Bar ' .. key end
-	return ActionBars.LABELS[key]
-end
+-- bars with a visibility rule are ours and secure, the rest hold Blizzard's frames
+function ActionBars.NewBar(bar)
+	local header = CreateFrame('Frame', bar.frameName, UIParent, bar.visibility and 'SecureHandlerStateTemplate' or nil)
+	header:SetSize(1, 1)
+	header:SetPoint('CENTER')
 
-function ActionBars.RegisterBar(bar)
+	bar.header = header
+	bar.label = NAMED_BARS[bar.key] and NAMED_BARS[bar.key].label or 'Bar ' .. bar.key
+	bar.buttons = {}
 	bar.hoverCount = 0
 	ActionBars.bars[bar.key] = bar
 	return bar
 end
 
-function ActionBars.CreateHeader(name, secure)
-	local header = CreateFrame('Frame', name, UIParent, secure and 'SecureHandlerStateTemplate' or nil)
-	header:SetSize(1, 1)
-	header:SetPoint('CENTER', UIParent, 'CENTER', 0, 0)
-	return header
-end
-
 function ActionBars.JustifyForAnchor(anchor)
-	if anchor:find('LEFT', 1, true) then return 'LEFT' end
-	if anchor:find('RIGHT', 1, true) then return 'RIGHT' end
-	return 'CENTER'
+	return anchor:match('LEFT') or anchor:match('RIGHT') or 'CENTER'
 end
 
 function ActionBars.ForEachButton(callback)
 	for _, bar in pairs(ActionBars.bars) do
-		for _, button in ipairs(bar.buttons) do
-			callback(button, bar)
-		end
+		for _, button in ipairs(bar.buttons) do callback(button) end
 	end
 end
 
@@ -95,6 +74,7 @@ function ActionBars.Plain(value)
 	return value
 end
 
+-- runs right away out of combat, waits for the end of it otherwise
 function ActionBars.RunSecure(key, task)
 	BUI.Events:AfterCombat(task, 'ActionBars.' .. key)
 end

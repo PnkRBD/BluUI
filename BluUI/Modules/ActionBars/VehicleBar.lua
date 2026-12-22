@@ -1,19 +1,11 @@
 local _, BUI = ...
 
 local ActionBars = BUI.ActionBars
-local Pixel = BUI.Pixel
 local BUILib = BUI.BUILibClient
 
-local VISIBILITY = '[canexitvehicle][possessbar] show; hide'
 local ICON_FRACTION = 0.45
-local ICON_COLOR = { 0.92, 0.25, 0.25 }
-local BACKGROUND_ALPHA = 0.85
-local HIGHLIGHT_ALPHA = 0.15
 
 local bar
-
-local function Always() return true end
-local function Nothing() return nil end
 
 local function OnEnter(button)
 	GameTooltip:SetOwner(button, 'ANCHOR_RIGHT')
@@ -21,26 +13,21 @@ local function OnEnter(button)
 	GameTooltip:Show()
 end
 
+-- the macro only does vehicles, taxis and mind control want their own calls
 local function OnPostClick()
-	if UnitOnTaxi('player') then
-		TaxiRequestEarlyLanding()
-	elseif not CanExitVehicle() then
-		CancelPetPossess()
-	end
+	if UnitOnTaxi('player') then return TaxiRequestEarlyLanding() end
+	if not CanExitVehicle() then CancelPetPossess() end
 end
 
-local function CreateBar()
-	local header = ActionBars.CreateHeader('BUI_VehicleExitBar', true)
-	bar = ActionBars.RegisterBar({
-		key = 'vehicle',
-		kind = 'vehicle',
-		label = ActionBars.BarLabel('vehicle'),
-		header = header,
-		buttons = {},
-		visibility = VISIBILITY,
-	})
+local function FlatTexture(button, layer, shade, alpha)
+	local texture = button:CreateTexture(nil, layer)
+	texture:SetAllPoints()
+	texture:SetTexture(BUI.C.FALLBACK_TEXTURE)
+	texture:SetVertexColor(shade, shade, shade, alpha)
+end
 
-	local button = CreateFrame('Button', 'BUI_VehicleExitButton', header, 'SecureActionButtonTemplate')
+local function CreateButton()
+	local button = CreateFrame('Button', 'BUI_VehicleExitButton', bar.header, 'SecureActionButtonTemplate')
 	button:SetAttribute('type', 'macro')
 	button:SetAttribute('macrotext', '/leavevehicle')
 	button:SetAttribute('useOnKeyDown', false)
@@ -49,50 +36,45 @@ local function CreateBar()
 	button:SetScript('OnEnter', OnEnter)
 	button:SetScript('OnLeave', GameTooltip_Hide)
 
-	local background = button:CreateTexture(nil, 'BACKGROUND')
-	background:SetAllPoints()
-	background:SetTexture(BUI.C.FALLBACK_TEXTURE)
-	background:SetVertexColor(0, 0, 0, BACKGROUND_ALPHA)
+	FlatTexture(button, 'BACKGROUND', 0, 0.85)
+	FlatTexture(button, 'HIGHLIGHT', 1, 0.15)
 
-	local icon = button:CreateTexture(nil, 'ARTWORK')
-	BUILib.Widget.SetGlyph(icon, BUILib.GetLibMedia('x'))
-	icon:SetVertexColor(ICON_COLOR[1], ICON_COLOR[2], ICON_COLOR[3], 1)
-	icon:SetPoint('CENTER')
-	button.icon = icon
+	button.icon = button:CreateTexture(nil, 'ARTWORK')
+	BUILib.Widget.SetGlyph(button.icon, BUILib.GetLibMedia('x'))
+	button.icon:SetVertexColor(0.92, 0.25, 0.25)
+	button.icon:SetPoint('CENTER')
 
-	local highlight = button:CreateTexture(nil, 'HIGHLIGHT')
-	highlight:SetAllPoints()
-	highlight:SetTexture(BUI.C.FALLBACK_TEXTURE)
-	highlight:SetVertexColor(1, 1, 1, HIGHLIGHT_ALPHA)
-
-	button.HasAction = Always
-	button.GetSpellId = Nothing
+	-- everything that walks the bars asks buttons these
+	button.HasAction = function() return true end
+	button.GetSpellId = function() return nil end
 	button._buiBar = 'vehicle'
 	button.config = { showGrid = true }
-	bar.buttons[1] = button
-	return bar
-end
-
-local function SkinExitButton(button)
-	local settings = ActionBars.GetSettings()
-	local color = settings.borderColor
-	Pixel.ApplyBorder(button, settings.borderSize, color[1], color[2], color[3], color[4])
-	local size = button:GetWidth() * ICON_FRACTION
-	button.icon:SetSize(size, size)
+	return button
 end
 
 function ActionBars.RefreshVehicleBar()
-	local barSettings = ActionBars.GetBarSettings('vehicle')
-	if not barSettings then return end
-	if not barSettings.enabled then
+	if not ActionBars.GetBarSettings('vehicle').enabled then
 		if bar then ActionBars.SetBarActive(bar, false) end
 		return
 	end
-	if not bar then CreateBar() end
+
+	if not bar then
+		bar = ActionBars.NewBar({
+			key = 'vehicle',
+			frameName = 'BUI_VehicleExitBar',
+			visibility = '[canexitvehicle][possessbar] show; hide',
+		})
+		bar.buttons[1] = CreateButton()
+	end
+
 	ActionBars.LayoutBar(bar, 1)
-	SkinExitButton(bar.buttons[1])
+	local button = bar.buttons[1]
+	local iconSize = button:GetWidth() * ICON_FRACTION
+	button.icon:SetSize(iconSize, iconSize)
+	ActionBars.ApplyBorder(button)
+
 	ActionBars.ApplyBarMouse(bar)
 	ActionBars.PositionBar(bar)
 	ActionBars.SetBarActive(bar, true)
-	ActionBars.HideBlizzardVehicleButton()
+	ActionBars.HideBlizzardFrame(MainMenuBarVehicleLeaveButton)
 end

@@ -14,13 +14,6 @@ local function WholePixelPadding(size, padding)
 	return math.floor((size + padding) / pixel + 0.5) * pixel - size
 end
 
-local function WantedLayout(barSettings)
-	local stride = math.max(1, math.min(barSettings.buttonsPerRow, MicroMenu.numButtons))
-	local padding = BLIZZARD_PADDING + barSettings.spacing
-	local width, height = CharacterMicroButton:GetSize()
-	return not barSettings.vertical, stride, WholePixelPadding(width, padding), WholePixelPadding(height, padding)
-end
-
 local function CompareLayoutIndex(left, right)
 	return left.layoutIndex < right.layoutIndex
 end
@@ -36,66 +29,42 @@ local function CollectGridButtons()
 	return gridButtons
 end
 
-local function ApplyGrid(horizontal, stride, paddingX, paddingY, goingRight, goingUp)
+local function ApplyGrid(grid)
 	local buttons = CollectGridButtons()
-	if #buttons == 0 then return 1, 1 end
-	local xMultiplier = goingRight and 1 or -1
-	local yMultiplier = goingUp and 1 or -1
-	local layout
-	if horizontal then
-		layout = GridLayoutUtil.CreateStandardGridLayout(stride, paddingX, paddingY, xMultiplier, yMultiplier)
-	else
-		layout = GridLayoutUtil.CreateVerticalGridLayout(stride, paddingX, paddingY, xMultiplier, yMultiplier)
-	end
-	local anchorPoint
-	if goingUp then
-		anchorPoint = goingRight and 'BOTTOMLEFT' or 'BOTTOMRIGHT'
-	else
-		anchorPoint = goingRight and 'TOPLEFT' or 'TOPRIGHT'
-	end
-	GridLayoutUtil.ApplyGridLayout(buttons, AnchorUtil.CreateAnchor(anchorPoint, MicroMenu, anchorPoint), layout)
+	local NewLayout = grid.horizontal and GridLayoutUtil.CreateStandardGridLayout or GridLayoutUtil.CreateVerticalGridLayout
+	local layout = NewLayout(grid.stride, grid.paddingX, grid.paddingY, grid.goingRight and 1 or -1, grid.goingUp and 1 or -1)
+	local corner = (grid.goingUp and 'BOTTOM' or 'TOP') .. (grid.goingRight and 'LEFT' or 'RIGHT')
+	GridLayoutUtil.ApplyGridLayout(buttons, AnchorUtil.CreateAnchor(corner, MicroMenu, corner), layout)
 
-	local left, right, top, bottom
-	for buttonIndex = 1, #buttons do
-		local buttonLeft, buttonBottom, buttonWidth, buttonHeight = buttons[buttonIndex]:GetRect()
-		if buttonLeft and buttonBottom then
-			local buttonRight, buttonTop = buttonLeft + buttonWidth, buttonBottom + buttonHeight
-			left = (left and math.min(left, buttonLeft)) or buttonLeft
-			right = (right and math.max(right, buttonRight)) or buttonRight
-			top = (top and math.max(top, buttonTop)) or buttonTop
-			bottom = (bottom and math.min(bottom, buttonBottom)) or buttonBottom
-		end
-	end
-	if not left then return 1, 1 end
-	local width, height = math.max(1, right - left), math.max(1, top - bottom)
-	MicroMenu:SetSize(width, height)
-	return width, height
+	local left, right, top, bottom = ActionBars.Bounds(buttons)
+	if left then MicroMenu:SetSize(math.max(1, right - left), math.max(1, top - bottom)) end
+	return left ~= nil
 end
 
-local function ApplyOwnedGrid(barSettings)
-	local horizontal, stride, paddingX, paddingY = WantedLayout(barSettings)
-	return ApplyGrid(horizontal, stride, paddingX, paddingY, true, false)
-end
+-- lays the buttons out our way and says how big the bar has to be
+local function ApplyOurGrid()
+	local barSettings = microBar:Settings()
+	local padding = BLIZZARD_PADDING + barSettings.spacing
+	local width, height = CharacterMicroButton:GetSize()
+	local placed = ApplyGrid({
+		horizontal = not barSettings.vertical,
+		stride = math.clamp(barSettings.buttonsPerRow, 1, MicroMenu.numButtons),
+		paddingX = WholePixelPadding(width, padding),
+		paddingY = WholePixelPadding(height, padding),
+		goingRight = true,
+	})
+	if not placed then return 1, 1 end
 
-local function MenuSize(width, height)
-	local menuScale = MicroMenu:GetScale()
-	return math.max(1, width * menuScale), math.max(1, height * menuScale)
+	local scale = MicroMenu:GetScale()
+	return math.max(1, MicroMenu:GetWidth() * scale), math.max(1, MicroMenu:GetHeight() * scale)
 end
 
 local function Retake(self)
 	if not self.bar or not self:Enabled() then return end
-	local header = self.bar.header
-	local barSettings = self:Settings()
+
 	self:Apply(function()
-		MicroMenu:SetParent(header)
-		MicroMenu:ClearAllPoints()
-		MicroMenu:SetPoint('TOPLEFT', header, 'TOPLEFT', 0, 0)
-		MicroMenu:SetFrameLevel(header:GetFrameLevel() + 1)
-		MicroMenu:SetAlpha(1)
-		MicroMenu:Show()
-		BUI.Pixel.SetScale(header, barSettings.scale / 100)
-		header:SetSize(MenuSize(ApplyOwnedGrid(barSettings)))
-		header:Show()
+		self:Hold()
+		self.bar.header:SetSize(ApplyOurGrid())
 	end)
 	ActionBars.PositionBar(self.bar)
 	self:SyncHover()
@@ -103,27 +72,30 @@ end
 
 local function Release()
 	MicroMenu:SetParent(MicroMenuContainer)
-	ApplyGrid(MicroMenu.isHorizontal, MicroMenu.stride, MicroMenu.childXPadding, MicroMenu.childYPadding,
-		MicroMenu.layoutFramesGoingRight, MicroMenu.layoutFramesGoingUp)
+	ApplyGrid({
+		horizontal = MicroMenu.isHorizontal,
+		stride = MicroMenu.stride,
+		paddingX = MicroMenu.childXPadding,
+		paddingY = MicroMenu.childYPadding,
+		goingRight = MicroMenu.layoutFramesGoingRight,
+		goingUp = MicroMenu.layoutFramesGoingUp,
+	})
 end
 
 local function OnBlizzardLayout()
 	if not microBar:Active() then return end
-	if not microBar:Owned() then
-		QueueRetake()
-		return
-	end
+	if not microBar:Owned() then return QueueRetake() end
+
 	local header = microBar.bar.header
-	local width, height = MenuSize(ApplyOwnedGrid(microBar:Settings()))
-	if math.abs(header:GetWidth() - width) > SIZE_TOLERANCE or math.abs(header:GetHeight() - height) > SIZE_TOLERANCE then
-		QueueRetake()
-	end
+	local width, height = ApplyOurGrid()
+	if math.abs(header:GetWidth() - width) > SIZE_TOLERANCE or math.abs(header:GetHeight() - height) > SIZE_TOLERANCE then QueueRetake() end
 end
 
 local function OnBlizzardMove()
 	if microBar:Active() then QueueRetake() end
 end
 
+-- vehicles and full screen frames all like to borrow the menu
 local function InstallHooks()
 	hooksecurefunc(MicroMenu, 'Layout', OnBlizzardLayout)
 	hooksecurefunc(MicroMenu, 'ResetMicroMenuPosition', OnBlizzardMove)
@@ -134,11 +106,11 @@ end
 
 microBar = ActionBars.NewBlizzardBar({
 	key = 'micro',
-	headerName = 'BUI_MicroMenuBar',
-	frame = function() return MicroMenu end,
-	retake = Retake,
-	release = Release,
-	installHooks = InstallHooks,
+	frameName = 'BUI_MicroMenuBar',
+	Frame = function() return MicroMenu end,
+	Retake = Retake,
+	Release = Release,
+	InstallHooks = InstallHooks,
 })
 QueueRetake = BUI.Dispatcher.New(function() Retake(microBar) end)
 
