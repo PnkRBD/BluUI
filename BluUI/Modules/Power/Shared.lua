@@ -75,19 +75,11 @@ function Shared.StyleTicks(box, settings, edge)
 	for index = #settings.tickMarks + 1, #bar.ticks do bar.ticks[index]:Hide() end
 end
 
--- centered ones only move up and down
-function Shared.DropSpot(frame, spot, x, y)
-	if not Anchor.HoldsCenter(spot) then return x, y end
-	local _, centerY = Dragging.GetCenterOffset(frame)
-	return 0, centerY
-end
-
 function Shared.MakeDraggable(frame, IsLocked, OnDrop, OnRightClick)
 	Dragging.MakeDraggable(frame, {
 		showHint = true,
 		showUnlockedBg = true,
 		hintAnchor = 'TOP',
-		usePointPosition = true,
 		isLocked = IsLocked,
 		onPositionChanged = OnDrop,
 		onRightClick = OnRightClick,
@@ -103,10 +95,10 @@ function Shared.NewFrame(name, Spot, OnRightClick)
 	frame:HookScript('OnShow', Anchor.OnAnchorSizeChanged)
 	frame:HookScript('OnHide', Anchor.OnAnchorSizeChanged)
 
-	local function OnDrop(x, y)
-		local spot = Spot()
-		spot.posX, spot.posY = Shared.DropSpot(frame, spot, x, y)
-		Anchor.ApplyPosition(frame, spot)
+	local function OnDrop()
+		-- the stack decides where its bars go
+		if BUI.Power.Container.PlaceMember(frame) then return end
+		Anchor.SaveDrop(frame, Spot())
 	end
 	Shared.MakeDraggable(frame, function() return Spot().locked end, OnDrop, OnRightClick)
 	return frame

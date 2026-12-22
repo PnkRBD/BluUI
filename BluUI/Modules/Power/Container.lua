@@ -194,26 +194,40 @@ local function PlaceFree(settings)
 	stack._isAnchored = false
 end
 
+-- hung by its middle it would grow both ways
+local function AnchorShift(settings)
+	local point, growth = settings.anchorPoint, (fullHeight - idleHeight) / 2
+	if point:find('TOP') or point:find('BOTTOM') then return 0 end
+	return castbarSide == 'top' and growth or castbarSide == 'bottom' and -growth or 0
+end
+
 local function PlaceStack()
 	local settings = Container.GetDB()
 	if settings.anchorFrame == '' then return PlaceFree(settings) end
 
-	-- hung by its middle it would grow both ways
-	local point, shift = settings.anchorPoint, 0
-	if not point:find('TOP') and not point:find('BOTTOM') then
-		local growth = (fullHeight - idleHeight) / 2
-		shift = castbarSide == 'top' and growth or castbarSide == 'bottom' and -growth or 0
-	end
-	Anchor.ApplyPosition(stack, setmetatable({ anchorOffsetY = settings.anchorOffsetY + shift }, { __index = settings }))
+	local offsetY = settings.anchorOffsetY + AnchorShift(settings)
+	Anchor.ApplyPosition(stack, setmetatable({ anchorOffsetY = offsetY }, { __index = settings }))
 end
 
 -- saved as the middle of the stack while you're not casting
-local function OnDrop(x, y)
-	local settings = Container.GetDB()
-	x, y = Shared.DropSpot(stack, settings, x, y)
+local function SaveFreeSpot(settings, x, y)
+	-- centered ones only move up and down
+	if Anchor.HoldsCenter(settings) then x = 0 end
 	local growth = (fullHeight - idleHeight) / 2
 	if castbarSide then y = castbarSide == 'top' and y - growth or y + growth end
 	settings.posX, settings.posY = x, y
+end
+
+local function OnDrop()
+	local settings = Container.GetDB()
+	local x, y = Dragging.GetCenterOffset(stack)
+	local offsetX, offsetY = Anchor.SaveDragOffsets(stack, settings)
+	if offsetX then
+		settings.anchorOffsetX = BUI.Round(offsetX)
+		settings.anchorOffsetY = BUI.Round(offsetY - AnchorShift(settings))
+	else
+		SaveFreeSpot(settings, x, y)
+	end
 	PlaceStack()
 end
 
