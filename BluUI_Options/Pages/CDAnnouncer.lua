@@ -288,10 +288,10 @@ local function SpellBoard(ui, parent, width, entry)
 			{ label = 'Text size', min = 6, max = 40, step = 1, get = function() return entry.iconTimeSize or math.max(8, math.floor(entry.iconSize * 0.45)) end, set = function(value) entry.iconTimeSize = value end },
 			Option(entry, 'Placement', 'iconTimeAnchor', { entries = BUI.C.ANCHOR_POINT_OPTIONS_SHORT }),
 		} },
-		{ icon = 'location', tooltip = 'Nudge', title = 'Countdown inside icon', options = {
+		Kit.Position({
 			Kit.Pixels(Option(entry, 'Horizontal', 'iconTimeX', { min = -ICON_TIME_RANGE, max = ICON_TIME_RANGE, step = 1 })),
 			Kit.Pixels(Option(entry, 'Vertical', 'iconTimeY', { min = -ICON_TIME_RANGE, max = ICON_TIME_RANGE, step = 1 })),
-		} },
+		}),
 		Toggle(entry, nil, 'timeInIcon'),
 	}, Apply)
 	board:AddTools('Final seconds', 'Recolor the countdown when it is almost ready', {
@@ -339,11 +339,11 @@ local function SpellBoard(ui, parent, width, entry)
 		} },
 	}, Apply)
 	board:AddTools('Own position', 'Somewhere other than the shared anchor', {
-		{ icon = 'location', tooltip = 'Anchor and offsets', title = 'Own position', options = {
-			Option(entry, 'Anchor point', 'posAnchor', { entries = BUI.C.ANCHOR_POINT_OPTIONS }),
+		Kit.Position({
+			Option(entry, 'Anchor', 'posAnchor', { entries = BUI.C.ANCHOR_POINT_OPTIONS }),
 			Kit.Pixels(Option(entry, 'Horizontal', 'posX', { min = -POSITION_RANGE_X, max = POSITION_RANGE_X, step = 1 })),
 			Kit.Pixels(Option(entry, 'Vertical', 'posY', { min = -POSITION_RANGE_Y, max = POSITION_RANGE_Y, step = 1 })),
-		} },
+		}),
 		Toggle(entry, nil, 'useCustomPos'),
 	}, Apply)
 	return board

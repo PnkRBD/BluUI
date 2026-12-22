@@ -518,11 +518,11 @@ local function CustomTagsBoard(ui, parent, width, page)
 				Option(entry, 'Layer', 'drawLayer', { entries = LAYERS }),
 				Option(entry, 'Sublevel', 'drawSubLevel', { min = -7, max = 7, step = 1 }),
 			} },
-			{ icon = 'location', tooltip = 'Anchor and offset', title = label, options = {
+			Kit.Position({
 				Option(entry, 'Anchor', 'point', { entries = BUI.C.ANCHOR_POINT_OPTIONS_SHORT }),
 				Kit.Pixels(Option(entry, 'Horizontal', 'x', { min = -TAG_RANGE, max = TAG_RANGE, step = 1 })),
 				Kit.Pixels(Option(entry, 'Vertical', 'y', { min = -TAG_RANGE, max = TAG_RANGE, step = 1 })),
-			} },
+			}),
 			OnUnlessOff(entry, nil, 'enabled'),
 			{ slot = 'erase', icon = 'x', size = Layout.ERASE_SIZE, hover = 'danger', tooltip = 'Remove this tag', onClick = function()
 				Modals.Confirm({
@@ -639,11 +639,11 @@ local function DefaultTagsBoard(ui, parent, width, page)
 		tools[#tools + 1] = { icon = 'text', tooltip = 'Text size', title = label, options = {
 			Option(settings, 'Text size', prefix .. 'TextSize', { min = 8, max = sizeMax, step = 1 }),
 		} }
-		tools[#tools + 1] = { icon = 'location', tooltip = 'Position and offset', title = label, options = {
-			Option(settings, 'Position', prefix .. 'Position', { entries = BUI.C.TEXT_PLACEMENT_OPTIONS }),
+		tools[#tools + 1] = Kit.Position({
+			Option(settings, 'Anchor', prefix .. 'Position', { entries = BUI.C.TEXT_PLACEMENT_OPTIONS }),
 			Kit.Pixels(Option(settings, 'Horizontal', prefix .. 'OffsetX', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
 			Kit.Pixels(Option(settings, 'Vertical', prefix .. 'OffsetY', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
-		} }
+		})
 		local reset = ResetTool(ui, 'Changed from the factory default, click to restore it', function() return DefaultRowChanged(settings, prefix) end, function()
 			ResetDefaultRow(settings, prefix)
 			after()
@@ -707,14 +707,14 @@ end
 
 local function PositionTool(unitKey, unitSettings)
 	if not ANCHORABLE[unitKey] then
-		return { icon = 'location', tooltip = 'Position', title = 'Position', options = {
+		return Kit.Position({
 			Kit.Pixels({ label = 'Horizontal', min = -POSITION_RANGE_X, max = POSITION_RANGE_X, step = 1, get = function() return unitSettings.position.x end, set = function(value)
 				unitSettings.position.x, unitSettings.position.point, unitSettings.position.relPoint = value, 'CENTER', 'CENTER'
 			end }),
 			Kit.Pixels({ label = 'Vertical', min = -POSITION_RANGE_Y, max = POSITION_RANGE_Y, step = 1, get = function() return unitSettings.position.y end, set = function(value)
 				unitSettings.position.y, unitSettings.position.point, unitSettings.position.relPoint = value, 'CENTER', 'CENTER'
 			end }),
-		} }
+		})
 	end
 	local module = UnitFrames()
 	local selfFrame = module[unitKey]
@@ -808,7 +808,7 @@ local function AuraRow(board, unitKey, unitSettings, isDebuff)
 			polarity = isDebuff and 'HARMFUL' or 'HELPFUL',
 			onChanged = RefreshFrames,
 		}),
-		{ icon = 'location', tooltip = 'Anchor, growth and offset', title = title, options = layout },
+		Kit.Position(layout),
 		{ icon = 'resize', tooltip = 'Size, spacing and count', title = title, options = sizing },
 		{ icon = 'text', tooltip = 'Stacks, cooldown text and sorting', title = title, options = text },
 		Toggle(unitSettings, nil, isDebuff and 'showDebuffs' or 'showBuffs'),

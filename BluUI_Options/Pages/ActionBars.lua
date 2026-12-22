@@ -104,12 +104,12 @@ local function SelectedKey()
 	return index and tonumber(index) or selected
 end
 
-local function TextPlacement(db, title, prefix)
-	return { icon = 'location', tooltip = 'Anchor and offset', title = title, options = {
+local function TextPlacement(db, prefix)
+	return Kit.Position({
 		Option(db, 'Anchor', prefix .. 'Anchor', { entries = BUI.C.ANCHOR_POINT_OPTIONS_SHORT }),
 		Kit.Pixels(Option(db, 'Horizontal', prefix .. 'OffsetX', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
 		Kit.Pixels(Option(db, 'Vertical', prefix .. 'OffsetY', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
-	} }
+	})
 end
 
 local function GeneralBoards(ui, parent, width)
@@ -125,7 +125,7 @@ local function GeneralBoards(ui, parent, width)
 				Color(db, kind.title .. ' color', kind.key .. 'Color'),
 				Option(db, 'Size', kind.key .. 'FontSize', { min = 6, max = kind.sizeMax, step = 1 }),
 			} },
-			TextPlacement(db, kind.title, kind.key),
+			TextPlacement(db, kind.key),
 		}, Apply)
 	end
 	text:AddTools('Cooldown text', 'Countdown on a button on cooldown, each bar turns it on and sets its size', {
@@ -136,11 +136,11 @@ local function GeneralBoards(ui, parent, width)
 			Option(db, 'Warning under seconds', 'cooldownThreshold', { min = 0, max = 10, step = 1 }),
 			Color(db, 'Warning color', 'cooldownThresholdColor'),
 		} },
-		TextPlacement(db, 'Cooldown text', 'cooldown'),
+		TextPlacement(db, 'cooldown'),
 	}, Apply)
 	text:AddTools('Item rank', 'Crafting quality badge on potions, flasks and other ranked items', {
 		{ tooltip = 'Size', title = 'Item rank', options = { Option(db, 'Size', 'itemRankSize', { min = 8, max = 48, step = 1 }) } },
-		TextPlacement(db, 'Item rank', 'itemRank'),
+		TextPlacement(db, 'itemRank'),
 		Toggle(db, nil, 'showItemRank'),
 	}, Apply)
 

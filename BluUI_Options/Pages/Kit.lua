@@ -62,6 +62,11 @@ function Kit.Pixels(option)
 	return option
 end
 
+-- every pin is called the same and opens the same looking box
+function Kit.Position(options, slot)
+	return { icon = 'location', tooltip = 'Position', title = 'Position', slot = slot, options = options }
+end
+
 function Kit.Toggle(db, label, key, extra)
 	return Kit.Setting(db, label, key, On, extra)
 end

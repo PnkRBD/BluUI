@@ -173,13 +173,13 @@ local function TextIcon(title, options)
 	return { icon = 'text', tooltip = 'Text', title = title, options = options }
 end
 
-local function Offsets(db, title, xKey, yKey, extra)
+local function Offsets(db, xKey, yKey, extra)
 	local options = {
 		Kit.Pixels(Option(db, 'Horizontal', xKey, { min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1 })),
 		Kit.Pixels(Option(db, 'Vertical', yKey, { min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1 })),
 	}
 	for _, option in ipairs(extra or {}) do options[#options + 1] = option end
-	return { icon = 'location', tooltip = 'Text offset', title = title, options = options }
+	return Kit.Position(options)
 end
 
 local function Layer(db, key)
@@ -343,7 +343,7 @@ local function PrimaryBoards(ui, parent, width, page)
 				Inverse(db, 'Percent sign', 'hidePercentSign'),
 				Layer(db, 'textStrata'),
 			}),
-			Offsets(db, 'Bar text', 'barTextOffsetX', 'barTextOffsetY', { Toggle(db, 'Above the bar', 'barTextAbove') }),
+			Offsets(db, 'barTextOffsetX', 'barTextOffsetY', { Toggle(db, 'Above the bar', 'barTextAbove') }),
 			Inverse(db, nil, 'barHideText'),
 		}, Apply)
 	else
@@ -535,7 +535,7 @@ local function SecondaryBoards(ui, parent, width, page)
 					Option(db, 'Text size', 'staggerValueSize', { min = 8, max = 50, step = 1 }),
 					Layer(db, 'textStrata'),
 				}),
-				Offsets(db, 'Bar text', 'staggerValueOffsetX', 'staggerValueOffsetY'),
+				Offsets(db, 'staggerValueOffsetX', 'staggerValueOffsetY'),
 				Inverse(db, nil, 'staggerHideBarText'),
 			}, Apply)
 		end
@@ -561,7 +561,7 @@ local function SecondaryBoards(ui, parent, width, page)
 					Option(db, 'Text size', prefix .. 'ValueSize', { min = 8, max = 50, step = 1 }),
 					Layer(db, 'textStrata'),
 				}),
-				Offsets(db, 'Bar text', prefix .. 'ValueOffsetX', prefix .. 'ValueOffsetY'),
+				Offsets(db, prefix .. 'ValueOffsetX', prefix .. 'ValueOffsetY'),
 				Inverse(db, nil, prefix .. 'HideBarText'),
 			}, Apply)
 		end
@@ -586,7 +586,7 @@ local function SecondaryBoards(ui, parent, width, page)
 					Option(db, 'Text size', prefix .. 'CenterTextSize', { min = 8, max = 50, step = 1 }),
 					Layer(db, 'textStrata'),
 				}),
-				Offsets(db, 'Count', prefix .. 'ValueOffsetX', prefix .. 'ValueOffsetY'),
+				Offsets(db, prefix .. 'ValueOffsetX', prefix .. 'ValueOffsetY'),
 				Inverse(db, nil, prefix .. 'HideBarText'),
 			}, Apply)
 		end
@@ -669,9 +669,9 @@ local function StackingBoards(ui, parent, width, page)
 		if key == 'castbar' then
 			tools[#tools + 1] = Option(settings, nil, 'castbarMode', { entries = CASTBAR_MODES, width = ORDER_WIDTH })
 		end
-		tools[#tools + 1] = { icon = 'location', tooltip = 'Move it up or down', title = MEMBER_TITLES[key], options = {
+		tools[#tools + 1] = Kit.Position({
 			Option(settings.offsets, 'Offset', key, { min = -100, max = 100, step = 1, default = function() return 0 end }),
-		} }
+		})
 		local inStack = Toggle(settings.attached, nil, key)
 		inStack.set = function(value) Attach(key, value) end
 		tools[#tools + 1] = inStack

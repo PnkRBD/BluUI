@@ -299,10 +299,10 @@ local function FramesBoard(ui, parent, width, key)
 	if isParty then
 		position = BUI.PositionTool(section, { selfTag = 'BUI_GroupParty', fields = PARTY_FIELDS, noCenter = true, matchWidth = true, rangeX = POSITION_RANGE, rangeY = POSITION_RANGE })
 	else
-		position = { icon = 'location', tooltip = 'Position', title = 'Position', options = {
+		position = Kit.Position({
 			Kit.Pixels(Option(section, 'Horizontal', 'x', { min = -POSITION_RANGE, max = POSITION_RANGE, step = 1 })),
 			Kit.Pixels(Option(section, 'Vertical', 'y', { min = -POSITION_RANGE, max = POSITION_RANGE, step = 1 })),
-		} }
+		})
 	end
 	board:AddTools(isParty and 'Party frames' or 'Raid frames', 'On or off, unlock to drag, and position', {
 		position,
