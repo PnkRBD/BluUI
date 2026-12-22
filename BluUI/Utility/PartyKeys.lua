@@ -23,7 +23,7 @@ local function NameKey(name)
 	return name .. '-' .. realm
 end
 
-local function Receive(level, mapID, _, sender)
+local function Receive(level, mapID, score, sender)
 	local key = NameKey(sender)
 	if not key then return end
 	local entry = keys[key]
@@ -31,7 +31,7 @@ local function Receive(level, mapID, _, sender)
 		entry = {}
 		keys[key] = entry
 	end
-	entry.level, entry.mapID = level, mapID
+	entry.level, entry.mapID, entry.score = level, mapID, score
 	for _, listener in pairs(listeners) do listener() end
 end
 

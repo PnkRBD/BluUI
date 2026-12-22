@@ -45,6 +45,14 @@ local OnDragUpdate = function(self)
     end
 end
 
+-- StartMoving stops between pixels, text snaps there and pictures don't, so they slide apart
+local function FollowCursor(self)
+    if InCombatLockdown() and self:IsProtected() then return end
+    local scale = self:GetEffectiveScale()
+    local cursorX, cursorY = GetCursorPosition()
+    BUI.BUILibClient.Widget.PlaceOnPixels(self, self.dragLeft + (cursorX - self.dragCursorX) / scale, self.dragTop + (cursorY - self.dragCursorY) / scale)
+end
+
 local function OnDragStart(self)
     if self.dragActive then return end
     local locked = self.dragLocked
@@ -59,6 +67,14 @@ local function OnDragStart(self)
     if self.dragLockHorizontal then
         local rawX = self.dragGetLockedX and self.dragGetLockedX() or Dragging.GetCenterOffset(self)
         self._dragLockedX = Scale(rawX)
+    end
+
+    if self.dragWholePixels then
+        self.dragLeft, self.dragTop = self:GetLeft(), self:GetTop()
+        self.dragCursorX, self.dragCursorY = GetCursorPosition()
+        self.dragUpdating = true
+        self:SetScript("OnUpdate", FollowCursor)
+        return
     end
 
     self:StartMoving()
@@ -207,6 +223,7 @@ function Dragging.MakeDraggable(frame, options)
     frame.dragGetLockedX = options.getLockedX
     frame.dragSkipClickThrough = options.skipClickThrough
     frame.dragOnPress = options.moveOnPress
+    frame.dragWholePixels = options.wholePixels
 
     if options.showUnlockedBg then
         local background = frame:CreateTexture(nil, "BACKGROUND")

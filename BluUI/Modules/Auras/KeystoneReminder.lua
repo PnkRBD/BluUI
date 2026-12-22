@@ -6,23 +6,22 @@ local Card = Auras.KeystoneCard
 local Events = BUI.Events
 local PartyKeys = BUI.PartyKeys
 local IsSecret = BUI.Tools.IsSecretValue
+local Widget = BUI.BUILibClient.Widget
 
 local KeystoneReminder = {}
 Auras.KeystoneReminder = KeystoneReminder
 
 local EVENT_KEY = 'KeystoneReminder'
-local COOLDOWN_KEY = 'KeystoneReminder.Cooldown'
 local PLACE_KEY = 'KeystoneReminder.Place'
-local FULL_PARTY = 5
 local PREVIEW_LEVEL = 12
 local KEYS_SETTLE = 3
 local KEYS_RETRIES = 3
 -- the activity when the card is about the party and not a listing
 local PARTY = 'party'
 local PREVIEW_PARTY = {
-	{ name = 'Party member 1', class = 'WARRIOR', role = 'TANK', level = 11, score = 3280, best = 13, stars = 1 },
-	{ name = 'Party member 2', class = 'PRIEST', role = 'HEALER', level = 10, score = 3160, best = 12, stars = 1 },
-	{ name = 'Party member 3', class = 'MAGE', role = 'DAMAGER', level = 9, score = 3040, best = 11, stars = 1 },
+	{ name = 'Party member 1', class = 'WARRIOR', role = 'TANK', level = 11, score = 3280 },
+	{ name = 'Party member 2', class = 'PRIEST', role = 'HEALER', level = 10, score = 3160 },
+	{ name = 'Party member 3', class = 'MAGE', role = 'DAMAGER', level = 9, score = 3040 },
 }
 local TEST_PARTY = {
 	{ name = 'Brickwall', class = 'WARRIOR', role = 'TANK', level = 15 },
@@ -74,28 +73,20 @@ local function UnitLabel(unit)
 end
 
 local function OwnerLabel(unit)
-	if not unit or not UnitExists(unit) or IsSecret(UnitName(unit)) then return end
+	if not unit or not UnitExists(unit) then return end
+	local name = UnitName(unit)
+	if IsSecret(name) then return end
 	local color = RAID_CLASS_COLORS[Plain(UnitClassBase(unit))]
-	local label = UnitLabel(unit)
-	return color and color:WrapTextInColorCode(label) or label
+	return color and color:WrapTextInColorCode(name) or name
 end
 
-local function Stars(run)
-	if not run.finishedSuccess then return 0 end
-	local _, _, limit = C_ChallengeMode.GetMapUIInfo(run.challengeModeID)
-	if not limit or limit <= 0 then return 1 end
-	local share = run.bestRunDurationMS / 1000 / limit
-	return share <= 0.6 and 3 or share <= 0.8 and 2 or 1
-end
-
--- score, then level and stars of their best run in this dungeon
-local function Rating(unit)
+-- the game only knows some of them, the rest comes along with their key
+local function Score(unit)
 	local summary = C_PlayerInfo.GetPlayerMythicPlusRatingSummary(unit)
-	if not summary or IsSecret(summary.currentSeasonScore) then return end
-	for _, run in ipairs(summary.runs or {}) do
-		if run.challengeModeID == current.mapID then return summary.currentSeasonScore, run.bestRunLevel, Stars(run) end
-	end
-	return summary.currentSeasonScore
+	local score = summary and summary.currentSeasonScore
+	if not IsSecret(score) and score and score > 0 then return score end
+	local key = PartyKeys.ForUnit(unit)
+	if key and key.score and key.score > 0 then return key.score end
 end
 
 local function PartyMembers()
@@ -104,7 +95,7 @@ local function PartyMembers()
 		if UnitExists(unit) then
 			local member = { name = UnitLabel(unit), class = Plain(UnitClassBase(unit)), role = Plain(UnitGroupRolesAssigned(unit)) }
 			member.mapID, member.level = UnitKey(unit)
-			member.score, member.best, member.stars = Rating(unit)
+			member.score = Score(unit)
 			members[#members + 1] = member
 		end
 	end
@@ -132,14 +123,6 @@ local function OwnListing()
 	return entry and KeyActivity(entry.activityIDs[1])
 end
 
-local function PaintStatus()
-	if keyDone and current.activity == PARTY then return Card.PaintStatus('KEY COMPLETE', 'positive') end
-	local size = current.size or math.clamp(GetNumGroupMembers(), 1, FULL_PARTY)
-	if size >= FULL_PARTY then return Card.PaintStatus('GROUP FULL', 'positive') end
-	local isFilling = current.size or OwnListing()
-	Card.PaintStatus(('%s %d/%d'):format(isFilling and 'FILLING' or 'PARTY', size, FULL_PARTY), 'skinLabel')
-end
-
 local function Paint()
 	if current.activity ~= PARTY and current.mapID and not current.party then
 		local unit
@@ -148,8 +131,7 @@ local function Paint()
 	end
 	ownMap, ownLevel = UnitKey('player')
 	Card.PaintKey(current)
-	PaintStatus()
-	Card.PaintMembers(current.party or PartyMembers(), current.party ~= nil or BUI.PortalManager.ShowsPartyKeys())
+	Card.PaintMembers(current.party or BUI.PortalManager.ShowsPartyKeys() and PartyMembers() or {})
 end
 
 local function WantsKeys()
@@ -193,13 +175,20 @@ local function ApplyPlace()
 
 	card:ClearAllPoints()
 	Anchor.PlaceOnPixels(card, 'TOP', UIParent, 'CENTER', Anchor.HoldsCenter(db) and 0 or db.posX, db.posY + PreviewHeight() / 2)
+	-- same spot a drag would leave it, or the text hops when you grab it
+	Widget.PinToPixels(card)
 end
 
 local function SaveDrop()
 	local db = GetDB()
+	local left, top = card:GetLeft(), card:GetTop()
 	Anchor.SaveDrop(card, db)
-	if not card._isAnchored then db.posY = math.round(db.posY + (card:GetHeight() - PreviewHeight()) / 2) end
-	ApplyPlace()
+	if card._isAnchored then return end
+
+	db.posY = math.round(db.posY + (card:GetHeight() - PreviewHeight()) / 2)
+	if Anchor.HoldsCenter(db) then return ApplyPlace() end
+	-- what we save is rounded, so leave it right where you let go
+	Widget.PlaceOnPixels(card, left, top)
 end
 
 local function Build()
@@ -207,6 +196,8 @@ local function Build()
 	card = Card.Build(Dismiss)
 	BUI.Dragging.MakeDraggable(card, {
 		skipClickThrough = true,
+		wholePixels = true,
+		keepPlacement = true,
 		onRightClick = Dismiss,
 		onPositionChanged = SaveDrop,
 	})
@@ -217,12 +208,15 @@ local function Place()
 	Events:AfterCombat(ApplyPlace, PLACE_KEY)
 end
 
+BUI.Pixel.OnScaleChange(EVENT_KEY, function()
+	if card then Place() end
+end)
+
 local function Show(info)
 	Build()
 	current = info
 	Paint()
 	Card.SetShown(true)
-	Events:Register('SPELL_UPDATE_COOLDOWN', COOLDOWN_KEY, Card.PaintCooldowns)
 	if not WantsKeys() then return end
 	PartyKeys.Listen(EVENT_KEY, Repaint)
 	PartyKeys.Request()
@@ -230,24 +224,22 @@ end
 
 local function Hide()
 	current = nil
-	Events:Unregister('SPELL_UPDATE_COOLDOWN', COOLDOWN_KEY)
 	PartyKeys.Listen(EVENT_KEY, nil)
 	Card.SetShown(false)
 end
 
 local function ShowListing(activity)
-	local dungeon, texture, mapID = BUI.Tools.ChallengeMapForActivity(activity)
-	Show({ activity = activity, name = dungeon or activity, dungeon = dungeon, texture = texture, mapID = mapID })
+	local dungeon, _, mapID = BUI.Tools.ChallengeMapForActivity(activity)
+	Show({ activity = activity, name = dungeon or activity, dungeon = dungeon, mapID = mapID })
 end
 
 ShowParty = function()
 	local mapID, level, unit = GroupKey()
-	local dungeon, texture = Card.MapInfo(mapID)
+	local dungeon = Card.DungeonName(mapID)
 	Show({
 		activity = PARTY,
 		name = dungeon or 'No key yet',
 		dungeon = dungeon,
-		texture = texture,
 		mapID = mapID,
 		level = level,
 		unit = unit,
@@ -257,15 +249,13 @@ end
 
 local function ShowPreview()
 	local name = BUI.PortalData.seasons[1].dungeons[1]
-	local _, texture, mapID = BUI.Tools.ChallengeMapForActivity(name)
+	local _, _, mapID = BUI.Tools.ChallengeMapForActivity(name)
 	local showsParty = BUI.PortalManager.ShowsPartyKeys()
 	Show({
 		name = name,
 		dungeon = name,
-		texture = texture,
 		mapID = mapID,
 		level = PREVIEW_LEVEL,
-		size = #PREVIEW_PARTY,
 		party = showsParty and SampleMembers(PREVIEW_PARTY, C_ChallengeMode.GetMapTable(), 2) or {},
 	})
 end
@@ -430,14 +420,12 @@ function KeystoneReminder.ToggleTest()
 	Place()
 	local maps = C_ChallengeMode.GetMapTable()
 	local mapID = maps[#maps]
-	local dungeon, texture = Card.MapInfo(mapID)
+	local dungeon = Card.DungeonName(mapID)
 	Show({
 		name = dungeon or 'No key yet',
 		dungeon = dungeon,
-		texture = texture,
 		mapID = mapID,
 		level = 15,
-		size = FULL_PARTY,
 		party = SampleMembers(TEST_PARTY, maps, 1),
 		isTest = true,
 	})
