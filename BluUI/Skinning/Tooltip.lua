@@ -385,7 +385,8 @@ function Unit.MountOf(unit)
 end
 
 function Unit.AddMount(tooltip, unit)
-	if InCombatLockdown() then return end
+	-- keys and raids lock auras out of combat too
+	if InCombatLockdown() or BUI.Tools.ShouldAurasBeSecret() or BUI.Tools.AuraQueriesBlocked() then return end
 	local mountID = Unit.MountOf(unit)
 	if not mountID then return end
 	local name, _, icon, _, _, _, _, _, _, _, isCollected = C_MountJournal.GetMountInfoByID(mountID)
