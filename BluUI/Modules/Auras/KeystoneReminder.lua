@@ -708,7 +708,7 @@ local function PreviewParty()
 end
 
 function KeystoneReminder.ShowPreview()
-    local dungeon = BUI.PortalData.seasons[1].dungeons[1].name
+    local dungeon = BUI.PortalData.seasons[1].dungeons[1]
     local _, texture, mapID = FindDungeon(dungeon)
     KeystoneReminder.Show({
         dungeon = dungeon,
