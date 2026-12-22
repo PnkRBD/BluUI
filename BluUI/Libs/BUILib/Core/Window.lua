@@ -19,8 +19,7 @@ local BRAND_SIZE = 13
 local BAR_ICON_BOX = 28
 local BAR_ICON_GLYPH = 14
 local BAR_ICON_EDGE = 9
-local CARD_HEAD = 50
-local CARD_PAD = 14
+local CARD = { height = 36, logo = 20, logoX = 10, textGap = 10, buttonGap = 28 }
 local BORDER_ACCENT_SCALE = 0.45
 local GRIP_ACCENT_SCALE = 0.85
 local GRIP_IDLE_ALPHA = 0.55
@@ -388,32 +387,12 @@ function Layout.TitleBar(window, config)
 	return { frame = bar, close = close }
 end
 
-local function Chip(window, kit, parent, icon, label, on)
-	local chip = CreateFrame('Button', nil, parent)
-	chip:SetHeight(28)
-	local fill = window:Fill(chip, 'secondary')
-	fill:SetAllPoints()
-	kit.Hover(chip)
-	local glyph = kit.Glyph(chip, icon, 13, 'muted')
-	glyph:SetPoint('LEFT', 8, 0)
-	local text = label and kit.Text(chip, label, 12, 'muted', nil, 'title')
-	if text then text:SetPoint('LEFT', glyph, 'RIGHT', 8, 0) end
-	chip:SetWidth(29 + (text and 8 + math.ceil(text:GetStringWidth()) or 0))
-	function chip:SetOn(value)
-		fill:SetShown(value)
-		window:Paint(glyph, value and 'accent' or 'muted')
-		if text then window:Paint(text, value and 'text' or 'muted') end
-	end
-	chip:SetOn(on)
-	return chip
-end
-
 function Layout.MinimizedCard(window, config, windowClose)
-	local frame, spec, kit = window.frame, config.card, Layout.TableKit(window)
-	local minimized, closedCallbacks, chips = false, {}, {}
-	local cog, Refresh
+	local frame, spec = window.frame, config.card
+	local minimized, closedCallbacks = false, {}
 
 	local card = CreateFrame('Button', nil, UIParent)
+	card:SetHeight(CARD.height)
 	card:SetFrameStrata(frame:GetFrameStrata())
 	card:SetFrameLevel(frame:GetFrameLevel())
 	card:SetMovable(true)
@@ -427,19 +406,14 @@ function Layout.MinimizedCard(window, config, windowClose)
 	local edges, background = Layout.FrameChrome(card)
 	for _, edge in ipairs(edges) do window:Paint(edge, 'edge') end
 	window:Paint(background, 'page')
-	local rule = window:Fill(card, 'rule', 'ARTWORK')
-	rule:SetPoint('TOPLEFT', 1, -CARD_HEAD - 1)
-	rule:SetPoint('BOTTOMRIGHT', card, 'TOPRIGHT', -1, -CARD_HEAD - 2)
 
 	local logo = card:CreateTexture(nil, 'ARTWORK')
-	logo:SetSize(28, 28)
-	logo:SetPoint('LEFT', card, 'TOPLEFT', CARD_PAD + 1, -CARD_HEAD / 2 - 1)
+	logo:SetSize(CARD.logo, CARD.logo)
+	logo:SetPoint('LEFT', CARD.logoX, 0)
 	logo:SetTexture(config.icon)
 	logo:SetMask(BUILib.GetLibMedia('circle_mask'))
-	local heading = window:Text(card, '', 15, 'barText')
-	heading:SetPoint('BOTTOMLEFT', logo, 'RIGHT', 12, 1)
-	local subheading = window:Text(card, '', 11, 'muted')
-	subheading:SetPoint('TOPLEFT', heading, 'BOTTOMLEFT', 0, -2)
+	local heading = window:Text(card, '', BRAND_SIZE, 'barText')
+	heading:SetPoint('LEFT', logo, 'RIGHT', CARD.textGap, 0)
 
 	local function Closed()
 		for _, callback in ipairs(closedCallbacks) do callback() end
@@ -449,70 +423,15 @@ function Layout.MinimizedCard(window, config, windowClose)
 		card:Hide()
 		Closed()
 	end)
-	close:SetPoint('RIGHT', card, 'TOPRIGHT', -BAR_ICON_EDGE, -CARD_HEAD / 2 - 1)
+	close:SetPoint('RIGHT', -BAR_ICON_EDGE, 0)
 	local expand = BarIcon(window, card, 'resize', 'Expand', spec.onRestore)
 	expand:SetPoint('RIGHT', Widget.Unwrap(close), 'LEFT')
-	local divider = window:Fill(card, 'rule', 'ARTWORK')
-	divider:SetSize(1, 24)
-	divider:SetPoint('RIGHT', Widget.Unwrap(expand), 'LEFT', -4, 0)
 
-	local function Rebuild()
-		local right, top = card:GetRight(), card:GetTop()
-		Refresh()
-		card:ClearAllPoints()
-		card:SetPoint('TOPRIGHT', UIParent, 'BOTTOMLEFT', right, top)
-	end
-	cog = kit.IconButton(card, 'cog', 'Choose shortcuts', function()
-		local items = spec.items()
-		local rows = math.ceil(#items / 2)
-		Controls.Popover({
-			anchor = cog, width = 300, height = rows * 30 - 2, title = 'Shortcuts',
-			bg = { window:Color('page') }, border = { window:Color('edge') },
-			build = function(panel)
-				local width = (panel.width - 2) / 2
-				for index, item in ipairs(items) do
-					local chip = Chip(window, kit, panel, item.icon, item.label, item.get())
-					chip:SetWidth(width)
-					chip:SetPoint('TOPLEFT', math.floor((index - 1) / rows) * (width + 2), -((index - 1) % rows) * 30)
-					chip:SetScript('OnClick', function()
-						item.set(not item.get())
-						chip:SetOn(item.get())
-						Rebuild()
-					end)
-				end
-			end,
-		})
-	end)
-	cog:SetPoint('RIGHT', divider, 'LEFT', -8, 0)
-
-	function Refresh()
+	local function Refresh()
 		heading:SetText(spec.heading())
-		subheading:SetText(spec.subheading())
-		for _, chip in ipairs(chips) do
-			chip:Hide()
-			chip:SetParent(nil)
-		end
-		wipe(chips)
-		local x = 9
-		for _, item in ipairs(spec.items()) do
-			if item.current or item.get() then
-				local chip = Chip(window, kit, card, item.icon, item.current and item.label, item.current)
-				chip:SetPoint('TOPLEFT', x, -CARD_HEAD - 6)
-				chip:SetScript('OnClick', item.open)
-				if item.current then
-					local bar = window:Fill(chip, 'accent', 'ARTWORK')
-					bar:SetPoint('BOTTOMLEFT')
-					bar:SetPoint('TOPRIGHT', chip, 'BOTTOMRIGHT', 0, 2)
-				else
-					chip:HookScript('OnEnter', function(self) Widget.ShowTip(self, item.label) end)
-					chip:HookScript('OnLeave', Widget.HideTip)
-				end
-				chips[#chips + 1] = chip
-				x = x + chip:GetWidth() + 2
-			end
-		end
-		local text = math.max(heading:GetStringWidth(), subheading:GetStringWidth())
-		card:SetSize(Widget.EvenSize(math.max(x + 7, text + cog:GetWidth() + 117 + CARD_PAD * 2)), CARD_HEAD + 41)
+		local left = CARD.logoX + CARD.logo + CARD.textGap
+		local right = CARD.buttonGap + BAR_ICON_BOX * 2 + BAR_ICON_EDGE
+		card:SetWidth(Widget.EvenSize(left + heading:GetStringWidth() + right))
 	end
 
 	frame:HookScript('OnShow', function()
@@ -534,10 +453,9 @@ function Layout.MinimizedCard(window, config, windowClose)
 		card:SetScale(frame:GetScale())
 		Refresh()
 		card:ClearAllPoints()
-		card:SetPoint('TOPRIGHT', UIParent, 'BOTTOMLEFT', x + 8 + CARD_PAD, y + CARD_HEAD / 2 + 1)
+		card:SetPoint('TOPRIGHT', UIParent, 'BOTTOMLEFT', x + BAR_ICON_BOX / 2 + BAR_ICON_EDGE, y + CARD.height / 2)
 		card:Show()
 	end
-
 end
 
 function Layout.ReservePage(window, pageWidth, sidebarWidth, footerHeight)

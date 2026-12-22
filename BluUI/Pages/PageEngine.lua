@@ -55,10 +55,8 @@ local function CreateWindow()
 		theme        = BUI.GetDB().windowTheme,
 		resolveFont  = BUI.FetchFont,
 		card         = {
-			onRestore  = PageEngine.Show,
-			heading    = BUI.Dashboard.Greeting,
-			subheading = BUI.Dashboard.SpecLine,
-			items      = BUI.Nav.Shortcuts,
+			onRestore = PageEngine.Show,
+			heading   = BUI.Nav.CurrentTitle,
 		},
 	})
 	window.frame:Hide()

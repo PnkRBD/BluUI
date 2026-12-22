@@ -161,9 +161,7 @@ local function SpecLine()
     return (specName and (specName .. ' ' .. className) or className) .. '  ·  ' .. GetRealmName()
 end
 
-BUI.Dashboard = { SpecLine = SpecLine }
-
-function BUI.Dashboard.Greeting()
+local function Greeting()
     return 'Welcome back, ' .. UnitName('player')
 end
 
@@ -784,7 +782,7 @@ local function PlaceHead(heads, width)
 end
 
 local function BuildHeader(onCards)
-    local greeting = kit.Text(block, BUI.Dashboard.Greeting(), 22, 'text')
+    local greeting = kit.Text(block, Greeting(), 22, 'text')
     greeting:SetPoint('TOPLEFT')
     local specLine = kit.Text(block, '', 13, 'muted')
     specLine:SetPoint('TOPLEFT', greeting, 'BOTTOMLEFT', 0, -2)
