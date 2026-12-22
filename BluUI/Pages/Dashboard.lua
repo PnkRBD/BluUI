@@ -20,7 +20,6 @@ local SESSION_GAP = 120
 local DARK = CreateColor(0.027, 0.031, 0.047)
 local WHITE = CreateColor(1, 1, 1)
 local QUIET = CreateColor(1, 1, 1, 0.62)
-local GOLD = CreateColor(0.94, 0.78, 0.36)
 
 local SHADES = {
 	{ top = 0.22, bottom = 0.58, topAlpha = 0, bottomAlpha = 0.8 },
@@ -728,7 +727,7 @@ local function BuildVaultPainting(accordion, row)
 	local art = row.art
 	painting.row = row
 	painting.name:SetText(row.label)
-	Tint(painting.note, GOLD)
+	Tint(painting.note, WHITE)
 	painting:SetArt({
 		texture = art.file, share = 0.84, focus = art.focus, shape = SCREEN_SHAPE / (art.bottom - art.top),
 		left = 0, right = 1, top = art.top, bottom = art.bottom,
