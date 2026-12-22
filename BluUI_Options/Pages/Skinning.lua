@@ -7,6 +7,7 @@ BUI.SkinningPage = {}
 
 local ICON_SIZE = 22
 local ICON_ROOM = 24
+local ICON_GAP = 10
 local DROPDOWN_WIDTH = 170
 local BUTTON_ROOM = 150
 local RELOAD_SKINS = { chat = true, objectivetracker = true }
@@ -18,9 +19,9 @@ local POSITION_MODES = {
 
 local Window, Repaint = BUI.OptionsKit.Window, BUI.OptionsKit.Repaint
 
-local function CellIcon(ui, cell, glyph, tip, onClick, active)
+local function RowIcon(ui, row, glyph, tip, onClick, active)
 	local window = Window()
-	local button = CreateFrame('Button', nil, cell)
+	local button = CreateFrame('Button', nil, row)
 	button:SetSize(ICON_SIZE, ICON_SIZE)
 	local icon = ui.Glyph(button, glyph, 13, 'muted')
 	icon:SetPoint('CENTER')
@@ -41,15 +42,15 @@ local function CellIcon(ui, cell, glyph, tip, onClick, active)
 	return button
 end
 
-local function FramesBoard(ui, parent, width)
+local function AddFrames(ui, board)
 	local MoveFrames = BUI.MoveFrames
-	local board = ui.Board(parent, width, { title = 'Blizzard frames', description = 'Click and hold on a Blizzard window to drag it, and choose what happens to it once you let go.' })
+	board:AddCaption('Blizzard frames', 'Click and hold on a Blizzard window to drag it, and choose what happens to it once you let go.')
 	if MoveFrames.blockedBy then
 		board:AddRow('Handled by ' .. MoveFrames.blockedBy, MoveFrames.blockedBy .. ' is loaded, so BluUI leaves frame moving to it')
-		return board
+		return
 	end
 	local config = MoveFrames.GetConfig()
-	board:AddSwitch('Movable frames', function() return config.enabled end, function(enabled) MoveFrames.SetEnabled(enabled) end, 'Drag Blizzard windows by clicking and holding on them.')
+	board:AddSwitchRow('Movable frames', 'Drag Blizzard windows by clicking and holding on them', function() return config.enabled end, function(enabled) MoveFrames.SetEnabled(enabled) end)
 	local mode = board:AddRow('After a move', 'What happens to a window once you let go, toasts and popups always keep their spot', DROPDOWN_WIDTH)
 	ui.Menu(mode, DROPDOWN_WIDTH, {
 		entries = POSITION_MODES,
@@ -58,7 +59,6 @@ local function FramesBoard(ui, parent, width)
 	}):SetPoint('RIGHT', -ui.ROW_INSET, 0)
 	local saved = board:AddRow('Saved positions', 'Put every window back where Blizzard puts it', BUTTON_ROOM)
 	ui.Button(saved, 'Reset positions', 'control', function() MoveFrames.ResetPositions() end):SetPoint('RIGHT', -ui.ROW_INSET, 0)
-	return board
 end
 
 local function ConfirmReload(info)
@@ -79,51 +79,47 @@ local function AllSkins(order, enabled)
 	return true
 end
 
-local function SkinsBoard(ui, parent, width)
+local function AddSkins(ui, board)
 	local Skin = BUI.Skinning
 	local registry, order = Skin.GetSkinRegistry()
-	local board = ui.Board(parent, width, {
-		stacked = true,
-		title = 'Skins',
-		description = 'Hover a name for what it covers. Skins added in an update start off and are marked new.',
-		buttons = {
-			{ text = 'All off', icon = 'check', active = function() return AllSkins(order, false) end, onClick = function()
-				Skin.SetAllSkinsEnabled(false)
-				Repaint()
-			end },
-			{ text = 'All on', icon = 'check', active = function() return AllSkins(order, true) end, onClick = function()
-				Skin.SetAllSkinsEnabled(true)
-				Repaint()
-			end },
-		},
+
+	board:AddCaption('Skins', 'Hover a name for what it covers. Skins added in an update start off and are marked new.', {
+		{ text = 'All off', icon = 'check', active = function() return AllSkins(order, false) end, onClick = function()
+			Skin.SetAllSkinsEnabled(false)
+			Repaint()
+		end },
+		{ text = 'All on', icon = 'check', active = function() return AllSkins(order, true) end, onClick = function()
+			Skin.SetAllSkinsEnabled(true)
+			Repaint()
+		end },
 	})
 	for _, id in ipairs(order) do
 		local info = registry[id]
 		local tag
 		local icons = (info.unlock and 1 or 0) + ((info.page or info.settings) and 1 or 0)
-		local _, cell = board:AddSwitch(info.name, function() return Skin.IsSkinEnabled(id) end, function(enabled)
+		local switch, row, title = board:AddSwitchRow(info.name, info.description, function() return Skin.IsSkinEnabled(id) end, function(enabled)
 			Skin.SetSkinEnabled(id, enabled)
 			Repaint()
 			if tag then tag:Hide() end
 			if not enabled and RELOAD_SKINS[id] then ConfirmReload(info) end
-		end, info.description, icons * ICON_ROOM)
+		end, icons * ICON_ROOM)
 		local mark = Skin.IsSkinNew(id) and 'NEW' or info.newLook and 'NEW LOOK'
 		if mark then
-			local text = ui.Text(cell, mark, 9, mark == 'NEW' and 'accent' or 'positive')
-			text:SetPoint('LEFT', cell.label, 'LEFT', math.ceil(cell.label:GetStringWidth()) + 6, 0)
+			local text = ui.Text(row, mark, 9, mark == 'NEW' and 'accent' or 'positive')
+			text:SetPoint('LEFT', title, 'LEFT', math.ceil(title:GetStringWidth()) + 6, 0)
 			if mark == 'NEW' then tag = text end
 		end
-		local anchor
+		local cog
 		if info.page then
-			anchor = CellIcon(ui, cell, 'cog', 'Settings', function() BUI.PageEngine.NavigateToID(info.page) end)
+			cog = RowIcon(ui, row, 'cog', 'Settings', function() BUI.PageEngine.NavigateToID(info.page) end)
 		elseif info.settings then
 			local popover = { title = info.name, options = info.settings }
-			anchor = CellIcon(ui, cell, 'cog', 'Settings', function() ui.Popover(anchor, popover, Repaint) end)
+			cog = RowIcon(ui, row, 'cog', 'Settings', function() ui.Popover(cog, popover, Repaint) end)
 		end
-		if anchor then anchor:SetPoint('RIGHT', -4, 0) end
+		if cog then cog:SetPoint('RIGHT', switch, 'LEFT', -ICON_GAP, 0) end
 		if info.unlock then
-			local eye = CellIcon(ui, cell, 'eye', info.unlock.tooltip, function() info.unlock.set(not info.unlock.get()) end, info.unlock.get)
-			if anchor then eye:SetPoint('RIGHT', anchor, 'LEFT', 0, 0) else eye:SetPoint('RIGHT', -4, 0) end
+			local eye = RowIcon(ui, row, 'eye', info.unlock.tooltip, function() info.unlock.set(not info.unlock.get()) end, info.unlock.get)
+			eye:SetPoint('RIGHT', cog or switch, 'LEFT', cog and 0 or -ICON_GAP, 0)
 		end
 	end
 
@@ -137,9 +133,16 @@ local function SkinsBoard(ui, parent, width)
 			Repaint()
 		end)
 	end
-	return board
 end
 
 function BUI.SkinningPage.Sections(ui, _, parent, width)
-	return { FramesBoard(ui, parent, width), SkinsBoard(ui, parent, width) }
+	local board = ui.Board(parent, width, {
+		stacked = true,
+		compact = true,
+		title = 'Skinning',
+		description = 'Move Blizzard windows and give them the BluUI look. Hover a name for what it covers.',
+	})
+	AddFrames(ui, board)
+	AddSkins(ui, board)
+	return { board }
 end

@@ -5,14 +5,13 @@ local Controls = BUILib.Controls
 local Modals = BUILib.Modals
 local Toast = BUILib.Toast
 
-local FIRST_COLUMN = 370
-local SECOND_COLUMN = 450
-local COLORS_COLUMN = 267
-local FONTS_COLUMN = 344
 local DROPDOWN_WIDTH = 112
 local PRESET_DROPDOWN_WIDTH = 140
-local SWATCH_SIZE = 28
 local FONT_DROPDOWN_WIDTH = 200
+local SWATCH_SIZE = 22
+local BUTTON_GAP = 10
+local SAVED_ROOM = 300
+local SAVED_SWATCH_GAP = 90
 local OPACITY_STEPS = { 100, 98, 97, 95, 90, 85, 80, 70, 50, 30, 20, 10 }
 local WINDOW_SCALE_STEPS = { 120, 110, 100, 95, 90, 85, 80, 75, 70 }
 
@@ -31,6 +30,7 @@ local PRESETS = {
 }
 local PRESET_ROLES = { 'page', 'bar', 'sidebar', 'sidebarEdge' }
 local FONT_ROLES = {
+	{ role = 'base', name = 'Font', sub = 'Every kind of text, unless it picks its own below', main = true },
 	{ role = 'title', name = 'Titles', sub = 'Bold text: headings, names and the window name' },
 	{ role = 'body', name = 'Descriptions', sub = 'Copy under titles and values in tables' },
 	{ role = 'hint', name = 'Hints', sub = 'Column headings, captions and placeholders' },
@@ -388,140 +388,115 @@ local function SavedColor(theme, role)
 	return color[1], color[2], color[3], color[4] or 1
 end
 
-local function ColorRow(ui, section, entry)
-	ui.ColorRow(section, {
-		name = entry.name, sub = entry.sub, hexX = FIRST_COLUMN, opacityX = SECOND_COLUMN,
+local function ColorNote(theme)
+	return 'Colors: ' .. CountText(Count(theme.dark)) .. '. Fonts: ' .. CountText(Count(theme.fonts))
+end
+
+local function AddColorRow(board, entry)
+	board:AddColor(entry.name, entry.sub, {
 		get = function() return Window():Color(entry.role) end,
 		custom = function() return IsCustom(entry.role) end,
 		pick = function(anchor) PickRole(entry.role, anchor) end,
 		reset = function() SetRole(entry.role, nil) end,
-		items = function(anchor)
-			local custom = IsCustom(entry.role)
-			return {
-				{ text = 'Default', checked = not custom, callback = function() SetRole(entry.role, nil) end },
-				{ text = 'Custom color', checked = custom, callback = function() PickRole(entry.role, anchor) end },
-			}
-		end,
 	})
+end
+
+local function PercentItems(steps, current, onPick)
+	local items = {}
+	for _, step in ipairs(steps) do
+		items[#items + 1] = { text = step .. '%', checked = step == current, callback = function() onPick(step) end }
+	end
+	return items
 end
 
 local function WindowScale()
 	return BUI.db.global.windowScale
 end
 
-local function WindowSection(ui, parent, width)
-	local section = ui.Section(parent, width, {
-		stacked = true,
-		title = 'Window',
-		description = 'How big this settings window is on your screen. Every page, menu and popup scales with it.',
-		columns = { { 'Name', ui.AVATAR_X }, { 'Size', SECOND_COLUMN } },
-	})
-	local row = section:AddRow('Window size scale smaller bigger')
-	ui.IconAvatar(row, SWATCH_SIZE, 'resize'):SetPoint('LEFT', ui.AVATAR_X, 0)
-	ui.RowTitle(row, 'Size', 'Shrink or grow the whole window', ui.NAME_X)
-	local value = ui.Cell(row, '', SECOND_COLUMN)
-	local reset = ui.IconButton(row, 'reset', 'Back to full size', function() BUI.PageEngine.SetWindowScale(100) Repaint() end)
-	reset:SetPoint('RIGHT', -(ui.ROW_INSET - 2), 0)
-	local dropdown = ui.Dropdown(row, DROPDOWN_WIDTH, function()
-		local items = {}
-		for _, step in ipairs(WINDOW_SCALE_STEPS) do
-			items[#items + 1] = { text = step .. '%', checked = WindowScale() == step, callback = function()
-				BUI.PageEngine.SetWindowScale(step)
-				Repaint()
-			end }
-		end
-		return items
-	end)
-	dropdown:SetPoint('RIGHT', reset, 'LEFT', -10, 0)
-	ui.Bind(row, function()
-		value:SetText(WindowScale() .. '%')
-		dropdown.label:SetText(WindowScale() .. '%')
-		reset:SetActive(WindowScale() ~= 100)
-	end)
-	return section
+local function SetWindowScale(percent)
+	BUI.PageEngine.SetWindowScale(percent)
+	Repaint()
 end
 
-local function PresetSection(ui, parent, width, page)
-	local window = Window()
-	local section = ui.Section(parent, width, {
-		stacked = true,
-		title = 'Presets',
-		description = 'Start from a finished look. A preset keeps your border as it is and clears the other color overrides for that mode.',
-		columns = { { 'Preset', ui.AVATAR_X } },
+local function AddSizeRow(board)
+	board:AddPicker('Size', 'Shrink or grow the whole window. Every page, menu and popup scales with it.', {
+		width = DROPDOWN_WIDTH,
+		search = 'Window size scale smaller bigger',
+		items = function() return PercentItems(WINDOW_SCALE_STEPS, WindowScale(), SetWindowScale) end,
+		label = function() return WindowScale() .. '%' end,
+		custom = function() return WindowScale() ~= 100 end,
+		resetTip = 'Back to full size',
+		reset = function() SetWindowScale(100) end,
 	})
-	local row = section:AddRow('Preset look')
+end
+
+local function LookItems(page)
+	local active = ActiveLook()
+	local items = {}
+	for _, preset in ipairs(PRESETS) do
+		items[#items + 1] = { text = preset.name, checked = preset == active, callback = function() ApplyPreset(preset) end }
+	end
+
+	local saved = SavedThemes()
+	if #saved > 0 then items[#items + 1] = { title = 'Saved' } end
+	for _, entry in ipairs(saved) do
+		items[#items + 1] = { text = entry.name, checked = entry == active, callback = function() ApplySaved(entry, page) end }
+	end
+	return items
+end
+
+local function AddPresetRow(ui, board, page)
+	board:AddPicker('Preset', 'A finished look for the whole window. It keeps your border and clears your other color changes.', {
+		width = PRESET_DROPDOWN_WIDTH,
+		sample = ui.SplitSwatch,
+		paint = function(swatch)
+			swatch.left:SetVertexColor(Window():Color('page'))
+			swatch.right:SetVertexColor(Window():Color('text'))
+		end,
+		items = function() return LookItems(page) end,
+		label = function()
+			local active = ActiveLook()
+			return active and active.name or 'Custom'
+		end,
+		custom = HasOverrides,
+		resetTip = 'Back to the default colors',
+		reset = ResetAll,
+	})
+end
+
+local function AddSavedRow(ui, board, page, index, entry)
+	local row = board:AddRow(entry.name, 'Saved ' .. date('%d %b %Y', entry.time) .. '. ' .. ColorNote(entry.theme) .. '.', SAVED_ROOM)
+
+	local forget = ui.IconButton(row, 'delete', 'Forget this theme', function() ForgetSaved(index, entry, page) end, 'danger')
+	forget:SetPoint('RIGHT', -ui.ROW_INSET, 0)
+	local export = ui.Button(row, 'Export', 'secondary', function() ExportSaved(entry) end, 'copy')
+	export:SetPoint('RIGHT', forget, 'LEFT', -BUTTON_GAP, 0)
+	local apply = ui.Button(row, 'Apply', 'primary', function() ApplySaved(entry, page) end)
+	apply:SetPoint('RIGHT', export, 'LEFT', -BUTTON_GAP, 0)
+	local applied = ui.Status(row, 'Applied')
+	applied:SetPoint('RIGHT', export, 'LEFT', -BUTTON_GAP, 0)
+
 	local swatch = ui.SplitSwatch(row, SWATCH_SIZE)
-	swatch:SetPoint('LEFT', ui.AVATAR_X, 0)
-	ui.RowTitle(row, 'Preset', 'A finished look for the whole window', ui.NAME_X)
-	local reset = ui.IconButton(row, 'reset', 'Back to the default colors', ResetAll)
-	reset:SetPoint('RIGHT', -(ui.ROW_INSET - 2), 0)
-	local dropdown = ui.Dropdown(row, PRESET_DROPDOWN_WIDTH, function()
-		local active = ActiveLook()
-		local items = {}
-		for _, preset in ipairs(PRESETS) do
-			items[#items + 1] = { text = preset.name, checked = preset == active, callback = function() ApplyPreset(preset) end }
-		end
-		local saved = SavedThemes()
-		if #saved > 0 then
-			items[#items + 1] = { title = 'Saved' }
-			for _, entry in ipairs(saved) do
-				items[#items + 1] = { text = entry.name, checked = entry == active, callback = function() ApplySaved(entry, page) end }
-			end
-		end
-		return items
-	end)
-	dropdown:SetPoint('RIGHT', reset, 'LEFT', -10, 0)
+	swatch:SetPoint('RIGHT', export, 'LEFT', -SAVED_SWATCH_GAP, 0)
+	swatch.left:SetVertexColor(SavedColor(entry.theme, 'page'))
+	swatch.right:SetVertexColor(SavedColor(entry.theme, 'text'))
+
 	ui.Bind(row, function()
-		local active = ActiveLook()
-		dropdown.label:SetText(active and active.name or 'Custom')
-		reset:SetActive(HasOverrides())
-		swatch.left:SetVertexColor(window:Color('page'))
-		swatch.right:SetVertexColor(window:Color('text'))
+		local active = ActiveLook() == entry
+		apply:SetShown(not active)
+		applied:SetShown(active)
 	end)
-	return section
 end
 
-local function SavedSection(ui, parent, width, page)
-	local section = ui.Section(parent, width, {
-		stacked = true,
-		title = 'Saved themes',
-		description = 'Keep the look you have now under a name, bring it back later, or pass it on as a string.',
-		columns = { { 'Name', ui.AVATAR_X }, { 'Colors', COLORS_COLUMN }, { 'Fonts', FONTS_COLUMN } },
-		buttons = {
-			{ text = 'Import', onClick = function() ImportTheme(page) end },
-			{ text = 'Export', icon = 'copy', onClick = ExportCurrent },
-			{ style = 'primary', text = 'Save current', icon = 'save', onClick = function() SaveCurrent(page) end },
-		},
+local function AddSavedThemes(ui, board, page)
+	board:AddCaption('Saved themes', 'Keep the look you have now under a name, bring it back later, or pass it on as a string.', {
+		{ text = 'Import', onClick = function() ImportTheme(page) end },
+		{ text = 'Export', icon = 'copy', onClick = ExportCurrent },
+		{ style = 'primary', text = 'Save current', icon = 'save', onClick = function() SaveCurrent(page) end },
 	})
 	local saved = SavedThemes()
-	if #saved == 0 then
-		local row = section:AddRow('nothing saved yet')
-		ui.RowTitle(row, 'Nothing saved yet', 'Save current keeps the look you have now', ui.AVATAR_X)
-	end
-	for index, entry in ipairs(saved) do
-		local row = section:AddRow(entry.name)
-		local swatch = ui.SplitSwatch(row, SWATCH_SIZE)
-		swatch:SetPoint('LEFT', ui.AVATAR_X, 0)
-		swatch.left:SetVertexColor(SavedColor(entry.theme, 'page'))
-		swatch.right:SetVertexColor(SavedColor(entry.theme, 'text'))
-		ui.RowTitle(row, entry.name, 'Saved ' .. date('%d %b %Y', entry.time), ui.NAME_X)
-		ui.Cell(row, CountText(Count(entry.theme.dark)), COLORS_COLUMN)
-		ui.Cell(row, CountText(Count(entry.theme.fonts)), FONTS_COLUMN)
-		local forget = ui.IconButton(row, 'delete', 'Forget this theme', function() ForgetSaved(index, entry, page) end, 'danger')
-		forget:SetPoint('RIGHT', -(ui.ROW_INSET - 2), 0)
-		local export = ui.Button(row, 'Export', 'secondary', function() ExportSaved(entry) end, 'copy')
-		export:SetPoint('RIGHT', forget, 'LEFT', -10, 0)
-		local apply = ui.Button(row, 'Apply', 'primary', function() ApplySaved(entry, page) end)
-		apply:SetPoint('RIGHT', export, 'LEFT', -10, 0)
-		local applied = ui.Status(row, 'Applied')
-		applied:SetPoint('RIGHT', export, 'LEFT', -14, 0)
-		ui.Bind(row, function()
-			local active = ActiveLook() == entry
-			apply:SetShown(not active)
-			applied:SetShown(active)
-		end)
-	end
-	return section
+	if #saved == 0 then board:AddRow('Nothing saved yet', 'Save current keeps the look you have now') end
+	for index, entry in ipairs(saved) do AddSavedRow(ui, board, page, index, entry) end
 end
 
 local SEPARATORS = {
@@ -529,131 +504,96 @@ local SEPARATORS = {
 	{ value = 'solid', text = 'Solid' },
 }
 
-local function SeparatorName(value)
-	for _, entry in ipairs(SEPARATORS) do
-		if entry.value == value then return entry.text end
-	end
-end
-
 local function SetSeparators(value)
 	Store().separators = value ~= 'dotted' and value or nil
 	Touch(false)
 end
 
-local function SeparatorRow(ui, section)
-	local row = section:AddRow('Separators dotted solid lines')
-	ui.IconAvatar(row, SWATCH_SIZE, 'more'):SetPoint('LEFT', ui.AVATAR_X, 0)
-	ui.RowTitle(row, 'Separators', 'The lines under headers, tabs and sections', ui.NAME_X)
-	local value = ui.Cell(row, '', SECOND_COLUMN)
-	local reset = ui.IconButton(row, 'reset', 'Back to dotted', function() SetSeparators('dotted') end)
-	reset:SetPoint('RIGHT', -(ui.ROW_INSET - 2), 0)
-	local dropdown = ui.Dropdown(row, DROPDOWN_WIDTH, function()
-		local current = Window():Separators()
-		local items = {}
-		for _, entry in ipairs(SEPARATORS) do
-			items[#items + 1] = { text = entry.text, checked = entry.value == current, callback = function() SetSeparators(entry.value) end }
-		end
-		return items
-	end)
-	dropdown:SetPoint('RIGHT', reset, 'LEFT', -10, 0)
-	ui.Bind(row, function()
-		local current = Window():Separators()
-		value:SetText(SeparatorName(current))
-		dropdown.label:SetText(SeparatorName(current))
-		reset:SetActive(current ~= 'dotted')
-	end)
-end
-
-local function OpacityRow(ui, section, role)
-	local row = section:AddRow('Opacity see through')
-	ui.IconAvatar(row, SWATCH_SIZE, 'eye'):SetPoint('LEFT', ui.AVATAR_X, 0)
-	ui.RowTitle(row, 'Opacity', 'How much of the game shows through', ui.NAME_X)
-	local value = ui.Cell(row, '', SECOND_COLUMN)
-	local reset = ui.IconButton(row, 'reset', 'Back to default', function() SetOpacity(role, DefaultOpacity(role)) end)
-	reset:SetPoint('RIGHT', -(ui.ROW_INSET - 2), 0)
-	local dropdown = ui.Dropdown(row, DROPDOWN_WIDTH, function()
-		local current = Opacity(role)
-		local items = {}
-		for _, step in ipairs(OPACITY_STEPS) do
-			items[#items + 1] = { text = step .. '%', checked = current == step, callback = function() SetOpacity(role, step) end }
-		end
-		return items
-	end)
-	dropdown:SetPoint('RIGHT', reset, 'LEFT', -10, 0)
-	ui.Bind(row, function()
-		local current = Opacity(role)
-		value:SetText(current .. '%')
-		dropdown.label:SetText(current .. '%')
-		reset:SetActive(current ~= DefaultOpacity(role))
-	end)
-end
-
-local function FontRow(ui, section, page, role, name, sub, avatar, sameAs)
-	local row = section:AddRow(name .. ' ' .. sub)
-	avatar(row):SetPoint('LEFT', ui.AVATAR_X, 0)
-	ui.RowTitle(row, name, sub, ui.NAME_X)
-	local reset = ui.IconButton(row, 'reset', sameAs and 'Back to the main font' or 'Back to the BluUI font', function() SetFontRole(role, nil, page) end)
-	reset:SetPoint('RIGHT', -(ui.ROW_INSET - 2), 0)
-	local dropdown = ui.Dropdown(row, FONT_DROPDOWN_WIDTH, function()
-		local current = FontName(role)
-		local items = {}
-		if sameAs then
-			items[1] = { text = sameAs, checked = current == nil, callback = function() SetFontRole(role, nil, page) end }
-		else
-			current = EffectiveFont(role)
-		end
-		for _, font in ipairs(BUI.BuildFontDropdownItems()) do
-			items[#items + 1] = { text = font.text, fontPath = font.fontPath, checked = font.value == current, callback = function() SetFontRole(role, font.value, page) end }
-		end
-		return items
-	end)
-	dropdown:SetPoint('RIGHT', reset, 'LEFT', -10, 0)
-	ui.Bind(row, function()
-		dropdown.label:SetText(EffectiveFont(role))
-		reset:SetActive(FontName(role) ~= nil)
-	end)
-end
-
-local function FontSection(ui, parent, width, page)
-	local section = ui.Section(parent, width, {
-		stacked = true,
-		title = 'Fonts',
-		description = 'Pick a font for the whole window, then give any kind of text its own face if you want.',
-		columns = { { 'Name', ui.AVATAR_X } },
-		buttons = { { text = 'Reset', icon = 'reset', onClick = function() ResetFonts(page) end } },
+local function AddSeparatorRow(board)
+	board:AddPicker('Separators', 'The lines under headers, tabs and sections', {
+		width = DROPDOWN_WIDTH,
+		search = 'Separators dotted solid lines',
+		items = function()
+			local current = Window():Separators()
+			local items = {}
+			for _, entry in ipairs(SEPARATORS) do
+				items[#items + 1] = { text = entry.text, checked = entry.value == current, callback = function() SetSeparators(entry.value) end }
+			end
+			return items
+		end,
+		label = function() return Window():Separators() == 'solid' and 'Solid' or 'Dotted' end,
+		custom = function() return Window():Separators() ~= 'dotted' end,
+		resetTip = 'Back to dotted',
+		reset = function() SetSeparators('dotted') end,
 	})
-	FontRow(ui, section, page, 'base', 'Font', 'Every kind of text, unless it picks its own below', function(row) return ui.IconAvatar(row, SWATCH_SIZE, 'text') end)
-	for _, entry in ipairs(FONT_ROLES) do
-		FontRow(ui, section, page, entry.role, entry.name, entry.sub, function(row) return ui.Initials(row, SWATCH_SIZE, 'Aa', entry.role) end, 'Same as Font')
+end
+
+local function AddOpacityRow(board, entry)
+	local role = entry.role
+	board:AddPicker(entry.name .. ' opacity', 'How much of the game shows through', {
+		width = DROPDOWN_WIDTH,
+		search = entry.name .. ' opacity see through',
+		items = function() return PercentItems(OPACITY_STEPS, Opacity(role), function(percent) SetOpacity(role, percent) end) end,
+		label = function() return Opacity(role) .. '%' end,
+		custom = function() return Opacity(role) ~= DefaultOpacity(role) end,
+		resetTip = 'Back to default',
+		reset = function() SetOpacity(role, DefaultOpacity(role)) end,
+	})
+end
+
+local function AddFontRow(board, page, entry)
+	local role = entry.role
+	board:AddPicker(entry.name, entry.sub, {
+		width = FONT_DROPDOWN_WIDTH,
+		items = function()
+			local current = entry.main and EffectiveFont(role) or FontName(role)
+			local items = {}
+			if not entry.main then
+				items[1] = { text = 'Same as Font', checked = current == nil, callback = function() SetFontRole(role, nil, page) end }
+			end
+			for _, font in ipairs(BUI.BuildFontDropdownItems()) do
+				items[#items + 1] = { text = font.text, fontPath = font.fontPath, checked = font.value == current, callback = function() SetFontRole(role, font.value, page) end }
+			end
+			return items
+		end,
+		label = function() return EffectiveFont(role) end,
+		custom = function() return FontName(role) ~= nil end,
+		resetTip = entry.main and 'Back to the BluUI font' or 'Back to the main font',
+		reset = function() SetFontRole(role, nil, page) end,
+	})
+end
+
+local function AddColorGroup(board, group)
+	board:AddCaption(group.title, group.description, {
+		{ text = 'Reset', icon = 'reset', onClick = function() ResetRoles(group.roles) end },
+	})
+	for _, entry in ipairs(group.roles) do
+		AddColorRow(board, entry)
+		if entry.opacity then AddOpacityRow(board, entry) end
 	end
-	return section
+	if group.separators then AddSeparatorRow(board) end
 end
 
 local function ThemeSections(ui, _, parent, width, page)
-	local sections = {}
-	sections[#sections + 1] = WindowSection(ui, parent, width)
-	sections[#sections + 1] = PresetSection(ui, parent, width, page)
-	sections[#sections + 1] = SavedSection(ui, parent, width, page)
-	sections[#sections + 1] = FontSection(ui, parent, width, page)
+	local board = ui.Board(parent, width, {
+		stacked = true,
+		compact = true,
+		title = 'Theme',
+		description = 'The size, colors and fonts of every BluUI window. Hover a name to see what it changes.',
+	})
+	board:AddCaption('Window')
+	AddSizeRow(board)
+	AddPresetRow(ui, board, page)
 
-	for _, spec in ipairs(COLOR_SECTIONS) do
-		local section = ui.Section(parent, width, {
-			stacked = true,
-			title = spec.title,
-			description = spec.description,
-			columns = { { 'Name', ui.AVATAR_X }, { 'Hex', FIRST_COLUMN }, { 'Opacity', SECOND_COLUMN } },
-			buttons = {
-				{ text = 'Reset', icon = 'reset', onClick = function() ResetRoles(spec.roles) end },
-			},
-		})
-		for _, entry in ipairs(spec.roles) do
-			ColorRow(ui, section, entry)
-			if entry.opacity then OpacityRow(ui, section, entry.role) end
-		end
-		if spec.separators then SeparatorRow(ui, section) end
-		sections[#sections + 1] = section
-	end
-	return sections
+	AddSavedThemes(ui, board, page)
+
+	board:AddCaption('Fonts', 'Pick a font for the whole window, then give any kind of text its own face if you want.', {
+		{ text = 'Reset', icon = 'reset', onClick = function() ResetFonts(page) end },
+	})
+	for _, entry in ipairs(FONT_ROLES) do AddFontRow(board, page, entry) end
+
+	for _, group in ipairs(COLOR_SECTIONS) do AddColorGroup(board, group) end
+	return { board }
 end
 
 BUI.ThemePage = { Sections = ThemeSections }

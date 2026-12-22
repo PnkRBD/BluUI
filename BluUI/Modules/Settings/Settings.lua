@@ -543,67 +543,72 @@ end
 
 Settings.checkboxSections = {
     { header = "Looting", items = {
-        { db = "automation", key = "fasterLooting", label = "Faster Looting", toggle = "ToggleFasterLooting" },
-        { label = "Auto-Loot All", cvar = "autoLootDefault" },
-        { db = "automation", key = "sellJunk", label = "Auto-Sell Junk", toggle = "ToggleSellJunk" },
+        { db = "automation", key = "fasterLooting", label = "Faster Looting", sub = "Takes everything the moment the loot opens", toggle = "ToggleFasterLooting" },
+        { label = "Auto-Loot All", sub = "Loots everything without holding a key", cvar = "autoLootDefault" },
+        { db = "automation", key = "sellJunk", label = "Auto-Sell Junk", sub = "Sells grey items when you open a vendor", toggle = "ToggleSellJunk" },
     }},
     { header = "Merchant", items = {
-        { db = "automation", key = "autoRepair", label = "Auto-Repair", toggle = "ToggleAutoRepair" },
-        { db = "automation", key = "autoRepairGuildFunds", label = "Use Guild Funds" },
-        { db = "automation", key = "autoRepairShowSummary", label = "Show Repair Cost" },
+        { db = "automation", key = "autoRepair", label = "Auto-Repair", sub = "Repairs when you open a vendor who can", toggle = "ToggleAutoRepair" },
+        { db = "automation", key = "autoRepairGuildFunds", label = "Use Guild Funds", sub = "Guild money first, then your own" },
+        { db = "automation", key = "autoRepairShowSummary", label = "Show Repair Cost", sub = "Prints the cost in chat" },
     }},
     { header = "Questing", items = {
-        { db = "automation", key = "autoAcceptQuests", label = "Auto-Accept & Gossip", toggle = "ToggleAutoAcceptQuests" },
-        { db = "automation", key = "autoCompleteQuests", label = "Auto-Complete", toggle = "ToggleAutoCompleteQuests" },
-        { db = "interface", key = "fasterMovieSkip", label = "Skip Movies", toggle = "ToggleFasterMovieSkip" },
+        { db = "automation", key = "autoAcceptQuests", label = "Auto-Accept & Gossip", sub = "Accepts quests and picks quest dialogue", toggle = "ToggleAutoAcceptQuests" },
+        { db = "automation", key = "autoCompleteQuests", label = "Auto-Complete", sub = "Turns quests in and takes the reward that sells for the most", toggle = "ToggleAutoCompleteQuests" },
+        { db = "interface", key = "fasterMovieSkip", label = "Skip Movies", sub = "Skips movies and cutscenes as they start", toggle = "ToggleFasterMovieSkip" },
     }},
     { header = "Casting", items = {
-        { db = "automation", key = "castOnKeyDown", label = "Cast on Key Down", fn = "ToggleCastOnKeyDown", cvarInit = "ActionButtonUseKeyDown" },
-        { db = "automation", key = "autoKeystone", label = "Auto Keystone", toggle = "ToggleAutoKeystone" },
-        { db = "automation", key = "autoDismount", label = "Skyriding Dismount on the Ground", toggle = "ToggleAutoDismount" },
+        { db = "automation", key = "castOnKeyDown", label = "Cast on Key Down", sub = "Cast when you press the key, not when you let go", fn = "ToggleCastOnKeyDown", cvarInit = "ActionButtonUseKeyDown" },
+        { db = "automation", key = "autoKeystone", label = "Auto Keystone", sub = "Puts your key in the slot for you", toggle = "ToggleAutoKeystone" },
+        { db = "automation", key = "autoDismount", label = "Skyriding Dismount on the Ground", sub = "Skyriding abilities dismount you while you are on the ground", toggle = "ToggleAutoDismount" },
         { type = "slider", db = "automation", key = "spellQueueWindow",  label = "Spell Queue (ms)", sub = "Queue the next spell this early", min = 0, max = 400, fn = "SetSpellQueueWindow", cvarInit = "SpellQueueWindow" },
     }},
     { header = "Combat Logging", items = {
-        { db = "combatLogging", key = "enabled",         label = "Auto Combat Log",   fn = "RefreshCombatLogging" },
-        { db = "combatLogging", key = "raids",           label = "Raids",             fn = "RefreshCombatLogging" },
-        { db = "combatLogging", key = "mythicPlus",      label = "Mythic & Mythic+",  fn = "RefreshCombatLogging" },
-        { db = "combatLogging", key = "otherDungeons",   label = "Other Dungeons",    fn = "RefreshCombatLogging" },
-        { db = "combatLogging", key = "delves",          label = "Delves",            fn = "RefreshCombatLogging" },
-        { db = "combatLogging", key = "arenas",          label = "Arenas",            fn = "RefreshCombatLogging" },
-        { db = "combatLogging", key = "battlegrounds",   label = "Battlegrounds",     fn = "RefreshCombatLogging" },
-        { db = "combatLogging", key = "advancedLogging", label = "Advanced Logging",  fn = "RefreshCombatLogging" },
-        { db = "combatLogging", key = "chatMessage",     label = "Chat Alerts",       fn = "RefreshCombatLogging" },
-        { db = "combatLogging", key = "showIndicator",   label = "Logging Indicator", fn = "RefreshCombatLogging" },
+        { db = "combatLogging", key = "enabled",         label = "Auto Combat Log", sub = "Starts and stops the log in the places you turn on below", fn = "RefreshCombatLogging" },
+        { db = "combatLogging", key = "raids",           label = "Raids", sub = "Log raids", fn = "RefreshCombatLogging" },
+        { db = "combatLogging", key = "mythicPlus",      label = "Mythic & Mythic+", sub = "Log Mythic dungeons and keys", fn = "RefreshCombatLogging" },
+        { db = "combatLogging", key = "otherDungeons",   label = "Other Dungeons", sub = "Log every other dungeon difficulty", fn = "RefreshCombatLogging" },
+        { db = "combatLogging", key = "delves",          label = "Delves", sub = "Log delves", fn = "RefreshCombatLogging" },
+        { db = "combatLogging", key = "arenas",          label = "Arenas", sub = "Log arenas", fn = "RefreshCombatLogging" },
+        { db = "combatLogging", key = "battlegrounds",   label = "Battlegrounds", sub = "Log battlegrounds", fn = "RefreshCombatLogging" },
+        { db = "combatLogging", key = "advancedLogging", label = "Advanced Logging", sub = "Adds the extra detail log sites need", fn = "RefreshCombatLogging" },
+        { db = "combatLogging", key = "chatMessage",     label = "Chat Alerts", sub = "Says in chat when logging starts and stops", fn = "RefreshCombatLogging" },
+        { db = "combatLogging", key = "showIndicator",   label = "Logging Indicator", sub = "A small marker while the log runs", fn = "RefreshCombatLogging" },
         { type = "button", label = "Indicator Position", sub = "Unlock it, drag it into place, lock it again", buttonText = "Unlock / Lock", fn = "MoveCombatLogIndicator" },
     }},
     { header = "Target Combat Text", items = {
-        { fct = true, cvar = "floatingCombatTextCombatDamage_v2",                label = "Damage Numbers" },
-        { fct = true, cvar = "floatingCombatTextCombatHealing_v2",               label = "Healing Numbers" },
-        { fct = true, cvar = "floatingCombatTextCombatLogPeriodicSpells_v2",     label = "Periodic Spells" },
-        { fct = true, cvar = "floatingCombatTextPetMeleeDamage_v2",              label = "Pet Damage" },
-        { fct = true, cvar = "floatingCombatTextCombatHealingAbsorbTarget_v2",   label = "Healing Absorbs" },
-        { fct = true, cvar = "floatingCombatTextCombatDamageDirectionalScale_v2", label = "Directional Damage" },
+        { fct = true, cvar = "floatingCombatTextCombatDamage_v2",                label = "Damage Numbers", sub = "Your damage over the target" },
+        { fct = true, cvar = "floatingCombatTextCombatHealing_v2",               label = "Healing Numbers", sub = "Your healing over the target" },
+        { fct = true, cvar = "floatingCombatTextCombatLogPeriodicSpells_v2",     label = "Periodic Spells", sub = "Damage from your bleeds, poisons and other effects over time" },
+        { fct = true, cvar = "floatingCombatTextPetMeleeDamage_v2",              label = "Pet Damage", sub = "Damage from your pets" },
+        { fct = true, cvar = "floatingCombatTextCombatHealingAbsorbTarget_v2",   label = "Healing Absorbs", sub = "Shields you put on the target" },
+        { fct = true, cvar = "floatingCombatTextCombatDamageDirectionalScale_v2", label = "Directional Damage", sub = "Numbers fly off in the direction of the hit" },
         { fct = true, type = "slider", cvar = "WorldTextScale_v2", label = "World Text Scale", sub = "Size of the floating numbers", min = 0.5, max = 2.5, step = 0.1 },
     }},
     { header = "Social", items = {
-        { db = "social", key = "autoAcceptParty", label = "Auto-Accept Party", toggle = "ToggleAutoAcceptParty" },
-        { db = "social", key = "includeGuild", label = "Include Guild" },
-        { db = "social", key = "autoConfirmRole", label = "Auto-Confirm Role", toggle = "ToggleAutoConfirmRole" },
+        { db = "social", key = "autoAcceptParty", label = "Auto-Accept Party", sub = "Accepts invites from Battle.net friends", toggle = "ToggleAutoAcceptParty" },
+        { db = "social", key = "includeGuild", label = "Include Guild", sub = "Accepts invites from guild members too" },
+        { db = "social", key = "autoConfirmRole", label = "Auto-Confirm Role", sub = "Confirms your role when your group queues", toggle = "ToggleAutoConfirmRole" },
     }},
     { header = "Interface", items = {
-        { db = "interface", key = "easyItemDestroy", label = "Easy Item Destroy", toggle = "ToggleEasyItemDestroy" },
-        { db = "interface", key = "hideTalkingFrame", label = "Hide Talking Head", toggle = "ToggleHideTalkingFrame" },
-        { db = "interface", key = "hideRestedSleep", label = "Hide Rested Zzz", toggle = "ToggleHideRestedSleep" },
-        { db = "interface", key = "hideZoneText", label = "Hide Zone Text", toggle = "ToggleHideZoneText" },
-        { db = "interface", key = "hideErrorMessages", label = "Hide Error Msgs", toggle = "ToggleHideErrorMessages" },
+        { db = "interface", key = "easyItemDestroy", label = "Easy Item Destroy", sub = "Delete an item without typing DELETE", toggle = "ToggleEasyItemDestroy" },
+        { db = "interface", key = "hideTalkingFrame", label = "Hide Talking Head", sub = "The talking portrait that pops up during quests", toggle = "ToggleHideTalkingFrame" },
+        { db = "interface", key = "hideRestedSleep", label = "Hide Rested Zzz", sub = "The Zzz on Blizzard's player frame while you rest", toggle = "ToggleHideRestedSleep" },
+        { db = "interface", key = "hideZoneText", label = "Hide Zone Text", sub = "The big zone name when you enter an area", toggle = "ToggleHideZoneText" },
+        { db = "interface", key = "hideErrorMessages", label = "Hide Error Msgs", sub = 'Red text like "Not enough mana"', toggle = "ToggleHideErrorMessages" },
     }},
     { header = "Auction House", items = {
-        { db = "automation", key = "ahCurrentExpansionOnly", label = "Current Expansion Only", toggle = "ToggleAHCurrentExpansion" },
+        { db = "automation", key = "ahCurrentExpansionOnly", label = "Current Expansion Only", sub = "Turns that filter on every time you open the auction house", toggle = "ToggleAHCurrentExpansion" },
+        { db = "automation", key = "ahRestockPanel", label = "Recipes and Restock Panel", sub = "Your saved recipes and restock list beside the auction house", fn = "RefreshRestockPanel" },
     }},
 }
 
 function Settings.RefreshCombatLogging()
     BUI.CombatLogging.Refresh()
+end
+
+function Settings.RefreshRestockPanel()
+    BUI.SavedRecipes.ApplyPanelSetting()
 end
 
 function Settings.MoveCombatLogIndicator()

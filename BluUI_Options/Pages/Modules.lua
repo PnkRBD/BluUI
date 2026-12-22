@@ -37,7 +37,7 @@ end
 
 local function Pending(key)
 	if BUI.ModuleControls[key] then return false end
-	return BUI.IsModuleEnabled(key) ~= (BUI.BootedModules()[key] ~= false)
+	return BUI.IsModuleEnabled(key) ~= (BUI.bootedModules[key] ~= false)
 end
 
 local function Set(entry, enabled)
@@ -87,6 +87,7 @@ end
 local function Sections(ui, _, parent, width)
 	local board = ui.Board(parent, width, {
 		stacked = true,
+		compact = true,
 		title = 'Modules',
 		description = 'Turn parts of BluUI on or off. Some only change after a /reload.',
 		buttons = {
@@ -97,8 +98,8 @@ local function Sections(ui, _, parent, width)
 	for _, section in ipairs(SECTIONS) do
 		board:AddCaption(section.caption)
 		for _, entry in ipairs(section.modules) do
-			local _, cell = board:AddSwitch(entry.name, function() return BUI.IsModuleEnabled(entry.key) end, function(enabled) Apply({ entry }, enabled) end, entry.sub)
-			ui.Bind(cell, function() cell.label:SetText(Pending(entry.key) and (entry.name .. ', after reload') or entry.name) end)
+			local _, row, title = board:AddSwitchRow(entry.name, entry.sub, function() return BUI.IsModuleEnabled(entry.key) end, function(enabled) Apply({ entry }, enabled) end)
+			ui.Bind(row, function() title:SetText(Pending(entry.key) and (entry.name .. ', after reload') or entry.name) end)
 		end
 	end
 	return { board }

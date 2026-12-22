@@ -8,7 +8,7 @@ local RAIL_GROUPS = {
 		{ id = 'combat', label = 'Combat', icon = 'power' },
 		{ id = 'interface', label = 'Interface', icon = 'eye' },
 		{ id = 'automation', label = 'Automation', icon = 'reload' },
-		{ id = 'mythicplus', label = 'Mythic+', icon = 'clock' },
+		{ id = 'mythicplus', label = 'Celebrations', icon = 'sparkle' },
 	} },
 	{ title = 'System', items = {
 		{ id = 'graphics', label = 'Graphics', icon = 'checker' },
@@ -37,10 +37,9 @@ local ABANDON_GAP = 0.3
 local ABANDON_TIMEOUT = 3
 
 local BOARDS = {
-	combat = { title = 'Combat', description = 'The numbers that float up over your target, casting feel, the keystone slot and how early the next spell queues.', headers = { 'Target Combat Text', 'Casting' } },
-	logging = { title = 'Combat logging', description = 'Start a combat log on its own in the content you pick, with a small indicator while it runs.', headers = { 'Combat Logging' } },
+	combat = { title = 'Combat', description = 'The numbers that float up over your target, casting, how early the next spell queues, and combat logs that start on their own.', headers = { 'Target Combat Text', 'Casting', 'Combat Logging' } },
 	interface = { title = 'Interface', description = 'Blizzard frames and messages you would rather not see, and a faster item delete.', headers = { 'Interface' } },
-	automation = { title = 'Automation', description = 'Loot, sell, repair, quest and accept invites without the clicks. Hold shift at a vendor or quest giver to skip it once.', headers = { 'Looting', 'Merchant', 'Questing', 'Auction House', 'Social' } },
+	automation = { title = 'Automation', description = 'Loot, sell, repair, quest and accept invites without the clicks. Hold shift to skip a repair or a quest once.', headers = { 'Looting', 'Merchant', 'Questing', 'Auction House', 'Social' } },
 }
 
 local FPS_CVARS = {
@@ -509,35 +508,33 @@ end
 
 local function ResetSettings()
 	Confirm('Reset All Settings', 'This will reset ALL BluUI settings to their defaults. This cannot be undone.', 'Reset', function()
-		BUI.GetAceDB():ResetDB()
+		BUI.db:ResetDB()
 		BUI.Reload()
 	end)
 end
 
+local function AddSetting(ui, board, item)
+	if item.type == 'slider' then
+		local row = board:AddRow(item.label, item.sub, SLIDER_WIDTH)
+		Slider(ui, row, item.min, item.max, item.step, function() return ReadNumber(item) end, function(value) WriteNumber(item, value) end)
+		return
+	end
+	if item.type == 'button' then
+		local row = board:AddRow(item.label, item.sub, BUTTON_ROOM)
+		ui.Button(row, item.buttonText, 'control', function() BUI.Settings[item.fn](BUI.Settings) end):SetPoint('RIGHT', -ui.ROW_INSET, 0)
+		return
+	end
+	local switch = board:AddSwitchRow(item.label, item.sub, function() return Read(item) end, function(checked) Write(item, checked) end)
+	if item.key then BUI.Settings._pageToggles[item.key] = switch.Refresh end
+end
+
 local function SettingBoard(ui, parent, width, spec)
 	BUI.Settings._pageToggles = BUI.Settings._pageToggles or {}
-	local board = ui.Board(parent, width, { title = spec.title, description = spec.description })
+	local board = ui.Board(parent, width, { stacked = true, compact = true, title = spec.title, description = spec.description })
 	local captions = #spec.headers > 1
 	for _, header in ipairs(spec.headers) do
 		if captions then board:AddCaption(header) end
-		local wide = {}
-		for _, item in ipairs(SectionNamed(header).items) do
-			if item.type then
-				wide[#wide + 1] = item
-			else
-				local switch = board:AddSwitch(item.label, function() return Read(item) end, function(checked) Write(item, checked) end)
-				if item.key then BUI.Settings._pageToggles[item.key] = switch.Refresh end
-			end
-		end
-		for _, item in ipairs(wide) do
-			if item.type == 'slider' then
-				local row = board:AddRow(item.label, item.sub, SLIDER_WIDTH)
-				Slider(ui, row, item.min, item.max, item.step, function() return ReadNumber(item) end, function(value) WriteNumber(item, value) end)
-			else
-				local row = board:AddRow(item.label, item.sub, BUTTON_ROOM)
-				ui.Button(row, item.buttonText, 'control', function() BUI.Settings[item.fn](BUI.Settings) end):SetPoint('RIGHT', -ui.ROW_INSET, 0)
-			end
-		end
+		for _, item in ipairs(SectionNamed(header).items) do AddSetting(ui, board, item) end
 	end
 	return board
 end
@@ -593,6 +590,7 @@ end
 
 local function GraphicsBoard(ui, parent, width)
 	local board = ui.Board(parent, width, {
+		stacked = true,
 		title = 'Graphics',
 		description = 'Performance presets for the graphics CVars. Your current values are backed up the first time one is applied, and Restore puts them back.',
 		buttons = {
@@ -668,7 +666,7 @@ local DANGER_ROWS = {
 		title = 'BluUI settings',
 		events = {},
 		read = function()
-			local db = BUI.GetAceDB()
+			local db = BUI.db
 			local saved = #db:GetProfiles()
 			return 1, ('%s, %d %s saved'):format(db:GetCurrentProfile(), saved, Plural(saved, 'profile', 'profiles'))
 		end,
@@ -732,18 +730,19 @@ local function CelebrationBoard(ui, parent, width)
 	local settings = BUI.GetDB().celebrations
 	local board = ui.Board(parent, width, {
 		stacked = true,
+		compact = true,
 		title = 'Celebrations',
 		description = 'Confetti across your screen when something goes right.',
 		buttons = { { text = 'Try it', icon = 'play', onClick = function() BUI.Celebrations.Test() end } },
 	})
-	board:AddSwitch('Timed keys', function() return settings.timedKey end, function(value) settings.timedKey = value end, 'When you finish a Mythic+ key in time')
-	board:AddSwitch('Raid bosses', function() return settings.raidBoss end, function(value) settings.raidBoss = value end, 'When your raid kills a boss')
-	board:AddSwitch('Dungeon bosses', function() return settings.dungeonBoss end, function(value) settings.dungeonBoss = value end, 'When your group kills a dungeon boss, keys included')
+	board:AddSwitchRow('Timed keys', 'When you finish a Mythic+ key in time', function() return settings.timedKey end, function(value) settings.timedKey = value end)
+	board:AddSwitchRow('Raid bosses', 'When your raid kills a boss', function() return settings.raidBoss end, function(value) settings.raidBoss = value end)
+	board:AddSwitchRow('Dungeon bosses', 'When your group kills a dungeon boss, keys included', function() return settings.dungeonBoss end, function(value) settings.dungeonBoss = value end)
 	return board
 end
 
 local PANES = {
-	combat = function(ui, parent, width) return { SettingBoard(ui, parent, width, BOARDS.combat), SettingBoard(ui, parent, width, BOARDS.logging) } end,
+	combat = function(ui, parent, width) return { SettingBoard(ui, parent, width, BOARDS.combat) } end,
 	interface = function(ui, parent, width) return { SettingBoard(ui, parent, width, BOARDS.interface) } end,
 	automation = function(ui, parent, width) return { SettingBoard(ui, parent, width, BOARDS.automation) } end,
 	graphics = function(ui, parent, width) return { GraphicsBoard(ui, parent, width) } end,

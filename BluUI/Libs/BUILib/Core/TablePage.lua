@@ -11,8 +11,6 @@ local LEFT_WIDTH = 300
 local LEFT_GAP = 40
 local AVATAR_X = 19
 local NAME_X = 63
-local AVATAR_SIZE = 28
-local DROPDOWN_WIDTH = 112
 local SECTION_PAD = 32
 local STACK_PAD = 24
 local CAPTION_SIZE = 10
@@ -72,10 +70,6 @@ local function Hex(red, green, blue)
 	return ('#%02X%02X%02X'):format(math.floor(red * 255 + 0.5), math.floor(green * 255 + 0.5), math.floor(blue * 255 + 0.5))
 end
 Layout.HexColor = Hex
-
-local function Percent(alpha)
-	return ('%d%%'):format(math.floor(alpha * 100 + 0.5))
-end
 
 local Section = {}
 Section.__index = Section
@@ -539,13 +533,6 @@ function Layout.TableKit(window)
 		return title, subtitle
 	end
 
-	function kit.Cell(row, text, x, width)
-		local cell = kit.Text(row, text, 11, 'muted', width)
-		cell:SetPoint('LEFT', x, 0)
-		cell:SetWordWrap(false)
-		return cell
-	end
-
 	function kit.Search(parent, placeholder, onChange)
 		local box = CreateFrame('Frame', nil, parent)
 		box:SetSize(SEARCH_WIDTH, SEARCH_HEIGHT)
@@ -821,30 +808,6 @@ function Layout.TableKit(window)
 		end
 
 		return section
-	end
-
-	function kit.ColorRow(section, spec)
-		local row = section:AddRow(spec.name .. ' ' .. (spec.sub or ''))
-		local swatch = kit.Swatch(row, AVATAR_SIZE, function(self) spec.pick(self) end)
-		swatch:SetPoint('LEFT', AVATAR_X, 0)
-		kit.RowTitle(row, spec.name, spec.sub, NAME_X)
-		local hex = kit.Cell(row, '', spec.hexX)
-		local opacity = kit.Cell(row, '', spec.opacityX)
-		local reset = kit.IconButton(row, 'reset', 'Back to default', spec.reset)
-		reset:SetPoint('RIGHT', -(ROW_INSET - 2), 0)
-		local dropdown
-		dropdown = kit.Dropdown(row, DROPDOWN_WIDTH, function() return spec.items(dropdown) end)
-		dropdown:SetPoint('RIGHT', reset, 'LEFT', -10, 0)
-		kit.Bind(row, function()
-			local red, green, blue, alpha = spec.get()
-			local custom = spec.custom()
-			swatch.fill:SetVertexColor(red, green, blue, alpha)
-			hex:SetText(Hex(red, green, blue))
-			opacity:SetText(Percent(alpha))
-			dropdown.label:SetText(custom and 'Custom' or 'Default')
-			reset:SetActive(custom)
-		end)
-		return row
 	end
 
 	for _, extend in ipairs(Layout.TableKitExtensions) do extend(kit, window) end
