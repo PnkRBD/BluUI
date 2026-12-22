@@ -64,7 +64,9 @@ function IconBars.Home()
 end
 
 local function AllIcons()
-	return tAppendAll(tAppendAll({}, mapIcons), addonIcons)
+	local icons = CopyTable(mapIcons, true)
+	tAppendAll(icons, addonIcons)
+	return icons
 end
 
 local function SortIcons(bars)
