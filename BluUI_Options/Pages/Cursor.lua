@@ -1,16 +1,13 @@
 local BUI = BluUI
-local BUILib = BUI.BUILibClient
-local Layout, Modals, Widget = BUILib.Layout, BUILib.Modals, BUILib.Widget
+local Layout = BUI.BUILibClient.Layout
 local MouseCursor = BUI.MouseCursor
 
 local PAGE_WIDTH = 960
 local MENU_WIDTH = 170
 local SLIDER_WIDTH = 240
-local VISIBILITY_ROOM = 240
 local POINTER_SIZE = 18
 local POINTER_TIP_X, POINTER_TIP_Y = 5, 2
 local LINK_GAP = 8
-local SEPARATOR_INSET = 10
 local GCD_DURATION = 1.2
 local CAST_DURATION = 1.8
 
@@ -27,22 +24,8 @@ local BEHAVIORS = {
 	{ value = 'cast', text = 'Cast progress' },
 }
 
--- talent window art, same names Blizzard uses
-local SPEC_ART = {
-	[250] = 'deathknight-blood', [251] = 'deathknight-frost', [252] = 'deathknight-unholy',
-	[577] = 'demonhunter-havoc', [581] = 'demonhunter-vengeance', [1480] = 'demonhunter-devourer',
-	[102] = 'druid-balance', [103] = 'druid-feral', [104] = 'druid-guardian', [105] = 'druid-restoration',
-	[1467] = 'evoker-devastation', [1468] = 'evoker-preservation', [1473] = 'evoker-augmentation',
-	[253] = 'hunter-beastmastery', [254] = 'hunter-marksmanship', [255] = 'hunter-survival',
-	[62] = 'mage-arcane', [63] = 'mage-fire', [64] = 'mage-frost',
-	[268] = 'monk-brewmaster', [269] = 'monk-windwalker', [270] = 'monk-mistweaver',
-	[65] = 'paladin-holy', [66] = 'paladin-protection', [70] = 'paladin-retribution',
-	[256] = 'priest-discipline', [257] = 'priest-holy', [258] = 'priest-shadow',
-	[259] = 'rogue-assassination', [260] = 'rogue-outlaw', [261] = 'rogue-subtlety',
-	[262] = 'shaman-elemental', [263] = 'shaman-enhancement', [264] = 'shaman-restoration',
-	[265] = 'warlock-affliction', [266] = 'warlock-demonology', [267] = 'warlock-destruction',
-	[71] = 'warrior-arms', [72] = 'warrior-fury', [73] = 'warrior-protection',
-}
+-- the cottage after dark. top is how far down the picture starts
+local PREVIEW_ART = { atlas = 'housing-dashboard-bg-empty', top = 0.15, shade = 0.85 }
 
 local preview
 
@@ -61,24 +44,6 @@ local function Changed()
 	MouseCursor.Apply()
 	preview:UpdateRing()
 	Window():Repaint()
-end
-
-local resetDialog
-
-local function Reset()
-	if resetDialog and resetDialog:IsShown() then return end
-	resetDialog = Modals.Confirm({
-		title = 'Reset cursor',
-		message = 'Put every cursor setting back to its default?',
-		confirmText = 'Reset', cancelText = 'Cancel',
-		onConfirm = function()
-			local config = Config()
-			wipe(config)
-			for key, value in pairs(CopyTable(BUI.Defaults.profile.cursor)) do config[key] = value end
-			MouseCursor.Refresh()
-			Changed()
-		end,
-	})
 end
 
 local function BuildPreview(stage, kit)
@@ -253,20 +218,15 @@ end
 
 local function CursorBoard(kit, parent, width)
 	local board = kit.Board(parent, width, { stacked = true, compact = true })
-	local half = math.floor(board.panelWidth / 2)
-	local row = board:AddRow('Cursor size', nil, board.panelWidth - half + SLIDER_WIDTH)
-	local slider = kit.Slider(row, SLIDER_WIDTH, { min = 8, max = 160, step = 1, get = function() return Config().size end, set = function(value)
+	local left, right = board:AddHalves()
+	kit.RowTitle(left, 'Cursor size', nil, kit.ROW_INSET)
+	local slider = kit.Slider(left, SLIDER_WIDTH, { min = 8, max = 160, step = 1, get = function() return Config().size end, set = function(value)
 		Config().size = value
 		Restyle()
 	end })
-	slider:SetPoint('RIGHT', row, 'LEFT', half - kit.ROW_INSET, 0)
-	local separator = kit.Fill(row, 'captionLine', 'ARTWORK')
-	separator:SetPoint('TOPLEFT', half, -SEPARATOR_INSET)
-	separator:SetPoint('BOTTOMLEFT', half, SEPARATOR_INSET)
-	Widget.HairlineWidth(separator)
-	-- two settings on one row, no room for notes
-	kit.RowTitle(row, 'Show the rings', nil, half + kit.ROW_INSET, half - kit.ROW_INSET * 2 - VISIBILITY_ROOM)
-	kit.Select(row, {
+	slider:SetPoint('RIGHT', -kit.ROW_INSET, 0)
+	kit.RowTitle(right, 'Show the rings', nil, kit.ROW_INSET)
+	kit.Select(right, {
 		icon = 'eye',
 		label = 'Visibility',
 		value = function() return Config().combatOnly and 'In combat only' or 'Always shown' end,
@@ -300,11 +260,6 @@ local function RingsBoard(kit, parent, width)
 	return board
 end
 
-local function SpecArt()
-	local art = SPEC_ART[PlayerUtil.GetCurrentSpecID()]
-	return art and 'talents-background-' .. art
-end
-
 BUI.PageEngine.RegisterPage('cursor', {
 	title = 'Cursor',
 	buttonText = 'Cursor',
@@ -321,8 +276,7 @@ BUI.PageEngine.RegisterPage('cursor', {
 			preview = {
 				title = 'Live preview',
 				caption = 'Move and click here to try it',
-				art = SpecArt,
-				action = { text = 'Reset to defaults', onClick = Reset },
+				art = PREVIEW_ART,
 				build = function(stage, kit) preview = BuildPreview(stage, kit) end,
 			},
 		})

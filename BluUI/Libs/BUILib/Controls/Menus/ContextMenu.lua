@@ -50,9 +50,19 @@ local function Palette(window, surface)
 			thumb = Theme.scrollbar.thumb, check = STATIC_CHECK, font = BUILib.Font,
 		}
 	end
+	-- options window menus, same dark as the box they drop out of
+	if not surface then
+		local text = { window:Color('text') }
+		return {
+			square = true, fill = { window:Color('input') }, outline = { window:Color('inputEdge') }, line = { window:Color('inputEdge') },
+			hover = { window:Color('hover') }, selected = CLEAR,
+			text = text, muted = { window:Color('muted') }, disabled = { window:Color('faint') },
+			thumb = { window:Color('faint') }, check = { texture = BUILib.GetLibMedia('check'), color = text }, font = window:FontPath('control'),
+		}
+	end
 	local text = { window:Color('controlText') }
 	return {
-		square = true, fill = { window:Color(surface or 'control') }, line = CONTROL_LINE, hover = BUILib.Layout.SOLID_HOVER, selected = CONTROL_SELECTED,
+		square = true, fill = { window:Color(surface) }, line = CONTROL_LINE, hover = BUILib.Layout.SOLID_HOVER, selected = CONTROL_SELECTED,
 		text = text, muted = { window:Color('muted') }, disabled = { window:Color('faint') },
 		thumb = { window:Color('faint') }, check = { texture = BUILib.GetLibMedia('check'), color = text }, font = window:FontPath('control'),
 	}
@@ -241,7 +251,7 @@ local function MakeSeparator(parent)
 	return line
 end
 
-local sharedMenu, menuFill, menuEdge, menuSquare, scrollFrame, scrollChild, scrollTrack, scrollThumb, scrollLogic
+local sharedMenu, menuFill, menuEdge, menuSquare, menuOutline, scrollFrame, scrollChild, scrollTrack, scrollThumb, scrollLogic
 local menuShadows = {}
 local rowPool = {}
 local titlePool = {}
@@ -261,6 +271,10 @@ local function EnsureMenu()
 	menuSquare = menu:CreateTexture(nil, 'BACKGROUND')
 	menuSquare:SetTexture(Widget.WHITE)
 	menuSquare:SetAllPoints()
+	menuOutline = menu:CreateTexture(nil, 'BACKGROUND', nil, -1)
+	menuOutline:SetTexture(Widget.WHITE)
+	Widget.PixelPoint(menuOutline, 'TOPLEFT', menu, 'TOPLEFT', -1, 1)
+	Widget.PixelPoint(menuOutline, 'BOTTOMRIGHT', menu, 'BOTTOMRIGHT', 1, -1)
 
 	scrollFrame = CreateFrame('ScrollFrame', nil, menu)
 	scrollFrame:SetPoint('TOPLEFT')
@@ -359,6 +373,8 @@ function Controls.ContextMenu(items, options)
 	menu:SetSize(width, visibleHeight)
 	scrollChild:SetSize(width, totalHeight)
 	menuSquare:SetShown(palette.square == true)
+	menuOutline:SetShown(palette.outline ~= nil)
+	if palette.outline then menuOutline:SetVertexColor(unpack(palette.outline)) end
 	menuFill:SetShown(not palette.square)
 	menuEdge:SetShown(not palette.square)
 	for _, shadow in ipairs(menuShadows) do shadow:SetShown(not palette.square) end

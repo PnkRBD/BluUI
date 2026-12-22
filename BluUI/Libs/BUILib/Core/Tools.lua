@@ -27,7 +27,6 @@ local POP_GROUP = 12
 local POP_TITLE = 24
 local POP_CONTROL = 200
 local POP_SLIDER = 224
-local POP_RADIUS = 8
 local POP_OFFSET = 4
 local POP_DOT = 8
 local LABEL_GAP = 16
@@ -282,9 +281,8 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 		frame:SetScript('OnMouseWheel', function() end)
 		frame:SetPoint('TOPRIGHT', anchor, 'BOTTOMRIGHT', 0, -POP_OFFSET)
 		frame:Hide()
-		local fill, edge = Widget.DrawCardShape(frame, POP_RADIUS, { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, 'BACKGROUND', 0, 0)
-		window:Paint(fill, 'page')
-		window:Paint(edge, 'edge')
+		-- not the page colour, that one is glass and the rows show through
+		kit.Box(frame, 'input', 'inputEdge')
 		local width = spec.width or POP_WIDTH
 		local y = POP_PAD
 		if spec.title then

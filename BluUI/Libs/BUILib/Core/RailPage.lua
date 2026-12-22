@@ -28,7 +28,9 @@ function Layout.RailPage(tab, shell, spec)
 		query = text
 		page:Resize()
 	end, tall and contentX)
-	local padding = (tab.topPadding or Layout.DEFAULT_PADDING) + BLOCK_GAP
+	local tabPadding = tab.topPadding or Layout.DEFAULT_PADDING
+	local blockGap = spec.plain and -tabPadding or BLOCK_GAP
+	local padding = tabPadding + blockGap
 	local contentTop = top + padding
 	local railTop = tall and (headTop + padding) or contentTop
 
@@ -159,7 +161,7 @@ function Layout.RailPage(tab, shell, spec)
 		PlaceBlocker()
 		blocker:SetPoint('BOTTOMRIGHT', tab.frame, 'BOTTOMRIGHT')
 	end
-	Layout.Add(tab, block, BLOCK_GAP)
+	Layout.Add(tab, block, blockGap)
 	Align()
 	tab:Refresh()
 	return page

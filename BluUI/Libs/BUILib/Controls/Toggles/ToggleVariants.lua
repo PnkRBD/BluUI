@@ -175,7 +175,7 @@ function Controls.IconToggle(parent, checked, onChange, options)
 
 	local function Paint()
 		if not on then
-			icon:SetVertexColor(0.45, 0.45, 0.48, 0.7)
+			icon:SetVertexColor(0.72, 0.72, 0.76, 1)
 			return
 		end
 
@@ -189,7 +189,7 @@ function Controls.IconToggle(parent, checked, onChange, options)
 		onChange(on)
 	end)
 	button:SetScript('OnEnter', function()
-		if not on then icon:SetVertexColor(0.7, 0.7, 0.72, 1) end
+		if not on then icon:SetVertexColor(0.95, 0.95, 0.95, 1) end
 		if options.tooltip then Widget.ShowTip(button, options.tooltip) end
 	end)
 	button:SetScript('OnLeave', function()
