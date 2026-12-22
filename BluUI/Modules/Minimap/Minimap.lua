@@ -48,7 +48,6 @@ local DIFFICULTY_EVENTS = {
 	'CHALLENGE_MODE_START', 'CHALLENGE_MODE_COMPLETED',
 }
 
-Minimap.TEXT_INSET = TEXT_INSET
 Minimap.TEXT_BOX_HEIGHT = TEXT_BOX_HEIGHT
 
 local hiddenParent = CreateFrame('Frame', nil, nil, 'ResizeLayoutFrame')
@@ -89,14 +88,28 @@ local function CreateTextFrame(name, width, fontKey)
 	return frame
 end
 
-local function PlaceTextFrame(frame, corner, insetX, insetY, offsetX, offsetY)
-	frame:ClearAllPoints()
-	frame:SetPoint(corner, WoWMinimap, corner, Pixel.Scale(insetX + offsetX), Pixel.Scale(insetY + offsetY))
+local function Inset(anchor, low, high)
+	if anchor:find(low) then return TEXT_INSET end
+	if anchor:find(high) then return -TEXT_INSET end
+	return 0
 end
 
-local function AlignText(frame, side, offsetX)
+-- side to line the text up on, then how far in from the edge
+function Minimap.TextSpot(anchor)
+	local side = anchor:match('LEFT') or anchor:match('RIGHT') or 'CENTER'
+	return side, Inset(anchor, 'LEFT', 'RIGHT'), Inset(anchor, 'BOTTOM', 'TOP')
+end
+
+local function PlaceTextFrame(frame, anchor, offsetX, offsetY)
+	local side, insetX, insetY = Minimap.TextSpot(anchor)
+	frame:ClearAllPoints()
+	frame:SetPoint(anchor, WoWMinimap, anchor, Pixel.Scale(insetX + offsetX), Pixel.Scale(insetY + offsetY))
+	return side
+end
+
+local function AlignText(frame, side)
 	frame.text:ClearAllPoints()
-	frame.text:SetPoint(side, frame, side, offsetX or 0, 0)
+	frame.text:SetPoint(side, frame, side)
 	frame.text:SetJustifyH(side)
 end
 
@@ -252,8 +265,7 @@ function Minimap.RefreshClock()
 	local color = settings.minimapClockColor
 	Pixel.ApplyFont(clockFrame.text, settings.minimapClockSize, Font('minimapClockFont'))
 	clockFrame.text:SetTextColor(color.r, color.g, color.b)
-	PlaceTextFrame(clockFrame, 'TOPRIGHT', -TEXT_INSET, -TEXT_INSET, settings.minimapClockX, settings.minimapClockY)
-	AlignText(clockFrame, 'LEFT', Pixel.Scale(2))
+	AlignText(clockFrame, PlaceTextFrame(clockFrame, settings.minimapClockAnchor, settings.minimapClockX, settings.minimapClockY))
 	UpdateClock()
 end
 
@@ -302,8 +314,7 @@ function Minimap.RefreshZoneText()
 
 	local settings = Settings()
 	Pixel.ApplyFont(zoneFrame.text, settings.minimapZoneSize, Font('minimapZoneFont'))
-	PlaceTextFrame(zoneFrame, 'TOPLEFT', TEXT_INSET, -TEXT_INSET, settings.minimapZoneX, settings.minimapZoneY)
-	AlignText(zoneFrame, 'LEFT')
+	AlignText(zoneFrame, PlaceTextFrame(zoneFrame, settings.minimapZoneAnchor, settings.minimapZoneX, settings.minimapZoneY))
 	UpdateZoneText()
 end
 
@@ -375,7 +386,7 @@ local function PlaceBanner()
 		banner:SetParent(WoWMinimap)
 		banner:SetScale(1)
 		banner:SetAlpha(1)
-		PlaceTextFrame(banner, 'BOTTOMRIGHT', -TEXT_INSET, TEXT_INSET, settings.minimapDifficultyX, settings.minimapDifficultyY)
+		PlaceTextFrame(banner, settings.minimapDifficultyAnchor, settings.minimapDifficultyX, settings.minimapDifficultyY)
 		banner:SetFrameLevel(WoWMinimap:GetFrameLevel() + 5)
 		banner:Show()
 	end
@@ -390,10 +401,12 @@ local function PlaceBanner()
 	hooksecurefunc(banner, 'SetScale', Reassert)
 end
 
+-- dragged past the middle it grows the other way
 function Minimap.DifficultySide()
-	local edge = Pixel.Scale(Settings().minimapDifficultyX - TEXT_INSET)
-	if edge < -WoWMinimap:GetWidth() / 2 then return 'LEFT' end
-	return 'RIGHT'
+	local settings = Settings()
+	local side, insetX = Minimap.TextSpot(settings.minimapDifficultyAnchor)
+	if side == 'RIGHT' and Pixel.Scale(settings.minimapDifficultyX + insetX) < -WoWMinimap:GetWidth() / 2 then return 'LEFT' end
+	return side
 end
 
 function Minimap.RefreshDifficulty()
@@ -401,10 +414,13 @@ function Minimap.RefreshDifficulty()
 	if not difficultyFrame then return end
 
 	local settings = Settings()
+	local anchor = settings.minimapDifficultyAnchor
 	local side = Minimap.DifficultySide()
+	local anchorSide, insetX, insetY = Minimap.TextSpot(anchor)
+	local point = side == anchorSide and anchor or anchor:gsub(anchorSide, side)
 	Pixel.ApplyFont(difficultyFrame.text, settings.minimapDifficultySize, Font('minimapDifficultyFont'))
 	difficultyFrame:ClearAllPoints()
-	difficultyFrame:SetPoint('BOTTOM' .. side, WoWMinimap, 'BOTTOMRIGHT', Pixel.Scale(settings.minimapDifficultyX - TEXT_INSET), Pixel.Scale(settings.minimapDifficultyY + TEXT_INSET))
+	difficultyFrame:SetPoint(point, WoWMinimap, anchor, Pixel.Scale(settings.minimapDifficultyX + insetX), Pixel.Scale(settings.minimapDifficultyY + insetY))
 	AlignText(difficultyFrame, side)
 end
 
