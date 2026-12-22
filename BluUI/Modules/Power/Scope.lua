@@ -1,167 +1,119 @@
 local _, BUI = ...
 
-BUI.Power = {}
-local Power = BUI.Power
+local Power = {}
+BUI.Power = Power
 
 local ClassPowers = BUI.ClassPowers
-local DeepCopy = BUI.Tools.DeepCopy
 
-local VALID = { profile = true, class = true, spec = true }
+local _, playerClass = UnitClass('player')
+local CLASS_KEY = 'class:' .. playerClass
 
-local specKey, specKeyID, classKey
+local specKey, specOfKey
+-- setups we already filled in this session
+local filled = setmetatable({}, { __mode = 'k' })
 
+-- this gets asked on every power event, so only build it when the spec changes
 local function SpecKey()
-    local specID = ClassPowers.GetSpecID()
-    if specID and specID ~= specKeyID then
-        specKeyID = specID
-        specKey = 'spec:' .. specID
-    end
-    return specKey
+	local specID = ClassPowers.GetSpecID()
+	if specID and specID ~= specOfKey then
+		specOfKey = specID
+		specKey = 'spec:' .. specID
+	end
+	return specKey
 end
 
-local function ClassKey()
-    if not classKey then classKey = 'class:' .. ClassPowers.GetPlayerClass() end
-    return classKey
+-- nil means the profile's own settings
+local function SetupKey(profile)
+	if profile.powerScope == 'spec' then return SpecKey() end
+	if profile.powerScope == 'class' then return CLASS_KEY end
 end
 
-local function ScopeOf(profile)
-    local scope = profile.powerScope
-    return VALID[scope] and scope or 'spec'
+local function FillMissing(settings, defaults)
+	for key, value in pairs(defaults) do
+		local current = settings[key]
+		if current == nil then
+			settings[key] = type(value) == 'table' and CopyTable(value) or value
+		elseif type(current) == 'table' and type(value) == 'table' then
+			FillMissing(current, value)
+		end
+	end
 end
 
-function Power.GetScope()
-    return ScopeOf(BUI.GetDB())
+local function CopyBars(from, to)
+	to.powerBar = CopyTable(from.powerBar)
+	to.secondaryPower = CopyTable(from.secondaryPower)
 end
 
-local completedVariants = setmetatable({}, { __mode = 'k' })
+-- the first time you play a spec it starts as a copy of the profile
+local function SavedSetup(profile, key)
+	local setup = profile.powerVariants[key]
+	if not setup then
+		setup = {}
+		CopyBars(profile, setup)
+		profile.powerVariants[key] = setup
+	end
+	if filled[setup] then return setup end
 
-local function FillMissing(target, defaults)
-    for key, value in pairs(defaults) do
-        local current = target[key]
-        if current == nil then
-            target[key] = DeepCopy(value)
-        elseif type(current) == 'table' and type(value) == 'table' then
-            FillMissing(current, value)
-        end
-    end
+	-- AceDB doesn't fill these, so new settings would be missing
+	filled[setup] = true
+	local defaults = BUI.Defaults.profile
+	FillMissing(setup, { powerBar = defaults.powerBar, secondaryPower = defaults.secondaryPower })
+	return setup
 end
 
-local function EnsureVariant(profile, key)
-    local variants = profile.powerVariants
-    local variant = variants[key]
-    if not variant then
-        variant = {
-            powerBar = DeepCopy(profile.powerBar),
-            secondaryPower = DeepCopy(profile.secondaryPower),
-        }
-        variants[key] = variant
-    else
-        if not variant.powerBar then variant.powerBar = DeepCopy(profile.powerBar) end
-        if not variant.secondaryPower then variant.secondaryPower = DeepCopy(profile.secondaryPower) end
-    end
-    if not completedVariants[variant] then
-        completedVariants[variant] = true
-        FillMissing(variant.powerBar, BUI.Defaults.profile.powerBar)
-        FillMissing(variant.secondaryPower, BUI.Defaults.profile.secondaryPower)
-    end
-    return variant
+local function Setup()
+	local profile = BUI.GetDB()
+	local key = SetupKey(profile)
+	return key and SavedSetup(profile, key) or profile
 end
 
-local function Resolve(profile)
-    local scope = ScopeOf(profile)
-    if scope == 'profile' then return profile.powerBar, profile.secondaryPower end
-    local key = (scope == 'spec') and SpecKey() or ClassKey()
-    if not key then return profile.powerBar, profile.secondaryPower end
-    local variant = EnsureVariant(profile, key)
-    return variant.powerBar, variant.secondaryPower
-end
-
-function Power.GetPrimaryDB()
-    return (Resolve(BUI.GetDB()))
-end
-
-function Power.GetSecondaryDB()
-    local _, secondaryDB = Resolve(BUI.GetDB())
-    return secondaryDB
-end
+function Power.GetPrimaryDB() return Setup().powerBar end
+function Power.GetSecondaryDB() return Setup().secondaryPower end
+function Power.GetScope() return BUI.GetDB().powerScope end
 
 function Power.ReapplyAll()
-    Power.Primary.Apply()
-    Power.Secondary.Apply()
+	Power.Primary.Apply()
+	Power.Secondary.Apply()
 end
 
 function Power.SetScope(scope)
-    local profile = BUI.GetDB()
-    if not VALID[scope] then scope = 'spec' end
-    profile.powerScope = scope
-    Power.ReapplyAll()
+	BUI.GetDB().powerScope = scope
+	Power.ReapplyAll()
 end
 
-local function VariantLabel(key)
-    local specID = key:match('^spec:(%d+)$')
-    if specID then
-        local _, name, _, _, _, _, className = GetSpecializationInfoByID(tonumber(specID))
-        if name and name ~= '' then
-            return className and (name .. ' ' .. className) or name
-        end
-    end
-    local classToken = key:match('^class:(%u+)$')
-    if classToken then
-        local localizedName = LOCALIZED_CLASS_NAMES_MALE[classToken]
-        return (localizedName or classToken) .. ' (Class)'
-    end
-    return key
-end
-
-local function CurrentVariantKey()
-    local scope = Power.GetScope()
-    if scope == 'spec' then return SpecKey() end
-    if scope == 'class' then return ClassKey() end
-    return nil
+local function SetupLabel(key)
+	local specID = key:match('^spec:(%d+)$')
+	if specID then
+		local _, name, _, _, _, _, className = GetSpecializationInfoByID(tonumber(specID))
+		return name .. ' ' .. className
+	end
+	return LOCALIZED_CLASS_NAMES_MALE[key:match('^class:(.+)$')] .. ' (Class)'
 end
 
 function Power.ListCopySources()
-    local profile = BUI.GetDB()
-    local currentKey = CurrentVariantKey()
-    local items = {}
-    if currentKey then
-        items[#items + 1] = { value = 'profile', text = 'Full Profile' }
-    end
-    for key in pairs(profile.powerVariants) do
-        if key ~= currentKey then
-            items[#items + 1] = { value = key, text = VariantLabel(key) }
-        end
-    end
-    table.sort(items, function(left, right)
-        if left.value == 'profile' then return true end
-        if right.value == 'profile' then return false end
-        return left.text < right.text
-    end)
-    return items
+	local profile = BUI.GetDB()
+	local currentKey = SetupKey(profile)
+	local sources = {}
+	for key in pairs(profile.powerVariants) do
+		if key ~= currentKey then sources[#sources + 1] = { value = key, text = SetupLabel(key) } end
+	end
+	table.sort(sources, function(left, right) return left.text < right.text end)
+	if currentKey then table.insert(sources, 1, { value = 'profile', text = 'Full Profile' }) end
+	return sources
 end
 
 function Power.CopyFrom(sourceKey)
-    local profile = BUI.GetDB()
-    local source = sourceKey == 'profile' and profile or profile.powerVariants[sourceKey]
-    if not source or not (source.powerBar and source.secondaryPower) then return false end
-    local powerBarCopy = DeepCopy(source.powerBar)
-    local secondaryCopy = DeepCopy(source.secondaryPower)
-    local currentKey = CurrentVariantKey()
-    if currentKey then
-        if currentKey == sourceKey then return false end
-        local variant = EnsureVariant(profile, currentKey)
-        variant.powerBar, variant.secondaryPower = powerBarCopy, secondaryCopy
-    else
-        if sourceKey == 'profile' then return false end
-        profile.powerBar, profile.secondaryPower = powerBarCopy, secondaryCopy
-    end
-    Power.ReapplyAll()
-    return true
+	local profile = BUI.GetDB()
+	CopyBars(sourceKey == 'profile' and profile or SavedSetup(profile, sourceKey), Setup())
+	Power.ReapplyAll()
 end
 
 BUI.Events:OnLogin('PowerScope', function()
-    BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'PowerScope', function()
-        ClassPowers.UpdateSpecID()
-        if Power.GetScope() == 'spec' then Power.ReapplyAll() end
-    end)
+	BUI.Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'PowerScope', function()
+		ClassPowers.UpdateSpecID()
+		Power.Secondary.SetEditPreview(nil)
+		Power.ReapplyAll()
+	end)
 end)
+
+BUI.RegisterModuleControl('power', Power.ReapplyAll)

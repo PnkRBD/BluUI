@@ -315,7 +315,7 @@ local function PrimaryBoards(ui, parent, width, page)
 			db.classColorPower = value
 			Apply()
 		end, 'Color the bar by your class instead of the power type')
-		local colorKey = BUI.Colors.PowerKey((BUI.ClassPowers.GetPrimaryPowerType()))
+		local colorKey = BUI.Colors.PowerKey(BUI.ClassPowers.GetPrimaryPowerType())
 		board:AddTools('Bar', 'Colors and size', {
 			colorKey and StoreColor(colorKey, 'Bar color') or Channels(db, 'barColor', 'Bar color'),
 			Channels(db, 'barBgColor', 'Background', true),
@@ -603,7 +603,7 @@ local MEMBER_TITLES = { primary = 'Primary power', secondary = 'Secondary power'
 
 local function MemberAbout(key)
 	if key == 'primary' then
-		return POWER_NAMES[(BUI.ClassPowers.GetPrimaryPowerType())] or 'Whatever your spec runs on'
+		return POWER_NAMES[BUI.ClassPowers.GetPrimaryPowerType()] or 'Whatever your spec runs on'
 	end
 	if key == 'secondary' then
 		local config = BUI.Power.Secondary.GetDisplayConfig()
@@ -714,7 +714,8 @@ local function ScopeBoard(ui, parent, width)
 					message = ('Overwrite the %s power setup with the one saved for %s?'):format(detail or 'current', sourceText),
 					confirmText = 'Copy', cancelText = 'Cancel',
 					onConfirm = function()
-						if Power.CopyFrom(copySource) then RebuildPage() end
+						Power.CopyFrom(copySource)
+						RebuildPage()
 					end,
 				})
 			end },
@@ -1002,14 +1003,13 @@ local function BuildPreview(band, kit)
 						bg = { BUI.UnpackColor(castbar.bgColor) }, text = 'Cast',
 					}
 				elseif key == 'primary' then
-					local powerType, isMana = BUI.ClassPowers.GetPrimaryPowerType()
-					if isMana then powerType = PowerType.Mana end
+					local powerType = BUI.ClassPowers.GetPrimaryPowerType()
 					local red, green, blue = PrimaryColor(primaryDb, powerType)
 					local current, maxValue = SafeNum(UnitPower('player', powerType)), SafeNum(UnitPowerMax('player', powerType))
 					if not (current and maxValue and maxValue > 0) then current, maxValue = 70, 100 end
 					local fraction = current / maxValue
 					local percent = math.floor(fraction * 100 + 0.5)
-					local valueText = isMana and (primaryDb.hidePercentSign and tostring(percent) or (percent .. '%')) or tostring(current)
+					local valueText = powerType == PowerType.Mana and (primaryDb.hidePercentSign and tostring(percent) or (percent .. '%')) or tostring(current)
 					if primaryDb.barMode then
 						members[#members + 1] = {
 							w = primaryDb.barWidth, h = primaryDb.barHeight, r = red, g = green, b = blue, frac = fraction,
@@ -1126,13 +1126,12 @@ local function BuildPreview(band, kit)
 
 	local function ShowPrimary()
 		local db = BUI.Power.GetPrimaryDB()
-		local powerType, isMana = BUI.ClassPowers.GetPrimaryPowerType()
-		if isMana then powerType = PowerType.Mana end
+		local powerType = BUI.ClassPowers.GetPrimaryPowerType()
 		local current, maxValue = SafeNum(UnitPower('player', powerType)), SafeNum(UnitPowerMax('player', powerType))
 		if not (current and maxValue and maxValue > 0) then current, maxValue = 70, 100 end
 		local fraction = current / maxValue
 		local percent = math.floor(fraction * 100 + 0.5)
-		local valueText = isMana and (db.hidePercentSign and tostring(percent) or (percent .. '%')) or tostring(current)
+		local valueText = powerType == PowerType.Mana and (db.hidePercentSign and tostring(percent) or (percent .. '%')) or tostring(current)
 		if db.barMode then
 			local red, green, blue = PrimaryColor(db, powerType)
 			if db.lowPowerEnabled then red, green, blue = LowPowerTint(db, percent, red, green, blue) end
@@ -1183,7 +1182,7 @@ local function BuildPreview(band, kit)
 		elseif config.id == 'stagger' then
 			local percent, value = 25, 188
 			if not config.check or config.check() then
-				local liveValue, livePercent = config.getValue()
+				local liveValue, _, livePercent = config.getValue()
 				percent = SafeNum(livePercent) or 25
 				value = SafeNum(liveValue) or 188
 			end

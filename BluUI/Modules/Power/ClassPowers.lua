@@ -1,140 +1,85 @@
 local _, BUI = ...
 
-BUI.ClassPowers = {}
-local ClassPowers = BUI.ClassPowers
+local ClassPowers = {}
+BUI.ClassPowers = ClassPowers
 
-local Specs = {
-    BALANCE       = 102,
-    ARCANE        = 62,
-    FROST_MAGE    = 64,
-    BREWMASTER    = 268,
-    WINDWALKER    = 269,
-    SHADOW        = 258,
-    ELEMENTAL     = 262,
-    ENHANCEMENT   = 263,
-    DESTRUCTION   = 267,
-    DEVOURER_DH   = 1480,
-    VENGEANCE_DH  = 581,
+local PowerType = Enum.PowerType
+local BALANCE = 102
+-- the game says mana for these two
+local SPEC_POWER = {
+	[258] = PowerType.Insanity,
+	[262] = PowerType.Maelstrom,
 }
-ClassPowers.Specs = Specs
+local CAT, BEAR, TRAVEL, MOONKIN = 1, 5, 3, 31
+-- travel, swim and both flight forms are one, so are all the moonkin looks
+local FORMS = {
+	[1] = CAT, [5] = BEAR,
+	[3] = TRAVEL, [4] = TRAVEL, [27] = TRAVEL, [29] = TRAVEL,
+	[31] = MOONKIN, [32] = MOONKIN, [33] = MOONKIN, [34] = MOONKIN, [35] = MOONKIN,
+}
 
-local playerClass, specID
+local _, playerClass = UnitClass('player')
+local isDruid = playerClass == 'DRUID'
+local specID
 
-function ClassPowers.UpdateSpecID()
-    local newSpec = PlayerUtil.GetCurrentSpecID()
-    if newSpec then specID = newSpec end
-    return specID
+-- LunarPower turns into LUNAR_POWER, that's how the events spell it
+local TOKENS = {}
+for name, powerType in pairs(PowerType) do
+	TOKENS[powerType] = name:gsub('(%l)(%u)', '%1_%2'):upper()
 end
 
-function ClassPowers.GetPlayerClass()
-    if not playerClass then playerClass = select(2, UnitClass("player")) end
-    return playerClass
+function ClassPowers.PowerToken(powerType) return TOKENS[powerType] end
+function ClassPowers.IsDruid() return isDruid end
+
+-- comes back empty while logging in, keep the last one
+function ClassPowers.UpdateSpecID()
+	specID = PlayerUtil.GetCurrentSpecID() or specID
+	return specID
 end
 
 function ClassPowers.GetSpecID()
-    if specID then return specID end
-    return ClassPowers.UpdateSpecID()
+	return specID or ClassPowers.UpdateSpecID()
 end
 
-local POWER_TOKENS = {}
-for name, powerType in pairs(Enum.PowerType) do
-    POWER_TOKENS[powerType] = name:gsub("(%l)(%u)", "%1_%2"):upper()
+function ClassPowers.IsBalance() return ClassPowers.GetSpecID() == BALANCE end
+
+function ClassPowers.IsInCatForm()
+	return isDruid and GetShapeshiftFormID() == CAT
 end
 
-function ClassPowers.PowerToken(powerType)
-    return POWER_TOKENS[powerType]
-end
-
-local PrimaryOverrides = {
-    [Specs.SHADOW]    = Enum.PowerType.Insanity,
-    [Specs.ELEMENTAL] = Enum.PowerType.Maelstrom,
-}
-
-local MOONKIN_FORM, ASTRAL_FORM = 31, 35
-
-function ClassPowers.NormalizeDruidForm(formID)
-    formID = formID or 0
-    if formID == 1 then return 1 end
-    if formID == 5 then return 5 end
-    if formID == 3 or formID == 4 or formID == 27 or formID == 29 then return 3 end
-    if formID >= MOONKIN_FORM and formID <= ASTRAL_FORM then return MOONKIN_FORM end
-    return 0
-end
-
-function ClassPowers.IsFormDataReady()
-    return not ClassPowers.IsDruid() or GetNumShapeshiftForms() > 0
-end
-
-local function DruidFormOverride()
-    if not ClassPowers.IsFormDataReady() then return nil end
-    local formOverrides = BUI.Power.GetPrimaryDB().formPowerOverrides
-    return formOverrides and formOverrides[ClassPowers.NormalizeDruidForm(GetShapeshiftFormID())]
-end
-
-local function DruidAutoPower(form, spec)
-    if form == 1 then return Enum.PowerType.Energy end
-    if form == 5 then return Enum.PowerType.Rage end
-    return spec == Specs.BALANCE and Enum.PowerType.LunarPower or Enum.PowerType.Mana
+-- what the druid picked for the form they're in
+function ClassPowers.FormPick(picks)
+	if not isDruid or GetNumShapeshiftForms() == 0 then return nil end
+	return picks[FORMS[GetShapeshiftFormID()] or 0]
 end
 
 function ClassPowers.GetDruidAutoPowerForForm(formID)
-    return DruidAutoPower(ClassPowers.NormalizeDruidForm(formID), ClassPowers.GetSpecID())
+	local form = FORMS[formID]
+	if form == CAT then return PowerType.Energy end
+	if form == BEAR then return PowerType.Rage end
+	return ClassPowers.IsBalance() and PowerType.LunarPower or PowerType.Mana
+end
+
+local function DruidPower()
+	local pick = ClassPowers.FormPick(BUI.Power.GetPrimaryDB().formPowerOverrides)
+	if type(pick) == 'number' then return pick end
+	if GetNumShapeshiftForms() > 0 then return ClassPowers.GetDruidAutoPowerForForm(GetShapeshiftFormID()) end
+
+	-- forms aren't loaded yet
+	local powerType = UnitPowerType('player')
+	return powerType == PowerType.LunarPower and not ClassPowers.IsBalance() and PowerType.Mana or powerType
 end
 
 function ClassPowers.GetAutoPowerType()
-    local spec = ClassPowers.GetSpecID()
-
-    if ClassPowers.IsDruid() then
-        local override = DruidFormOverride()
-        if type(override) == "number" then return override end
-        if ClassPowers.IsFormDataReady() then
-            return DruidAutoPower(ClassPowers.NormalizeDruidForm(GetShapeshiftFormID()), spec)
-        end
-        local powerType = UnitPowerType("player")
-        if powerType == Enum.PowerType.LunarPower and spec ~= Specs.BALANCE then
-            powerType = Enum.PowerType.Mana
-        end
-        return powerType
-    end
-
-    return PrimaryOverrides[spec] or UnitPowerType("player")
-end
-
-function ClassPowers.IsPrimaryHiddenForForm()
-    return ClassPowers.IsDruid() and DruidFormOverride() == 'none'
+	if isDruid then return DruidPower() end
+	return SPEC_POWER[ClassPowers.GetSpecID()] or (UnitPowerType('player'))
 end
 
 function ClassPowers.GetPrimaryPowerType()
-    local userSource = BUI.Power.GetPrimaryDB().source
-    if type(userSource) == "number" then
-        return userSource, userSource == Enum.PowerType.Mana
-    end
-
-    local powerType = ClassPowers.GetAutoPowerType()
-    return powerType, powerType == Enum.PowerType.Mana
+	local source = BUI.Power.GetPrimaryDB().source
+	return type(source) == 'number' and source or ClassPowers.GetAutoPowerType()
 end
 
-local function ClassIs(classToken) return ClassPowers.GetPlayerClass() == classToken end
-local function SpecIs(targetSpecID) return ClassPowers.GetSpecID() == targetSpecID end
-
-function ClassPowers.IsDruid()        return ClassIs("DRUID") end
-function ClassPowers.IsRogue()        return ClassIs("ROGUE") end
-function ClassPowers.IsPaladin()      return ClassIs("PALADIN") end
-function ClassPowers.IsWarlock()      return ClassIs("WARLOCK") end
-function ClassPowers.IsEvoker()       return ClassIs("EVOKER") end
-function ClassPowers.IsDeathKnight()  return ClassIs("DEATHKNIGHT") end
-
-function ClassPowers.IsShadow()       return SpecIs(Specs.SHADOW) end
-function ClassPowers.IsElemental()    return SpecIs(Specs.ELEMENTAL) end
-function ClassPowers.IsEnhancement()  return SpecIs(Specs.ENHANCEMENT) end
-function ClassPowers.IsFrostMage()    return SpecIs(Specs.FROST_MAGE) end
-function ClassPowers.IsArcane()       return SpecIs(Specs.ARCANE) end
-function ClassPowers.IsBrewmaster()   return SpecIs(Specs.BREWMASTER) end
-function ClassPowers.IsWindwalker()   return SpecIs(Specs.WINDWALKER) end
-function ClassPowers.IsDevourer()     return SpecIs(Specs.DEVOURER_DH) end
-function ClassPowers.IsVengeance()    return SpecIs(Specs.VENGEANCE_DH) end
-function ClassPowers.IsBalance()      return SpecIs(Specs.BALANCE) end
-
-function ClassPowers.IsDruidInCatForm()
-    return ClassPowers.IsDruid() and GetShapeshiftFormID() == 1
+function ClassPowers.IsPrimaryHiddenForForm()
+	return ClassPowers.FormPick(BUI.Power.GetPrimaryDB().formPowerOverrides) == 'none'
 end

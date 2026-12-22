@@ -1,68 +1,113 @@
 local _, BUI = ...
 
-BUI.Power.Shared = {}
-local Shared = BUI.Power.Shared
+local Shared = {}
+BUI.Power.Shared = Shared
+
+local Anchor = BUI.Anchor
+local Dragging = BUI.Dragging
 local Pixel = BUI.Pixel
 
-function Shared.BuildLowPowerCurve(curve, db, baseRed, baseGreen, baseBlue)
-    curve = curve or C_CurveUtil.CreateColorCurve()
-    curve:ClearPoints()
-    curve:SetType(Enum.LuaCurveType.Step)
-    curve:AddPoint(0.0, CreateColor(db.lowPowerColorR, db.lowPowerColorG, db.lowPowerColorB, 1))
-    curve:AddPoint(db.lowPowerThreshold / 100, CreateColor(db.medPowerColorR, db.medPowerColorG, db.medPowerColorB, 1))
-    curve:AddPoint(db.highPowerThreshold / 100, CreateColor(baseRed, baseGreen, baseBlue, 1))
-    return curve
+-- 'barColor' reads barColorR, barColorG, barColorB and barColorA
+function Shared.ReadColor(settings, name)
+	return settings[name .. 'R'], settings[name .. 'G'], settings[name .. 'B'], settings[name .. 'A']
 end
 
-function Shared.StyleTicks(bar, db, fallbackWidth, fallbackHeight, edge)
-    if not bar._tickMarks then bar._tickMarks = {} end
-    local ticks = db.tickMarks
-    local color = db.tickMarkColor
-    local width = Pixel.Scale(db.tickMarkWidth)
-    local barWidth = bar:GetWidth()
-    if barWidth <= 0 then barWidth = fallbackWidth - (edge * 2) end
-    local barHeight = bar:GetHeight()
-    if barHeight <= 0 then barHeight = fallbackHeight - (edge * 2) end
-    for tickIndex, percent in ipairs(ticks) do
-        local tick = bar._tickMarks[tickIndex]
-        if not tick then
-            tick = bar:CreateTexture(nil, "OVERLAY")
-            bar._tickMarks[tickIndex] = tick
-        end
-        tick:SetColorTexture(color[1], color[2], color[3], color[4])
-        tick:SetSize(width, barHeight)
-        tick:ClearAllPoints()
-        local offset = Pixel.Scale(barWidth * (percent / 100))
-        tick:SetPoint("TOP", bar, "TOPLEFT", offset, 0)
-        tick:SetPoint("BOTTOM", bar, "BOTTOMLEFT", offset, 0)
-        tick:Show()
-    end
-    for tickIndex = #ticks + 1, #bar._tickMarks do bar._tickMarks[tickIndex]:Hide() end
+-- low, medium, then the normal color, nil when it's turned off
+function Shared.LowPowerCurve(settings, red, green, blue)
+	if not settings.lowPowerEnabled then return nil end
+	local curve = C_CurveUtil.CreateColorCurve()
+	curve:SetType(Enum.LuaCurveType.Step)
+	curve:AddPoint(0, CreateColor(Shared.ReadColor(settings, 'lowPowerColor')))
+	curve:AddPoint(settings.lowPowerThreshold / 100, CreateColor(Shared.ReadColor(settings, 'medPowerColor')))
+	curve:AddPoint(settings.highPowerThreshold / 100, CreateColor(red, green, blue))
+	return curve
 end
 
-function Shared.InsetBar(container, bar, edge)
-    bar:ClearAllPoints()
-    bar:SetPoint("TOPLEFT", container, "TOPLEFT", edge, -edge)
-    bar:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -edge, edge)
+-- numbers can hang off something else than the bar does
+function Shared.IsAnchored(settings, isNumber)
+	return BUI.ResolveAnchorFrame(isNumber and settings.textAnchorFrame or settings.anchorFrame) ~= nil
 end
 
-function Shared.IsAnchoredFor(db, isText)
-    local anchorFrame = db.anchorFrame
-    if isText then
-        local textAnchorFrame = db.textAnchorFrame
-        if textAnchorFrame ~= nil then anchorFrame = textAnchorFrame end
-    end
-    return BUI.ResolveAnchorFrame(anchorFrame) ~= nil
+function Shared.NewBar(parent)
+	local box = CreateFrame('Frame', nil, parent, 'BackdropTemplate')
+	box:EnableMouse(false)
+	box.bar = CreateFrame('StatusBar', nil, box)
+	return box
 end
 
-function Shared.ShouldReanchor(frame, db)
-    if not frame then return false end
-    if not db.enabled then return false end
-    return BUI.Anchor.ShouldRefreshOnAnchorChange(db)
+-- texts sit on their own frame so they get their own layer
+function Shared.NewText(parent, levels)
+	local overlay = CreateFrame('Frame', nil, parent)
+	overlay:SetAllPoints()
+	overlay:SetFrameLevel(parent:GetFrameLevel() + levels)
+	overlay:EnableMouse(false)
+	local text = overlay:CreateFontString(nil, 'OVERLAY')
+	text:SetPoint('CENTER')
+	return text, overlay
 end
 
-function Shared.DeferRefresh(getFrame, getDB, reposition)
-    C_Timer.After(0, function()
-        if getFrame() and getDB().enabled then reposition() end
-    end)
+function Shared.StyleBar(box, settings, red, green, blue, alpha)
+	local size = Pixel.ClampBorder(settings.borderSize)
+	local edge = Pixel.Scale(size)
+	local border = settings.borderColor
+	Pixel.SetTemplate(box, red, green, blue, alpha, border[1], border[2], border[3], border[4], size)
+	box.bar:SetPoint('TOPLEFT', edge, -edge)
+	box.bar:SetPoint('BOTTOMRIGHT', -edge, edge)
+	box.bar:SetStatusBarTexture(BUI.GetGlobalTexture())
+	return edge
+end
+
+function Shared.StyleTicks(box, settings, edge)
+	local bar = box.bar
+	local color = settings.tickMarkColor
+	local width, height = box:GetWidth() - edge * 2, box:GetHeight() - edge * 2
+	bar.ticks = bar.ticks or {}
+	for index, percent in ipairs(settings.tickMarks) do
+		local tick = bar.ticks[index] or bar:CreateTexture(nil, 'OVERLAY')
+		local offset = Pixel.Scale(width * percent / 100)
+		bar.ticks[index] = tick
+		tick:SetColorTexture(color[1], color[2], color[3], color[4])
+		tick:SetSize(Pixel.Scale(settings.tickMarkWidth), height)
+		tick:SetPoint('TOP', bar, 'TOPLEFT', offset, 0)
+		tick:SetPoint('BOTTOM', bar, 'BOTTOMLEFT', offset, 0)
+		tick:Show()
+	end
+	for index = #settings.tickMarks + 1, #bar.ticks do bar.ticks[index]:Hide() end
+end
+
+-- centered ones only move up and down
+function Shared.DropSpot(frame, spot, x, y)
+	if not Anchor.HoldsCenter(spot) then return x, y end
+	local _, centerY = Dragging.GetCenterOffset(frame)
+	return 0, centerY
+end
+
+function Shared.MakeDraggable(frame, IsLocked, OnDrop, OnRightClick)
+	Dragging.MakeDraggable(frame, {
+		showHint = true,
+		showUnlockedBg = true,
+		hintAnchor = 'TOP',
+		usePointPosition = true,
+		isLocked = IsLocked,
+		onPositionChanged = OnDrop,
+		onRightClick = OnRightClick,
+	})
+end
+
+-- Spot gives the settings the position is saved in, it's not the same for bars and numbers
+function Shared.NewFrame(name, Spot, OnRightClick)
+	local frame = CreateFrame('Frame', name, UIParent)
+	frame:SetSize(Pixel.Scale(120), Pixel.Scale(50))
+	frame:Hide()
+	frame:EnableMouse(true)
+	frame:HookScript('OnShow', Anchor.OnAnchorSizeChanged)
+	frame:HookScript('OnHide', Anchor.OnAnchorSizeChanged)
+
+	local function OnDrop(x, y)
+		local spot = Spot()
+		spot.posX, spot.posY = Shared.DropSpot(frame, spot, x, y)
+		Anchor.ApplyPosition(frame, spot)
+	end
+	Shared.MakeDraggable(frame, function() return Spot().locked end, OnDrop, OnRightClick)
+	return frame
 end
