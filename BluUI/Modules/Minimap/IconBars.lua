@@ -17,7 +17,7 @@ local HIDE_DELAY = 0.3
 local OVERLAP_SLACK = 0.5
 local DOTS_SCALE = 0.7
 local TILE_COLOR = { 0.06, 0.06, 0.07, 1 }
-local ERROR_COLOR = { 0.937, 0.267, 0.267, 1 }
+local ERROR_COLOR = { 0.42, 0.08, 0.09, 1 }
 local FIRST_BAR = { 'queue', 'mail', 'crafting', 'missions', 'LibDBIcon10_BluUI', 'LibDBIcon10_BluUILoot' }
 local NEW_BAR_LOOK = { size = 20, spacing = 2, perLine = 0, background = true }
 local NEW_BAR_PLACES = {
