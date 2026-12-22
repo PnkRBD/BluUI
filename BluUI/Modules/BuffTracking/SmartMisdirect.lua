@@ -131,7 +131,7 @@ local function Flash()
 	flashing = true
 	alert.Update()
 	UIFrameFadeRemoveFrame(frame)
-	UIFrameFadeIn(frame, FADE_IN_SECONDS, 0, 1)
+	UIFrameFadeIn(frame, FADE_IN_SECONDS, 0, Display.Opacity())
 
 	ReplaceTimer(flashTimers, 'fade', settings.flashSeconds, function()
 		UIFrameFadeOut(frame, FADE_OUT_SECONDS, frame:GetAlpha(), 0)
@@ -140,7 +140,7 @@ local function Flash()
 		UIFrameFadeRemoveFrame(frame)
 		flashing = false
 		alert.Update()
-		frame:SetAlpha(1)
+		frame:SetAlpha(Display.Opacity())
 	end)
 end
 
