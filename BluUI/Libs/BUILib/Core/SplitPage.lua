@@ -2,23 +2,16 @@ local BUILib = LibStub('BUILib')
 if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
 local Layout = BUILib.Layout
-local Theme = BUILib.Theme
 local Widget = BUILib.Widget
 
-local PREVIEW_HEIGHT = 240
-local BLOCK_GAP = 12
-local HEAD_HEIGHT = 44
-local HEAD_GAP = 20
-local ICON_SIZE = 18
-local BADGE_SIZE = 44
-local BADGE_FILL_ALPHA = 0.16
-local BADGE_EDGE_ALPHA = 0.45
-local TITLE_X = 58
+local PREVIEW_HEIGHT = 290
 local ENABLE_GAP = 12
-local SEARCH_GAP = 20
-local CARD_RADIUS = 8
 local INSET_RADIUS = 6
 local CARD_PAD = 16
+local ART_CROP = 0.08
+local ART_SHADE_HEIGHT = 100
+local ART_SHADE = { 0, 0, 0, 0.6 }
+local ART_CLEAR = { 0, 0, 0, 0 }
 local SELECT_HEIGHT = 34
 local SELECT_PAD = 12
 local SELECT_ICON = 14
@@ -29,9 +22,11 @@ local SELECT_CHEVRON_GAP = 8
 local SELECT_MENU_WIDTH = 220
 local QUARTER_TURN = math.pi / 2
 local LIVE_DOT = 7
-local LIVE_Y = 22
+local TITLE_Y = 30
+local TITLE_SIZE = 24
+local LIVE_Y = 60
 local LIVE_GAP = 10
-local STAGE_TOP = 42
+local STAGE_TOP = 80
 local STAGE_INSET = 12
 local STAGE_CAPTION = 12
 local LINK_HEIGHT = 20
@@ -43,50 +38,26 @@ function Stack:Add(item)
 	self.items[#self.items + 1] = item
 end
 
-function Stack:Filter(query)
-	for _, item in ipairs(self.items) do
-		item.filtered = not (item:Filter(query) or query == '')
-	end
-end
-
 function Stack:Measure(width)
-	local y, placed = 0, false
+	local y = 0
 	for _, item in ipairs(self.items) do
-		item:SetShown(not item.filtered)
-		if not item.filtered then
-			if placed then y = y + BLOCK_GAP end
-			local height = item:Measure()
-			item:ClearAllPoints()
-			item:SetPoint('TOPLEFT', 0, -y)
-			item:SetSize(width, height)
-			y = y + height
-			placed = true
-		end
+		local height = item:Measure()
+		item:ClearAllPoints()
+		item:SetPoint('TOPLEFT', 0, -y)
+		item:SetSize(width, height)
+		y = y + height
 	end
 	return y
-end
-
-local function AccentTint(alpha)
-	return function(region)
-		local red, green, blue = Theme.GetAccent()
-		region:SetVertexColor(red, green, blue, alpha)
-	end
 end
 
 Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window)
 	function kit.BoardItem(parent, width, build)
 		local item = CreateFrame('Frame', nil, parent)
 		local board = build(kit, item, width)
-		local query = ''
-		function item:Filter(text)
-			query = text
-			return board:Layout(0, query) > 0
-		end
+		-- boards pad their own top, bottom too is a canyon
+		board:SetLast(true)
 		function item:Measure()
-			return board:Layout(0, query)
-		end
-		function item:SetLast(last)
-			board:SetLast(last)
+			return board:Layout(0, '')
 		end
 		return item
 	end
@@ -132,63 +103,98 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 	end
 end
 
-local function Header(kit, window, head, spec, onSearch)
-	local badge = CreateFrame('Frame', nil, head)
-	badge:SetSize(BADGE_SIZE, BADGE_SIZE)
-	badge:SetPoint('TOPLEFT')
-	local badgeFill, badgeEdge = Widget.DrawCardShape(badge, CARD_RADIUS, WHITE, WHITE, 'ARTWORK', 0, 0)
-	window:Paint(badgeFill, AccentTint(BADGE_FILL_ALPHA))
-	window:Paint(badgeEdge, AccentTint(BADGE_EDGE_ALPHA))
-	kit.Glyph(badge, spec.icon, ICON_SIZE, 'text', 'OVERLAY'):SetPoint('CENTER')
+local function CardEdges(kit, card)
+	local top, bottom = kit.Fill(card, 'cardEdge', 'BORDER'), kit.Fill(card, 'cardEdge', 'BORDER')
+	local left, right = kit.Fill(card, 'cardEdge', 'BORDER'), kit.Fill(card, 'cardEdge', 'BORDER')
+	top:SetPoint('TOPLEFT')
+	top:SetPoint('TOPRIGHT')
+	bottom:SetPoint('BOTTOMLEFT')
+	bottom:SetPoint('BOTTOMRIGHT')
+	left:SetPoint('TOPLEFT')
+	left:SetPoint('BOTTOMLEFT')
+	right:SetPoint('TOPRIGHT')
+	right:SetPoint('BOTTOMRIGHT')
+	Widget.HairlineHeight(top)
+	Widget.HairlineHeight(bottom)
+	Widget.HairlineWidth(left)
+	Widget.HairlineWidth(right)
+end
 
-	local title = kit.Text(head, spec.title, 22, 'text')
-	title:SetPoint('TOPLEFT', TITLE_X, -1)
-	kit.Text(head, spec.subtitle, 12, 'muted'):SetPoint('TOPLEFT', title, 'BOTTOMLEFT')
+local function CardArt(card, width, artName)
+	local picture = card:CreateTexture(nil, 'BACKGROUND', nil, 1)
+	picture:SetAllPoints()
+	local shade = card:CreateTexture(nil, 'BACKGROUND', nil, 2)
+	shade:SetPoint('TOPLEFT')
+	shade:SetPoint('TOPRIGHT')
+	shade:SetHeight(ART_SHADE_HEIGHT)
+	shade:SetTexture(Widget.WHITE)
+	Widget.PaintGradient(shade, 'VERTICAL', ART_SHADE, ART_CLEAR)
 
-	local search = kit.Search(head, spec.placeholder, onSearch)
-	search:SetPoint('TOPRIGHT', 0, -(BADGE_SIZE - search:GetHeight()) / 2)
+	-- no spec yet = no art, you get the plain card
+	local function Refresh()
+		local name = artName()
+		local info = name and C_Texture.GetAtlasInfo(name)
+		picture:SetShown(info ~= nil)
+		if not info then return end
+		local span = info.bottomTexCoord - info.topTexCoord
+		local shown = span * (PREVIEW_HEIGHT / width) * (info.width / info.height)
+		local top = info.topTexCoord + (span - shown) * ART_CROP
+		picture:SetTexture(info.file or info.filename)
+		picture:SetTexCoord(info.leftTexCoord, info.rightTexCoord, top, top + shown)
+	end
+	card:SetScript('OnShow', Refresh)
+	Refresh()
+end
 
-	local switch = kit.Switch(head, spec.enable.get, function(value)
+local function Shadow(label)
+	label:SetShadowColor(0, 0, 0, 0.9)
+	label:SetShadowOffset(1, -1)
+	return label
+end
+
+local function HeroTop(kit, window, card, spec)
+	Shadow(kit.Text(card, spec.title, TITLE_SIZE, 'text')):SetPoint('LEFT', card, 'TOPLEFT', CARD_PAD, -TITLE_Y)
+	local switch = kit.Switch(card, spec.enable.get, function(value)
 		spec.enable.set(value)
 		window:Repaint()
 	end)
-	switch:SetPoint('RIGHT', search, 'LEFT', -SEARCH_GAP, 0)
-	kit.Text(head, 'Enabled', 13, 'text'):SetPoint('RIGHT', switch, 'LEFT', -ENABLE_GAP, 0)
+	switch:SetPoint('RIGHT', card, 'TOPRIGHT', -CARD_PAD, -TITLE_Y)
+	Shadow(kit.Text(card, 'Enabled', 13, 'text')):SetPoint('RIGHT', switch, 'LEFT', -ENABLE_GAP, 0)
 end
 
-local function PreviewCard(kit, window, parent, width, spec)
+local function PreviewCard(kit, window, parent, width, page)
+	local spec = page.preview
 	local card = CreateFrame('Frame', nil, parent)
 	card:SetPoint('TOPLEFT')
 	card:SetSize(width, PREVIEW_HEIGHT)
-	local fill, edge = Widget.DrawCardShape(card, CARD_RADIUS, WHITE, WHITE, 'BACKGROUND', 0, 0)
-	window:Paint(fill, 'card')
-	window:Paint(edge, 'cardEdge')
+	kit.Fill(card, 'card', 'BACKGROUND'):SetAllPoints()
+	CardArt(card, width, spec.art)
+	CardEdges(kit, card)
+	HeroTop(kit, window, card, page)
 	local dot = kit.Disc(card, LIVE_DOT, 'positive')
 	dot:SetPoint('CENTER', card, 'TOPLEFT', CARD_PAD + LIVE_DOT / 2, -LIVE_Y)
-	kit.Text(card, spec.title:upper(), 10, 'muted'):SetPoint('LEFT', dot, 'RIGHT', LIVE_GAP, 0)
+	Shadow(kit.Text(card, spec.title:upper(), 10, 'text')):SetPoint('LEFT', dot, 'RIGHT', LIVE_GAP, 0)
 
 	local stage = CreateFrame('Frame', nil, card)
 	stage:SetPoint('TOPLEFT', STAGE_INSET, -STAGE_TOP)
 	stage:SetPoint('BOTTOMRIGHT', -STAGE_INSET, STAGE_INSET)
 	stage:SetClipsChildren(true)
 
-	local caption = kit.Text(stage, spec.caption, 12, 'text')
-	caption:SetShadowColor(0, 0, 0, 0.9)
-	caption:SetShadowOffset(1, -1)
-	caption:SetPoint('BOTTOM', 0, STAGE_CAPTION)
+	Shadow(kit.Text(stage, spec.caption, 12, 'text')):SetPoint('BOTTOM', 0, STAGE_CAPTION)
 
 	local button = CreateFrame('Button', nil, card)
 	button:SetHeight(LINK_HEIGHT)
 	button:SetPoint('RIGHT', card, 'TOPRIGHT', -CARD_PAD, -LIVE_Y)
-	local label = kit.Text(button, spec.action.text, 11, 'muted')
+	local label = Shadow(kit.Text(button, spec.action.text, 11, 'text'))
 	label:SetPoint('RIGHT')
 	window:Bind(button, function() button:SetWidth(math.ceil(label:GetStringWidth())) end)
-	button:SetScript('OnEnter', function() window:Paint(label, 'text') end)
-	button:SetScript('OnLeave', function() window:Paint(label, 'muted') end)
+	button:SetScript('OnEnter', function() window:Paint(label, 'accent') end)
+	button:SetScript('OnLeave', function() window:Paint(label, 'text') end)
 	button:SetScript('OnClick', spec.action.onClick)
 
 	spec.build(stage, kit)
-	return card
+	-- only the stage, or you can't switch it back on
+	Layout.DisableWhen(window, page.disabled, stage, { stage }):SetAllPoints()
 end
 
 function Layout.SplitPage(tab, shell, spec)
@@ -198,51 +204,25 @@ function Layout.SplitPage(tab, shell, spec)
 	local block = CreateFrame('Frame', nil, tab.child)
 	block:SetWidth(width)
 
-	PreviewCard(kit, window, block, width, spec.preview)
+	PreviewCard(kit, window, block, width, spec)
 	local main = Mixin(CreateFrame('Frame', nil, block), Stack)
 	main.items = {}
 	for _, item in ipairs(spec.build(kit, main, width)) do main:Add(item) end
-	Layout.DisableWhen(window, spec.disabled, block, { block }):SetAllPoints()
-
-	local query = ''
-	local head = CreateFrame('Frame', nil, tab.pinned)
-	head:SetPoint('TOPLEFT')
-	head:SetSize(width, HEAD_HEIGHT)
-	Header(kit, window, head, spec, function(text)
-		if text == query then return end
-		query = text
-		main:Filter(query)
-		kit.Relayout()
-	end)
-	tab:SetPinnedHeight(HEAD_HEIGHT + HEAD_GAP)
-	local Align = Layout.AlignPinned(tab, head, block)
-
-	local function MarkLast()
-		local last
-		for _, item in ipairs(main.items) do
-			if not item.filtered then last = item end
-		end
-		for _, item in ipairs(main.items) do item:SetLast(item == last) end
-	end
+	Layout.DisableWhen(window, spec.disabled, main, { main }):SetAllPoints()
 
 	local function Resize()
-		MarkLast()
 		local height = main:Measure(width)
 		main:ClearAllPoints()
 		main:SetPoint('TOPLEFT', 0, -PREVIEW_HEIGHT)
 		main:SetSize(width, height)
 		block:SetHeight(PREVIEW_HEIGHT + height)
 		block.layoutHeight = PREVIEW_HEIGHT + height
-		BUILib.Defer(function()
-			Align()
-			tab:Refresh()
-		end)
+		BUILib.Defer(function() tab:Refresh() end)
 	end
 	kit.Relayout = Resize
 	tab.frame:HookScript('OnShow', Resize)
 
 	Resize()
 	Layout.Add(tab, block, -Layout.DEFAULT_PADDING)
-	Align()
 	tab:Refresh()
 end
