@@ -170,11 +170,7 @@ function Layout.WindowFrame(config)
 	local function FollowCursor()
 		local cursorX, cursorY = GetCursorPosition()
 		local scale = frame:GetEffectiveScale()
-		local pixel = PixelUtil.GetPixelToUIUnitFactor() / scale
-		local left = dragLeft + (cursorX - dragCursorX) / scale
-		local top = dragTop + (cursorY - dragCursorY) / scale
-		frame:ClearAllPoints()
-		frame:SetPoint('TOPLEFT', UIParent, 'BOTTOMLEFT', Widget.SnapX(left, pixel), Widget.SnapY(top, pixel))
+		Widget.PlaceOnPixels(frame, dragLeft + (cursorX - dragCursorX) / scale, dragTop + (cursorY - dragCursorY) / scale)
 	end
 	local function StartMoving()
 		dragLeft, dragTop = frame:GetLeft(), frame:GetTop()
