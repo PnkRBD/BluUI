@@ -363,10 +363,13 @@ local function PaintRow(row, member, isStriped)
 	row.stripe:SetVertexColor(red, green, blue, isStriped and stripeShade[4] or 0)
 end
 
+function Card.HeightFor(rowCount)
+	return Scale(BASE_HEIGHT + (rowCount > 0 and GAP + rowCount * ROW_HEIGHT or 0))
+end
+
 local function FitRows()
 	for index, row in ipairs(card.rows) do row:SetShown(index <= shownRows) end
-	local extra = shownRows > 0 and GAP + shownRows * ROW_HEIGHT or 0
-	card:SetSize(Scale(WIDTH), Scale(BASE_HEIGHT + extra))
+	card:SetSize(Scale(WIDTH), Card.HeightFor(shownRows))
 end
 
 function Card.PaintMembers(members, withRows)
