@@ -2,741 +2,115 @@ local _, BUI = ...
 
 local Pixel = BUI.Pixel
 
-BUI.Auras = {}
-local Auras = BUI.Auras
+local Auras = {}
+BUI.Auras = Auras
 
-local PetClasses = { HUNTER = true, WARLOCK = true, DEATHKNIGHT = true }
+local FADE_SECONDS = 0.4
 
-local NoPetSpecs = { [254] = true, [250] = true, [251] = true }
+local TextAlert = {}
 
-local playerClass = select(2, UnitClass("player"))
-local cachedIsPetSpec
-
-local function InvalidatePetSpec() cachedIsPetSpec = nil end
-
-local function HasPetSpec()
-    if cachedIsPetSpec ~= nil then return cachedIsPetSpec end
-    if not PetClasses[playerClass] then
-        cachedIsPetSpec = false
-        return false
-    end
-    local specID = PlayerUtil.GetCurrentSpecID()
-    cachedIsPetSpec = not (specID and NoPetSpecs[specID])
-    return cachedIsPetSpec
+function TextAlert:Style(size, font, color)
+	Pixel.ApplyFont(self.text, size, BUI.GetFontByName(font))
+	self.text:SetTextColor(color.r, color.g, color.b, color.a)
 end
 
-local GRIMOIRE_OF_SACRIFICE_BUFF = 196099
-local PLAY_DEAD_BUFF             = 209997
-
-local grimoireActive = false
-
-local function GrimoireOfSacrificeTalented()
-    if playerClass ~= "WARLOCK" then return false end
-    if not BUI.Tools.ShouldAurasBeSecret() then
-        grimoireActive = C_UnitAuras.GetPlayerAuraBySpellID(GRIMOIRE_OF_SACRIFICE_BUFF) ~= nil
-    end
-    return grimoireActive
+-- some room around the text so there's something to grab
+function TextAlert:Fit()
+	self:SnapSize(self.text:GetStringWidth() + 40, self.text:GetStringHeight() + 20)
 end
 
-local playDeadSlot = nil
-local petWasDead = false
-
-local function CachePlayDeadSlot()
-    if playerClass ~= "HUNTER" then return end
-    if InCombatLockdown() then return end
-    playDeadSlot = nil
-    if not UnitExists("pet") then return end
-    for slotIndex = 1, NUM_PET_ACTION_SLOTS do
-        local spellID = select(7, GetPetActionInfo(slotIndex))
-        if spellID == PLAY_DEAD_BUFF then
-            playDeadSlot = slotIndex
-            return
-        end
-    end
+function TextAlert:Hold()
+	if self.fadeTimer then self.fadeTimer:Cancel() end
+	UIFrameFadeRemoveFrame(self)
+	self:SetAlpha(1)
+	self:Show()
 end
 
-local function HasPlayDead()
-    if playerClass ~= "HUNTER" or not playDeadSlot then return false end
-    if not UnitExists("pet") then return false end
-    local _, _, _, isActive = GetPetActionInfo(playDeadSlot)
-    return isActive == true
+function TextAlert:ShowFor(seconds)
+	self:Hold()
+	self.fadeTimer = C_Timer.NewTimer(seconds, function()
+		UIFrameFade(self, { mode = 'OUT', timeToFade = FADE_SECONDS, startAlpha = 1, endAlpha = 0, finishedFunc = self.Hide, finishedArg1 = self })
+	end)
 end
 
-local function GetDB() return BUI.GetDB().auras end
-
-local function MakeWarningFrame(name, frameLevel)
-    local frame = CreateFrame("Frame", name, UIParent)
-    frame:SnapSize(350, 50)
-    frame:SetFrameStrata("HIGH")
-    frame:SetFrameLevel(frameLevel)
-    frame:Hide()
-
-    frame.text = frame:CreateFontString(nil, "OVERLAY")
-    Pixel.ApplyFont(frame.text, 28)
-    frame.text:SetPoint("CENTER")
-
-    return frame
+-- plain Hide isn't enough, a fade that's still waiting brings it back
+function TextAlert:Stop()
+	if self.fadeTimer then self.fadeTimer:Cancel() end
+	UIFrameFadeRemoveFrame(self)
+	self:Hide()
 end
 
-local function StyleWarningFrame(frame)
-    if not frame then return end
-    local db = GetDB()
-    BUI.Anchor.ApplyPosition(frame, db)
-    Pixel.ApplyFont(frame.text, db.fontSize, BUI.GetModuleFont(db))
-    local warningColor = db.warningColor
-    frame.text:SetTextColor(warningColor.r, warningColor.g, warningColor.b, warningColor.a)
-    frame:SnapSize(
-        frame.text:GetStringWidth() + 40,
-        frame.text:GetStringHeight() + 20
-    )
+-- health can be secret, the curve makes an alpha out of it without us looking
+function TextAlert:ShowBelow(unit, threshold)
+	local _, _, _, alpha = UnitHealthPercent(unit, false, BUI.Tools.ThresholdAlphaCurve(threshold)):GetRGBA()
+	self:SetAlpha(alpha)
 end
 
-local warningFrame
-local previewing = false
-local activeWarning
-local hideHealthWarning
-local CheckPet
-
-local ATTACK_GRACE = 0.5
-local petNoTargetSince = nil
-local attackRecheckPending = false
-
-local ScheduleCheck = BUI.Dispatcher.New(function()
-    CheckPet()
-end)
-
-local function BuildPetWarning()
-    if warningFrame then return end
-
-    warningFrame = MakeWarningFrame("BUI_PetWarning", 100)
-
-    BUI.Dragging.MakeAnchoredAlert(warningFrame, {
-        settings = GetDB,
-        isLocked = function() return GetDB().locked end,
-        onRightClick = function() Auras.SetLocked(true) end,
-    })
+function Auras.CreateTextAlert(name, width, height)
+	local alert = Mixin(CreateFrame('Frame', name, UIParent), TextAlert)
+	alert:SnapSize(width, height)
+	alert:SetFrameStrata('HIGH')
+	alert:Hide()
+	alert.text = alert:CreateFontString(nil, 'OVERLAY')
+	-- SetText errors out when there's no font yet
+	Pixel.ApplyFont(alert.text, 28)
+	alert.text:SetPoint('CENTER')
+	return alert
 end
 
-local function HidePetWarning()
-    activeWarning = nil
-    if warningFrame then warningFrame:Hide() end
+-- gateway and key re-roll are drawn by the buff tracking display
+function Auras.CreateTextTracker(options)
+	local tracker = BUI.BuffTracking.Display.CreateTracker({
+		settingsKey = options.settings,
+		frameName = options.frameName,
+		getStacks = function() return options.IsReady() and 1 or 0 end,
+		isActive = options.IsActive,
+		getCustomText = options.Text,
+		maxStacks = 1,
+		textOnly = true,
+		selfDriven = true,
+		updateInterval = 0.5,
+	})
+	local Refresh = tracker.Refresh
+	function tracker.Refresh()
+		options.WatchEvents()
+		Refresh()
+	end
+	tracker.Initialize()
+	return tracker
 end
 
-local lastStyledFor = nil
-local function Warn(message)
-    if activeWarning == message then return end
-    hideHealthWarning()
-    BuildPetWarning()
-    activeWarning = message
-    warningFrame.text:SetText(message)
-    if lastStyledFor ~= message then
-        StyleWarningFrame(warningFrame)
-        lastStyledFor = message
-    end
-    warningFrame:Show()
+local alerts = {}
+
+-- lock says where the locked setting lives, leave it out if it can't be unlocked here
+function Auras.Add(key, alert, lock)
+	alert.lock = lock
+	alerts[#alerts + 1] = alert
+	BUI.Events:OnLogin('Auras.' .. key, alert.Refresh, 'auras')
+	if not lock or alert.SetLocked then return end
+
+	function alert.SetLocked(locked)
+		BUI.GetDB()[lock.settings][lock.key or 'locked'] = locked
+		BUI.NotifyModuleChange(key)
+		alert.Refresh()
+	end
 end
 
-local healthFrame
-
-local function BuildHealthWarning()
-    if healthFrame then return end
-    healthFrame = MakeWarningFrame(nil, 99)
-    healthFrame.text:SetText("***HEAL PET***")
+function Auras.RefreshAll()
+	local moduleOn = BUI.IsModuleEnabled('auras')
+	for _, alert in ipairs(alerts) do
+		if moduleOn then
+			alert.Refresh()
+		elseif alert.Disable then
+			alert.Disable()
+		end
+	end
 end
 
-local function ApplyThresholdAlpha(frame, unit, threshold)
-    local _, _, _, alpha = UnitHealthPercent(unit, false, BUI.Tools.ThresholdAlphaCurve(threshold)):GetRGBA()
-    frame:SetAlpha(alpha)
+function Auras.LockAll()
+	local profile = BUI.GetDB()
+	for _, alert in ipairs(alerts) do
+		local lock = alert.lock
+		if lock and not profile[lock.settings][lock.key or 'locked'] then alert.SetLocked(true) end
+	end
 end
-
-local function UpdateHealthAlpha()
-    ApplyThresholdAlpha(healthFrame, "pet", GetDB().petHealthWarning.threshold)
-end
-
-local healthShowing = false
-
-hideHealthWarning = function()
-    healthShowing = false
-    if healthFrame then healthFrame:Hide() end
-end
-
-local checkedPetDead = false
-local grimoireSeen = false
-local playDeadSeen = false
-
-local function EvaluatePet()
-    local db = GetDB()
-    if not db.petWarningsEnabled or not HasPetSpec() then
-        HidePetWarning()
-        return false
-    end
-
-    if UnitIsDead("player") or UnitIsGhost("player") or IsMounted() or UnitInVehicle("player") then
-        HidePetWarning()
-        return false
-    end
-
-    local petExists = UnitExists("pet")
-    local petDead   = petExists and UnitIsDead("pet")
-    checkedPetDead = petDead
-
-    if playerClass == "HUNTER" then
-        if petExists then petWasDead = petDead and true or false end
-        petDead = petDead or (not petExists and petWasDead)
-    end
-
-    grimoireSeen = GrimoireOfSacrificeTalented()
-    if grimoireSeen then
-        if db.grimoireSacrificeWarning.enabled
-           and petExists and not petDead then
-            Warn("***SACRIFICE PET***")
-        else
-            HidePetWarning()
-        end
-        return false
-    end
-
-    playDeadSeen = HasPlayDead()
-    if playDeadSeen then
-        if db.playDeadWarning.enabled then
-            Warn("***PLAYING DEAD***")
-        else
-            HidePetWarning()
-        end
-        return false
-    end
-
-    if db.petDeadWarning.enabled and (not petExists or petDead) then
-        Warn(petDead and (playerClass == "HUNTER" and "***REVIVE PET***" or "***DEAD PET***") or "***SUMMON PET***")
-        return false
-    end
-
-    if db.petAttackWarning.enabled
-        and InCombatLockdown()
-        and petExists and not petDead then
-        if UnitExists("pettarget") then
-            petNoTargetSince = nil
-        else
-            local now = GetTime()
-            petNoTargetSince = petNoTargetSince or now
-            local elapsed = now - petNoTargetSince
-            if elapsed >= ATTACK_GRACE then
-                Warn("***PET NOT ATTACKING***")
-                return false
-            elseif not attackRecheckPending then
-                attackRecheckPending = true
-                C_Timer.After(ATTACK_GRACE - elapsed + 0.05, function()
-                    attackRecheckPending = false
-                    ScheduleCheck()
-                end)
-            end
-        end
-    else
-        petNoTargetSince = nil
-    end
-
-    HidePetWarning()
-
-    if not (db.petHealthWarning.enabled and petExists and not petDead) then return false end
-    if not healthFrame then
-        BuildHealthWarning()
-        StyleWarningFrame(healthFrame)
-    end
-    UpdateHealthAlpha()
-    healthFrame:Show()
-    return true
-end
-
-CheckPet = function()
-    if previewing then return end
-    if EvaluatePet() then
-        healthShowing = true
-    else
-        hideHealthWarning()
-    end
-end
-
-local function OnPetHealth()
-    if (UnitExists("pet") and UnitIsDead("pet")) ~= checkedPetDead then
-        ScheduleCheck()
-    elseif healthShowing then
-        UpdateHealthAlpha()
-    end
-end
-
-local CheckAuraInputs = BUI.Dispatcher.New(function()
-    if HasPlayDead() ~= playDeadSeen or GrimoireOfSacrificeTalented() ~= grimoireSeen then CheckPet() end
-end)
-
-local function SyncPetTriggers()
-    local db = GetDB()
-    BUI.Events:RegisterUnit("UNIT_HEALTH", "pet", "Auras", OnPetHealth)
-    if db.petAttackWarning.enabled then
-        BUI.Events:RegisterUnit("UNIT_TARGET", "pet", "Auras", ScheduleCheck)
-    else
-        BUI.Events:Unregister("UNIT_TARGET", "Auras")
-    end
-end
-
-local function RecachePlayDead()
-    CachePlayDeadSlot()
-    ScheduleCheck()
-end
-
-local eventsWired = false
-local WireEvents
-
-local function OnSpecChanged()
-    InvalidatePetSpec()
-    WireEvents()
-    ScheduleCheck()
-end
-
-WireEvents = function()
-    BUI.Events:RegisterUnit("PLAYER_SPECIALIZATION_CHANGED", "player", "Auras", OnSpecChanged)
-    BUI.Events:Register("PLAYER_TALENT_UPDATE",          "Auras", OnSpecChanged)
-    if eventsWired then
-        SyncPetTriggers()
-        return
-    end
-    if not HasPetSpec() then return end
-    eventsWired = true
-
-    if playerClass == "WARLOCK" then BUI.Events:RegisterUnit("UNIT_AURA", "player", "Auras", CheckAuraInputs) end
-    if playerClass == "HUNTER" then BUI.Events:RegisterUnit("UNIT_AURA", "pet", "Auras", CheckAuraInputs) end
-    BUI.Events:RegisterUnit("UNIT_FLAGS",  "pet",    "Auras", ScheduleCheck)
-    SyncPetTriggers()
-    BUI.Events:RegisterUnit("UNIT_PET",    "player", "Auras", RecachePlayDead)
-    BUI.Events:RegisterUnit("UNIT_ENTERED_VEHICLE", "player", "Auras", ScheduleCheck)
-    BUI.Events:RegisterUnit("UNIT_EXITED_VEHICLE",  "player", "Auras", ScheduleCheck)
-
-    BUI.Events:Register("PLAYER_REGEN_DISABLED",         "Auras", ScheduleCheck)
-    BUI.Events:Register("PLAYER_REGEN_ENABLED",          "Auras", RecachePlayDead)
-    BUI.Events:Register("PLAYER_ENTERING_WORLD",         "Auras", RecachePlayDead)
-    BUI.Events:Register("PLAYER_ALIVE",                  "Auras", ScheduleCheck)
-    BUI.Events:Register("PLAYER_DEAD",                   "Auras", ScheduleCheck)
-    BUI.Events:Register("PET_BAR_UPDATE",                "Auras", RecachePlayDead)
-    BUI.Events:Register("PLAYER_MOUNT_DISPLAY_CHANGED",  "Auras", ScheduleCheck)
-
-    CachePlayDeadSlot()
-end
-
-local function Kill()
-    previewing = false
-    BUI.Events:UnregisterAll("Auras")
-    eventsWired = false
-    HidePetWarning()
-    hideHealthWarning()
-end
-
-local function ShowAnchor()
-    BuildPetWarning()
-    previewing = true
-    BUI.Dragging.SetLocked(warningFrame, false)
-    Warn("**PET WARNING ANCHOR**")
-end
-
-function Auras.SetLocked(locked)
-    GetDB().locked = locked
-    BUI.NotifyModuleChange('petWarnings')
-
-    if not GetDB().petWarningsEnabled then
-        HidePetWarning()
-        return
-    end
-
-    if locked then
-        previewing = false
-        HidePetWarning()
-        BUI.Dragging.SetLocked(warningFrame, true)
-    else
-        ShowAnchor()
-    end
-end
-
-function Auras.Update()
-    local db = GetDB()
-    if not db.petWarningsEnabled then
-        Kill()
-        return
-    end
-
-    WireEvents()
-
-    if not db.locked then
-        activeWarning = nil
-        lastStyledFor = nil
-        ShowAnchor()
-        return
-    end
-
-    if warningFrame then BUI.Dragging.SetLocked(warningFrame, true) end
-    previewing = false
-    StyleWarningFrame(warningFrame)
-    StyleWarningFrame(healthFrame)
-    CheckPet()
-end
-
-function Auras.Initialize()
-    if GetDB().petWarningsEnabled then Auras.Update() end
-    Auras.UpdateLowHp()
-    Auras.UpdateMark()
-end
-
-local lowHpFrame, lowHpText
-
-local lowHpSettings = BUI.Anchor.PrefixedSettings(GetDB, "lowHp")
-local function LowHpSettings() return lowHpSettings end
-
-local function BuildLowHp()
-    if lowHpFrame then return end
-    lowHpFrame = CreateFrame("Frame", "BUI_LowHpWarning", UIParent)
-    lowHpFrame:SnapSize(350, 50)
-    lowHpFrame:SetFrameStrata("HIGH")
-    lowHpFrame:SetFrameLevel(99)
-    lowHpFrame:Hide()
-    lowHpText = lowHpFrame:CreateFontString(nil, "OVERLAY")
-    Pixel.ApplyFont(lowHpText, 28)
-    lowHpText:SetPoint("CENTER")
-
-    BUI.Dragging.MakeAnchoredAlert(lowHpFrame, {
-        settings = LowHpSettings,
-        isLocked = function() return GetDB().lowHpLocked end,
-        onRightClick = function()
-            GetDB().lowHpLocked = true
-            BUI.Dragging.SetLocked(lowHpFrame, true)
-            Auras.UpdateLowHp()
-            BUI.NotifyModuleChange('lowHp')
-        end,
-    })
-end
-
-local function LowHpSuppressed()
-    if UnitIsDeadOrGhost("player") then return true end
-    if InCombatLockdown() then return false end
-    return (UnitCastingInfo("player") or UnitChannelInfo("player")) ~= nil
-end
-
-local function UpdateLowHpAlpha()
-    local db = GetDB()
-    if not db.lowHpLocked then
-        lowHpFrame:SetAlpha(1)
-        return
-    end
-    if LowHpSuppressed() then
-        lowHpFrame:SetAlpha(0)
-        return
-    end
-    ApplyThresholdAlpha(lowHpFrame, "player", db.lowHpThreshold)
-end
-
-local UpdateLowHpAlphaDispatch = BUI.Dispatcher.New(UpdateLowHpAlpha)
-local lowHpEventsRegistered = false
-
-local function HideLowHp()
-    if lowHpEventsRegistered then
-        BUI.Events:UnregisterAll("LowHpWarning")
-        lowHpEventsRegistered = false
-    end
-    if lowHpFrame then
-        lowHpFrame:Hide()
-    end
-end
-
-function Auras.UpdateLowHp()
-    local db = GetDB()
-    if not db.lowHpWarning then
-        HideLowHp()
-        return
-    end
-
-    BuildLowHp()
-    lowHpText:SetText(db.lowHpText)
-    Pixel.ApplyFont(lowHpText, db.lowHpFontSize, BUI.GetModuleFont({ font = db.lowHpFont }))
-    local color = db.lowHpColor
-    lowHpText:SetTextColor(color.r, color.g, color.b, color.a)
-
-    BUI.Anchor.ApplyPosition(lowHpFrame, lowHpSettings)
-    lowHpFrame:SnapSize(
-        lowHpText:GetStringWidth() + 40,
-        lowHpText:GetStringHeight() + 20
-    )
-    BUI.Dragging.SetLocked(lowHpFrame, db.lowHpLocked)
-    if not lowHpEventsRegistered then
-        lowHpEventsRegistered = true
-        BUI.Events:RegisterUnit("UNIT_HEALTH",                  "player", "LowHpWarning", UpdateLowHpAlphaDispatch)
-        BUI.Events:RegisterUnit("UNIT_SPELLCAST_START",         "player", "LowHpWarning", UpdateLowHpAlpha)
-        BUI.Events:RegisterUnit("UNIT_SPELLCAST_STOP",          "player", "LowHpWarning", UpdateLowHpAlpha)
-        BUI.Events:RegisterUnit("UNIT_SPELLCAST_CHANNEL_START", "player", "LowHpWarning", UpdateLowHpAlpha)
-        BUI.Events:RegisterUnit("UNIT_SPELLCAST_CHANNEL_STOP",  "player", "LowHpWarning", UpdateLowHpAlpha)
-        BUI.Events:Register("PLAYER_REGEN_DISABLED", "LowHpWarning", UpdateLowHpAlpha)
-        BUI.Events:Register("PLAYER_REGEN_ENABLED",  "LowHpWarning", UpdateLowHpAlpha)
-        BUI.Events:Register("PLAYER_ALIVE",          "LowHpWarning", UpdateLowHpAlpha)
-        BUI.Events:Register("PLAYER_UNGHOST",        "LowHpWarning", UpdateLowHpAlpha)
-    end
-
-    lowHpFrame:Show()
-    UpdateLowHpAlpha()
-end
-
-local HUNTERS_MARK_SPELL = 257284
-local MARK_WINDOW_WIDTH = 420
-local MARK_WINDOW_HEIGHT = 60
-local MARK_SLIDE_GAP = 2
-local MARK_EMPTY_WIDTH = 1
-local MARK_SLIDE_WIDTH = 10000
-
-local markFrame, markClip, markContainer, markPanel
-local markText, markIcon, markPulse
-local markRuntimeOn = false
-local markEventsRegistered = false
-
-local function MarkConditionsMet()
-    local db = GetDB()
-    if UnitIsDeadOrGhost("player") then return false end
-    if db.markCombatOnly and not InCombatLockdown() then return false end
-    if db.markGroupOnly and not IsInGroup() then return false end
-    if db.markHideInTown and BUI.Tools.IsInTown() then return false end
-    return true
-end
-
-local function MarkTargetNeedsCallout()
-    return MarkConditionsMet()
-        and UnitExists("target")
-        and UnitCanAttack("player", "target")
-        and not UnitIsDeadOrGhost("target")
-end
-
-local markRuntimeWanted = false
-local ApplyMarkRuntime
-
-ApplyMarkRuntime = function()
-    if not markContainer or markRuntimeOn == markRuntimeWanted then return end
-    if InCombatLockdown() then
-        BUI.Events:AfterCombat(ApplyMarkRuntime, "Auras.MarkRuntime")
-        return
-    end
-    markRuntimeOn = markRuntimeWanted
-    local Engine = BUI.AuraEngine
-    if markRuntimeOn then
-        markContainer:Show()
-        Engine.BindUnit(markContainer, "target")
-    else
-        Engine.BindUnit(markContainer, nil)
-        markContainer:Hide()
-    end
-end
-
-local function SetMarkRuntime(enabled)
-    markRuntimeWanted = enabled
-    ApplyMarkRuntime()
-end
-
-local function RefreshMarkShown()
-    if not markPanel then return end
-    if not GetDB().markLocked then
-        markPanel:Show()
-        return
-    end
-    markPanel:SetShown(MarkTargetNeedsCallout())
-end
-
-local markTargetDead
-
-local function RefreshMarkTarget()
-    markTargetDead = UnitIsDeadOrGhost("target")
-    if markRuntimeOn then
-        markContainer:UpdateAllAuras()
-    end
-    RefreshMarkShown()
-end
-
-local RefreshMarkShownDispatch = BUI.Dispatcher.New(RefreshMarkShown)
-
-local function OnMarkTargetHealth()
-    local dead = UnitIsDeadOrGhost("target")
-    if dead == markTargetDead then return end
-    markTargetDead = dead
-    RefreshMarkShownDispatch()
-end
-
-local function HideMarkButton(button)
-    button:SetAlpha(0)
-    button:EnableMouse(false)
-end
-
-local markSettings = BUI.Anchor.PrefixedSettings(GetDB, "mark")
-local function MarkSettings() return markSettings end
-
-local function AnchorMarkPanel(locked)
-    markPanel:ClearAllPoints()
-    if locked then
-        markPanel:SetPoint("TOPLEFT", markContainer, "TOPLEFT", MARK_SLIDE_GAP + MARK_EMPTY_WIDTH, 0)
-    else
-        markPanel:SetPoint("TOPLEFT", markClip, "TOPLEFT", 0, 0)
-    end
-end
-
-local function BuildMarkWarning()
-    if markFrame then return end
-    local Engine = BUI.AuraEngine
-
-    local frame = CreateFrame("Frame", "BUI_MarkWarning", UIParent)
-    frame:SetSize(MARK_WINDOW_WIDTH, MARK_WINDOW_HEIGHT)
-    frame:SetFrameStrata("HIGH")
-    frame:SetFrameLevel(98)
-    frame:Hide()
-
-    local clip = CreateFrame("Frame", nil, frame)
-    clip:SetAllPoints(frame)
-    clip:SetClipsChildren(true)
-    clip:EnableMouse(false)
-    clip._buiSkipMouseWalk = true
-
-    local container = Engine.NewContainer(clip, true, 1)
-    container:ClearAllPoints()
-    container:SetPoint("TOPRIGHT", clip, "TOPLEFT", -MARK_SLIDE_GAP, 0)
-    container:SetFlowLayoutAnchorPoint("TOPLEFT")
-    container:EnableMouse(false)
-    container:SetUnit("target")
-    container:AddAuraGroup("markMissing", "HARMFUL", {
-        maxFrameCount = 1,
-        candidateFilters = { includeSpellIDs = { [HUNTERS_MARK_SPELL] = true } },
-        layout = { elementWidth = MARK_SLIDE_WIDTH, elementHeight = MARK_WINDOW_HEIGHT },
-        initializeFrame = HideMarkButton,
-    })
-    Engine.BindUnit(container, nil)
-    container:Hide()
-
-    local panel = CreateFrame("Frame", nil, clip, "DisableUntrustedLayoutScriptsTemplate")
-    panel:SetSize(MARK_WINDOW_WIDTH, MARK_WINDOW_HEIGHT)
-    panel:SetFrameLevel(clip:GetFrameLevel() + 5)
-    panel:EnableMouse(false)
-    panel:SetPoint("TOPLEFT", container, "TOPLEFT", MARK_SLIDE_GAP + MARK_EMPTY_WIDTH, 0)
-
-    local text = panel:CreateFontString(nil, "OVERLAY")
-    Pixel.ApplyFont(text, 24)
-    text:SetJustifyH("CENTER")
-
-    local icon = panel:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture(C_Spell.GetSpellTexture(HUNTERS_MARK_SPELL))
-    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-
-    local pulse = icon:CreateAnimationGroup()
-    pulse:SetLooping("BOUNCE")
-    local pulseAlpha = pulse:CreateAnimation("Alpha")
-    pulseAlpha:SetFromAlpha(1)
-    pulseAlpha:SetToAlpha(0.4)
-    pulseAlpha:SetDuration(0.5)
-
-    markFrame = frame
-    markClip = clip
-    markContainer = container
-    markPanel = panel
-    markText = text
-    markIcon = icon
-    markPulse = pulse
-
-    BUI.Dragging.MakeAnchoredAlert(markFrame, {
-        settings = MarkSettings,
-        isLocked = function() return GetDB().markLocked end,
-        onRightClick = function()
-            GetDB().markLocked = true
-            BUI.Dragging.SetLocked(markFrame, true)
-            BUI.NotifyModuleChange('markWarning')
-            Auras.UpdateMark()
-        end,
-    })
-end
-
-local function StyleMarkWarning()
-    if not markFrame or not markText then return end
-    local db = GetDB()
-    local fontSize = db.markFontSize
-    markText:SetText(db.markText)
-    Pixel.ApplyFont(markText, fontSize, BUI.GetModuleFont({ font = db.markFont }))
-    local color = db.markColor
-    markText:SetTextColor(color.r, color.g, color.b, color.a)
-
-    local iconSize = db.markIconSize
-    local showIcon = db.markShowIcon
-    local iconOnly = showIcon and db.markIconOnly
-    markIcon:SetSize(iconSize, iconSize)
-    markIcon:SetShown(showIcon)
-    markText:SetShown(not iconOnly)
-
-    markText:ClearAllPoints()
-    markIcon:ClearAllPoints()
-    if iconOnly then
-        markIcon:SetPoint("CENTER", markPanel, "CENTER", 0, 0)
-    elseif showIcon then
-        markText:SetPoint("CENTER", markPanel, "CENTER", math.floor(iconSize / 2) + 3, 0)
-        markIcon:SetPoint("RIGHT", markText, "LEFT", -6, 0)
-    else
-        markText:SetPoint("CENTER", markPanel, "CENTER", 0, 0)
-    end
-
-    BUI.Anchor.ApplyPosition(markFrame, markSettings)
-
-    if db.markPulse and showIcon then markPulse:Play() else markPulse:Stop() end
-end
-
-local function WireMarkEvents()
-    if markEventsRegistered then return end
-    markEventsRegistered = true
-    BUI.Events:Register("PLAYER_TARGET_CHANGED", "MarkWarning", RefreshMarkTarget)
-    BUI.Events:Register("PLAYER_ENTERING_WORLD", "MarkWarning", RefreshMarkTarget)
-    BUI.Events:RegisterUnit("UNIT_FACTION", "target", "MarkWarning", RefreshMarkShownDispatch)
-    BUI.Events:RegisterUnit("UNIT_TARGETABLE_CHANGED", "target", "MarkWarning", RefreshMarkShownDispatch)
-    BUI.Events:RegisterUnit("UNIT_HEALTH", "target", "MarkWarning", OnMarkTargetHealth)
-    BUI.Events:Register("PLAYER_REGEN_DISABLED", "MarkWarning", RefreshMarkShownDispatch)
-    BUI.Events:Register("PLAYER_REGEN_ENABLED", "MarkWarning", RefreshMarkShownDispatch)
-    BUI.Events:Register("PLAYER_UPDATE_RESTING", "MarkWarning", RefreshMarkShownDispatch)
-    BUI.Events:Register("ZONE_CHANGED_NEW_AREA", "MarkWarning", RefreshMarkShownDispatch)
-    BUI.Events:Register("GROUP_ROSTER_UPDATE", "MarkWarning", RefreshMarkShownDispatch)
-    BUI.Events:Register("PLAYER_DEAD", "MarkWarning", RefreshMarkShownDispatch)
-    BUI.Events:Register("PLAYER_ALIVE", "MarkWarning", RefreshMarkShownDispatch)
-    BUI.Events:Register("PLAYER_UNGHOST", "MarkWarning", RefreshMarkShownDispatch)
-end
-
-local function UnwireMarkEvents()
-    if not markEventsRegistered then return end
-    markEventsRegistered = false
-    BUI.Events:UnregisterAll("MarkWarning")
-end
-
-function Auras.UpdateMark()
-    local db = GetDB()
-    local wanted = db.markWarning and playerClass == "HUNTER"
-    if not wanted then
-        UnwireMarkEvents()
-        SetMarkRuntime(false)
-        if markFrame then
-            markFrame:Hide()
-            markPulse:Stop()
-        end
-        return
-    end
-    if not markFrame then
-        if InCombatLockdown() then
-            BUI.Events:AfterCombat(Auras.UpdateMark, "Auras.MarkBuild")
-            return
-        end
-        BuildMarkWarning()
-    end
-    local locked = db.markLocked
-    StyleMarkWarning()
-    AnchorMarkPanel(locked)
-    BUI.Dragging.SetLocked(markFrame, locked)
-    WireMarkEvents()
-    markFrame:Show()
-    SetMarkRuntime(locked)
-    RefreshMarkShown()
-end
-
-BUI.Events:OnLogin("Auras", Auras.Initialize, "auras")
-
-BUI.Anchor.Follow("Auras.Pet", function() return GetDB().petWarningsEnabled and warningFrame end, GetDB)
-BUI.Anchor.Follow("Auras.PetHealth", function() return GetDB().petWarningsEnabled and healthFrame end, GetDB)
-BUI.Anchor.Follow("Auras.LowHp", function() return GetDB().lowHpWarning and lowHpFrame end, LowHpSettings)
-BUI.Anchor.Follow("Auras.Mark", function() return GetDB().markWarning and markFrame end, MarkSettings)

@@ -1,66 +1,52 @@
 local _, BUI = ...
+
+local Auras = BUI.Auras
 local Pixel = BUI.Pixel
-local FONT = BluUI.BUILibClient.Font
 
 local PrivateWarning = {}
-BUI.Auras.PrivateWarning = PrivateWarning
-
-local FRAME_NAME = 'BUI_PrivateWarning'
-local WIDTH, HEIGHT = 800, 80
-local SAMPLE_TEXT = 'Private raid warning'
+Auras.PrivateWarning = PrivateWarning
 
 local holder
 
 local function GetDB() return BUI.GetDB().privateWarning end
 
-local function Bind(parent)
+-- Blizzard draws the text, all we get to pick is where
+local function MoveTo(parent)
 	C_UnitAuras.SetPrivateWarningTextAnchor(parent, { point = 'TOP', relativeTo = parent, relativePoint = 'TOP', offsetX = 0, offsetY = 0 })
 end
 
 local function Build()
 	if holder then return end
-	holder = CreateFrame('Frame', FRAME_NAME, UIParent)
-	holder:SetSize(WIDTH, HEIGHT)
+	holder = CreateFrame('Frame', 'BUI_PrivateWarning', UIParent)
+	holder:SetSize(800, 80)
 	holder:SetFrameStrata('HIGH')
 	holder.sample = holder:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(holder.sample, 22, FONT, 'OUTLINE')
+	Pixel.ApplyFont(holder.sample, 22, BUI.BUILibClient.Font, 'OUTLINE')
 	holder.sample:SetPoint('TOP', 0, -Pixel.Scale(8))
-	holder.sample:SetText(SAMPLE_TEXT)
-	holder.sample:Hide()
+	holder.sample:SetText('Private raid warning')
 	BUI.Dragging.MakeAnchoredAlert(holder, {
 		settings = GetDB,
-		isLocked = function() return GetDB().locked end,
 		onRightClick = function() PrivateWarning.SetLocked(true) end,
 	})
 end
 
-function PrivateWarning.Enable()
+function PrivateWarning.Disable()
+	if not holder then return end
+	MoveTo(PrivateRaidBossEmoteFrameAnchor)
+	holder:Hide()
+end
+
+function PrivateWarning.Refresh()
 	local db = GetDB()
+	if not db.enabled then return PrivateWarning.Disable() end
+
 	Build()
 	holder:Show()
 	BUI.Anchor.ApplyPosition(holder, db)
 	holder:SetScale(db.scale / 100)
-	Bind(holder)
+	MoveTo(holder)
 	BUI.Dragging.SetLocked(holder, db.locked)
 	holder.sample:SetShown(not db.locked)
 end
 
-function PrivateWarning.Disable()
-	Bind(PrivateRaidBossEmoteFrameAnchor)
-	if holder then holder:Hide() end
-end
-
-function PrivateWarning.SetLocked(locked)
-	local db = GetDB()
-	db.locked = locked
-	BUI.NotifyModuleChange('privateWarning')
-	if db.enabled then PrivateWarning.Enable() end
-end
-
-function PrivateWarning.Refresh()
-	if GetDB().enabled then PrivateWarning.Enable() else PrivateWarning.Disable() end
-end
-
-BUI.Events:OnLogin('PrivateWarning', function()
-	if GetDB().enabled then PrivateWarning.Enable() end
-end, 'auras')
+Auras.Add('privateWarning', PrivateWarning, { settings = 'privateWarning' })

@@ -1,127 +1,85 @@
 local _, BUI = ...
 
-local Pixel = BUI.Pixel
+local Auras = BUI.Auras
+local Events = BUI.Events
 
 local TalentReminder = {}
-BUI.Auras.TalentReminder = TalentReminder
+Auras.TalentReminder = TalentReminder
 
 local EVENT_KEY = 'TalentReminder'
-local FADE_OUT = 0.4
-local HEADLINE = 'Check Talents'
-local BUILD_FORMAT = HEADLINE .. ' (%s - %s)'
 
-local frame, text
-local showToken = 0
+local alert
 
 local function GetDB() return BUI.GetDB().talentReminder end
 
-local function Build()
-    if frame then return end
-
-    frame = CreateFrame('Frame', 'BUI_TalentReminder', UIParent)
-    frame:SnapSize(300, 40)
-    frame:SetFrameStrata('HIGH')
-    frame:Hide()
-
-    text = frame:CreateFontString(nil, 'OVERLAY')
-    text:SetPoint('CENTER')
-
-    BUI.Dragging.MakeAnchoredAlert(frame, {
-        settings = GetDB,
-        isLocked = function() return GetDB().locked end,
-        onRightClick = function() TalentReminder.SetLocked(true) end,
-    })
-end
-
+-- no spec yet at low level
 local function Message()
-    local specIndex = C_SpecializationInfo.GetSpecialization()
-    if not specIndex then return HEADLINE end
-    local specID, specName = C_SpecializationInfo.GetSpecializationInfo(specIndex)
-    if not specID then return HEADLINE end
-    return BUILD_FORMAT:format(specName, BUI.Tools.ActiveLoadoutName(specID))
-end
-
-local function Fit()
-    frame:SnapSize(text:GetStringWidth() + 40, text:GetStringHeight() + 20)
+	local index = C_SpecializationInfo.GetSpecialization()
+	local spec, name
+	if index then spec, name = C_SpecializationInfo.GetSpecializationInfo(index) end
+	if not spec then return 'Check Talents' end
+	return ('Check Talents (%s - %s)'):format(name, BUI.Tools.ActiveLoadoutName(spec))
 end
 
 local function Paint()
-    text:SetText(Message())
-    Fit()
-    UIFrameFadeRemoveFrame(frame)
-    frame:SetAlpha(1)
-    frame:Show()
+	alert.text:SetText(Message())
+	alert:Fit()
 end
 
-local function HideReminder()
-    frame:Hide()
-end
-
-local function AllowedHere(db)
-    local _, instanceType = IsInInstance()
-    if instanceType == 'raid' then return db.inRaids end
-    if instanceType == 'party' then return db.inDungeons end
-    return db.elsewhere
+local function AllowedHere()
+	local db = GetDB()
+	local _, instanceType = IsInInstance()
+	if instanceType == 'raid' then return db.inRaids end
+	if instanceType == 'party' then return db.inDungeons end
+	return db.elsewhere
 end
 
 local function Remind()
-    if not GetDB().locked or not AllowedHere(GetDB()) then return end
-    Paint()
-    showToken = showToken + 1
-    local token = showToken
-    C_Timer.After(GetDB().duration, function()
-        if showToken ~= token or not GetDB().locked then return end
-        UIFrameFade(frame, { mode = 'OUT', timeToFade = FADE_OUT, startAlpha = 1, endAlpha = 0, finishedFunc = HideReminder })
-    end)
+	if not GetDB().locked or not AllowedHere() then return end
+	Paint()
+	alert:ShowFor(GetDB().duration)
 end
 
-local function OnEnteringWorld(_, isInitialLogin, isReloadingUi)
-    if isInitialLogin or isReloadingUi or not IsInInstance() then return end
-    Remind()
+local function OnWorld(_, isLogin, isReload)
+	if not isLogin and not isReload and IsInInstance() then Remind() end
 end
 
-local function WireEvents(db)
-    BUI.Events:UnregisterAll(EVENT_KEY)
-    if db.onReadyCheck then BUI.Events:Register('READY_CHECK', EVENT_KEY, Remind) end
-    if db.onCountdown then BUI.Events:Register('START_PLAYER_COUNTDOWN', EVENT_KEY, Remind) end
-    if db.onInstance then BUI.Events:Register('PLAYER_ENTERING_WORLD', EVENT_KEY, OnEnteringWorld) end
+local function Build()
+	if alert then return end
+	alert = Auras.CreateTextAlert('BUI_TalentReminder', 300, 40)
+	BUI.Dragging.MakeAnchoredAlert(alert, {
+		settings = GetDB,
+		onRightClick = function() TalentReminder.SetLocked(true) end,
+	})
 end
 
-local function Apply()
-    local db = GetDB()
-    BUI.Anchor.ApplyPosition(frame, db)
-    Pixel.ApplyFont(text, db.fontSize, BUI.GetModuleFont(db))
-    local color = db.textColor
-    text:SetTextColor(color.r, color.g, color.b, color.a)
-    BUI.Dragging.SetLocked(frame, db.locked)
+function TalentReminder.Disable()
+	Events:UnregisterAll(EVENT_KEY)
+	if alert then alert:Stop() end
 end
 
 function TalentReminder.Refresh()
-    local db = GetDB()
-    if not db.enabled then
-        BUI.Events:UnregisterAll(EVENT_KEY)
-        if frame then frame:Hide() end
-        return
-    end
+	local db = GetDB()
+	if not db.enabled then return TalentReminder.Disable() end
 
-    Build()
-    Apply()
-    WireEvents(db)
-    if not db.locked then
-        showToken = showToken + 1
-        Paint()
-    elseif frame:IsShown() then
-        Fit()
-    end
+	Build()
+	BUI.Anchor.ApplyPosition(alert, db)
+	alert:Style(db.fontSize, db.font, db.textColor)
+	BUI.Dragging.SetLocked(alert, db.locked)
+
+	Events:UnregisterAll(EVENT_KEY)
+	if db.onReadyCheck then Events:Register('READY_CHECK', EVENT_KEY, Remind) end
+	if db.onCountdown then Events:Register('START_PLAYER_COUNTDOWN', EVENT_KEY, Remind) end
+	if db.onInstance then Events:Register('PLAYER_ENTERING_WORLD', EVENT_KEY, OnWorld) end
+
+	if db.locked then
+		alert:Stop()
+	else
+		Paint()
+		alert:Hold()
+	end
 end
 
-function TalentReminder.SetLocked(locked)
-    GetDB().locked = locked
-    BUI.NotifyModuleChange('talentReminder')
-    if locked and frame then frame:Hide() end
-    TalentReminder.Refresh()
-end
+Auras.Add('talentReminder', TalentReminder, { settings = 'talentReminder' })
 
-BUI.Events:OnLogin(EVENT_KEY, TalentReminder.Refresh, 'auras')
-
-BUI.Anchor.Follow(EVENT_KEY, function() return GetDB().enabled and frame end, GetDB)
+BUI.Anchor.Follow(EVENT_KEY, function() return GetDB().enabled and alert end, GetDB)

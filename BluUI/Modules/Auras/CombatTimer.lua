@@ -1,253 +1,144 @@
 local _, BUI = ...
 
-BUI.CombatTimer = {}
-local CombatTimer = BUI.CombatTimer
-local Pixel = BUI.Pixel
+local Auras = BUI.Auras
+local Events = BUI.Events
+local Tools = BUI.Tools
 
-local timerFrame, timerText
-local startTime = 0
-local enabled = false
+local CombatTimer = {}
+BUI.CombatTimer = CombatTimer
+
+local EVENT_KEY = 'CombatTimer'
+local GROUP_KEY = 'CombatTimer.Group'
+
+local alert
 local inCombat = false
-
-local groupWatchActive = false
-
-local floor = math.floor
-
-local PLAIN_TEMPLATES = { minutes = "88:88", hours = "88:88:88" }
-local MILLISECOND_TEMPLATES = { minutes = "88:88.8", hours = "88:88:88.8" }
+local startTime = 0
+local shownStep, laidOutHours
 
 local function GetDB() return BUI.GetDB().combatTimer end
 
-
-local lastShownStep = -1
-local currentLayoutKey
-
-local function ShowMilliseconds() return GetDB().showMilliseconds end
-
-local function TemplatesFor(showMilliseconds)
-    return showMilliseconds and MILLISECOND_TEMPLATES or PLAIN_TEMPLATES
+-- starts on the left of a width made of 8s, so the text doesn't shake while it counts
+local function LayOut(withHours)
+	if withHours == laidOutHours then return end
+	laidOutHours = withHours
+	local tail = GetDB().showMilliseconds and '.8' or ''
+	local text = alert.text
+	text:SetText('88:88:88' .. tail)
+	local longest = text:GetStringWidth()
+	if not withHours then text:SetText('88:88' .. tail) end
+	text:ClearAllPoints()
+	text:SetPoint('LEFT', alert, 'CENTER', -text:GetStringWidth() / 2, 0)
+	alert:SnapSize(longest + 40, text:GetStringHeight() + 20)
 end
 
-local function MeasureWidth(template)
-    local previousText = timerText:GetText()
-    timerText:SetText(template)
-    local width = timerText:GetStringWidth()
-    timerText:SetText(previousText or "")
-    return width
+local function Paint()
+	local elapsed = inCombat and GetTime() - startTime or 0
+	local showsTenths = GetDB().showMilliseconds
+	local step = math.floor(showsTenths and elapsed * 10 or elapsed)
+	if step == shownStep then return end
+	shownStep = step
+
+	local total = math.floor(elapsed)
+	local hours, minutes, seconds = math.floor(total / 3600), math.floor(total / 60) % 60, total % 60
+	local clock = ('%02d:%02d'):format(minutes, seconds)
+	if hours > 0 then clock = ('%02d:%s'):format(hours, clock) end
+	if showsTenths then clock = ('%s.%d'):format(clock, step % 10) end
+	LayOut(hours > 0)
+	alert.text:SetText(clock)
 end
 
-local function ApplyLayout(showMilliseconds, useHours)
-    local layoutKey = (showMilliseconds and "milliseconds" or "plain") .. (useHours and "hours" or "minutes")
-    if layoutKey == currentLayoutKey then return end
-
-    local templates = TemplatesFor(showMilliseconds)
-    local reservedWidth = MeasureWidth(templates.hours)
-    local tierWidth = MeasureWidth(useHours and templates.hours or templates.minutes)
-
-    timerText:ClearAllPoints()
-    timerText:SetJustifyH("LEFT")
-    timerText:SetPoint("LEFT", timerFrame, "CENTER", -(tierWidth / 2), 0)
-    timerFrame:SnapSize(reservedWidth + 40, timerText:GetStringHeight() + 20)
-    currentLayoutKey = layoutKey
+local function Repaint()
+	shownStep, laidOutHours = nil, nil
+	Paint()
 end
 
-local function ShowIdleText()
-    local showMilliseconds = ShowMilliseconds()
-    ApplyLayout(showMilliseconds, false)
-    timerText:SetText(showMilliseconds and "00:00.0" or "00:00")
+local function StopWatchingGroup()
+	Events:UnregisterAll(GROUP_KEY)
 end
 
-local function Tick()
-    if not inCombat then return end
+local function Finish()
+	StopWatchingGroup()
+	inCombat = false
+	BUI.Scheduler.SetUpdateEnabled(EVENT_KEY, false)
+	Paint()
+	alert:SetShown(not GetDB().locked)
+end
 
-    local showMilliseconds = ShowMilliseconds()
-    local elapsed = GetTime() - startTime
-    if elapsed < 0 then elapsed = 0 end
+local function OnGroupChange()
+	if InCombatLockdown() then
+		StopWatchingGroup()
+	elseif not Tools.IsGroupInCombat() then
+		Finish()
+	end
+end
 
-    local step = showMilliseconds and floor(elapsed * 10) or floor(elapsed)
-    if step == lastShownStep then return end
-    lastShownStep = step
+local function WatchUnits()
+	Events:RegisterUnit('UNIT_FLAGS', Tools.GroupWatchUnits(), GROUP_KEY, OnGroupChange)
+end
 
-    local totalSeconds = floor(elapsed)
-    local hours = floor(totalSeconds / 3600)
-    local minutes = hours > 0 and floor((totalSeconds % 3600) / 60) or floor(totalSeconds / 60)
-    local seconds = totalSeconds % 60
+local function OnRoster()
+	WatchUnits()
+	OnGroupChange()
+end
 
-    ApplyLayout(showMilliseconds, hours > 0)
+local function OnCombatStart()
+	StopWatchingGroup()
+	if not inCombat then
+		inCombat = true
+		startTime = GetTime()
+		Paint()
+	end
+	BUI.Scheduler.SetUpdateEnabled(EVENT_KEY, true)
+	alert:Show()
+end
 
-    if showMilliseconds then
-        local tenths = floor(elapsed * 10) % 10
-        if hours > 0 then
-            timerText:SetFormattedText("%02d:%02d:%02d.%d", hours, minutes, seconds, tenths)
-        else
-            timerText:SetFormattedText("%02d:%02d.%d", minutes, seconds, tenths)
-        end
-    elseif hours > 0 then
-        timerText:SetFormattedText("%02d:%02d:%02d", hours, minutes, seconds)
-    else
-        timerText:SetFormattedText("%02d:%02d", minutes, seconds)
-    end
+-- you're out, but it keeps going while the group still fights
+local function OnCombatEnd()
+	if not Tools.IsGroupInCombat() then return Finish() end
+	WatchUnits()
+	Events:Register('PLAYER_DEAD', GROUP_KEY, OnGroupChange)
+	Events:Register('GROUP_ROSTER_UPDATE', GROUP_KEY, OnRoster)
 end
 
 local function Build()
-    if timerFrame then return end
-
-    timerFrame = CreateFrame("Frame", "BUI_CombatTimer", UIParent)
-    timerFrame:SnapSize(80, 40)
-    timerFrame:SetFrameStrata("HIGH")
-    timerFrame:Hide()
-
-    timerText = timerFrame:CreateFontString(nil, "OVERLAY")
-
-    BUI.Dragging.MakeAnchoredAlert(timerFrame, {
-        settings = GetDB,
-        isLocked = function() return GetDB().locked end,
-        onRightClick = function() CombatTimer.SetLocked(true) end,
-    })
-end
-
-function CombatTimer.ApplySettings()
-    if not timerFrame then return end
-
-    local db = GetDB()
-    Pixel.ApplyFont(timerText, db.fontSize, BUI.GetModuleFont(db))
-    timerText:SetTextColor(db.colorR, db.colorG, db.colorB)
-    BUI.Anchor.ApplyPosition(timerFrame, db)
-
-    BUI.Scheduler.RegisterUpdate("CombatTimer", Tick, ShowMilliseconds() and 0.05 or 0.1, inCombat)
-
-    C_Timer.After(0, function()
-        currentLayoutKey = nil
-        lastShownStep = -1
-        if inCombat then Tick() else ShowIdleText() end
-    end)
-end
-
-function CombatTimer.SetLocked(locked)
-    local db = GetDB()
-    db.locked = locked
-    BUI.NotifyModuleChange('combatTimer')
-
-    if not timerFrame then return end
-
-    BUI.Dragging.SetLocked(timerFrame, locked)
-
-    if not enabled then return end
-
-    if locked then
-        if not inCombat then timerFrame:Hide() end
-    else
-        ShowIdleText()
-        timerFrame:Show()
-    end
-end
-
-local IsGroupInCombat = BUI.Tools.IsGroupInCombat
-
-local StopWatchingGroup
-
-local function FinalizeEndCombat()
-    StopWatchingGroup()
-    inCombat = false
-    BUI.Scheduler.SetUpdateEnabled("CombatTimer", false)
-    ShowIdleText()
-    if GetDB().locked then timerFrame:Hide() else timerFrame:Show() end
-end
-
-local function OnGroupCombatSignal()
-    if InCombatLockdown() then
-        StopWatchingGroup()
-        return
-    end
-    if not IsGroupInCombat() then
-        FinalizeEndCombat()
-    end
-end
-
-local function WatchGroupUnits()
-    BUI.Events:RegisterUnit("UNIT_FLAGS", BUI.Tools.GroupWatchUnits(), "CombatTimer.GroupWatch", OnGroupCombatSignal)
-end
-
-local function OnRosterWhileWatching()
-    WatchGroupUnits()
-    OnGroupCombatSignal()
-end
-
-local function StartWatchingGroup()
-    if groupWatchActive then return end
-    groupWatchActive = true
-    WatchGroupUnits()
-    BUI.Events:Register("PLAYER_DEAD",         "CombatTimer.GroupWatch", OnGroupCombatSignal)
-    BUI.Events:Register("GROUP_ROSTER_UPDATE", "CombatTimer.GroupWatch", OnRosterWhileWatching)
-    OnGroupCombatSignal()
-end
-
-StopWatchingGroup = function()
-    if not groupWatchActive then return end
-    groupWatchActive = false
-    BUI.Events:Unregister("UNIT_FLAGS",          "CombatTimer.GroupWatch")
-    BUI.Events:Unregister("PLAYER_DEAD",         "CombatTimer.GroupWatch")
-    BUI.Events:Unregister("GROUP_ROSTER_UPDATE", "CombatTimer.GroupWatch")
-end
-
-function CombatTimer.StartCombat()
-    if not enabled then return end
-
-    if not inCombat then
-        startTime = GetTime()
-        lastShownStep = -1
-        ShowIdleText()
-    end
-    StopWatchingGroup()
-    inCombat = true
-    BUI.Scheduler.SetUpdateEnabled("CombatTimer", true)
-    timerFrame:Show()
-end
-
-function CombatTimer.EndCombat()
-    if IsInGroup() and IsGroupInCombat() then
-        StartWatchingGroup()
-        return
-    end
-    FinalizeEndCombat()
-end
-
-function CombatTimer.Enable()
-    enabled = true
-    Build()
-    CombatTimer.ApplySettings()
-
-    BUI.Dragging.SetLocked(timerFrame, GetDB().locked)
-
-    BUI.Events:Register("PLAYER_REGEN_DISABLED", "CombatTimer", CombatTimer.StartCombat)
-    BUI.Events:Register("PLAYER_REGEN_ENABLED",  "CombatTimer", CombatTimer.EndCombat)
-    BUI.Events:Register("ENCOUNTER_END",         "CombatTimer", FinalizeEndCombat)
-    if GetDB().locked and not inCombat then
-        timerFrame:Hide()
-    else
-        ShowIdleText()
-        timerFrame:Show()
-    end
+	if alert then return end
+	alert = Auras.CreateTextAlert('BUI_CombatTimer', 80, 40)
+	alert.text:SetJustifyH('LEFT')
+	BUI.Dragging.MakeAnchoredAlert(alert, {
+		settings = GetDB,
+		onRightClick = function() CombatTimer.SetLocked(true) end,
+	})
 end
 
 function CombatTimer.Disable()
-    enabled = false
-    inCombat = false
-    StopWatchingGroup()
-    BUI.Events:Unregister("PLAYER_REGEN_DISABLED", "CombatTimer")
-    BUI.Events:Unregister("PLAYER_REGEN_ENABLED",  "CombatTimer")
-    BUI.Events:Unregister("ENCOUNTER_END",         "CombatTimer")
-    BUI.Scheduler.SetUpdateEnabled("CombatTimer", false)
-    if timerFrame then timerFrame:Hide() end
+	inCombat = false
+	StopWatchingGroup()
+	Events:UnregisterAll(EVENT_KEY)
+	BUI.Scheduler.SetUpdateEnabled(EVENT_KEY, false)
+	if alert then alert:Hide() end
 end
 
-function CombatTimer.Toggle(enabledFlag)
-    GetDB().enabled = enabledFlag
-    if enabledFlag then CombatTimer.Enable() else CombatTimer.Disable() end
+function CombatTimer.Refresh()
+	local db = GetDB()
+	if not db.enabled then return CombatTimer.Disable() end
+
+	Build()
+	BUI.Pixel.ApplyFont(alert.text, db.fontSize, BUI.GetModuleFont(db))
+	alert.text:SetTextColor(db.colorR, db.colorG, db.colorB)
+	BUI.Anchor.ApplyPosition(alert, db)
+	BUI.Dragging.SetLocked(alert, db.locked)
+
+	BUI.Scheduler.RegisterUpdate(EVENT_KEY, Paint, db.showMilliseconds and 0.05 or 0.1, inCombat)
+	Events:Register('PLAYER_REGEN_DISABLED', EVENT_KEY, OnCombatStart)
+	Events:Register('PLAYER_REGEN_ENABLED', EVENT_KEY, OnCombatEnd)
+	Events:Register('ENCOUNTER_END', EVENT_KEY, Finish)
+
+	Repaint()
+	alert:SetShown(inCombat or not db.locked)
+	-- a new font measures wrong until the next frame
+	C_Timer.After(0, Repaint)
 end
 
-BUI.Anchor.Follow("CombatTimer", function() return GetDB().enabled and timerFrame end, GetDB)
+Auras.Add('combatTimer', CombatTimer, { settings = 'combatTimer' })
 
-BUI.Events:OnLogin("CombatTimer", function()
-    if GetDB().enabled then CombatTimer.Enable() end
-end, "auras")
+BUI.Anchor.Follow('CombatTimer', function() return GetDB().enabled and alert end, GetDB)

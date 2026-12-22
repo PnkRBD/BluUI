@@ -257,7 +257,7 @@ function Dragging.MakeAnchoredAlert(frame, options)
         showHint = true,
         showUnlockedBg = true,
         hintAnchor = "TOP",
-        isLocked = options.isLocked,
+        isLocked = options.isLocked or function() return options.settings().locked end,
         onRightClick = options.onRightClick,
         onPositionChanged = function() BUI.Anchor.SaveDrop(frame, options.settings()) end,
     })
