@@ -301,7 +301,7 @@ local function UpdatePoints()
 		return PaintRunes()
 	end
 	PaintPoints(points, max)
-	local showsCount = not active.secret and not Setting(active, 'HideBarText')
+	local showsCount = not Setting(active, 'HideBarText')
 	text:SetShown(showsCount)
 	if showsCount then text:SetFormattedText('%s', points) end
 end
