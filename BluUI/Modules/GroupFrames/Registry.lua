@@ -63,6 +63,8 @@ BUI.GroupFrames.AuraRegistry = {
 	deserterIDs = SpellSet(26013, 71041),
 	skyridingIDs = SpellSet(427490, 447959, 447960),
 	debuffBlacklist = SpellSet(206151, 374609),
+	-- blizzard leaves these open too: battleground deserter, stagger, time trial practice, arcane empowerment
+	otherOpenDebuffs = SpellSet(1313593, 124255, 308312, 1254550),
 	flatRaidBuffs = FLAT_RAID_BUFFS,
 	healerHots = HEALER_HOTS,
 }

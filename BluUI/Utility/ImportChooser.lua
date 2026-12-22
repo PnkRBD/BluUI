@@ -45,7 +45,6 @@ local GROUPS = {
 		{ key = 'talentReminder',  name = 'Talent Reminder' },
 		{ key = 'secondaryStats',  name = 'Secondary Stats' },
 		{ key = 'auraGroups',      name = 'Aura Groups' },
-		{ key = 'recentAuras',     name = 'Recent Auras' },
 	}},
 	{ header = 'HUD', sections = {
 		{ key = 'datatextBars', name = 'Datatext Bars' },

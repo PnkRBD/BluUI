@@ -13,12 +13,12 @@ local PIN_KEY = 'pinned'
 local TYPE_KEY = 'type'
 -- top one wins when a debuff fits more than one
 local DEBUFF_TYPES = { 'bossAura', 'crowdControl', 'dispellable', 'anyDispellable', 'npcHarmful', 'priorityDebuff' }
-BuffFrames.DEBUFF_TYPES = DEBUFF_TYPES
 local PIN_ORDER = 1
 local GROUP_ORDER = PIN_ORDER + #DEBUFF_TYPES + 1
 local HIDDEN_ROLESET = 'alwaysBlocked'
 local BLIZZARD_ROLESET = 'buffs'
 local BLIZZARD_FRAMES = { 'BuffFrame', 'DebuffFrame' }
+local WEAPON_SLOTS = { 'MainHand', 'OffHand' }
 local CANCEL_BUTTON = 'RightButtonUp'
 local TIMER_BAND = 1.5
 local TEXT_BOX_SPAN = 2
@@ -225,6 +225,29 @@ local function BuildButton(header, button)
 	button:SetApplicationCount(parts.count, {})
 end
 
+-- lust debuffs have no type of their own, so they ride along as pins
+local function Pins(header)
+	local settings = Settings()
+	local pins = CopyTable(settings.pinned[header.kind.list])
+	if header.kind.types and settings.debuffTypes.lust then
+		for spellID in pairs(BUI.GroupFrames.AuraRegistry.satedIDs) do pins[spellID] = true end
+	end
+	return pins
+end
+
+local function PinsOnly(header)
+	local settings, kind = Settings(), header.kind
+	local hasPicks = next(settings.pinned[kind.list]) ~= nil or (kind.types ~= nil and next(settings.debuffTypes) ~= nil)
+	return hasPicks and settings.pinnedOnly[kind.list]
+end
+
+local function ShowEnchants(header)
+	local shown = not PinsOnly(header)
+	for _, slot in ipairs(WEAPON_SLOTS) do
+		header.container:SetItemEnchantmentEnabled(AuraContainerItemEnchantmentSlot[slot], shown)
+	end
+end
+
 local function RestyleButtons()
 	if Restricted() then
 		restylePending = true
@@ -232,6 +255,7 @@ local function RestyleButtons()
 	end
 	restylePending = false
 	for _, header in pairs(headers) do
+		if header.kind.enchants then ShowEnchants(header) end
 		for _, button in ipairs(header.buttons) do StyleButton(header, button) end
 	end
 end
@@ -297,9 +321,9 @@ local function ApplyLayout(header)
 		config.growY == 'UP' and FlowDirection.Up or FlowDirection.Down)
 	container:SetFlowLayoutMaximumLineSize(Pixel.Scale(GridWidth(config)) + 0.4)
 	local settings = Settings()
-	local pins = settings.pinned[header.kind.list]
+	local pins = Pins(header)
 	local hasPins = next(pins) ~= nil
-	local blacklist = BUI.AuraBlacklist.FrameSet(header.kind.filter)
+	local blacklist = settings.blacklist[header.kind.list]
 	if next(blacklist) == nil then blacklist = nil end
 	local exclude = blacklist
 	if hasPins then
@@ -310,8 +334,6 @@ local function ApplyLayout(header)
 		for spellID in pairs(pins) do exclude[spellID] = true end
 	end
 	local count = config.perRow * config.rows
-	local hasPicks = hasPins or (header.kind.types and next(settings.debuffTypes) ~= nil)
-	local pinsOnly = hasPicks and settings.pinnedOnly[header.kind.list]
 	container:SetAuraGroupLayout(PIN_KEY, ElementLayout(config, PIN_ORDER))
 	container:SetAuraGroupLayout(GROUP_KEY, ElementLayout(config, GROUP_ORDER))
 	container:SetAuraGroupSortMethod(PIN_KEY, SortMethod(config), SortDirection(config))
@@ -319,9 +341,13 @@ local function ApplyLayout(header)
 	if hasPins or not Restricted() then container:SetAuraGroupEnabled(PIN_KEY, hasPins) end
 	container:SetAuraGroupMaxFrameCount(PIN_KEY, hasPins and count or 0)
 	container:SetAuraGroupCandidateFilters(PIN_KEY, { includeSpellIDs = pins, excludeSpellIDs = blacklist })
-	container:SetAuraGroupMaxFrameCount(GROUP_KEY, pinsOnly and 0 or count)
+	container:SetAuraGroupMaxFrameCount(GROUP_KEY, PinsOnly(header) and 0 or count)
 	local filter, candidates = header.kind.filter, { excludeSpellIDs = exclude }
-	if header.kind.types then filter, candidates = LayoutTypes(header, exclude, count) end
+	if header.kind.types then
+		filter, candidates = LayoutTypes(header, exclude, count)
+	elseif settings.maxBuffDuration > 0 then
+		candidates.maxDuration = settings.maxBuffDuration
+	end
 	container:SetAuraGroupFilterString(GROUP_KEY, filter)
 	container:SetAuraGroupCandidateFilters(GROUP_KEY, candidates)
 	if header.kind.enchants then
@@ -364,8 +390,9 @@ local function BuildHeader(key)
 	AddGroup(header, PIN_KEY, PIN_ORDER, 0)
 	AddGroup(header, GROUP_KEY, GROUP_ORDER, config.perRow * config.rows)
 	if kind.enchants then
-		container:AddItemEnchantment(AuraContainerItemEnchantmentSlot.MainHand, { initializeFrame = header.Initialize, hidePermanent = true })
-		container:AddItemEnchantment(AuraContainerItemEnchantmentSlot.OffHand, { initializeFrame = header.Initialize, hidePermanent = true })
+		for _, slot in ipairs(WEAPON_SLOTS) do
+			container:AddItemEnchantment(AuraContainerItemEnchantmentSlot[slot], { initializeFrame = header.Initialize, hidePermanent = true })
+		end
 	end
 
 	BUI.Dragging.MakeDraggable(holder, {

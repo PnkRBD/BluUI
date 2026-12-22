@@ -698,6 +698,7 @@ BUI.Defaults = {
 			pinned = { buff = {}, debuff = {} },
 			pinnedOnly = { buff = false, debuff = false },
 			debuffTypes = {},
+			maxBuffDuration = 0,
 			buffs = Merge(BuffFrameBase, {
 				size = 30,
 				perRow = 12,
@@ -1368,11 +1369,6 @@ BUI.Defaults = {
 			debuffPinsAnyone = false,
 			hidePetDebuffs = true,
 			shareBlacklists = true,
-		},
-
-		recentAuras = {
-			debuff = {},
-			buff = {},
 		},
 
 		combatMessage = Merge(AnchorBase, {
