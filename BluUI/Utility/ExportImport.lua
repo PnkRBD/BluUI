@@ -263,6 +263,7 @@ function ExportImport.RefreshAllModules()
 	if On('datatext') then BUI.Datatext.Initialize() end
 	if On('cursor') then BUI.MouseCursor.Initialize() end
 	BUI.RefreshMinimapButton()
+	BUI.MythicLoot.RefreshButton()
 	if On('minimap') then BUI.Minimap.Initialize() end
 	if On('cdm') then
 		BUI.CustomBars.Initialize()

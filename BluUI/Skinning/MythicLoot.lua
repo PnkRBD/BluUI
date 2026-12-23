@@ -1155,3 +1155,8 @@ local launcher = LibStub('LibDataBroker-1.1'):NewDataObject(BUTTON_NAME, {
 BUI.Events:OnLogin('MythicLoot.Button', function()
 	LibDBIcon:Register(BUTTON_NAME, launcher, BUI.GetDB().general.lootButton)
 end)
+
+-- same as the settings button, a new profile brings its own
+function Loot.RefreshButton()
+	LibDBIcon:Refresh(BUTTON_NAME, BUI.GetDB().general.lootButton)
+end
