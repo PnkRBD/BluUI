@@ -163,13 +163,6 @@ local function Together(...)
 	return next(spells) and spells
 end
 
--- lust debuffs have no type of their own, so they ride along as pins
-local function Pins(kind)
-	local settings = Settings()
-	local lust = kind.types and settings.debuffTypes.lust
-	return Together(settings.pinned[kind.list], lust and BUI.GroupFrames.AuraRegistry.satedIDs or {})
-end
-
 local function PinsOnly(kind)
 	local settings = Settings()
 	if not settings.pinnedOnly[kind.list] then return false end
@@ -272,7 +265,7 @@ local function SetGroups(header)
 	local kind, settings = header.kind, Settings()
 	local grid = settings[kind.key]
 	local count = grid.perRow * grid.rows
-	local pins, hidden = Pins(kind), Together(settings.blacklist[kind.list])
+	local pins, hidden = Together(settings.pinned[kind.list]), Together(settings.blacklist[kind.list])
 	SetGroup(header, PINS, PINS_ORDER, pins and count or 0, kind.filter, { includeSpellIDs = pins, excludeSpellIDs = hidden })
 	if pins then
 		header.container:SetAuraGroupEnabled(PINS, true)

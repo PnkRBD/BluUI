@@ -1,6 +1,6 @@
 local _, BUI = ...
 
-local PROFILE_MIGRATION_VERSION = 44
+local PROFILE_MIGRATION_VERSION = 45
 
 local SECTIONS = { 'party', 'raid' }
 local UNITS = { 'player', 'target', 'targettarget', 'focus', 'focustarget', 'pet', 'boss', 'arena', 'party' }
@@ -760,6 +760,28 @@ Step('_difficultyIconSpot', function(profile)
 	if not interface or interface.minimapDifficultyStyle ~= 'icon' then return end
 	for _, part in ipairs({ 'Anchor', 'X', 'Y' }) do
 		interface['minimapDifficultyIcon' .. part] = interface['minimapDifficulty' .. part]
+	end
+end)
+
+-- lust debuffs are one entry now, having any of them on the list means all of them
+Step('_oneLustDebuff', function(profile)
+	local buffFrames = profile.buffFrames
+	if not buffFrames then return end
+	local types = Claim(buffFrames, 'debuffTypes')
+	local pinned = Claim(Claim(buffFrames, 'pinned'), 'debuff')
+	local hidden = Claim(Claim(buffFrames, 'blacklist'), 'debuff')
+	local lustIDs = BUI.GroupFrames.AuraRegistry.satedIDs
+	local isPinned, isHidden = types.lust == true, false
+	for spellID in pairs(lustIDs) do
+		isPinned = isPinned or pinned[spellID] == true
+		isHidden = isHidden or hidden[spellID] == true
+	end
+
+	types.lust = nil
+	if not isPinned and not isHidden then return end
+	for spellID in pairs(lustIDs) do
+		pinned[spellID] = isPinned or nil
+		hidden[spellID] = not isPinned or nil
 	end
 end)
 

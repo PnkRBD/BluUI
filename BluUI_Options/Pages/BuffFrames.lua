@@ -44,8 +44,13 @@ local BUFF_LENGTHS = {
 	{ value = 1800, text = 'Over 30 minutes' },
 	{ value = 3600, text = 'Over 1 hour' },
 }
+-- every class leaves its own debuff after a lust, in here they're all one
+local LUST_IDS = GetKeysArray(BUI.GroupFrames.AuraRegistry.satedIDs)
+table.sort(LUST_IDS)
+local LUST_NAME = 'Lust debuffs'
+local LUST_TIP = 'Sated, Exhaustion, Temporal Displacement, Insanity and Fatigued'
+local LUST_WORDS = 'lust debuffs bloodlust heroism'
 local DEBUFF_TYPES = {
-	{ id = 'lust', label = 'Lust debuffs', tip = 'Sated, Exhaustion and the others you get after a lust' },
 	{ id = 'bossAura', label = 'Boss and role debuffs' },
 	{ id = 'crowdControl', label = 'Crowd control' },
 	{ id = 'dispellable', label = 'Dispellable by me' },
@@ -157,18 +162,26 @@ local function RuleOf(list, spellID)
 	return settings.pinned[list][spellID] and 'pin' or nil
 end
 
+local function IsLust(spellID)
+	return BUI.GroupFrames.AuraRegistry.satedIDs[spellID] == true
+end
+
 local function FindSpells(kind, query)
 	local ids, seen = {}, {}
 	local function Take(spellID)
 		if seen[spellID] or not C_Spell.GetSpellName(spellID) then return end
-		seen[spellID] = true
-		ids[#ids + 1] = spellID
+		-- found one, found them all
+		for _, id in ipairs(IsLust(spellID) and LUST_IDS or { spellID }) do
+			seen[id] = true
+			ids[#ids + 1] = id
+		end
 	end
 	-- too long to be a spell ID
 	if tonumber(query) and #query > 9 then return ids end
 
 	local harmful = kind.polarity == 'HARMFUL'
 	if harmful then
+		if LUST_WORDS:find(query, 1, true) then Take(LUST_IDS[1]) end
 		for _, spellID in ipairs(BUI.AuraBlacklist.KnownDebuffs()) do
 			local name = C_Spell.GetSpellName(spellID)
 			if name and name:lower():find(query, 1, true) then Take(spellID) end
@@ -182,18 +195,23 @@ local function FindSpells(kind, query)
 	return ids
 end
 
--- the lust ones are what everybody comes here for
-local function CommonFirst(ids)
-	local lustIDs = BUI.GroupFrames.AuraRegistry.satedIDs
-	local lust, others = {}, {}
+-- lust goes on top, that's what everybody comes here for
+local function Groups(ids)
+	local others = {}
 	for _, spellID in ipairs(ids) do
-		local list = lustIDs[spellID] and lust or others
-		list[#list + 1] = spellID
+		if not IsLust(spellID) then others[#others + 1] = spellID end
 	end
-	local groups = { { heading = 'Bloodlust and Heroism' } }
-	tAppendAll(groups, BUI.AuraLists.GroupByName(lust))
-	groups[#groups + 1] = { heading = 'Others' }
-	tAppendAll(groups, BUI.AuraLists.GroupByName(others))
+	local groups = BUI.AuraLists.GroupByName(others)
+	if #others < #ids then
+		table.insert(groups, 1, { name = LUST_NAME, tip = LUST_TIP, ids = LUST_IDS, icon = C_Spell.GetSpellTexture(LUST_IDS[1]) })
+	end
+	return groups
+end
+
+local function CommonFirst(ids)
+	local groups = Groups(ids)
+	table.insert(groups, 1, { heading = 'Bloodlust and Heroism' })
+	table.insert(groups, 3, { heading = 'Others' })
 	return groups
 end
 
@@ -205,7 +223,7 @@ local function FoundGroups(kind, query)
 		list[#list + 1] = spellID
 	end
 	if query == '' then return kind.polarity == 'HARMFUL' and CommonFirst(open) or open end
-	local groups = BUI.AuraLists.GroupByName(open)
+	local groups = Groups(open)
 	for _, group in ipairs(BUI.AuraLists.GroupByName(blocked)) do
 		group.blocked = true
 		groups[#groups + 1] = group
@@ -337,31 +355,35 @@ local function BuffRows(ui, board, kind)
 	}, Apply)
 end
 
-local function DebuffRows(ui, board, kind)
+local function DebuffRows(ui, board, kind, onChanged)
 	DarkRow(ui, ShowTool(board, kind))
+	-- same thing as the lust row in the list below
+	DarkRow(ui, (board:AddTools(LUST_NAME, LUST_TIP, {
+		{ get = function() return RuleOf('debuff', LUST_IDS[1]) == 'pin' end, set = function(value)
+			SetRule('debuff', LUST_IDS, value and 'pin' or nil)
+			onChanged()
+		end },
+	})))
 	local picked = Config().debuffTypes
 	local left, right
 	for index, spec in ipairs(DEBUFF_TYPES) do
-		local half
-		if index % 2 == 0 then
-			half = right
-		elseif index < #DEBUFF_TYPES then
+		local isLeft = index % 2 == 1
+		if isLeft then
 			left, right = board:AddHalves()
 			DarkRow(ui, left:GetParent())
-			half = left
 		end
-		local row = board:AddTools(spec.label, spec.tip or BUI.AuraRules.Description(spec.id), {
-			half = half,
+		board:AddTools(spec.label, BUI.AuraRules.Description(spec.id), {
+			half = isLeft and left or right,
 			{ get = function() return picked[spec.id] == true end, set = function(value)
 				if value then ForgetOnly('debuff') end
 				picked[spec.id] = value or nil
 			end },
 		}, Apply)
-		if not half then DarkRow(ui, row) end
 	end
 end
 
 local function RowTip(kind, group)
+	if group.tip then return group.tip end
 	local tip = 'Spell ' .. table.concat(group.ids, ', ')
 	if group.blocked then return tip .. '\nBlizzard blocks this one on you, so it does nothing here.' end
 	if kind.polarity == 'HELPFUL' and BUI.AuraLists.WrongKind(group.ids[1], 'HELPFUL') then return tip .. '\nThis is a debuff, so it never shows here.' end
@@ -392,7 +414,7 @@ local function PickedGroups(kind)
 	for spellID in pairs(settings.blacklist[kind.list]) do
 		if not settings.pinned[kind.list][spellID] then ids[#ids + 1] = spellID end
 	end
-	local groups = BUI.AuraLists.GroupByName(ids)
+	local groups = Groups(ids)
 	for _, group in ipairs(groups) do
 		for _, spellID in ipairs(group.ids) do
 			if not BUI.AuraBlacklist.HidesOnFriendly(spellID, kind.polarity) then group.blocked = true end
@@ -434,9 +456,10 @@ local function FilterBoard(ui, parent, width, kind, page)
 	local title = ui.Text(heading, kind.title, 18, 'text', nil, 'title')
 	title:SetPoint('LEFT')
 	local Refill
-	AddButton(ui, title, kind.add, AddList(ui, kind, function() Refill() end))
+	local function OnChanged() Refill() end
+	AddButton(ui, title, kind.add, AddList(ui, kind, OnChanged))
 
-	kind.AddRows(ui, board, kind)
+	kind.AddRows(ui, board, kind, OnChanged)
 	board:AddHeading(10)
 	local above = #board.rows
 	local function FillList()
