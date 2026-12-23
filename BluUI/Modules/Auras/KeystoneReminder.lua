@@ -77,6 +77,7 @@ local function OwnerLabel(unit)
 	local name = UnitName(unit)
 	if IsSecret(name) then return end
 	local color = RAID_CLASS_COLORS[Plain(UnitClassBase(unit))]
+	name = name .. "'s"
 	return color and color:WrapTextInColorCode(name) or name
 end
 
@@ -159,6 +160,7 @@ local function OnBags()
 end
 
 local function Dismiss()
+	if current and current.isTest then return KeystoneReminder.ToggleTest() end
 	dismissed = current and current.activity
 	KeystoneReminder.SetLocked(true)
 end
@@ -412,8 +414,13 @@ end
 
 function KeystoneReminder.ToggleTest()
 	if current and current.isTest then
+		local db = GetDB()
 		Hide()
-		Sync()
+		if db.enabled and db.locked then
+			Sync()
+		elseif db.enabled then
+			ShowPreview()
+		end
 		BUI.Print('Keystone reminder test hidden.')
 		return
 	end

@@ -450,6 +450,8 @@ function Row:AddWithoutOwn(entry)
 	local excluded = CopyTable(others.excludeSpellIDs or {})
 	MergeTable(excluded, own)
 	local mine = With(others, 'excludeSpellIDs', excluded)
+	-- even an empty list makes Blizzard rebuild the lot at every pull
+	if not next(others) then others = nil end
 	if HasToken(entry.filter, '!PLAYER') then
 		self:Add(entry.filter, others, entry.stamp)
 	elseif HasToken(entry.filter, 'PLAYER') then

@@ -19,7 +19,7 @@ local WARMUP = 5
 local CLEAR_TICKS = 10
 
 -- the debuffs that lock you out of the next lust
-local LOCKOUTS = { 57723, 57724, 80354, 264689, 390435 }
+local LOCKOUTS = GetKeysArray(BUI.GroupFrames.AuraRegistry.satedIDs)
 
 local NEXT_PHASE = { used = 'active', active = 'cd', cd = 'ready' }
 local PREVIEW_LENGTH = { active = 5, cd = 3 }

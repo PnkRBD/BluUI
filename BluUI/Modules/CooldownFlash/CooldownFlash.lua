@@ -445,7 +445,7 @@ end
 
 local function BuildRoot()
 	root = CreateFrame('Frame', 'BUI_CooldownFlash', UIParent)
-	root:SetFrameStrata('HIGH')
+	root:SetFrameStrata('MEDIUM')
 	root:SetSize(1, 1)
 	Dragging.MakeAnchoredAlert(root, {
 		settings = Settings,
