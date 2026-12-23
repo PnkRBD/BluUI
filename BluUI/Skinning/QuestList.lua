@@ -610,7 +610,8 @@ end
 local function PlaceItem()
 	if InCombatLockdown() then return BUI.Events:AfterCombat(PlaceItem, 'QuestList.Item') end
 
-	local logIndex = List.enabled and card:IsShown() and card.entry and card.entry.logIndex
+	local isVisible = List.enabled and not isFaded and not BUI.Visibility.InPetBattle()
+	local logIndex = isVisible and card:IsShown() and card.entry and card.entry.logIndex
 	local link, texture
 	if logIndex then link, texture = GetQuestLogSpecialItemInfo(logIndex) end
 	if not link then
@@ -1237,6 +1238,7 @@ function List.SetFaded(shouldFade)
 	List.panel:SetShown(not isFaded)
 	if isFaded then
 		Stop()
+		PlaceItem()
 	else
 		Start()
 	end
@@ -1246,5 +1248,7 @@ local SyncSoon = BUI.Dispatcher.New(List.Sync)
 for _, event in ipairs(SYNC_EVENTS) do BUI.Events:Register(event, 'QuestList.Sync', SyncSoon) end
 
 BUI.Visibility.OnPetBattle('QuestList', function(isActive)
-	if List.panel then List.panel:SetAlpha(isActive and 0 or 1) end
+	if not List.panel then return end
+	List.panel:SetAlpha(isActive and 0 or 1)
+	PlaceItem()
 end)

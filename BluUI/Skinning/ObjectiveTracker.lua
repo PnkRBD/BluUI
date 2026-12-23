@@ -902,9 +902,12 @@ function QuestItem.FindClosest()
 		local logIndex = questID and C_QuestLog.GetLogIndexForQuestID(questID)
 		if logIndex then
 			local link, _, _, showWhenComplete = GetQuestLogSpecialItemInfo(logIndex)
-			local distance = link and (showWhenComplete or not C_QuestLog.IsComplete(questID)) and C_QuestLog.GetDistanceSqToQuest(questID)
-			if distance and distance < bestDistance then
-				bestDistance, bestLink, bestLogIndex = distance, link, logIndex
+			if link and (showWhenComplete or not C_QuestLog.IsComplete(questID)) then
+				-- no distance for quests in other zones, those go last
+				local distance = C_QuestLog.GetDistanceSqToQuest(questID) or math.huge
+				if not bestLink or distance < bestDistance then
+					bestDistance, bestLink, bestLogIndex = distance, link, logIndex
+				end
 			end
 		end
 	end

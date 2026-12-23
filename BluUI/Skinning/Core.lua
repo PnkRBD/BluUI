@@ -1739,13 +1739,15 @@ local function AddControls(context)
 		if scrollBar then ScrollBar(scrollBar, keepThumb) end
 	end
 
-	function context.TableHeader(header)
-		if header._buiTableHeader then return end
-		header._buiTableHeader = true
+	local function SkinTableHeader(header)
 		context.FadeKeys(header, TABLE_HEADER_ART)
 		context.Fade(header:GetHighlightTexture())
 		Skin.TipFont(header.Text, 'label')
 		Painter.Tint(header.Arrow, 'skinTitle')
+	end
+
+	function context.TableHeader(header)
+		context.Once(header, SkinTableHeader)
 	end
 
 	function context.HideShells()
