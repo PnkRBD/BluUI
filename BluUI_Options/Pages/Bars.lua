@@ -49,7 +49,7 @@ local function Apply()
 	local unitFrames = BUI.UnitFrames
 	for _, unit in ipairs(UNITS) do
 		local frame = unitFrames[unit]
-		if frame then CastBar.ApplyCastbar(frame, unit) end
+		if frame then CastBar.Apply(frame) end
 	end
 	RefreshPreview()
 end
@@ -285,7 +285,7 @@ local function BuildPreview(band)
 
 	function band:Update()
 		local settings = Settings()
-		local texture = CastBar.GetTexturePath(settings.texture)
+		local texture = BUI.Tools.ResolveBarTexture(settings.texture)
 		bar:SetStatusBarTexture(texture)
 		background:SetTexture(texture)
 		local barWidth = math.min(settings.width, PAGE_WIDTH - PREVIEW_ROOM)
@@ -301,7 +301,7 @@ local function BuildPreview(band)
 		iconHost:SetSize(settings.height, settings.height)
 		iconHost:ClearAllPoints()
 		iconHost:SetPoint('RIGHT', bar, 'LEFT', -2, 0)
-		CastBar.StyleText(bar, name, time, settings, CastBar.GetFont(settings.font))
+		CastBar.StyleText(bar, name, time, settings)
 		name:SetText('Bloodlust')
 		time:SetText('1.4')
 		name:SetShown(settings.showSpellName)

@@ -304,7 +304,7 @@ end
 local function RestyleMembers()
 	BUI.Power.ReapplyAll()
 	local player = BUI.UnitFrames.player
-	if player then BUI.CastBar.ApplyCastbar(player, 'player') end
+	if player then BUI.CastBar.Apply(player) end
 end
 
 function Container.ApplyAll()

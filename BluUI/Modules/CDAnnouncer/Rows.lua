@@ -317,7 +317,7 @@ end
 
 local DRAG = {
 	isCentered = function() return Settings().centerHorizontally end,
-	onSave = function() Dragging.SaveCenterPosition(root, Settings(), true) end,
+	onSave = function() Dragging.SaveCenterPosition(root, Settings()) end,
 	onRightClick = function()
 		Settings().showAnchor = false
 		CDAnnouncer.Refresh()

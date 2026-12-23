@@ -15,7 +15,7 @@ local PANEL = {
 	footerH = 112, buyH = 32, footerGap = 8, bar = 2,
 }
 local ROW_CONTROL = { size = 16, glyph = 10, tickScale = 0.75, starRoom = 24 }
-local SAVE_SWITCH = { width = 92, height = 22, font = 11, labelGap = 10, right = 10, top = 28 }
+local SAVE_SWITCH = { width = 40, height = 22, font = 11, labelGap = 10, right = 10, top = 28 }
 local CRAFTING_DROP = 10
 local PROFESSIONS_ADDON = 'Blizzard_Professions'
 local SAVED_BUTTON = { width = 76, gap = 8 }
@@ -1499,9 +1499,9 @@ end
 
 function Orders.NewSwitch(parent)
 	local switch
-	switch = Skin.Segments(parent, SAVE_SWITCH.width, SAVE_SWITCH.height, { 'Off', 'On' }, function(index)
-		if index == 2 then Saved.Add(switch.option) else Saved.Remove(switch.option.spellID) end
-	end)
+	switch = BUILib.Widget.Unwrap(BUILib.Controls.SwitchToggle(parent, false, function(isOn)
+		if isOn then Saved.Add(switch.option) else Saved.Remove(switch.option.spellID) end
+	end, SAVE_SWITCH.width, SAVE_SWITCH.height))
 	switch:SetFrameLevel(parent:GetFrameLevel() + 5)
 
 	local label = switch:CreateFontString(nil, 'OVERLAY')
@@ -1516,7 +1516,7 @@ end
 function Orders.PaintSwitch(switch, option)
 	switch.option = option
 	switch:SetShown(option ~= nil)
-	if option then switch.Select(Saved.Find(option.spellID) and 2 or 1) end
+	if option then switch:SetValue(Saved.Find(option.spellID)) end
 end
 
 function Orders.OnAddEnter(button)

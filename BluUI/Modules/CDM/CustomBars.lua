@@ -17,6 +17,7 @@ local GetSpellCharges = C_Spell.GetSpellCharges
 local GLOBAL_RECOVERY = Constants.SpellCooldownConsts.GLOBAL_RECOVERY_CATEGORY
 local TRINKET_SLOTS = IconEngine.TRINKET_SLOTS
 local MISSING_ICON = 134400
+local NO_WRAP = 9999
 
 local TEXT_INSETS = {
 	TOPLEFT = { 2, -2 }, TOP = { 0, -2 }, TOPRIGHT = { -2, -2 },
@@ -89,6 +90,7 @@ local listed = {}
 
 local pass = {}
 local seen = {}
+-- refilled from the top every pass, don't hold on to an entry
 local entryPool = {}
 local poolCursor = 0
 local awaited = {}
@@ -122,6 +124,7 @@ local function ProfileBucket(store, profileName)
 
 	bucket = {}
 	store[profileName] = bucket
+	-- older saves had the bars straight under the character
 	for key, list in pairs(store) do
 		if type(key) == 'number' then
 			bucket[key] = list
@@ -496,11 +499,6 @@ local function StyleIcon(icon, settings)
 	icon.texture:SetPoint('BOTTOMRIGHT', icon, 'BOTTOMRIGHT', -edge, edge)
 	icon.texture:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
 
-	icon.cooldown:ClearAllPoints()
-	icon.cooldown:SetAllPoints(icon.texture)
-	icon.highlight:ClearAllPoints()
-	icon.highlight:SetAllPoints(icon.texture)
-
 	PlaceText(icon.stack, icon, settings.stackTextPosition, settings.stackTextOffsetX, settings.stackTextOffsetY)
 	Pixel.ApplyFont(icon.stack, settings.stackTextSize, font)
 
@@ -511,7 +509,6 @@ local function StyleIcon(icon, settings)
 	end
 
 	Pixel.ApplyBorder(icon, settings.borderSize, color[1], color[2], color[3], color[4])
-	Pixel.ShowBorder(icon)
 	return timer ~= nil
 end
 
@@ -602,6 +599,43 @@ local function PositionBar(bar, settings)
 	hint:SetWidth(Pixel.Scale(hint.text:GetStringWidth() + 16))
 end
 
+local function FillIcon(icon, entry, bar, settings)
+	if icon.entryID ~= entry.id or icon.iconType ~= entry.iconType then IconEngine.ResetVisual(icon.texture, icon.cooldown) end
+
+	icon.entryID = entry.id
+	icon.iconType = entry.iconType
+	icon.hasCharges = entry.hasCharges
+	icon.count = entry.count
+	icon.priority = entry.priority
+	icon.carriedID = entry.carried
+	icon.texture:SetTexture(entry.icon)
+
+	SHOW[entry.iconType](icon, entry, bar, settings)
+	icon.cooldown:SetHideCountdownNumbers(not settings.showCooldownText)
+	TintStack(icon)
+end
+
+local function IconsPerRow(settings)
+	return settings.maxPerRow > 0 and settings.maxPerRow or NO_WRAP
+end
+
+local function PlaceIcon(icon, spot, settings)
+	local perRow = IconsPerRow(settings)
+	local step = Pixel.Scale(settings.iconSize) + Pixel.Scale(settings.spacing)
+	local growRight, growDown = settings.growDirection == 'RIGHT', settings.growVertical ~= 'UP'
+	local corner = (growDown and 'TOP' or 'BOTTOM') .. (growRight and 'LEFT' or 'RIGHT')
+	local x, y = (spot - 1) % perRow * step, math.floor((spot - 1) / perRow) * step
+	icon:ClearAllPoints()
+	icon:SetPoint(corner, growRight and x or -x, growDown and -y or y)
+end
+
+local function FitFrame(frame, count, settings)
+	local size, gap = Pixel.Scale(settings.iconSize), Pixel.Scale(settings.spacing)
+	local perRow = IconsPerRow(settings)
+	local columns, rows = math.min(count, perRow), math.ceil(count / perRow)
+	frame:SetSize(columns * (size + gap) - gap, rows * (size + gap) - gap)
+end
+
 local function UpdateBar(index)
 	local bar = bars[index]
 	if not bar or bar.frame.dragActive then return end
@@ -617,44 +651,18 @@ local function UpdateBar(index)
 	bar.watchesBags = watchesBags
 	if bar.preview then bar.preview:Hide() end
 
-	local size = Pixel.Scale(settings.iconSize)
-	local gap = Pixel.Scale(settings.spacing)
-	local perRow = settings.maxPerRow > 0 and settings.maxPerRow or 9999
-	local growRight = settings.growDirection == 'RIGHT'
-	local growDown = settings.growVertical ~= 'UP'
-	local corner = (growDown and 'TOP' or 'BOTTOM') .. (growRight and 'LEFT' or 'RIGHT')
 	local onCursor = RidesMouse(settings)
 	local unlocked = not settings.locked and not onCursor
 	local hover = unlocked or (settings.showTooltips ~= false and not onCursor)
-	local stamp = bar.styleStamp
-
 	for iconIndex = 1, count do
-		local entry = collected[iconIndex]
 		local icon = bar.icons[iconIndex] or CreateIcon(frame, index, iconIndex)
 		bar.icons[iconIndex] = icon
+		FillIcon(icon, collected[iconIndex], bar, settings)
 
-		if icon.entryID ~= entry.id or icon.iconType ~= entry.iconType then IconEngine.ResetVisual(icon.texture, icon.cooldown) end
-
-		icon.entryID = entry.id
-		icon.iconType = entry.iconType
-		icon.hasCharges = entry.hasCharges
-		icon.count = entry.count
-		icon.priority = entry.priority
-		icon.carriedID = entry.carried
-		icon.texture:SetTexture(entry.icon)
-
-		SHOW[entry.iconType](icon, entry, bar, settings)
-		icon.cooldown:SetHideCountdownNumbers(not settings.showCooldownText)
-		TintStack(icon)
-
-		if icon.styleStamp ~= stamp then
-			if StyleIcon(icon, settings) then icon.styleStamp = stamp end
-
-			local column = (iconIndex - 1) % perRow
-			local row = math.floor((iconIndex - 1) / perRow)
-			local x, y = column * (size + gap), row * (size + gap)
-			icon:ClearAllPoints()
-			icon:SetPoint(corner, frame, corner, growRight and x or -x, growDown and -y or y)
+		-- the timer text isn't always there yet, style it again next time if so
+		if icon.styleStamp ~= bar.styleStamp then
+			if StyleIcon(icon, settings) then icon.styleStamp = bar.styleStamp end
+			PlaceIcon(icon, iconIndex, settings)
 		end
 
 		icon:Show()
@@ -667,9 +675,7 @@ local function UpdateBar(index)
 	bar.count = count
 
 	if count > 0 then
-		local columns = math.min(count, perRow)
-		local rows = math.ceil(count / perRow)
-		frame:SetSize(columns * size + (columns - 1) * gap, rows * size + (rows - 1) * gap)
+		FitFrame(frame, count, settings)
 	elseif not settings.locked then
 		ShowPlaceholder(bar, index, settings, onCursor)
 	else
@@ -798,7 +804,7 @@ end
 
 local function AnchorStale(frame, settings)
 	if not FollowsFrame(settings) then return false end
-	return not frame._isAnchored or frame._anchorTarget ~= BUI.ResolveAnchorFrame(settings.anchorFrame, settings.anchorPoint)
+	return not frame._isAnchored or frame._anchorTarget ~= BUI.ResolveAnchorFrame(settings.anchorFrame)
 end
 
 local function RefreshContents()

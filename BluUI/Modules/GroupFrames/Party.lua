@@ -22,7 +22,7 @@ local function Settings()
 end
 
 local function AnchorTarget(party)
-	return BUI.ResolveAnchorFrame(party.anchorFrame, party.anchorPoint)
+	return BUI.ResolveAnchorFrame(party.anchorFrame)
 end
 
 local function AnchorWidth(party)

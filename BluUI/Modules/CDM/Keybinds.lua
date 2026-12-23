@@ -1,802 +1,553 @@
 local _, BUI = ...
 
-local wipe, type = wipe, type
-local tonumber = tonumber
-local math_ceil = math.ceil
-
-local CreateFrame = CreateFrame
-local GetBindingKey = GetBindingKey
-local GetActionBarPage = GetActionBarPage
-local HasAction = HasAction
-local GetActionInfo = GetActionInfo
-local GetMacroBody = GetMacroBody
-local GetMacroInfo = GetMacroInfo
-local GetMacroSpell = GetMacroSpell
-local GetMacroItem = GetMacroItem
-local GetMacroIndexByName = GetMacroIndexByName
-local GetActionText = GetActionText
-local GetItemSpell = C_Item.GetItemSpell
-local GetItemInfoInstant = C_Item.GetItemInfoInstant
-local C_Spell = C_Spell
-local C_ActionBar = C_ActionBar
-
+local CDM = BUI.CDM
 local Tools = BUI.Tools
 local Pixel = BUI.Pixel
-
-local CDM = BUI.CDM
+local Events = BUI.Events
 local FrameData = CDM.FrameData
-local GetFrameData = CDM.GetFrameData
 
-local SLOTS_PER_PAGE = 12
+local HasAction = HasAction
+local GetActionInfo = GetActionInfo
+local GetBindingKey = GetBindingKey
+local GetItemSpell = C_Item.GetItemSpell
+local GetOverrideSpell = C_Spell.GetOverrideSpell
 
-local STABLE_MAIN_PAGES = { 1, 7, 8, 9, 10, 11 }
+local PAGE_SIZE = 12
+local SLOT_COUNT = 192
+
+-- page 1 and the pages forms and stances flip the main bar to
+local MAIN_BAR_PAGES = { 1, 7, 8, 9, 10, 11 }
 
 local BAR_COMMANDS = {
-    [3]  = "MULTIACTIONBAR3BUTTON",
-    [4]  = "MULTIACTIONBAR4BUTTON",
-    [5]  = "MULTIACTIONBAR2BUTTON",
-    [6]  = "MULTIACTIONBAR1BUTTON",
-    [13] = "MULTIACTIONBAR5BUTTON",
-    [14] = "MULTIACTIONBAR6BUTTON",
-    [15] = "MULTIACTIONBAR7BUTTON",
-    [16] = "MULTIACTIONBAR8BUTTON",
+	[3] = 'MULTIACTIONBAR3BUTTON',
+	[4] = 'MULTIACTIONBAR4BUTTON',
+	[5] = 'MULTIACTIONBAR2BUTTON',
+	[6] = 'MULTIACTIONBAR1BUTTON',
+	[13] = 'MULTIACTIONBAR5BUTTON',
+	[14] = 'MULTIACTIONBAR6BUTTON',
+	[15] = 'MULTIACTIONBAR7BUTTON',
+	[16] = 'MULTIACTIONBAR8BUTTON',
 }
 
-local mainBarSlots
-local mappedFollowsForms, mappedLivePage
+local MACRO_CASTS = { cast = true, use = true, castsequence = true }
 
-local function CurrentOverridePage()
-    if HasOverrideActionBar() then
-        return GetOverrideBarIndex()
-    end
-    if HasVehicleActionBar() then
-        return GetVehicleBarIndex()
-    end
-    if HasTempShapeshiftActionBar() then
-        return GetTempShapeshiftBarIndex()
-    end
-    return nil
+local MAPPING_EVENTS = {
+	'ACTIONBAR_SLOT_CHANGED', 'ACTIONBAR_PAGE_CHANGED', 'UPDATE_BONUS_ACTIONBAR', 'UPDATE_OVERRIDE_ACTIONBAR',
+	'UPDATE_VEHICLE_ACTIONBAR', 'UPDATE_BINDINGS', 'EDIT_MODE_LAYOUTS_UPDATED',
+}
+
+-- the page isn't always there yet when these fire, look again a bit later
+local RETRY_EVENTS = { UPDATE_OVERRIDE_ACTIONBAR = true, UPDATE_VEHICLE_ACTIONBAR = true }
+
+local active = false
+local generation = 0
+local pending = {}
+local changedSlots = {}
+local seenActions = {}
+local seenBonusPages = {}
+
+-- slot to button number, nil until someone asks
+local mainBar
+
+-- spell or item id to its bind, false when there is none
+local binds = {}
+local rawKeys = {}
+local macroBinds, itemSlots
+local macroSlots, slotsWithItems = {}, {}
+
+local function OverridePage()
+	if HasOverrideActionBar() then return GetOverrideBarIndex() end
+	if HasVehicleActionBar() then return GetVehicleBarIndex() end
+	if HasTempShapeshiftActionBar() then return GetTempShapeshiftBarIndex() end
 end
 
 local function LivePage()
-    local livePage = CurrentOverridePage()
-    if livePage then return livePage end
-    local page = GetActionBarPage()
-    if type(page) == "number" and page > 1 then return page end
-    return nil
+	local page = OverridePage()
+	if page then return page end
+	page = GetActionBarPage()
+	return page > 1 and page or nil
 end
 
-local function MapWholePage(target, page)
-    local base = (page - 1) * SLOTS_PER_PAGE
-    for index = 1, SLOTS_PER_PAGE do
-        target[base + index] = index
-    end
+local function MainBarPages()
+	local settings = BUI.ActionBars.GetBarSettings(1)
+	return not settings or not settings.enabled or settings.pagingEnabled == true
 end
 
-local function MainBarFollowsForms()
-    local settings = BUI.ActionBars.GetBarSettings(1)
-    if not settings or not settings.enabled then return true end
-    return settings.pagingEnabled == true
+local function AddPage(slots, page)
+	for button = 1, PAGE_SIZE do slots[(page - 1) * PAGE_SIZE + button] = button end
 end
 
-local function BuildMainBarSlots()
-    local target = {}
-    mappedFollowsForms = MainBarFollowsForms()
-    mappedLivePage = mappedFollowsForms and LivePage() or nil
-    if mappedFollowsForms then
-        for index = 1, #STABLE_MAIN_PAGES do
-            MapWholePage(target, STABLE_MAIN_PAGES[index])
-        end
-        if mappedLivePage then MapWholePage(target, mappedLivePage) end
-    else
-        MapWholePage(target, 1)
-    end
-    return target
+local function BuildMainBar()
+	mainBar = { slots = {}, pages = MainBarPages() }
+	if not mainBar.pages then return AddPage(mainBar.slots, 1) end
+
+	mainBar.livePage = LivePage()
+	for _, page in ipairs(MAIN_BAR_PAGES) do AddPage(mainBar.slots, page) end
+	if mainBar.livePage then AddPage(mainBar.slots, mainBar.livePage) end
 end
 
-local function MainBarIndexForSlot(slot)
-    if not mainBarSlots then
-        mainBarSlots = BuildMainBarSlots()
-    end
-    return mainBarSlots[slot]
+local function MainBarMoved()
+	if not mainBar then return false end
+	local pages = MainBarPages()
+	return pages ~= mainBar.pages or (pages and LivePage() ~= mainBar.livePage)
 end
 
-local function MainBarMappingStale()
-    if not mainBarSlots then return false end
-    local followsForms = MainBarFollowsForms()
-    if followsForms ~= mappedFollowsForms then return true end
-    return followsForms and LivePage() ~= mappedLivePage
+local function RawKey(slot)
+	if not mainBar then BuildMainBar() end
+	local button = mainBar.slots[slot]
+	if button then return GetBindingKey('ACTIONBUTTON' .. button) end
+
+	local command = BAR_COMMANDS[math.ceil(slot / PAGE_SIZE)]
+	if command then return GetBindingKey(command .. (slot - 1) % PAGE_SIZE + 1) end
 end
 
-local function BindingForSlot(slot)
-    if not slot or slot < 1 then return nil end
-
-    local mainIndex = MainBarIndexForSlot(slot)
-    if mainIndex then
-        return "ACTIONBUTTON" .. mainIndex
-    end
-
-    local command = BAR_COMMANDS[math_ceil(slot / SLOTS_PER_PAGE)]
-    if not command then return nil end
-    return command .. (((slot - 1) % SLOTS_PER_PAGE) + 1)
+local function SlotBind(slot)
+	local key = RawKey(slot)
+	return key and { text = BUI.Keybinds.Format(key), key = key, slot = slot }
 end
 
-local function KeybindForSlot(slot)
-    local command = BindingForSlot(slot)
-    if not command then return nil, nil end
-    local key = GetBindingKey(command)
-    if key and key ~= "" then return BUI.Keybinds.Format(key), key end
-    return nil, nil
+local function ShortestBind(slots)
+	local shortest
+	for _, slot in ipairs(slots) do
+		local bind = SlotBind(slot)
+		if bind and (not shortest or #bind.text < #shortest.text) then shortest = bind end
+	end
+	return shortest
 end
 
-local function ShortestFromSlots(slots)
-    local bestFormatted, bestRaw, bestLength, bestSlot
-    for slotIndex = 1, #slots do
-        local slot = slots[slotIndex]
-        local formatted, raw = KeybindForSlot(slot)
-        if formatted then
-            local length = #formatted
-            if not bestFormatted or length < bestLength then
-                bestFormatted, bestRaw, bestLength, bestSlot = formatted, raw, length, slot
-            end
-        end
-    end
-    return bestFormatted, bestRaw, bestSlot
-end
-
-local function SpellName(spellID)
-    if not spellID or spellID == 0 then return nil end
-    local name = C_Spell.GetSpellName(spellID)
-    if name and name ~= "" then return name end
-    return nil
-end
-
-local function SpellIDFromName(name)
-    if not name or name == "" then return nil end
-    local numericID = tonumber(name)
-    if numericID then
-        if C_Spell.DoesSpellExist(numericID) then return numericID end
-        return nil
-    end
-    local id = C_Spell.GetSpellIDForSpellIdentifier(name)
-    if id and id ~= 0 then return id end
-    return nil
-end
-
+-- the bars can hold the spell itself, its base or what it turned into
 local function SpellVariants(spellID)
-    local secondVariant, thirdVariant
-    local base = C_Spell.GetBaseSpell(spellID)
-    if base and base ~= 0 and base ~= spellID then
-        secondVariant = base
-    end
-    local override = Tools.GetOverrideSpell(spellID)
-    if override ~= spellID then
-        if secondVariant then thirdVariant = override else secondVariant = override end
-    end
-    return spellID, secondVariant, thirdVariant
+	local variants = { spellID }
+	tInsertUnique(variants, Tools.GetBaseSpell(spellID))
+	tInsertUnique(variants, Tools.GetOverrideSpell(spellID))
+	return variants
 end
 
-local function ParseMacroBody(body)
-    if not body or body == "" then return nil end
-    local results
-
-    for line in body:gmatch("[^\r\n]+") do
-        local command, args = line:match("^/(%S+)%s+(.+)$")
-        if command and args then
-            command = command:lower()
-            if command == "cast" or command == "use" or command == "castsequence" then
-                if command == "castsequence" then
-                    args = args:gsub("^reset=%S+%s*", "")
-                end
-                for segment in args:gmatch("([^;]+)") do
-                    local token = segment:gsub("%[.-%]%s*", ""):gsub("!+", ""):match("^%s*(.-)%s*$")
-                    if token and token ~= "" then
-                        for part in token:gmatch("([^,]+)") do
-                            local spell = part:match("^%s*(.-)%s*$")
-                            if spell and spell ~= "" then
-                                results = results or {}
-                                results[#results + 1] = spell
-                            end
-                        end
-                    end
-                end
-                break
-            end
-        end
-    end
-    return results
+local function ForgetMacros()
+	macroBinds = nil
+	wipe(macroSlots)
 end
 
-local function ResolveMacroIndex(slot, actionID)
-    local macroName = GetActionText(slot)
-    if macroName and macroName ~= "" then
-        local index = GetMacroIndexByName(macroName)
-        if index and index > 0 then return index end
-    end
-    if type(actionID) == "number" and actionID > 0 then
-        if GetMacroInfo(actionID) then return actionID end
-    end
-    return nil
+local function ForgetItems()
+	itemSlots = nil
+	wipe(slotsWithItems)
 end
 
-local formattedCache = {}
-local rawCache = {}
-local entrySlot = {}
-local cacheSize = 0
-local MAX_CACHE_SIZE = 2048
-local macroByName
-local itemSlotMap
-local macroSlots = {}
-local itemSlots = {}
-local pendingSlots = {}
-local macroMapBuilt = false
-local itemMapBuilt = false
-local generation = 0
-
-local function ForgetMacroMap()
-    macroByName = nil
-    macroMapBuilt = false
-    wipe(macroSlots)
+local function BindsChanged()
+	wipe(rawKeys)
+	generation = generation + 1
 end
 
-local function ForgetItemMap()
-    itemSlotMap = nil
-    itemMapBuilt = false
-    wipe(itemSlots)
+local function ForgetBinds()
+	wipe(binds)
+	ForgetMacros()
+	BindsChanged()
 end
 
-local function WipeEntries()
-    wipe(formattedCache)
-    wipe(rawCache)
-    wipe(entrySlot)
-    cacheSize = 0
+local function ForgetEverything()
+	ForgetBinds()
+	ForgetItems()
+	mainBar = nil
 end
 
-local function InvalidateAll()
-    WipeEntries()
-    ForgetMacroMap()
-    ForgetItemMap()
-    mainBarSlots = nil
-    generation = generation + 1
-end
-
-local function InvalidateBindings()
-    WipeEntries()
-    ForgetMacroMap()
-    generation = generation + 1
-end
-
-local function ForgetEntry(id)
-    formattedCache[id] = nil
-    rawCache[id] = nil
-    entrySlot[id] = nil
-end
-
-local function ForgetSpellVariants(spellID)
-    local variant1, variant2, variant3 = SpellVariants(spellID)
-    ForgetEntry(variant1)
-    if variant2 then ForgetEntry(variant2) end
-    if variant3 then ForgetEntry(variant3) end
-end
-
-local seenType, seenID, seenOverride = {}, {}, {}
-
-local function ForgetSeenSlots()
-    wipe(seenType)
-    wipe(seenID)
-    wipe(seenOverride)
+local function ForgetSpell(spellID)
+	for _, variant in ipairs(SpellVariants(spellID)) do binds[variant] = nil end
 end
 
 local function SlotAction(slot)
-    if HasAction(slot) then return GetActionInfo(slot) end
+	if HasAction(slot) then return GetActionInfo(slot) end
 end
 
-local function SlotContentChanged(slot, actionType, actionID)
-    local override = actionType == "spell" and actionID and C_Spell.GetOverrideSpell(actionID) or false
-    actionType, actionID = actionType or false, actionID or false
-    if seenType[slot] == actionType and seenID[slot] == actionID and seenOverride[slot] == override then return false end
-    seenType[slot], seenID[slot], seenOverride[slot] = actionType, actionID, override
-    return true
+local function ActionChanged(slot, kind, id)
+	local seen = GetOrCreateTableEntry(seenActions, slot)
+	local override = kind == 'spell' and id and GetOverrideSpell(id) or false
+	kind, id = kind or false, id or false
+	if seen.kind == kind and seen.id == id and seen.override == override then return false end
+	seen.kind, seen.id, seen.override = kind, id, override
+	return true
 end
 
-local function InvalidateChangedSlots()
-    if MainBarMappingStale() then return false end
-    local anyBound = false
-    for slot in pairs(pendingSlots) do
-        local actionType, actionID = SlotAction(slot)
-        if SlotContentChanged(slot, actionType, actionID) then
-            if itemSlots[slot] or actionType == "item" then ForgetItemMap() end
-            if KeybindForSlot(slot) then
-                anyBound = true
-                for id, owner in pairs(entrySlot) do
-                    if owner == slot then ForgetEntry(id) end
-                end
-                if macroSlots[slot] then ForgetMacroMap() end
-                if actionType == "spell" and actionID then
-                    ForgetSpellVariants(actionID)
-                elseif actionType == "item" and actionID then
-                    ForgetEntry(actionID)
-                    local _, itemSpellID = GetItemSpell(actionID)
-                    if itemSpellID then ForgetSpellVariants(itemSpellID) end
-                elseif actionType then
-                    return false
-                end
-            end
-        end
-    end
-    if anyBound then
-        for id, formatted in pairs(formattedCache) do
-            if formatted == false then
-                formattedCache[id] = nil
-                rawCache[id] = nil
-            end
-        end
-        generation = generation + 1
-    end
-    return true
+local function ForgetSlot(slot)
+	for id, bind in pairs(binds) do
+		if bind and bind.slot == slot then binds[id] = nil end
+	end
+	if macroSlots[slot] then ForgetMacros() end
 end
 
-local function CacheOne(id, formatted, raw, slot)
-    if not id or formattedCache[id] then return end
-    if cacheSize >= MAX_CACHE_SIZE then WipeEntries() end
-    formattedCache[id] = formatted
-    rawCache[id] = raw
-    entrySlot[id] = slot
-    cacheSize = cacheSize + 1
+local function ForgetAction(kind, id)
+	if kind == 'spell' then return ForgetSpell(id) end
+	binds[id] = nil
+	local _, spellID = GetItemSpell(id)
+	if spellID then ForgetSpell(spellID) end
 end
 
-local function CacheMiss(id)
-    if cacheSize >= MAX_CACHE_SIZE then WipeEntries() end
-    formattedCache[id] = false
-    rawCache[id] = false
-    cacheSize = cacheSize + 1
+-- false when it takes a full rebuild, a macro can be anything
+local function ForgetChangedSlots()
+	if MainBarMoved() then return false end
+
+	local boundChanged = false
+	for slot in pairs(changedSlots) do
+		local kind, id = SlotAction(slot)
+		if ActionChanged(slot, kind, id) then
+			if slotsWithItems[slot] or kind == 'item' then ForgetItems() end
+			if RawKey(slot) then
+				boundChanged = true
+				ForgetSlot(slot)
+				if kind and not ((kind == 'spell' or kind == 'item') and id) then return false end
+				if kind then ForgetAction(kind, id) end
+			end
+		end
+	end
+	if not boundChanged then return true end
+
+	for id, bind in pairs(binds) do
+		if not bind then binds[id] = nil end
+	end
+	BindsChanged()
+	return true
 end
 
-local function CacheForVariants(id1, id2, id3, formatted, raw, slot)
-    CacheOne(id1, formatted, raw, slot)
-    CacheOne(id2, formatted, raw, slot)
-    CacheOne(id3, formatted, raw, slot)
+local function Remember(id, bind)
+	binds[id] = binds[id] or bind
 end
 
-local function IndexMacroSpell(spellID, formatted, raw, slot)
-    local variant1, variant2, variant3 = SpellVariants(spellID)
-    CacheForVariants(variant1, variant2, variant3, formatted, raw, slot)
-    local name = SpellName(spellID)
-    if name then
-        local lower = name:lower()
-        if not macroByName[lower] then
-            macroByName[lower] = { formatted, raw, slot }
-        end
-    end
+local function RememberSpell(spellID, bind)
+	for _, variant in ipairs(SpellVariants(spellID)) do Remember(variant, bind) end
 end
 
-local function IndexMacroSlot(slot, actionID, formatted, raw)
-    local macroIndex = ResolveMacroIndex(slot, actionID)
-    if not macroIndex then return end
-
-    local macroSpellID = GetMacroSpell(macroIndex)
-    if macroSpellID then IndexMacroSpell(macroSpellID, formatted, raw, slot) end
-
-    local _, itemLink = GetMacroItem(macroIndex)
-    if itemLink then
-        CacheOne(GetItemInfoInstant(itemLink), formatted, raw, slot)
-    end
-
-    local names = ParseMacroBody(GetMacroBody(macroIndex))
-    if names then
-        for nameIndex = 1, #names do
-            local spellText = names[nameIndex]
-            local lower = spellText:lower()
-            if not macroByName[lower] then
-                macroByName[lower] = { formatted, raw, slot }
-            end
-            local spellID = SpellIDFromName(spellText)
-            if spellID and formattedCache[spellID] == nil then
-                IndexMacroSpell(spellID, formatted, raw, slot)
-            end
-        end
-    end
+local function RememberName(name, bind)
+	name = name:lower()
+	macroBinds[name] = macroBinds[name] or bind
 end
 
-local function BuildFallbackMaps()
-    local needItems = not itemMapBuilt
-    local needMacros = not macroMapBuilt
-    if not needItems and not needMacros then return end
-    if needItems then itemSlotMap = {}; itemMapBuilt = true end
-    if needMacros then macroByName = {}; macroMapBuilt = true end
-
-    for slot = 1, 192 do
-        if HasAction(slot) then
-            local actionType, actionID = GetActionInfo(slot)
-
-            if actionType == "item" and actionID then
-                if needItems then
-                    local list = itemSlotMap[actionID]
-                    if not list then
-                        list = {}
-                        itemSlotMap[actionID] = list
-                    end
-                    list[#list + 1] = slot
-                    itemSlots[slot] = true
-                end
-
-            elseif actionType == "macro" and actionID then
-                if needMacros then
-                    local formatted, raw = KeybindForSlot(slot)
-                    if formatted then
-                        macroSlots[slot] = true
-                        IndexMacroSlot(slot, actionID, formatted, raw)
-                    end
-                end
-            end
-        end
-    end
+local function RememberMacroSpell(spellID, bind)
+	RememberSpell(spellID, bind)
+	local name = C_Spell.GetSpellName(spellID)
+	if name then RememberName(name, bind) end
 end
 
-local variantScratch = {}
-
-local function LookupSpell(spellID)
-    if not spellID or spellID == 0 then return nil, nil end
-
-    local cached = formattedCache[spellID]
-    if cached ~= nil then
-        return cached or nil, rawCache[spellID] or nil
-    end
-
-    local variant1, variant2, variant3 = SpellVariants(spellID)
-    variantScratch[1], variantScratch[2], variantScratch[3] = variant1, variant2, variant3
-
-    for variantIndex = 1, 3 do
-        local variantID = variantScratch[variantIndex]
-        if not variantID then break end
-        local slots = C_ActionBar.FindSpellActionButtons(variantID)
-        if slots and #slots > 0 then
-            local formatted, raw, slot = ShortestFromSlots(slots)
-            if formatted then
-                CacheForVariants(variant1, variant2, variant3, formatted, raw, slot)
-                return formatted, raw
-            end
-        end
-    end
-
-    BuildFallbackMaps()
-
-    cached = formattedCache[spellID]
-    if cached ~= nil then
-        return cached or nil, rawCache[spellID] or nil
-    end
-
-    for variantIndex = 1, 3 do
-        local variantID = variantScratch[variantIndex]
-        if not variantID then break end
-        local name = SpellName(variantID)
-        if name then
-            local entry = macroByName[name:lower()]
-            if entry then
-                CacheForVariants(variant1, variant2, variant3, entry[1], entry[2], entry[3])
-                return entry[1], entry[2]
-            end
-        end
-    end
-
-    CacheMiss(spellID)
-    return nil, nil
+-- only the first line that casts something
+local function MacroSpells(body)
+	local names = {}
+	for line in body:gmatch('[^\r\n]+') do
+		local command, spells = line:match('^/(%S+)%s+(.+)$')
+		if command and MACRO_CASTS[command:lower()] then
+			spells = spells:gsub('^reset=%S+%s*', ''):gsub('%[.-%]', ''):gsub('!+', '')
+			for part in spells:gmatch('[^;,]+') do
+				local name = strtrim(part)
+				if name ~= '' then names[#names + 1] = name end
+			end
+			return names
+		end
+	end
+	return names
 end
 
-local function LookupItem(itemID)
-    if not itemID or itemID == 0 then return nil, nil end
-
-    local cached = formattedCache[itemID]
-    if cached ~= nil then
-        return cached or nil, rawCache[itemID] or nil
-    end
-
-    local _, itemSpellID = GetItemSpell(itemID)
-    if itemSpellID then
-        local formatted, raw = LookupSpell(itemSpellID)
-        if formatted then
-            CacheOne(itemID, formatted, raw, entrySlot[itemSpellID])
-            return formatted, raw
-        end
-    end
-
-    BuildFallbackMaps()
-
-    cached = formattedCache[itemID]
-    if cached ~= nil then
-        return cached or nil, rawCache[itemID] or nil
-    end
-
-    local slots = itemSlotMap[itemID]
-    if slots then
-        local formatted, raw, slot = ShortestFromSlots(slots)
-        if formatted then
-            CacheOne(itemID, formatted, raw, slot)
-            return formatted, raw
-        end
-    end
-
-    CacheMiss(itemID)
-    return nil, nil
+local function SpellFromName(name)
+	local spellID = tonumber(name)
+	if spellID then return C_Spell.DoesSpellExist(spellID) and spellID or nil end
+	return C_Spell.GetSpellIDForSpellIdentifier(name)
 end
 
-local function ResolveIconIDs(icon)
-    local frameData = GetFrameData(icon)
-    local itemID
-    if frameData.isItemByPrefix then itemID = frameData.itemID or frameData.customSpellID end
-    local customID = frameData.customSpellID
-    local spellID, overrideID = CDM.CooldownSpellIDs(icon.cooldownInfo)
-
-    if not spellID and not overrideID and frameData.storedValue and not itemID then
-        spellID = Tools.SafeNum(frameData.storedValue)
-    end
-    return itemID, customID, overrideID, spellID
+local function MacroIndex(slot, actionID)
+	local name = GetActionText(slot)
+	local index = name and GetMacroIndexByName(name) or 0
+	if index > 0 then return index end
+	return GetMacroInfo(actionID) and actionID
 end
 
-local function LookupForIDs(itemID, customID, overrideID, spellID)
-    if itemID then return LookupItem(itemID) end
-    if customID then return LookupSpell(customID) end
-    if overrideID then
-        local formatted, raw = LookupSpell(overrideID)
-        if formatted then return formatted, raw end
-    end
-    if spellID then return LookupSpell(spellID) end
-    return nil, nil
+local function ReadMacro(slot, actionID)
+	local bind = SlotBind(slot)
+	if not bind then return end
+	macroSlots[slot] = true
+	local index = MacroIndex(slot, actionID)
+	if not index then return end
+
+	local spellID = GetMacroSpell(index)
+	if spellID then RememberMacroSpell(spellID, bind) end
+	local _, itemLink = GetMacroItem(index)
+	local itemID = itemLink and C_Item.GetItemInfoInstant(itemLink)
+	if itemID then Remember(itemID, bind) end
+
+	for _, name in ipairs(MacroSpells(GetMacroBody(index) or '')) do
+		RememberName(name, bind)
+		local namedID = SpellFromName(name)
+		if namedID and binds[namedID] == nil then RememberMacroSpell(namedID, bind) end
+	end
 end
 
-local function LookupForIcon(icon)
-    return LookupForIDs(ResolveIconIDs(icon))
+local function ReadMacros()
+	if macroBinds then return end
+	macroBinds = {}
+	for slot = 1, SLOT_COUNT do
+		local kind, id = SlotAction(slot)
+		if kind == 'macro' and id then ReadMacro(slot, id) end
+	end
 end
 
-local function ApplyShadow(fontString)
-    fontString:SetShadowOffset(0, 0)
+local function SlotsWithItem(itemID)
+	if itemSlots then return itemSlots[itemID] or {} end
+	itemSlots = {}
+	for slot = 1, SLOT_COUNT do
+		local kind, id = SlotAction(slot)
+		if kind == 'item' and id then
+			table.insert(GetOrCreateTableEntry(itemSlots, id), slot)
+			slotsWithItems[slot] = true
+		end
+	end
+	return itemSlots[itemID] or {}
 end
 
-local function GetOrCreateKeybindText(icon, config)
-    local frameData = GetFrameData(icon)
-    if frameData.keybindText then return frameData.keybindText end
+local function FindSpellBind(spellID)
+	local variants = SpellVariants(spellID)
+	for _, variant in ipairs(variants) do
+		local bind = ShortestBind(C_ActionBar.FindSpellActionButtons(variant) or {})
+		if bind then
+			RememberSpell(spellID, bind)
+			return bind
+		end
+	end
 
-    if not frameData.textOverlay then
-        local overlay = CreateFrame("Frame", nil, icon)
-        overlay:SetAllPoints()
-        overlay:SetFrameLevel(icon:GetFrameLevel() + 20)
-        frameData.textOverlay = overlay
-    end
-
-    local fontString = frameData.textOverlay:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-    fontString:SetDrawLayer("OVERLAY", 7)
-    frameData.keybindText = fontString
-
-    local color = config.keybindColor
-    fontString:SetTextColor(color[1], color[2], color[3], color[4])
-    Pixel.ApplyFont(fontString, config.keybindFontSize, BUI.GetFontByName(config.keybindFont), BUI.GetFontOutline())
-    fontString:SetPoint(config.keybindAnchor, icon, config.keybindAnchor, Pixel.Scale(config.keybindOffsetX), Pixel.Scale(config.keybindOffsetY))
-    ApplyShadow(fontString)
-
-    return fontString
+	ReadMacros()
+	if binds[spellID] then return binds[spellID] end
+	for _, variant in ipairs(variants) do
+		local name = C_Spell.GetSpellName(variant)
+		local bind = name and macroBinds[name:lower()]
+		if bind then
+			RememberSpell(spellID, bind)
+			return bind
+		end
+	end
 end
 
-local function ApplyViewer(viewerKey)
-    local config = CDM.GetSettings(viewerKey)
-    local list, count = CDM.GetTrackedIcons(viewerKey)
-
-    for iconIndex = 1, count do
-        local icon = list[iconIndex]
-        local frameData = GetFrameData(icon)
-
-        if not config.enabled or not config.showKeybinds then
-            if frameData.keybindText then frameData.keybindText:Hide() end
-            frameData.keybind = nil
-            frameData.keybindGeneration = nil
-        else
-            local itemID, customID, overrideID, spellID = ResolveIconIDs(icon)
-            if frameData.keybindGeneration ~= generation or frameData.keybindItemID ~= itemID or frameData.keybindCustomID ~= customID
-                or frameData.keybindOverrideID ~= overrideID or frameData.keybindSpellID ~= spellID then
-                frameData.keybindGeneration = generation
-                frameData.keybindItemID, frameData.keybindCustomID = itemID, customID
-                frameData.keybindOverrideID, frameData.keybindSpellID = overrideID, spellID
-
-                local keybind = LookupForIDs(itemID, customID, overrideID, spellID)
-                frameData.keybind = keybind
-
-                if keybind then
-                    local fontString = GetOrCreateKeybindText(icon, config)
-                    fontString:SetText(keybind)
-                    fontString:Show()
-                elseif frameData.keybindText then
-                    frameData.keybindText:Hide()
-                end
-            end
-        end
-    end
+local function SpellBind(spellID)
+	if binds[spellID] == nil then binds[spellID] = FindSpellBind(spellID) or false end
+	return binds[spellID]
 end
 
-local function ApplyAllViewers()
-    for viewerIndex = 1, CDM.VIEWER_KEYS_COUNT do
-        ApplyViewer(CDM.VIEWER_KEYS[viewerIndex])
-    end
+local function FindItemBind(itemID)
+	local _, spellID = GetItemSpell(itemID)
+	local bind = spellID and SpellBind(spellID)
+	if bind then return bind end
+
+	ReadMacros()
+	return binds[itemID] or ShortestBind(SlotsWithItem(itemID))
+end
+
+local function ItemBind(itemID)
+	if binds[itemID] ~= nil then return binds[itemID] end
+	local bind = FindItemBind(itemID) or false
+	Remember(itemID, bind)
+	return bind
+end
+
+local function IconIDs(icon)
+	local frameData = FrameData[icon]
+	local customID = frameData.customSpellID
+	local itemID = frameData.isItemByPrefix and (frameData.itemID or customID) or nil
+	local spellID, overrideID = CDM.CooldownSpellIDs(icon.cooldownInfo)
+	return itemID, customID, overrideID, spellID
+end
+
+local function BindFor(itemID, customID, overrideID, spellID)
+	if itemID then return ItemBind(itemID) end
+	if customID then return SpellBind(customID) end
+	return overrideID and SpellBind(overrideID) or spellID and SpellBind(spellID)
+end
+
+local function StyleText(text, icon, settings)
+	local color, point = settings.keybindColor, settings.keybindAnchor
+	text:ClearAllPoints()
+	text:SetPoint(point, icon, point, Pixel.Scale(settings.keybindOffsetX), Pixel.Scale(settings.keybindOffsetY))
+	text:SetTextColor(color[1], color[2], color[3], color[4])
+	Pixel.ApplyFont(text, settings.keybindFontSize, BUI.GetFontByName(settings.keybindFont), BUI.GetFontOutline())
+	text:SetShadowOffset(0, 0)
+end
+
+local function CreateText(icon, settings)
+	local overlay = CreateFrame('Frame', nil, icon)
+	overlay:SetAllPoints()
+	overlay:SetFrameLevel(icon:GetFrameLevel() + 20)
+
+	local text = overlay:CreateFontString(nil, 'OVERLAY', 'NumberFontNormalSmall')
+	text:SetDrawLayer('OVERLAY', 7)
+	StyleText(text, icon, settings)
+	return text
+end
+
+local function HideText(frameData)
+	if frameData.keybindText then frameData.keybindText:Hide() end
+end
+
+local function UpdateText(icon, settings)
+	local frameData = FrameData[icon]
+	local itemID, customID, overrideID, spellID = IconIDs(icon)
+	if frameData.keybindGeneration == generation and frameData.keybindItemID == itemID and frameData.keybindCustomID == customID
+		and frameData.keybindOverrideID == overrideID and frameData.keybindSpellID == spellID then
+		return
+	end
+	frameData.keybindGeneration = generation
+	frameData.keybindItemID, frameData.keybindCustomID = itemID, customID
+	frameData.keybindOverrideID, frameData.keybindSpellID = overrideID, spellID
+
+	local bind = BindFor(itemID, customID, overrideID, spellID)
+	if not bind then return HideText(frameData) end
+	frameData.keybindText = frameData.keybindText or CreateText(icon, settings)
+	frameData.keybindText:SetText(bind.text)
+	frameData.keybindText:Show()
+end
+
+local function ShowsKeybinds(viewerKey)
+	local settings = CDM.GetSettings(viewerKey)
+	return settings.enabled and settings.showKeybinds
+end
+
+local function UpdateViewer(viewerKey)
+	local shown, settings = ShowsKeybinds(viewerKey), CDM.GetSettings(viewerKey)
+	local icons, count = CDM.GetTrackedIcons(viewerKey)
+	for index = 1, count do
+		local icon = icons[index]
+		if shown then
+			UpdateText(icon, settings)
+		else
+			HideText(FrameData[icon])
+			FrameData[icon].keybindGeneration = nil
+		end
+	end
+end
+
+local function AnyViewerShowsKeybinds()
+	for _, viewerKey in ipairs(CDM.VIEWER_KEYS) do
+		if ShowsKeybinds(viewerKey) then return true end
+	end
+	return false
 end
 
 local Keybinds = {}
 CDM.Keybinds = Keybinds
-Keybinds.BindingForSlot = BindingForSlot
-
-local active = false
-local needsRetry = false
-local pendingFull = false
-local pendingBindings = false
-
-local function AnyViewerShowsKeybinds()
-    for viewerIndex = 1, CDM.VIEWER_KEYS_COUNT do
-        local settings = CDM.GetSettings(CDM.VIEWER_KEYS[viewerIndex])
-        if settings.enabled and settings.showKeybinds then return true end
-    end
-    return false
-end
-
-local function PressHighlightEnabled()
-    return BUI.GetDB().cdm.pressHighlight.enabled
-end
-
-local function AnyConsumerActive()
-    return AnyViewerShowsKeybinds() or PressHighlightEnabled()
-end
-
-local function DoRefresh(full, bindingsStale)
-    if not full and next(pendingSlots) and not InvalidateChangedSlots() then full = true end
-    if full then
-        for slot in pairs(pendingSlots) do SlotContentChanged(slot, SlotAction(slot)) end
-    end
-    wipe(pendingSlots)
-    if full then
-        InvalidateAll()
-    elseif bindingsStale then
-        InvalidateBindings()
-    end
-    if AnyViewerShowsKeybinds() then
-        ApplyAllViewers()
-    end
-end
-
-function Keybinds.GetRawBindingForIcon(icon)
-    local _, raw = LookupForIcon(icon)
-    return raw
-end
-
-function Keybinds.GetGeneration()
-    return generation
-end
 
 function Keybinds.Apply()
-    if active and AnyViewerShowsKeybinds() then
-        ApplyAllViewers()
-    end
+	if not active or not AnyViewerShowsKeybinds() then return end
+	for _, viewerKey in ipairs(CDM.VIEWER_KEYS) do UpdateViewer(viewerKey) end
 end
 
-function Keybinds.RefreshViewer(viewerKey)
-    ApplyViewer(viewerKey)
-    Keybinds.UpdateConsumerState()
-end
-
-function Keybinds.StyleViewer(viewerKey)
-    local config = CDM.GetSettings(viewerKey)
-    local list, count = CDM.GetTrackedIcons(viewerKey)
-
-    for iconIndex = 1, count do
-        local icon = list[iconIndex]
-        local fontString = FrameData[icon].keybindText
-        if fontString then
-            fontString:ClearAllPoints()
-            fontString:SetPoint(config.keybindAnchor, icon, config.keybindAnchor, Pixel.Scale(config.keybindOffsetX), Pixel.Scale(config.keybindOffsetY))
-            local color = config.keybindColor
-            fontString:SetTextColor(color[1], color[2], color[3], color[4])
-            Pixel.ApplyFont(fontString, config.keybindFontSize, BUI.GetFontByName(config.keybindFont), BUI.GetFontOutline())
-            ApplyShadow(fontString)
-        end
-    end
+local function NoteChangedSlots()
+	for slot in pairs(changedSlots) do ActionChanged(slot, SlotAction(slot)) end
 end
 
 local QueueRebuild = BUI.Dispatcher.New(function()
-    local full = pendingFull
-    local bindingsStale = pendingBindings
-    pendingFull = false
-    pendingBindings = false
-    DoRefresh(full, bindingsStale)
+	if not pending.full and next(changedSlots) and not ForgetChangedSlots() then pending.full = true end
+	if pending.full then
+		NoteChangedSlots()
+		ForgetEverything()
+	elseif pending.bindings then
+		ForgetBinds()
+	end
+	wipe(changedSlots)
+	Keybinds.Apply()
 
-    if needsRetry then
-        needsRetry = false
-        C_Timer.After(0.1, function()
-            pendingFull = true
-            Keybinds.ScheduleRebuild()
-        end)
-    end
+	local retry = pending.retry
+	wipe(pending)
+	if retry then
+		C_Timer.After(0.1, function()
+			pending.full = true
+			Keybinds.ScheduleRebuild()
+		end)
+	end
 end)
 
 function Keybinds.ScheduleRebuild()
-    if not active then return end
-    QueueRebuild()
+	if active then QueueRebuild() end
 end
 
-local RETRY_EVENTS = {
-    UPDATE_OVERRIDE_ACTIONBAR = true,
-    UPDATE_VEHICLE_ACTIONBAR  = true,
-}
-
-local seenBonusPages = {}
-
 local function BonusPageIsNew()
-    if not C_ActionBar.HasBonusActionBar() then return false end
-    local page = C_ActionBar.GetBonusBarIndex()
-    if type(page) ~= "number" or seenBonusPages[page] then return false end
-    seenBonusPages[page] = true
-    return true
+	if not C_ActionBar.HasBonusActionBar() then return false end
+	local page = C_ActionBar.GetBonusBarIndex()
+	if seenBonusPages[page] then return false end
+	seenBonusPages[page] = true
+	return true
 end
 
 local function OnMappingEvent(event, slot)
-    if event == "UPDATE_BINDINGS" then
-        pendingBindings = true
-    elseif event == "ACTIONBAR_SLOT_CHANGED" and type(slot) == "number" and slot > 0 then
-        pendingSlots[slot] = true
-    elseif event == "UPDATE_BONUS_ACTIONBAR" then
-        if not BonusPageIsNew() then return end
-        pendingFull = true
-    else
-        pendingFull = true
-    end
-    if RETRY_EVENTS[event] then
-        needsRetry = true
-    end
-    Keybinds.ScheduleRebuild()
-end
+	if event == 'UPDATE_BONUS_ACTIONBAR' and not BonusPageIsNew() then return end
 
-local MAPPING_EVENTS = {
-    "ACTIONBAR_SLOT_CHANGED",
-    "ACTIONBAR_PAGE_CHANGED",
-    "UPDATE_BONUS_ACTIONBAR",
-    "UPDATE_OVERRIDE_ACTIONBAR",
-    "UPDATE_VEHICLE_ACTIONBAR",
-    "UPDATE_BINDINGS",
-    "EDIT_MODE_LAYOUTS_UPDATED",
-}
-
-local eventsRegistered = false
-
-local function RegisterMappingEvents()
-    if eventsRegistered then return end
-    eventsRegistered = true
-    for eventIndex = 1, #MAPPING_EVENTS do
-        BUI.Events:Register(MAPPING_EVENTS[eventIndex], "CDM.Keybinds." .. MAPPING_EVENTS[eventIndex], OnMappingEvent)
-    end
-end
-
-local function UnregisterMappingEvents()
-    if not eventsRegistered then return end
-    eventsRegistered = false
-    for eventIndex = 1, #MAPPING_EVENTS do
-        BUI.Events:Unregister(MAPPING_EVENTS[eventIndex], "CDM.Keybinds." .. MAPPING_EVENTS[eventIndex])
-    end
-    ForgetSeenSlots()
+	if event == 'UPDATE_BINDINGS' then
+		pending.bindings = true
+	elseif event == 'ACTIONBAR_SLOT_CHANGED' and slot and slot > 0 then
+		changedSlots[slot] = true
+	else
+		pending.full = true
+	end
+	pending.retry = pending.retry or RETRY_EVENTS[event]
+	Keybinds.ScheduleRebuild()
 end
 
 function Keybinds.UpdateConsumerState()
-    local nowActive = AnyConsumerActive()
-    if nowActive == active then return end
-    active = nowActive
-    if active then
-        RegisterMappingEvents()
-        pendingFull = true
-        Keybinds.ScheduleRebuild()
-    else
-        UnregisterMappingEvents()
-    end
+	local wanted = AnyViewerShowsKeybinds() or BUI.GetDB().cdm.pressHighlight.enabled
+	if wanted == active then return end
+	active = wanted
+	if not active then
+		Events:UnregisterAll('CDM.Keybinds')
+		wipe(seenActions)
+		return
+	end
+
+	for _, event in ipairs(MAPPING_EVENTS) do Events:Register(event, 'CDM.Keybinds', OnMappingEvent) end
+	pending.full = true
+	Keybinds.ScheduleRebuild()
 end
 
-BUI.Events:Register("PLAYER_ENTERING_WORLD", "CDM.Keybinds.EnterWorld", function()
-    if not CDM.state.initialized then return end
-    Keybinds.UpdateConsumerState()
-    if active then
-        pendingFull = true
-        needsRetry = true
-        Keybinds.ScheduleRebuild()
-    end
+function Keybinds.RefreshViewer(viewerKey)
+	UpdateViewer(viewerKey)
+	Keybinds.UpdateConsumerState()
+end
+
+function Keybinds.StyleViewer(viewerKey)
+	local settings = CDM.GetSettings(viewerKey)
+	local icons, count = CDM.GetTrackedIcons(viewerKey)
+	for index = 1, count do
+		local text = FrameData[icons[index]].keybindText
+		if text then StyleText(text, icons[index], settings) end
+	end
+end
+
+-- goes up whenever a key could have moved
+function Keybinds.GetGeneration()
+	return generation
+end
+
+local function AddKeys(keys, slots)
+	for _, slot in ipairs(slots) do
+		local key = RawKey(slot)
+		if key then tInsertUnique(keys, key) end
+	end
+end
+
+-- every key that presses this icon, not just the one we print on it
+function Keybinds.KeysForIcon(icon)
+	local itemID, customID, overrideID, spellID = IconIDs(icon)
+	local id = itemID or customID or spellID or overrideID
+	if not id then return {} end
+	if rawKeys[id] then return rawKeys[id] end
+
+	local keys = {}
+	rawKeys[id] = keys
+	if itemID then
+		AddKeys(keys, SlotsWithItem(itemID))
+		return keys
+	end
+
+	for _, variant in ipairs(SpellVariants(id)) do AddKeys(keys, C_ActionBar.FindSpellActionButtons(variant) or {}) end
+	local bind = not keys[1] and BindFor(nil, customID, overrideID, spellID)
+	if bind then keys[1] = bind.key end
+	return keys
+end
+
+Events:Register('PLAYER_ENTERING_WORLD', 'CDM.Keybinds.EnterWorld', function()
+	if not CDM.state.initialized then return end
+	Keybinds.UpdateConsumerState()
+	if not active then return end
+	pending.full = true
+	pending.retry = true
+	Keybinds.ScheduleRebuild()
 end)

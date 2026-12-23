@@ -1,125 +1,121 @@
 local _, BUI = ...
 
-BUI.SlidePanel = {}
+local SlidePanel = {}
+BUI.SlidePanel = SlidePanel
 
-local SLIDE_DURATION = 0.22
+local SLIDE_SECONDS = 0.22
+local OPEN_X = 2
 local STRATA_BELOW = { MEDIUM = 'LOW', HIGH = 'MEDIUM', DIALOG = 'HIGH', FULLSCREEN = 'DIALOG', FULLSCREEN_DIALOG = 'FULLSCREEN' }
 
-local panels = {}
+local slides = {}
 
-function BUI.SlidePanel.New(options)
-    local slidePanel = { open = false }
-    panels[#panels + 1] = slidePanel
+local function Sheet()
+	return BUI.Skinning.GetCharacterFrame() or CharacterFrame
+end
 
-    local hiddenX = options.hiddenX
+function SlidePanel.New(options)
+	local slide = {}
+	local isOpen = false
+	local clip
+	table.insert(slides, slide)
 
-    local function Anchor()
-        return BUI.Skinning.GetCharacterFrame() or CharacterFrame
-    end
+	-- the clip starts at the edge of the sheet, that's what hides the panel behind it
+	local function PlaceBehind(panel)
+		local sheet = Sheet()
+		local strata = STRATA_BELOW[sheet:GetFrameStrata()]
+		if not clip then
+			clip = CreateFrame('Frame', nil, UIParent)
+			clip:SetClipsChildren(true)
+		end
+		clip:SetFrameStrata(strata)
+		clip:ClearAllPoints()
+		clip:SetPoint('TOPLEFT', sheet, 'TOPRIGHT')
+		clip:SetPoint('BOTTOMRIGHT', UIParent, 'BOTTOMRIGHT')
+		if panel:GetParent() ~= clip and not InCombatLockdown() then
+			local level = panel:GetFrameLevel()
+			panel:SetParent(clip)
+			panel:SetFrameLevel(level)
+		end
+		panel:SetFrameStrata(strata)
+	end
 
-    local function Width()
-        if type(options.width) == 'function' then return options.width() end
-        return options.width
-    end
+	local function MoveTo(panel, x)
+		local sheet = Sheet()
+		local width = options.width
+		if type(width) == 'function' then width = width() end
+		panel:ClearAllPoints()
+		panel:SetPoint('TOPLEFT', sheet, 'TOPRIGHT', x, 0)
+		panel:SetSize(width, sheet:GetHeight() * sheet:GetEffectiveScale() / panel:GetEffectiveScale())
+	end
 
-    local clip
+	local function SlideTo(panel, targetX, OnDone)
+		local _, _, _, startX = panel:GetPoint(1)
+		local elapsed = 0
+		panel:SetScript('OnUpdate', function(_, seconds)
+			elapsed = elapsed + seconds
+			local progress = math.min(1, elapsed / SLIDE_SECONDS)
+			MoveTo(panel, startX + (targetX - startX) * (1 - (1 - progress) ^ 3))
+			if progress < 1 then return end
+			panel:SetScript('OnUpdate', nil)
+			if OnDone then OnDone() end
+		end)
+	end
 
-    local function Layer()
-        local panel, anchor = options.panel(), Anchor()
-        local strata = STRATA_BELOW[anchor:GetFrameStrata()]
-        if not clip then
-            clip = CreateFrame('Frame', nil, UIParent)
-            clip:SetClipsChildren(true)
-        end
-        clip:SetFrameStrata(strata)
-        clip:ClearAllPoints()
-        clip:SetPoint('TOPLEFT', anchor, 'TOPRIGHT')
-        clip:SetPoint('BOTTOMRIGHT', UIParent, 'BOTTOMRIGHT')
-        if panel:GetParent() ~= clip and not InCombatLockdown() then
-            local level = panel:GetFrameLevel()
-            panel:SetParent(clip)
-            panel:SetFrameLevel(level)
-        end
-        panel:SetFrameStrata(strata)
-    end
+	function slide.Open()
+		if isOpen or not BUI.Skinning.IsSkinEnabled(options.skin) then return end
+		local panel = options.panel()
+		-- one with secure buttons in it can't move in a fight
+		if panel and InCombatLockdown() and panel:IsProtected() then
+			UIErrorsFrame:AddMessage(ERR_NOT_IN_COMBAT, 1, 0.1, 0.1, 1)
+			return
+		end
+		for _, other in ipairs(slides) do
+			if other.IsOpen() then other.Close() end
+		end
+		if not panel then
+			options.build()
+			panel = options.panel()
+		end
+		PlaceBehind(panel)
+		MoveTo(panel, options.hiddenX)
+		panel:Show()
+		options.onOpen()
+		isOpen = true
+		SlideTo(panel, OPEN_X)
+	end
 
-    local function SetOffset(offsetX)
-        local panel = options.panel()
-        local anchor = Anchor()
-        panel:ClearAllPoints()
-        panel:SetPoint('TOPLEFT', anchor, 'TOPRIGHT', offsetX, 0)
-        panel:SetSize(Width(), anchor:GetHeight() * anchor:GetEffectiveScale() / panel:GetEffectiveScale())
-    end
+	function slide.Close(immediate)
+		if options.onClose then options.onClose() end
+		isOpen = false
+		local panel = options.panel()
+		if not panel or not panel:IsShown() then return end
+		if immediate then
+			panel:SetScript('OnUpdate', nil)
+			panel:Hide()
+			return
+		end
+		SlideTo(panel, options.hiddenX, function() panel:Hide() end)
+	end
 
-    local function SlideTo(targetX, onDone)
-        local panel = options.panel()
-        local _, _, _, startX = panel:GetPoint(1)
-        local elapsed = 0
-        panel:SetScript('OnUpdate', function(self, deltaTime)
-            elapsed = elapsed + deltaTime
-            local progress = math.min(1, elapsed / SLIDE_DURATION)
-            local eased = 1 - (1 - progress) * (1 - progress) * (1 - progress)
-            SetOffset(startX + (targetX - startX) * eased)
-            if progress >= 1 then
-                self:SetScript('OnUpdate', nil)
-                if onDone then onDone() end
-            end
-        end)
-    end
+	function slide.Toggle()
+		if isOpen then slide.Close() else slide.Open() end
+	end
 
-    function slidePanel.Open()
-        if slidePanel.open then return end
-        if not BUI.Skinning.IsSkinEnabled(options.skin) then return end
-        for panelIndex = 1, #panels do
-            local other = panels[panelIndex]
-            if other ~= slidePanel and other.open then other.Close() end
-        end
-        if not options.panel() then options.build() end
-        local panel = options.panel()
-        Layer()
-        SetOffset(hiddenX)
-        panel:Show()
-        if options.onOpen then options.onOpen() end
-        slidePanel.open = true
-        SlideTo(2)
-    end
+	function slide.IsOpen()
+		return isOpen
+	end
 
-    function slidePanel.Close(immediate)
-        if options.onClose then options.onClose() end
-        local panel = options.panel()
-        if not panel or not panel:IsShown() then
-            slidePanel.open = false
-            return
-        end
-        if immediate then
-            panel:SetScript('OnUpdate', nil)
-            panel:Hide()
-            slidePanel.open = false
-            return
-        end
-        slidePanel.open = false
-        SlideTo(hiddenX, function() panel:Hide() end)
-    end
+	function slide.Refit()
+		local panel = options.panel()
+		if not isOpen or panel:GetScript('OnUpdate') then return end
+		local _, _, _, x = panel:GetPoint(1)
+		PlaceBehind(panel)
+		MoveTo(panel, x)
+	end
 
-    function slidePanel.Toggle()
-        if slidePanel.open then slidePanel.Close() else slidePanel.Open() end
-    end
-
-    function slidePanel.IsOpen()
-        return slidePanel.open
-    end
-
-    function slidePanel.Refit()
-        local panel = options.panel()
-        if not slidePanel.open or not panel or panel:GetScript('OnUpdate') then return end
-        local _, _, _, offsetX = panel:GetPoint(1)
-        Layer()
-        SetOffset(offsetX)
-    end
-
-    return slidePanel
+	return slide
 end
 
 CharacterFrame:HookScript('OnHide', function()
-    for panelIndex = 1, #panels do panels[panelIndex].Close(true) end
+	for _, slide in ipairs(slides) do slide.Close(true) end
 end)

@@ -1,215 +1,147 @@
 local _, BUI = ...
 
-local CreateFrame = CreateFrame
-local UIParent = UIParent
+local ipairs, pairs, wipe = ipairs, pairs, wipe
 
 local CDM = BUI.CDM
 local Pixel = BUI.Pixel
-local Widget = LibStub("BUILib").Widget
-local LibEMO = LibStub("LibEditModeOverride-1.0")
-CDM.Anchors = {}
-local Anchors = CDM.Anchors
+local Widget = LibStub('BUILib').Widget
+local EditModeOverride = LibStub('LibEditModeOverride-1.0')
 
-local ANCHOR_NAMES = {
-    essential = "BUI_EssentialCooldownViewer",
-    utility = "BUI_UtilityCooldownViewer",
-    buffs = "BUI_BuffCooldownViewer",
+local NAMES = {
+	essential = 'BUI_EssentialCooldownViewer',
+	utility = 'BUI_UtilityCooldownViewer',
+	buffs = 'BUI_BuffCooldownViewer',
 }
+local SAVE_DELAY = 1
+-- half a unit off still counts as the same spot
+local CLOSE_ENOUGH = 0.5
 
-local function PlaceContainerTopLeft(frame, x, y)
-    local width = frame._layoutW
-    local height = frame._layoutH
-    local parentCenterX, parentCenterY = UIParent:GetCenter()
-    local pixel = Pixel.PixelSize(1)
-    local placed = frame._placedTopLeft
-    if placed and placed.x == x and placed.y == y and placed.width == width and placed.height == height
-        and placed.parentX == parentCenterX and placed.parentY == parentCenterY and placed.pixel == pixel then
-        return
-    end
-    if not placed then
-        placed = {}
-        frame._placedTopLeft = placed
-    end
-    placed.x, placed.y, placed.width, placed.height = x, y, width, height
-    placed.parentX, placed.parentY, placed.pixel = parentCenterX, parentCenterY, pixel
-    frame:ClearAllPoints()
-    if width <= 0 or height <= 0 then
-        frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
-        frame._snappedCenterX = x
-        frame._snappedCenterY = y
-        return
-    end
-    local halfWidth, halfHeight = width / 2, height / 2
-    local leftOffset = Widget.SnapX(parentCenterX + x - halfWidth, pixel) - parentCenterX
-    local topOffset = Widget.SnapY(parentCenterY + y + halfHeight, pixel) - parentCenterY
-    frame:SetPoint("TOPLEFT", UIParent, "CENTER", leftOffset, topOffset)
+local Anchors = {}
+CDM.Anchors = Anchors
 
-    frame._snappedCenterX = leftOffset + halfWidth
-    frame._snappedCenterY = topOffset - halfHeight
+local function WantedSpot(settings)
+	return settings.centerHorizontally and 0 or settings.positionX, settings.positionY
 end
 
-function CDM.CreateAnchor(key)
-    local frameName = ANCHOR_NAMES[key]
-    if not frameName then return end
+-- by its corner, or an odd width ends up between two pixels
+local function PlaceFree(anchor, x, y)
+	local pixel = Pixel.PixelSize(1)
+	local centerX, centerY = UIParent:GetCenter()
+	local halfWidth, halfHeight = anchor._layoutW / 2, anchor._layoutH / 2
+	local left = Widget.SnapX(centerX + x - halfWidth, pixel) - centerX
+	local top = Widget.SnapY(centerY + y + halfHeight, pixel) - centerY
+	anchor._snappedCenterX, anchor._snappedCenterY = left + halfWidth, top - halfHeight
 
-    local settings = BUI.GetDB().cdm[key]
-
-    local frame = CreateFrame("Frame", frameName, UIParent)
-
-    local iconWidth = settings.iconWidth
-    local iconHeight = settings.iconHeight
-    local spacing = settings.spacing
-    local columns = settings.iconsPerRow
-    if columns <= 0 then columns = 8 end
-
-    local scaledWidth = Pixel.Scale(iconWidth)
-    local scaledHeight = Pixel.Scale(iconHeight)
-    local scaledSpacing = Pixel.Scale(spacing)
-    local width = columns * scaledWidth + (columns - 1) * scaledSpacing
-    local height = scaledHeight
-    frame:SetSize(width, height)
-    frame._layoutW, frame._layoutH = width, height
-
-    frame._cachedScaledW = scaledWidth
-    frame._cachedScaledH = scaledHeight
-    frame._cachedScaledSpacing = scaledSpacing
-
-    local resolved
-    if settings.anchorFrame ~= "" then
-        resolved = BUI.Anchor.ApplyPosition(frame, settings)
-    end
-    if resolved then
-        frame._everAnchored = true
-    else
-        local x = settings.centerHorizontally and 0 or settings.positionX
-        local y = settings.positionY
-        PlaceContainerTopLeft(frame, x, y)
-    end
-
-    frame:SetFrameStrata("MEDIUM")
-    frame._topEdgeOffset = 0
-    frame._bottomEdgeOffset = 0
-    frame._row1CenterOffsetX = 0
-    Anchors[key] = frame
-    return frame
+	if anchor.placedLeft == left and anchor.placedTop == top then return end
+	anchor.placedLeft, anchor.placedTop = left, top
+	anchor:ClearAllPoints()
+	anchor:SetPoint('TOPLEFT', UIParent, 'CENTER', left, top)
 end
 
 function CDM.ApplyAnchorPosition(key)
-    local anchor = Anchors[key]
-    if not anchor then return end
+	local anchor = Anchors[key]
+	if not anchor then return end
 
-    local settings = BUI.GetDB().cdm[key]
-
-    if settings.anchorFrame ~= "" then
-        local target = BUI.ResolveAnchorFrame(settings.anchorFrame, settings.anchorPoint)
-        if not target and anchor._everAnchored then
-            return
-        end
-        if target then
-            anchor._placedTopLeft = nil
-            if BUI.Anchor.ApplyPosition(anchor, settings) then
-                anchor._everAnchored = true
-                return
-            end
-        end
-    end
-
-    local x = settings.centerHorizontally and 0 or settings.positionX
-    local y = settings.positionY
-
-    PlaceContainerTopLeft(anchor, x, y)
+	local settings = CDM.GetSettings(key)
+	local target = BUI.ResolveAnchorFrame(settings.anchorFrame)
+	if target then
+		anchor.placedLeft, anchor.placedTop = nil, nil
+		if BUI.Anchor.ApplyPosition(anchor, settings) then
+			anchor.wasAttached = true
+			return
+		end
+	elseif anchor.wasAttached and settings.anchorFrame ~= '' then
+		-- its frame went away, stay where we are
+		return
+	end
+	PlaceFree(anchor, WantedSpot(settings))
 end
 
-local lastSavedX, lastSavedY = {}, {}
-local ANCHOR_EPSILON = 0.5
+function CDM.CreateAnchor(key)
+	local settings = CDM.GetSettings(key)
+	local width, height, spacing = Pixel.Scale(settings.iconWidth), Pixel.Scale(settings.iconHeight), Pixel.Scale(settings.spacing)
+	local columns = settings.iconsPerRow > 0 and settings.iconsPerRow or 8
 
-local function StoredAnchorMatches(viewer, x, y)
-    local systemInfo = viewer.systemInfo
-    local anchor = systemInfo and not systemInfo.isInDefaultPosition and systemInfo.anchorInfo
-    if not anchor then return false end
-    return anchor.point == "CENTER" and anchor.relativeTo == "UIParent" and anchor.relativePoint == "CENTER"
-        and math.abs(anchor.offsetX - x) < ANCHOR_EPSILON
-        and math.abs(anchor.offsetY - y) < ANCHOR_EPSILON
+	local anchor = CreateFrame('Frame', NAMES[key], UIParent)
+	anchor:SetFrameStrata('MEDIUM')
+	anchor._cachedScaledW, anchor._cachedScaledH, anchor._cachedScaledSpacing = width, height, spacing
+	anchor._layoutW, anchor._layoutH = columns * width + (columns - 1) * spacing, height
+	anchor._topEdgeOffset, anchor._bottomEdgeOffset, anchor._row1CenterOffsetX = 0, 0, 0
+	anchor:SetSize(anchor._layoutW, anchor._layoutH)
+	Anchors[key] = anchor
+	CDM.ApplyAnchorPosition(key)
 end
 
-local function ReanchorViewer(key)
-    local viewer = CDM.Viewer(key)
-    local settings = BUI.GetDB().cdm[key]
-    local x = settings.centerHorizontally and 0 or settings.positionX
-    local y = settings.positionY
-    if lastSavedX[key] == x and lastSavedY[key] == y then return false end
+-- Blizzard's own frame goes along in Edit Mode, last spot we know it has
+local savedSpots = {}
+local waiting = {}
+local timers = {}
 
-    if StoredAnchorMatches(viewer, x, y) then
-        lastSavedX[key], lastSavedY[key] = x, y
-        return false
-    end
-    LibEMO:LoadLayouts()
-    if not LibEMO:CanEditActiveLayout() then return false end
-    if not LibEMO:HasEditModeSettings(viewer) then return false end
-
-    LibEMO:ReanchorFrame(viewer, "CENTER", UIParent, "CENTER", x, y)
-    lastSavedX[key], lastSavedY[key] = x, y
-    return true
+local function IsSavedAt(viewer, x, y)
+	local systemInfo = viewer.systemInfo
+	if not systemInfo or systemInfo.isInDefaultPosition then return false end
+	local saved = systemInfo.anchorInfo
+	return saved ~= nil and saved.point == 'CENTER' and saved.relativeTo == 'UIParent' and saved.relativePoint == 'CENTER'
+		and math.abs(saved.offsetX - x) < CLOSE_ENOUGH and math.abs(saved.offsetY - y) < CLOSE_ENOUGH
 end
 
-local SAVE_DELAY = 1
-local saveTimer = {}
-local pendingSaves = {}
+local function MoveInLayout(viewer, x, y)
+	EditModeOverride:LoadLayouts()
+	if not EditModeOverride:CanEditActiveLayout() or not EditModeOverride:HasEditModeSettings(viewer) then return false end
+	EditModeOverride:ReanchorFrame(viewer, 'CENTER', UIParent, 'CENTER', x, y)
+	return true
+end
 
-local function FlushSaves()
-    if InCombatLockdown() then
-        BUI.Events:AfterCombat(FlushSaves, "CDM.EditModeSave")
-        return
-    end
-    if not LibEMO:IsReady() or EditModeManagerFrame:IsShown() then return end
-    local dirty = false
-    for key in pairs(pendingSaves) do
-        pendingSaves[key] = nil
-        if ReanchorViewer(key) then dirty = true end
-    end
-    if dirty then LibEMO:SaveOnly() end
+-- true when the layout has to be written
+local function SaveSpot(key)
+	local viewer, saved = CDM.Viewer(key), savedSpots[key]
+	local x, y = WantedSpot(CDM.GetSettings(key))
+	if saved and saved.x == x and saved.y == y then return false end
+
+	local isThere = IsSavedAt(viewer, x, y)
+	if not isThere and not MoveInLayout(viewer, x, y) then return false end
+	savedSpots[key] = { x = x, y = y }
+	return not isThere
+end
+
+local function SaveWaiting()
+	if InCombatLockdown() then return BUI.Events:AfterCombat(SaveWaiting, 'CDM.EditModeSave') end
+	if not EditModeOverride:IsReady() or EditModeManagerFrame:IsShown() then return end
+
+	local changed = false
+	for key in pairs(waiting) do changed = SaveSpot(key) or changed end
+	wipe(waiting)
+	if changed then EditModeOverride:SaveOnly() end
 end
 
 function CDM.SaveToEditModeLayout(key)
-    pendingSaves[key] = true
-    BUI.Tools.ReplaceTimer(saveTimer, "pending", SAVE_DELAY, FlushSaves)
+	waiting[key] = true
+	BUI.Tools.ReplaceTimer(timers, 'save', SAVE_DELAY, SaveWaiting)
 end
 
 function CDM.ForgetEditModeAnchors()
-    wipe(lastSavedX)
-    wipe(lastSavedY)
+	wipe(savedSpots)
 end
 
 function CDM.ApplyAllPositions()
-    for keyIndex = 1, CDM.VIEWER_KEYS_COUNT do
-        local key = CDM.VIEWER_KEYS[keyIndex]
-        CDM.ApplyAnchorPosition(key)
-        CDM.SaveToEditModeLayout(key)
-    end
-end
-
-function CDM.OnCenterHorizontallyChanged(key, enabled)
-    local settings = BUI.GetDB().cdm[key]
-    settings.centerHorizontally = enabled
-
-    if enabled then
-        settings.positionX = 0
-    end
-
-    CDM.ApplyAnchorPosition(key)
-    CDM.SaveToEditModeLayout(key)
-
-    if key == "buffs" then
-        CDM.RefreshAll(true)
-        CDM.RefreshBuffsPreview()
-    else
-        CDM.MarkLayoutDirty(key)
-    end
+	for _, key in ipairs(CDM.VIEWER_KEYS) do
+		CDM.ApplyAnchorPosition(key)
+		CDM.SaveToEditModeLayout(key)
+	end
 end
 
 function CDM.ApplyPosition(key)
-    CDM.ApplyAnchorPosition(key)
-    CDM.SaveToEditModeLayout(key)
-    CDM.MarkLayoutDirty(key)
-    if key == "buffs" then CDM.RefreshBuffsPreview() end
+	CDM.ApplyAnchorPosition(key)
+	CDM.SaveToEditModeLayout(key)
+	CDM.MarkLayoutDirty(key)
+	if key == 'buffs' then CDM.RefreshBuffsPreview() end
+end
+
+function CDM.OnCenterHorizontallyChanged(key, enabled)
+	local settings = CDM.GetSettings(key)
+	settings.centerHorizontally = enabled
+	if enabled then settings.positionX = 0 end
+
+	CDM.ApplyPosition(key)
+	if key == 'buffs' then CDM.RefreshAll(true) end
 end

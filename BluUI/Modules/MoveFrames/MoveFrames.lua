@@ -1,351 +1,160 @@
 local _, BUI = ...
 
+local MoveFrames = BUI.MoveFrames
 local Events = BUI.Events
-
-local MoveFrames = {}
-BUI.MoveFrames = MoveFrames
-
-local InCombatLockdown = InCombatLockdown
-local IsAddOnLoaded = C_AddOns.IsAddOnLoaded
+local Widget = BUI.BUILibClient.Widget
 local IsSecret = BUI.Tools.IsSecretValue
-local Widget = LibStub('BUILib').Widget
 
 local CONFLICTING_ADDONS = { 'BlizzMove', 'MoveAnything' }
-
-local ALWAYS_LOADED = {
-	'AddFriendFrame',
-	'AddonList',
-	'BattleNetInviteFrame',
-	'BankFrame',
-	'BNToastFrame',
-	{ 'BonusRollFrame', 'BonusRollFrame.PromptFrame', 'BonusRollFrame.PromptFrame.InfoFrame', 'BonusRollFrame.RollingFrame', 'BonusRollFrame.BlackBackgroundHoist' },
-	'ChatConfigFrame',
-	'GossipFrame',
-	'GroupLootHistoryFrame',
-	'GuildRegistrarFrame',
-	'HelpFrame',
-	'ItemTextFrame',
-	'LFDRoleCheckPopup',
-	'LFGInvitePopup',
-	'LFGListApplicationDialog',
-	'LFGListInviteDialog',
-	'LFGDungeonReadyDialog',
-	'LFGDungeonReadyStatus',
-	'LootFrame',
-	'LossOfControlFrame',
-	'MerchantFrame',
-	'ModelPreviewFrame',
-	'PetitionFrame',
-	'PVEFrame',
-	'PVPReadyDialog',
-	'QuestFrame',
-	'QuestLogPopupDetailFrame',
-	'QuickJoinRoleSelectionFrame',
-	'QuickKeybindFrame',
-	'RaidInfoFrame',
-	'ReadyCheckFrame',
-	'RecruitAFriendRecruitmentFrame',
-	'RecruitAFriendRewardsFrame',
-	'ReportFrame',
-	'RolePollPopup',
-	'SettingsPanel',
-	'SideDressUpFrame',
-	'SplashFrame',
-	'TabardFrame',
-	'TalkingHeadFrame',
-	'TaxiFrame',
-	'TradeFrame',
-	{ 'DressUpFrame', 'DressUpFrame.CustomSetDetailsPanel', 'DressUpFrame.SetSelectionPanel' },
-	{ 'FriendsFrame', 'FriendsFrame.IgnoreListWindow' },
-	'FriendsFriendsFrame',
-	{ 'MailFrame', 'SendMailFrame', 'OpenMailFrame' },
-	{ 'WorldMapFrame', 'QuestMapFrame' },
-}
-
-local LOAD_ON_DEMAND = {
-	Blizzard_AchievementUI = { { 'AchievementFrame', 'AchievementFrame.Header', 'AchievementFrame.SearchResults' } },
-	Blizzard_AlliedRacesUI = { 'AlliedRacesFrame' },
-	Blizzard_AnimaDiversionUI = { 'AnimaDiversionFrame' },
-	Blizzard_ArchaeologyUI = { 'ArchaeologyFrame' },
-	Blizzard_ArtifactUI = { 'ArtifactFrame' },
-	Blizzard_AuctionHouseUI = { 'AuctionHouseFrame', 'AuctionHouseMultisellProgressFrame' },
-	Blizzard_AzeriteEssenceUI = { 'AzeriteEssenceUI' },
-	Blizzard_AzeriteRespecUI = { 'AzeriteRespecFrame' },
-	Blizzard_AzeriteUI = { 'AzeriteEmpoweredItemUI' },
-	Blizzard_BlackMarketUI = { 'BlackMarketFrame' },
-	Blizzard_Calendar = {
-		{ 'CalendarFrame', 'CalendarCreateEventFrame', 'CalendarViewEventFrame', 'CalendarViewHolidayFrame', 'CalendarViewRaidFrame' },
-	},
-	Blizzard_CatalogShop = { 'CatalogShopFrame' },
-	Blizzard_ChallengesUI = { 'ChallengesKeystoneFrame' },
-	Blizzard_Channels = { 'ChannelFrame', 'CreateChannelPopup' },
-	Blizzard_ChromieTimeUI = { 'ChromieTimeFrame' },
-	Blizzard_ClickBindingUI = { 'ClickBindingFrame' },
-	Blizzard_Collections = { 'CollectionsJournal' },
-	Blizzard_Communities = {
-		{ 'CommunitiesFrame', 'CommunitiesFrame.GuildMemberDetailFrame', 'CommunitiesFrame.NotificationSettingsDialog' },
-		'CommunitiesSettingsDialog',
-		'CommunitiesGuildLogFrame',
-		'CommunitiesGuildNewsFiltersFrame',
-		'CommunitiesGuildTextEditFrame',
-		'CommunitiesAvatarPickerDialog',
-		'CommunitiesTicketManagerDialog',
-	},
-	Blizzard_Contribution = { 'ContributionCollectionFrame' },
-	Blizzard_CooldownViewer = { 'CooldownViewerSettings' },
-	Blizzard_CovenantPreviewUI = { 'CovenantPreviewFrame' },
-	Blizzard_CovenantRenown = { 'CovenantRenownFrame' },
-	Blizzard_CovenantSanctum = { 'CovenantSanctumFrame' },
-	Blizzard_DeathRecap = { 'DeathRecapFrame' },
-	Blizzard_DelvesCompanionConfiguration = { 'DelvesCompanionConfigurationFrame', 'DelvesCompanionAbilityListFrame' },
-	Blizzard_DelvesDifficultyPicker = { 'DelvesDifficultyPickerFrame' },
-	Blizzard_EncounterJournal = { 'EncounterJournal' },
-	Blizzard_ExpansionLandingPage = { 'ExpansionLandingPage' },
-	Blizzard_FlightMap = { 'FlightMapFrame' },
-	Blizzard_GarrisonUI = {
-		'GarrisonLandingPage',
-		'GarrisonMissionFrame',
-		'OrderHallMissionFrame',
-		'BFAMissionFrame',
-		'CovenantMissionFrame',
-		'GarrisonBuildingFrame',
-		'GarrisonShipyardFrame',
-		'GarrisonCapacitiveDisplayFrame',
-		'GarrisonRecruiterFrame',
-		'GarrisonRecruitSelectFrame',
-		'GarrisonMonumentFrame',
-	},
-	Blizzard_GenericTraitUI = { 'GenericTraitFrame' },
-	Blizzard_GuildBankUI = { 'GuildBankFrame', 'GuildBankPopupFrame' },
-	Blizzard_GuildControlUI = { 'GuildControlUI' },
-	Blizzard_HouseList = { 'HouseListFrame' },
-	Blizzard_HousingBlueprint = {
-		'HousingBlueprintContentListFrame',
-		'HousingBlueprintExportFrame',
-		'HousingBlueprintImportFrame',
-		'HousingBlueprintRenameFrame',
-	},
-	Blizzard_HousingBulletinBoard = { 'HousingBulletinBoardFrame', 'HousingInviteResidentFrame' },
-	Blizzard_HousingCornerstone = {
-		'HousingCornerstoneFrame',
-		'HousingCornerstoneHouseInfoFrame',
-		'HousingCornerstonePurchaseFrame',
-		'HousingCornerstoneVisitorFrame',
-	},
-	Blizzard_HousingCreateNeighborhood = { 'HousingCreateNeighborhoodCharterFrame' },
-	Blizzard_HousingDashboard = { 'HousingDashboardFrame' },
-	Blizzard_HousingHouseFinder = { 'HouseFinderFrame' },
-	Blizzard_HousingHouseSettings = { 'HousingHouseSettingsFrame' },
-	Blizzard_HousingModelPreview = { 'HousingModelPreviewFrame' },
-	Blizzard_InspectUI = { 'InspectFrame' },
-	Blizzard_IslandsQueueUI = { 'IslandsQueueFrame' },
-	Blizzard_ItemInteractionUI = { 'ItemInteractionFrame' },
-	Blizzard_ItemSocketingUI = { 'ItemSocketingFrame' },
-	Blizzard_ItemUpgradeUI = { 'ItemUpgradeFrame' },
-	Blizzard_MacroUI = { 'MacroFrame', 'MacroPopupFrame' },
-	Blizzard_ObliterumUI = { 'ObliterumForgeFrame' },
-	Blizzard_OrderHallUI = { 'OrderHallTalentFrame' },
-	Blizzard_PerksProgram = { 'PerksProgramFrame' },
-	Blizzard_PlayerChoice = { 'PlayerChoiceFrame' },
-	Blizzard_PlayerSpells = {
-		'PlayerSpellsFrame',
-		'HeroTalentsSelectionDialog',
-		'ClassTalentLoadoutImportDialog',
-		'ClassTalentLoadoutCreateDialog',
-		'ClassTalentLoadoutEditDialog',
-	},
-	Blizzard_Professions = { 'ProfessionsFrame', 'InspectRecipeFrame' },
-	Blizzard_ProfessionsBook = { 'ProfessionsBookFrame' },
-	Blizzard_ProfessionsCustomerOrders = { 'ProfessionsCustomerOrdersFrame' },
-	Blizzard_PVPMatch = { 'PVPMatchResults', 'PVPMatchScoreboard' },
-	Blizzard_RemixArtifactUI = { 'RemixArtifactFrame' },
-	Blizzard_RuneforgeUI = { 'RuneforgeFrame' },
-	Blizzard_ScrappingMachineUI = { 'ScrappingMachineFrame' },
-	Blizzard_Soulbinds = { 'SoulbindViewer' },
-	Blizzard_StableUI = { 'StableFrame' },
-	Blizzard_TimeManager = { 'TimeManagerFrame', 'StopwatchFrame' },
-	Blizzard_TorghastLevelPicker = { 'TorghastLevelPickerFrame' },
-	Blizzard_TrainerUI = { 'ClassTrainerFrame' },
-	Blizzard_Transmog = { 'TransmogFrame' },
-	Blizzard_UIPanels_Game = { { 'CharacterFrame', 'PaperDollFrame', 'ReputationFrame', 'TokenFrame' } },
-	Blizzard_WeeklyRewards = { 'WeeklyRewardsFrame', 'WeeklyRewardExpirationWarningDialog' },
-}
-
-local NEVER_REMEMBER = {
-	BonusRollFrame = true,
-	PlayerChoiceFrame = true,
-}
+local NEVER_REMEMBER = { BonusRollFrame = true, PlayerChoiceFrame = true }
+-- these pop up on their own, nobody wants to drag them back every time
 local ALWAYS_REMEMBER = {
 	BattleNetInviteFrame = true, BNToastFrame = true, LFDRoleCheckPopup = true, LFGInvitePopup = true, LFGListInviteDialog = true,
 	LFGDungeonReadyDialog = true, LFGDungeonReadyStatus = true, LossOfControlFrame = true, PVPReadyDialog = true,
 	QuickJoinRoleSelectionFrame = true, ReadyCheckFrame = true, RolePollPopup = true,
 }
-
 local OFFSCREEN_MARGIN = 4
 
-local dragTarget = {}
-local framePath  = {}
-local hookedRoot = {}
-local savedMouse = {}
-local moving     = {}
-local dragged    = {}
-local blizzardPoints = {}
-local heldPoints = {}
-local applying   = false
+local windows = {}
+-- everything you can grab, a window is usually its own handle
+local handles = {}
+local started = false
+-- our own SetPoint calls come back through the hook
+local placing = false
 
-local function GetConfig()
+function MoveFrames.GetConfig()
 	return BUI.GetDB().moveFrames
 end
 
-function MoveFrames.GetConfig()
-	return GetConfig()
-end
-
 function MoveFrames.IsActive()
-	if MoveFrames.blockedBy then return false end
-	return GetConfig().enabled
+	return not MoveFrames.blockedBy and MoveFrames.GetConfig().enabled
 end
 
-local function Remembers(path)
-	return ALWAYS_REMEMBER[path] == true or GetConfig().positionMode == 'remember'
+local function Remembers(window)
+	return ALWAYS_REMEMBER[window.path] or MoveFrames.GetConfig().positionMode == 'remember'
 end
 
-local function ResolvePath(path)
-	if type(path) ~= 'string' then return nil end
-	local current = _G
-	for segment in path:gmatch('[^.]+') do
-		if type(current) ~= 'table' then return nil end
-		current = current[segment]
+local function FindFrame(path)
+	local found = _G
+	for key in path:gmatch('[^.]+') do
+		found = found[key]
+		if not found then return nil end
 	end
-	if type(current) ~= 'table' or not current.GetObjectType then return nil end
-	return current
+	return found
 end
 
 local function CanTouch(frame)
 	return not (InCombatLockdown() and frame:IsProtected())
 end
 
-local function IsSuppressed(handle)
-	local target = dragTarget[handle]
-	return handle._buiSuppressActive or (target ~= nil and target._buiSuppressActive) or false
+local function CanPlace(window)
+	local frame = window.frame
+	if window.moving or frame.IsMaximized and frame:IsMaximized() then return false end
+	return CanTouch(frame)
 end
 
-local function IsLocked(target)
-	return target.IsMaximized ~= nil and target:IsMaximized()
+local function ScreenRect(frame)
+	local left, bottom, width, height = frame:GetRect()
+	if not left or IsSecret(left) then return nil end
+	local ratio = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	return left * ratio, (left + width) * ratio, (bottom + height) * ratio, bottom * ratio, ratio
 end
 
 local function IsOffScreen(frame)
-	local left, right, top, bottom = frame:GetLeft(), frame:GetRight(), frame:GetTop(), frame:GetBottom()
-	if not (left and right and top and bottom) then return false end
-	if IsSecret(left) or IsSecret(right) or IsSecret(top) or IsSecret(bottom) then return false end
-	local ratio = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
-	left, right, top, bottom = left * ratio, right * ratio, top * ratio, bottom * ratio
-	local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
-	return right < OFFSCREEN_MARGIN
-		or left > screenWidth - OFFSCREEN_MARGIN
-		or top < OFFSCREEN_MARGIN
-		or bottom > screenHeight - OFFSCREEN_MARGIN
+	local left, right, top, bottom = ScreenRect(frame)
+	if not left then return false end
+	local width, height = UIParent:GetSize()
+	return right < OFFSCREEN_MARGIN or left > width - OFFSCREEN_MARGIN or top < OFFSCREEN_MARGIN or bottom > height - OFFSCREEN_MARGIN
 end
 
-local function SnapshotBlizzardPoints(target)
-	local count = target:GetNumPoints()
-	if count == 0 then return end
-	local snapshot = {}
-	for index = 1, count do
-		local point, relativeTo, relativePoint, x, y = target:GetPoint(index)
-		if not point or IsSecret(x) or IsSecret(y) then return end
-		snapshot[index] = { point = point, relativeTo = relativeTo, relativePoint = relativePoint, x = x, y = y }
+local function ReadPoint(frame, index)
+	local point, relativeTo, relativePoint, x, y = frame:GetPoint(index)
+	if not point or IsSecret(x) then return nil end
+	return { point = point, relativeTo = relativeTo, relativePoint = relativePoint, x = x, y = y }
+end
+
+local function NoteBlizzardPoints(window)
+	local points = {}
+	for index = 1, window.frame:GetNumPoints() do
+		points[index] = ReadPoint(window.frame, index)
+		if not points[index] then return end
 	end
-	blizzardPoints[target] = snapshot
+	if points[1] then window.blizzardPoints = points end
 end
 
-local function PlaceOnPixels(target, point, relativeTo, relativePoint, x, y)
-	target:SetPoint(point, relativeTo, relativePoint, x, y)
-	local left, top = target:GetLeft(), target:GetTop()
-	if not left or not top or IsSecret(left) or IsSecret(top) then return end
-	local pixel = BUI.Pixel.PixelSizeFor(target, 1)
+local function PutOnPixels(frame, spot)
+	frame:SetPoint(spot.point, spot.relativeTo, spot.relativePoint, spot.x, spot.y)
+	local left, top = frame:GetLeft(), frame:GetTop()
+	if not left or IsSecret(left) then return end
+	local pixel = BUI.Pixel.PixelSizeFor(frame, 1)
 	local shiftX = Widget.SnapX(left, pixel) - left
 	local shiftY = Widget.SnapY(top, pixel) - top
-	if shiftX ~= 0 or shiftY ~= 0 then target:SetPoint(point, relativeTo, relativePoint, x + shiftX, y + shiftY) end
+	if shiftX == 0 and shiftY == 0 then return end
+	frame:SetPoint(spot.point, spot.relativeTo, spot.relativePoint, spot.x + shiftX, spot.y + shiftY)
 end
 
-local function RestoreBlizzardPoints(target)
-	local snapshot = blizzardPoints[target]
-	if not snapshot then
-		dragged[target] = nil
-		return
-	end
-	if not CanTouch(target) then
-		Events:AfterCombat(function() RestoreBlizzardPoints(target) end, 'MoveFrames:Restore:' .. (framePath[target] or tostring(target)))
-		return
-	end
-
-	applying = true
-	target:ClearAllPoints()
-	for _, anchor in ipairs(snapshot) do
-		target:SetPoint(anchor.point, anchor.relativeTo, anchor.relativePoint, anchor.x, anchor.y)
-	end
-	applying = false
-	dragged[target] = nil
+local function Place(window, spot)
+	placing = true
+	window.frame:ClearAllPoints()
+	PutOnPixels(window.frame, spot)
+	placing = false
 end
 
-local function SavePosition(target)
-	local config = GetConfig()
-	local path = framePath[target]
-	if not path or NEVER_REMEMBER[path] or not Remembers(path) then return end
+local function PlaceSaved(window)
+	if not MoveFrames.IsActive() or not Remembers(window) then return false end
+	local positions = MoveFrames.GetConfig().positions
+	local saved = positions[window.path]
+	if not saved or not CanPlace(window) then return false end
 
-	if IsOffScreen(target) then
-		config.positions[path] = nil
-		return
-	end
-
-	local point, relativeTo, relativePoint, x, y = target:GetPoint(1)
-	if not point or IsSecret(x) or IsSecret(y) then return end
-
-	local relativeName = relativeTo and relativeTo:GetName()
-	if not relativeName then
-		local parent = target:GetParent()
-		relativeName = parent and parent:GetName() or 'UIParent'
-	end
-
-	config.positions[path] = {
-		point = point,
-		relativeTo = relativeName,
-		relativePoint = relativePoint,
-		x = x,
-		y = y,
-	}
-end
-
-local function ApplySavedPosition(target)
-	local config = GetConfig()
-	if not MoveFrames.IsActive() then return end
-	local path = framePath[target]
-	if not path or not Remembers(path) then return end
-	local saved = config.positions[path]
-	if not saved or moving[target] or IsLocked(target) or not CanTouch(target) then return end
-
-	local relativeTo = ResolvePath(saved.relativeTo) or UIParent
-	applying = true
-	target:ClearAllPoints()
-	PlaceOnPixels(target, saved.point, relativeTo, saved.relativePoint, saved.x, saved.y)
-	applying = false
-
-	if IsOffScreen(target) then
-		config.positions[path] = nil
-	end
-
+	Place(window, {
+		point = saved.point,
+		relativeTo = FindFrame(saved.relativeTo) or UIParent,
+		relativePoint = saved.relativePoint,
+		x = saved.x,
+		y = saved.y,
+	})
+	window.wasPlaced = true
+	if IsOffScreen(window.frame) then positions[window.path] = nil end
 	return true
 end
 
-local function HoldDraggedPosition(target)
-	local held = heldPoints[target]
-	if not held or moving[target] or IsLocked(target) or not CanTouch(target) then return end
-	applying = true
-	target:ClearAllPoints()
-	PlaceOnPixels(target, held.point, held.relativeTo, held.relativePoint, held.x, held.y)
-	applying = false
+local function PlaceDropped(window)
+	if not MoveFrames.IsActive() or not window.dropped or not CanPlace(window) then return false end
+	Place(window, window.dropped)
 	return true
+end
+
+local function PutBack(window)
+	if not CanTouch(window.frame) then
+		Events:AfterCombat(function() PutBack(window) end, 'MoveFrames:Restore:' .. window.path)
+		return
+	end
+	window.wasDragged = false
+	window.wasPlaced = false
+	if not window.blizzardPoints then return end
+
+	placing = true
+	window.frame:ClearAllPoints()
+	for _, spot in ipairs(window.blizzardPoints) do
+		window.frame:SetPoint(spot.point, spot.relativeTo, spot.relativePoint, spot.x, spot.y)
+	end
+	placing = false
+end
+
+local function SavePosition(window)
+	local path = window.path
+	if NEVER_REMEMBER[path] or not Remembers(window) then return end
+	local positions = MoveFrames.GetConfig().positions
+	if IsOffScreen(window.frame) then
+		positions[path] = nil
+		return
+	end
+
+	local spot = ReadPoint(window.frame, 1)
+	if not spot then return end
+	local parent = window.frame:GetParent()
+	spot.relativeTo = spot.relativeTo and spot.relativeTo:GetName() or parent and parent:GetName() or 'UIParent'
+	positions[path] = spot
 end
 
 local function InPanelLayout(frame)
@@ -353,284 +162,242 @@ local function InPanelLayout(frame)
 	return relativeTo == nil or relativeTo == UIParent
 end
 
-local function PanelToLeft(target)
+local function PanelToLeft(frame)
 	local neighbour
-	if target == GetUIPanel('center') then
+	if frame == GetUIPanel('center') then
 		neighbour = GetUIPanel('left')
-	elseif target == GetUIPanel('right') then
+	elseif frame == GetUIPanel('right') then
 		neighbour = GetUIPanel('center') or GetUIPanel('doublewide') or GetUIPanel('left')
 	end
-	if neighbour and InPanelLayout(neighbour) then return neighbour end
+	if neighbour and neighbour:IsShown() and InPanelLayout(neighbour) then return neighbour end
 end
 
-local function ScreenRect(frame)
-	local left, bottom, width, height = frame:GetRect()
-	if not left or IsSecret(left) or IsSecret(bottom) or IsSecret(width) or IsSecret(height) then return end
-	local ratio = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
-	return left * ratio, (left + width) * ratio, (bottom + height) * ratio, bottom * ratio, ratio
-end
-
-local function KeepClearOfPanel(target)
-	if not MoveFrames.IsActive() or moving[target] or not CanTouch(target) then return end
-	local neighbour = PanelToLeft(target)
-	if not neighbour or not neighbour:IsShown() then return end
-	local point, relativeTo, relativePoint, x, y = target:GetPoint(1)
-	if point ~= 'TOPLEFT' or IsSecret(x) or IsSecret(y) then return end
-	local left, right, top, bottom, ratio = ScreenRect(target)
+-- so a panel doesn't open on top of the one next to it
+local function KeepClearOfPanel(window)
+	local frame = window.frame
+	if not MoveFrames.IsActive() or window.moving or not CanTouch(frame) then return end
+	local neighbour = PanelToLeft(frame)
+	local spot = neighbour and ReadPoint(frame, 1)
+	if not spot or spot.point ~= 'TOPLEFT' then return end
+	local left, right, top, bottom, ratio = ScreenRect(frame)
 	local otherLeft, otherRight, otherTop, otherBottom = ScreenRect(neighbour)
 	if not left or not otherLeft or bottom >= otherTop or top <= otherBottom then return end
 
+	-- yes the typo is theirs
 	local gap = GetUIPanelLayoutAttribute('PANEl_SPACING_X')
 	if left >= otherRight + gap or right <= otherLeft - gap then return end
-
 	local shift = otherRight + gap - left
 	if right + shift > UIParent:GetWidth() then
 		shift = otherLeft - gap - right
 		if left + shift < 0 then return end
 	end
-	applying = true
-	PlaceOnPixels(target, point, relativeTo, relativePoint, x + shift / ratio, y)
-	applying = false
+
+	spot.x = spot.x + shift / ratio
+	placing = true
+	PutOnPixels(frame, spot)
+	placing = false
 end
 
-local function CaptureDraggedPosition(target)
-	local point, relativeTo, relativePoint, x, y = target:GetPoint(1)
-	if not point or IsSecret(x) or IsSecret(y) then return end
-	heldPoints[target] = {
-		point = point,
-		relativeTo = relativeTo or target:GetParent() or UIParent,
-		relativePoint = relativePoint or point,
-		x = x,
-		y = y,
-	}
+local function OnSetPoint(frame)
+	if placing then return end
+	local window = windows[frame]
+	if not window.moving then NoteBlizzardPoints(window) end
+	if PlaceSaved(window) or PlaceDropped(window) then return end
+	KeepClearOfPanel(window)
 end
 
-local function OnTargetSetPoint(target)
-	if applying then return end
-	if not moving[target] then SnapshotBlizzardPoints(target) end
-	if ApplySavedPosition(target) or HoldDraggedPosition(target) then return end
-	KeepClearOfPanel(target)
+local function StopMoving(window)
+	window.frame:StopMovingOrSizing()
+	window.moving = false
 end
 
-local function StopDrag(target)
-	if not moving[target] then return end
-	target:StopMovingOrSizing()
-	moving[target] = nil
+local function ResetIfWanted(window)
+	if MoveFrames.GetConfig().positionMode ~= 'reset' or not window.wasDragged or ALWAYS_REMEMBER[window.path] then return end
+	window.dropped = nil
+	PutBack(window)
 end
 
-local function AutoResetIfDragged(target)
-	local config = GetConfig()
-	if config.positionMode ~= 'reset' or not dragged[target] or ALWAYS_REMEMBER[framePath[target]] then return end
-
-	heldPoints[target] = nil
-	RestoreBlizzardPoints(target)
+local function OnHide(frame)
+	local window = windows[frame]
+	if window.moving then StopMoving(window) end
+	ResetIfWanted(window)
 end
 
-local OnTargetHide = function(target)
-	StopDrag(target)
-	AutoResetIfDragged(target)
+local function OnShow(frame)
+	local window = windows[frame]
+	ResetIfWanted(window)
+	PlaceDropped(window)
 end
 
-local OnTargetShow = function(target)
-	AutoResetIfDragged(target)
-	HoldDraggedPosition(target)
-end
-
-local function OnHandleDragStart(handle, button)
+local function OnDragStart(handle, button)
 	if button ~= 'LeftButton' or not MoveFrames.IsActive() then return end
-	local target = dragTarget[handle]
-	if not target or moving[target] or IsLocked(target) then return end
-	if not CanTouch(handle) or not CanTouch(target) then return end
+	local window = handles[handle].window
+	local frame = window.frame
+	if not CanPlace(window) or not CanTouch(handle) then return end
 
-	if not target:IsMovable() then target:SetMovable(true) end
-	local wasUserPlaced = target:IsUserPlaced()
-	target:StartMoving()
-	target:SetUserPlaced(wasUserPlaced)
-	moving[target] = true
+	frame:SetMovable(true)
+	-- StartMoving marks it as placed by you, and then the game saves the spot too
+	local wasUserPlaced = frame:IsUserPlaced()
+	frame:StartMoving()
+	frame:SetUserPlaced(wasUserPlaced)
+	window.moving = true
 end
 
-local function OnHandleDragStop(handle)
-	local target = dragTarget[handle]
-	if not target or not moving[target] then return end
-	StopDrag(target)
-	dragged[target] = true
-	if CanTouch(target) then
-		CaptureDraggedPosition(target)
-		SavePosition(target)
+local function OnDragStop(handle)
+	local window = handles[handle].window
+	if not window.moving then return end
+	StopMoving(window)
+	window.wasDragged = true
+	if not CanTouch(window.frame) then return end
+
+	local spot = ReadPoint(window.frame, 1)
+	if spot then
+		spot.relativeTo = spot.relativeTo or window.frame:GetParent() or UIParent
+		window.dropped = spot
 	end
+	SavePosition(window)
 end
 
-local function InstallHandleHooks(handle)
-	if not handle:GetScript('OnDragStart') then handle:RegisterForDrag('LeftButton') end
-	handle:HookScript('OnDragStart', OnHandleDragStart)
-	handle:HookScript('OnDragStop', OnHandleDragStop)
+local DRAG_SCRIPTS = { OnDragStart = OnDragStart, OnDragStop = OnDragStop }
+
+-- Blizzard setting its own drag script wipes our hook
+local function OnSetScript(handle, script)
+	if DRAG_SCRIPTS[script] then handle:HookScript(script, DRAG_SCRIPTS[script]) end
 end
 
-local function HookFrame(path, rootPath)
-	local handle = ResolvePath(path)
-	if not handle or dragTarget[handle] then return end
+local function IsSuppressed(handle)
+	return handle._buiSuppressActive or handles[handle].window.frame._buiSuppressActive
+end
 
-	if not CanTouch(handle) then
-		Events:AfterCombat(function() HookFrame(path, rootPath) end, 'MoveFrames:' .. path)
+local function AddWindow(frame, path)
+	local window = { frame = frame, path = path }
+	windows[frame] = window
+	frame:SetMovable(true)
+	frame:SetClampedToScreen(true)
+	NoteBlizzardPoints(window)
+	hooksecurefunc(frame, 'SetPoint', OnSetPoint)
+	frame:HookScript('OnHide', OnHide)
+	frame:HookScript('OnShow', OnShow)
+	PlaceSaved(window)
+	return window
+end
+
+local function AddHandle(path, windowPath)
+	local handle, frame = FindFrame(path), FindFrame(windowPath)
+	if not handle or not frame or handles[handle] then return end
+	if not CanTouch(handle) or not CanTouch(frame) then
+		Events:AfterCombat(function() AddHandle(path, windowPath) end, 'MoveFrames:' .. path)
 		return
 	end
 
-	local target = rootPath and ResolvePath(rootPath) or handle
-	if not target then return end
-
-	dragTarget[handle] = target
-	framePath[handle] = path
-	if not framePath[target] then framePath[target] = rootPath or path end
-
-	savedMouse[handle] = handle:IsMouseEnabled()
+	handles[handle] = { window = windows[frame] or AddWindow(frame, windowPath), hadMouse = handle:IsMouseEnabled() }
 	if not IsSuppressed(handle) then handle:EnableMouse(true) end
-	InstallHandleHooks(handle)
-
-	local rehooking = false
-	hooksecurefunc(handle, 'SetScript', function(_, scriptName)
-		if rehooking then return end
-		if scriptName ~= 'OnDragStart' and scriptName ~= 'OnDragStop' then return end
-		rehooking = true
-		if scriptName == 'OnDragStart' then
-			handle:HookScript('OnDragStart', OnHandleDragStart)
-		else
-			handle:HookScript('OnDragStop', OnHandleDragStop)
-		end
-		rehooking = false
-	end)
-
-	if not hookedRoot[target] then
-		hookedRoot[target] = true
-		target:SetMovable(true)
-		target:SetClampedToScreen(true)
-		SnapshotBlizzardPoints(target)
-		hooksecurefunc(target, 'SetPoint', OnTargetSetPoint)
-		target:HookScript('OnHide', OnTargetHide)
-		target:HookScript('OnShow', OnTargetShow)
-		ApplySavedPosition(target)
-	end
+	if not handle:GetScript('OnDragStart') then handle:RegisterForDrag('LeftButton') end
+	for script, onDrag in pairs(DRAG_SCRIPTS) do handle:HookScript(script, onDrag) end
+	hooksecurefunc(handle, 'SetScript', OnSetScript)
 end
 
-local function HookList(list)
+local function AddWindows(list)
 	for _, entry in ipairs(list) do
-		if type(entry) == 'string' then
-			HookFrame(entry)
-		else
-			local root = entry[1]
-			HookFrame(root)
-			for index = 2, #entry do
-				HookFrame(entry[index], root)
-			end
-		end
+		local paths = type(entry) == 'table' and entry or { entry }
+		for _, path in ipairs(paths) do AddHandle(path, paths[1]) end
 	end
 end
 
-local function OnAddonLoaded(_, addonName)
-	local list = LOAD_ON_DEMAND[addonName]
-	if list then HookList(list) end
-end
-
-local function DetectConflicts()
-	for _, addonName in ipairs(CONFLICTING_ADDONS) do
-		if IsAddOnLoaded(addonName) then
-			MoveFrames.blockedBy = addonName
-			return
-		end
+local function Start()
+	started = true
+	AddWindows(MoveFrames.WINDOWS)
+	for addonName, list in pairs(MoveFrames.ADDON_WINDOWS) do
+		if C_AddOns.IsAddOnLoaded(addonName) then AddWindows(list) end
 	end
-end
-
-function MoveFrames.Initialize()
-	if MoveFrames.initialized then return end
-	MoveFrames.initialized = true
-
-	HookList(ALWAYS_LOADED)
-	for addonName, list in pairs(LOAD_ON_DEMAND) do
-		if IsAddOnLoaded(addonName) then HookList(list) end
-	end
-	Events:Register('ADDON_LOADED', 'MoveFrames', OnAddonLoaded)
+	Events:Register('ADDON_LOADED', 'MoveFrames', function(_, addonName)
+		local list = MoveFrames.ADDON_WINDOWS[addonName]
+		if list then AddWindows(list) end
+	end)
 end
 
 function MoveFrames.Refresh()
 	local active = MoveFrames.IsActive()
-	if active and not MoveFrames.initialized then MoveFrames.Initialize() end
-	for handle, wasEnabled in pairs(savedMouse) do
-		if CanTouch(handle) and not IsSuppressed(handle) then handle:EnableMouse(active or wasEnabled) end
+	if active and not started then Start() end
+	for handle, grab in pairs(handles) do
+		if CanTouch(handle) and not IsSuppressed(handle) then handle:EnableMouse(active or grab.hadMouse) end
 	end
-end
-
-function MoveFrames.OnFrameRestored(frame)
-	if not MoveFrames.IsActive() then return end
-	for handle, target in pairs(dragTarget) do
-		if (handle == frame or target == frame) and CanTouch(handle) then handle:EnableMouse(true) end
-	end
-end
-
-local function DescribePoint(point, relativeTo, relativePoint, x, y)
-	if not point then return 'no points' end
-	local name = relativeTo and (relativeTo:GetName() or 'unnamed') or 'parent'
-	if IsSecret(x) or IsSecret(y) then return ('%s to %s %s (secret)'):format(point, name, relativePoint) end
-	return ('%s to %s %s %.1f %.1f'):format(point, name, relativePoint, x, y)
-end
-
-function MoveFrames.Report()
-	local config = GetConfig()
-	local hooked, paths = 0, {}
-	for target in pairs(hookedRoot) do
-		hooked = hooked + 1
-		local path = framePath[target]
-		if config.positions[path] or heldPoints[target] or dragged[target] then paths[#paths + 1] = path end
-	end
-	local lines = {
-		('Mode %s, active %s, blocked by %s, hooked frames %d, applying %s'):format(
-			config.positionMode, tostring(MoveFrames.IsActive()), tostring(MoveFrames.blockedBy), hooked, tostring(applying)),
-	}
-	for path in pairs(config.positions) do
-		if not ResolvePath(path) then paths[#paths + 1] = path .. ' (not hooked)' end
-	end
-	table.sort(paths)
-	for _, path in ipairs(paths) do
-		local target = ResolvePath(path)
-		if target then
-			lines[#lines + 1] = ('%s: %s, shown %s, parent %s, movable %s, user placed %s, drag script %s, moving %s'):format(
-				path, DescribePoint(target:GetPoint(1)), tostring(target:IsShown()),
-				target:GetParent() and (target:GetParent():GetName() or 'unnamed') or 'none',
-				tostring(target:IsMovable()), tostring(target:IsUserPlaced()), tostring(target:GetScript('OnDragStart') ~= nil), tostring(moving[target] == true))
-			local saved = config.positions[path]
-			if saved then lines[#lines + 1] = ('  saved %s to %s %s %.1f %.1f'):format(saved.point, saved.relativeTo, saved.relativePoint, saved.x, saved.y) end
-			local held = heldPoints[target]
-			if held then lines[#lines + 1] = '  held ' .. DescribePoint(held.point, held.relativeTo, held.relativePoint, held.x, held.y) end
-		else
-			lines[#lines + 1] = path
-		end
-	end
-	return lines
 end
 
 function MoveFrames.SetEnabled(enabled)
-	local config = GetConfig()
-	config.enabled = enabled and true or false
+	MoveFrames.GetConfig().enabled = enabled
 	MoveFrames.Refresh()
 end
 
-function MoveFrames.ResetPositions()
-	local config = GetConfig()
-	wipe(config.positions)
-	wipe(BUI.GetDB().framePositions)
-	wipe(heldPoints)
-	for target in pairs(hookedRoot) do
-		if dragged[target] then RestoreBlizzardPoints(target) end
-	end
-
-	if InCombatLockdown() then return end
-	for target in pairs(hookedRoot) do
-		if target:IsShown() then
-			UpdateUIPanelPositions()
-			return
-		end
+-- our skins turn the mouse off while they cover a window
+function MoveFrames.OnFrameRestored(frame)
+	if not MoveFrames.IsActive() then return end
+	for handle, grab in pairs(handles) do
+		if (handle == frame or grab.window.frame == frame) and CanTouch(handle) then handle:EnableMouse(true) end
 	end
 end
 
+function MoveFrames.ResetPositions()
+	wipe(MoveFrames.GetConfig().positions)
+	wipe(BUI.GetDB().framePositions)
+	local anyShown = false
+	for frame, window in pairs(windows) do
+		window.dropped = nil
+		if window.wasDragged or window.wasPlaced then PutBack(window) end
+		anyShown = anyShown or frame:IsShown()
+	end
+	if anyShown and not InCombatLockdown() then UpdateUIPanelPositions() end
+end
+
+local function NameOf(frame)
+	return frame and (frame:GetName() or 'unnamed')
+end
+
+local function Describe(spot)
+	return ('%s to %s %s %.1f %.1f'):format(spot.point, spot.relativeTo, spot.relativePoint, spot.x, spot.y)
+end
+
+local function DescribePoint(spot)
+	if not spot then return 'unknown' end
+	spot = CopyTable(spot, true)
+	spot.relativeTo = NameOf(spot.relativeTo) or 'parent'
+	return Describe(spot)
+end
+
+local function AddToReport(lines, window)
+	local frame, saved = window.frame, MoveFrames.GetConfig().positions[window.path]
+	if not saved and not window.dropped and not window.wasDragged then return end
+	local facts = {
+		window.path .. ': ' .. DescribePoint(ReadPoint(frame, 1)),
+		'shown ' .. tostring(frame:IsShown()),
+		'parent ' .. (NameOf(frame:GetParent()) or 'none'),
+		'user placed ' .. tostring(frame:IsUserPlaced()),
+		'moving ' .. tostring(window.moving == true),
+	}
+	if saved then table.insert(facts, 'saved ' .. Describe(saved)) end
+	if window.dropped then table.insert(facts, 'dropped ' .. DescribePoint(window.dropped)) end
+	table.insert(lines, table.concat(facts, ', '))
+end
+
+-- goes in the bug report people copy from the Help page
+function MoveFrames.Report()
+	local config = MoveFrames.GetConfig()
+	local lines, hooked = {}, {}
+	for _, window in pairs(windows) do
+		hooked[window.path] = true
+		AddToReport(lines, window)
+	end
+	for path in pairs(config.positions) do
+		if not hooked[path] then table.insert(lines, path .. ' (not hooked)') end
+	end
+	table.sort(lines)
+	table.insert(lines, 1, ('Mode %s, active %s, blocked by %s'):format(config.positionMode, tostring(MoveFrames.IsActive()), tostring(MoveFrames.blockedBy)))
+	return lines
+end
+
 Events:OnLogin('MoveFrames', function()
-	DetectConflicts()
-	if MoveFrames.IsActive() then MoveFrames.Initialize() end
+	for _, addonName in ipairs(CONFLICTING_ADDONS) do
+		if C_AddOns.IsAddOnLoaded(addonName) then MoveFrames.blockedBy = addonName end
+	end
+	if MoveFrames.IsActive() then Start() end
 end)

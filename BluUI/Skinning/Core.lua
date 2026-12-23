@@ -1,66 +1,80 @@
 local _, BUI = ...
+
 local IsSecret = BUI.Tools.IsSecretValue
-
-BUI.Skinning = {}
-local Skin = BUI.Skinning
-
 local BUILib = BluUI.BUILibClient
 local Painter = BUI.Painter
 
-local toggleCallbacks = {}
-local skinRegistry = {}
-local skinOrder = {}
-local orderDirty = false
-local RefreshPalette
+local Skin = {}
+BUI.Skinning = Skin
 
-function Skin.OnToggle(name, callback)
-	if not toggleCallbacks[name] then toggleCallbacks[name] = {} end
-	toggleCallbacks[name][#toggleCallbacks[name] + 1] = callback
-end
+local TIP = { paddingX = 10, paddingY = 8, titleBlock = 24, bodySize = 11, titleSize = 12 }
+Skin.TIP_PADDING_X, Skin.TIP_PADDING_Y, Skin.TIP_TITLE_BLOCK = TIP.paddingX, TIP.paddingY, TIP.titleBlock
+Skin.TIP_TAB_INSET = BUILib.Skin.TAB_INSET
+Skin.CONTROL_GAP = 6
+Skin.PANEL_ART = { 'NineSlice', 'Bg', 'Border', 'Inset', 'TopTileStreaks', 'ScrollFrameBorder' }
 
-local function SkinSortName(id)
-	return (skinRegistry[id].name or id):lower()
-end
+local SEGMENT = { pad = 2, gap = 2, textPad = 12 }
+local SIDE_TAB = { width = 30, height = 40, gap = 4, edgeGap = 2, selectedAlpha = 0.1, dimAlpha = 0.55 }
 
-function Skin.RegisterSkin(id, info)
-	skinRegistry[id] = info
-	skinOrder[#skinOrder + 1] = id
-	orderDirty = true
-end
+-- everybody holds on to these tables, so a new theme fills them again and never swaps them
+local PANEL, EDGE, CARD, MENU, POSITIVE = {}, {}, {}, {}, {}
+local TITLE, BODY, LABEL = {}, {}, {}
+local TAB_REST, TAB_HOVER, TAB_SELECTED = {}, {}, {}
+local ACCENT = {}
+local GLYPH_IDLE = { 0.75, 0.75, 0.8, 1 }
 
-local function SortedOrder()
-	if orderDirty then
-		orderDirty = false
-		table.sort(skinOrder, function(a, b) return SkinSortName(a) < SkinSortName(b) end)
+local ROLES = {
+	[PANEL] = 'skinBackground', [EDGE] = 'skinBorder', [POSITIVE] = 'positive',
+	[TITLE] = 'skinTitle', [BODY] = 'skinText', [LABEL] = 'skinLabel',
+}
+local PANEL_SHADES = { [TAB_REST] = 2 / 3, [TAB_HOVER] = 4 / 3, [TAB_SELECTED] = 5 / 3, [CARD] = 1.6 }
+local TEXT_ROLES = { title = 'skinTitle', label = 'skinLabel' }
+
+Skin.PALETTE = { panel = PANEL, edge = EDGE, card = CARD, menu = MENU, positive = POSITIVE }
+Skin.SELECTED_COLOR, Skin.MUTED_COLOR, Skin.BODY_COLOR = TITLE, LABEL, BODY
+Skin.GLYPH_IDLE = GLYPH_IDLE
+
+local function LoadPalette(ReadColor)
+	for color, role in pairs(ROLES) do color[1], color[2], color[3], color[4] = ReadColor(role) end
+
+	local red, green, blue, alpha = unpack(PANEL)
+	for color, shade in pairs(PANEL_SHADES) do
+		color[1], color[2], color[3], color[4] = red * shade, green * shade, blue * shade, alpha
 	end
-	return skinOrder
+	MENU[1], MENU[2], MENU[3], MENU[4] = red, green, blue, 1
 end
 
-function Skin.GetSkinRegistry()
-	return skinRegistry, SortedOrder()
+-- no saved settings yet when this file loads
+LoadPalette(function(role) return unpack(BUILib.Layout.DefaultColor(role, 'dark')) end)
+
+local PANEL_STYLE = { fill = PANEL, edge = EDGE }
+local CARD_STYLE = { fill = CARD, edge = EDGE }
+local TAB_STYLE = BUILib.Skin.TabStyle({
+	fill = PANEL, edge = EDGE, restFill = TAB_REST, hoverFill = TAB_HOVER, selectedFill = TAB_SELECTED,
+	restText = LABEL, hoverText = TITLE, disabledText = LABEL, fontSize = TIP.titleSize,
+})
+
+local function RefreshPalette()
+	LoadPalette(BUI.ThemeColor)
+	BUILib.Skin.RefreshTabStyle(TAB_STYLE)
 end
 
-local function GetSkinDB()
-	local db = BUI.GetDB()
-	if not db.skinning then db.skinning = {} end
-	return db.skinning
-end
+Painter.OnRepaint('Skin', function()
+	RefreshPalette()
+	BUILib.Skin.RepaintShells()
+end)
 
-function Skin.IsSkinEnabled(id)
-	return GetSkinDB()[id] ~= false
+local function HoverColor()
+	ACCENT[1], ACCENT[2], ACCENT[3] = BUILib.Theme.GetAccent()
+	ACCENT[4] = 1
+	return ACCENT
 end
+Skin.HoverColor = HoverColor
 
-local function ClearNew(skinDB, id)
-	local unseen = skinDB.unseen
-	if not unseen then return end
-	if id then unseen[id] = nil else wipe(unseen) end
-end
+local registry, order, toggles = {}, {}, {}
+local isSorted = true
 
-function Skin.IsSkinNew(id)
-	local unseen = GetSkinDB().unseen
-	return unseen ~= nil and unseen[id] == true
-end
-
+-- these never get the NEW mark
 local BASELINE_SKINS = {}
 for _, id in ipairs({
 	'achievements', 'alerts', 'auctionhouse', 'bonusroll', 'calendar', 'chatpanels', 'collections', 'deathrecap', 'mirrortimers',
@@ -74,108 +88,138 @@ for _, id in ipairs({
 	'currencyManager', 'portalManager', 'reputationManager', 'questoverlay', 'guildinvite',
 }) do BASELINE_SKINS[id] = true end
 
-function Skin.SeedSkinStates()
-	local skinDB = GetSkinDB()
-	local firstRun = skinDB.seen == nil
-	local hadKeys = next(skinDB) ~= nil
-	local seen = skinDB.seen
-	if not seen then
-		seen = {}
-		skinDB.seen = seen
+function Skin.OnToggle(id, callback)
+	toggles[id] = toggles[id] or {}
+	table.insert(toggles[id], callback)
+end
+
+function Skin.RegisterSkin(id, info)
+	registry[id] = info
+	table.insert(order, id)
+	isSorted = false
+end
+
+local function SortName(id)
+	return (registry[id].name or id):lower()
+end
+
+local function SortedOrder()
+	if not isSorted then
+		isSorted = true
+		table.sort(order, function(first, second) return SortName(first) < SortName(second) end)
 	end
-	local unseen = skinDB.unseen
-	if not unseen then
-		unseen = {}
-		skinDB.unseen = unseen
-	end
-	for id in pairs(unseen) do
-		if BASELINE_SKINS[id] then
-			unseen[id] = nil
-			skinDB[id] = true
-		end
-	end
-	for _, id in ipairs(SortedOrder()) do
-		if not seen[id] then
-			seen[id] = true
-			if skinDB[id] == nil then
-				local legacy = skinRegistry[id].legacy
-				if legacy and skinDB[legacy] == false then
-					skinDB[id] = false
-				elseif firstRun and not skinRegistry[id].optIn and (not hadKeys or BASELINE_SKINS[id]) then
-					skinDB[id] = true
-				else
-					skinDB[id] = false
-					unseen[id] = true
-				end
-			end
-		end
+	return order
+end
+
+function Skin.GetSkinRegistry()
+	return registry, SortedOrder()
+end
+
+local function Saved()
+	return BUI.GetDB().skinning
+end
+
+function Skin.IsSkinEnabled(id)
+	return Saved()[id] ~= false
+end
+
+function Skin.IsSkinNew(id)
+	local unseen = Saved().unseen
+	return unseen ~= nil and unseen[id] == true
+end
+
+local function SeedSkin(saved, id, isFirstRun, hadKeys)
+	saved.seen[id] = true
+	if saved[id] ~= nil then return end
+
+	local skin = registry[id]
+	if skin.legacy and saved[skin.legacy] == false then
+		saved[id] = false
+	elseif isFirstRun and not skin.optIn and (not hadKeys or BASELINE_SKINS[id]) then
+		saved[id] = true
+	else
+		saved[id] = false
+		saved.unseen[id] = true
 	end
 end
 
-local function ApplySkinState(id, enabled)
-	local skinDB = GetSkinDB()
-	skinDB[id] = enabled
-	ClearNew(skinDB, id)
-	local list = toggleCallbacks[id]
-	if list then
-		for _, callback in ipairs(list) do callback(enabled) end
+function Skin.SeedSkinStates()
+	local saved = Saved()
+	local isFirstRun, hadKeys = saved.seen == nil, next(saved) ~= nil
+	saved.seen = saved.seen or {}
+	saved.unseen = saved.unseen or {}
+
+	for id in pairs(saved.unseen) do
+		if BASELINE_SKINS[id] then
+			saved.unseen[id] = nil
+			saved[id] = true
+		end
 	end
+
+	for _, id in ipairs(SortedOrder()) do
+		if not saved.seen[id] then SeedSkin(saved, id, isFirstRun, hadKeys) end
+	end
+end
+
+local function RunToggles(id, enabled)
+	for _, callback in ipairs(toggles[id] or {}) do callback(enabled) end
 end
 
 function Skin.SetSkinEnabled(id, enabled)
-	ApplySkinState(id, enabled and true or false)
+	local saved = Saved()
+	saved[id] = enabled and true or false
+	if saved.unseen then saved.unseen[id] = nil end
+	RunToggles(id, saved[id])
 end
 
 function Skin.SetAllSkinsEnabled(enabled)
-	enabled = enabled and true or false
-	for _, id in ipairs(SortedOrder()) do ApplySkinState(id, enabled) end
-	ClearNew(GetSkinDB())
+	for _, id in ipairs(SortedOrder()) do Skin.SetSkinEnabled(id, enabled) end
+	if Saved().unseen then wipe(Saved().unseen) end
 end
 
+-- the installer reloads after this, so nothing gets toggled
 function Skin.WriteSkinsEnabled(enabledByID)
-	local skinDB = GetSkinDB()
-	for _, id in ipairs(SortedOrder()) do skinDB[id] = enabledByID[id] and true or false end
-	ClearNew(skinDB)
-end
-
-local function RunToggles(id)
-	local list = toggleCallbacks[id]
-	if not list then return end
-	local effective = Skin.IsSkinEnabled(id)
-	for _, callback in ipairs(list) do callback(effective) end
+	local saved = Saved()
+	for _, id in ipairs(SortedOrder()) do saved[id] = enabledByID[id] and true or false end
+	if saved.unseen then wipe(saved.unseen) end
 end
 
 function Skin.RefreshAll()
 	RefreshPalette()
-	for _, id in ipairs(SortedOrder()) do RunToggles(id) end
+	for _, id in ipairs(SortedOrder()) do RunToggles(id, Skin.IsSkinEnabled(id)) end
 end
 
-local SUPPRESS_MOUSE_DEPTH = 3
+function Skin.ScaleOption(key, onChange)
+	return {
+		label = 'Scale', min = 1, max = 2.5, step = 0.1,
+		get = function() return Saved()[key] end,
+		set = function(value)
+			Saved()[key] = value
+			onChange()
+		end,
+	}
+end
 
-function Skin.SuppressBlizzardFrame(frame)
-	if not frame then return end
-	if frame._buiSuppressActive then
-		frame:SetAlpha(0)
-		frame:EnableMouse(false)
-		return
-	end
-	frame._buiSuppressActive = true
-
-	frame._buiSavedAlpha = frame:GetAlpha()
-	frame._buiSavedMouse = frame:IsMouseEnabled()
-	frame._buiSavedChildMouse = {}
-
-	local function DisableMouseTree(parent, depth)
-		for _, child in ipairs({ parent:GetChildren() }) do
-			if not child.__buiKeepMouse then
-				frame._buiSavedChildMouse[child] = child:IsMouseEnabled()
-				child:EnableMouse(false)
-				if depth > 1 then DisableMouseTree(child, depth - 1) end
-			end
+local function MuteMouse(parent, wasEnabled, depth)
+	for _, child in ipairs({ parent:GetChildren() }) do
+		if not child.__buiKeepMouse then
+			wasEnabled[child] = child:IsMouseEnabled()
+			child:EnableMouse(false)
+			if depth > 1 then MuteMouse(child, wasEnabled, depth - 1) end
 		end
 	end
-	DisableMouseTree(frame, SUPPRESS_MOUSE_DEPTH)
+end
 
+-- hiding the merchant window sends the merchant away, so it stays open and see-through
+function Skin.SuppressBlizzardFrame(frame)
+	if not frame then return end
+	if not frame._buiSuppressActive then
+		frame._buiSuppressActive = true
+		frame._buiSavedAlpha = frame:GetAlpha()
+		frame._buiSavedMouse = frame:IsMouseEnabled()
+		frame._buiSavedChildMouse = {}
+		MuteMouse(frame, frame._buiSavedChildMouse, 3)
+	end
 	frame:SetAlpha(0)
 	frame:EnableMouse(false)
 end
@@ -203,14 +247,14 @@ local function HoldReservedWidth(frame, width)
 end
 
 function Skin.ReserveWidth(frame, width, space)
-	local reserved = width * space:GetEffectiveScale() / frame:GetEffectiveScale()
 	if not reservedWidths[frame] then blizzardWidths[frame] = frame:GetWidth() end
 	if not widthHooked[frame] then
 		widthHooked[frame] = true
 		hooksecurefunc(frame, 'SetWidth', HoldReservedWidth)
 	end
-	reservedWidths[frame] = reserved
-	frame:SetWidth(reserved)
+
+	reservedWidths[frame] = width * space:GetEffectiveScale() / frame:GetEffectiveScale()
+	frame:SetWidth(reservedWidths[frame])
 end
 
 function Skin.ReleaseWidth(frame)
@@ -220,46 +264,41 @@ function Skin.ReleaseWidth(frame)
 	blizzardWidths[frame] = nil
 end
 
-function Skin.ApplyBackdrop(frame, background, border)
-	BUI.Pixel.SetTemplate(frame, background[1], background[2], background[3], background[4], border[1], border[2], border[3], border[4], 1)
-end
+local ANCHOR_POINTS = {
+	TOPLEFT = true, TOP = true, TOPRIGHT = true,
+	LEFT = true, CENTER = true, RIGHT = true,
+	BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true,
+}
 
 local function PinFrame(frame)
 	if InCombatLockdown() and frame:IsProtected() then return end
 	BUILib.Widget.PinToPixels(frame)
 end
 
-function Skin.SavePosition(frame, dbKey)
-	local db = BUI.GetDB()
-	if not db.framePositions then db.framePositions = {} end
-	PinFrame(frame)
+local function TopLeft(frame)
 	local left, top = frame:GetLeft(), frame:GetTop()
-	if IsSecret(left) or IsSecret(top) or not left then return end
-	db.framePositions[dbKey] = { point = 'TOPLEFT', relPoint = 'BOTTOMLEFT', x = left, y = top }
+	if IsSecret(left) or IsSecret(top) then return end
+	return left, top
 end
 
-local VALID_ANCHOR_POINTS = {
-	TOPLEFT = true, TOP = true, TOPRIGHT = true,
-	LEFT = true, CENTER = true, RIGHT = true,
-	BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true,
-}
-
-local function SavedPosition(dbKey)
-	local positions = BUI.GetDB().framePositions
-	local position = positions and positions[dbKey]
-	if not position then return nil end
-	if not VALID_ANCHOR_POINTS[position.point] or type(position.x) ~= 'number' or type(position.y) ~= 'number' then
-		positions[dbKey] = nil
-		return nil
-	end
-	return position.point, VALID_ANCHOR_POINTS[position.relPoint] and position.relPoint or position.point, position.x, position.y
+function Skin.SavePosition(frame, dbKey)
+	PinFrame(frame)
+	local left, top = TopLeft(frame)
+	if not left then return end
+	BUI.GetDB().framePositions[dbKey] = { point = 'TOPLEFT', relPoint = 'BOTTOMLEFT', x = left, y = top }
 end
 
 function Skin.RestorePosition(frame, dbKey)
-	local point, relativePoint, x, y = SavedPosition(dbKey)
-	if not point then return false end
+	local positions = BUI.GetDB().framePositions
+	local saved = positions[dbKey]
+	if not saved then return false end
+	if not ANCHOR_POINTS[saved.point] or type(saved.x) ~= 'number' or type(saved.y) ~= 'number' then
+		positions[dbKey] = nil
+		return false
+	end
+
 	frame:ClearAllPoints()
-	frame:SetPoint(point, UIParent, relativePoint, x, y)
+	frame:SetPoint(saved.point, UIParent, ANCHOR_POINTS[saved.relPoint] and saved.relPoint or saved.point, saved.x, saved.y)
 	PinFrame(frame)
 	return true
 end
@@ -268,33 +307,35 @@ function Skin.PositionMode()
 	return BUI.MoveFrames.GetConfig().positionMode
 end
 
+-- Blizzard loads some of these late, so they can come as a name
 local function ResolvePanel(panel)
 	if type(panel) == 'string' then return _G[panel] end
 	return panel
 end
 
-local function LastPanelSlot(panel)
-	local left, top = panel:GetLeft(), panel:GetTop()
-	if IsSecret(left) or IsSecret(top) or not left then return end
-	local ratio = panel:GetEffectiveScale() / UIParent:GetEffectiveScale()
-	return left * ratio, top * ratio - UIParent:GetHeight()
+local function ScaleRatio(frame)
+	return frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+end
+
+local function PlaceWherePanelWas(frame, panel)
+	local left, top = TopLeft(panel)
+	if not left then return false end
+	local panelRatio, frameRatio = ScaleRatio(panel), ScaleRatio(frame)
+	frame:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', left * panelRatio / frameRatio, (top * panelRatio - UIParent:GetHeight()) / frameRatio)
+	return true
 end
 
 function Skin.HomePosition(frame, dbKey, point, x, y, follow)
 	if InCombatLockdown() and frame:IsProtected() then return end
 	if Skin.PositionMode() == 'remember' and dbKey and Skin.RestorePosition(frame, dbKey) then return end
+
 	local panel = ResolvePanel(follow)
 	frame:ClearAllPoints()
 	if panel and panel:IsShown() then
 		frame:SetPoint('TOPLEFT', panel, 'TOPLEFT', 0, 0)
 		return
 	end
-	local left, top
-	if panel then left, top = LastPanelSlot(panel) end
-	if left then
-		local ratio = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
-		frame:SetPoint('TOPLEFT', UIParent, 'TOPLEFT', left / ratio, top / ratio)
-	else
+	if not (panel and PlaceWherePanelWas(frame, panel)) then
 		point = point or 'CENTER'
 		frame:SetPoint(point, UIParent, point, x or 0, y or 0)
 	end
@@ -311,77 +352,231 @@ function Skin.MakeDraggable(frame, dbKey, point, x, y, follow)
 		skipClickThrough = true,
 		moveOnPress = true,
 		onPositionChanged = function()
-			if dbKey and Skin.PositionMode() == 'remember' then Skin.SavePosition(frame, dbKey) end
+			if Skin.PositionMode() == 'remember' then Skin.SavePosition(frame, dbKey) end
 		end,
 	})
-	local function Home() Skin.HomePosition(frame, dbKey, point, x, y, follow) end
-	local function WantsHome() return Skin.PositionMode() ~= 'session' or not frame.dragMoved end
+
+	local function Home()
+		Skin.HomePosition(frame, dbKey, point, x, y, follow)
+	end
+	local function HomeUnlessDragged()
+		if Skin.PositionMode() ~= 'session' or not frame.dragMoved then Home() end
+	end
 
 	local hookedPanel
 	local function WatchPanel()
-		local panel = follow and ResolvePanel(follow)
-		if not panel or panel == hookedPanel then return panel end
-		hookedPanel = panel
-		panel:HookScript('OnShow', function()
-			if frame:IsShown() and WantsHome() then Home() end
-		end)
-		return panel
-	end
-
-	frame:HookScript('OnShow', function(self)
-		local panel = WatchPanel()
-		if WantsHome() then Home() end
-		if follow and not (panel and panel:IsShown()) then
-			C_Timer.After(0, function()
-				local latePanel = WatchPanel()
-				if latePanel and latePanel:IsShown() and self:IsShown() and WantsHome() then Home() end
+		local panel = ResolvePanel(follow)
+		if panel and panel ~= hookedPanel then
+			hookedPanel = panel
+			panel:HookScript('OnShow', function()
+				if frame:IsShown() then HomeUnlessDragged() end
 			end)
 		end
+		return panel and panel:IsShown()
+	end
+
+	frame:HookScript('OnShow', function()
+		local panelShown = WatchPanel()
+		HomeUnlessDragged()
+		if not follow or panelShown then return end
+
+		-- ours can open a frame before theirs does
+		C_Timer.After(0, function()
+			if WatchPanel() and frame:IsShown() then HomeUnlessDragged() end
+		end)
 	end)
-	frame:HookScript('OnHide', function(self)
-		if Skin.PositionMode() == 'reset' then
-			Home()
-			self.dragMoved = false
-		end
+	frame:HookScript('OnHide', function()
+		if Skin.PositionMode() ~= 'reset' then return end
+		Home()
+		frame.dragMoved = false
 	end)
 	Home()
 end
 
 function Skin.QualityColor(itemID)
 	local quality = itemID and C_Item.GetItemQualityByID(itemID)
-	if quality and quality > 1 then
-		local color = ITEM_QUALITY_COLORS[quality]
-		return color.r, color.g, color.b
-	end
-	return 0.9, 0.9, 0.9
+	if not quality or quality <= 1 then return 0.9, 0.9, 0.9 end
+	local color = ITEM_QUALITY_COLORS[quality]
+	return color.r, color.g, color.b
 end
 
-local TIP_PADDING_X, TIP_PADDING_Y, TIP_TITLE_BLOCK = 10, 8, 24
-local TIP_BODY_SIZE, TIP_TITLE_SIZE = 11, 12
-local TIP_TITLE_COLOR, TIP_BODY_COLOR, TIP_LABEL_COLOR = {}, {}, {}
-local PANEL_FILL, PANEL_EDGE, POSITIVE_COLOR = {}, {}, {}
-local TAB_REST, TAB_HOVER, TAB_SELECTED, CARD_FILL = {}, {}, {}, {}
-local TIP_ROLES = { title = 'skinTitle', label = 'skinLabel' }
-local PALETTE = {
-	[PANEL_FILL] = 'skinBackground', [PANEL_EDGE] = 'skinBorder', [POSITIVE_COLOR] = 'positive',
-	[TIP_TITLE_COLOR] = 'skinTitle', [TIP_BODY_COLOR] = 'skinText', [TIP_LABEL_COLOR] = 'skinLabel',
-}
-local TAB_SHADES = { [TAB_REST] = 2 / 3, [TAB_HOVER] = 4 / 3, [TAB_SELECTED] = 5 / 3, [CARD_FILL] = 1.6 }
+local function Keep(region)
+	if region then region.__buiSkin = true end
+	return region
+end
 
-local function LoadPalette(read)
-	for target, role in pairs(PALETTE) do target[1], target[2], target[3], target[4] = read(role) end
-	for target, shade in pairs(TAB_SHADES) do
-		target[1], target[2], target[3], target[4] = PANEL_FILL[1] * shade, PANEL_FILL[2] * shade, PANEL_FILL[3] * shade, PANEL_FILL[4]
+-- anything Blizzard drew, ours carry a mark
+local function IsArt(region)
+	return region:IsObjectType('Texture') and not region.__buiSkin
+end
+
+local function HideNamedArt(frame, keys)
+	local name = frame:GetName()
+	for _, key in ipairs(keys) do
+		local texture = frame[key] or name and _G[name .. key]
+		if texture then texture:SetAlpha(0) end
 	end
 end
 
-LoadPalette(function(role) return unpack(BUILib.Layout.DefaultColor(role, 'dark')) end)
+local STATE_TEXTURES = { 'GetNormalTexture', 'GetPushedTexture', 'GetHighlightTexture', 'GetDisabledTexture' }
 
-Skin.TIP_PADDING_X = TIP_PADDING_X
-Skin.TIP_PADDING_Y = TIP_PADDING_Y
-Skin.TIP_TITLE_BLOCK = TIP_TITLE_BLOCK
+local function HideStateTextures(button)
+	for _, getter in ipairs(STATE_TEXTURES) do
+		local texture = button[getter](button)
+		if texture then texture:SetAlpha(0) end
+	end
+end
 
-local PANEL_STYLE = { fill = PANEL_FILL, edge = PANEL_EDGE }
+local function FadeTree(frame, depth)
+	if not frame or frame:IsForbidden() then return end
+	for _, region in ipairs({ frame:GetRegions() }) do
+		if IsArt(region) then region:SetAlpha(0) end
+	end
+	if depth == 0 then return end
+	for _, child in ipairs({ frame:GetChildren() }) do FadeTree(child, depth - 1) end
+end
+
+function Skin.FadeTree(frame)
+	FadeTree(frame, 4)
+end
+
+function Skin.FlatTexture(texture, red, green, blue, alpha)
+	if texture then texture:SetColorTexture(red, green, blue, alpha) end
+end
+
+function Skin.SelectedTexture(texture, alpha)
+	if texture then texture:SetColorTexture(TITLE[1], TITLE[2], TITLE[3], alpha) end
+end
+
+function Skin.RowHighlight(button, alpha)
+	Skin.SelectedTexture(button.GetHighlightTexture and button:GetHighlightTexture(), alpha or 0.08)
+end
+
+local function ScaledSize(size, scale)
+	return math.round(size * (scale or 1))
+end
+
+local HTML_TEXT_TYPES = { 'P', 'H1', 'H2', 'H3' }
+
+local function DropShadow(fontString)
+	fontString:SetShadowColor(0, 0, 0, 0)
+	fontString:SetShadowOffset(0, 0)
+end
+
+local function SetFace(fontString, size, headerSize)
+	if not fontString:IsObjectType('SimpleHTML') then
+		BUI.SetFont(fontString, BUILib.Font, size, '')
+		DropShadow(fontString)
+		return
+	end
+	for _, textType in ipairs(HTML_TEXT_TYPES) do
+		fontString:SetFont(textType, BUILib.Font, textType == 'P' and size or headerSize, '')
+		fontString:SetShadowColor(textType, 0, 0, 0, 0)
+		fontString:SetShadowOffset(textType, 0, 0)
+	end
+end
+
+local function PaintHTML(html)
+	for _, textType in ipairs(HTML_TEXT_TYPES) do
+		html:SetTextColor(textType, Painter.Color(textType == 'P' and html._buiTipRole or 'skinTitle'))
+	end
+end
+
+-- our font, Blizzard keeps picking the color
+function Skin.TipFace(fontString, kind, scale)
+	if not fontString then return end
+	local size = ScaledSize(kind == 'title' and TIP.titleSize or TIP.bodySize, scale)
+	SetFace(fontString, size, size)
+end
+
+function Skin.TipFont(fontString, kind, scale)
+	if not fontString then return end
+	local titleSize = ScaledSize(TIP.titleSize, scale)
+	SetFace(fontString, kind == 'title' and titleSize or ScaledSize(TIP.bodySize, scale), titleSize)
+
+	local role = TEXT_ROLES[kind] or 'skinText'
+	if fontString:IsObjectType('SimpleHTML') then
+		fontString._buiTipRole = role
+		Painter.Custom(fontString, PaintHTML)
+	else
+		Painter.Text(fontString, role)
+	end
+end
+
+function Skin.TipFaceTree(frame, depth, kind)
+	if not frame or frame:IsForbidden() then return end
+	for _, region in ipairs({ frame:GetRegions() }) do
+		if region:IsObjectType('FontString') then Skin.TipFace(region, kind) end
+	end
+	if depth == 1 then return end
+	for _, child in ipairs({ frame:GetChildren() }) do Skin.TipFaceTree(child, depth - 1, kind) end
+end
+
+function Skin.TipCount(fontString)
+	BUI.Pixel.ApplyFont(fontString, TIP.bodySize, BUILib.Font)
+end
+
+local function ButtonFont(name, size, role)
+	local font = CreateFont(name .. size)
+	BUI.SetFont(font, BUILib.Font, size, '')
+	Painter.Text(font, role)
+	DropShadow(font)
+	return font
+end
+
+local buttonFonts = {}
+
+local function ButtonFonts(scale)
+	local size = ScaledSize(TIP.bodySize, scale)
+	buttonFonts[size] = buttonFonts[size] or {
+		normal = ButtonFont('BUI_TipButtonFont', size, 'skinText'),
+		disabled = ButtonFont('BUI_TipButtonFontDisabled', size, 'skinLabel'),
+	}
+	return buttonFonts[size]
+end
+
+function Skin.TipButtonFonts(button, scale)
+	if not button.SetNormalFontObject then return end
+	local fonts = ButtonFonts(scale)
+	button:SetNormalFontObject(fonts.normal)
+	button:SetHighlightFontObject(fonts.normal)
+	button:SetDisabledFontObject(fonts.disabled)
+end
+
+-- the title bar moves around from window to window, the title shouldn't
+local function TitleContainerInset(frame, container)
+	for index = 1, container:GetNumPoints() do
+		local point, relativeTo, relativePoint, x = container:GetPoint(index)
+		if relativeTo == frame and point:find('LEFT', 1, true) and relativePoint:find('LEFT', 1, true) then return x end
+	end
+	local frameLeft, containerLeft = frame:GetLeft(), container:GetLeft()
+	return frameLeft and containerLeft and containerLeft - frameLeft or 0
+end
+
+function Skin.LeftTitle(frame)
+	local container = frame.TitleContainer
+	local title = container.TitleText
+	Skin.TipFont(title, 'title', 14 / 12)
+	title:ClearAllPoints()
+	title:SetPoint('LEFT', container, 'LEFT', 12 - TitleContainerInset(frame, container), 0)
+	title:SetJustifyH('LEFT')
+end
+
+function Skin.TipTitleLine(frame, scale)
+	local line = frame._buiTipLine
+	if not line then
+		line = Painter.Fill(frame:CreateTexture(nil, 'BORDER'), 'skinLine')
+		line:SetHeight(1)
+		frame._buiTipLine = line
+	end
+
+	local x, y = ScaledSize(TIP.paddingX, scale), -ScaledSize(TIP.paddingY + TIP.titleBlock - 6, scale)
+	line:ClearAllPoints()
+	line:SetPoint('TOPLEFT', frame, 'TOPLEFT', x, y)
+	line:SetPoint('TOPRIGHT', frame, 'TOPRIGHT', -x, y)
+	line:Show()
+	return line
+end
 
 function Skin.TipShell(frame, inset)
 	return BUILib.Skin.Shell(frame, PANEL_STYLE, inset)
@@ -391,47 +586,52 @@ function Skin.HideTipShell(frame)
 	BUILib.Skin.HideShell(frame)
 end
 
-local CARD_STYLE = { fill = CARD_FILL, edge = PANEL_EDGE }
-Skin.PALETTE = { panel = PANEL_FILL, edge = PANEL_EDGE, card = CARD_FILL, positive = POSITIVE_COLOR }
-local SELECTED_COLOR, MUTED_COLOR = TIP_TITLE_COLOR, TIP_LABEL_COLOR
-local HOVER_COLOR = {}
-
-local function HoverColor()
-	HOVER_COLOR[1], HOVER_COLOR[2], HOVER_COLOR[3] = BUILib.Theme.GetAccent()
-	HOVER_COLOR[4] = 1
-	return HOVER_COLOR
+-- true for the selected color, a color of its own, or nothing for the normal one
+function Skin.TipShellEdges(frame, edge)
+	if edge == true then edge = TITLE end
+	BUILib.Skin.SetShellEdges(frame, edge or EDGE)
 end
-Skin.SELECTED_COLOR, Skin.MUTED_COLOR, Skin.BODY_COLOR, Skin.HoverColor = SELECTED_COLOR, MUTED_COLOR, TIP_BODY_COLOR, HoverColor
+
+function Skin.ApplyBackdrop(frame, fill, edge)
+	BUI.Pixel.SetTemplate(frame, fill[1], fill[2], fill[3], fill[4], edge[1], edge[2], edge[3], edge[4], 1)
+end
+
+function Skin.PaintPanelBackdrop(frame)
+	Skin.ApplyBackdrop(frame, PANEL, EDGE)
+end
 
 local function RestEdge(frame)
-	if frame._buiActive then return SELECTED_COLOR end
-	if frame._buiAccentEdge then return HoverColor() end
-	return PANEL_EDGE
+	if frame._buiActive then return TITLE end
+	return frame._buiAccentEdge and HoverColor() or EDGE
 end
 
-local HoverEnter = function(frame)
-	BUILib.Skin.SetShellEdges(frame, frame._buiActive and SELECTED_COLOR or HoverColor())
+local function OnEdgeEnter(frame)
+	BUILib.Skin.SetShellEdges(frame, frame._buiActive and TITLE or HoverColor())
 end
 
-local HoverLeave = function(frame)
+local function OnEdgeLeave(frame)
 	BUILib.Skin.SetShellEdges(frame, RestEdge(frame))
 end
 
 function Skin.SetActiveEdge(frame, active)
 	frame._buiActive = active
-	BUILib.Skin.SetShellEdges(frame, (not active and frame:IsMouseOver()) and HoverColor() or RestEdge(frame))
+	if frame:IsMouseOver() then
+		OnEdgeEnter(frame)
+	else
+		OnEdgeLeave(frame)
+	end
 end
 
 function Skin.SetAccentEdge(frame, accent)
 	frame._buiAccentEdge = accent
-	BUILib.Skin.SetShellEdges(frame, RestEdge(frame))
+	OnEdgeLeave(frame)
 end
 
 function Skin.HoverEdge(frame)
 	if frame._buiHoverEdge then return end
 	frame._buiHoverEdge = true
-	frame:HookScript('OnEnter', HoverEnter)
-	frame:HookScript('OnLeave', HoverLeave)
+	frame:HookScript('OnEnter', OnEdgeEnter)
+	frame:HookScript('OnLeave', OnEdgeLeave)
 end
 
 function Skin.CardRow(row, inset)
@@ -439,433 +639,118 @@ function Skin.CardRow(row, inset)
 	Skin.HoverEdge(row)
 end
 
-local COLLAPSE_GLYPH_SIZE = 10
-
-local function PaintCollapseGlyph(button, collapsed)
-	if not button._buiCollapseEnabled() then return end
-	BUILib.Widget.SetGlyph(button.Icon, BUILib.GetLibMedia(collapsed and 'plus' or 'minus'))
-	button.Icon:SetSize(COLLAPSE_GLYPH_SIZE, COLLAPSE_GLYPH_SIZE)
+function Skin.CropIcon(icon)
+	if icon then icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
 end
 
-local function TipCollapseButton(button, enabled)
-	if not button._buiCollapseEnabled then
-		button._buiCollapseEnabled = enabled
-		Painter.Tint(button.Icon, 'skinLabel')
-		hooksecurefunc(button, 'UpdateCollapsedState', PaintCollapseGlyph)
-	end
-	PaintCollapseGlyph(button, button.collapsed)
+local function PlaceIconEdges(edges, icon, size, left, right, top, bottom)
+	local above, below, before, after = unpack(edges)
+	above:SetPoint('BOTTOMLEFT', icon, 'TOPLEFT', left - size, top)
+	above:SetPoint('BOTTOMRIGHT', icon, 'TOPRIGHT', right + size, top)
+	above:SetHeight(size)
+
+	below:SetPoint('TOPLEFT', icon, 'BOTTOMLEFT', left - size, bottom)
+	below:SetPoint('TOPRIGHT', icon, 'BOTTOMRIGHT', right + size, bottom)
+	below:SetHeight(size)
+
+	before:SetPoint('TOPRIGHT', icon, 'TOPLEFT', left, top + size)
+	before:SetPoint('BOTTOMRIGHT', icon, 'BOTTOMLEFT', left, bottom - size)
+	before:SetWidth(size)
+
+	after:SetPoint('TOPLEFT', icon, 'TOPRIGHT', right, top + size)
+	after:SetPoint('BOTTOMLEFT', icon, 'BOTTOMRIGHT', right, bottom - size)
+	after:SetWidth(size)
 end
 
-local LEFT_TITLE_X, LEFT_TITLE_SCALE = 12, 14 / 12
-
-local function TitleContainerInset(frame, container)
-	for index = 1, container:GetNumPoints() do
-		local point, relativeTo, relativePoint, offsetX = container:GetPoint(index)
-		if relativeTo == frame and point:find('LEFT', 1, true) and relativePoint:find('LEFT', 1, true) then return offsetX end
-	end
-	local frameLeft, containerLeft = frame:GetLeft(), container:GetLeft()
-	return frameLeft and containerLeft and containerLeft - frameLeft or 0
+local function PaintIconEdges(icon)
+	if not icon._buiIconState.custom then BUILib.Skin.SetEdgeColor(icon._buiIconFrame, EDGE) end
 end
 
-function Skin.LeftTitle(frame)
-	local container = frame.TitleContainer
-	local title = container.TitleText
-	Skin.TipFont(title, 'title', LEFT_TITLE_SCALE)
-	title:ClearAllPoints()
-	title:SetPoint('LEFT', container, 'LEFT', LEFT_TITLE_X - TitleContainerInset(frame, container), 0)
-	title:SetJustifyH('LEFT')
+function Skin.TipIconFrame(parent, icon, thickness)
+	if not icon or icon._buiIconFrame then return end
+	local edges = {}
+	for index = 1, 4 do edges[index] = Keep(parent:CreateTexture(nil, 'OVERLAY')) end
+	local state = { thickness = thickness or 1, custom = false }
+	icon._buiIconFrame, icon._buiIconState = edges, state
+
+	-- a plain fit first, the icon may have no place on the screen yet
+	PlaceIconEdges(edges, icon, state.thickness, 0, 0, 0, 0)
+	local Widget = BUILib.Widget
+	state.aligner = BUILib.Skin.PixelAlign(parent, icon, function(left, right, top, bottom, pixel)
+		local size = math.max(1, math.round(state.thickness / pixel)) * pixel
+		PlaceIconEdges(edges, icon, size,
+			Widget.SnapX(left, pixel) - left, Widget.SnapX(right, pixel) - right,
+			Widget.SnapY(top, pixel) - top, Widget.SnapY(bottom, pixel) - bottom)
+	end)
+	Painter.Custom(icon, PaintIconEdges)
 end
 
-local dropdownHeight
-
-function Skin.DropdownHeight()
-	if not dropdownHeight then
-		local probe = CreateFrame('DropdownButton', nil, UIParent, 'WowStyle1DropdownTemplate')
-		probe:Hide()
-		dropdownHeight = math.floor(probe:GetHeight() + 0.5)
-	end
-	return dropdownHeight
+function Skin.SquareIcon(parent, icon, thickness)
+	Skin.CropIcon(icon)
+	Skin.TipIconFrame(parent, icon, thickness)
 end
 
-local function AnchorIsVertical(point, prefix)
-	return type(point) == 'string' and point:sub(1, #prefix) == prefix
+function Skin.SetIconEdgeThickness(icon, thickness)
+	local edges = icon and icon._buiIconFrame
+	if not edges then return end
+	for _, edge in ipairs(edges) do edge:SetShown(thickness > 0) end
+	if thickness <= 0 then return end
+
+	local state = icon._buiIconState
+	state.thickness = thickness
+	PlaceIconEdges(edges, icon, thickness, 0, 0, 0, 0)
+	BUILib.Skin.Realign(state.aligner)
 end
 
-local function CollectPoints(frame)
-	local points = {}
-	for pointIndex = 1, frame:GetNumPoints() do
-		local point, relativeTo, relativePoint, offsetX, offsetY = frame:GetPoint(pointIndex)
-		if point then points[#points + 1] = { point, relativeTo, relativePoint, offsetX or 0, offsetY or 0 } end
-	end
-	return points
-end
+local iconEdgeColor = { 0, 0, 0, 1 }
 
-local function HasVerticalAnchors(frame, topPrefix, bottomPrefix)
-	local top, bottom = false, false
-	for pointIndex = 1, frame:GetNumPoints() do
-		local point = frame:GetPoint(pointIndex)
-		if AnchorIsVertical(point, topPrefix) then top = true end
-		if AnchorIsVertical(point, bottomPrefix) then bottom = true end
-	end
-	return top and bottom
-end
-
-local function NormalizeDropdownHeight(dropdown)
-	if dropdown._buiDropdownHeight or not dropdown.SetupMenu or HasVerticalAnchors(dropdown, 'TOP', 'BOTTOM') then return end
-	dropdown._buiDropdownHeight = true
-	dropdown:SetHeight(Skin.DropdownHeight())
-end
-
-local CONTROL_GAP = 6
-Skin.CONTROL_GAP = CONTROL_GAP
-
-function Skin.PadVertical(frame, top, bottom, skip)
-	if not frame or frame._buiPadded then return end
-	frame._buiPadded = true
-	local points = CollectPoints(frame)
-	for pointIndex = 1, #points do
-		local entry = points[pointIndex]
-		if not (skip and skip[entry[2]]) then
-			local amount = 0
-			if AnchorIsVertical(entry[1], 'TOP') then amount = -(type(top) == 'function' and top(entry[2]) or top or 0) end
-			if AnchorIsVertical(entry[1], 'BOTTOM') then amount = type(bottom) == 'function' and bottom(entry[2]) or bottom or 0 end
-			if amount ~= 0 then frame:SetPoint(entry[1], entry[2], entry[3], entry[4], entry[5] + amount) end
-		end
-	end
-end
-
-function Skin.TipTitleLine(frame, scale)
-	scale = scale or 1
-	local line = frame._buiTipLine
-	if not line then
-		line = Painter.Fill(frame:CreateTexture(nil, 'BORDER'), 'skinLine')
-		line:SetHeight(1)
-		frame._buiTipLine = line
-	end
-	local offsetX = math.floor(TIP_PADDING_X * scale + 0.5)
-	local offsetY = -math.floor((TIP_PADDING_Y + TIP_TITLE_BLOCK - 6) * scale + 0.5)
-	line:ClearAllPoints()
-	line:SetPoint('TOPLEFT', frame, 'TOPLEFT', offsetX, offsetY)
-	line:SetPoint('TOPRIGHT', frame, 'TOPRIGHT', -offsetX, offsetY)
-	line:Show()
-	return line
-end
-
-local HTML_TEXT_TYPES = { 'P', 'H1', 'H2', 'H3' }
-
-local function PaintHTML(html)
-	for _, textType in ipairs(HTML_TEXT_TYPES) do
-		html:SetTextColor(textType, Painter.Color(textType ~= 'P' and 'skinTitle' or html._buiTipRole))
-	end
-end
-
-function Skin.TipFont(fontString, kind, scale)
-	if not fontString then return end
-	local role = TIP_ROLES[kind] or 'skinText'
-	local size = math.floor((kind == 'title' and TIP_TITLE_SIZE or TIP_BODY_SIZE) * (scale or 1) + 0.5)
-	if fontString:IsObjectType('SimpleHTML') then
-		local titleSize = math.floor(TIP_TITLE_SIZE * (scale or 1) + 0.5)
-		for _, textType in ipairs(HTML_TEXT_TYPES) do
-			local isHeader = textType ~= 'P'
-			fontString:SetFont(textType, BUILib.Font, isHeader and titleSize or size, '')
-			fontString:SetShadowColor(textType, 0, 0, 0, 0)
-			fontString:SetShadowOffset(textType, 0, 0)
-		end
-		fontString._buiTipRole = role
-		Painter.Custom(fontString, PaintHTML)
+-- no color puts the normal edge back
+function Skin.SetIconEdgeColor(icon, red, green, blue)
+	local state = icon and icon._buiIconState
+	if not state then return end
+	if not red then
+		if not state.custom then return end
+		state.custom = false
+		PaintIconEdges(icon)
 		return
 	end
-	BUI.SetFont(fontString, BUILib.Font, size, '')
-	Painter.Text(fontString, role)
-	fontString:SetShadowColor(0, 0, 0, 0)
-	fontString:SetShadowOffset(0, 0)
-end
 
-local buttonFonts = {}
-
-local function ButtonFontObjects(scale)
-	local size = math.floor(TIP_BODY_SIZE * (scale or 1) + 0.5)
-	local fonts = buttonFonts[size]
-	if not fonts then
-		local normal = CreateFont('BUI_TipButtonFont' .. size)
-		BUI.SetFont(normal, BUILib.Font, size, '')
-		Painter.Text(normal, 'skinText')
-		normal:SetShadowColor(0, 0, 0, 0)
-		normal:SetShadowOffset(0, 0)
-		local disabled = CreateFont('BUI_TipButtonFontDisabled' .. size)
-		BUI.SetFont(disabled, BUILib.Font, size, '')
-		Painter.Text(disabled, 'skinLabel')
-		disabled:SetShadowColor(0, 0, 0, 0)
-		disabled:SetShadowOffset(0, 0)
-		fonts = { normal = normal, disabled = disabled }
-		buttonFonts[size] = fonts
+	if IsSecret(red) or IsSecret(green) or IsSecret(blue) then
+		state.red, state.green, state.blue = nil, nil, nil
+	else
+		if state.custom and state.red == red and state.green == green and state.blue == blue then return end
+		state.red, state.green, state.blue = red, green, blue
 	end
-	return fonts
+	state.custom = true
+	iconEdgeColor[1], iconEdgeColor[2], iconEdgeColor[3] = red, green, blue
+	BUILib.Skin.SetEdgeColor(icon._buiIconFrame, iconEdgeColor)
 end
 
-function Skin.TipButtonFonts(button, scale)
-	local fonts = ButtonFontObjects(scale)
-	if button.SetNormalFontObject then button:SetNormalFontObject(fonts.normal) end
-	if button.SetHighlightFontObject then button:SetHighlightFontObject(fonts.normal) end
-	if button.SetDisabledFontObject then button:SetDisabledFontObject(fonts.disabled) end
-end
-
-function Skin.TipButton(button, scale)
-	if not button then return end
-	if not button._buiTipButton then
-		button._buiTipButton = true
-		BUILib.Skin.StripButton(button)
-		Skin.HoverEdge(button)
-	end
-	Skin.TipShell(button)
-	Skin.TipButtonFonts(button, scale)
-end
-
-function Skin.ScaleOption(key, onChange)
-	return {
-		label = 'Scale', min = 1, max = 2.5, step = 0.1,
-		get = function() return BUI.GetDB().skinning[key] end,
-		set = function(value)
-			BUI.GetDB().skinning[key] = value
-			if onChange then onChange() end
-		end,
-	}
-end
-
-function Skin.TipFace(fontString, kind, scale)
-	if not fontString then return end
-	local size = kind == 'title' and TIP_TITLE_SIZE or TIP_BODY_SIZE
-	size = math.floor(size * (scale or 1) + 0.5)
-	if fontString:IsObjectType('SimpleHTML') then
-		for _, textType in ipairs(HTML_TEXT_TYPES) do
-			fontString:SetFont(textType, BUILib.Font, size, '')
-			fontString:SetShadowColor(textType, 0, 0, 0, 0)
-			fontString:SetShadowOffset(textType, 0, 0)
-		end
-		return
-	end
-	BUI.SetFont(fontString, BUILib.Font, size, '')
-	fontString:SetShadowColor(0, 0, 0, 0)
-	fontString:SetShadowOffset(0, 0)
-end
-
-function Skin.TipCount(fontString)
-	BUI.Pixel.ApplyFont(fontString, TIP_BODY_SIZE, BUILib.Font)
-end
-
-function Skin.FadeTree(frame, keep, depth)
-	if not frame or frame:IsForbidden() then return end
-	depth = depth or 0
-	for _, region in ipairs({ frame:GetRegions() }) do
-		if region:IsObjectType('Texture') and not region.__buiSkin and not (keep and keep[region]) then region:SetAlpha(0) end
-	end
-	if depth < 4 then
-		for _, child in ipairs({ frame:GetChildren() }) do Skin.FadeTree(child, keep, depth + 1) end
+function Skin.SetIconEdgeQuality(icon, border)
+	if border and border:IsShown() then
+		Skin.SetIconEdgeColor(icon, border:GetVertexColor())
+	else
+		Skin.SetIconEdgeColor(icon)
 	end
 end
 
-local function Keep(region)
-	if region then region.__buiSkin = true end
-	return region
+local NO_COLOR = {}
+
+function Skin.SetIconEdgeRarity(icon, quality)
+	local color = quality and quality > 1 and ITEM_QUALITY_COLORS[quality] or NO_COLOR
+	Skin.SetIconEdgeColor(icon, color.r, color.g, color.b)
 end
 
-local GLYPH_IDLE = { 0.75, 0.75, 0.8, 1 }
-Skin.GLYPH_IDLE = GLYPH_IDLE
+function Skin.SetIconEdgeItemQuality(icon, item)
+	Skin.SetIconEdgeRarity(icon, item and C_Item.GetItemQualityByID(item))
+end
 
 local function PaintIdleGlyph(texture)
-	texture:SetVertexColor(GLYPH_IDLE[1], GLYPH_IDLE[2], GLYPH_IDLE[3], GLYPH_IDLE[4])
+	texture:SetVertexColor(unpack(GLYPH_IDLE))
 end
 
-local SCROLL_THUMB_REST, SCROLL_THUMB_HOVER, SCROLL_THUMB_DRAG = 0.35, 0.6, 0.85
-local SCROLL_ARROW_SIZE = 10
-
-local function ThumbFill(thumb, alpha)
-	thumb._buiThumbFill:SetColorTexture(SELECTED_COLOR[1], SELECTED_COLOR[2], SELECTED_COLOR[3], alpha)
-end
-
-local function ThumbEnter(thumb)
-	if not thumb._buiDragging then ThumbFill(thumb, SCROLL_THUMB_HOVER) end
-end
-
-local function ThumbLeave(thumb)
-	if not thumb._buiDragging then ThumbFill(thumb, SCROLL_THUMB_REST) end
-end
-
-local function ThumbDown(thumb)
-	thumb._buiDragging = true
-	ThumbFill(thumb, SCROLL_THUMB_DRAG)
-end
-
-local function ThumbUp(thumb)
-	thumb._buiDragging = false
-	ThumbFill(thumb, thumb:IsMouseOver() and SCROLL_THUMB_HOVER or SCROLL_THUMB_REST)
-end
-
-local function ArrowEnter(button)
-	button._buiTipArrow:SetVertexColor(unpack(HoverColor()))
-end
-
-local function ArrowLeave(button)
-	PaintIdleGlyph(button._buiTipArrow)
-end
-
-local function ScrollStepper(button, rotation)
-	if not button or button._buiTipArrow then return end
-	local arrow = Skin.TipArrow(button, true, rotation)
-	arrow:SetSize(SCROLL_ARROW_SIZE, SCROLL_ARROW_SIZE)
-	button:HookScript('OnEnter', ArrowEnter)
-	button:HookScript('OnLeave', ArrowLeave)
-end
-
-local function FadeStepperArt(button)
-	if button and button.Texture then button.Texture:SetAlpha(0) end
-end
-
-local function TipScrollBar(scrollBar, keepThumb)
-	if not scrollBar or scrollBar._buiTipScroll then return end
-	scrollBar._buiTipScroll = true
-	local track = scrollBar.Track
-	if keepThumb then
-		FadeStepperArt(scrollBar.Back)
-		FadeStepperArt(scrollBar.Forward)
-		if track then
-			if track.Begin then track.Begin:SetAlpha(0) end
-			if track.Middle then track.Middle:SetAlpha(0) end
-			if track.End then track.End:SetAlpha(0) end
-		end
-		return
-	end
-	Skin.FadeTree(scrollBar)
-	ScrollStepper(scrollBar.Back, math.pi)
-	ScrollStepper(scrollBar.Forward, 0)
-	local thumb = track and track.Thumb
-	if not thumb then return end
-	local fill = Keep(thumb:CreateTexture(nil, 'OVERLAY'))
-	fill:SetPoint('TOPLEFT', thumb, 'TOPLEFT', 1, 0)
-	fill:SetPoint('BOTTOMRIGHT', thumb, 'BOTTOMRIGHT', -1, 0)
-	thumb._buiThumbFill = fill
-	ThumbFill(thumb, SCROLL_THUMB_REST)
-	thumb:HookScript('OnEnter', ThumbEnter)
-	thumb:HookScript('OnLeave', ThumbLeave)
-	thumb:HookScript('OnMouseDown', ThumbDown)
-	thumb:HookScript('OnMouseUp', ThumbUp)
-end
-
-local EDIT_BOX_ART = {
-	'Left', 'Middle', 'Right', 'LeftTexture', 'MiddleTexture', 'RightTexture', 'Backdrop',
-	'TopLeftBorder', 'TopRightBorder', 'TopBorder', 'BottomLeftBorder', 'BottomRightBorder', 'BottomBorder',
-	'LeftBorder', 'RightBorder', 'MiddleBorder',
-}
-
-local function TipEditBox(editBox, scale, inset)
-	if not editBox._buiTipEdit then
-		editBox._buiTipEdit = true
-		local name = editBox:GetName()
-		for keyIndex = 1, #EDIT_BOX_ART do
-			local key = EDIT_BOX_ART[keyIndex]
-			local texture = editBox[key] or (name and _G[name .. key])
-			if texture then texture:SetAlpha(0) end
-		end
-	end
-	Skin.TipShell(editBox, inset)
-	Skin.TipFace(editBox, 'body', scale)
-end
-
-local TAB_STYLE = BUILib.Skin.TabStyle({
-	fill = PANEL_FILL, edge = PANEL_EDGE, restFill = TAB_REST, hoverFill = TAB_HOVER, selectedFill = TAB_SELECTED,
-	restText = TIP_LABEL_COLOR, hoverText = TIP_TITLE_COLOR, disabledText = TIP_LABEL_COLOR, fontSize = TIP_TITLE_SIZE,
-})
-
-RefreshPalette = function()
-	LoadPalette(BUI.ThemeColor)
-	BUILib.Skin.RefreshTabStyle(TAB_STYLE)
-end
-
-Painter.OnRepaint('Skin', function()
-	RefreshPalette()
-	BUILib.Skin.RepaintShells()
-end)
-
-Skin.TIP_TAB_INSET = BUILib.Skin.TAB_INSET
-
-function Skin.TipTabSelected(tab, selected)
-	BUILib.Skin.SetTabSelected(tab, selected)
-end
-
-function Skin.TipTab(tab, fused)
-	BUILib.Skin.Tab(tab, TAB_STYLE, fused)
-end
-
-local SEGMENT_PAD, SEGMENT_GAP, SEGMENT_TEXT_PAD = 2, 2, 12
-
-function Skin.SegmentButton(tab)
-	if tab._buiSegmentFill then return end
-	BUILib.Skin.StripButton(tab)
-	local fill = Keep(tab:CreateTexture(nil, 'BACKGROUND'))
-	fill:SetAllPoints(tab)
-	tab._buiSegmentFill = fill
-end
-
-function Skin.SetSegmentSelected(tab, selected)
-	local fill = tab._buiSegmentFill
-	fill:SetShown(selected)
-	fill:SetColorTexture(CARD_FILL[1], CARD_FILL[2], CARD_FILL[3], CARD_FILL[4])
-	local fonts = ButtonFontObjects()
-	local font = selected and fonts.normal or fonts.disabled
-	tab:SetNormalFontObject(font)
-	tab:SetDisabledFontObject(font)
-	tab:SetHighlightFontObject(fonts.normal)
-end
-
-function Skin.SegmentText(text, bright)
-	local fonts = ButtonFontObjects()
-	text:SetFontObject(bright and fonts.normal or fonts.disabled)
-end
-
-function Skin.SegmentStrip(strip, tabs, width)
-	local height = Skin.DropdownHeight()
-	local tabWidth = (width - SEGMENT_PAD * 2 - SEGMENT_GAP * (#tabs - 1)) / #tabs
-	strip:SetSize(width, height)
-	Skin.TipShell(strip)
-	for index, tab in ipairs(tabs) do
-		Skin.SegmentButton(tab)
-		tab:SetSize(tabWidth, height - SEGMENT_PAD * 2)
-		tab:ClearAllPoints()
-		tab:SetPoint('LEFT', strip, 'LEFT', SEGMENT_PAD + (index - 1) * (tabWidth + SEGMENT_GAP), 0)
-	end
-end
-
-local function PaintSegment(tab)
-	if not tab._buiSegment() then
-		tab._buiSegmentFill:Hide()
-		return
-	end
-	Skin.SetSegmentSelected(tab, tab.isSelected == true)
-	tab.Text:SetPoint('CENTER', tab, 'CENTER', 0, 0)
-end
-
-local function SizeSegment(tab)
-	if not tab._buiSegment() then return end
-	local text = tab.Text
-	text:SetWidth(0)
-	tab:SetSize(math.ceil(text:GetStringWidth()) + SEGMENT_TEXT_PAD * 2, Skin.DropdownHeight() - SEGMENT_PAD * 2)
-end
-
-function Skin.SegmentTabs(tabSystem, enabled)
-	tabSystem.spacing = SEGMENT_GAP
-	tabSystem.leftPadding, tabSystem.rightPadding = SEGMENT_PAD, SEGMENT_PAD
-	tabSystem.topPadding, tabSystem.bottomPadding = SEGMENT_PAD, SEGMENT_PAD
-	for _, tab in ipairs(tabSystem.tabs) do
-		if not tab._buiSegment then
-			Skin.SegmentButton(tab)
-			tab._buiSegment = enabled
-			hooksecurefunc(tab, 'SetTabSelected', PaintSegment)
-			hooksecurefunc(tab, 'UpdateTabWidth', SizeSegment)
-		end
-		PaintSegment(tab)
-		SizeSegment(tab)
-	end
-	tabSystem:MarkDirty()
+local function PaintHoverGlyph(texture)
+	texture:SetVertexColor(unpack(HoverColor()))
 end
 
 function Skin.TipArrow(frame, centered, rotation)
@@ -887,28 +772,6 @@ function Skin.TipArrow(frame, centered, rotation)
 	return arrow
 end
 
-function Skin.TipDropdown(dropdown, scale, keepHeight)
-	if not dropdown then return end
-	if not dropdown._buiTipDropdown then
-		dropdown._buiTipDropdown = true
-		for _, region in ipairs({ dropdown:GetRegions() }) do
-			if region:IsObjectType('Texture') and not region.__buiSkin and region ~= dropdown.Language then region:SetAlpha(0) end
-		end
-	end
-	Skin.TipShell(dropdown)
-	Skin.TipArrow(dropdown)
-	if not keepHeight then NormalizeDropdownHeight(dropdown) end
-	if dropdown.Text then Skin.TipFace(dropdown.Text, 'body', scale) end
-end
-
-local function CloseEnter(button)
-	button._buiCloseGlyph:SetVertexColor(unpack(HoverColor()))
-end
-
-local function CloseLeave(button)
-	PaintIdleGlyph(button._buiCloseGlyph)
-end
-
 function Skin.TipClose(button)
 	if not button or button._buiCloseGlyph then return end
 	BUILib.Skin.StripButton(button)
@@ -918,269 +781,413 @@ function Skin.TipClose(button)
 	glyph:SetPoint('CENTER', button, 'CENTER', 0, 0)
 	PaintIdleGlyph(glyph)
 	button._buiCloseGlyph = glyph
-	button:HookScript('OnEnter', CloseEnter)
-	button:HookScript('OnLeave', CloseLeave)
+	button:HookScript('OnEnter', function() PaintHoverGlyph(glyph) end)
+	button:HookScript('OnLeave', function() PaintIdleGlyph(glyph) end)
 end
 
-local STATE_TEXTURE_GETTERS = { 'GetNormalTexture', 'GetPushedTexture', 'GetHighlightTexture', 'GetDisabledTexture' }
+local PAGE_ROTATION = {
+	previous = -math.pi / 2, next = math.pi / 2, up = math.pi, down = 0,
+	expand = math.pi * 0.75, condense = -math.pi * 0.25,
+}
 
-local function FadeStateTextures(button)
-	for getterIndex = 1, #STATE_TEXTURE_GETTERS do
-		local texture = button[STATE_TEXTURE_GETTERS[getterIndex]](button)
-		if texture then texture:SetAlpha(0) end
+local function OnPageArrowEnter(button)
+	if button:IsEnabled() then PaintHoverGlyph(button._buiTipArrow) end
+end
+
+local function OnPageArrowLeave(button)
+	PaintIdleGlyph(button._buiTipArrow)
+end
+
+local function RefreshPageButton(button)
+	local arrow = button and button._buiTipArrow
+	if arrow then arrow:SetAlpha(button:IsEnabled() and 1 or 0.35) end
+end
+
+function Skin.TipPageButton(button, direction)
+	if not button or button._buiPageArrow then return end
+	button._buiPageArrow = true
+	HideStateTextures(button)
+	Skin.TipArrow(button, true, PAGE_ROTATION[direction])
+	button:HookScript('OnEnter', OnPageArrowEnter)
+	button:HookScript('OnLeave', OnPageArrowLeave)
+	RefreshPageButton(button)
+end
+
+function Skin.TipPageButtons(previousButton, nextButton)
+	Skin.TipPageButton(previousButton, 'previous')
+	Skin.TipPageButton(nextButton, 'next')
+end
+
+function Skin.RefreshPageButtons(previousButton, nextButton)
+	RefreshPageButton(previousButton)
+	RefreshPageButton(nextButton)
+end
+
+function Skin.TipStepper(button, direction)
+	if not button or button._buiStepper then return end
+	button._buiStepper = true
+	Skin.TipPageButton(button, direction)
+	button:HookScript('OnEnable', RefreshPageButton)
+	button:HookScript('OnDisable', RefreshPageButton)
+end
+
+local function HideNavArrowArt(button)
+	if not button._buiTipArrow:IsShown() then return end
+	button.NormalTexture:SetAlpha(0)
+	button.PushedTexture:SetAlpha(0)
+end
+
+function Skin.TipNavArrow(button)
+	if not button or button._buiPageArrow then return end
+	button.Art:SetAlpha(0)
+	Skin.TipPageButton(button, 'down')
+	button:HookScript('OnEnter', HideNavArrowArt)
+end
+
+local function PaintCollapseGlyph(button, collapsed)
+	if not button._buiCollapseEnabled() then return end
+	BUILib.Widget.SetGlyph(button.Icon, BUILib.GetLibMedia(collapsed and 'plus' or 'minus'))
+	button.Icon:SetSize(10, 10)
+end
+
+local function CollapseButton(button, Enabled)
+	if not button._buiCollapseEnabled then
+		button._buiCollapseEnabled = Enabled
+		Painter.Tint(button.Icon, 'skinLabel')
+		hooksecurefunc(button, 'UpdateCollapsedState', PaintCollapseGlyph)
 	end
+	PaintCollapseGlyph(button, button.collapsed)
 end
 
-local CHECK_INSET = 4
-local CHECK_GLYPH_GAP = 3
-
-local function PlaceCheckGlyph(check, texture, color, glyphInset)
-	if not texture then return end
-	texture:SetTexCoord(0, 1, 0, 1)
-	texture:ClearAllPoints()
-	texture:SetPoint('TOPLEFT', check, 'TOPLEFT', glyphInset, -glyphInset)
-	texture:SetPoint('BOTTOMRIGHT', check, 'BOTTOMRIGHT', -glyphInset, glyphInset)
-	texture:SetBlendMode('BLEND')
-	texture:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
-end
-
-function Skin.TipCheckGlyph(check, muted)
-	local inset = check._buiCheckInset
-	if not inset then return end
-	local glyph = BUILib.GetLibMedia('check')
-	check:SetCheckedTexture(glyph)
-	check:SetDisabledCheckedTexture(glyph)
-	PlaceCheckGlyph(check, check:GetCheckedTexture(), muted and TIP_LABEL_COLOR or SELECTED_COLOR, inset + CHECK_GLYPH_GAP)
-	PlaceCheckGlyph(check, check:GetDisabledCheckedTexture(), TIP_LABEL_COLOR, inset + CHECK_GLYPH_GAP)
-end
-
-local function TipCheckBox(check, inset)
-	inset = inset or CHECK_INSET
-	Skin.TipShell(check, inset)
-	if check._buiTipCheck then return end
-	check._buiTipCheck = true
-	check._buiCheckInset = inset
-	FadeStateTextures(check)
-	Skin.TipCheckGlyph(check, false)
-	Skin.TipFace(check.Text or (check.GetFontString and check:GetFontString()), 'body')
-	Skin.HoverEdge(check)
+function Skin.TipButton(button, scale)
+	if not button then return end
+	if not button._buiTipButton then
+		button._buiTipButton = true
+		BUILib.Skin.StripButton(button)
+		Skin.HoverEdge(button)
+	end
+	Skin.TipShell(button)
+	Skin.TipButtonFonts(button, scale)
 end
 
 local BACKDROP_BUTTON_ART = { 'Left', 'Middle', 'Right', 'LeftDisabled', 'MiddleDisabled', 'RightDisabled' }
 
-function Skin.PaintPanelBackdrop(frame)
-	Skin.ApplyBackdrop(frame, PANEL_FILL, PANEL_EDGE)
-end
-
-local function BackdropButtonEnter(button)
+local function OnBackdropEnter(button)
 	button:SetBackdropBorderColor(unpack(HoverColor()))
 end
 
-local function BackdropButtonLeave(button)
-	button:SetBackdropBorderColor(PANEL_EDGE[1], PANEL_EDGE[2], PANEL_EDGE[3], PANEL_EDGE[4])
+local function OnBackdropLeave(button)
+	button:SetBackdropBorderColor(unpack(EDGE))
 end
 
 function Skin.TipBackdropButton(button, scale)
 	if not button then return end
 	if not button._buiTipBackdrop then
 		button._buiTipBackdrop = true
-		FadeStateTextures(button)
-		local name = button:GetName()
-		for artIndex = 1, #BACKDROP_BUTTON_ART do
-			local key = BACKDROP_BUTTON_ART[artIndex]
-			local texture = button[key] or (name and _G[name .. key])
-			if texture then texture:SetAlpha(0) end
-		end
+		HideStateTextures(button)
+		HideNamedArt(button, BACKDROP_BUTTON_ART)
 		Painter.Custom(button, Skin.PaintPanelBackdrop)
-		button:HookScript('OnEnter', BackdropButtonEnter)
-		button:HookScript('OnLeave', BackdropButtonLeave)
+		button:HookScript('OnEnter', OnBackdropEnter)
+		button:HookScript('OnLeave', OnBackdropLeave)
 	end
 	Skin.TipButtonFonts(button, scale)
 end
 
-function Skin.TipFaceTree(frame, depth, kind)
-	if not frame or frame:IsForbidden() then return end
-	depth = depth or 2
-	for _, region in ipairs({ frame:GetRegions() }) do
-		if region:IsObjectType('FontString') then Skin.TipFace(region, kind or 'body') end
+local dropdownHeight
+
+-- Blizzard's own height, so our boxes line up with theirs
+function Skin.DropdownHeight()
+	if not dropdownHeight then
+		local probe = CreateFrame('DropdownButton', nil, UIParent, 'WowStyle1DropdownTemplate')
+		probe:Hide()
+		dropdownHeight = math.round(probe:GetHeight())
 	end
-	if depth > 1 then
-		for _, child in ipairs({ frame:GetChildren() }) do Skin.TipFaceTree(child, depth - 1, kind) end
-	end
+	return dropdownHeight
 end
 
-local HELP_BUTTON_DEPTH = 4
-
-local function IsHelpPlateButton(child)
-	return child.Ring ~= nil and child.I ~= nil and child:IsObjectType('Button')
+local function IsStretched(frame)
+	local top, bottom = false, false
+	for index = 1, frame:GetNumPoints() do
+		local point = frame:GetPoint(index)
+		top = top or point:find('^TOP') ~= nil
+		bottom = bottom or point:find('^BOTTOM') ~= nil
+	end
+	return top and bottom
 end
 
-function Skin.HideHelpButtons(frame, depth)
-	if not frame or frame:IsForbidden() then return end
-	depth = depth or HELP_BUTTON_DEPTH
+local function FitDropdownHeight(dropdown)
+	if dropdown._buiDropdownHeight or not dropdown.SetupMenu or IsStretched(dropdown) then return end
+	dropdown._buiDropdownHeight = true
+	dropdown:SetHeight(Skin.DropdownHeight())
+end
+
+function Skin.TipDropdown(dropdown, scale, keepHeight)
+	if not dropdown then return end
+	if not dropdown._buiTipDropdown then
+		dropdown._buiTipDropdown = true
+		for _, region in ipairs({ dropdown:GetRegions() }) do
+			if IsArt(region) and region ~= dropdown.Language then region:SetAlpha(0) end
+		end
+	end
+	Skin.TipShell(dropdown)
+	Skin.TipArrow(dropdown)
+	if not keepHeight then FitDropdownHeight(dropdown) end
+	Skin.TipFace(dropdown.Text, 'body', scale)
+end
+
+local EDIT_BOX_ART = {
+	'Left', 'Middle', 'Right', 'LeftTexture', 'MiddleTexture', 'RightTexture', 'Backdrop',
+	'TopLeftBorder', 'TopRightBorder', 'TopBorder', 'BottomLeftBorder', 'BottomRightBorder', 'BottomBorder',
+	'LeftBorder', 'RightBorder', 'MiddleBorder',
+}
+
+local function EditBox(editBox, inset)
+	if not editBox._buiTipEdit then
+		editBox._buiTipEdit = true
+		HideNamedArt(editBox, EDIT_BOX_ART)
+	end
+	Skin.TipShell(editBox, inset)
+	Skin.TipFace(editBox, 'body')
+end
+
+local function PlaceCheckGlyph(check, texture, color)
+	if not texture then return end
+	local inset = check._buiCheckInset + 3
+	texture:SetTexCoord(0, 1, 0, 1)
+	texture:ClearAllPoints()
+	texture:SetPoint('TOPLEFT', check, 'TOPLEFT', inset, -inset)
+	texture:SetPoint('BOTTOMRIGHT', check, 'BOTTOMRIGHT', -inset, inset)
+	texture:SetBlendMode('BLEND')
+	texture:SetVertexColor(unpack(color))
+end
+
+function Skin.TipCheckGlyph(check, muted)
+	if not check._buiCheckInset then return end
+	local glyph = BUILib.GetLibMedia('check')
+	check:SetCheckedTexture(glyph)
+	check:SetDisabledCheckedTexture(glyph)
+	PlaceCheckGlyph(check, check:GetCheckedTexture(), muted and LABEL or TITLE)
+	PlaceCheckGlyph(check, check:GetDisabledCheckedTexture(), LABEL)
+end
+
+local function CheckBox(check, inset)
+	inset = inset or 4
+	Skin.TipShell(check, inset)
+	if check._buiCheckInset then return end
+	check._buiCheckInset = inset
+	HideStateTextures(check)
+	Skin.TipCheckGlyph(check, false)
+	Skin.TipFace(check.Text or check:GetFontString(), 'body')
+	Skin.HoverEdge(check)
+end
+
+function Skin.TipRoleButton(context, button)
+	if not button or button._buiRole then return end
+	button._buiRole = true
+	local check = button.checkButton or button.CheckButton
+	if check then
+		check:SetScale(1)
+		check:SetSize(18, 18)
+		context.CheckBox(check, 0)
+	end
+	context.Fade(button.shortageBorder)
+end
+
+local function Hide(texture)
+	texture:SetAlpha(0)
+end
+
+-- hand it a context's Fade and Blizzard's bar comes back when the skin goes off
+function Skin.TipSliderTrack(slider, Fade)
+	if not slider or slider._buiTrack then return end
+	Fade = Fade or Hide
+	local thumb = slider.Thumb or slider.GetThumbTexture and slider:GetThumbTexture()
+	for _, region in ipairs({ slider:GetRegions() }) do
+		if region ~= thumb and IsArt(region) then Fade(region) end
+	end
+
+	local track = Keep(slider:CreateTexture(nil, 'BACKGROUND'))
+	track:SetHeight(2)
+	track:SetPoint('LEFT', slider, 'LEFT', 0, 0)
+	track:SetPoint('RIGHT', slider, 'RIGHT', 0, 0)
+	Painter.Fill(track, 'skinBorder')
+	slider._buiTrack = track
+	if not thumb then return end
+
+	local fill = Keep(slider:CreateTexture(nil, 'BACKGROUND', nil, 1))
+	fill:SetHeight(2)
+	fill:SetPoint('LEFT', track, 'LEFT', 0, 0)
+	fill:SetPoint('RIGHT', thumb, 'CENTER', 0, 0)
+	Skin.SelectedTexture(fill, 1)
+end
+
+local THUMB_ALPHA = { rest = 0.35, hover = 0.6, drag = 0.85 }
+local TRACK_ART = { 'Begin', 'Middle', 'End' }
+
+local function ScrollStepper(button, rotation)
+	if not button or button._buiTipArrow then return end
+	local arrow = Skin.TipArrow(button, true, rotation)
+	arrow:SetSize(10, 10)
+	button:HookScript('OnEnter', function() PaintHoverGlyph(arrow) end)
+	button:HookScript('OnLeave', function() PaintIdleGlyph(arrow) end)
+end
+
+local function ScrollThumb(thumb)
+	local fill = Keep(thumb:CreateTexture(nil, 'OVERLAY'))
+	fill:SetPoint('TOPLEFT', thumb, 'TOPLEFT', 1, 0)
+	fill:SetPoint('BOTTOMRIGHT', thumb, 'BOTTOMRIGHT', -1, 0)
+	local isDragging = false
+	local function Paint(alpha)
+		if not isDragging then Skin.SelectedTexture(fill, alpha) end
+	end
+	thumb:HookScript('OnEnter', function() Paint(THUMB_ALPHA.hover) end)
+	thumb:HookScript('OnLeave', function() Paint(THUMB_ALPHA.rest) end)
+	thumb:HookScript('OnMouseDown', function()
+		Paint(THUMB_ALPHA.drag)
+		isDragging = true
+	end)
+	thumb:HookScript('OnMouseUp', function()
+		isDragging = false
+		Paint(thumb:IsMouseOver() and THUMB_ALPHA.hover or THUMB_ALPHA.rest)
+	end)
+	Paint(THUMB_ALPHA.rest)
+end
+
+local function ScrollBar(scrollBar, keepThumb)
+	if scrollBar._buiTipScroll then return end
+	scrollBar._buiTipScroll = true
+	local track = scrollBar.Track
+	if keepThumb then
+		scrollBar.Back.Texture:SetAlpha(0)
+		scrollBar.Forward.Texture:SetAlpha(0)
+		HideNamedArt(track, TRACK_ART)
+		return
+	end
+
+	Skin.FadeTree(scrollBar)
+	ScrollStepper(scrollBar.Back, math.pi)
+	ScrollStepper(scrollBar.Forward, 0)
+	if track and track.Thumb then ScrollThumb(track.Thumb) end
+end
+
+local function HideHelpButtons(frame, depth)
+	if frame:IsForbidden() then return end
 	for _, child in ipairs({ frame:GetChildren() }) do
-		if IsHelpPlateButton(child) then
+		if child.Ring and child.I and child:IsObjectType('Button') then
 			if not child._buiHelpHidden then
 				child._buiHelpHidden = true
 				child:SetAlpha(0)
 				child:EnableMouse(false)
 			end
 		elseif depth > 1 then
-			Skin.HideHelpButtons(child, depth - 1)
+			HideHelpButtons(child, depth - 1)
 		end
 	end
 end
 
-local PANEL_ART = { 'NineSlice', 'Bg', 'Border', 'Inset', 'TopTileStreaks', 'ScrollFrameBorder' }
-Skin.PANEL_ART = PANEL_ART
-local ROW_HIGHLIGHT_ALPHA = 0.08
-local ICON_CROP = 0.08
-
-function Skin.FlatTexture(texture, red, green, blue, alpha)
-	if not texture then return end
-	texture:SetColorTexture(red, green, blue, alpha)
+function Skin.HideHelpButtons(frame)
+	HideHelpButtons(frame, 4)
 end
 
-function Skin.SelectedTexture(texture, alpha)
-	if not texture then return end
-	texture:SetColorTexture(SELECTED_COLOR[1], SELECTED_COLOR[2], SELECTED_COLOR[3], alpha)
-end
+-- the ones in skip hang off each other, moving them all would add up
+function Skin.PadVertical(frame, top, bottom, skip)
+	if frame._buiPadded then return end
+	frame._buiPadded = true
+	local anchors = {}
+	for index = 1, frame:GetNumPoints() do anchors[index] = { frame:GetPoint(index) } end
 
-function Skin.RowHighlight(button, alpha)
-	Skin.SelectedTexture(button.GetHighlightTexture and button:GetHighlightTexture(), alpha or ROW_HIGHLIGHT_ALPHA)
-end
-
-function Skin.CropIcon(icon)
-	if icon then icon:SetTexCoord(ICON_CROP, 1 - ICON_CROP, ICON_CROP, 1 - ICON_CROP) end
-end
-
-local function LayoutIconEdges(edges, icon, thickness)
-	edges[1]:ClearAllPoints()
-	edges[1]:SetPoint('BOTTOMLEFT', icon, 'TOPLEFT', -thickness, 0); edges[1]:SetPoint('BOTTOMRIGHT', icon, 'TOPRIGHT', thickness, 0); edges[1]:SetHeight(thickness)
-	edges[2]:ClearAllPoints()
-	edges[2]:SetPoint('TOPLEFT', icon, 'BOTTOMLEFT', -thickness, 0); edges[2]:SetPoint('TOPRIGHT', icon, 'BOTTOMRIGHT', thickness, 0); edges[2]:SetHeight(thickness)
-	edges[3]:ClearAllPoints()
-	edges[3]:SetPoint('TOPRIGHT', icon, 'TOPLEFT', 0, thickness); edges[3]:SetPoint('BOTTOMRIGHT', icon, 'BOTTOMLEFT', 0, -thickness); edges[3]:SetWidth(thickness)
-	edges[4]:ClearAllPoints()
-	edges[4]:SetPoint('TOPLEFT', icon, 'TOPRIGHT', 0, thickness); edges[4]:SetPoint('BOTTOMLEFT', icon, 'BOTTOMRIGHT', 0, -thickness); edges[4]:SetWidth(thickness)
-end
-
-local function IconEdgeAligner(edges, icon, state)
-	return function(left, right, top, bottom, pixel)
-		local size = math.max(1, math.floor(state.thickness / pixel + 0.5)) * pixel
-		local innerLeft = BUILib.Widget.SnapX(left, pixel) - left
-		local innerRight = BUILib.Widget.SnapX(right, pixel) - right
-		local innerTop = BUILib.Widget.SnapY(top, pixel) - top
-		local innerBottom = BUILib.Widget.SnapY(bottom, pixel) - bottom
-		edges[1]:SetPoint('BOTTOMLEFT', icon, 'TOPLEFT', innerLeft - size, innerTop); edges[1]:SetPoint('BOTTOMRIGHT', icon, 'TOPRIGHT', innerRight + size, innerTop); edges[1]:SetHeight(size)
-		edges[2]:SetPoint('TOPLEFT', icon, 'BOTTOMLEFT', innerLeft - size, innerBottom); edges[2]:SetPoint('TOPRIGHT', icon, 'BOTTOMRIGHT', innerRight + size, innerBottom); edges[2]:SetHeight(size)
-		edges[3]:SetPoint('TOPRIGHT', icon, 'TOPLEFT', innerLeft, innerTop + size); edges[3]:SetPoint('BOTTOMRIGHT', icon, 'BOTTOMLEFT', innerLeft, innerBottom - size); edges[3]:SetWidth(size)
-		edges[4]:SetPoint('TOPLEFT', icon, 'TOPRIGHT', innerRight, innerTop + size); edges[4]:SetPoint('BOTTOMLEFT', icon, 'BOTTOMRIGHT', innerRight, innerBottom - size); edges[4]:SetWidth(size)
+	for _, anchor in ipairs(anchors) do
+		local point, relativeTo, relativePoint, x, y = unpack(anchor, 1, 5)
+		local amount = 0
+		if point:find('^TOP') then amount = -top end
+		if point:find('^BOTTOM') then amount = bottom end
+		if amount ~= 0 and not skip[relativeTo] then frame:SetPoint(point, relativeTo, relativePoint, x, y + amount) end
 	end
 end
 
-local function PaintIconEdges(icon)
-	if not icon._buiIconState.custom then BUILib.Skin.SetEdgeColor(icon._buiIconFrame, PANEL_EDGE) end
+function Skin.TipTab(tab, fused)
+	BUILib.Skin.Tab(tab, TAB_STYLE, fused)
 end
 
-function Skin.TipIconFrame(parent, icon, thickness)
-	if not icon or icon._buiIconFrame then return end
-	local edges = {}
-	for edgeIndex = 1, 4 do edges[edgeIndex] = Keep(parent:CreateTexture(nil, 'OVERLAY')) end
-	local state = { thickness = thickness or 1, custom = false }
-	LayoutIconEdges(edges, icon, state.thickness)
-	icon._buiIconFrame = edges
-	state.aligner = BUILib.Skin.PixelAlign(parent, icon, IconEdgeAligner(edges, icon, state))
-	icon._buiIconState = state
-	Painter.Custom(icon, PaintIconEdges)
+function Skin.TipTabSelected(tab, selected)
+	BUILib.Skin.SetTabSelected(tab, selected)
 end
 
-function Skin.SquareIcon(parent, icon, thickness)
-	Skin.CropIcon(icon)
-	Skin.TipIconFrame(parent, icon, thickness)
+function Skin.SegmentButton(tab)
+	if tab._buiSegmentFill then return end
+	BUILib.Skin.StripButton(tab)
+	local fill = Keep(tab:CreateTexture(nil, 'BACKGROUND'))
+	fill:SetAllPoints(tab)
+	tab._buiSegmentFill = fill
 end
 
-function Skin.SetIconEdgeThickness(icon, thickness)
-	local edges = icon and icon._buiIconFrame
-	if not edges then return end
-	if thickness <= 0 then
-		for edgeIndex = 1, 4 do edges[edgeIndex]:Hide() end
+function Skin.SetSegmentSelected(tab, selected)
+	local fill = tab._buiSegmentFill
+	fill:SetShown(selected)
+	fill:SetColorTexture(unpack(CARD))
+
+	local fonts = ButtonFonts()
+	local font = selected and fonts.normal or fonts.disabled
+	tab:SetNormalFontObject(font)
+	tab:SetDisabledFontObject(font)
+	tab:SetHighlightFontObject(fonts.normal)
+end
+
+function Skin.SegmentText(text, bright)
+	local fonts = ButtonFonts()
+	text:SetFontObject(bright and fonts.normal or fonts.disabled)
+end
+
+function Skin.SegmentStrip(strip, tabs, width)
+	local height = Skin.DropdownHeight()
+	local tabWidth = (width - SEGMENT.pad * 2 - SEGMENT.gap * (#tabs - 1)) / #tabs
+	strip:SetSize(width, height)
+	Skin.TipShell(strip)
+	for index, tab in ipairs(tabs) do
+		Skin.SegmentButton(tab)
+		tab:SetSize(tabWidth, height - SEGMENT.pad * 2)
+		tab:ClearAllPoints()
+		tab:SetPoint('LEFT', strip, 'LEFT', SEGMENT.pad + (index - 1) * (tabWidth + SEGMENT.gap), 0)
+	end
+end
+
+local function PaintSegment(tab)
+	if not tab._buiSegment() then
+		tab._buiSegmentFill:Hide()
 		return
 	end
-	for edgeIndex = 1, 4 do edges[edgeIndex]:Show() end
-	local state = icon._buiIconState
-	state.thickness = thickness
-	LayoutIconEdges(edges, icon, thickness)
-	BUILib.Skin.Realign(state.aligner)
+	Skin.SetSegmentSelected(tab, tab.isSelected == true)
+	tab.Text:SetPoint('CENTER', tab, 'CENTER', 0, 0)
 end
 
-local iconEdgeColor = { 0, 0, 0, 1 }
+local function SizeSegment(tab)
+	if not tab._buiSegment() then return end
+	tab.Text:SetWidth(0)
+	tab:SetSize(math.ceil(tab.Text:GetStringWidth()) + SEGMENT.textPad * 2, Skin.DropdownHeight() - SEGMENT.pad * 2)
+end
 
-function Skin.SetIconEdgeColor(icon, red, green, blue)
-	local edges = icon and icon._buiIconFrame
-	if not edges then return end
-	if red then
-		local secret = IsSecret(red) or IsSecret(green) or IsSecret(blue)
-		if not secret and icon._buiEdgeR == red and icon._buiEdgeG == green and icon._buiEdgeB == blue then return end
-		if secret then
-			icon._buiEdgeR, icon._buiEdgeG, icon._buiEdgeB = nil, nil, nil
-		else
-			icon._buiEdgeR, icon._buiEdgeG, icon._buiEdgeB = red, green, blue
+local function SegmentTabs(tabSystem, Enabled)
+	tabSystem.spacing = SEGMENT.gap
+	tabSystem.leftPadding, tabSystem.rightPadding = SEGMENT.pad, SEGMENT.pad
+	tabSystem.topPadding, tabSystem.bottomPadding = SEGMENT.pad, SEGMENT.pad
+	for _, tab in ipairs(tabSystem.tabs) do
+		if not tab._buiSegment then
+			Skin.SegmentButton(tab)
+			tab._buiSegment = Enabled
+			hooksecurefunc(tab, 'SetTabSelected', PaintSegment)
+			hooksecurefunc(tab, 'UpdateTabWidth', SizeSegment)
 		end
-		iconEdgeColor[1], iconEdgeColor[2], iconEdgeColor[3] = red, green, blue
-		icon._buiIconState.custom = true
-		BUILib.Skin.SetEdgeColor(edges, iconEdgeColor)
-	else
-		if icon._buiEdgeR == false then return end
-		icon._buiEdgeR, icon._buiEdgeG, icon._buiEdgeB = false, nil, nil
-		icon._buiIconState.custom = false
-		BUILib.Skin.SetEdgeColor(edges, PANEL_EDGE)
+		PaintSegment(tab)
+		SizeSegment(tab)
 	end
+	tabSystem:MarkDirty()
 end
 
-function Skin.SetIconEdgeQuality(icon, border)
-	if border and border:IsShown() then
-		Skin.SetIconEdgeColor(icon, border:GetVertexColor())
-	else
-		Skin.SetIconEdgeColor(icon)
-	end
-end
-
-function Skin.SetIconEdgeRarity(icon, quality)
-	local color = quality and quality > 1 and ITEM_QUALITY_COLORS[quality]
-	if color then
-		Skin.SetIconEdgeColor(icon, color.r, color.g, color.b)
-	else
-		Skin.SetIconEdgeColor(icon)
-	end
-end
-
-function Skin.SetIconEdgeItemQuality(icon, item)
-	Skin.SetIconEdgeRarity(icon, item and C_Item.GetItemQualityByID(item))
-end
-
-function Skin.TipShellEdges(frame, edge)
-	if edge == true then
-		BUILib.Skin.SetShellEdges(frame, SELECTED_COLOR)
-	elseif edge then
-		BUILib.Skin.SetShellEdges(frame, edge)
-	else
-		BUILib.Skin.SetShellEdges(frame, PANEL_EDGE)
-	end
-end
-
-local SIDE_TAB_WIDTH, SIDE_TAB_HEIGHT = 30, 40
-local SIDE_TAB_GAP = 4
-local SIDE_TAB_EDGE_GAP = 2
-local SIDE_TAB_SELECTED_ALPHA = 0.1
-local SIDE_TAB_DIM_ALPHA = 0.55
-local NO_OPTIONS = {}
-local SIDE_TAB_ICON_KEYS = { 'Icon' }
-
+-- Blizzard nudges the icon a little on every press
 local function CenterSideTabIcon(icon)
 	if icon._buiCentering then return end
-	local point, _, relativePoint, offsetX, offsetY = icon:GetPoint(1)
-	if point == 'CENTER' and relativePoint == 'CENTER' and offsetX == 0 and offsetY == 0 then return end
+	local point, _, relativePoint, x, y = icon:GetPoint(1)
+	if point == 'CENTER' and relativePoint == 'CENTER' and x == 0 and y == 0 then return end
 	icon._buiCentering = true
 	icon:ClearAllPoints()
 	icon:SetPoint('CENTER')
@@ -1197,56 +1204,47 @@ local function PaintSideTab(tab)
 	if not tab._buiSideLive then return end
 	local selected = tab._buiSideActive
 	tab._buiSideSelected:SetShown(selected)
-	BUILib.Skin.SetShellEdges(tab, selected and SELECTED_COLOR or PANEL_EDGE)
+	Skin.TipShellEdges(tab, selected)
 	if not tab._buiSideDim then return end
-	local alpha = (selected or tab._buiSideHovered) and 1 or SIDE_TAB_DIM_ALPHA
+	local alpha = (selected or tab._buiSideHovered) and 1 or SIDE_TAB.dimAlpha
 	for _, icon in ipairs(tab._buiSideIcons) do icon:SetAlpha(alpha) end
 end
 
-local SideTabEnter = function(tab)
-	tab._buiSideHovered = true
-	PaintSideTab(tab)
-end
-
-local SideTabLeave = function(tab)
-	tab._buiSideHovered = false
-	PaintSideTab(tab)
-end
-
-function Skin.SideTab(context, tab, options)
-	if not tab then return end
-	options = options or NO_OPTIONS
-	if not tab._buiSideTab then
-		tab._buiSideTab = true
-		local icons = {}
-		for _, key in ipairs(options.iconKeys or SIDE_TAB_ICON_KEYS) do
-			local icon = Keep(tab[key])
-			if icon then
-				if options.crop then Skin.CropIcon(icon) end
-				if options.iconWidth then icon:SetSize(options.iconWidth, options.iconHeight or options.iconWidth) end
-				CenterSideTabIcon(icon)
-				hooksecurefunc(icon, 'SetPoint', CenterSideTabIcon)
-				icons[#icons + 1] = icon
-			end
+local function SideTabIcons(tab, options)
+	local icons = {}
+	for _, key in ipairs(options.iconKeys or { 'Icon' }) do
+		local icon = Keep(tab[key])
+		if icon then
+			if options.crop then Skin.CropIcon(icon) end
+			if options.iconWidth then icon:SetSize(options.iconWidth, options.iconHeight or options.iconWidth) end
+			CenterSideTabIcon(icon)
+			hooksecurefunc(icon, 'SetPoint', CenterSideTabIcon)
+			table.insert(icons, icon)
 		end
-		tab._buiSideIcons = icons
-		tab._buiSideDim = options.dim
-		Keep(tab.IconOverlay)
-		if tab.TabGlow then FitToTab(tab.TabGlow, tab) end
-		local selected = tab:CreateTexture(nil, 'ARTWORK', nil, -1)
-		FitToTab(selected, tab)
-		selected:Hide()
-		tab._buiSideSelected = selected
-		tab:HookScript('OnEnter', SideTabEnter)
-		tab:HookScript('OnLeave', SideTabLeave)
 	end
-	tab._buiSideLive = true
-	tab:SetSize(options.width or SIDE_TAB_WIDTH, options.height or SIDE_TAB_HEIGHT)
-	context.FadeRegions(tab)
-	context.Shell(tab)
-	Skin.SelectedTexture(tab._buiSideSelected, SIDE_TAB_SELECTED_ALPHA)
-	if tab.TabGlow then Skin.SelectedTexture(tab.TabGlow, SIDE_TAB_SELECTED_ALPHA) end
-	PaintSideTab(tab)
+	return icons
+end
+
+local function BuildSideTab(tab, options)
+	tab._buiSideTab = true
+	tab._buiSideIcons = SideTabIcons(tab, options)
+	tab._buiSideDim = options.dim
+	Keep(tab.IconOverlay)
+	if tab.TabGlow then FitToTab(tab.TabGlow, tab) end
+
+	local selected = tab:CreateTexture(nil, 'ARTWORK', nil, -1)
+	FitToTab(selected, tab)
+	selected:Hide()
+	tab._buiSideSelected = selected
+
+	tab:HookScript('OnEnter', function()
+		tab._buiSideHovered = true
+		PaintSideTab(tab)
+	end)
+	tab:HookScript('OnLeave', function()
+		tab._buiSideHovered = false
+		PaintSideTab(tab)
+	end)
 end
 
 function Skin.SetSideTabSelected(tab, selected)
@@ -1255,8 +1253,7 @@ function Skin.SetSideTabSelected(tab, selected)
 	PaintSideTab(tab)
 end
 
-function Skin.ResetSideTab(tab)
-	if not tab or not tab._buiSideTab then return end
+local function ResetSideTab(tab)
 	tab._buiSideLive = false
 	tab._buiSideSelected:Hide()
 	if not tab._buiSideDim then return end
@@ -1266,282 +1263,598 @@ end
 function Skin.LayoutSideTabs(host, tabs, topOffset)
 	local previous
 	for _, tab in ipairs(tabs) do
-		if tab and tab._buiSideTab and tab:IsShown() then
+		if tab._buiSideTab and tab:IsShown() then
 			tab:ClearAllPoints()
 			if previous then
-				tab:SetPoint('TOPLEFT', previous, 'BOTTOMLEFT', 0, -SIDE_TAB_GAP)
+				tab:SetPoint('TOPLEFT', previous, 'BOTTOMLEFT', 0, -SIDE_TAB.gap)
 			else
-				tab:SetPoint('TOPLEFT', host, 'TOPRIGHT', SIDE_TAB_EDGE_GAP, topOffset)
+				tab:SetPoint('TOPLEFT', host, 'TOPRIGHT', SIDE_TAB.edgeGap, topOffset)
 			end
 			previous = tab
 		end
 	end
 end
 
-local TEXT_BOX_PAD = 6
-local TABLE_HEADER_ART = { 'Left', 'Middle', 'Right' }
-
-local function OnSideTabChecked(tab, checked)
-	Skin.SetSideTabSelected(tab, checked == true)
+local function Safely(run, ...)
+	return xpcall(run, geterrorhandler(), ...)
 end
 
-local function NewContext(enabled)
-	local fadedArt, shelled, owned, sideTabs = {}, {}, {}, {}
-	local generation = 0
-	local context = { enabled = enabled }
+local tabStrips = {}
 
-	local function Fade(object)
-		if not object or fadedArt[object] or not object.SetAlpha then return end
-		fadedArt[object] = true
+function Skin.RefreshTabStrip(frame)
+	local strip = tabStrips[frame]
+	if not strip or not strip.context.Enabled() then return end
+	BUILib.Skin.RefreshTabStrip(frame, strip.tabs, strip.anchor)
+end
+
+local function OnTabsChanged(frame)
+	if tabStrips[frame] then Safely(Skin.RefreshTabStrip, frame) end
+end
+
+local function OnTabResized(tab)
+	OnTabsChanged(tab:GetParent())
+end
+
+local function HookTabs()
+	hooksecurefunc('PanelTemplates_UpdateTabs', OnTabsChanged)
+	hooksecurefunc('PanelTemplates_ShowTab', OnTabsChanged)
+	hooksecurefunc('PanelTemplates_HideTab', OnTabsChanged)
+	hooksecurefunc('PanelTemplates_TabResize', OnTabResized)
+end
+
+function Skin.RegisterTabStrip(frame, tabs, context, anchor)
+	if not next(tabStrips) then HookTabs() end
+	tabStrips[frame] = { tabs = tabs, context = context, anchor = anchor }
+	for _, tab in ipairs(tabs) do context.Tab(tab, true) end
+	Skin.RefreshTabStrip(frame)
+end
+
+local tabSystems = {}
+
+function Skin.RefreshTabSystem(tabSystem)
+	local strip = tabSystems[tabSystem]
+	if not strip or not strip.context.Enabled() then return end
+	for _, tab in ipairs(tabSystem.tabs) do
+		strip.context.Tab(tab, strip.panel ~= nil)
+		Skin.TipTabSelected(tab, tab.isSelected == true)
+	end
+	if strip.panel then
+		BUILib.Skin.LayoutTabStrip(strip.panel, tabSystem.tabs)
+	else
+		BUILib.Skin.LayoutTabStrip(tabSystem, tabSystem.tabs, 'TOPLEFT', 0, 0)
+	end
+end
+
+local function OnTabSystemChanged(tabSystem)
+	Safely(Skin.RefreshTabSystem, tabSystem)
+end
+
+function Skin.RegisterTabSystem(tabSystem, context, panel)
+	if not tabSystem or tabSystems[tabSystem] then return end
+	tabSystems[tabSystem] = { context = context, panel = panel }
+	hooksecurefunc(tabSystem, 'SetTabVisuallySelected', OnTabSystemChanged)
+	hooksecurefunc(tabSystem, 'Layout', OnTabSystemChanged)
+	Skin.RefreshTabSystem(tabSystem)
+end
+
+local CATEGORY_ART = { 'NormalTexture', 'Lines', 'SelectedTexture', 'HighlightTexture' }
+
+function Skin.TipCategoryButton(context, button, scale)
+	for _, key in ipairs(CATEGORY_ART) do context.Refade(button[key]) end
+	context.Card(button, 1)
+	Skin.SetActiveEdge(button, button.SelectedTexture:IsShown())
+	Skin.TipButtonFonts(button, scale)
+end
+
+local CATEGORY_TEXT_LEFT = { 8, 24, 36 }
+local CATEGORY_GUIDES = { 13, 25 }
+local flatCategories = setmetatable({}, { __mode = 'k' })
+
+local function CategoryLine(button, role)
+	return Keep(Painter.Fill(button:CreateTexture(nil, 'ARTWORK'), role))
+end
+
+local function CategoryWash(button, layer, alpha)
+	local wash = Keep(button:CreateTexture(nil, layer))
+	wash:SetAllPoints()
+	wash:SetColorTexture(1, 1, 1, alpha)
+	return wash
+end
+
+local function NewFlatCategory(button)
+	local parts = { guides = {} }
+	parts.hover = CategoryWash(button, 'HIGHLIGHT', 0.06)
+	parts.fill = CategoryWash(button, 'BACKGROUND', 0.07)
+	parts.bar = CategoryLine(button, 'skinTitle')
+	parts.bar:SetPoint('TOPLEFT')
+	parts.bar:SetPoint('BOTTOMLEFT')
+	parts.bar:SetWidth(2)
+	for depth, x in ipairs(CATEGORY_GUIDES) do
+		local guide = CategoryLine(button, 'skinBorder')
+		guide:SetPoint('TOPLEFT', x, 0)
+		guide:SetPoint('BOTTOMLEFT', x, 0)
+		PixelUtil.SetWidth(guide, 1, 1)
+		parts.guides[depth] = guide
+	end
+	parts.rule = CategoryLine(button, 'skinBorder')
+	parts.rule:SetPoint('LEFT')
+	parts.rule:SetPoint('RIGHT')
+	PixelUtil.SetHeight(parts.rule, 1, 1)
+	return parts
+end
+
+local function HideCategoryParts(parts)
+	parts.hover:Hide()
+	parts.fill:Hide()
+	parts.bar:Hide()
+	parts.rule:Hide()
+	for _, guide in ipairs(parts.guides) do guide:Hide() end
+end
+
+-- the list hands the same button to a category one time and a divider the next
+local function BlankCategory(context, button)
+	local parts = flatCategories[button] or NewFlatCategory(button)
+	flatCategories[button] = parts
+	parts.context = context
+	HideCategoryParts(parts)
+	return parts
+end
+
+function Skin.HideFlatCategory(button)
+	local parts = flatCategories[button]
+	if parts then HideCategoryParts(parts) end
+end
+
+function Skin.HideFlatCategories(context)
+	for _, parts in pairs(flatCategories) do
+		if parts.context == context then HideCategoryParts(parts) end
+	end
+end
+
+function Skin.FlatCategoryRule(context, button)
+	BlankCategory(context, button).rule:Show()
+end
+
+function Skin.FlatCategoryButton(context, button, level, selected, picked, scale)
+	local parts = BlankCategory(context, button)
+	for _, key in ipairs(CATEGORY_ART) do context.Refade(button[key]) end
+	Skin.HideTipShell(button)
+	Skin.TipButtonFonts(button, scale)
+	if level > 1 and not selected then button:SetNormalFontObject(button:GetDisabledFontObject()) end
+	button.Text:SetJustifyH('LEFT')
+	button.Text:SetPoint('LEFT', button, 'LEFT', CATEGORY_TEXT_LEFT[level], 0)
+
+	parts.hover:Show()
+	parts.fill:SetShown(picked)
+	parts.bar:SetShown(picked)
+	for depth, guide in ipairs(parts.guides) do guide:SetShown(level > depth) end
+end
+
+function Skin.ForEachScrollFrame(box, callback)
+	if not box or not box.ForEachFrame or not box:GetView() then return end
+	box:ForEachFrame(callback)
+end
+
+function Skin.SweepScrollBox(scrollBox, callback)
+	if not scrollBox or scrollBox._buiSweep then return end
+	scrollBox._buiSweep = true
+	local function Sweep(box)
+		Skin.ForEachScrollFrame(box, callback)
+	end
+	hooksecurefunc(scrollBox, 'Update', Sweep)
+	Sweep(scrollBox)
+end
+
+local function FlatHighlight(highlight)
+	if not highlight then return end
+	highlight:SetBlendMode('BLEND')
+	highlight:SetColorTexture(1, 1, 1, 0.15)
+end
+
+function Skin.TipIconButton(button)
+	if not button or button:IsForbidden() or not button.Icon then return end
+	local icon, selected = button.Icon, button.SelectedTexture
+	if not button._buiIconButton then
+		button._buiIconButton = true
+		local highlight = button.Highlight or button.GetHighlightTexture and button:GetHighlightTexture()
+		for _, region in ipairs({ button:GetRegions() }) do
+			if IsArt(region) and region ~= icon and region ~= highlight and region ~= selected then region:SetAlpha(0) end
+		end
+		Skin.SquareIcon(button, icon)
+		FlatHighlight(highlight)
+	end
+	if not selected then return end
+	selected:SetBlendMode('BLEND')
+	Skin.SelectedTexture(selected, 0.15)
+end
+
+function Skin.SweepIconSelector(selector)
+	Skin.ForEachScrollFrame(selector and selector.ScrollBox, Skin.TipIconButton)
+end
+
+function Skin.TipIconSelector(context, selector)
+	if not selector then return end
+	context.FadeArt(selector)
+	context.Shell(selector)
+	context.ScrollBar(selector.ScrollBar)
+	Skin.SweepScrollBox(selector.ScrollBox, function(button)
+		if context.Enabled() then Skin.TipIconButton(button) end
+	end)
+	if not selector.UpdateAllSelectedTextures or selector._buiSelectionHook then return end
+	selector._buiSelectionHook = true
+	hooksecurefunc(selector, 'UpdateAllSelectedTextures', function()
+		if context.Enabled() then Skin.SweepIconSelector(selector) end
+	end)
+end
+
+local function SkinPickedIcon(context, button)
+	for _, region in ipairs({ button:GetRegions() }) do
+		if IsArt(region) and region ~= button.Icon and region ~= button.Highlight then context.Fade(region) end
+	end
+	Skin.SquareIcon(button, button.Icon)
+	FlatHighlight(button.Highlight)
+end
+
+local ICON_NAME_ART = { 'IconSelectorPopupNameLeft', 'IconSelectorPopupNameMiddle', 'IconSelectorPopupNameRight' }
+
+function Skin.TipIconPopup(context, popup)
+	if not popup or popup:IsForbidden() then return end
+	local border = popup.BorderBox
+	context.Fade(popup.BG)
+	context.FadeArt(border)
+	Skin.TipFont(border.EditBoxHeaderText, 'label')
+	Skin.TipFont(border.IconSelectionText, 'label')
+
+	local editBox = border.IconSelectorEditBox
+	for _, key in ipairs(ICON_NAME_ART) do context.Fade(editBox[key]) end
+	context.EditBox(editBox)
+	context.Dropdown(border.IconTypeDropdown)
+
+	local picked = border.SelectedIconArea
+	SkinPickedIcon(context, picked.SelectedIconButton)
+	Skin.TipFont(picked.SelectedIconText.SelectedIconHeader, 'label')
+	context.Face(picked.SelectedIconText.SelectedIconDescription)
+
+	context.Button(border.OkayButton)
+	context.Button(border.CancelButton)
+	context.Shell(popup)
+	Skin.TipIconSelector(context, popup.IconSelector)
+end
+
+-- seconds left next to a prompt, on every text added to it
+function Skin.Countdown(SecondsLeft, color)
+	local countdown, texts = {}, {}
+	local ticker
+
+	function countdown.Stop()
+		if ticker then ticker:Cancel() end
+		ticker = nil
+		for _, text in ipairs(texts) do text:SetText('') end
+	end
+
+	local function Tick()
+		local seconds = SecondsLeft()
+		if seconds <= 0 then return countdown.Stop() end
+		for _, text in ipairs(texts) do BUILib.Skin.SetCountdownText(text, math.round(seconds), color) end
+	end
+
+	function countdown.Start()
+		countdown.Stop()
+		if SecondsLeft() <= 0 then return end
+		ticker = C_Timer.NewTicker(1, Tick)
+		Tick()
+	end
+
+	function countdown.Add(text)
+		table.insert(texts, text)
+		if ticker then Tick() end
+	end
+	return countdown
+end
+
+-- everything a skin changed, so it can be put back when it gets switched off
+local function AddFades(context)
+	local faded, owned = {}, {}
+
+	function context.Fade(object)
+		if not object or faded[object] or not object.SetAlpha then return end
+		faded[object] = true
 		object:SetAlpha(0)
 	end
 
-	local function FadeRegions(frame)
+	-- for the ones Blizzard lights up again
+	function context.Refade(object)
+		context.Fade(object)
+		object:SetAlpha(0)
+	end
+
+	function context.FadeRegions(frame)
 		if not frame or not frame.GetRegions then return end
 		for _, region in ipairs({ frame:GetRegions() }) do
-			if region:IsObjectType('Texture') and not region.__buiSkin then Fade(region) end
+			if IsArt(region) then context.Fade(region) end
 		end
 	end
 
-	local function FadeKeys(frame, keys)
+	function context.FadeKeys(frame, keys)
 		if not frame then return end
-		for keyIndex = 1, #keys do
-			local child = frame[keys[keyIndex]]
+		for _, key in ipairs(keys) do
+			local child = frame[key]
 			if child and child.IsObjectType then
 				if child:IsObjectType('Texture') then
-					Fade(child)
+					context.Fade(child)
 				else
-					FadeRegions(child)
-					Fade(child.NineSlice)
+					context.FadeRegions(child)
+					context.Fade(child.NineSlice)
 				end
 			end
 		end
 	end
 
-	local function FadeArt(frame)
-		if not frame then return end
-		FadeRegions(frame)
-		FadeKeys(frame, PANEL_ART)
+	function context.FadeArt(frame)
+		context.FadeRegions(frame)
+		context.FadeKeys(frame, Skin.PANEL_ART)
 	end
 
-	local function FadeStates(button)
-		for getterIndex = 1, #STATE_TEXTURE_GETTERS do
-			local texture = button[STATE_TEXTURE_GETTERS[getterIndex]](button)
-			if texture then
-				Fade(texture)
-				texture:SetAlpha(0)
-			end
+	function context.FadeStates(button)
+		for _, getter in ipairs(STATE_TEXTURES) do
+			local texture = button[getter](button)
+			if texture then context.Refade(texture) end
 		end
 	end
 
-	local function Once(frame, skin)
-		if frame._buiGeneration == generation then return end
-		skin(frame)
-		frame._buiGeneration = generation
+	function context.Own(texture)
+		owned[Keep(texture)] = true
+		return texture
 	end
 
-	local function Shell(frame, inset)
+	function context.Line(parent, reference, vertical, startInset, endInset, layer, role)
+		local line = context.Own(Painter.Fill(parent:CreateTexture(nil, layer or 'ARTWORK'), role or 'skinBorder'))
+		BUILib.Skin.PixelLine(line, reference, vertical, startInset, endInset)
+		return line
+	end
+
+	function context.ShowOwned(shown)
+		for texture in pairs(owned) do texture:SetShown(shown) end
+	end
+
+	function context.Unfade()
+		for object in pairs(faded) do object:SetAlpha(1) end
+		wipe(faded)
+	end
+end
+
+local function AddText(context)
+	function context.Face(fontString)
+		Skin.TipFace(fontString, 'body')
+	end
+
+	function context.FaceOnce(fontString)
+		if not fontString or fontString._buiFaced then return end
+		fontString._buiFaced = true
+		Skin.TipFace(fontString, 'body')
+	end
+
+	function context.Title(fontString)
+		Skin.TipFont(fontString, 'title')
+	end
+
+	function context.Body(fontString)
+		Skin.TipFont(fontString, 'body')
+	end
+end
+
+local TEXT_BOX_PAD = 6
+local TABLE_HEADER_ART = { 'Left', 'Middle', 'Right' }
+
+local function AddControls(context)
+	local shelled = {}
+
+	function context.Shell(frame, inset)
 		if not frame then return end
 		shelled[frame] = true
 		Skin.TipShell(frame, inset)
 		Skin.HideHelpButtons(frame)
 	end
 
-	local function Button(button)
-		if not button then return end
-		shelled[button] = true
-		Skin.TipButton(button)
-	end
-
-	local function Close(button)
-		if button then Skin.TipClose(button) end
-	end
-
-	local function Card(row, inset)
+	function context.Card(row, inset)
 		if not row then return end
 		shelled[row] = true
 		Skin.CardRow(row, inset)
 	end
 
-	local function Dropdown(dropdown, keepHeight)
+	function context.Button(button, scale)
+		if not button then return end
+		shelled[button] = true
+		Skin.TipButton(button, scale)
+	end
+
+	function context.ToolButton(button, inset)
+		context.FadeStates(button)
+		context.Shell(button, inset)
+		Skin.HoverEdge(button)
+	end
+
+	function context.PageButton(button, direction)
+		Skin.TipPageButton(button, direction)
+		for _, region in ipairs({ button:GetRegions() }) do
+			if region:IsObjectType('FontString') then context.Body(region) end
+		end
+	end
+
+	function context.Paging(paging)
+		Skin.TipPageButtons(paging.PrevPageButton, paging.NextPageButton)
+		context.Body(paging.PageText)
+	end
+
+	function context.CollapseButton(button)
+		context.Fade(button:GetHighlightTexture())
+		CollapseButton(button, context.Enabled)
+	end
+
+	function context.Dropdown(dropdown, keepHeight)
 		if not dropdown then return end
 		shelled[dropdown] = true
 		Skin.TipDropdown(dropdown, nil, keepHeight)
 	end
 
-	local function TextDropdown(dropdown, keepHeight)
-		Dropdown(dropdown, keepHeight)
-		Skin.TipFont(dropdown.Text, 'body')
+	function context.TextDropdown(dropdown, keepHeight)
+		context.Dropdown(dropdown, keepHeight)
+		context.Body(dropdown.Text)
 	end
 
-	local function EditBox(editBox, inset)
+	function context.EditBox(editBox, inset)
 		if not editBox then return end
 		shelled[editBox] = true
-		TipEditBox(editBox, nil, inset)
+		EditBox(editBox, inset)
 	end
 
-	local function CheckBox(check, inset)
-		if not check then return end
-		shelled[check] = true
-		TipCheckBox(check, inset)
-	end
-
-	local function TextBox(frame)
+	-- the big ones that scroll, some keep the edit box a level down
+	function context.TextBox(frame)
 		if not frame then return end
-		if frame.SetFont then
-			EditBox(frame)
-			return
-		end
-		FadeRegions(frame)
-		Shell(frame)
+		if frame.SetFont then return context.EditBox(frame) end
+		context.FadeRegions(frame)
+		context.Shell(frame)
+
 		local editBox = frame.EditBox
-		if not (editBox and editBox.SetFont) then return end
-		Skin.TipFace(editBox, 'body')
+		if not editBox or not editBox.SetFont then return end
+		context.Face(editBox)
 		editBox:SetTextInsets(TEXT_BOX_PAD, TEXT_BOX_PAD, TEXT_BOX_PAD, TEXT_BOX_PAD)
 		local instructions = editBox.Instructions
-		if instructions then
-			instructions:ClearAllPoints()
-			instructions:SetPoint('TOPLEFT', editBox, 'TOPLEFT', TEXT_BOX_PAD, -TEXT_BOX_PAD)
-			instructions:SetPoint('TOPRIGHT', editBox, 'TOPRIGHT', -TEXT_BOX_PAD, -TEXT_BOX_PAD)
-		end
+		if not instructions then return end
+		instructions:ClearAllPoints()
+		instructions:SetPoint('TOPLEFT', editBox, 'TOPLEFT', TEXT_BOX_PAD, -TEXT_BOX_PAD)
+		instructions:SetPoint('TOPRIGHT', editBox, 'TOPRIGHT', -TEXT_BOX_PAD, -TEXT_BOX_PAD)
 	end
 
-	local function ScrollBar(scrollBar, keepThumb)
-		if scrollBar then TipScrollBar(scrollBar, keepThumb) end
+	function context.CheckBox(check, inset)
+		if not check then return end
+		shelled[check] = true
+		CheckBox(check, inset)
 	end
 
-	local function Tab(tab, fused)
-		if not tab then return end
-		shelled[tab] = true
-		Skin.TipTab(tab, fused)
+	function context.ScrollBar(scrollBar, keepThumb)
+		if scrollBar then ScrollBar(scrollBar, keepThumb) end
 	end
 
-	local function Face(fontString)
-		if fontString then Skin.TipFace(fontString, 'body') end
-	end
-
-	local function FaceOnce(fontString)
-		if not fontString or fontString._buiFaced then return end
-		fontString._buiFaced = true
-		Skin.TipFace(fontString, 'body')
-	end
-
-	local function Title(fontString)
-		if fontString then Skin.TipFont(fontString, 'title') end
-	end
-
-	local function Body(fontString)
-		if fontString then Skin.TipFont(fontString, 'body') end
-	end
-
-	local function ToolButton(button, inset)
-		FadeStates(button)
-		Shell(button, inset)
-		Skin.HoverEdge(button)
-	end
-
-	local function TableHeader(header)
+	function context.TableHeader(header)
 		if header._buiTableHeader then return end
 		header._buiTableHeader = true
-		FadeKeys(header, TABLE_HEADER_ART)
-		Fade(header:GetHighlightTexture())
+		context.FadeKeys(header, TABLE_HEADER_ART)
+		context.Fade(header:GetHighlightTexture())
 		Skin.TipFont(header.Text, 'label')
 		Painter.Tint(header.Arrow, 'skinTitle')
 	end
 
-	local function PageButton(button, direction)
-		Skin.TipPageButton(button, direction)
-		for _, region in ipairs({ button:GetRegions() }) do
-			if region:IsObjectType('FontString') then Body(region) end
+	function context.HideShells()
+		for frame in pairs(shelled) do Skin.HideTipShell(frame) end
+	end
+
+	function context.Tab(tab, fused)
+		if not tab then return end
+		shelled[tab] = true
+		Skin.TipTab(tab, fused)
+	end
+end
+
+local function AddSideTabs(context)
+	local sideTabs = {}
+
+	function context.SideTab(tab, options)
+		sideTabs[tab] = true
+		if not tab._buiSideTab then BuildSideTab(tab, options) end
+		tab._buiSideLive = true
+		tab:SetSize(options.width or SIDE_TAB.width, options.height or SIDE_TAB.height)
+		context.FadeRegions(tab)
+		context.Shell(tab)
+		Skin.SelectedTexture(tab._buiSideSelected, SIDE_TAB.selectedAlpha)
+		Skin.SelectedTexture(tab.TabGlow, SIDE_TAB.selectedAlpha)
+		PaintSideTab(tab)
+	end
+
+	function context.CheckedSideTab(tab, options)
+		if not sideTabs[tab] then context.Hook(tab, 'SetChecked', Skin.SetSideTabSelected) end
+		context.SideTab(tab, options)
+	end
+
+	function context.ResetSideTabs()
+		for tab in pairs(sideTabs) do ResetSideTab(tab) end
+	end
+end
+
+local function NewContext(id, info)
+	local context = { info = info, Safely = Safely, Keep = Keep }
+	local generation = 0
+
+	function context.Enabled()
+		return Skin.IsSkinEnabled(id)
+	end
+
+	function context.Guard(run)
+		return function(...)
+			if context.Enabled() then Safely(run, ...) end
 		end
 	end
 
-	local function Paging(paging)
-		Skin.TipPageButtons(paging.PrevPageButton, paging.NextPageButton)
-		Body(paging.PageText)
+	-- context.Hook('GlobalFunction', run) works too
+	function context.Hook(target, method, run)
+		if run then
+			hooksecurefunc(target, method, context.Guard(run))
+		else
+			hooksecurefunc(target, context.Guard(method))
+		end
 	end
 
-	local function SideTab(tab, options)
-		sideTabs[tab] = true
-		Skin.SideTab(context, tab, options)
+	AddFades(context)
+	AddText(context)
+	AddControls(context)
+	AddSideTabs(context)
+
+	-- once until the skin goes off, then again
+	function context.Once(frame, skin)
+		if frame._buiGeneration == generation then return end
+		skin(frame)
+		frame._buiGeneration = generation
 	end
 
-	local function CheckedSideTab(tab, options)
-		if not sideTabs[tab] then context.Hook(tab, 'SetChecked', OnSideTabChecked) end
-		SideTab(tab, options)
+	function context.SegmentTabs(tabSystem)
+		context.Shell(tabSystem)
+		SegmentTabs(tabSystem, context.Enabled)
 	end
 
-	local function Chrome(frame, closeButton)
-		FadeArt(frame)
-		if frame.PortraitContainer then Fade(frame.PortraitContainer.portrait) end
-		Shell(frame)
+	function context.Chrome(frame, closeButton)
+		context.FadeArt(frame)
+		if frame.PortraitContainer then context.Fade(frame.PortraitContainer.portrait) end
+		context.Shell(frame)
 		if frame.TitleContainer then
 			Skin.LeftTitle(frame)
 		else
-			Title(frame.TitleText)
+			context.Title(frame.TitleText)
 		end
-		Close(closeButton or frame.CloseButton)
+		context.Close(closeButton or frame.CloseButton)
+
 		local maximize = frame.MaximizeMinimizeFrame or frame.MaximizeMinimize or frame.MaximizeMinimizeButton
 		if not maximize then return end
 		Skin.TipPageButton(maximize.MaximizeButton, 'expand')
 		Skin.TipPageButton(maximize.MinimizeButton, 'condense')
 	end
+	context.Close = Skin.TipClose
 
-	local function Own(texture)
-		owned[Keep(texture)] = true
-		return texture
-	end
-
-	local function ShowOwned(shown)
-		for texture in pairs(owned) do texture:SetShown(shown) end
-	end
-
-	local function Line(parent, reference, vertical, startInset, endInset, layer, role)
-		local line = Own(Painter.Fill(parent:CreateTexture(nil, layer or 'ARTWORK'), role or 'skinBorder'))
-		BUILib.Skin.PixelLine(line, reference, vertical, startInset, endInset)
-		return line
-	end
-
-	local function SegmentTabs(tabSystem)
-		Shell(tabSystem)
-		Skin.SegmentTabs(tabSystem, enabled)
-	end
-
-	local function CollapseButton(button)
-		Fade(button:GetHighlightTexture())
-		TipCollapseButton(button, enabled)
-	end
-
-	local function Restore()
+	function context.Restore()
 		generation = generation + 1
-		for object in pairs(fadedArt) do object:SetAlpha(1) end
-		wipe(fadedArt)
-		for frame in pairs(shelled) do Skin.HideTipShell(frame) end
-		for tab in pairs(sideTabs) do Skin.ResetSideTab(tab) end
-		ShowOwned(false)
+		context.Unfade()
+		context.HideShells()
+		context.ResetSideTabs()
+		context.ShowOwned(false)
 	end
-
-	context.Fade, context.FadeRegions, context.FadeKeys, context.FadeArt, context.FadeStates = Fade, FadeRegions, FadeKeys, FadeArt, FadeStates
-	context.Shell, context.Button, context.Close, context.Dropdown, context.Card = Shell, Button, Close, Dropdown, Card
-	context.TextDropdown, context.ToolButton, context.TableHeader = TextDropdown, ToolButton, TableHeader
-	context.EditBox, context.CheckBox, context.TextBox, context.ScrollBar, context.Tab = EditBox, CheckBox, TextBox, ScrollBar, Tab
-	context.Face, context.FaceOnce, context.Title, context.Body, context.Restore = Face, FaceOnce, Title, Body, Restore
-	context.Chrome, context.Own, context.Keep, context.ShowOwned, context.CollapseButton = Chrome, Own, Keep, ShowOwned, CollapseButton
-	context.SegmentTabs, context.SideTab, context.CheckedSideTab, context.Once, context.Line = SegmentTabs, SideTab, CheckedSideTab, Once, Line
-	context.PageButton, context.Paging = PageButton, Paging
 	return context
 end
 
 local waitingWindows = {}
-local watchingAddons = false
-
-local function Safely(handler, ...)
-	return xpcall(handler, geterrorhandler(), ...)
-end
+local isWatchingAddons = false
 
 local function ApplyWindow(window)
 	local frame = _G[window.name]
-	if not frame or frame:IsForbidden() or not frame:IsShown() or not window.enabled() then return end
+	if not frame or frame:IsForbidden() or not frame:IsShown() or not window.Enabled() then return end
 	if not window.skinned then
 		window.skinned = true
 		if window.skin then Safely(window.skin, frame) end
@@ -1555,7 +1868,7 @@ local function InstallWindow(window)
 	waitingWindows[window] = nil
 	window.installed = true
 	if window.install then Safely(window.install, frame) end
-	if window.enable and window.enabled() then Safely(window.enable, frame) end
+	if window.enable and window.Enabled() then Safely(window.enable, frame) end
 	frame:HookScript('OnShow', function() ApplyWindow(window) end)
 	ApplyWindow(window)
 	return true
@@ -1564,7 +1877,7 @@ end
 local function InstallWaiting()
 	for window in pairs(waitingWindows) do InstallWindow(window) end
 	if next(waitingWindows) then return end
-	watchingAddons = false
+	isWatchingAddons = false
 	BUI.Events:Unregister('ADDON_LOADED', 'Skin.Windows')
 end
 
@@ -1572,414 +1885,43 @@ local function WatchWindow(window)
 	if window.installed then
 		if window.enable then Safely(window.enable, _G[window.name]) end
 		ApplyWindow(window)
-	elseif not InstallWindow(window) then
-		waitingWindows[window] = true
-		if watchingAddons then return end
-		watchingAddons = true
-		BUI.Events:Register('ADDON_LOADED', 'Skin.Windows', InstallWaiting)
+		return
 	end
+	if InstallWindow(window) then return end
+
+	-- most of Blizzard's windows come with an addon that isn't loaded yet
+	waitingWindows[window] = true
+	if isWatchingAddons then return end
+	isWatchingAddons = true
+	BUI.Events:Register('ADDON_LOADED', 'Skin.Windows', InstallWaiting)
 end
 
 function Skin.Define(id, info)
-	local function Enabled() return Skin.IsSkinEnabled(id) end
-	local context = NewContext(Enabled)
+	local context = NewContext(id, info)
 	local windows, disablers = {}, {}
+	local isActive = false
 
-	local function Guard(handler)
-		return function(...)
-			if Enabled() then Safely(handler, ...) end
-		end
+	function context.Window(name, window)
+		window.name, window.Enabled = name, context.Enabled
+		table.insert(windows, window)
 	end
 
-	function context.Hook(target, method, handler)
-		local guarded = Guard(handler or method)
-		if handler then
-			hooksecurefunc(target, method, guarded)
-		else
-			hooksecurefunc(target, guarded)
-		end
+	function context.OnDisable(run)
+		table.insert(disablers, run)
 	end
 
-	function context.Window(name, spec)
-		spec.name, spec.enabled = name, Enabled
-		windows[#windows + 1] = spec
-	end
-
-	function context.OnDisable(callback)
-		disablers[#disablers + 1] = callback
-	end
-
-	context.Enabled, context.Guard, context.Safely, context.info = Enabled, Guard, Safely, info
-
-	local active = false
 	Skin.OnToggle(id, function(enabled)
 		if enabled then
-			active = true
+			isActive = true
 			context.ShowOwned(true)
 			for _, window in ipairs(windows) do WatchWindow(window) end
-			return
+		elseif isActive then
+			isActive = false
+			context.Restore()
+			for _, window in ipairs(windows) do window.skinned = false end
+			for _, run in ipairs(disablers) do run() end
 		end
-		if not active then return end
-		active = false
-		context.Restore()
-		for _, window in ipairs(windows) do window.skinned = false end
-		for _, callback in ipairs(disablers) do callback() end
 	end)
 	Skin.RegisterSkin(id, info)
 	return context
-end
-
-local tabStrips = {}
-local tabHooksInstalled = false
-
-function Skin.RefreshTabStrip(frame)
-	local strip = tabStrips[frame]
-	if not strip or not strip.context.enabled() then return end
-	BUILib.Skin.RefreshTabStrip(frame, strip.tabs, strip.anchor)
-end
-
-local function OnTabsChanged(frame)
-	if tabStrips[frame] then xpcall(Skin.RefreshTabStrip, geterrorhandler(), frame) end
-end
-
-local function OnTabResized(tab)
-	local parent = tab and tab.GetParent and tab:GetParent()
-	if parent and tabStrips[parent] then xpcall(Skin.RefreshTabStrip, geterrorhandler(), parent) end
-end
-
-local function InstallTabHooks()
-	if tabHooksInstalled then return end
-	tabHooksInstalled = true
-	hooksecurefunc('PanelTemplates_UpdateTabs', OnTabsChanged)
-	hooksecurefunc('PanelTemplates_ShowTab', OnTabsChanged)
-	hooksecurefunc('PanelTemplates_HideTab', OnTabsChanged)
-	hooksecurefunc('PanelTemplates_TabResize', OnTabResized)
-end
-
-function Skin.RegisterTabStrip(frame, tabs, context, anchor)
-	InstallTabHooks()
-	tabStrips[frame] = { frame = frame, tabs = tabs, context = context, anchor = anchor }
-	for tabIndex = 1, #tabs do context.Tab(tabs[tabIndex], true) end
-	Skin.RefreshTabStrip(frame)
-end
-
-local tabSystems = {}
-
-function Skin.RefreshTabSystem(tabSystem)
-	local strip = tabSystems[tabSystem]
-	if not strip or not strip.context.enabled() then return end
-	local tabs = tabSystem.tabs
-	for tabIndex = 1, #tabs do
-		local tab = tabs[tabIndex]
-		strip.context.Tab(tab, strip.panel ~= nil)
-		Skin.TipTabSelected(tab, tab.isSelected == true)
-	end
-	if strip.panel then
-		BUILib.Skin.LayoutTabStrip(strip.panel, tabs)
-	else
-		BUILib.Skin.LayoutTabStrip(tabSystem, tabs, 'TOPLEFT', 0, 0)
-	end
-end
-
-local function OnTabSystemChanged(tabSystem)
-	xpcall(Skin.RefreshTabSystem, geterrorhandler(), tabSystem)
-end
-
-function Skin.RegisterTabSystem(tabSystem, context, panel)
-	if not tabSystem or tabSystems[tabSystem] then return end
-	tabSystems[tabSystem] = { context = context, panel = panel }
-	hooksecurefunc(tabSystem, 'SetTabVisuallySelected', OnTabSystemChanged)
-	hooksecurefunc(tabSystem, 'Layout', OnTabSystemChanged)
-	Skin.RefreshTabSystem(tabSystem)
-end
-
-local ROLE_CHECK_SIZE = 18
-
-local CATEGORY_ART = { 'NormalTexture', 'Lines', 'SelectedTexture', 'HighlightTexture' }
-local CATEGORY_CARD_INSET = 1
-
-function Skin.TipCategoryButton(context, button, scale)
-	for _, key in ipairs(CATEGORY_ART) do
-		local texture = button[key]
-		context.Fade(texture)
-		texture:SetAlpha(0)
-	end
-	context.Card(button, CATEGORY_CARD_INSET)
-	Skin.SetActiveEdge(button, button.SelectedTexture:IsShown())
-	Skin.TipButtonFonts(button, scale)
-end
-
-local FLAT_CATEGORY = { textLeft = { 8, 24, 36 }, guideLeft = { 13, 25 }, bar = 2, hoverAlpha = 0.06, pickedAlpha = 0.07 }
-local flatCategoryParts = setmetatable({}, { __mode = 'k' })
-
-local function FlatCategoryLine(button, role)
-	return Keep(Painter.Fill(button:CreateTexture(nil, 'ARTWORK'), role))
-end
-
-local function FlatCategoryParts(button)
-	local parts = flatCategoryParts[button]
-	if parts then return parts end
-	parts = { guides = {} }
-	parts.hover = Keep(button:CreateTexture(nil, 'HIGHLIGHT'))
-	parts.hover:SetAllPoints()
-	Skin.FlatTexture(parts.hover, 1, 1, 1, FLAT_CATEGORY.hoverAlpha)
-	parts.fill = Keep(button:CreateTexture(nil, 'BACKGROUND'))
-	parts.fill:SetAllPoints()
-	Skin.FlatTexture(parts.fill, 1, 1, 1, FLAT_CATEGORY.pickedAlpha)
-	parts.bar = FlatCategoryLine(button, 'skinTitle')
-	parts.bar:SetPoint('TOPLEFT')
-	parts.bar:SetPoint('BOTTOMLEFT')
-	parts.bar:SetWidth(FLAT_CATEGORY.bar)
-	for depth, x in ipairs(FLAT_CATEGORY.guideLeft) do
-		local guide = FlatCategoryLine(button, 'skinBorder')
-		guide:SetPoint('TOPLEFT', x, 0)
-		guide:SetPoint('BOTTOMLEFT', x, 0)
-		PixelUtil.SetWidth(guide, 1, 1)
-		parts.guides[depth] = guide
-	end
-	parts.rule = FlatCategoryLine(button, 'skinBorder')
-	parts.rule:SetPoint('LEFT')
-	parts.rule:SetPoint('RIGHT')
-	PixelUtil.SetHeight(parts.rule, 1, 1)
-	flatCategoryParts[button] = parts
-	return parts
-end
-
-local function HideFlatCategoryParts(parts)
-	parts.hover:Hide()
-	parts.fill:Hide()
-	parts.bar:Hide()
-	parts.rule:Hide()
-	for _, guide in ipairs(parts.guides) do guide:Hide() end
-end
-
-function Skin.HideFlatCategory(button)
-	local parts = flatCategoryParts[button]
-	if parts then HideFlatCategoryParts(parts) end
-end
-
-function Skin.HideFlatCategories(context)
-	for _, parts in pairs(flatCategoryParts) do
-		if parts.context == context then HideFlatCategoryParts(parts) end
-	end
-end
-
-function Skin.FlatCategoryRule(context, button)
-	local parts = FlatCategoryParts(button)
-	parts.context = context
-	HideFlatCategoryParts(parts)
-	parts.rule:Show()
-end
-
-function Skin.FlatCategoryButton(context, button, level, selected, picked, scale)
-	local parts = FlatCategoryParts(button)
-	parts.context = context
-	HideFlatCategoryParts(parts)
-	for _, key in ipairs(CATEGORY_ART) do
-		local texture = button[key]
-		context.Fade(texture)
-		texture:SetAlpha(0)
-	end
-	Skin.HideTipShell(button)
-	Skin.TipButtonFonts(button, scale)
-	if level > 1 and not selected then button:SetNormalFontObject(button:GetDisabledFontObject()) end
-	button.Text:SetJustifyH('LEFT')
-	button.Text:SetPoint('LEFT', button, 'LEFT', FLAT_CATEGORY.textLeft[level], 0)
-	parts.hover:Show()
-	parts.fill:SetShown(picked)
-	parts.bar:SetShown(picked)
-	for depth, guide in ipairs(parts.guides) do guide:SetShown(level > depth) end
-end
-
-function Skin.TipRoleButton(context, button)
-	if not button or button._buiRole then return end
-	button._buiRole = true
-	local check = button.checkButton or button.CheckButton
-	if check then
-		check:SetScale(1)
-		check:SetSize(ROLE_CHECK_SIZE, ROLE_CHECK_SIZE)
-		context.CheckBox(check, 0)
-	end
-	context.Fade(button.shortageBorder)
-end
-
-local PAGE_ARROW_SIZE = 12
-local PAGE_ARROW_DISABLED_ALPHA = 0.35
-local PAGE_ROTATION = { previous = -math.pi / 2, next = math.pi / 2, up = math.pi, down = 0, expand = math.pi * 0.75, condense = -math.pi * 0.25 }
-
-local function PageArrowEnter(button)
-	if not button:IsEnabled() then return end
-	button._buiTipArrow:SetVertexColor(unpack(HoverColor()))
-end
-
-local function PageArrowLeave(button)
-	PaintIdleGlyph(button._buiTipArrow)
-end
-
-function Skin.RefreshPageButton(button)
-	local arrow = button and button._buiTipArrow
-	if arrow then arrow:SetAlpha(button:IsEnabled() and 1 or PAGE_ARROW_DISABLED_ALPHA) end
-end
-
-function Skin.TipPageButton(button, direction)
-	if not button or button._buiPageArrow then return end
-	button._buiPageArrow = true
-	FadeStateTextures(button)
-	local arrow = Skin.TipArrow(button, true, PAGE_ROTATION[direction] or 0)
-	arrow:SetSize(PAGE_ARROW_SIZE, PAGE_ARROW_SIZE)
-	PageArrowLeave(button)
-	button:HookScript('OnEnter', PageArrowEnter)
-	button:HookScript('OnLeave', PageArrowLeave)
-	Skin.RefreshPageButton(button)
-end
-
-local RefreshStepper = Skin.RefreshPageButton
-
-function Skin.TipStepper(button, direction)
-	if not button or button._buiStepper then return end
-	button._buiStepper = true
-	Skin.TipPageButton(button, direction)
-	button:HookScript('OnEnable', RefreshStepper)
-	button:HookScript('OnDisable', RefreshStepper)
-end
-
-function Skin.TipPageButtons(previousButton, nextButton)
-	Skin.TipPageButton(previousButton, 'previous')
-	Skin.TipPageButton(nextButton, 'next')
-end
-
-function Skin.RefreshPageButtons(previousButton, nextButton)
-	Skin.RefreshPageButton(previousButton)
-	Skin.RefreshPageButton(nextButton)
-end
-
-local SLIDER_TRACK_HEIGHT = 2
-
-function Skin.TipSliderTrack(slider)
-	if not slider or slider._buiTrack then return end
-	local thumb = slider.Thumb or (slider.GetThumbTexture and slider:GetThumbTexture())
-	for _, region in ipairs({ slider:GetRegions() }) do
-		if region ~= thumb and region:IsObjectType('Texture') and not region.__buiSkin then region:SetAlpha(0) end
-	end
-	local track = Keep(slider:CreateTexture(nil, 'BACKGROUND'))
-	track:SetHeight(SLIDER_TRACK_HEIGHT)
-	track:SetPoint('LEFT', slider, 'LEFT', 0, 0)
-	track:SetPoint('RIGHT', slider, 'RIGHT', 0, 0)
-	Painter.Fill(track, 'skinBorder')
-	if thumb then
-		local fill = Keep(slider:CreateTexture(nil, 'BACKGROUND', nil, 1))
-		fill:SetHeight(SLIDER_TRACK_HEIGHT)
-		fill:SetPoint('LEFT', track, 'LEFT', 0, 0)
-		fill:SetPoint('RIGHT', thumb, 'CENTER', 0, 0)
-		Skin.SelectedTexture(fill, 1)
-	end
-	slider._buiTrack = track
-end
-
-local function MuteNavArrowArt(button)
-	if not button._buiTipArrow:IsShown() then return end
-	button.NormalTexture:SetAlpha(0)
-	button.PushedTexture:SetAlpha(0)
-end
-
-function Skin.TipNavArrow(button)
-	if not button or button._buiPageArrow then return end
-	button.Art:SetAlpha(0)
-	Skin.TipPageButton(button, 'down')
-	button:HookScript('OnEnter', MuteNavArrowArt)
-end
-
-function Skin.ForEachScrollFrame(box, callback)
-	if not box or not box.ForEachFrame or not box:GetView() then return end
-	box:ForEachFrame(callback)
-end
-
-function Skin.SweepScrollBox(scrollBox, callback)
-	if not scrollBox or scrollBox._buiSweep then return end
-	scrollBox._buiSweep = true
-	local function Sweep(box) Skin.ForEachScrollFrame(box, callback) end
-	hooksecurefunc(scrollBox, 'Update', Sweep)
-	Sweep(scrollBox)
-end
-
-local ICON_HOVER_ALPHA = 0.15
-local ICON_SELECTED_ALPHA = 0.15
-local ICON_POPUP_EDIT_ART = { 'IconSelectorPopupNameLeft', 'IconSelectorPopupNameMiddle', 'IconSelectorPopupNameRight' }
-
-function Skin.TipIconButton(button)
-	if not button or button:IsForbidden() then return end
-	local icon = button.Icon
-	if not icon then return end
-	local highlight = button.Highlight or (button.GetHighlightTexture and button:GetHighlightTexture())
-	if not button._buiIconButton then
-		button._buiIconButton = true
-		for _, region in ipairs({ button:GetRegions() }) do
-			if region ~= icon and region ~= highlight and region ~= button.SelectedTexture and region:IsObjectType('Texture') and not region.__buiSkin then
-				region:SetAlpha(0)
-			end
-		end
-		Skin.SquareIcon(button, icon)
-		if highlight then
-			highlight:SetBlendMode('BLEND')
-			Skin.FlatTexture(highlight, 1, 1, 1, ICON_HOVER_ALPHA)
-		end
-	end
-	local selected = button.SelectedTexture
-	if selected then
-		selected:SetBlendMode('BLEND')
-		Skin.SelectedTexture(selected, ICON_SELECTED_ALPHA)
-	end
-end
-
-function Skin.SweepIconSelector(selector)
-	Skin.ForEachScrollFrame(selector and selector.ScrollBox, Skin.TipIconButton)
-end
-
-function Skin.TipIconSelector(context, selector)
-	if not selector then return end
-	context.FadeArt(selector)
-	context.Shell(selector)
-	context.ScrollBar(selector.ScrollBar)
-	Skin.SweepScrollBox(selector.ScrollBox, function(button)
-		if context.enabled() then Skin.TipIconButton(button) end
-	end)
-	if selector.UpdateAllSelectedTextures and not selector._buiSelectionHook then
-		selector._buiSelectionHook = true
-		hooksecurefunc(selector, 'UpdateAllSelectedTextures', function(host)
-			if context.enabled() then Skin.SweepIconSelector(host) end
-		end)
-	end
-end
-
-local function TipSelectedIcon(context, button)
-	local icon = button.Icon
-	for _, region in ipairs({ button:GetRegions() }) do
-		if region ~= icon and region ~= button.Highlight and region:IsObjectType('Texture') and not region.__buiSkin then context.Fade(region) end
-	end
-	Skin.SquareIcon(button, icon)
-	if button.Highlight then
-		button.Highlight:SetBlendMode('BLEND')
-		Skin.FlatTexture(button.Highlight, 1, 1, 1, ICON_HOVER_ALPHA)
-	end
-end
-
-function Skin.TipIconPopup(context, popup)
-	if not popup or popup:IsForbidden() then return end
-	context.Fade(popup.BG)
-	local border = popup.BorderBox
-	context.FadeArt(border)
-	Skin.TipFont(border.EditBoxHeaderText, 'label')
-	Skin.TipFont(border.IconSelectionText, 'label')
-	local editBox = border.IconSelectorEditBox
-	for keyIndex = 1, #ICON_POPUP_EDIT_ART do context.Fade(editBox[ICON_POPUP_EDIT_ART[keyIndex]]) end
-	context.EditBox(editBox)
-	context.Dropdown(border.IconTypeDropdown)
-	local area = border.SelectedIconArea
-	TipSelectedIcon(context, area.SelectedIconButton)
-	Skin.TipFont(area.SelectedIconText.SelectedIconHeader, 'label')
-	context.Face(area.SelectedIconText.SelectedIconDescription)
-	context.Button(border.OkayButton)
-	context.Button(border.CancelButton)
-	context.Shell(popup)
-	Skin.TipIconSelector(context, popup.IconSelector)
 end

@@ -1,74 +1,36 @@
 local _, BUI = ...
-local IsSecret = BUI.Tools.IsSecretValue
-local CDM    = BUI.CDM
+
+local CDM = BUI.CDM
 local Modals = BUI.BUILibClient.Modals
+local IsSecret, SafeNum = BUI.Tools.IsSecretValue, BUI.Tools.SafeNum
 
-local SafeNum = BUI.Tools.SafeNum
-local COOLDOWN_VIEWER_CVAR = 'cooldownViewerEnabled'
-local LAYOUT_SETTLE_SECONDS = 5
-local DATA_CHANGED_CALLBACK = 'CooldownViewerSettings.OnDataChanged'
+local VIEWER_CVAR = 'cooldownViewerEnabled'
+local DATA_CHANGED = 'CooldownViewerSettings.OnDataChanged'
+local callbackOwner = {}
 
-local viewerDataLoaded = false
-local pendingUtilityDone
-local dataChangedOwner = {}
+local isDataLoaded = false
+local waitingDone
 
-BUI.Events:Once('COOLDOWN_VIEWER_DATA_LOADED', 'CDM.Checks', function()
-	viewerDataLoaded = true
-end)
-
-local function AnyViewerEnabled(db)
+local function AnyViewerEnabled()
 	for _, key in ipairs(CDM.VIEWER_KEYS) do
-		if db.cdm[key].enabled then return true end
-	end
-	return false
-end
-
-local function CollectSpellIDs(key)
-	local spellIDSet = {}
-	for frame in CDM.ViewerItems(key) do
-		local cooldownInfo = frame.cooldownInfo
-		if cooldownInfo then
-			local spellID, overrideID = CDM.CooldownSpellIDs(cooldownInfo)
-			if spellID    then spellIDSet[spellID]    = true end
-			if overrideID then spellIDSet[overrideID] = true end
-			local linked = cooldownInfo.linkedSpellIDs
-			if linked and not IsSecret(linked) then
-				for _, linkedID in ipairs(linked) do
-					local id = SafeNum(linkedID)
-					if id then spellIDSet[id] = true end
-				end
-			end
-		end
-	end
-	return spellIDSet
-end
-
-local function IsSpellCoveredBySet(cooldownInfo, spellIDSet)
-	local spellID, overrideID = CDM.CooldownSpellIDs(cooldownInfo)
-	if spellID and spellIDSet[spellID] then return true end
-	if overrideID and spellIDSet[overrideID] then return true end
-	local linked = cooldownInfo.linkedSpellIDs
-	if linked and not IsSecret(linked) then
-		for _, linkedID in ipairs(linked) do
-			local id = SafeNum(linkedID)
-			if id and spellIDSet[id] then return true end
-		end
+		if CDM.IsViewerEnabled(key) then return true end
 	end
 	return false
 end
 
 function CDM.CheckDisabled(done)
-	if not AnyViewerEnabled(BUI.GetDB()) or C_CVar.GetCVarBool(COOLDOWN_VIEWER_CVAR) then done() return end
+	if not AnyViewerEnabled() or C_CVar.GetCVarBool(VIEWER_CVAR) then return done() end
 
-	C_Timer.After(LAYOUT_SETTLE_SECONDS, function()
-		if C_CVar.GetCVarBool(COOLDOWN_VIEWER_CVAR) then done() return end
+	-- look again once the login has settled
+	C_Timer.After(5, function()
+		if C_CVar.GetCVarBool(VIEWER_CVAR) then return done() end
 		Modals.Confirm({
-			title       = 'Cooldown Manager Disabled',
-			message     = "Blizzard's Cooldown Manager is turned off.\nBluUI's CDM requires it. Enable and reload?",
+			title = 'Cooldown Manager Disabled',
+			message = "Blizzard's Cooldown Manager is turned off.\nBluUI's CDM requires it. Enable and reload?",
 			confirmText = 'Enable & Reload',
-			cancelText  = 'Close',
-			onConfirm   = function()
-				SetCVar(COOLDOWN_VIEWER_CVAR, '1')
+			cancelText = 'Close',
+			onConfirm = function()
+				SetCVar(VIEWER_CVAR, '1')
 				BUI.Reload()
 			end,
 			onCancel = done,
@@ -76,43 +38,57 @@ function CDM.CheckDisabled(done)
 	end)
 end
 
-local function ViewersReady()
-	return viewerDataLoaded and CooldownViewerSettings:GetDataProvider() ~= nil
+local function AddSpells(spells, cooldownInfo)
+	if not cooldownInfo then return spells end
+	local spellID, overrideID = CDM.CooldownSpellIDs(cooldownInfo)
+	if spellID then spells[spellID] = true end
+	if overrideID then spells[overrideID] = true end
+
+	local linked = cooldownInfo.linkedSpellIDs
+	if not linked or IsSecret(linked) then return spells end
+	for _, linkedID in ipairs(linked) do
+		if SafeNum(linkedID) then spells[linkedID] = true end
+	end
+	return spells
+end
+
+local function SharesSpell(cooldownInfo, spells)
+	for spellID in pairs(AddSpells({}, cooldownInfo)) do
+		if spells[spellID] then return true end
+	end
+	return false
+end
+
+local function UtilityHasOwnSpells()
+	local essential = {}
+	for item in CDM.ViewerItems('essential') do AddSpells(essential, item.cooldownInfo) end
+	for item in CDM.ViewerItems('utility') do
+		if CDM.CooldownSpellIDs(item.cooldownInfo) and not SharesSpell(item.cooldownInfo, essential) then return true end
+	end
+	return false
+end
+
+local function OpenCooldownSettings()
+	CooldownViewerSettings:SetShown(true)
 end
 
 local function PromptForUtility(done)
-	local essentialSpellIDs = CollectSpellIDs('essential')
-
-	local hasUniqueUtilitySpell = false
-	for frame in CDM.ViewerItems('utility') do
-		local cooldownInfo = frame.cooldownInfo
-		if CDM.CooldownSpellIDs(cooldownInfo) and not IsSpellCoveredBySet(cooldownInfo, essentialSpellIDs) then
-			hasUniqueUtilitySpell = true
-			break
-		end
-	end
-
-	if not hasUniqueUtilitySpell then done() return end
-
+	if not UtilityHasOwnSpells() then return done() end
 	Modals.CardPicker({
-		title   = 'Utility Cooldowns Detected',
+		title = 'Utility Cooldowns Detected',
 		message = "Your Cooldown Manager (/cdm) has spells in its Utility section, but BluUI's Utility Viewer is turned off (/bui > CDM > Utility Viewer). Those spells are not shown anywhere until you pick one of these.",
 		cards = {
 			{
 				recommended = true,
-				icon        = 134063,
-				title       = 'Open Cooldown Manager',
-				desc        = 'Move the spells from the Utility section into Essential, where the Essential Viewer shows them.',
-				onClick     = function()
-					C_Timer.After(0, function()
-						CooldownViewerSettings:SetShown(true)
-					end)
-				end,
+				icon = 134063,
+				title = 'Open Cooldown Manager',
+				desc = 'Move the spells from the Utility section into Essential, where the Essential Viewer shows them.',
+				onClick = function() C_Timer.After(0, OpenCooldownSettings) end,
 			},
 			{
-				icon    = 136243,
-				title   = 'Enable Utility Viewer',
-				desc    = "Turn on BluUI's Utility Viewer (/bui > CDM > Utility Viewer) and reload the UI.",
+				icon = 136243,
+				title = 'Enable Utility Viewer',
+				desc = "Turn on BluUI's Utility Viewer (/bui > CDM > Utility Viewer) and reload the UI.",
 				onClick = function()
 					BUI.GetDB().cdm.utility.enabled = true
 					BUI.Reload()
@@ -123,21 +99,23 @@ local function PromptForUtility(done)
 	})
 end
 
-local function OnViewerDataChanged()
-	C_Timer.After(0, function()
-		local done = pendingUtilityDone
-		if not done or not ViewersReady() then return end
-		pendingUtilityDone = nil
-		EventRegistry:UnregisterCallback(DATA_CHANGED_CALLBACK, dataChangedOwner)
-		PromptForUtility(done)
-	end)
+local function AreViewersReady()
+	return isDataLoaded and CooldownViewerSettings:GetDataProvider() ~= nil
+end
+
+local function PromptWhenReady()
+	local done = waitingDone
+	if not done or not AreViewersReady() then return end
+	waitingDone = nil
+	EventRegistry:UnregisterCallback(DATA_CHANGED, callbackOwner)
+	PromptForUtility(done)
 end
 
 function CDM.CheckUtilityPrompt(done)
-	local db = BUI.GetDB()
-	if not AnyViewerEnabled(db) then done() return end
-	if db.cdm.utility.enabled then done() return end
-	if ViewersReady() then PromptForUtility(done) return end
-	pendingUtilityDone = done
-	EventRegistry:RegisterCallback(DATA_CHANGED_CALLBACK, OnViewerDataChanged, dataChangedOwner)
+	if not AnyViewerEnabled() or CDM.IsViewerEnabled('utility') then return done() end
+	if AreViewersReady() then return PromptForUtility(done) end
+	waitingDone = done
+	EventRegistry:RegisterCallback(DATA_CHANGED, function() C_Timer.After(0, PromptWhenReady) end, callbackOwner)
 end
+
+BUI.Events:Once('COOLDOWN_VIEWER_DATA_LOADED', 'CDM.Checks', function() isDataLoaded = true end)

@@ -58,11 +58,6 @@ local rareScannerSearch
 local navCorner
 local searchRoom
 
-local function RefreshExtras()
-	BUI.WorldMapLabels.Refresh()
-	BUI.WorldMapInstancePins.Refresh()
-end
-
 local function ClearArt(texture)
 	if not texture or clearedArt[texture] ~= nil then return end
 	clearedArt[texture] = texture:GetAtlas() or false
@@ -565,7 +560,7 @@ context.OnDisable(function()
 	if _G.TomTom and TomTom.ShowHideWorldCoords and _G.TomTomWorldFrame then TomTom:ShowHideWorldCoords() end
 end)
 
-Skin.OnToggle('worldmap', RefreshExtras)
+Skin.OnToggle('worldmap', BUI.WorldMapOverlay.RefreshAll)
 
 local function ExtraOption(label, key)
 	return {
@@ -573,7 +568,7 @@ local function ExtraOption(label, key)
 		get = function() return BUI.GetDB().interface[key] == true end,
 		set = function(value)
 			BUI.GetDB().interface[key] = value
-			RefreshExtras()
+			BUI.WorldMapOverlay.RefreshAll()
 		end,
 	}
 end

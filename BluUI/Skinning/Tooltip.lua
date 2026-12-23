@@ -1006,7 +1006,7 @@ function context.info.buildBoards(ui, parent, width, item)
 			{ slot = 'box', compact = true, min = 0, max = 100, step = 1, get = Read('opacity'), set = Store('opacity'), default = Shipped('opacity') },
 		}, Guard(Tooltip.Repaint))
 		panel:AddTools('Border', 'A thin line around the tooltip', {
-			{ kind = 'onoff', get = Read('border'), set = Store('border'), default = Shipped('border') },
+			{ get = Read('border'), set = Store('border'), default = Shipped('border') },
 		}, Guard(Tooltip.Repaint))
 		panel:AddTools('Color', 'The color of that line', {
 			nested = true,
@@ -1018,12 +1018,12 @@ function context.info.buildBoards(ui, parent, width, item)
 		panel:AddTools('Item quality', 'Items use their quality color', {
 			nested = true,
 			disabled = BorderOff,
-			{ kind = 'onoff', get = Read('qualityBorder'), set = Store('qualityBorder'), default = Shipped('qualityBorder') },
+			{ get = Read('qualityBorder'), set = Store('qualityBorder'), default = Shipped('qualityBorder') },
 		})
 		panel:AddTools('Class color', 'Players use their class color', {
 			nested = true,
 			disabled = BorderOff,
-			{ kind = 'onoff', get = Read('classBorder'), set = Store('classBorder'), default = Shipped('classBorder') },
+			{ get = Read('classBorder'), set = Store('classBorder'), default = Shipped('classBorder') },
 		})
 		return { panel }
 	end

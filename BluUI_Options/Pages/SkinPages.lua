@@ -52,6 +52,7 @@ local function RegisterSkinPage(id, title, icon, inSidebar)
 				spec.tabs = { { label = title, build = function(ui, _, parent, width) return info.buildBoards(ui, parent, width) end } }
 				Layout.TablePage(page:GetTab(1), { window = Window() }, spec)
 			end
+			pageFrame._page = page
 			page:AutoRefresh()
 		end,
 	})

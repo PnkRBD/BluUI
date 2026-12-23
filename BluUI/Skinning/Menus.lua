@@ -1,160 +1,127 @@
 local _, BUI = ...
 
-local next = next
-local pairs = pairs
-local ipairs = ipairs
-local wipe = wipe
-
 local BUILib = BluUI.BUILibClient
 local Skin = BUI.Skinning
+local PALETTE = Skin.PALETTE
 
-local ARROW_TEXTURE = 130940
-local WHITE_TEXTURE = 'Interface\\Buttons\\WHITE8X8'
-local CHECK_TEXTURE = BUILib.GetLibMedia('check')
-local ROUND_TEXTURE = BUILib.GetLibMedia('circle_mask')
-local MARK = { box = 14, tick = 12, dot = 6, textGap = 7 }
-local MENU_FILL = {}
-local LOADOUT_MENU_TAG = 'MENU_CLASS_TALENT_PROFILE'
-local BLIZZARD_CHECK = 'UI%-CheckBox%-Check'
+local WHITE = 'Interface/Buttons/WHITE8X8'
+local SUBMENU_ARROW = 130940
+local CHECK = BUILib.GetLibMedia('check')
+local CIRCLE = BUILib.GetLibMedia('circle_mask')
+local TEXT_GAP = 7
 
 local context = Skin.Define('menus', {
 	name = 'Context Menus',
 	description = 'Dark theme for right-click and dropdown menus.',
-	icon = 'Interface\\Icons\\INV_Misc_Note_01',
+	icon = 'Interface/Icons/INV_Misc_Note_01',
 })
-local Enabled = context.Enabled
+local Enabled, Hook = context.Enabled, context.Hook
 
-local function MenuFill()
-	local panel = Skin.PALETTE.panel
-	MENU_FILL[1], MENU_FILL[2], MENU_FILL[3], MENU_FILL[4] = panel[1], panel[2], panel[3], 1
-	return MENU_FILL
-end
-
-local function OnePixel(region)
-	return PixelUtil.GetNearestPixelSize(1, region:GetEffectiveScale(), 1)
-end
-
-local function Paint(texture, color, size)
+local function PaintMark(texture, color, size, sublevel)
 	texture:SetVertexColor(color[1], color[2], color[3], 1)
 	texture:SetSize(size, size)
+	texture:SetDrawLayer('ARTWORK', sublevel)
+	texture:ClearAllPoints()
 end
 
-local function PaintSelection(frame, round)
-	local box = frame.leftTexture1
-	if round then
-		BUILib.Widget.SetGlyph(box, ROUND_TEXTURE)
+local function PaintSelection(row, isRadio)
+	local box, mark = row.leftTexture1, row.leftTexture2
+	if isRadio then
+		BUILib.Widget.SetGlyph(box, CIRCLE)
 	else
-		box:SetTexture(WHITE_TEXTURE)
+		box:SetTexture(WHITE)
 	end
-	Paint(box, Skin.PALETTE.edge, MARK.box)
-	box:SetDrawLayer('ARTWORK', 0)
-	box:ClearAllPoints()
+	PaintMark(box, PALETTE.edge, 14, 0)
 	box:SetPoint('LEFT')
-	frame.fontString:SetPoint('LEFT', box, 'RIGHT', MARK.textGap, 0)
-	local mark = frame.leftTexture2
+	row.fontString:SetPoint('LEFT', box, 'RIGHT', TEXT_GAP, 0)
 	if not mark then return end
-	BUILib.Widget.SetGlyph(mark, round and ROUND_TEXTURE or CHECK_TEXTURE)
-	Paint(mark, Skin.SELECTED_COLOR, round and MARK.dot or MARK.tick)
-	mark:SetDrawLayer('ARTWORK', 2)
-	mark:ClearAllPoints()
+
+	BUILib.Widget.SetGlyph(mark, isRadio and CIRCLE or CHECK)
+	PaintMark(mark, Skin.SELECTED_COLOR, isRadio and 6 or 12, 2)
 	mark:SetPoint('CENTER', box, 'CENTER')
 end
 
-local function OnCheckbox(_, frame)
-	PaintSelection(frame, false)
+local function OnDivider(row)
+	local line = row:GetRegions()
+	line:SetColorTexture(PALETTE.edge[1], PALETTE.edge[2], PALETTE.edge[3], 1)
+	line:SetHeight(PixelUtil.GetNearestPixelSize(1, line:GetEffectiveScale(), 1))
 end
 
-local function OnRadio(_, frame)
-	PaintSelection(frame, true)
-end
-
-local function RestoreRadio(button)
-	if not Enabled() then return end
-	local box, fontString = button.leftTexture1, button.fontString
-	box:Show()
-	if button.leftTexture2 then button.leftTexture2:Show() end
-	fontString:SetPoint('LEFT', box, 'RIGHT', MARK.textGap, 0)
-	fontString:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGBA())
-	for _, region in ipairs({ button:GetRegions() }) do
-		if region ~= fontString and region:IsObjectType('FontString') and (region:GetText() or ''):find(BLIZZARD_CHECK) then region:Hide() end
+local function OnAttachTexture(compositor)
+	for _, piece in pairs(compositor.attachments) do
+		if piece:IsObjectType('Texture') and piece:GetTexture() == SUBMENU_ARROW then piece:SetVertexColor(1, 1, 1) end
 	end
 end
 
-local function OnLoadoutMenu(_, rootDescription)
-	for _, description in rootDescription:EnumerateElementDescriptions() do
+-- the talent loadout menu hides our radio and writes its own check into a text
+local function RestoreRadio(row)
+	if not Enabled() then return end
+	local box, fontString = row.leftTexture1, row.fontString
+	box:Show()
+	if row.leftTexture2 then row.leftTexture2:Show() end
+	fontString:SetPoint('LEFT', box, 'RIGHT', TEXT_GAP, 0)
+	fontString:SetTextColor(HIGHLIGHT_FONT_COLOR:GetRGBA())
+	for _, region in ipairs({ row:GetRegions() }) do
+		if region ~= fontString and region:IsObjectType('FontString') and (region:GetText() or ''):find('UI-CheckBox-Check', 1, true) then region:Hide() end
+	end
+end
+
+local function OnLoadoutMenu(_, menuDescription)
+	for _, description in menuDescription:EnumerateElementDescriptions() do
 		if description:IsRadio() then description:AddInitializer(RestoreRadio) end
 	end
 end
 
-local function OnDivider(frame)
-	local divider = frame:GetRegions()
-	local edge = Skin.PALETTE.edge
-	divider:SetColorTexture(edge[1], edge[2], edge[3], 1)
-	divider:SetHeight(OnePixel(divider))
-end
-
-local pendingMenus = setmetatable({}, { __mode = 'k' })
-local flushScheduled = false
-
-local function ApplySkin(frame)
-	if not Enabled() or frame:IsForbidden() then return end
-	local fill = MenuFill()
-	for _, region in ipairs({ frame:GetRegions() }) do
+local function PaintMenu(menu)
+	if not Enabled() or menu:IsForbidden() then return end
+	for _, region in ipairs({ menu:GetRegions() }) do
 		if region:IsObjectType('Texture') then
-			region:SetColorTexture(fill[1], fill[2], fill[3], fill[4])
+			region:SetColorTexture(unpack(PALETTE.menu))
 			region:SetAlpha(1)
 			region:ClearAllPoints()
-			region:SetAllPoints(frame)
+			region:SetAllPoints(menu)
 		end
 	end
 end
 
-local function FlushPending()
-	flushScheduled = false
-	for frame in pairs(pendingMenus) do
-		pendingMenus[frame] = nil
-		ApplySkin(frame)
-	end
+local repaints = setmetatable({}, { __mode = 'k' })
+local isRepaintQueued = false
+
+local function RepaintMenus()
+	isRepaintQueued = false
+	for menu in pairs(repaints) do PaintMenu(menu) end
+	wipe(repaints)
 end
 
-local function SkinFrame(frame)
-	if not Enabled() or frame:IsForbidden() then return end
-	ApplySkin(frame)
-	pendingMenus[frame] = true
-	if flushScheduled then return end
-	flushScheduled = true
-	C_Timer.After(0, FlushPending)
+-- once now and once more on the next frame
+local function SkinMenu(menu)
+	if not Enabled() or menu:IsForbidden() then return end
+	PaintMenu(menu)
+	repaints[menu] = true
+	if isRepaintQueued then return end
+	isRepaintQueued = true
+	C_Timer.After(0, RepaintMenus)
 end
 
-local function SkinAttachments(compositor)
-	for _, widget in next, compositor.attachments do
-		if widget:IsObjectType('Texture') and widget:GetTexture() == ARROW_TEXTURE then widget:SetVertexColor(1, 1, 1) end
-	end
-end
-
-local watchedDescriptions = setmetatable({}, { __mode = 'k' })
+local watchedMenus = setmetatable({}, { __mode = 'k' })
 
 local function OnMenuOpen(manager, _, menuDescription)
 	local menu = manager:GetOpenMenu()
-	if menu then SkinFrame(menu) end
-	if watchedDescriptions[menuDescription] then return end
-	watchedDescriptions[menuDescription] = true
-	menuDescription:AddMenuAcquiredCallback(SkinFrame)
+	if menu then SkinMenu(menu) end
+	if watchedMenus[menuDescription] then return end
+	watchedMenus[menuDescription] = true
+	menuDescription:AddMenuAcquiredCallback(SkinMenu)
 end
 
-local function Install()
+BUI.Events:OnLogin('Skinning.Menus', function()
 	local manager = Menu.GetManager()
-	context.Hook(manager, 'OpenMenu', OnMenuOpen)
-	context.Hook(manager, 'OpenContextMenu', OnMenuOpen)
-	Menu.ModifyMenu(LOADOUT_MENU_TAG, OnLoadoutMenu)
-	context.Hook(MenuVariants, 'CreateCheckbox', OnCheckbox)
-	context.Hook(MenuVariants, 'CreateRadio', OnRadio)
-	context.Hook(MenuVariants, 'CreateDivider', OnDivider)
-	context.Hook(CompositorMixin, 'AttachTexture', SkinAttachments)
-end
-
-BUI.Events:OnLogin('Skinning.Menus', Install)
-
-context.OnDisable(function()
-	wipe(pendingMenus)
+	Hook(manager, 'OpenMenu', OnMenuOpen)
+	Hook(manager, 'OpenContextMenu', OnMenuOpen)
+	Hook(MenuVariants, 'CreateCheckbox', function(_, row) PaintSelection(row, false) end)
+	Hook(MenuVariants, 'CreateRadio', function(_, row) PaintSelection(row, true) end)
+	Hook(MenuVariants, 'CreateDivider', OnDivider)
+	Hook(CompositorMixin, 'AttachTexture', OnAttachTexture)
+	Menu.ModifyMenu('MENU_CLASS_TALENT_PROFILE', OnLoadoutMenu)
 end)
+
+context.OnDisable(function() wipe(repaints) end)

@@ -95,7 +95,7 @@ local SCALE_SCREENS = {
 	{ key = '1440', title = '1440p', height = 1440, note = '2560 x 1440' },
 	{ key = '4k', title = '4K', height = 2160, note = '3840 x 2160' },
 }
-local UNIT_LOOK_KEYS = { 'transparentHealth', 'healthBarAlpha', 'classColorHealth', 'classColorPower', 'bgColor', 'healthColor', 'shieldColor', 'healAbsorbColor' }
+local UNIT_LOOK_KEYS = { 'frameStyle', 'transparentHealth', 'healthBarAlpha', 'classColorHealth', 'classColorPower', 'bgColor', 'healthColor', 'shieldColor', 'healAbsorbColor' }
 local GROUP_LOOK_KEYS = { 'transparentHealth', 'healthOpacity', 'useClassColor', 'healthColor', 'bgColor' }
 local GROUP_LOOK_NESTED = { 'absorb', 'healAbsorb' }
 local GROUP_UNITS = { 'party', 'raid' }

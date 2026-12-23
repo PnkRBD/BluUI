@@ -9,7 +9,6 @@ BUILib.FONT_SIZE = 11
 BUILib.CONTROL_HEIGHT = 36
 BUILib.ROW_HEIGHT = 28
 BUILib.BUTTON_ROW_HEIGHT = 24
-BUILib.TOGGLE_HEIGHT = 22
 
 function BUILib.WriteFont(region, font, size, flags)
 	local writer = BUILib.fontWriter

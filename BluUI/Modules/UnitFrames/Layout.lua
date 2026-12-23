@@ -197,7 +197,6 @@ local function CreatePower(frame)
 	if frame.unitType ~= 'player' then return end
 	power.prediction = BUI.PowerPrediction.Attach(power, {
 		enabled = function() return UnitFrames.GetUnitSettings('player').powerPrediction end,
-		active = false,
 	})
 end
 
@@ -251,15 +250,6 @@ local function WatchBoss(frame)
 	frame:HookScript('OnHide', function() frame.bossGUID = nil end)
 end
 
-local function CreateCastbar(frame)
-	if frame.staged then return end
-	if frame.bossIndex then
-		BUI.CastBar.CreateBossCastbar(frame)
-	elseif frame.unitType ~= 'pet' and frame.unitType ~= 'targettarget' then
-		BUI.CastBar.CreateCastbar(frame, frame.unitType)
-	end
-end
-
 local function TooltipAnchor()
 	return UnitFrames.GetSettings().showTooltips and UIParent or nil
 end
@@ -285,7 +275,7 @@ local function Style(frame, unit)
 	CreateIcons(frame)
 	if UnitFrames.AURA_UNITS[frame.unitType] then UnitFrames.CreateAuraElements(frame) end
 	if frame.bossIndex and not frame.staged then WatchBoss(frame) end
-	CreateCastbar(frame)
+	if not frame.staged and frame.unitType ~= 'pet' and frame.unitType ~= 'targettarget' then BUI.CastBar.Create(frame) end
 
 	frame.PostUpdate = AfterUpdate
 	frame:RegisterEvent('UNIT_FLAGS', OnUnitFlags)

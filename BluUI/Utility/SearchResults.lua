@@ -1,92 +1,88 @@
 local _, BUI = ...
+
 local Pixel = BUI.Pixel
+local BUILib = BUI.BUILibClient
+local Theme, Widget = BUILib.Theme, BUILib.Widget
 
-local BUILib = BluUI.BUILibClient
-local Theme = BUILib.Theme
-local Widget = BUILib.Widget
+local SearchResults = {}
+BUI.SearchResults = SearchResults
 
-BUI.SearchResults = {}
-local SearchResults = BUI.SearchResults
+local ROW = { width = 280, height = 28, visible = 10 }
+local LIST_PAD = 4
+local SCROLL_SECONDS = 0.3
+local GLOW = { red = 0.04, green = 0.73, blue = 0.71, pulse = 4, fade = 1 }
 
-local TIFFANY = { 0.04, 0.73, 0.71 }
-local MAX_VISIBLE = 10
-local ROW_HEIGHT = 28
+local dropdown, list
+local rows = {}
+local scroller, pulser = CreateFrame('Frame'), CreateFrame('Frame')
+local bar, litLabel
 
-local dropdown, rows, activeCount = nil, {}, 0
-local scrollAnim, pulseAnim, highlight
-
-local function CreateDropdown(parent)
-	if dropdown then return end
-	dropdown = Widget.New(parent, 'Frame', nil, {
-		bg = Theme.bg.panel, border = Theme.border.dark, size = { 300, 100 },
-	}).frame
+local function BuildDropdown()
+	dropdown = Widget.New(BUI.PageEngine.frame, 'Frame', nil, { bg = Theme.bg.panel, border = Theme.border.dark, size = { 300, 100 } }).frame
 	dropdown:SetFrameStrata('FULLSCREEN_DIALOG')
 	dropdown:SetFrameLevel(500)
 	dropdown:EnableKeyboard(false)
 	dropdown:EnableMouse(true)
-	dropdown:Hide()
 
 	local scroll = BUILib.Controls.ScrollFrame(dropdown)
-	scroll:SetPoint('TOPLEFT', Pixel.Scale(4), Pixel.Scale(-4))
-	scroll:SetPoint('BOTTOMRIGHT', Pixel.Scale(-4), Pixel.Scale(4))
-	dropdown._child = scroll.child
+	scroll:SetPoint('TOPLEFT', Pixel.Scale(LIST_PAD), Pixel.Scale(-LIST_PAD))
+	scroll:SetPoint('BOTTOMRIGHT', Pixel.Scale(-LIST_PAD), Pixel.Scale(LIST_PAD))
+	list = scroll.child
 end
 
-local function OnRowClick(self)
+local function OnRowClick(row)
 	SearchResults.Hide()
-	SearchResults.NavigateTo(self._result)
+	SearchResults.NavigateTo(row.result)
 	local searchBox = BUI.PageEngine.searchBox
 	searchBox:SetValue('')
 	searchBox.frame.editbox:ClearFocus()
 end
 
-local function GetRow(index)
-	if rows[index] then return rows[index] end
-	local row = CreateFrame('Button', nil, dropdown._child)
-	row:SetSize(Pixel.Scale(280), Pixel.Scale(ROW_HEIGHT))
-	row:SetPoint('TOPLEFT', 0, Pixel.Scale(-(index - 1) * ROW_HEIGHT))
+local function NewRowText(row, size, y)
+	local text = row:CreateFontString(nil, 'OVERLAY')
+	Pixel.ApplyFont(text, size, BUILib.Font, '')
+	text:SetPoint('TOPLEFT', Pixel.Scale(8), Pixel.Scale(y))
+	return text
+end
 
-	local highlightTexture = row:CreateTexture(nil, 'HIGHLIGHT')
-	highlightTexture:SetAllPoints()
-	highlightTexture:SetColorTexture(1, 1, 1, 0.06)
+local function NewRow(index)
+	local row = CreateFrame('Button', nil, list)
+	row:SetSize(Pixel.Scale(ROW.width), Pixel.Scale(ROW.height))
+	row:SetPoint('TOPLEFT', 0, Pixel.Scale(-(index - 1) * ROW.height))
 
-	row._crumb = row:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(row._crumb, 10, BUILib.Font, '')
-	row._crumb:SetPoint('TOPLEFT', Pixel.Scale(8), Pixel.Scale(-3))
-	row._crumb:SetTextColor(0.5, 0.5, 0.5)
+	local hover = row:CreateTexture(nil, 'HIGHLIGHT')
+	hover:SetAllPoints()
+	hover:SetColorTexture(1, 1, 1, 0.06)
 
-	row._label = row:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(row._label, 12, BUILib.Font, '')
-	row._label:SetPoint('TOPLEFT', Pixel.Scale(8), Pixel.Scale(-14))
-	row._label:SetTextColor(1, 1, 1)
-
+	row.crumb = NewRowText(row, 10, -3)
+	row.crumb:SetTextColor(0.5, 0.5, 0.5)
+	row.label = NewRowText(row, 12, -14)
+	row.label:SetTextColor(1, 1, 1)
 	row:SetScript('OnClick', OnRowClick)
-
-	rows[index] = row
 	return row
 end
 
+local function FillRow(row, result)
+	local crumb = result.pageTitle
+	if result.tabName then crumb = crumb .. ' > ' .. result.tabName end
+	if result.panel then crumb = crumb .. ' > ' .. result.panel end
+	row.crumb:SetText(crumb)
+	row.label:SetText(result.label)
+	row.result = result
+	row:Show()
+end
+
 function SearchResults.Show(results, anchor)
-	CreateDropdown(BUI.PageEngine.frame)
+	if not dropdown then BuildDropdown() end
 
-	activeCount = math.min(#results, MAX_VISIBLE * 3)
-	local visible = math.min(activeCount, MAX_VISIBLE)
-
-	for rowIndex = 1, activeCount do
-		local row = GetRow(rowIndex)
-		local result = results[rowIndex]
-		local crumb = result.pageTitle
-		if result.tabName then crumb = crumb .. ' > ' .. result.tabName end
-		if result.panel then crumb = crumb .. ' > ' .. result.panel end
-		row._crumb:SetText(crumb)
-		row._label:SetText(result.label)
-		row._result = result
-		row:Show()
+	for index, result in ipairs(results) do
+		rows[index] = rows[index] or NewRow(index)
+		FillRow(rows[index], result)
 	end
-	for rowIndex = activeCount + 1, #rows do rows[rowIndex]:Hide() end
+	for index = #results + 1, #rows do rows[index]:Hide() end
 
-	dropdown._child:SetHeight(Pixel.Scale(activeCount * ROW_HEIGHT))
-	dropdown:SetHeight(Pixel.Scale(visible * ROW_HEIGHT + 16))
+	list:SetHeight(Pixel.Scale(#results * ROW.height))
+	dropdown:SetHeight(Pixel.Scale(math.min(#results, ROW.visible) * ROW.height + 16))
 	dropdown:ClearAllPoints()
 	dropdown:SetPoint('BOTTOMLEFT', anchor, 'TOPLEFT', 0, Pixel.Scale(2))
 	dropdown:SetPoint('BOTTOMRIGHT', anchor, 'TOPRIGHT', 0, Pixel.Scale(2))
@@ -98,125 +94,124 @@ function SearchResults.Hide()
 end
 
 local function FindLabel(frame, text, depth)
-	depth = depth or 0
 	if depth > 8 then return nil end
 	for _, region in ipairs({ frame:GetRegions() }) do
 		if region:IsObjectType('FontString') and region:GetText() == text then return region end
 	end
 	for _, child in ipairs({ frame:GetChildren() }) do
-		local found = FindLabel(child, text, depth + 1)
+		local found = child:IsShown() and FindLabel(child, text, depth + 1)
 		if found then return found end
 	end
 end
 
-local function ClearHighlight()
-	if pulseAnim then pulseAnim:SetScript('OnUpdate', nil) end
-	if highlight then
-		highlight.bar:Hide()
-		highlight.bar:SetParent(nil)
-		highlight.target:SetTextColor(highlight.origR, highlight.origG, highlight.origB)
-		highlight = nil
-	end
+local function ScrollTo(scroll, goal)
+	local view = scroll.scrollFrame
+	local start, elapsed = view:GetVerticalScroll(), 0
+	scroller:SetScript('OnUpdate', function(_, seconds)
+		elapsed = elapsed + seconds
+		local left = 1 - math.min(elapsed / SCROLL_SECONDS, 1)
+		view:SetVerticalScroll(goal + (start - goal) * left * left)
+		scroll:UpdateScroll()
+		if left == 0 then scroller:SetScript('OnUpdate', nil) end
+	end)
 end
 
-local function ScrollIntoView(scroll, searchChild, target)
-	local scrollFrame = scroll.scrollFrame
-	local targetTop, targetBottom = target:GetTop(), target:GetBottom()
-	local viewTop, viewBottom = scrollFrame:GetTop(), scrollFrame:GetBottom()
-	if not (targetTop and targetBottom and viewTop and viewBottom) then return end
-	local visible = targetTop <= viewTop and targetBottom >= viewBottom
-	local nearTop = targetTop <= viewTop and targetTop >= (viewTop - (viewTop - viewBottom) * 0.4)
-	if visible and nearTop then return end
+local function ScrollIntoView(scroll, page, label)
+	local view = scroll.scrollFrame
+	local labelTop, viewTop, pageTop = label:GetTop(), view:GetTop(), page:GetTop()
+	-- closed again before we got here
+	if not (labelTop and viewTop and pageTop) then return end
 
-	local childTop = searchChild:GetTop() or 0
-	local viewHeight = scrollFrame:GetHeight()
-	local goal = math.max(0, math.min(
-		childTop - targetTop - (viewHeight * 0.3),
-		math.max(0, searchChild:GetHeight() - viewHeight)
-	))
-	local start = scrollFrame:GetVerticalScroll()
-	local elapsedTime = 0
-	if not scrollAnim then scrollAnim = CreateFrame('Frame') end
-	scrollAnim:SetScript('OnUpdate', function(self, deltaTime)
-		elapsedTime = elapsedTime + deltaTime
-		local progress = math.min(elapsedTime / 0.3, 1)
-		progress = 1 - (1 - progress) * (1 - progress)
-		scrollFrame:SetVerticalScroll(start + (goal - start) * progress)
-		scroll:UpdateScroll()
-		if elapsedTime >= 0.3 then
-			scrollFrame:SetVerticalScroll(goal)
-			scroll:UpdateScroll()
-			self:SetScript('OnUpdate', nil)
+	local viewHeight = view:GetHeight()
+	local inUpperPart = labelTop <= viewTop and labelTop >= viewTop - viewHeight * 0.4
+	if inUpperPart and label:GetBottom() >= view:GetBottom() then return end
+	local furthest = math.max(0, page:GetHeight() - viewHeight)
+	ScrollTo(scroll, math.clamp(pageTop - labelTop - viewHeight * 0.3, 0, furthest))
+end
+
+local function ClearHighlight()
+	pulser:SetScript('OnUpdate', nil)
+	if not litLabel then return end
+	bar:Hide()
+	bar:SetParent(nil)
+	litLabel:SetTextColor(bar.red, bar.green, bar.blue)
+	litLabel = nil
+end
+
+local function BuildBar()
+	bar = CreateFrame('Frame')
+	local fill = bar:CreateTexture(nil, 'OVERLAY')
+	fill:SetAllPoints()
+	fill:SetColorTexture(GLOW.red, GLOW.green, GLOW.blue)
+end
+
+local function Highlight(label)
+	ClearHighlight()
+	if not bar then BuildBar() end
+
+	local row = label:GetParent()
+	bar:SetParent(row)
+	bar:ClearAllPoints()
+	bar:SetPoint('LEFT', row, 'LEFT', Pixel.Scale(-4), 0)
+	bar:SetPoint('RIGHT', row, 'RIGHT', Pixel.Scale(4), 0)
+	bar:SetPoint('TOP', label, 'TOP', 0, Pixel.Scale(8))
+	bar:SetPoint('BOTTOM', label, 'BOTTOM', 0, Pixel.Scale(-8))
+	bar:SetFrameLevel(row:GetFrameLevel() + 100)
+	bar:SetAlpha(0.6)
+	bar:Show()
+
+	litLabel = label
+	bar.red, bar.green, bar.blue = label:GetTextColor()
+	label:SetTextColor(GLOW.red, GLOW.green, GLOW.blue)
+
+	local elapsed = 0
+	pulser:SetScript('OnUpdate', function(_, seconds)
+		elapsed = elapsed + seconds
+		if elapsed < GLOW.pulse then
+			bar:SetAlpha(0.4 + 0.2 * math.sin(elapsed * 8))
+		elseif elapsed < GLOW.pulse + GLOW.fade then
+			bar:SetAlpha(0.6 * (1 - (elapsed - GLOW.pulse) / GLOW.fade))
+		else
+			ClearHighlight()
 		end
 	end)
 end
 
-local function HighlightSetting(pageFrame, result)
+local function ShowSetting(pageFrame, result)
 	local page = pageFrame._page
 	if not page then return end
 	local tab = page.tabContents[result.tab or 1]
-	if not tab or not tab.child then return end
-	local target = FindLabel(tab.child, result.label)
-	if not target then return end
+	local label = tab and tab.child and FindLabel(tab.child, result.label, 0)
+	if not label then return end
+	ScrollIntoView(tab.scroll, tab.child, label)
+	Highlight(label)
+end
 
-	ScrollIntoView(tab.scroll, tab.child, target)
-	ClearHighlight()
-
-	local container = target:GetParent()
-	local bar = CreateFrame('Frame', nil, container)
-	bar:SetPoint('LEFT', container, 'LEFT', Pixel.Scale(-4), 0)
-	bar:SetPoint('RIGHT', container, 'RIGHT', Pixel.Scale(4), 0)
-	bar:SetPoint('TOP', target, 'TOP', 0, Pixel.Scale(8))
-	bar:SetPoint('BOTTOM', target, 'BOTTOM', 0, Pixel.Scale(-8))
-	bar:SetFrameLevel(container:GetFrameLevel() + 100)
-	local texture = bar:CreateTexture(nil, 'OVERLAY')
-	texture:SetAllPoints()
-	texture:SetColorTexture(unpack(TIFFANY))
-	bar:SetAlpha(0.6)
-
-	local originalRed, originalGreen, originalBlue = target:GetTextColor()
-	target:SetTextColor(unpack(TIFFANY))
-
-	local elapsed = 0
-	if not pulseAnim then pulseAnim = CreateFrame('Frame') end
-	pulseAnim:SetScript('OnUpdate', function(self, deltaTime)
-		elapsed = elapsed + deltaTime
-		if elapsed < 4 then
-			bar:SetAlpha(0.4 + 0.2 * math.sin(elapsed * 8))
-		elseif elapsed < 5 then
-			bar:SetAlpha(0.6 * (1 - (elapsed - 4)))
-		else
-			ClearHighlight()
-			self:SetScript('OnUpdate', nil)
-		end
-	end)
-
-	highlight = { bar = bar, target = target, origR = originalRed, origG = originalGreen, origB = originalBlue }
+local function OpenTab(pageFrame, result)
+	if result.sidebar then
+		-- not there while action bars are off
+		if pageFrame._selectModule then pageFrame._selectModule(result.sidebar) end
+		return
+	end
+	local page = pageFrame._page
+	if not page or not result.tab then return end
+	page:SetTab(result.tab)
+	local tab = page.tabContents[result.tab]
+	if tab and tab.scroll then
+		tab.scroll.scrollFrame:SetVerticalScroll(0)
+		tab.scroll:UpdateScroll()
+	end
 end
 
 function SearchResults.NavigateTo(result)
-	local pageEngine = BUI.PageEngine
-	pageEngine.NavigateToID(result.page)
+	local PageEngine = BUI.PageEngine
+	PageEngine.NavigateToID(result.page)
 
+	-- the page needs a moment to lay itself out
 	C_Timer.After(0, function()
-		local pageFrame = pageEngine.pages[result.page].frame
+		local pageFrame = PageEngine.pages[result.page].frame
 		if not pageFrame then return end
-
-		if result.sidebar and pageFrame._selectModule then
-			pageFrame._selectModule(result.sidebar)
-		else
-			local page = pageFrame._page
-			if page and result.tab then
-				page:SetTab(result.tab)
-				local tab = page.tabContents[result.tab]
-				if tab and tab.scroll then
-					tab.scroll.scrollFrame:SetVerticalScroll(0)
-					tab.scroll:UpdateScroll()
-				end
-			end
-		end
-		C_Timer.After(0.15, function()
-			HighlightSetting(pageFrame, result)
-		end)
+		OpenTab(pageFrame, result)
+		C_Timer.After(0.15, function() ShowSetting(pageFrame, result) end)
 	end)
 end

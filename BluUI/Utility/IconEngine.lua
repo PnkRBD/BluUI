@@ -1,84 +1,66 @@
 local _, BUI = ...
-local IsSecret = BUI.Tools.IsSecretValue
 
-local tonumber, type = tonumber, type
-local C_Item = C_Item
-local C_SpellBook = C_SpellBook
+local IconEngine = {}
+BUI.IconEngine = IconEngine
+
+local Events = BUI.Events
+local Tools = BUI.Tools
+local IsSecret = Tools.IsSecretValue
+local GetTime = GetTime
 local IsEquippedItem = C_Item.IsEquippedItem
-local GetInventoryItemTexture = GetInventoryItemTexture
-local UnitIsDeadOrGhost = UnitIsDeadOrGhost
+local GetSpellCooldownDuration = C_Spell.GetSpellCooldownDuration
 
-BUI.IconEngine = {}
-local IconEngine = BUI.IconEngine
+local TRINKET_SLOTS = { INVSLOT_TRINKET1, INVSLOT_TRINKET2 }
+IconEngine.TRINKET_SLOTS = TRINKET_SLOTS
 
-local isDead = false
+-- anything shorter is the global cooldown
+local SHORTEST_COOLDOWN = 1.5
+local SHORTEST_TRINKET_COOLDOWN = 1.6
 
-local function RefreshDeadState()
-	isDead = UnitIsDeadOrGhost('player')
+-- healthstones, no icon when you don't have one
+local HIDE_WHEN_EMPTY = { [5512] = true, [224464] = true }
+
+local ITEM_EVENTS = {
+	'SPELL_UPDATE_COOLDOWN', 'BAG_UPDATE_COOLDOWN', 'BAG_UPDATE_DELAYED', 'PLAYER_REGEN_DISABLED',
+	'PLAYER_REGEN_ENABLED', 'ENCOUNTER_END', 'CHALLENGE_MODE_START',
+}
+
+-- the CDM code fills these in, it loads after us
+local ItemForSpell
+
+function IconEngine.SetBagResolver(resolver)
+	ItemForSpell = resolver
 end
 
-BUI.Events:Register('PLAYER_DEAD',          'IconEngineDead', RefreshDeadState)
-BUI.Events:Register('PLAYER_ALIVE',         'IconEngineDead', RefreshDeadState)
-BUI.Events:Register('PLAYER_UNGHOST',       'IconEngineDead', RefreshDeadState)
-BUI.Events:Register('PLAYER_ENTERING_WORLD','IconEngineDead', RefreshDeadState)
-
-local function SetColor(texture, red, green, blue, alpha)
-	if isDead then
-		texture:SetVertexColor(0.4, 0.4, 0.4, alpha)
-	else
-		texture:SetVertexColor(red, green, blue, alpha)
-	end
-end
-IconEngine.SetColor = SetColor
-
-local function ScheduleExpiry(cooldown, remaining, callback)
-	BUI.Tools.ReplaceTimer(cooldown, '_expiryTimer', remaining + 0.1, callback)
+function IconEngine.SetRacialSlotResolver(resolver)
+	IconEngine.ResolveRacialSlot = resolver
 end
 
-local function ScheduleSpellExpiry(cooldown, cooldownInfo, callback)
-	if not callback or not cooldownInfo then return end
-	local cooldownStart = BUI.Tools.SafeNum(cooldownInfo.startTime)
-	local cooldownDuration = BUI.Tools.SafeNum(cooldownInfo.duration)
-	if cooldownStart and cooldownDuration and cooldownStart > 0 and cooldownDuration > 1.5 then
-		local remaining = (cooldownStart + cooldownDuration) - GetTime()
-		if remaining > 0 then ScheduleExpiry(cooldown, remaining, callback) end
-	end
+-- the saved lists hold plain ids and strings like these
+function IconEngine.TrinketEntry(slot) return 'trinket:' .. slot end
+function IconEngine.RacialEntry(slot) return 'racial:' .. slot end
+function IconEngine.ItemEntry(itemID) return 'item:' .. itemID end
+function IconEngine.SpellEntry(spellID) return 'spell:' .. spellID end
+function IconEngine.CustomKey(id) return 'custom:' .. id end
+
+local function NumberIn(value, pattern)
+	return type(value) == 'string' and tonumber(value:match(pattern)) or nil
 end
 
-local bagItemForSpellFn
-
-function IconEngine.SetBagResolver(itemForSpellFn)
-	bagItemForSpellFn = itemForSpellFn
-end
-
-local TRINKET_SLOT_INV = { [1] = 13, [2] = 14 }
-IconEngine.TRINKET_SLOTS = TRINKET_SLOT_INV
-
-local function PrefixedNumber(value, pattern)
-	if type(value) ~= "string" then return nil end
-	return tonumber(value:match(pattern))
-end
-
-function IconEngine.GetTrinketSlotNumber(value) return PrefixedNumber(value, "^trinket:(%d)$") end
-function IconEngine.GetRacialSlotNumber(value) return PrefixedNumber(value, "^racial:(%d)$") end
-function IconEngine.GetItemEntryID(value) return PrefixedNumber(value, "^item:(%d+)") end
-function IconEngine.GetSpellEntryID(value) return PrefixedNumber(value, "^spell:(%d+)") end
-function IconEngine.GetCustomKeyID(value) return PrefixedNumber(value, "^custom:(%d+)") end
+function IconEngine.GetTrinketSlotNumber(value) return NumberIn(value, '^trinket:(%d)$') end
+function IconEngine.GetRacialSlotNumber(value) return NumberIn(value, '^racial:(%d)$') end
+function IconEngine.GetItemEntryID(value) return NumberIn(value, '^item:(%d+)') end
+function IconEngine.GetSpellEntryID(value) return NumberIn(value, '^spell:(%d+)') end
+function IconEngine.GetCustomKeyID(value) return NumberIn(value, '^custom:(%d+)') end
 
 function IconEngine.IsSlotEntry(value)
 	return (IconEngine.GetTrinketSlotNumber(value) or IconEngine.GetRacialSlotNumber(value)) ~= nil
 end
 
 function IconEngine.EntryNumber(value)
-	if type(value) == "number" then return value end
-	return tonumber(tostring(value):match("%d+"))
+	if type(value) == 'number' then return value end
+	return tonumber(tostring(value):match('%d+'))
 end
-
-function IconEngine.TrinketEntry(slot) return "trinket:" .. slot end
-function IconEngine.RacialEntry(slot) return "racial:" .. slot end
-function IconEngine.ItemEntry(itemID) return "item:" .. itemID end
-function IconEngine.SpellEntry(spellID) return "spell:" .. spellID end
-function IconEngine.CustomKey(id) return "custom:" .. id end
 
 function IconEngine.EntryKey(value)
 	if IconEngine.IsSlotEntry(value) then return value end
@@ -86,69 +68,47 @@ function IconEngine.EntryKey(value)
 	return id and IconEngine.CustomKey(id) or value
 end
 
-function IconEngine.ResolveTrinketSlot(slot)
-	local inventorySlot = TRINKET_SLOT_INV[slot]
-	if not inventorySlot then return nil end
-	return GetInventoryItemID("player", inventorySlot)
-end
-
 function IconEngine.TrinketInventorySlot(slot)
-	return TRINKET_SLOT_INV[slot]
+	return TRINKET_SLOTS[slot]
 end
 
-local itemSpellIDs = {}
-
-function IconEngine.GetItemSpellID(itemID)
-	local cached = itemSpellIDs[itemID]
-	if cached ~= nil then return cached or nil, true end
-	local _, spellID = C_Item.GetItemSpell(itemID)
-	if spellID then
-		itemSpellIDs[itemID] = spellID
-		return spellID, true
-	end
-	if C_Item.IsItemDataCachedByID(itemID) then
-		itemSpellIDs[itemID] = false
-		return nil, true
-	end
-	return nil, false
-end
-
-local GetItemSpellID = IconEngine.GetItemSpellID
-
-local onUseTrinkets
-
-local function OnUseTrinketStore()
-	if onUseTrinkets then return onUseTrinkets end
-	local globalDB = BUI.db.global
-	onUseTrinkets = globalDB.onUseTrinketCache or {}
-	globalDB.onUseTrinketCache = onUseTrinkets
-	return onUseTrinkets
+function IconEngine.ResolveTrinketSlot(slot)
+	local inventorySlot = TRINKET_SLOTS[slot]
+	return inventorySlot and GetInventoryItemID('player', inventorySlot)
 end
 
 function IconEngine.TrinketSlotHasItem(slot)
-	local inventorySlot = TRINKET_SLOT_INV[slot]
-	if not inventorySlot then return false end
-	return GetInventoryItemTexture("player", inventorySlot) ~= nil
+	local inventorySlot = TRINKET_SLOTS[slot]
+	return inventorySlot ~= nil and GetInventoryItemTexture('player', inventorySlot) ~= nil
 end
 
+local itemSpells = {}
+
+-- second value is false while the game still has to look the item up
+function IconEngine.GetItemSpellID(itemID)
+	local known = itemSpells[itemID]
+	if known ~= nil then return known or nil, true end
+
+	local _, spellID = C_Item.GetItemSpell(itemID)
+	if not spellID and not C_Item.IsItemDataCachedByID(itemID) then return nil, false end
+	itemSpells[itemID] = spellID or false
+	return spellID, true
+end
+
+-- saved for the login where the item data isn't there yet
 function IconEngine.IsOnUseTrinketSlot(slot)
 	local itemID = IconEngine.ResolveTrinketSlot(slot)
 	if not itemID then return false, not IconEngine.TrinketSlotHasItem(slot) end
-	local store = OnUseTrinketStore()
-	local spellID, settled = GetItemSpellID(itemID)
-	if not settled then return store[itemID] == true, false end
-	local onUse = spellID ~= nil
-	if store[itemID] ~= onUse then store[itemID] = onUse end
-	return onUse, true
+
+	local saved = BUI.db.global
+	saved.onUseTrinketCache = saved.onUseTrinketCache or {}
+	local spellID, settled = IconEngine.GetItemSpellID(itemID)
+	if not settled then return saved.onUseTrinketCache[itemID] == true, false end
+	saved.onUseTrinketCache[itemID] = spellID ~= nil
+	return spellID ~= nil, true
 end
 
-local racialSlotResolver
-function IconEngine.SetRacialSlotResolver(resolver) racialSlotResolver = resolver end
-
-function IconEngine.ResolveRacialSlot(slot)
-	return racialSlotResolver(slot)
-end
-
+-- the id, is it an item, was it saved as a spell on purpose
 function IconEngine.ExtractSpellItemID(value)
 	local slot = IconEngine.GetTrinketSlotNumber(value)
 	if slot then return IconEngine.ResolveTrinketSlot(slot), true end
@@ -161,329 +121,268 @@ function IconEngine.ExtractSpellItemID(value)
 	return tonumber(value), false
 end
 
-local function IsKnownSpell(spellID)
+function IconEngine.IsKnownSpell(spellID)
 	if not spellID then return false end
-	if C_SpellBook.IsSpellKnown(spellID) then return true end
-	if C_SpellBook.IsSpellKnownOrInSpellBook(spellID) then return true end
-	if C_SpellBook.HasPetSpells() and C_SpellBook.IsSpellKnownOrInSpellBook(spellID, Enum.SpellBookSpellBank.Pet) then
-		return true
-	end
-	return false
-end
-IconEngine.IsKnownSpell = IsKnownSpell
-
-function IconEngine.ClassifyAsSpellOrItem(id, isItemByPrefix, itemForSpellFn, isExplicitSpell)
-	if isExplicitSpell then return "spell", nil end
-	if isItemByPrefix then
-		if not id then return "trinket", nil end
-		local _, _, _, equipLoc = C_Item.GetItemInfoInstant(id)
-		if equipLoc == "INVTYPE_TRINKET" then return "trinket", id end
-		return "consumable", id
-	end
-
-	if IsKnownSpell(id) then
-		return "spell", nil
-	end
-
-	if IconEngine._isRacialSpell(id) then
-		return "spell", nil
-	end
-
-	local foundItemID = (itemForSpellFn or bagItemForSpellFn)(id)
-	if foundItemID then
-		local _, _, _, equipLoc = C_Item.GetItemInfoInstant(foundItemID)
-		if equipLoc == "INVTYPE_TRINKET" then return "trinket", foundItemID end
-		return "consumable", foundItemID
-	end
-
-	local _, _, _, equipLoc, _, itemClass = C_Item.GetItemInfoInstant(id)
-	if itemClass then
-		if equipLoc == "INVTYPE_TRINKET" then return "trinket", id end
-		if itemClass == Enum.ItemClass.Consumable then return "consumable", id end
-		if C_Item.GetItemCount(id, true) > 0 then return "consumable", id end
-	end
-
-	return "spell", nil
+	if C_SpellBook.IsSpellKnown(spellID) or C_SpellBook.IsSpellKnownOrInSpellBook(spellID) then return true end
+	return C_SpellBook.HasPetSpells() and C_SpellBook.IsSpellKnownOrInSpellBook(spellID, Enum.SpellBookSpellBank.Pet) or false
 end
 
-local HIDE_WHEN_EMPTY = {
-	[5512]   = true,
-	[224464] = true,
-}
+local function ItemKind(itemID)
+	local _, _, _, equipLocation = C_Item.GetItemInfoInstant(itemID)
+	return equipLocation == 'INVTYPE_TRINKET' and 'trinket' or 'consumable'
+end
+
+-- a plain id can be a spell or an item, spells get asked first
+function IconEngine.ClassifyAsSpellOrItem(id, isItem, FindItem, isExplicitSpell)
+	if isExplicitSpell then return 'spell', nil end
+	if isItem then return ItemKind(id), id end
+	if IconEngine.IsKnownSpell(id) or IconEngine.IsRacialSpell(id) then return 'spell', nil end
+
+	local itemID = (FindItem or ItemForSpell)(id)
+	if itemID then return ItemKind(itemID), itemID end
+
+	local _, _, _, _, _, itemClass = C_Item.GetItemInfoInstant(id)
+	if not itemClass then return 'spell', nil end
+	local kind = ItemKind(id)
+	if kind == 'trinket' or itemClass == Enum.ItemClass.Consumable or C_Item.GetItemCount(id, true) > 0 then return kind, id end
+	return 'spell', nil
+end
 
 function IconEngine.IsEquippedOrKnownOrInBags(iconType, id, itemID)
-	if iconType == "trinket" then
-		return IsEquippedItem(itemID or id)
-	end
-	if iconType == "spell" then
-		return C_SpellBook.IsSpellKnown(id)
-	end
-	if iconType == "consumable" then
-		local checkID = itemID or id
-		if IsEquippedItem(checkID) then return true end
-		if C_Item.GetItemCount(checkID, true, true, true) > 0 then return true end
-		if HIDE_WHEN_EMPTY[checkID] then return false end
-		return true
-	end
-	return true
+	if iconType == 'spell' then return C_SpellBook.IsSpellKnown(id) end
+
+	itemID = itemID or id
+	if iconType == 'trinket' then return IsEquippedItem(itemID) end
+	return IsEquippedItem(itemID) or C_Item.GetItemCount(itemID, true, true, true) > 0 or not HIDE_WHEN_EMPTY[itemID]
 end
 
-function IconEngine.IsTrackedEntryUsable(storedValue, itemForSpellFn)
-	local spellID, isItemByPrefix, isExplicitSpell = IconEngine.ExtractSpellItemID(storedValue)
-	if not spellID then return false end
-	local iconType, itemID = IconEngine.ClassifyAsSpellOrItem(spellID, isItemByPrefix, itemForSpellFn, isExplicitSpell)
-	return IconEngine.IsEquippedOrKnownOrInBags(iconType, spellID, itemID)
+function IconEngine.IsTrackedEntryUsable(value, FindItem)
+	local id, isItem, isExplicitSpell = IconEngine.ExtractSpellItemID(value)
+	if not id then return false end
+	local iconType, itemID = IconEngine.ClassifyAsSpellOrItem(id, isItem, FindItem, isExplicitSpell)
+	return IconEngine.IsEquippedOrKnownOrInBags(iconType, id, itemID)
 end
 
+-- the one you carry has your item level on it, the bare id doesn't
 function IconEngine.SetItemTooltip(tooltip, itemID)
 	for bag = 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
 		for slot = 1, C_Container.GetContainerNumSlots(bag) do
-			if C_Container.GetContainerItemID(bag, slot) == itemID then
-				tooltip:SetBagItem(bag, slot)
-				return
-			end
+			if C_Container.GetContainerItemID(bag, slot) == itemID then return tooltip:SetBagItem(bag, slot) end
 		end
 	end
 	for slot = INVSLOT_FIRST_EQUIPPED, INVSLOT_LAST_EQUIPPED do
-		if GetInventoryItemID("player", slot) == itemID then
-			tooltip:SetInventoryItem("player", slot)
-			return
-		end
+		if GetInventoryItemID('player', slot) == itemID then return tooltip:SetInventoryItem('player', slot) end
 	end
 	tooltip:SetItemByID(itemID)
 end
 
-local knownItemDurations = {
-	[5512]   = 60,
-	[224464] = 60,
-}
-local ITEM_CD_THRESHOLD = 1.5
+local isDead = false
 
-local NEVER = math.huge
-local cooldownStarts, cooldownDurations, cooldownEnables, cooldownEnds = {}, {}, {}, {}
-local trinketSlotByItem = {}
-
-local function ForgetItemCooldowns()
-	wipe(cooldownStarts)
+local function UpdateDead()
+	isDead = UnitIsDeadOrGhost('player')
 end
 
-local function OnEquipmentLoaded()
-	wipe(trinketSlotByItem)
-	for _, inventorySlot in pairs(TRINKET_SLOT_INV) do
+function IconEngine.SetColor(texture, red, green, blue, alpha)
+	if isDead then red, green, blue = 0.4, 0.4, 0.4 end
+	texture:SetVertexColor(red, green, blue, alpha)
+end
+
+local SetColor = IconEngine.SetColor
+
+-- one read per item until something changes, a pile of icons asks for the same ones
+local cooldowns = {}
+local version = 0
+local equippedTrinkets = {}
+
+local function ForgetItemCooldowns()
+	version = version + 1
+end
+
+local function UpdateTrinkets()
+	wipe(equippedTrinkets)
+	for _, inventorySlot in ipairs(TRINKET_SLOTS) do
 		local itemID = GetInventoryItemID('player', inventorySlot)
-		if itemID then trinketSlotByItem[itemID] = inventorySlot end
+		if itemID then equippedTrinkets[itemID] = inventorySlot end
 	end
 	ForgetItemCooldowns()
 end
 
-BUI.Events:Register('SPELL_UPDATE_COOLDOWN',    'IconEngineItemCooldown', ForgetItemCooldowns)
-BUI.Events:Register('BAG_UPDATE_COOLDOWN',      'IconEngineItemCooldown', ForgetItemCooldowns)
-BUI.Events:Register('BAG_UPDATE_DELAYED',       'IconEngineItemCooldown', ForgetItemCooldowns)
-BUI.Events:Register('PLAYER_REGEN_DISABLED',    'IconEngineItemCooldown', ForgetItemCooldowns)
-BUI.Events:Register('PLAYER_REGEN_ENABLED',     'IconEngineItemCooldown', ForgetItemCooldowns)
-BUI.Events:Register('PLAYER_EQUIPMENT_CHANGED', 'IconEngineItemCooldown', OnEquipmentLoaded)
-BUI.Events:Register('PLAYER_ENTERING_WORLD',    'IconEngineItemCooldown', OnEquipmentLoaded)
-BUI.Events:Register('ENCOUNTER_END',            'IconEngineItemCooldown', ForgetItemCooldowns)
-BUI.Events:Register('CHALLENGE_MODE_START',     'IconEngineItemCooldown', ForgetItemCooldowns)
-
-local function StoreItemCooldown(itemID, cooldownStart, cooldownDuration, enable)
-	cooldownStarts[itemID], cooldownDurations[itemID], cooldownEnables[itemID] = cooldownStart, cooldownDuration, enable
-	cooldownEnds[itemID] = cooldownStart > 0 and cooldownStart + cooldownDuration or NEVER
-end
-
-local function ReadTrinketCooldown(itemID, inventorySlot)
-	local cooldownStart, cooldownDuration = GetInventoryItemCooldown('player', inventorySlot)
-	StoreItemCooldown(itemID, cooldownStart, cooldownDuration, 1)
-end
-
 local function ReadItemCooldown(itemID)
-	local cooldownStart, cooldownDuration, enable = C_Container.GetItemCooldown(itemID)
-	if not cooldownStart then cooldownStart, cooldownDuration, enable = 0, 0, 1 end
-	StoreItemCooldown(itemID, cooldownStart, cooldownDuration, enable)
-end
-
-local function ItemCooldown(itemID)
-	if cooldownStarts[itemID] == nil or GetTime() >= cooldownEnds[itemID] then
-		local inventorySlot = trinketSlotByItem[itemID]
-		if inventorySlot then ReadTrinketCooldown(itemID, inventorySlot) else ReadItemCooldown(itemID) end
+	local inventorySlot = equippedTrinkets[itemID]
+	if inventorySlot then
+		local start, duration = GetInventoryItemCooldown('player', inventorySlot)
+		return start, duration, 1
 	end
-	return cooldownStarts[itemID], cooldownDurations[itemID], cooldownEnables[itemID]
-end
-IconEngine.ItemCooldownState = ItemCooldown
-
-local function ItemUsable(itemID)
-	local usable = C_Item.IsUsableItem(itemID)
-	return IsSecret(usable) or usable ~= false
+	local start, duration, enable = C_Container.GetItemCooldown(itemID)
+	if not start then return 0, 0, 1 end
+	return start, duration, enable
 end
 
-local function TintItem(texture, usable, desaturation)
-	texture:SetDesaturation(desaturation)
-	local shade = usable and 1 or 0.4
-	SetColor(texture, shade, shade, shade)
+-- enable is 0 while the item is used up but its cooldown hasn't started, like a potion in combat
+function IconEngine.ItemCooldownState(itemID)
+	local cooldown = GetOrCreateTableEntry(cooldowns, itemID)
+	if cooldown.version ~= version or GetTime() >= cooldown.ends then
+		cooldown.version = version
+		cooldown.start, cooldown.duration, cooldown.enable = ReadItemCooldown(itemID)
+		cooldown.ends = cooldown.start > 0 and cooldown.start + cooldown.duration or math.huge
+	end
+	return cooldown.start, cooldown.duration, cooldown.enable
+end
+
+local ItemCooldownState = IconEngine.ItemCooldownState
+
+-- how long an item really takes, picked up as you use them
+local fullCooldowns = { [5512] = 60, [224464] = 60 }
+
+local function IsRunning(itemID, start, duration)
+	return start > 0 and (duration > SHORTEST_COOLDOWN or fullCooldowns[itemID] ~= nil)
+end
+
+function IconEngine.ItemCooldownKey(itemID)
+	local start, duration, enable = ItemCooldownState(itemID)
+	if enable == 0 then return nil end
+	return IsRunning(itemID, start, duration) and start or 0
+end
+
+-- what we last drew, so nothing gets drawn twice
+local function Drawn(cooldown, kind)
+	cooldown[kind] = cooldown[kind] or { swipe = C_DurationUtil.CreateDuration() }
+	return cooldown[kind]
 end
 
 function IconEngine.ResetVisual(texture, cooldown)
 	cooldown:Clear()
-	cooldown._itemFP, cooldown._lastItemState, cooldown._lastItemStart = nil, nil, nil
-	cooldown._trinketWasIdle, cooldown._trinketLastStart = nil, nil
-	texture._lastUsable, texture._lastNotEnoughPower = nil, nil
+	cooldown.drawnItem, cooldown.drawnTrinket = nil, nil
+	texture.unusable, texture._lastNotEnoughPower = nil, nil
 	texture:SetDesaturation(0)
 	SetColor(texture, 1, 1, 1)
 end
 
-function IconEngine.ItemCooldownKey(itemID)
-	local cooldownStart, cooldownDuration, enable = ItemCooldown(itemID)
-	if enable == 0 then return nil end
-	if cooldownStart > 0 and (cooldownDuration > ITEM_CD_THRESHOLD or knownItemDurations[itemID]) then
-		return cooldownStart
-	end
-	return 0
+local function StartSwipe(cooldown, drawn, start, duration)
+	drawn.swipeStart = start
+	drawn.swipe:SetTimeFromStart(start, duration)
+	cooldown:SetCooldownFromDurationObject(drawn.swipe)
 end
 
-function IconEngine.ApplyItemVisual(texture, cooldown, count, itemID, onExpireCallback)
-	if count == 0 then
-		if cooldown._lastItemState ~= "empty" then
-			cooldown._lastItemState = "empty"
-			cooldown:Clear()
-		end
-		if cooldown._itemFP then cooldown._itemFP.count = 0 end
-		texture:SetDesaturation(1)
-		SetColor(texture, 0.3, 0.3, 1)
+local function CallWhenDone(cooldown, start, duration, onExpire)
+	if not onExpire then return end
+	local remaining = start + duration - GetTime()
+	if remaining > 0 then Tools.ReplaceTimer(cooldown, 'expiryTimer', remaining + 0.1, onExpire) end
+end
+
+local function GrayWhileRunning(duration)
+	return duration:EvaluateRemainingDuration(Tools.OnCooldownCurve, 0)
+end
+
+local function TintItem(texture, usable, desaturation)
+	local shade = usable and 1 or 0.4
+	texture:SetDesaturation(desaturation)
+	SetColor(texture, shade, shade, shade)
+end
+
+local function ShowOutOfItem(texture, cooldown, drawn)
+	if drawn.look ~= 'empty' then cooldown:Clear() end
+	drawn.look, drawn.count, drawn.swipeStart = 'empty', 0, nil
+	texture:SetDesaturation(1)
+	SetColor(texture, 0.3, 0.3, 1)
+end
+
+local function ShowNoSwipe(cooldown, drawn, look)
+	if drawn.look == look then return end
+	drawn.look, drawn.swipeStart = look, nil
+	cooldown:Clear()
+end
+
+-- not on cooldown itself, but its spell can still be on the global one
+local function ShowItemSpell(cooldown, drawn, itemID)
+	local spellID = IconEngine.GetItemSpellID(itemID)
+	local duration = spellID and GetSpellCooldownDuration(spellID)
+	if not duration then return ShowNoSwipe(cooldown, drawn, 'ready') end
+	drawn.look, drawn.swipeStart = 'spell', nil
+	cooldown:SetCooldownFromDurationObject(duration)
+end
+
+function IconEngine.ApplyItemVisual(texture, cooldown, count, itemID, onExpire)
+	local drawn = Drawn(cooldown, 'drawnItem')
+	if count == 0 then return ShowOutOfItem(texture, cooldown, drawn) end
+
+	local start, duration, enable = ItemCooldownState(itemID)
+	local usable = C_Item.IsUsableItem(itemID)
+	usable = IsSecret(usable) or usable ~= false
+	local full = fullCooldowns[itemID]
+	local running = IsRunning(itemID, start, duration)
+	local locked = enable == 0
+
+	if drawn.start == start and drawn.duration == duration and drawn.enable == enable and drawn.count == count and drawn.usable == usable then
+		local gray = running
+		if locked then gray = full ~= nil end
+		TintItem(texture, usable, gray and 1 or 0)
+		return
+	end
+	drawn.start, drawn.duration, drawn.enable, drawn.count, drawn.usable = start, duration, enable, count, usable
+
+	if locked then
+		if full then ShowNoSwipe(cooldown, drawn, 'locked') else ShowItemSpell(cooldown, drawn, itemID) end
+		TintItem(texture, usable, full and 1 or 0)
 		return
 	end
 
-	local cooldownStart, cooldownDuration, enable = ItemCooldown(itemID)
-	local known = knownItemDurations[itemID]
-	local usable = ItemUsable(itemID)
-
-	local fingerprint = cooldown._itemFP
-	if fingerprint and fingerprint.start == cooldownStart and fingerprint.duration == cooldownDuration and fingerprint.enable == enable and fingerprint.count == count and fingerprint.usable == usable then
-		local desaturation = 0
-		if enable == 0 then
-			desaturation = known and 1 or 0
-		elseif cooldownStart > 0 and (cooldownDuration > ITEM_CD_THRESHOLD or known) then
-			desaturation = 1
-		end
-		TintItem(texture, usable, desaturation)
-		return
-	end
-	if not fingerprint then fingerprint = {}; cooldown._itemFP = fingerprint end
-	fingerprint.start, fingerprint.duration, fingerprint.enable, fingerprint.count, fingerprint.usable = cooldownStart, cooldownDuration, enable, count, usable
-
-	if enable == 0 and known then
-		if cooldown._lastItemState ~= "locked" then
-			cooldown._lastItemState = "locked"
-			cooldown._lastItemStart = nil
-			cooldown:Clear()
-		end
-		TintItem(texture, usable, 1)
-		return
-	elseif enable == 0 then
-		local itemSpellID = GetItemSpellID(itemID)
-		local gcdDuration = itemSpellID and C_Spell.GetSpellCooldownDuration(itemSpellID)
-		if gcdDuration then
-			cooldown._lastItemState = "gcd"
-			cooldown._lastItemStart = nil
-			cooldown:SetCooldownFromDurationObject(gcdDuration)
-		elseif cooldown._lastItemState ~= "ready" then
-			cooldown._lastItemState = "ready"
-			cooldown._lastItemStart = nil
-			cooldown:Clear()
-		end
+	if duration > SHORTEST_COOLDOWN then fullCooldowns[itemID] = duration end
+	if not running then
+		ShowNoSwipe(cooldown, drawn, 'ready')
 		TintItem(texture, usable, 0)
 		return
 	end
 
-	local duration = cooldownDuration
-	if duration > ITEM_CD_THRESHOLD then
-		knownItemDurations[itemID] = duration
-	elseif cooldownStart > 0 and known then
-		duration = known
+	if duration <= SHORTEST_COOLDOWN then duration = full end
+	if drawn.swipeStart ~= start then
+		drawn.look = 'running'
+		StartSwipe(cooldown, drawn, start, duration)
 	end
-
-	if cooldownStart > 0 and duration > ITEM_CD_THRESHOLD then
-		if cooldown._lastItemStart ~= cooldownStart then
-			cooldown._lastItemStart = cooldownStart
-			cooldown._lastItemState = "cd"
-			if not cooldown._itemDurObj then
-				cooldown._itemDurObj = C_DurationUtil.CreateDuration()
-			end
-			cooldown._itemDurObj:SetTimeFromStart(cooldownStart, duration)
-			cooldown:SetCooldownFromDurationObject(cooldown._itemDurObj)
-		end
-		TintItem(texture, usable, cooldown._itemDurObj:EvaluateRemainingDuration(BUI.Tools.OnCooldownCurve, 0))
-
-		if onExpireCallback then
-			local remaining = (cooldownStart + duration) - GetTime()
-			if remaining > 0 then ScheduleExpiry(cooldown, remaining, onExpireCallback) end
-		end
-	else
-		if cooldown._lastItemState ~= "ready" then
-			cooldown._lastItemState = "ready"
-			cooldown._lastItemStart = nil
-			cooldown:Clear()
-		end
-		TintItem(texture, usable, 0)
-	end
+	TintItem(texture, usable, GrayWhileRunning(drawn.swipe))
+	CallWhenDone(cooldown, start, duration, onExpire)
 end
 
-local TRINKET_COOLDOWN_MIN = 1.6
+function IconEngine.ApplyTrinketVisual(texture, cooldown, itemID, itemSpellID, onExpire, countText)
+	countText:Hide()
 
-function IconEngine.ApplyTrinketVisual(texture, cooldown, itemID, itemSpellID, onExpireCallback, countText)
-	if countText then countText:Hide() end
-
-	local cooldownStart, cooldownDuration = ItemCooldown(itemID)
-
-	local idle = cooldownStart == 0 and not cooldown._trinketLastStart
-	if idle and cooldown._trinketWasIdle then
+	local drawn = Drawn(cooldown, 'drawnTrinket')
+	local start, duration = ItemCooldownState(itemID)
+	local idle = start == 0 and not drawn.swipeStart
+	if idle and drawn.idle then
 		texture:SetDesaturation(0)
+		SetColor(texture, 1, 1, 1)
 		return
 	end
-	cooldown._trinketWasIdle = idle
+	drawn.idle = idle
 
-	local hasRealCooldown = cooldownStart > 0 and cooldownDuration >= TRINKET_COOLDOWN_MIN
-
-	if not cooldown._trinketDurObj then
-		cooldown._trinketDurObj = C_DurationUtil.CreateDuration()
-	end
-
-	if hasRealCooldown then
-		if cooldownStart ~= cooldown._trinketLastStart then
-			cooldown._trinketLastStart = cooldownStart
-			cooldown._trinketDurObj:SetTimeFromStart(cooldownStart, cooldownDuration)
-			cooldown:SetCooldownFromDurationObject(cooldown._trinketDurObj)
-
-			if onExpireCallback then
-				local remaining = (cooldownStart + cooldownDuration) - GetTime()
-				if remaining > 0 then ScheduleExpiry(cooldown, remaining, onExpireCallback) end
-			end
+	if start > 0 and duration >= SHORTEST_TRINKET_COOLDOWN then
+		if start ~= drawn.swipeStart then
+			StartSwipe(cooldown, drawn, start, duration)
+			CallWhenDone(cooldown, start, duration, onExpire)
 		end
-		texture:SetDesaturation(cooldown._trinketDurObj:EvaluateRemainingDuration(BUI.Tools.OnCooldownCurve, 0))
+		texture:SetDesaturation(GrayWhileRunning(drawn.swipe))
 	else
-
-		local spellDuration = itemSpellID and C_Spell.GetSpellCooldownDuration(itemSpellID)
+		local spellDuration = itemSpellID and GetSpellCooldownDuration(itemSpellID)
 		if spellDuration then
 			cooldown:SetCooldownFromDurationObject(spellDuration)
-		end
-		texture:SetDesaturation(0)
-		if cooldown._trinketLastStart then
-			cooldown._trinketLastStart = nil
-			if not spellDuration then cooldown:Clear() end
-		end
-	end
-
-	if cooldown._trinketLastStart then
-		local ready = BUI.Tools.SafeNum(cooldown._trinketDurObj:EvaluateRemainingDuration(BUI.Tools.IsReadyCurve, 0))
-		if ready and ready > 0.5 then
-			cooldown._trinketLastStart = nil
+		elseif drawn.swipeStart then
 			cooldown:Clear()
-			texture:SetDesaturation(0)
 		end
+		drawn.swipeStart = nil
+		texture:SetDesaturation(0)
 	end
 
+	local ready = drawn.swipeStart and Tools.SafeNum(drawn.swipe:EvaluateRemainingDuration(Tools.IsReadyCurve, 0))
+	if ready and ready > 0.5 then
+		drawn.swipeStart = nil
+		cooldown:Clear()
+		texture:SetDesaturation(0)
+	end
 	SetColor(texture, 1, 1, 1)
 end
 
+-- true means draw it again, when it's secret we can't compare so that's every time
 function IconEngine.SpellCooldownChanged(state, spellID, hasCharges, cooldownInfo, chargeInfo)
 	local start = cooldownInfo and cooldownInfo.startTime
 	local duration = cooldownInfo and cooldownInfo.duration
@@ -491,20 +390,21 @@ function IconEngine.SpellCooldownChanged(state, spellID, hasCharges, cooldownInf
 		state._cdFingerStart = nil
 		return true
 	end
+
 	local charges, chargeStart, chargeDuration
 	if hasCharges then
 		chargeInfo = chargeInfo or C_Spell.GetSpellCharges(spellID)
-		local SafeNum = BUI.Tools.SafeNum
-		charges = chargeInfo and SafeNum(chargeInfo.currentCharges)
-		chargeStart = chargeInfo and SafeNum(chargeInfo.cooldownStartTime)
-		chargeDuration = chargeInfo and SafeNum(chargeInfo.cooldownDuration)
-		if charges == nil or chargeStart == nil or chargeDuration == nil then
+		charges = chargeInfo and Tools.SafeNum(chargeInfo.currentCharges)
+		chargeStart = chargeInfo and Tools.SafeNum(chargeInfo.cooldownStartTime)
+		chargeDuration = chargeInfo and Tools.SafeNum(chargeInfo.cooldownDuration)
+		if not (charges and chargeStart and chargeDuration) then
 			state._cdFingerStart = nil
 			return true
 		end
 	end
-	if start == state._cdFingerStart and duration == state._cdFingerDuration and charges == state._cdFingerCharges
-		and chargeStart == state._cdFingerChargeStart and chargeDuration == state._cdFingerChargeDuration then
+
+	if start == state._cdFingerStart and duration == state._cdFingerDuration
+		and charges == state._cdFingerCharges and chargeStart == state._cdFingerChargeStart and chargeDuration == state._cdFingerChargeDuration then
 		return false
 	end
 	state._cdFingerStart, state._cdFingerDuration = start, duration
@@ -513,86 +413,59 @@ function IconEngine.SpellCooldownChanged(state, spellID, hasCharges, cooldownInf
 end
 
 function IconEngine.SpellUsableChanged(texture, isUsable, notEnoughPower)
-	if not IsSecret(isUsable) and isUsable == false then return texture._lastUsable ~= false end
-	if texture._lastUsable == false then return true end
+	if not IsSecret(isUsable) and isUsable == false then return not texture.unusable end
+	if texture.unusable then return true end
 	return not IsSecret(notEnoughPower) and notEnoughPower ~= texture._lastNotEnoughPower
 end
 
-function IconEngine.ApplySpellVisual(texture, cooldown, spellID, hasCharges, onExpireCallback, ignoreGCD, hideGCD, usableIn, notEnoughPowerIn, cooldownInfoIn, chargeInfoIn)
-	local desaturationCurve = BUI.Tools.OnCooldownCurve
-	local isUsable, notEnoughPower
-	if usableIn ~= nil then
-		isUsable, notEnoughPower = usableIn, notEnoughPowerIn
-	else
-		isUsable, notEnoughPower = C_Spell.IsSpellUsable(spellID)
-	end
-
-	local castable = IsSecret(isUsable) or isUsable ~= false
-	if not castable then
-		if texture._lastUsable ~= false then
-			texture._lastUsable = false
-			texture._lastNotEnoughPower = nil
-			SetColor(texture, 0.4, 0.4, 0.4)
-			texture:SetDesaturation(1)
-		end
-		cooldown:Clear()
-		return
-	elseif texture._lastUsable == false then
-		texture._lastUsable = true
-		texture:SetDesaturation(0)
-	end
-
-	if not IsSecret(notEnoughPower) and notEnoughPower ~= texture._lastNotEnoughPower then
-		texture._lastNotEnoughPower = notEnoughPower
-		local shade = notEnoughPower and 0.5 or 1
-		SetColor(texture, shade, shade, shade)
-	end
-
-	local cooldownInfo = cooldownInfoIn
-	if cooldownInfo == nil then cooldownInfo = C_Spell.GetSpellCooldown(spellID) end
-	local skipGCDDesat = ignoreGCD and cooldownInfo and cooldownInfo.isOnGCD
-	hideGCD = hideGCD == true
-
-	if not hasCharges then
-		local spellDuration = C_Spell.GetSpellCooldownDuration(spellID, hideGCD)
-		if spellDuration then
-			cooldown:SetCooldownFromDurationObject(spellDuration)
-		else
-			cooldown:Clear()
-		end
-
-		if skipGCDDesat then
-			texture:SetDesaturation(0)
-		elseif spellDuration then
-			texture:SetDesaturation(spellDuration:EvaluateRemainingDuration(desaturationCurve, 0))
-		else
-			texture:SetDesaturation(0)
-		end
-
-		ScheduleSpellExpiry(cooldown, cooldownInfo, onExpireCallback)
-		return
-	end
-
-	local chargeDuration = C_Spell.GetSpellChargeDuration(spellID)
-	local spellDuration = C_Spell.GetSpellCooldownDuration(spellID, hideGCD)
-	local swipeSource = chargeDuration or spellDuration
-	if swipeSource then
-		cooldown:SetCooldownFromDurationObject(swipeSource)
-	else
-		cooldown:Clear()
-	end
-
-	local chargeInfo = chargeInfoIn or C_Spell.GetSpellCharges(spellID)
-	local safeCharges = BUI.Tools.SafeNum(chargeInfo and chargeInfo.currentCharges)
-
-	if (safeCharges and safeCharges > 0) or skipGCDDesat then
-		texture:SetDesaturation(0)
-	elseif spellDuration then
-		texture:SetDesaturation(spellDuration:EvaluateRemainingDuration(desaturationCurve, 0))
-	else
-		texture:SetDesaturation(0)
-	end
-
-	ScheduleSpellExpiry(cooldown, cooldownInfo, onExpireCallback)
-	return chargeInfo and C_StringUtil.TruncateWhenZero(chargeInfo.currentCharges)
+local function ShowUnusable(texture, cooldown)
+	cooldown:Clear()
+	if texture.unusable then return end
+	texture.unusable = true
+	texture._lastNotEnoughPower = nil
+	SetColor(texture, 0.4, 0.4, 0.4)
+	texture:SetDesaturation(1)
 end
+
+local function ShowPower(texture, notEnoughPower)
+	if IsSecret(notEnoughPower) or notEnoughPower == texture._lastNotEnoughPower then return end
+	texture._lastNotEnoughPower = notEnoughPower
+	local shade = notEnoughPower and 0.5 or 1
+	SetColor(texture, shade, shade, shade)
+end
+
+-- gives back the text for the charges
+function IconEngine.ApplySpellVisual(texture, cooldown, spellID, hasCharges, onExpire, ignoreGCD, hideGCD, isUsable, notEnoughPower, cooldownInfo, chargeInfo)
+	if isUsable == nil then isUsable, notEnoughPower = C_Spell.IsSpellUsable(spellID) end
+	if not IsSecret(isUsable) and isUsable == false then return ShowUnusable(texture, cooldown) end
+	texture.unusable = nil
+	ShowPower(texture, notEnoughPower)
+
+	cooldownInfo = cooldownInfo or C_Spell.GetSpellCooldown(spellID)
+	local duration = GetSpellCooldownDuration(spellID, hideGCD == true)
+	local swipe, chargesLeft = duration, nil
+	if hasCharges then
+		chargeInfo = chargeInfo or C_Spell.GetSpellCharges(spellID)
+		swipe = C_Spell.GetSpellChargeDuration(spellID) or duration
+		chargesLeft = chargeInfo and Tools.SafeNum(chargeInfo.currentCharges)
+	end
+
+	if swipe then
+		cooldown:SetCooldownFromDurationObject(swipe)
+	else
+		cooldown:Clear()
+	end
+	local onlyGCD = ignoreGCD and cooldownInfo and cooldownInfo.isOnGCD
+	local bright = onlyGCD or not duration or chargesLeft and chargesLeft > 0
+	texture:SetDesaturation(bright and 0 or GrayWhileRunning(duration))
+
+	local start = cooldownInfo and Tools.SafeNum(cooldownInfo.startTime)
+	local seconds = cooldownInfo and Tools.SafeNum(cooldownInfo.duration)
+	if start and seconds and start > 0 and seconds > SHORTEST_COOLDOWN then CallWhenDone(cooldown, start, seconds, onExpire) end
+	if hasCharges and chargeInfo then return C_StringUtil.TruncateWhenZero(chargeInfo.currentCharges) end
+end
+
+for _, event in ipairs({ 'PLAYER_DEAD', 'PLAYER_ALIVE', 'PLAYER_UNGHOST', 'PLAYER_ENTERING_WORLD' }) do Events:Register(event, 'IconEngineDead', UpdateDead) end
+for _, event in ipairs(ITEM_EVENTS) do Events:Register(event, 'IconEngineItemCooldown', ForgetItemCooldowns) end
+Events:Register('PLAYER_EQUIPMENT_CHANGED', 'IconEngineItemCooldown', UpdateTrinkets)
+Events:Register('PLAYER_ENTERING_WORLD', 'IconEngineItemCooldown', UpdateTrinkets)

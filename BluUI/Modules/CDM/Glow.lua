@@ -2,186 +2,121 @@ local _, BUI = ...
 
 local CDM = BUI.CDM
 local Pixel = BUI.Pixel
-
-local ipairs, pairs = ipairs, pairs
-local CreateFrame = CreateFrame
-local UIParent = UIParent
-
 local FrameData = CDM.FrameData
 local GetFrameData = CDM.GetFrameData
-local GLOW_LAYER = 15
-CDM.GLOW_LAYER = GLOW_LAYER
-local GLOW_KEY = 'BUI_CDMProc'
+local GlowManager = BUI.GlowManager
 
-local SAA_CHILDREN = { 'ProcLoopFlipbook', 'ProcStartFlipbook' }
-local SAA_CHILDREN_COUNT = #SAA_CHILDREN
+local GLOW_KEY = 'BUI_CDMProc'
+local NO_TUNING = {}
+
+CDM.GLOW_LAYER = 15
 
 CDM.GLOW_TYPES = {
-	{ id = 'pixel',    name = 'Pixel'    },
+	{ id = 'pixel', name = 'Pixel' },
 	{ id = 'autocast', name = 'Autocast' },
-	{ id = 'button',   name = 'Button'   },
-	{ id = 'proc',     name = 'Proc'     },
+	{ id = 'button', name = 'Button' },
+	{ id = 'proc', name = 'Proc' },
 }
 
-local TypeLookup = {}
-for _, entry in ipairs(CDM.GLOW_TYPES) do
-	TypeLookup[entry.id] = entry
-end
+local procColors = {}
+local preview
 
-local function ReadGlowDB()
+local function GlowSettings()
 	return BUI.GetDB().cdm.glow
 end
 
 function CDM.HideBlizzardGlow(icon)
-	if not ReadGlowDB().enabled then return end
-
-	local spellAlert = icon.SpellActivationAlert
-	if spellAlert then
-		spellAlert:Hide()
-		for childIndex = 1, SAA_CHILDREN_COUNT do
-			spellAlert[SAA_CHILDREN[childIndex]]:Hide()
-		end
-	end
+	local alert = icon.SpellActivationAlert
+	if not alert or not GlowSettings().enabled then return end
+	alert:Hide()
+	alert.ProcLoopFlipbook:Hide()
+	alert.ProcStartFlipbook:Hide()
 end
 
 function CDM.ShowBlizzardGlow(icon)
-	local spellAlert = icon.SpellActivationAlert
-	if spellAlert then
-		spellAlert:Show()
-		spellAlert:SetAlpha(1)
-		for childIndex = 1, SAA_CHILDREN_COUNT do
-			spellAlert[SAA_CHILDREN[childIndex]]:Show()
-		end
-	end
+	local alert = icon.SpellActivationAlert
+	if not alert then return end
+	alert:Show()
+	alert:SetAlpha(1)
+	alert.ProcLoopFlipbook:Show()
+	alert.ProcStartFlipbook:Show()
 end
 
-local GlowManager = BUI.GlowManager
-
-local function PixelLength(icon, lineCount)
-	local frameData = FrameData[icon]
-	local settings = frameData and frameData.viewerKey and BUI.GetDB().cdm[frameData.viewerKey]
-	if not settings then return nil end
-	return GlowManager.PixelLength(Pixel.Scale(settings.iconWidth), Pixel.Scale(settings.iconHeight), lineCount)
-end
-
-local function DispatchStart(icon, config)
-	local glowType = config.type
-	local length = glowType == 'pixel' and PixelLength(icon, config.lines) or nil
-	GlowManager.Start(icon, glowType, config.color, config.speed, config.lines, config.thickness, GLOW_KEY, GLOW_LAYER, length)
-end
-
-local function DispatchStop(icon, glowType)
-	GlowManager.Stop(icon, glowType, GLOW_KEY)
-end
-
-local function ColorsMatch(colorA, colorB)
-	if colorA == colorB then return true end
-	if not colorA or not colorB then return false end
-	return colorA[1] == colorB[1] and colorA[2] == colorB[2] and colorA[3] == colorB[3] and (colorA[4] or 1) == (colorB[4] or 1)
-end
-
-local mergedGlowConfig = {}
-local procColors = {}
-
+-- a glow colour that changes on its own, getColor hands over the current one
 function CDM.RegisterProcGlowColor(spellID, getColor)
 	procColors[spellID] = getColor
 end
 
-local function SameSpellName(spellID, name)
+local function HasSpellName(spellID, name)
 	return spellID ~= nil and C_Spell.GetSpellName(spellID) == name
 end
 
-local function RegisteredProcColor(icon, spellID)
+local function RegisteredColor(icon)
+	local spellID = CDM.GetStableSpellID(icon)
 	local baseID, overrideID = CDM.CooldownSpellIDs(icon.cooldownInfo)
-	for registeredID, getColor in pairs(procColors) do
+	for registeredID, GetColor in pairs(procColors) do
 		local name = C_Spell.GetSpellName(registeredID)
 		if spellID == registeredID or CDM.IconMatchesSpell(icon, registeredID)
-			or (name and (SameSpellName(spellID, name) or SameSpellName(baseID, name) or SameSpellName(overrideID, name))) then
-			return getColor()
+			or (name and (HasSpellName(spellID, name) or HasSpellName(baseID, name) or HasSpellName(overrideID, name))) then
+			return GetColor()
 		end
 	end
 end
 
-function CDM.StartProcGlow(icon, perIconGlow)
-	if not icon.Icon then return end
-	if CDM.HighlightsSuppressed() then return end
+local function SpellTuning(icon)
+	local entries, spellID = GlowSettings().perSpell, CDM.GetStableSpellID(icon)
+	return entries and spellID and entries[spellID] or NO_TUNING
+end
+
+local function SameColor(first, second)
+	return first == second or first[1] == second[1] and first[2] == second[2] and first[3] == second[3] and (first[4] or 1) == (second[4] or 1)
+end
+
+local function PixelLength(icon, lines)
+	local settings = CDM.GetSettings(FrameData[icon].viewerKey)
+	return settings and GlowManager.PixelLength(Pixel.Scale(settings.iconWidth), Pixel.Scale(settings.iconHeight), lines)
+end
+
+local function StartGlow(icon, style, color, tuning)
+	local settings = GlowSettings()
+	local lines = tuning.lines or settings.lines
+	local length = style == 'pixel' and PixelLength(icon, lines) or nil
+	GlowManager.Start(icon, style, color, tuning.speed or settings.speed, lines, tuning.thickness or settings.thickness, GLOW_KEY, CDM.GLOW_LAYER, length)
+end
+
+-- without iconGlow it uses what's saved for the spell
+function CDM.StartProcGlow(icon, iconGlow)
+	local settings = GlowSettings()
+	if not (iconGlow or settings).enabled or CDM.HighlightsSuppressed() then return end
 	local width, height = icon:GetSize()
 	if width < 1 or height < 1 then return end
 
+	local tuning = iconGlow or SpellTuning(icon)
+	local style = GlowManager.STYLES[tuning.style] and tuning.style or settings.type
+	local color = tuning.color or not iconGlow and RegisteredColor(icon) or settings.color
+
 	local frameData = GetFrameData(icon)
-	local globalConfig = ReadGlowDB()
-
-	if perIconGlow then
-		if not perIconGlow.enabled then return end
-	elseif not globalConfig.enabled then
-		return
-	end
-
-	local spellColor, spellStyle, spellEntry
-	if not perIconGlow then
-		local spellID = CDM.GetStableSpellID(icon)
-		local perSpell = globalConfig.perSpell
-		spellEntry = perSpell and spellID and perSpell[spellID] or nil
-		if spellEntry then
-			spellColor = spellEntry.color
-			spellStyle = spellEntry.style
-		end
-		if not spellColor and next(procColors) then spellColor = RegisteredProcColor(icon, spellID) end
-	end
-
-	local tuning = spellEntry or perIconGlow
-	local hasTuning = tuning and (tuning.speed or tuning.lines or tuning.thickness) or nil
-
-	local overrideStyle = (perIconGlow and perIconGlow.style) or spellStyle
-	local effectiveType = (overrideStyle and TypeLookup[overrideStyle] and overrideStyle)
-		or globalConfig.type
-	local effectiveColor = (perIconGlow and perIconGlow.color) or spellColor or globalConfig.color
-
-	if frameData.glowActive
-		and frameData.glowType == effectiveType
-		and ColorsMatch(frameData.glowColor, effectiveColor) then
-		return
-	end
-
 	if frameData.glowActive then
-		DispatchStop(icon, frameData.glowType)
+		if frameData.glowType == style and SameColor(frameData.glowColor, color) then return end
+		GlowManager.Stop(icon, frameData.glowType, GLOW_KEY)
 	end
-	frameData.procGlow = nil
 
 	CDM.HideBlizzardGlow(icon)
-
-	if overrideStyle or spellColor or hasTuning or (perIconGlow and perIconGlow.color) then
-		wipe(mergedGlowConfig)
-		for key, value in pairs(globalConfig) do mergedGlowConfig[key] = value end
-		mergedGlowConfig.perSpell = nil
-		if hasTuning then
-			if tuning.speed then mergedGlowConfig.speed = tuning.speed end
-			if tuning.lines then mergedGlowConfig.lines = tuning.lines end
-			if tuning.thickness then mergedGlowConfig.thickness = tuning.thickness end
-		end
-		if spellColor then mergedGlowConfig.color = spellColor end
-		if perIconGlow and perIconGlow.color then mergedGlowConfig.color = perIconGlow.color end
-		if overrideStyle and TypeLookup[overrideStyle] then mergedGlowConfig.type = overrideStyle end
-		DispatchStart(icon, mergedGlowConfig)
-	else
-		DispatchStart(icon, globalConfig)
-	end
-
+	StartGlow(icon, style, color, tuning)
 	frameData.glowActive = true
-	frameData.glowType   = effectiveType
-	frameData.glowColor  = effectiveColor
+	frameData.glowType = style
+	frameData.glowColor = color
+	frameData.procGlow = nil
 end
 
 function CDM.StopProcGlow(icon)
 	local frameData = FrameData[icon]
 	if not frameData or not frameData.glowActive then return end
-
-	DispatchStop(icon, frameData.glowType)
-
+	GlowManager.Stop(icon, frameData.glowType, GLOW_KEY)
 	frameData.glowActive = nil
-	frameData.glowType   = nil
-	frameData.glowColor  = nil
-	frameData.procGlow   = nil
+	frameData.glowType = nil
+	frameData.glowColor = nil
+	frameData.procGlow = nil
 end
 
 local function StartBlizzardProc(icon, frameData)
@@ -192,167 +127,108 @@ local function StartBlizzardProc(icon, frameData)
 end
 
 function CDM.ResumeProcGlow(icon, frameData)
-	if not frameData.procPending or frameData.glowActive or frameData.hidden or frameData.parked then return end
-	if not ReadGlowDB().enabled then return end
-	StartBlizzardProc(icon, frameData)
+	if not frameData.procPending or frameData.glowActive or not GlowSettings().enabled then return end
+	if not frameData.hidden and not frameData.parked then StartBlizzardProc(icon, frameData) end
 end
 
-do
-	local glowsEnabled = false
-
-	local function ReapplyIcon(icon)
-		local frameData = FrameData[icon]
-		if not frameData or not frameData.procGlow then return end
-
-		CDM.StopProcGlow(icon)
-
-		if glowsEnabled then
-			CDM.HideBlizzardGlow(icon)
-			CDM.StartProcGlow(icon)
-			frameData.procGlow = frameData.glowActive
-		else
-			CDM.ShowBlizzardGlow(icon)
-		end
-	end
-
-	function CDM.RefreshActiveGlows()
-		glowsEnabled = ReadGlowDB().enabled
-		CDM.ForAllIcons(ReapplyIcon)
-		CDM.RefreshGlowPreview()
+local function RestartGlow(icon)
+	local frameData = FrameData[icon]
+	if not frameData.procGlow then return end
+	CDM.StopProcGlow(icon)
+	if GlowSettings().enabled then
+		StartBlizzardProc(icon, frameData)
+	else
+		CDM.ShowBlizzardGlow(icon)
 	end
 end
 
-local function FindViewerIcon(frame)
-	local current = frame
-	for _ = 1, 8 do
-		local parent = current:GetParent()
-		if not parent then return nil end
-		local name = parent:GetName()
-		local key = name and CDM.ViewerNameToKey[name]
-		if key then return current, key end
-		current = parent
-	end
+function CDM.RefreshActiveGlows()
+	CDM.ForAllIcons(RestartGlow)
+	CDM.RefreshGlowPreview()
 end
 
-local function ResolveViewerIcon(frame)
-	if not frame then return nil end
-	local host = frame:GetParent()
-	local frameData = GetFrameData(frame)
-	if frameData.cdmGlowResolvedHost ~= host then
-		frameData.cdmGlowResolvedHost = host
-		frameData.cdmGlowResolvedIcon, frameData.cdmGlowResolvedKey = FindViewerIcon(frame)
-	end
-	local key = frameData.cdmGlowResolvedKey
-	if key and CDM.IsViewerEnabled(key) then return frameData.cdmGlowResolvedIcon end
+-- action buttons come through here too, ours sit right in a viewer
+local function IsViewerIcon(frame)
+	local parent = frame:GetParent()
+	local viewerKey = parent and CDM.ViewerNameToKey[parent:GetName() or '']
+	return viewerKey and CDM.IsViewerEnabled(viewerKey)
 end
 
 function CDM.SetupGlowHooks()
-	local pendingHide = {}
-	local DrainHides = BUI.Dispatcher.New(function()
-		for icon in pairs(pendingHide) do
-			pendingHide[icon] = nil
-			CDM.StopProcGlow(icon)
-		end
+	local ended = {}
+	local StopEnded = BUI.Dispatcher.New(function()
+		for icon in pairs(ended) do CDM.StopProcGlow(icon) end
+		wipe(ended)
 	end)
 
 	hooksecurefunc(ActionButtonSpellAlertManager, 'ShowAlert', function(_, frame)
-		local icon = ResolveViewerIcon(frame)
-		if not icon then return end
-		local frameData = GetFrameData(icon)
+		if not IsViewerIcon(frame) then return end
+		local frameData = GetFrameData(frame)
 		frameData.procPending = true
-		if not ReadGlowDB().enabled then return end
-
-		pendingHide[icon] = nil
-
-		if frameData.glowActive then return end
-
-		StartBlizzardProc(icon, frameData)
+		if not GlowSettings().enabled then return end
+		ended[frame] = nil
+		if not frameData.glowActive then StartBlizzardProc(frame, frameData) end
 	end)
 
 	hooksecurefunc(ActionButtonSpellAlertManager, 'HideAlert', function(_, frame)
-		local icon = ResolveViewerIcon(frame)
-		if not icon then return end
-		local frameData = FrameData[icon]
-		if not frameData then return end
+		if not IsViewerIcon(frame) then return end
+		local frameData = GetFrameData(frame)
 		frameData.procPending = nil
 		if not frameData.procGlow then return end
-		pendingHide[icon] = true
-		DrainHides()
+		ended[frame] = true
+		StopEnded()
 	end)
 end
 
-do
-	local preview
+local function CreatePreviewIcon(parent)
+	local icon = CreateFrame('Frame', nil, parent)
+	icon:SetSize(Pixel.Scale(50), Pixel.Scale(50))
+	icon:SetPoint('CENTER')
 
-	local function EnsurePreview()
-		if preview then return preview end
+	local background = icon:CreateTexture(nil, 'BACKGROUND')
+	background:SetAllPoints()
+	background:SetColorTexture(0.1, 0.1, 0.1, 1)
 
-		local frame = CreateFrame('Frame', 'BUI_GlowPreview', UIParent)
-		frame:SetSize(Pixel.Scale(60), Pixel.Scale(60))
-		frame:SetPoint('CENTER', 0, Pixel.Scale(100))
-		frame:SetFrameStrata('HIGH')
-		frame:SetFrameLevel(100)
+	icon.Icon = icon:CreateTexture(nil, 'ARTWORK')
+	icon.Icon:SetAllPoints()
+	icon.Icon:SetTexture('Interface\\Icons\\Spell_Fire_Fireball02')
+	icon.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	Pixel.ApplyBorder(icon, 1, 0, 0, 0, 1)
+	return icon
+end
 
-		local icon = CreateFrame('Frame', nil, frame)
-		icon:SetSize(Pixel.Scale(50), Pixel.Scale(50))
-		icon:SetPoint('CENTER')
+local function CreatePreview()
+	preview = CreateFrame('Frame', 'BUI_GlowPreview', UIParent)
+	CDM.glowPreview = preview
+	preview:SetSize(Pixel.Scale(60), Pixel.Scale(60))
+	preview:SetPoint('CENTER', 0, Pixel.Scale(100))
+	preview:SetFrameStrata('HIGH')
+	preview:SetFrameLevel(100)
+	preview.icon = CreatePreviewIcon(preview)
 
-		local background = icon:CreateTexture(nil, 'BACKGROUND')
-		background:SetAllPoints()
-		BUI.Tools.SetColorTex(background, 0.1, 0.1, 0.1, 1)
+	BUI.Dragging.MakeDraggable(preview, {
+		showHint = true,
+		showUnlockedBg = true,
+		hintText = 'Drag to Reposition | Right-Click to Lock',
+		onRightClick = CDM.HideGlowPreview,
+	})
+end
 
-		local texture = icon:CreateTexture(nil, 'ARTWORK')
-		texture:SetAllPoints()
-		texture:SetTexture('Interface\\Icons\\Spell_Fire_Fireball02')
-		texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		icon.Icon = texture
+function CDM.ShowGlowPreview()
+	if not preview then CreatePreview() end
+	preview:Show()
+	CDM.RefreshGlowPreview()
+end
 
-		Pixel.ApplyBorder(icon, 1, 0, 0, 0, 1)
+function CDM.HideGlowPreview()
+	if not preview then return end
+	CDM.StopProcGlow(preview.icon)
+	preview:Hide()
+	BUI.NotifyModuleChange('cdmGlowPreview')
+end
 
-		frame.previewIcon = icon
-
-		BUI.Dragging.MakeDraggable(frame, {
-			showHint      = true,
-			showUnlockedBg = true,
-			hintAnchor    = 'TOP',
-			hintText      = 'Drag to Reposition | Right-Click to Lock',
-			isLocked      = function() return false end,
-			onRightClick  = function()
-				CDM.HideGlowPreview()
-			end,
-			usePointPosition = true,
-		})
-
-		preview = frame
-		CDM.glowPreview = frame
-		return frame
-	end
-
-	function CDM.ShowGlowPreview()
-		local previewFrame = EnsurePreview()
-		previewFrame:Show()
-		if previewFrame.dragUnlockBg then previewFrame.dragUnlockBg:Show() end
-		if previewFrame.dragHint     then previewFrame.dragHint:Show()     end
-		CDM.RefreshGlowPreview()
-	end
-
-	function CDM.HideGlowPreview()
-		if not preview then return end
-		if preview.previewIcon then
-			CDM.StopProcGlow(preview.previewIcon)
-		end
-		preview:Hide()
-		BUI.NotifyModuleChange('cdmGlowPreview')
-	end
-
-	function CDM.RefreshGlowPreview()
-		if not preview or not preview:IsShown() then return end
-
-		local icon = preview.previewIcon
-		CDM.StopProcGlow(icon)
-
-		if ReadGlowDB().enabled then
-			CDM.StartProcGlow(icon)
-		end
-	end
+function CDM.RefreshGlowPreview()
+	if not preview or not preview:IsShown() then return end
+	CDM.StopProcGlow(preview.icon)
+	CDM.StartProcGlow(preview.icon)
 end

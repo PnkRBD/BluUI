@@ -1,180 +1,120 @@
 local _, BUI = ...
 
-local ipairs = ipairs
-local floor = math.floor
-local GetTime = GetTime
-local C_Timer = C_Timer
-local GetBattlefieldPortExpiration = GetBattlefieldPortExpiration
-
-local BUILib = BluUI.BUILibClient
 local Skin = BUI.Skinning
 
 local EVENT_KEY = 'Skin.QueuePopups'
-local LFG_PROPOSAL_SECONDS = 40
-local COUNTDOWN_PADDING_X = 10
-local COUNTDOWN_PADDING_Y = 8
 
 local context = Skin.Define('queuepopups', {
 	name = 'Queue Popups',
 	description = 'Dungeon, raid and PvP ready dialogs, role checks and queue invites, with a countdown until the queue expires.',
 	icon = 'Interface/Icons/INV_Misc_PocketWatch_01',
 })
-local Fade, FadeRegions, FadeArt = context.Fade, context.FadeRegions, context.FadeArt
-local Shell, Button, Close, TextBox, Guard = context.Shell, context.Button, context.Close, context.TextBox, context.Guard
+local Button, Close, Window = context.Button, context.Close, context.Window
 
-local function StopGroup(group)
-	if group.ticker then
-		group.ticker:Cancel()
-		group.ticker = nil
-	end
-	group.expiry = nil
-	for _, text in ipairs(group.texts) do text:SetText('') end
-end
+local dungeonEnds, pvpEnds = 0, 0
+local dungeonCountdown = Skin.Countdown(function() return dungeonEnds - GetTime() end)
+local pvpCountdown = Skin.Countdown(function() return pvpEnds - GetTime() end)
 
-local function TickGroup(group)
-	if not group.expiry then return end
-	local remaining = group.expiry - GetTime()
-	if remaining <= 0 then
-		StopGroup(group)
-		return
-	end
-	local seconds = floor(remaining + 0.5)
-	for _, text in ipairs(group.texts) do BUILib.Skin.SetCountdownText(text, seconds) end
-end
-
-local function StartGroup(group, seconds)
-	StopGroup(group)
-	if not seconds or seconds <= 0 then return end
-	group.expiry = GetTime() + seconds
-	TickGroup(group)
-	group.ticker = C_Timer.NewTicker(1, group.tick)
-end
-
-local function NewGroup()
-	local group = { texts = {} }
-	group.tick = function() TickGroup(group) end
-	return group
-end
-
-local lfgGroup, pvpGroup = NewGroup(), NewGroup()
-
-local function AddCountdown(group, frame)
+local function AddCountdown(countdown, frame)
 	if frame._buiCountdown then return end
 	local text = frame:CreateFontString(nil, 'OVERLAY')
 	Skin.TipFont(text, 'body')
-	text:SetTextColor(BUILib.Skin.CountdownColor(LFG_PROPOSAL_SECONDS))
 	text:SetJustifyH('LEFT')
-	text:SetPoint('TOPLEFT', frame, 'TOPLEFT', COUNTDOWN_PADDING_X, -COUNTDOWN_PADDING_Y)
+	text:SetPoint('TOPLEFT', frame, 'TOPLEFT', 10, -8)
 	frame._buiCountdown = text
-	group.texts[#group.texts + 1] = text
-	if group.expiry then TickGroup(group) end
+	countdown.Add(text)
 end
 
-local function OnProposalShow()
-	StartGroup(lfgGroup, LFG_PROPOSAL_SECONDS)
+local function OnProposal()
+	dungeonEnds = GetTime() + 40
+	dungeonCountdown.Start()
 end
 
-local function OnProposalEnded()
-	StopGroup(lfgGroup)
-end
-
-local function OnPvpReadyShow(dialog)
+local function OnPvpReady(dialog)
 	local index = dialog.activeIndex
-	StartGroup(pvpGroup, index and GetBattlefieldPortExpiration(index))
+	pvpEnds = GetTime() + (index and GetBattlefieldPortExpiration(index) or 0)
+	pvpCountdown.Start()
 end
 
-local function OnPvpReadyHide()
-	StopGroup(pvpGroup)
+local function SkinPopup(popup, buttons, roles)
+	context.FadeArt(popup.Border)
+	context.FadeRegions(popup)
+	context.Shell(popup)
+	for _, button in ipairs(buttons) do Button(button) end
+	for _, role in ipairs(roles or {}) do Skin.TipRoleButton(context, role) end
+	Skin.TipFaceTree(popup, 1)
 end
 
-local function SkinPopup(frame, closeButton, buttons, roleButtons)
-	FadeArt(frame.Border)
-	FadeRegions(frame)
-	Shell(frame)
-	Close(closeButton)
-	if buttons then
-		for _, button in ipairs(buttons) do Button(button) end
-	end
-	if roleButtons then
-		for _, roleButton in ipairs(roleButtons) do Skin.TipRoleButton(context, roleButton) end
-	end
-	Skin.TipFaceTree(frame, 1)
-end
-
-local function SkinReadyDialog(dialog, closeButton, group)
-	FadeArt(dialog.Border)
-	Fade(dialog.bottomArt)
-	Shell(dialog)
-	Close(closeButton)
+local function SkinReadyDialog(dialog, countdown)
+	context.FadeArt(dialog.Border)
+	context.Fade(dialog.bottomArt)
+	context.Shell(dialog)
 	Button(dialog.enterButton)
 	Button(dialog.leaveButton)
 	Skin.TipFaceTree(dialog, 2)
-	AddCountdown(group, dialog)
+	AddCountdown(countdown, dialog)
 end
 
-local function SkinInvitePopup(popup)
-	SkinPopup(popup, nil, { _G.LFGInvitePopupAcceptButton, _G.LFGInvitePopupDeclineButton }, popup.RoleButtons)
-end
+Window('LFGInvitePopup', { skin = function(popup)
+	SkinPopup(popup, { LFGInvitePopupAcceptButton, LFGInvitePopupDeclineButton }, popup.RoleButtons)
+end })
 
-local function SkinRoleCheck(popup)
-	SkinPopup(popup, nil, { _G.LFDRoleCheckPopupAcceptButton, _G.LFDRoleCheckPopupDeclineButton },
-		{ _G.LFDRoleCheckPopupRoleButtonTank, _G.LFDRoleCheckPopupRoleButtonHealer, _G.LFDRoleCheckPopupRoleButtonDPS })
-end
+Window('LFDRoleCheckPopup', { skin = function(popup)
+	SkinPopup(popup, { LFDRoleCheckPopupAcceptButton, LFDRoleCheckPopupDeclineButton },
+		{ LFDRoleCheckPopupRoleButtonTank, LFDRoleCheckPopupRoleButtonHealer, LFDRoleCheckPopupRoleButtonDPS })
+end })
 
-local function SkinRolePoll(popup)
-	SkinPopup(popup, _G.RolePollPopupCloseButton, { _G.RolePollPopupAcceptButton },
-		{ _G.RolePollPopupRoleButtonTank, _G.RolePollPopupRoleButtonHealer, _G.RolePollPopupRoleButtonDPS })
-end
+Window('RolePollPopup', { skin = function(popup)
+	SkinPopup(popup, { RolePollPopupAcceptButton },
+		{ RolePollPopupRoleButtonTank, RolePollPopupRoleButtonHealer, RolePollPopupRoleButtonDPS })
+	Close(RolePollPopupCloseButton)
+end })
 
-local function SkinReadyStatus(status)
-	SkinPopup(status, _G.LFGDungeonReadyStatusCloseButton)
-	AddCountdown(lfgGroup, status)
-end
+Window('LFGDungeonReadyStatus', { skin = function(status)
+	SkinPopup(status, {})
+	Close(LFGDungeonReadyStatusCloseButton)
+	AddCountdown(dungeonCountdown, status)
+end })
 
-local function SkinDungeonReady(dialog)
-	SkinReadyDialog(dialog, _G.LFGDungeonReadyDialogCloseButton, lfgGroup)
-end
+Window('LFGDungeonReadyDialog', {
+	skin = function(dialog)
+		SkinReadyDialog(dialog, dungeonCountdown)
+		Close(LFGDungeonReadyDialogCloseButton)
+	end,
+	install = function()
+		BUI.Events:Register('LFG_PROPOSAL_SHOW', EVENT_KEY, context.Guard(OnProposal))
+		BUI.Events:Register('LFG_PROPOSAL_DONE', EVENT_KEY, dungeonCountdown.Stop)
+		BUI.Events:Register('LFG_PROPOSAL_FAILED', EVENT_KEY, dungeonCountdown.Stop)
+		BUI.Events:Register('LFG_PROPOSAL_SUCCEEDED', EVENT_KEY, dungeonCountdown.Stop)
+	end,
+})
 
-local function SkinPvpReady(dialog)
-	SkinReadyDialog(dialog, _G.PVPReadyDialogCloseButton, pvpGroup)
-end
+Window('PVPReadyDialog', {
+	skin = function(dialog)
+		SkinReadyDialog(dialog, pvpCountdown)
+		Close(PVPReadyDialogCloseButton)
+	end,
+	show = OnPvpReady,
+	install = function(dialog) dialog:HookScript('OnHide', pvpCountdown.Stop) end,
+})
 
-local function SkinBrawlStatus(status)
-	SkinPopup(status, status.CloseButton)
-end
+Window('ReadyStatus', { skin = function(status)
+	SkinPopup(status, {})
+	Close(status.CloseButton)
+end })
 
-local function SkinApplication(dialog)
-	SkinPopup(dialog, nil, { dialog.SignUpButton, dialog.CancelButton }, { dialog.TankButton, dialog.HealerButton, dialog.DamagerButton })
-	TextBox(dialog.Description)
-end
+Window('LFGListApplicationDialog', { skin = function(dialog)
+	SkinPopup(dialog, { dialog.SignUpButton, dialog.CancelButton }, { dialog.TankButton, dialog.HealerButton, dialog.DamagerButton })
+	context.TextBox(dialog.Description)
+end })
 
-local function SkinListInvite(dialog)
-	dialog.RoleIcon.__buiSkin = true
-	SkinPopup(dialog, nil, { dialog.AcceptButton, dialog.DeclineButton, dialog.AcknowledgeButton })
-end
-
-local function InstallProposal()
-	BUI.Events:Register('LFG_PROPOSAL_SHOW', EVENT_KEY, Guard(OnProposalShow))
-	BUI.Events:Register('LFG_PROPOSAL_DONE', EVENT_KEY, OnProposalEnded)
-	BUI.Events:Register('LFG_PROPOSAL_FAILED', EVENT_KEY, OnProposalEnded)
-	BUI.Events:Register('LFG_PROPOSAL_SUCCEEDED', EVENT_KEY, OnProposalEnded)
-end
-
-local function InstallPvpReady(dialog)
-	dialog:HookScript('OnHide', OnPvpReadyHide)
-end
-
-context.Window('LFGInvitePopup', { skin = SkinInvitePopup })
-context.Window('LFDRoleCheckPopup', { skin = SkinRoleCheck })
-context.Window('RolePollPopup', { skin = SkinRolePoll })
-context.Window('LFGDungeonReadyStatus', { skin = SkinReadyStatus })
-context.Window('LFGDungeonReadyDialog', { skin = SkinDungeonReady, install = InstallProposal })
-context.Window('PVPReadyDialog', { skin = SkinPvpReady, show = OnPvpReadyShow, install = InstallPvpReady })
-context.Window('ReadyStatus', { skin = SkinBrawlStatus })
-context.Window('LFGListApplicationDialog', { skin = SkinApplication })
-context.Window('LFGListInviteDialog', { skin = SkinListInvite })
+Window('LFGListInviteDialog', { skin = function(dialog)
+	-- the role icon is a plain picture on the frame, it would fade with the rest
+	context.Keep(dialog.RoleIcon)
+	SkinPopup(dialog, { dialog.AcceptButton, dialog.DeclineButton, dialog.AcknowledgeButton })
+end })
 
 context.OnDisable(function()
-	StopGroup(lfgGroup)
-	StopGroup(pvpGroup)
+	dungeonCountdown.Stop()
+	pvpCountdown.Stop()
 end)

@@ -162,7 +162,6 @@ local function Build()
 	deficit = box.bar:CreateTexture(nil, 'BACKGROUND')
 	barText = Shared.NewText(box, 150)
 	prediction = Prediction.Attach(box.bar, {
-		active = false,
 		enabled = function() return GetDB().showPrediction end,
 		powerType = function() return powerType end,
 	})

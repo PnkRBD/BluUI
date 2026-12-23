@@ -2,850 +2,550 @@ local _, BUI = ...
 
 local CDM = BUI.CDM
 local Pixel = BUI.Pixel
-
-local C_Spell = C_Spell
-local CreateFrame = CreateFrame
-local PlaySound = PlaySound
-local pairs, wipe = pairs, wipe
-
 local Tools = BUI.Tools
-local IsSecret = BUI.Tools.IsSecretValue
-local IsSpellOverlayed = C_SpellActivationOverlay.IsSpellOverlayed
+local Events = BUI.Events
+
+local IsSecret = Tools.IsSecretValue
 local GetPlayerAuraBySpellID = C_UnitAuras.GetPlayerAuraBySpellID
 
+local NOTHING = {}
+
 CDM.PROC_MSG_POSITIONS = {
-	{ value = 'above',  text = 'Above Icon' },
-	{ value = 'top',    text = 'Top' },
+	{ value = 'above', text = 'Above Icon' },
+	{ value = 'top', text = 'Top' },
 	{ value = 'center', text = 'Center' },
 	{ value = 'bottom', text = 'Bottom' },
-	{ value = 'below',  text = 'Below Icon' },
+	{ value = 'below', text = 'Below Icon' },
 }
 
-local ANCHOR_POINTS = {
-	above  = { 'BOTTOM', 'TOP', 2 },
-	top    = { 'TOP', 'TOP', -1 },
+local MESSAGE_POINTS = {
+	above = { 'BOTTOM', 'TOP', 2 },
+	top = { 'TOP', 'TOP', -1 },
 	center = { 'CENTER', 'CENTER', 0 },
 	bottom = { 'BOTTOM', 'BOTTOM', 1 },
-	below  = { 'TOP', 'BOTTOM', -2 },
+	below = { 'TOP', 'BOTTOM', -2 },
 }
 
-local function GlowDB()
+local GLOW_FIELDS = {
+	'glowTarget', 'glowTargetSpell', 'glowMode', 'glowThreshold', 'duration', 'style', 'color', 'speed', 'lines', 'thickness',
+}
+
+local ALERT_FIELDS = {
+	'trigger', 'msg', 'msgText', 'msgColor', 'msgAnchor', 'msgSize', 'msgOffsetX', 'msgOffsetY', 'tts', 'sound',
+}
+
+-- these do nothing alone, not worth saving an entry for
+local DETAIL_FIELDS = { glowThreshold = true, msgAnchor = true, msgSize = true, msgOffsetX = true, msgOffsetY = true }
+
+local BUFF_SOURCES = {
+	{ label = 'Buff Icons', category = Enum.CooldownViewerCategory.TrackedBuff },
+	{ label = 'Buff Bars', category = Enum.CooldownViewerCategory.TrackedBar },
+}
+
+local hooked = false
+local watchesBuffs = false
+
+-- spells the game is lighting up right now
+local procs = {}
+
+-- spell to its alert, live while its buff is on you
+local alerts = {}
+
+-- buff to the spells that wait for it
+local watchers = {}
+
+local messageIcons = {}
+local messages = setmetatable({}, { __mode = 'k' })
+local glowTimers = {}
+local glowSettings = { enabled = true }
+local mergedEntries = setmetatable({}, { __mode = 'k' })
+
+-- filled again on every scan
+local iconSpells = setmetatable({}, { __mode = 'k' })
+local candidates, buffStamps, iconCarrying, hasOwnIcon, riders = {}, {}, {}, {}, {}
+
+local function GlowSettings()
 	return BUI.GetDB().cdm.glow
 end
 
-local function GetEntry(spellID)
-	local perSpell = GlowDB().perSpell
-	return perSpell and perSpell[spellID]
+local function SpellEntries()
+	return GlowSettings().perSpell or NOTHING
 end
 
-local function SpellName(spellID)
-	local info = C_Spell.GetSpellInfo(spellID)
-	return info and info.name or ('Spell ' .. spellID)
+local function IsLive(key)
+	return alerts[key] and alerts[key].live
 end
 
 local function MessageText(spellID, entry)
 	local text = entry and entry.msgText
 	if text and text ~= '' then return text end
-	return SpellName(spellID) .. ' Proc!'
+	return (C_Spell.GetSpellName(spellID) or 'Spell ' .. spellID) .. ' Proc!'
 end
 
-local function IconTexture(icon)
-	local region = icon.Icon
-	if not region then return nil end
-	if region.GetTexture then return region:GetTexture() end
-	local nested = region.Icon
-	if nested and nested.GetTexture then return nested:GetTexture() end
-	return nil
+local function CreateMessage(icon)
+	local message = CreateFrame('Frame', nil, icon)
+	message:SetAllPoints(icon.Bar and icon or icon.Icon)
+	message:SetFrameLevel(icon:GetFrameLevel() * 2 + 40)
+	message.text = message:CreateFontString(nil, 'OVERLAY', nil, 7)
+	message.text:SetJustifyH('CENTER')
+	return message
 end
 
-local function OverlayAnchor(icon)
-	if icon.Bar then return icon end
-	return icon.Icon or icon
+local function StyleMessage(message, key, entry, font, color)
+	local point, relativePoint, offset = CDM.GetProcMsgAnchor(entry.msgAnchor or 'center')
+	local text = message.text
+	Pixel.ApplyFont(text, entry.msgSize or 14, font, 'OUTLINE')
+	text:ClearAllPoints()
+	text:SetPoint(point, message, relativePoint, Pixel.Scale(entry.msgOffsetX or 0), Pixel.Scale(offset + (entry.msgOffsetY or 0)))
+	text:SetTextColor(color[1], color[2], color[3], 1)
+	text:SetText(MessageText(key, entry))
 end
 
-local function LinkedIDs(cooldownInfo)
-	local linked = cooldownInfo and cooldownInfo.linkedSpellIDs
-	if linked and not IsSecret(linked) then return linked end
-end
-
-local activeEntries = {}
-local activeIcons = {}
-local appearManaged = {}
-local overlays = setmetatable({}, { __mode = 'k' })
-
-local function GetOverlay(icon)
-	local overlay = overlays[icon]
-	if overlay then return overlay end
-	local frame = CreateFrame('Frame', nil, icon)
-	frame:SetAllPoints(OverlayAnchor(icon))
-	frame:SetFrameLevel(icon:GetFrameLevel() * 2 + 40)
-	local text = frame:CreateFontString(nil, 'OVERLAY', nil, 7)
-	text:SetJustifyH('CENTER')
-	overlay = { frame = frame, text = text }
-	overlays[icon] = overlay
-	return overlay
-end
-
-function CDM.GetProcMsgAnchor(key)
-	local anchor = ANCHOR_POINTS[key]
-	return anchor[1], anchor[2], anchor[3]
-end
-
-local function ApplyOverlay(icon, key, entry)
-	local overlay = GetOverlay(icon)
-	local font = BUI.GetGlobalFont()
-	local color = entry.msgColor or entry.color or GlowDB().color
-	if overlay.entry == entry and overlay.font == font and overlay.color == color and overlay.frame:IsShown() then return end
-	overlay.entry, overlay.font, overlay.color = entry, font, color
-	local anchor = ANCHOR_POINTS[entry.msgAnchor or 'center']
-	local target = OverlayAnchor(icon)
-	Pixel.ApplyFont(overlay.text, entry.msgSize or 14, font, 'OUTLINE')
-	overlay.text:ClearAllPoints()
-	overlay.text:SetPoint(anchor[1], target, anchor[2], Pixel.Scale(entry.msgOffsetX or 0), Pixel.Scale(anchor[3] + (entry.msgOffsetY or 0)))
-	overlay.text:SetTextColor(color[1], color[2], color[3], 1)
-	overlay.text:SetText(MessageText(key, entry))
-	overlay.frame:Show()
-end
-
-local function HideOverlayFor(key)
-	local icon = activeIcons[key]
+local function HideMessage(key)
+	local icon = messageIcons[key]
 	if not icon then return end
-	activeIcons[key] = nil
-	local overlay = overlays[icon]
-	if overlay then overlay.frame:Hide() end
+	messageIcons[key] = nil
+	messages[icon]:Hide()
 end
 
-local function RefreshActiveOverlays()
-	local perSpell = GlowDB().perSpell
-	for key, icon in pairs(activeIcons) do
-		local entry = perSpell and perSpell[key]
+local function ShowMessage(key, icon, entry)
+	local current = messageIcons[key]
+	if current and current ~= icon then messages[current]:Hide() end
+	messageIcons[key] = icon
+	messages[icon] = messages[icon] or CreateMessage(icon)
+
+	local message, font = messages[icon], BUI.GetGlobalFont()
+	local color = entry.msgColor or entry.color or GlowSettings().color
+	if message:IsShown() and message.entry == entry and message.font == font and message.color == color then return end
+	message.entry, message.font, message.color = entry, font, color
+	StyleMessage(message, key, entry, font, color)
+	message:Show()
+end
+
+local function ShowProcMessage(key, entry)
+	local icon = entry.msg and CDM.FindIconForSpell(key)
+	if icon then ShowMessage(key, icon, entry) end
+end
+
+local function RefreshMessages()
+	for key, icon in pairs(messageIcons) do
+		local entry = SpellEntries()[key]
 		if not entry or not entry.msg then
-			HideOverlayFor(key)
-		elseif not appearManaged[key] then
-			local fresh = CDM.FindIconForSpell(key) or icon
-			if fresh ~= icon then
-				local overlay = overlays[icon]
-				if overlay then overlay.frame:Hide() end
-				activeIcons[key] = fresh
-			end
-			ApplyOverlay(fresh, key, entry)
+			HideMessage(key)
+		elseif not IsLive(key) then
+			ShowMessage(key, CDM.FindIconForSpell(key) or icon, entry)
 		end
 	end
 end
 
-local function RemoveActive(spellID)
-	activeEntries[spellID] = nil
-	if not appearManaged[spellID] then HideOverlayFor(spellID) end
+local function Announce(key, entry)
+	if entry.tts then BUI.TTS.Speak(MessageText(key, entry)) end
+	if entry.sound then PlaySound(entry.sound, 'Master') end
 end
 
-local function ResolveEntry(spellID)
-	local perSpell = GlowDB().perSpell
-	if not perSpell then return nil end
-	local entry = perSpell[spellID]
-	if entry then return entry, spellID end
-	local base = Tools.GetBaseSpell(spellID)
-	if base ~= spellID then
-		entry = perSpell[base]
-		if entry then return entry, base end
-	end
+-- the entry can be saved under the spell or its base
+local function EntryKey(spellID)
+	local entries = SpellEntries()
+	if entries[spellID] then return spellID end
+	local baseID = Tools.GetBaseSpell(spellID)
+	return entries[baseID] and baseID
 end
 
-local function OnOverlayGlow(event, spellID)
-	if not spellID or IsSecret(spellID) then return end
-	if event == 'SPELL_ACTIVATION_OVERLAY_GLOW_HIDE' then
-		RemoveActive(spellID)
-		local base = Tools.GetBaseSpell(spellID)
-		if base ~= spellID then RemoveActive(base) end
-		return
-	end
-	local entry, key = ResolveEntry(spellID)
-	if not entry or activeEntries[key] then return end
-	if entry.trigger == 'appear' then return end
-	activeEntries[key] = true
-	if entry.msg and not appearManaged[key] then
-		local icon = CDM.FindIconForSpell(key)
-		if icon then
-			activeIcons[key] = icon
-			ApplyOverlay(icon, key, entry)
-		end
-	end
-	if entry.tts then
-		BUI.TTS.Speak(MessageText(key, entry))
-	end
-	if entry.sound then
-		PlaySound(entry.sound, 'Master')
-	end
+local function EndProc(key)
+	procs[key] = nil
+	if not IsLive(key) then HideMessage(key) end
 end
 
-local appearWatchEnabled = false
-local appearActive = {}
-local appearCooldownActive = {}
-local appearStamps = {}
-
-local appearTimers = {}
-
-local function IsAppearIconLive(key, icon)
-	local set = appearActive[key]
-	if set and set[icon] then return true end
-	return appearCooldownActive[key] == icon
+local function OnProcHide(_, spellID)
+	if IsSecret(spellID) then return end
+	EndProc(spellID)
+	EndProc(Tools.GetBaseSpell(spellID))
 end
 
-local function CancelAppearTimer(icon)
-	local timer = appearTimers[icon]
-	if timer then
-		timer:Cancel()
-		appearTimers[icon] = nil
-	end
+local function OnProcShow(_, spellID)
+	if IsSecret(spellID) then return end
+	local key = EntryKey(spellID)
+	local entry = SpellEntries()[key]
+	if not entry or procs[key] or entry.trigger == 'appear' then return end
+	procs[key] = true
+	if not IsLive(key) then ShowProcMessage(key, entry) end
+	Announce(key, entry)
 end
 
-local appearGlowConfig = { enabled = true }
-
-local function AppearGlowNow(icon, entry)
-	appearGlowConfig.style = entry.style
-	appearGlowConfig.color = entry.color
-	appearGlowConfig.speed = entry.speed
-	appearGlowConfig.lines = entry.lines
-	appearGlowConfig.thickness = entry.thickness
-	CDM.StartProcGlow(icon, appearGlowConfig)
-end
-
-local function WantsSteadyGlow(entry)
-	local mode = entry.glowMode or 'always'
-	return mode == 'always' or not entry.duration
-end
-
-local function StartAppearGlow(key, icon, entry)
-	CancelAppearTimer(icon)
-	local mode = entry.glowMode or 'always'
-	local duration = entry.duration
-	if mode == 'always' or not duration then
-		AppearGlowNow(icon, entry)
-		return
-	end
-	local threshold = entry.glowThreshold or 5
-	local untilThreshold = duration - threshold
-	if mode == 'below' then
-		if untilThreshold <= 0 then
-			AppearGlowNow(icon, entry)
-		else
-			CDM.StopProcGlow(icon)
-			Tools.ReplaceTimer(appearTimers, icon, untilThreshold, function()
-				if IsAppearIconLive(key, icon) and icon:IsShown() then
-					AppearGlowNow(icon, entry)
-				end
-			end)
-		end
-	elseif mode == 'above' then
-		AppearGlowNow(icon, entry)
-		if untilThreshold > 0 then
-			Tools.ReplaceTimer(appearTimers, icon, untilThreshold, function()
-				if IsAppearIconLive(key, icon) then
-					CDM.StopProcGlow(icon)
-				end
-			end)
-		end
-	end
-end
-
-local function StopAppearAlert(key, icons)
-	appearManaged[key] = nil
-	appearStamps[key] = nil
-	if icons then
-		for icon in pairs(icons) do
-			CancelAppearTimer(icon)
-			CDM.StopProcGlow(icon)
-		end
-	end
-	local cooldownIcon = appearCooldownActive[key]
-	if cooldownIcon then
-		appearCooldownActive[key] = nil
-		CancelAppearTimer(cooldownIcon)
-		CDM.StopProcGlow(cooldownIcon)
-	end
-	HideOverlayFor(key)
-	if activeEntries[key] then
-		if not IsSpellOverlayed(key) then
-			activeEntries[key] = nil
-		else
-			local perSpell = GlowDB().perSpell
-			local entry = perSpell and perSpell[key]
-			if entry and entry.msg then
-				local icon = CDM.FindIconForSpell(key)
-				if icon then
-					activeIcons[key] = icon
-					ApplyOverlay(icon, key, entry)
-				end
-			end
-		end
-	end
-end
-
-local function IsAppearTrigger(entry)
+local function WatchesBuff(entry)
 	return entry.trigger == 'appear' or entry.trigger == 'both'
 end
 
-local function IsOwnBuffTrigger(entry)
-	return IsAppearTrigger(entry) and not entry.watchSpell
+local function WatchesOwnBuff(entry)
+	return WatchesBuff(entry) and not entry.watchSpell
 end
 
-local scanPresent, scanStamps = {}, {}
-local scanCarried, scanCarriedKeys, scanBridgedKeys = {}, {}, {}
-local scratchPool, scratchPoolCount = {}, 0
-
-local function AcquireScratch()
-	if scratchPoolCount > 0 then
-		local scratch = scratchPool[scratchPoolCount]
-		scratchPoolCount = scratchPoolCount - 1
-		return scratch
-	end
-	return {}
+local function CancelGlowTimer(icon)
+	if not glowTimers[icon] then return end
+	glowTimers[icon]:Cancel()
+	glowTimers[icon] = nil
 end
 
-local function ResetScanScratch()
-	for key, set in pairs(scanPresent) do
-		wipe(set)
-		scratchPoolCount = scratchPoolCount + 1
-		scratchPool[scratchPoolCount] = set
-		scanPresent[key] = nil
-	end
-	for key, stamps in pairs(scanStamps) do
-		wipe(stamps)
-		scratchPoolCount = scratchPoolCount + 1
-		scratchPool[scratchPoolCount] = stamps
-		scanStamps[key] = nil
-	end
-	wipe(scanCarried)
-	wipe(scanCarriedKeys)
-	wipe(scanBridgedKeys)
+local function StopGlow(icon)
+	CancelGlowTimer(icon)
+	CDM.StopProcGlow(icon)
 end
 
-local candidateEntries, candidateKeys, candidateRanks = {}, {}, {}
-local candidateCount = 0
-
-local function AddCandidate(perSpell, id)
-	if type(id) ~= 'number' or IsSecret(id) then return end
-	local entry, key = perSpell[id], id
-	if not entry then
-		local base = Tools.GetBaseSpell(id)
-		if base ~= id and perSpell[base] then
-			entry, key = perSpell[base], base
-		end
-	end
-	if not entry then return end
-	for candidateIndex = 1, candidateCount do
-		if candidateEntries[candidateIndex] == entry then return end
-	end
-	candidateCount = candidateCount + 1
-	candidateEntries[candidateCount] = entry
-	candidateKeys[candidateCount] = key
+local function StartGlow(icon, entry)
+	glowSettings.style = entry.style
+	glowSettings.color = entry.color
+	glowSettings.speed = entry.speed
+	glowSettings.lines = entry.lines
+	glowSettings.thickness = entry.thickness
+	CDM.StartProcGlow(icon, glowSettings)
 end
 
-local mergedEntries = setmetatable({}, { __mode = 'k' })
-
-local function MergedEntry(primaryEntry, appearEntry)
-	local byAppear = mergedEntries[primaryEntry]
-	if not byAppear then
-		byAppear = setmetatable({}, { __mode = 'k' })
-		mergedEntries[primaryEntry] = byAppear
-	end
-	local merged = byAppear[appearEntry]
-	if merged then return merged end
-	merged = {
-		trigger = appearEntry.trigger,
-		glowTarget = primaryEntry.glowTarget or appearEntry.glowTarget,
-		glowTargetSpell = primaryEntry.glowTargetSpell or appearEntry.glowTargetSpell,
-		glowMode = primaryEntry.glowMode or appearEntry.glowMode,
-		glowThreshold = primaryEntry.glowThreshold or appearEntry.glowThreshold,
-		duration = primaryEntry.duration or appearEntry.duration,
-		style = primaryEntry.style or appearEntry.style,
-		color = primaryEntry.color or appearEntry.color,
-		speed = primaryEntry.speed or appearEntry.speed,
-		lines = primaryEntry.lines or appearEntry.lines,
-		thickness = primaryEntry.thickness or appearEntry.thickness,
-		msg = appearEntry.msg,
-		msgText = appearEntry.msgText,
-		msgColor = appearEntry.msgColor,
-		msgAnchor = appearEntry.msgAnchor,
-		msgSize = appearEntry.msgSize,
-		msgOffsetX = appearEntry.msgOffsetX,
-		msgOffsetY = appearEntry.msgOffsetY,
-		tts = appearEntry.tts,
-		sound = appearEntry.sound,
-	}
-	byAppear[appearEntry] = merged
-	return merged
+local function GlowsAllTheTime(entry)
+	return (entry.glowMode or 'always') == 'always' or not entry.duration
 end
 
-local function ResolveEntryForIcon(icon, perSpell)
-	candidateCount = 0
-	local cooldownInfo = icon.cooldownInfo
-	if cooldownInfo and not IsSecret(cooldownInfo.overrideSpellID) then
-		AddCandidate(perSpell, cooldownInfo.overrideSpellID)
-	end
-	AddCandidate(perSpell, CDM.GetStableSpellID(icon))
-	local linked = LinkedIDs(cooldownInfo)
-	if linked then
-		for _, linkedSpellID in ipairs(linked) do
-			AddCandidate(perSpell, linkedSpellID)
-		end
-	end
+local function RestartGlow(icon, entry)
+	CancelGlowTimer(icon)
+	if GlowsAllTheTime(entry) then return StartGlow(icon, entry) end
 
-	if candidateCount == 0 then return end
-	if candidateCount > 1 then
-		local texture = IconTexture(icon)
-		local shownTexture = (texture and not IsSecret(texture)) and texture or nil
-		for candidateIndex = 1, candidateCount do
-			local key = candidateKeys[candidateIndex]
-			local castable = C_SpellBook.IsSpellKnown(key)
-			local texMatch = shownTexture and C_Spell.GetSpellTexture(key) == shownTexture
-			if texMatch and not castable then candidateRanks[candidateIndex] = 1
-			elseif not castable then candidateRanks[candidateIndex] = 2
-			elseif texMatch then candidateRanks[candidateIndex] = 3
-			else candidateRanks[candidateIndex] = 4 end
-		end
-		for candidateIndex = 2, candidateCount do
-			local entry, key, rank = candidateEntries[candidateIndex], candidateKeys[candidateIndex], candidateRanks[candidateIndex]
-			local compareIndex = candidateIndex - 1
-			while compareIndex >= 1 and candidateRanks[compareIndex] > rank do
-				candidateEntries[compareIndex + 1] = candidateEntries[compareIndex]
-				candidateKeys[compareIndex + 1] = candidateKeys[compareIndex]
-				candidateRanks[compareIndex + 1] = candidateRanks[compareIndex]
-				compareIndex = compareIndex - 1
-			end
-			candidateEntries[compareIndex + 1] = entry
-			candidateKeys[compareIndex + 1] = key
-			candidateRanks[compareIndex + 1] = rank
-		end
-	end
-
-	local primaryEntry = candidateEntries[1]
-	if IsOwnBuffTrigger(primaryEntry) then
-		return primaryEntry, candidateKeys[1]
-	end
-	local appearEntry, appearKey
-	for candidateIndex = 2, candidateCount do
-		if IsOwnBuffTrigger(candidateEntries[candidateIndex]) then
-			appearEntry, appearKey = candidateEntries[candidateIndex], candidateKeys[candidateIndex]
-			break
-		end
-	end
-	if not appearEntry then return end
-	return MergedEntry(primaryEntry, appearEntry), appearKey
-end
-
-local function UpdateAppearOverlay(key, entry, icons)
-	if not entry.msg then return end
-	local current = activeIcons[key]
-	if current and icons[current] then
-		ApplyOverlay(current, key, entry)
+	local wait = entry.duration - (entry.glowThreshold or 5)
+	if entry.glowMode == 'above' then
+		StartGlow(icon, entry)
+		if wait > 0 then Tools.ReplaceTimer(glowTimers, icon, wait, CDM.StopProcGlow, icon) end
 		return
 	end
-	if current then HideOverlayFor(key) end
-	local icon = next(icons)
-	if icon then
-		activeIcons[key] = icon
-		ApplyOverlay(icon, key, entry)
+
+	if wait <= 0 then return StartGlow(icon, entry) end
+	CDM.StopProcGlow(icon)
+	Tools.ReplaceTimer(glowTimers, icon, wait, function()
+		if icon:IsShown() then StartGlow(icon, entry) end
+	end)
+end
+
+local function UpdateGlow(icon, entry, isNew)
+	if isNew then return RestartGlow(icon, entry) end
+	if GlowsAllTheTime(entry) then StartGlow(icon, entry) end
+end
+
+local function ReadIconSpells(icon)
+	iconSpells[icon] = iconSpells[icon] or {}
+	local spells, cooldownInfo = iconSpells[icon], icon.cooldownInfo
+	local spellID, overrideID = CDM.CooldownSpellIDs(cooldownInfo)
+	wipe(spells)
+	table.insert(spells, overrideID)
+	table.insert(spells, spellID)
+
+	local linked = cooldownInfo and cooldownInfo.linkedSpellIDs
+	if not linked or IsSecret(linked) then return end
+	for _, linkedID in ipairs(linked) do
+		if not IsSecret(linkedID) then table.insert(spells, linkedID) end
 	end
 end
 
-local function AuraStamp(id)
-	if type(id) ~= 'number' or IsSecret(id) then return nil end
-	local aura = GetPlayerAuraBySpellID(id)
+-- changes when the buff is refreshed, just true when the game won't tell
+local function AuraStamp(spellID)
+	local aura = GetPlayerAuraBySpellID(spellID)
 	if not aura then return nil end
-	local expiration = aura.expirationTime
-	if expiration ~= nil and not IsSecret(expiration) then return expiration end
-	local instanceID = aura.auraInstanceID
-	if instanceID ~= nil and not IsSecret(instanceID) then return instanceID end
+	if aura.expirationTime ~= nil and not IsSecret(aura.expirationTime) then return aura.expirationTime end
+	if aura.auraInstanceID ~= nil and not IsSecret(aura.auraInstanceID) then return aura.auraInstanceID end
 	return true
 end
 
-local function IconBuffActive(icon)
+local function FindBuffStamp(icon)
 	if Tools.ShouldAurasBeSecret() or Tools.AuraQueriesBlocked() then
-		local instanceID = icon.auraInstanceID
-		if not instanceID then return nil end
-		if IsSecret(instanceID) then return true end
-		return instanceID
+		return IsSecret(icon.auraInstanceID) or icon.auraInstanceID
 	end
-	local cooldownInfo = icon.cooldownInfo
-	if cooldownInfo then
-		local stamp = AuraStamp(cooldownInfo.overrideSpellID) or AuraStamp(cooldownInfo.spellID)
+	for _, spellID in ipairs(iconSpells[icon]) do
+		local stamp = AuraStamp(spellID)
 		if stamp then return stamp end
-		local linked = LinkedIDs(cooldownInfo)
-		if linked then
-			for _, linkedSpellID in ipairs(linked) do
-				stamp = AuraStamp(linkedSpellID)
-				if stamp then return stamp end
-			end
-		end
-		return nil
-	end
-	return AuraStamp(CDM.GetStableSpellID(icon))
-end
-
-local function CarryIcon(id, icon)
-	if type(id) == 'number' and not IsSecret(id) and not scanCarried[id] then
-		scanCarried[id] = icon
 	end
 end
 
-local watchedBy, watchAny = {}, false
-
-local function AddPresent(key, icon, entry, stamp)
-	local set = scanPresent[key]
-	if not set then
-		set = AcquireScratch()
-		scanPresent[key] = set
-		scanStamps[key] = AcquireScratch()
-	end
-	set[icon] = entry
-	scanStamps[key][icon] = stamp
+local function BuffStamp(icon)
+	if buffStamps[icon] == nil then buffStamps[icon] = FindBuffStamp(icon) or false end
+	return buffStamps[icon]
 end
 
-local function CollectWatchers(icon, id, stamp, stampChecked)
-	if type(id) ~= 'number' or IsSecret(id) then return stamp, stampChecked end
-	local watchers = watchedBy[id]
-	if not watchers then return stamp, stampChecked end
-	if not stampChecked then
-		stamp, stampChecked = IconBuffActive(icon), true
-	end
-	if stamp then
-		for key, entry in pairs(watchers) do
-			if IsAppearTrigger(entry) then AddPresent(key, icon, entry, stamp) end
-		end
-	end
-	return stamp, stampChecked
+local function MarkLive(key, icon, entry)
+	if not BuffStamp(icon) then return end
+	alerts[key] = alerts[key] or { found = {}, stamps = {} }
+	alerts[key].found[icon] = entry
 end
 
-local function CollectBuffSource(icon, perSpell)
-	local entry, key = ResolveEntryForIcon(icon, perSpell)
-	local cooldownInfo = icon.cooldownInfo
-	local stableID = CDM.GetStableSpellID(icon)
-	local overrideID = cooldownInfo and cooldownInfo.overrideSpellID
-	local linked = LinkedIDs(cooldownInfo)
-	CarryIcon(stableID, icon)
-	CarryIcon(overrideID, icon)
-	if linked then
-		for _, linkedSpellID in ipairs(linked) do CarryIcon(linkedSpellID, icon) end
+-- one entry says how it glows, the other what sets it off
+local function MergeEntries(glowEntry, alertEntry)
+	mergedEntries[glowEntry] = mergedEntries[glowEntry] or setmetatable({}, { __mode = 'k' })
+	local merged = mergedEntries[glowEntry][alertEntry]
+	if merged then return merged end
+
+	merged = {}
+	for _, field in ipairs(ALERT_FIELDS) do merged[field] = alertEntry[field] end
+	for _, field in ipairs(GLOW_FIELDS) do merged[field] = glowEntry[field] or alertEntry[field] end
+	mergedEntries[glowEntry][alertEntry] = merged
+	return merged
+end
+
+-- lower wins, a spell you can't cast is more likely the buff itself
+local function CandidateRank(key, texture)
+	local rank = C_SpellBook.IsSpellKnown(key) and 3 or 1
+	if IsSecret(texture) or C_Spell.GetSpellTexture(key) ~= texture then rank = rank + 1 end
+	return rank
+end
+
+local function FindOwnEntry(icon)
+	wipe(candidates)
+	for _, spellID in ipairs(iconSpells[icon]) do
+		local key = EntryKey(spellID)
+		if key then tInsertUnique(candidates, key) end
 	end
-	local stamp, stampChecked = nil, false
-	if entry then
-		scanCarriedKeys[key] = true
-		if IsAppearTrigger(entry) then
-			stamp, stampChecked = IconBuffActive(icon), true
-			if stamp then AddPresent(key, icon, entry, stamp) end
-		end
+	if not candidates[1] then return end
+
+	local entries = SpellEntries()
+	if not candidates[2] then
+		local key = candidates[1]
+		return WatchesOwnBuff(entries[key]) and key, entries[key]
 	end
-	if not watchAny then return end
-	stamp, stampChecked = CollectWatchers(icon, stableID, stamp, stampChecked)
-	stamp, stampChecked = CollectWatchers(icon, overrideID, stamp, stampChecked)
-	if linked then
-		for _, linkedSpellID in ipairs(linked) do
-			stamp, stampChecked = CollectWatchers(icon, linkedSpellID, stamp, stampChecked)
-		end
+
+	local best, bestRank, own, ownRank
+	local texture = icon:GetIconTexture():GetTexture()
+	for _, key in ipairs(candidates) do
+		local rank = CandidateRank(key, texture)
+		if not best or rank < bestRank then best, bestRank = key, rank end
+		if WatchesOwnBuff(entries[key]) and (not own or rank < ownRank) then own, ownRank = key, rank end
+	end
+	if not own then return end
+	return own, own == best and entries[own] or MergeEntries(entries[best], entries[own])
+end
+
+local function ScanIcon(icon)
+	ReadIconSpells(icon)
+	local ownKey, ownEntry = FindOwnEntry(icon)
+	if ownKey then
+		hasOwnIcon[ownKey] = true
+		MarkLive(ownKey, icon, ownEntry)
+	end
+	for _, spellID in ipairs(iconSpells[icon]) do
+		iconCarrying[spellID] = iconCarrying[spellID] or icon
+		for _, key in ipairs(watchers[spellID] or NOTHING) do MarkLive(key, icon, SpellEntries()[key]) end
 	end
 end
 
-local HookBarViewer
-
-local function ScanAppearIcons()
-	if not appearWatchEnabled then return end
-	HookBarViewer()
-	ResetScanScratch()
-	local perSpell = GlowDB().perSpell
-	local present = scanPresent
-	local presentStamps = scanStamps
-	local carried, carriedKeys, bridgedKeys = scanCarried, scanCarriedKeys, scanBridgedKeys
-	if perSpell then
-		local list, count = CDM.GetTrackedIcons('buffs')
-		if list and count then
-			for iconIndex = 1, count do
-				local icon = list[iconIndex]
-				local frameData = icon and CDM.FrameData[icon]
-				if icon and not (frameData and frameData.customIcon) then
-					CollectBuffSource(icon, perSpell)
-				end
-			end
-		end
-		for bar in CDM.BarItems() do
-			if bar.cooldownInfo then CollectBuffSource(bar, perSpell) end
-		end
-		for key, entry in pairs(perSpell) do
-			if entry.glowTargetSpell and not entry.watchSpell and not carriedKeys[key] and not present[key] then
-				local icon = carried[entry.glowTargetSpell]
-				if icon then bridgedKeys[key] = true end
-				local stamp = icon and IconBuffActive(icon)
-				if stamp then
-					local set = AcquireScratch()
-					set[icon] = entry
-					present[key] = set
-					local stamps = AcquireScratch()
-					stamps[icon] = stamp
-					presentStamps[key] = stamps
-				end
-			end
-		end
-	end
-	for key, icons in pairs(present) do
-		local groupEntry = perSpell[key]
-		local active = appearActive[key]
-		local hadAny = active and next(active) and true or false
-		if not active then
-			active = {}
-			appearActive[key] = active
-		end
-		local stamps = presentStamps[key]
-		local prevStamps = appearStamps[key]
-		if not prevStamps then
-			prevStamps = {}
-			appearStamps[key] = prevStamps
-		end
-		local sampleIcon, sampleEntry = next(icons)
-		local target = (sampleEntry and sampleEntry.glowTarget)
-			or (groupEntry and groupEntry.glowTarget) or 'buff'
-		local wantCooldownGlow = target == 'cooldown' or target == 'both'
-		local targetSpell = (sampleEntry and sampleEntry.glowTargetSpell)
-			or (groupEntry and groupEntry.glowTargetSpell) or key
-		if bridgedKeys[key] then targetSpell = key end
-		local cooldownIcon = wantCooldownGlow and CDM.FindIconForSpell(targetSpell, true) or nil
-		local glowBuff = target ~= 'cooldown' or not cooldownIcon or bridgedKeys[key]
-		for icon, iconEntry in pairs(icons) do
-			local stamp = stamps and stamps[icon]
-			if not active[icon] then
-				active[icon] = true
-				if glowBuff then StartAppearGlow(key, icon, iconEntry) end
-			elseif glowBuff and stamp ~= prevStamps[icon] then
-				StartAppearGlow(key, icon, iconEntry)
-			elseif glowBuff and WantsSteadyGlow(iconEntry) then
-				AppearGlowNow(icon, iconEntry)
-			end
-			prevStamps[icon] = stamp
-		end
-		for icon in pairs(active) do
-			if not icons[icon] then
-				active[icon] = nil
-				prevStamps[icon] = nil
-				CancelAppearTimer(icon)
-				CDM.StopProcGlow(icon)
-			end
-		end
-		local currentCooldownIcon = appearCooldownActive[key]
-		local sampleStamp = stamps and sampleIcon and stamps[sampleIcon]
-		if currentCooldownIcon ~= cooldownIcon then
-			if currentCooldownIcon then
-				CancelAppearTimer(currentCooldownIcon)
-				CDM.StopProcGlow(currentCooldownIcon)
-			end
-			appearCooldownActive[key] = cooldownIcon
-			if cooldownIcon then
-				StartAppearGlow(key, cooldownIcon, sampleEntry or groupEntry)
-			end
-		elseif cooldownIcon and sampleStamp ~= prevStamps._cd then
-			StartAppearGlow(key, cooldownIcon, sampleEntry or groupEntry)
-		elseif cooldownIcon and WantsSteadyGlow(sampleEntry or groupEntry) then
-			AppearGlowNow(cooldownIcon, sampleEntry or groupEntry)
-		end
-		prevStamps._cd = sampleStamp
-		appearManaged[key] = true
-		if groupEntry then
-			if target == 'cooldown' and cooldownIcon then
-				if groupEntry.msg then
-					local currentIcon = activeIcons[key]
-					if currentIcon and currentIcon ~= cooldownIcon then HideOverlayFor(key) end
-					activeIcons[key] = cooldownIcon
-					ApplyOverlay(cooldownIcon, key, groupEntry)
-				end
-			else
-				UpdateAppearOverlay(key, groupEntry, icons)
-			end
-			if not hadAny then
-				if groupEntry.tts then BUI.TTS.Speak(MessageText(key, groupEntry)) end
-				if groupEntry.sound then PlaySound(groupEntry.sound, 'Master') end
-			end
-		end
-	end
-	for key, active in pairs(appearActive) do
-		if not present[key] then
-			appearActive[key] = nil
-			StopAppearAlert(key, active)
+-- no icon of its own, so it goes off with the spell it points at
+local function ScanRiders()
+	for key, entry in pairs(SpellEntries()) do
+		local icon = entry.glowTargetSpell and iconCarrying[entry.glowTargetSpell]
+		if icon and not entry.watchSpell and not hasOwnIcon[key] then
+			riders[key] = true
+			MarkLive(key, icon, entry)
 		end
 	end
 end
 
-local QueueAppearScan = BUI.Dispatcher.New(ScanAppearIcons)
-
-local function WakeAppearScan()
-	if appearWatchEnabled then QueueAppearScan() end
+local function UpdateBuffGlows(alert, glows)
+	for icon, entry in pairs(alert.found) do
+		local stamp = BuffStamp(icon)
+		if glows then UpdateGlow(icon, entry, stamp ~= alert.stamps[icon]) end
+		alert.stamps[icon] = stamp
+	end
+	for icon in pairs(alert.stamps) do
+		if not alert.found[icon] then
+			alert.stamps[icon] = nil
+			StopGlow(icon)
+		end
+	end
 end
 
-local barViewerHooked = false
-HookBarViewer = function()
-	if barViewerHooked then return end
-	barViewerHooked = true
-	CDM.HookBarViewer(WakeAppearScan, WakeAppearScan)
+local function UpdateCooldownGlow(alert, icon, entry, stamp)
+	local isNew = icon ~= alert.cooldownIcon or stamp ~= alert.cooldownStamp
+	if alert.cooldownIcon and icon ~= alert.cooldownIcon then StopGlow(alert.cooldownIcon) end
+	alert.cooldownIcon, alert.cooldownStamp = icon, stamp
+	if icon then UpdateGlow(icon, entry, isNew) end
 end
 
-local trackHooked = false
+local function UpdateAlert(key, alert)
+	local buffIcon, entry = next(alert.found)
+	local target = entry.glowTarget
+	local targetSpell = riders[key] and key or entry.glowTargetSpell or key
+	local cooldownIcon = (target == 'cooldown' or target == 'both') and CDM.FindIconForSpell(targetSpell, true) or nil
+	local onlyCooldown = target == 'cooldown' and cooldownIcon
 
-local function OnTrackedIconsChanged()
-	if next(activeIcons) then RefreshActiveOverlays() end
-	WakeAppearScan()
+	UpdateBuffGlows(alert, not onlyCooldown or riders[key])
+	UpdateCooldownGlow(alert, cooldownIcon, entry, BuffStamp(buffIcon))
+
+	local saved, current = SpellEntries()[key], messageIcons[key]
+	if saved.msg then ShowMessage(key, onlyCooldown or alert.found[current] and current or buffIcon, saved) end
+	if not alert.live then Announce(key, saved) end
+	alert.live = true
+end
+
+local function EndAlert(key, alert)
+	alert.live = false
+	for icon in pairs(alert.stamps) do StopGlow(icon) end
+	wipe(alert.stamps)
+	if alert.cooldownIcon then StopGlow(alert.cooldownIcon) end
+	alert.cooldownIcon = nil
+	HideMessage(key)
+
+	if not procs[key] then return end
+	if not C_SpellActivationOverlay.IsSpellOverlayed(key) then
+		procs[key] = nil
+		return
+	end
+	local entry = SpellEntries()[key]
+	if entry then ShowProcMessage(key, entry) end
+end
+
+local function EndAllAlerts()
+	for key, alert in pairs(alerts) do
+		if alert.live then EndAlert(key, alert) end
+	end
+end
+
+local function StartScan()
+	wipe(buffStamps)
+	wipe(iconCarrying)
+	wipe(hasOwnIcon)
+	wipe(riders)
+	for _, alert in pairs(alerts) do wipe(alert.found) end
+end
+
+local QueueScan = BUI.Dispatcher.New(function()
+	if not watchesBuffs then return end
+	StartScan()
+	local icons, count = CDM.GetTrackedIcons('buffs')
+	for index = 1, count do
+		if not CDM.FrameData[icons[index]].customIcon then ScanIcon(icons[index]) end
+	end
+	for bar in CDM.BarItems() do ScanIcon(bar) end
+	ScanRiders()
+
+	for key, alert in pairs(alerts) do
+		if next(alert.found) then UpdateAlert(key, alert) end
+	end
+	for key, alert in pairs(alerts) do
+		if alert.live and not next(alert.found) then EndAlert(key, alert) end
+	end
+end)
+
+local function WakeScan()
+	if watchesBuffs then QueueScan() end
+end
+
+local function HookIcons()
+	if hooked then return end
+	hooked = true
+	CDM.HookBarViewer(WakeScan, WakeScan)
+	CDM.OnTrackedIconsChanged(function()
+		RefreshMessages()
+		WakeScan()
+	end)
+end
+
+local function UpdateProcEvents(wanted)
+	if wanted then
+		Events:Register('SPELL_ACTIVATION_OVERLAY_GLOW_SHOW', 'CDM.ProcMenu.Glow', OnProcShow)
+		Events:Register('SPELL_ACTIVATION_OVERLAY_GLOW_HIDE', 'CDM.ProcMenu.Glow', OnProcHide)
+		return
+	end
+	Events:UnregisterAll('CDM.ProcMenu.Glow')
+	for key in pairs(procs) do EndProc(key) end
+end
+
+local function UpdateBuffEvents(wanted)
+	watchesBuffs = wanted
+	if wanted then
+		Events:RegisterUnit('UNIT_AURA', 'player', 'CDM.ProcMenu.Appear', WakeScan)
+		Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED', 'player', 'CDM.ProcMenu.Appear', WakeScan)
+		QueueScan()
+		return
+	end
+	Events:UnregisterAll('CDM.ProcMenu.Appear')
+	EndAllAlerts()
 end
 
 function CDM.RefreshProcMsgWatcher()
-	local perSpell = GlowDB().perSpell
-	local procWant, appearWant = false, false
-	wipe(watchedBy)
-	watchAny = false
-	if perSpell then
-		for key, entry in pairs(perSpell) do
-			local trigger = entry.trigger or 'proc'
-			if trigger ~= 'proc' or entry.glowTargetSpell then
-				appearWant = true
-			end
-			if trigger ~= 'appear' and (entry.msg or entry.tts or entry.sound) then
-				procWant = true
-			end
-			local watchSpell = entry.watchSpell
-			if watchSpell and trigger ~= 'proc' then
-				local watchers = watchedBy[watchSpell]
-				if not watchers then
-					watchers = {}
-					watchedBy[watchSpell] = watchers
-				end
-				watchers[key] = entry
-				watchAny = true
-			end
+	local wantsProcs, wantsBuffs = false, false
+	wipe(watchers)
+	for key, entry in pairs(SpellEntries()) do
+		if WatchesBuff(entry) or entry.glowTargetSpell then wantsBuffs = true end
+		if entry.trigger ~= 'appear' and (entry.msg or entry.tts or entry.sound) then wantsProcs = true end
+		if entry.watchSpell and WatchesBuff(entry) then
+			watchers[entry.watchSpell] = watchers[entry.watchSpell] or {}
+			table.insert(watchers[entry.watchSpell], key)
 		end
 	end
 
-	if (procWant or appearWant) and not trackHooked then
-		trackHooked = true
-		CDM.OnTrackedIconsChanged(OnTrackedIconsChanged)
-	end
-
-	if procWant then
-		BUI.Events:Register('SPELL_ACTIVATION_OVERLAY_GLOW_SHOW', 'CDM.ProcMenu.Glow', OnOverlayGlow)
-		BUI.Events:Register('SPELL_ACTIVATION_OVERLAY_GLOW_HIDE', 'CDM.ProcMenu.Glow', OnOverlayGlow)
-	else
-		BUI.Events:UnregisterAll('CDM.ProcMenu.Glow')
-		for key in pairs(activeEntries) do
-			if not appearManaged[key] then HideOverlayFor(key) end
-		end
-		wipe(activeEntries)
-	end
-
-	appearWatchEnabled = appearWant
-	if appearWant then
-		HookBarViewer()
-		BUI.Events:RegisterUnit('UNIT_AURA', 'player', 'CDM.ProcMenu.Appear', WakeAppearScan)
-		BUI.Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED', 'player', 'CDM.ProcMenu.Appear', WakeAppearScan)
-		QueueAppearScan()
-	else
-		BUI.Events:UnregisterAll('CDM.ProcMenu.Appear')
-		for key, icons in pairs(appearActive) do
-			appearActive[key] = nil
-			StopAppearAlert(key, icons)
-		end
-	end
+	if wantsProcs or wantsBuffs then HookIcons() end
+	UpdateProcEvents(wantsProcs)
+	UpdateBuffEvents(wantsBuffs)
 end
 
-local BUFF_SOURCES = {
-	{ viewer = 'buffs', label = 'Buff Icons', category = Enum.CooldownViewerCategory.TrackedBuff },
-	{ viewer = 'bars', label = 'Buff Bars', category = Enum.CooldownViewerCategory.TrackedBar },
-}
-
-local function SafeEquals(value, spellID)
-	return value ~= nil and not IsSecret(value) and value == spellID
+local function MatchesSpell(value, spellID)
+	return not IsSecret(value) and value == spellID
 end
 
-local function CooldownInfoMatch(info, spellID)
-	if SafeEquals(info.spellID, spellID) or SafeEquals(info.overrideSpellID, spellID) then return true, false end
-	local linked = LinkedIDs(info)
-	if linked then
-		for linkedIndex = 1, #linked do
-			if SafeEquals(linked[linkedIndex], spellID) then return true, true end
-		end
+local function LinksTo(info, spellID)
+	local linked = info.linkedSpellIDs
+	if not linked or IsSecret(linked) then return false end
+	for _, linkedID in ipairs(linked) do
+		if MatchesSpell(linkedID, spellID) then return true end
 	end
-	return false, false
+	return false
 end
 
+-- one you can see wins over one that's switched off
 function CDM.FindTrackedBuffSource(spellID)
-	if type(spellID) ~= 'number' then return nil end
-	local GetCategorySet = C_CooldownViewer.GetCooldownViewerCategorySet
-	local GetCooldownInfo = C_CooldownViewer.GetCooldownViewerCooldownInfo
-	local hiddenHit
-	for sourceIndex = 1, #BUFF_SOURCES do
-		local source = BUFF_SOURCES[sourceIndex]
-		local allIDs = GetCategorySet(source.category, true)
-		local shown = {}
-		local shownIDs = GetCategorySet(source.category, false)
-		for idIndex = 1, #shownIDs do shown[shownIDs[idIndex]] = true end
-		for idIndex = 1, #allIDs do
-			local cooldownID = allIDs[idIndex]
-			local info = GetCooldownInfo(cooldownID)
-			local matched, viaLinked = false, false
-			if info then matched, viaLinked = CooldownInfoMatch(info, spellID) end
-			if matched then
-				local entrySpellID = info.spellID
-				local hit = {
-					viewer = source.viewer,
-					label = source.label,
-					cooldownID = cooldownID,
-					displayed = shown[cooldownID] == true,
-					viaSpellID = (viaLinked and type(entrySpellID) == 'number' and not IsSecret(entrySpellID)) and entrySpellID or nil,
-				}
-				if hit.displayed then return hit end
-				hiddenHit = hiddenHit or hit
+	local hidden
+	for _, source in ipairs(BUFF_SOURCES) do
+		local shown = tInvert(C_CooldownViewer.GetCooldownViewerCategorySet(source.category, false))
+		for _, cooldownID in ipairs(C_CooldownViewer.GetCooldownViewerCategorySet(source.category, true)) do
+			local info = C_CooldownViewer.GetCooldownViewerCooldownInfo(cooldownID)
+			local isOwn = info and (MatchesSpell(info.spellID, spellID) or MatchesSpell(info.overrideSpellID, spellID))
+			if isOwn or info and LinksTo(info, spellID) then
+				local found = { label = source.label, displayed = shown[cooldownID] ~= nil }
+				if not isOwn then found.viaSpellID = Tools.SafeNum(info.spellID) end
+				if found.displayed then return found end
+				hidden = hidden or found
 			end
 		end
 	end
-	return hiddenHit
+	return hidden
+end
+
+function CDM.GetProcMsgAnchor(position)
+	return unpack(MESSAGE_POINTS[position])
 end
 
 function CDM.GetProcConfig(spellID)
-	return GetEntry(spellID)
+	return SpellEntries()[spellID]
 end
 
 function CDM.GetProcMessageText(spellID)
-	return MessageText(spellID, GetEntry(spellID))
+	return MessageText(spellID, SpellEntries()[spellID])
+end
+
+local function CopyConfig(config)
+	local entry, isWorthSaving = { watchSpell = config.watchSpell }, config.watchSpell
+	for _, fields in ipairs({ GLOW_FIELDS, ALERT_FIELDS }) do
+		for _, field in ipairs(fields) do
+			entry[field] = config[field]
+			if entry[field] and not DETAIL_FIELDS[field] then isWorthSaving = true end
+		end
+	end
+	return isWorthSaving and entry or nil
 end
 
 function CDM.SetProcConfig(spellID, config)
-	local glow = GlowDB()
-	if config and (config.trigger or config.watchSpell or config.glowTarget or config.glowTargetSpell or config.glowMode or config.duration or config.color or config.style or config.speed or config.lines or config.thickness or config.msg or config.msgText or config.msgColor or config.tts or config.sound) then
-		local perSpell = glow.perSpell
-		if not perSpell then
-			perSpell = {}
-			glow.perSpell = perSpell
-		end
-		perSpell[spellID] = {
-			trigger = config.trigger,
-			watchSpell = config.watchSpell,
-			glowTarget = config.glowTarget,
-			glowTargetSpell = config.glowTargetSpell,
-			glowMode = config.glowMode,
-			glowThreshold = config.glowThreshold,
-			duration = config.duration,
-			color = config.color,
-			style = config.style,
-			speed = config.speed,
-			lines = config.lines,
-			thickness = config.thickness,
-			msg = config.msg,
-			msgText = config.msgText,
-			msgColor = config.msgColor,
-			msgAnchor = config.msgAnchor,
-			msgSize = config.msgSize,
-			msgOffsetX = config.msgOffsetX,
-			msgOffsetY = config.msgOffsetY,
-			tts = config.tts,
-			sound = config.sound,
-		}
+	local glow = GlowSettings()
+	local entry = config and CopyConfig(config)
+	if entry then
+		glow.perSpell = glow.perSpell or {}
+		glow.perSpell[spellID] = entry
 	elseif glow.perSpell then
 		glow.perSpell[spellID] = nil
 		if not next(glow.perSpell) then glow.perSpell = nil end
 	end
 	CDM.RefreshActiveGlows()
 	CDM.RefreshProcMsgWatcher()
-	RefreshActiveOverlays()
+	RefreshMessages()
 end

@@ -1,18 +1,11 @@
 local _, BUI = ...
 
-local floor = math.floor
-
-local BUILib = BluUI.BUILibClient
+local Painter = BUI.Painter
 local Skin = BUI.Skinning
 
 local BAR_HEIGHT = 2
-local BAR_GAP = 4
-local FILL_INSET = 4
-local TRACK_SUBLEVEL = -7
-local BLIZZARD_BAR_INSET = 4
-local BLIZZARD_BAR_HEIGHT = 18
-local BLIZZARD_FILL_HEIGHT = 11
-local BLIZZARD_FILL_ATLAS = 'ui-frame-lfg-progressbar-fill-green'
+-- Blizzard's own border hangs over the bar by this much
+local BAR_OVERHANG = 4
 
 local context = Skin.Define('instanceabandon', {
 	name = 'Abandon Instance Vote',
@@ -20,105 +13,73 @@ local context = Skin.Define('instanceabandon', {
 	icon = 'Interface/Icons/INV_Misc_Key_03',
 	newLook = true,
 })
-local Fade, Shell, Button = context.Fade, context.Shell, context.Button
-local Title, Body, Face = context.Title, context.Body, context.Face
 
-local countdown, countdownTicker
+local countdown = Skin.Countdown(function() return InstanceAbandonPopup.timeleft end)
 
-local function Dialog()
-	return _G.InstanceAbandonPopup
-end
-
-local function StopCountdown()
-	if countdownTicker then
-		countdownTicker:Cancel()
-		countdownTicker = nil
-	end
-	countdown:SetText('')
-end
-
-local TickCountdown = function()
-	local remaining = Dialog().timeleft
-	if remaining <= 0 then
-		StopCountdown()
-		return
-	end
-	BUILib.Skin.SetCountdownText(countdown, floor(remaining + 0.5))
-end
-
-local function StartCountdown()
-	StopCountdown()
-	if Dialog().timeleft <= 0 then return end
-	TickCountdown()
-	countdownTicker = C_Timer.NewTicker(1, TickCountdown)
-end
-
-local function FitTitle(frame)
-	frame.Text:SetWidth(frame:GetWidth() - Skin.TIP_PADDING_X * 2)
-	frame:Layout()
-end
-
-local function OnRefresh(votes)
-	Body(votes.VoteText)
-	local dialog = Dialog()
-	if dialog:IsShown() then dialog:Layout() end
-end
-
-local function OnProgressBarTime(dialog)
-	if dialog == Dialog() then StartCountdown() end
-end
-
-local function SkinPopup(frame)
-	Fade(frame.BG)
-	Fade(frame.ProgressBarBorder)
-	Shell(frame)
-	Button(frame.ButtonContainer.Button1)
-	Button(frame.ButtonContainer.Button2)
-	Title(frame.Text)
-	frame.Text:SetJustifyH('LEFT')
-	local votes = _G.InstanceAbandonFrame
-	Body(votes.VoteText)
-	Body(votes.ResponseText)
-	BUI.Painter.Text(votes.ResponseText, 'skinTitle')
-	local border, fill = frame.ProgressBarBorder, frame.ProgressBarFill
+local function PlaceBar(popup, point, relativeTo, relativePoint, x, y, height)
+	local border = popup.ProgressBarBorder
 	border:ClearAllPoints()
-	border:SetPoint('TOPLEFT', frame.Text, 'BOTTOMLEFT', -FILL_INSET, -BAR_GAP)
-	border:SetPoint('TOPRIGHT', frame.Text, 'BOTTOMRIGHT', FILL_INSET, -BAR_GAP)
-	border:SetHeight(BAR_HEIGHT)
-	fill:SetHeight(BAR_HEIGHT)
-	Skin.SelectedTexture(fill, 1)
-	FitTitle(frame)
+	border:SetPoint(point .. 'LEFT', relativeTo, relativePoint .. 'LEFT', x, y)
+	border:SetPoint(point .. 'RIGHT', relativeTo, relativePoint .. 'RIGHT', -x, y)
+	border:SetHeight(height)
 end
 
-local function InstallPopup(frame)
-	countdown = context.Own(frame:CreateFontString(nil, 'OVERLAY'))
-	countdown.ignoreInLayout = true
-	countdown:SetPoint('TOPRIGHT', frame.Text, 'TOPRIGHT')
-	Face(countdown)
-	local track = context.Own(frame:CreateTexture(nil, 'BACKGROUND', nil, TRACK_SUBLEVEL))
+local function FitTitle(popup)
+	popup.Text:SetWidth(popup:GetWidth() - Skin.TIP_PADDING_X * 2)
+	popup:Layout()
+end
+
+local function SkinPopup(popup)
+	context.Fade(popup.BG)
+	context.Fade(popup.ProgressBarBorder)
+	context.Shell(popup)
+	context.Button(popup.ButtonContainer.Button1)
+	context.Button(popup.ButtonContainer.Button2)
+	context.Title(popup.Text)
+	popup.Text:SetJustifyH('LEFT')
+	context.Body(InstanceAbandonFrame.VoteText)
+	context.Body(InstanceAbandonFrame.ResponseText)
+	Painter.Text(InstanceAbandonFrame.ResponseText, 'skinTitle')
+
+	PlaceBar(popup, 'TOP', popup.Text, 'BOTTOM', -BAR_OVERHANG, -4, BAR_HEIGHT)
+	popup.ProgressBarFill:SetHeight(BAR_HEIGHT)
+	Skin.SelectedTexture(popup.ProgressBarFill, 1)
+	FitTitle(popup)
+end
+
+local function InstallPopup(popup)
+	local text = context.Own(popup:CreateFontString(nil, 'OVERLAY'))
+	text.ignoreInLayout = true
+	text:SetPoint('TOPRIGHT', popup.Text, 'TOPRIGHT')
+	context.Face(text)
+	countdown.Add(text)
+
+	local track = context.Own(popup:CreateTexture(nil, 'BACKGROUND', nil, -7))
 	track.ignoreInLayout = true
-	track:SetPoint('LEFT', frame.ProgressBarBorder, 'LEFT', FILL_INSET, 0)
-	track:SetPoint('RIGHT', frame.ProgressBarBorder, 'RIGHT', -FILL_INSET, 0)
+	track:SetPoint('LEFT', popup.ProgressBarBorder, 'LEFT', BAR_OVERHANG, 0)
+	track:SetPoint('RIGHT', popup.ProgressBarBorder, 'RIGHT', -BAR_OVERHANG, 0)
 	track:SetHeight(BAR_HEIGHT)
-	BUI.Painter.Fill(track, 'skinLine')
-	frame:HookScript('OnHide', StopCountdown)
-	context.Hook(frame, 'Resize', FitTitle)
-	context.Hook(_G.InstanceAbandonFrame, 'Refresh', OnRefresh)
-	context.Hook('StaticPopup_SetProgressBarTime', OnProgressBarTime)
+	Painter.Fill(track, 'skinLine')
+
+	popup:HookScript('OnHide', countdown.Stop)
+	context.Hook(popup, 'Resize', FitTitle)
+	context.Hook('StaticPopup_SetProgressBarTime', function(dialog)
+		if dialog == popup then countdown.Start() end
+	end)
+	context.Hook(InstanceAbandonFrame, 'Refresh', function(votes)
+		context.Body(votes.VoteText)
+		if popup:IsShown() then popup:Layout() end
+	end)
 end
 
-context.Window('InstanceAbandonPopup', { skin = SkinPopup, show = StartCountdown, install = InstallPopup })
+context.Window('InstanceAbandonPopup', { skin = SkinPopup, show = countdown.Start, install = InstallPopup })
 
+-- Blizzard only sets these once, so hand them back the way they came
 context.OnDisable(function()
-	if not countdown then return end
-	StopCountdown()
-	local dialog = Dialog()
-	dialog.Text:SetJustifyH('CENTER')
-	local border, fill = dialog.ProgressBarBorder, dialog.ProgressBarFill
-	border:ClearAllPoints()
-	border:SetPoint('BOTTOMLEFT', dialog, 'BOTTOMLEFT', BLIZZARD_BAR_INSET, BLIZZARD_BAR_INSET)
-	border:SetPoint('BOTTOMRIGHT', dialog, 'BOTTOMRIGHT', -BLIZZARD_BAR_INSET, BLIZZARD_BAR_INSET)
-	border:SetHeight(BLIZZARD_BAR_HEIGHT)
-	fill:SetHeight(BLIZZARD_FILL_HEIGHT)
-	fill:SetAtlas(BLIZZARD_FILL_ATLAS)
+	local popup = InstanceAbandonPopup
+	countdown.Stop()
+	popup.Text:SetJustifyH('CENTER')
+	PlaceBar(popup, 'BOTTOM', popup, 'BOTTOM', 4, 4, 18)
+	popup.ProgressBarFill:SetHeight(11)
+	popup.ProgressBarFill:SetAtlas('ui-frame-lfg-progressbar-fill-green')
 end)

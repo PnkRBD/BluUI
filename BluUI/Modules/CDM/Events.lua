@@ -1,538 +1,307 @@
 local _, BUI = ...
-local IsSecret = BUI.Tools.IsSecretValue
 
+local pairs, ipairs, next, wipe = pairs, ipairs, next, wipe
 local GetTime = GetTime
-local wipe = wipe
 
 local CDM = BUI.CDM
+local Tools = BUI.Tools
+local Events = BUI.Events
+local IconEngine = BUI.IconEngine
+local IsSecret, SafeNum, SafeBool = Tools.IsSecretValue, Tools.SafeNum, Tools.SafeBool
 
-local function OnTalentBurst()
-    BUI.Tools.InvalidateOverrideCache()
-    BUI.Tools.InvalidateSpellBookIconCache()
-    CDM.InvalidateClassSpellCache()
-    CDM.MarkAllDirty()
+local COOLDOWN_VIEWERS = { 'essential', 'utility' }
 
-    CDM.UpdateShowOnlyOnCDWatcher()
-    CDM.UpdateHideWhenZeroWatcher()
+-- anything shorter is the global cooldown
+local SHORTEST = 1.5
+local POLL_EVERY = 0.5
+-- the game can be a hair late, so look a bit after the end
+local GRACE = 0.1
+
+-- what "show only on cooldown" keeps an eye on, by spell and by item
+local spells, items = {}, {}
+local isWatching = false
+local poller
+
+local function IsChargeSpellUsedUp(spellID)
+	local charges = C_Spell.GetSpellCharges(spellID)
+	local current = charges and SafeNum(charges.currentCharges)
+	if current then return current == 0 end
+
+	-- the count is secret, but Blizzard's own icon may know
+	local icon = CDM.FindIconForSpell(spellID, true)
+	local fromCharges = icon and SafeBool(icon.wasSetFromCharges)
+	if fromCharges then return false end
+	if fromCharges == false then
+		local isGray, isRunning = SafeBool(icon.cooldownDesaturated), SafeBool(icon.isOnActualCooldown)
+		if isGray ~= nil then return isGray end
+		if isRunning ~= nil then return isRunning end
+	end
+	return Tools.IsSpellOnCooldown(spellID) == true
 end
 
-local function OnCooldownViewerDataLoaded()
-    CDM.InvalidateSkinCache()
-    CDM.MarkAllDirty()
+local function IsSpellInUse(spellID)
+	if Tools.IsChargeSpell(spellID) then return IsChargeSpellUsedUp(spellID) end
+	if (Tools.GetAuraStacks(spellID) or 0) > 0 then return true end
+	local cooldown = CDM.GetCachedSpellCooldown(spellID)
+	return cooldown ~= nil and cooldown.isActive and not cooldown.isOnGCD
 end
 
-local GetCooldownCached = CDM.GetCachedSpellCooldown
-
-local cdLayoutRegistered = false
-local cdWatchedSpells = {}
-local cdWatchedItems = {}
-local cdWatchedViewers = {}
-local cdAltToWatched = {}
-local cdAltConfigID = nil
-local cdDirtyViewers = {}
-
-local cdExpectedEnd = {}
-local itemExpectedEnd = {}
-
-local cdEndTimers = {}
-local cdEstimatedEnd = {}
-local itemEndTimers = {}
-
-local function CancelCDEndTimer(spellID)
-    local timer = cdEndTimers[spellID]
-    if timer then
-        timer:Cancel()
-        cdEndTimers[spellID] = nil
-    end
+local function ItemEnd(itemID)
+	local start, duration = IconEngine.ItemCooldownState(itemID)
+	if duration >= SHORTEST and start + duration > GetTime() then return start + duration end
 end
 
-local function ClearCDExpectation(spellID)
-    cdExpectedEnd[spellID] = nil
-    cdEstimatedEnd[spellID] = nil
-    CancelCDEndTimer(spellID)
+-- nil when it's only the global one or the game won't say
+local function CooldownEnd(cooldown)
+	if not cooldown or IsSecret(cooldown.startTime) or IsSecret(cooldown.duration) or cooldown.duration <= SHORTEST then return nil end
+	return cooldown.startTime + cooldown.duration
 end
 
-local function ClearSpellExpectations()
-    for _, timer in pairs(cdEndTimers) do
-        timer:Cancel()
-    end
-    wipe(cdEndTimers)
-    wipe(cdExpectedEnd)
-    wipe(cdEstimatedEnd)
+local function SetActive(watch, active)
+	if watch.active == active then return end
+	watch.active = active
+	for key in pairs(watch.viewers) do CDM.MarkLayoutDirty(key) end
 end
 
-local function CancelAllCDEndTimers()
-    ClearSpellExpectations()
-    for _, timer in pairs(itemEndTimers) do
-        timer:Cancel()
-    end
-    wipe(itemEndTimers)
-    wipe(itemExpectedEnd)
+local function ForgetEnd(watch)
+	watch.endsAt, watch.isGuess = nil, nil
+	if watch.timer then watch.timer:Cancel() end
+	watch.timer = nil
 end
 
-local cdPollTicker
-local CheckCDWatchList
+local CheckAll
 
-local QueueCDCheck = BUI.Dispatcher.New(function() CheckCDWatchList() end)
-local PollCDWatchList = function() CheckCDWatchList() end
-
-local function UpdateCDPollTicker()
-    local needed = false
-    for spellID, active in pairs(cdWatchedSpells) do
-        if active and not cdExpectedEnd[spellID] then needed = true; break end
-    end
-    if not needed then
-        for itemID, active in pairs(cdWatchedItems) do
-            if active and not itemExpectedEnd[itemID] then needed = true; break end
-        end
-    end
-    if needed and not cdPollTicker then
-        cdPollTicker = C_Timer.NewTicker(0.5, PollCDWatchList)
-    elseif not needed and cdPollTicker then
-        cdPollTicker:Cancel()
-        cdPollTicker = nil
-    end
+local function OnTimeUp(watch)
+	ForgetEnd(watch)
+	CheckAll()
 end
 
-local function MarkWatcherViewersDirty(id)
-    local viewers = cdWatchedViewers[id]
-    if not viewers then return end
-    for viewerKey in pairs(viewers) do
-        CDM.MarkLayoutDirty(viewerKey)
-    end
+local function SetEnd(watch, endsAt, isGuess)
+	watch.endsAt, watch.isGuess = endsAt, isGuess
+	Tools.ReplaceTimer(watch, 'timer', endsAt - GetTime() + GRACE, OnTimeUp, watch)
 end
 
-local IsSpellEngaged
+local function CheckSpell(spellID, watch)
+	local now = GetTime()
+	local isSure = watch.endsAt and now < watch.endsAt and not watch.isGuess
+	local active = isSure or IsSpellInUse(spellID)
+	if watch.endsAt and (not active or now >= watch.endsAt) then ForgetEnd(watch) end
 
-local function OnCDEndReached(spellID)
-    if not cdExpectedEnd[spellID] then return end
-    cdExpectedEnd[spellID] = nil
-    cdEstimatedEnd[spellID] = nil
-    local wasActive = cdWatchedSpells[spellID]
-    if wasActive == nil then return end
-    local engaged = IsSpellEngaged(spellID)
-    if engaged ~= wasActive then
-        cdWatchedSpells[spellID] = engaged
-        MarkWatcherViewersDirty(spellID)
-    end
-    UpdateCDPollTicker()
+	local endsAt = active and not Tools.IsChargeSpell(spellID) and CooldownEnd(CDM.GetCachedSpellCooldown(spellID))
+	if endsAt and endsAt > now and endsAt ~= watch.endsAt then SetEnd(watch, endsAt) end
+	SetActive(watch, active)
 end
 
-local ITEM_CD_THRESHOLD = 1.5
-local CD_END_GRACE = 0.1
-
-local parseKindCache = {}
-local parseNumCache = {}
-
-local function ParseEntry(id)
-    local cached = parseKindCache[id]
-    if cached ~= nil then
-        if cached == false then return nil, nil end
-        return cached, parseNumCache[id]
-    end
-
-    if type(id) == 'number' then
-        parseKindCache[id] = 'spell'
-        parseNumCache[id] = id
-        return 'spell', id
-    end
-
-    local IconEngine = BUI.IconEngine
-    local trinketSlot = IconEngine.GetTrinketSlotNumber(id)
-    if trinketSlot then
-        parseKindCache[id] = 'trinket-slot'
-        parseNumCache[id] = trinketSlot
-        return 'trinket-slot', trinketSlot
-    end
-    local racialSlot = IconEngine.GetRacialSlotNumber(id)
-    if racialSlot then
-        parseKindCache[id] = 'racial-slot'
-        parseNumCache[id] = racialSlot
-        return 'racial-slot', racialSlot
-    end
-    local numericID = IconEngine.EntryNumber(id)
-    if not numericID then
-        parseKindCache[id] = false
-        return nil, nil
-    end
-    local kind = IconEngine.GetCustomKeyID(id) and 'custom' or 'spell'
-    parseKindCache[id] = kind
-    parseNumCache[id] = numericID
-    return kind, numericID
+local function CheckItem(itemID, watch)
+	local endsAt = ItemEnd(itemID)
+	if not endsAt then
+		ForgetEnd(watch)
+	elseif endsAt ~= watch.endsAt then
+		SetEnd(watch, endsAt)
+	end
+	SetActive(watch, endsAt ~= nil)
 end
 
-local function ClassifyWatchEntry(id)
-    local kind, numericID = ParseEntry(id)
-    if not kind then return nil end
-
-    if kind == 'spell' then return 'spell', numericID end
-    if kind == 'trinket-slot' then
-        local itemID = BUI.IconEngine.ResolveTrinketSlot(numericID)
-        if itemID then return 'item', itemID end
-        return nil
-    end
-    if kind == 'racial-slot' then
-        local spellID = BUI.IconEngine.ResolveRacialSlot(numericID)
-        if spellID then return 'spell', spellID end
-        return nil
-    end
-    if kind == 'custom' then
-        if C_SpellBook.IsSpellKnown(numericID) then return 'spell', numericID end
-        if C_Item.GetItemInfoInstant(numericID) then return 'item', numericID end
-        return 'spell', numericID
-    end
-    return nil
+local function HasUnknownEnd(watches)
+	for _, watch in pairs(watches) do
+		if watch.active and not watch.endsAt then return true end
+	end
+	return false
 end
 
-local function ItemCooldownEnd(itemID)
-    local start, duration = BUI.IconEngine.ItemCooldownState(itemID)
-    if duration < ITEM_CD_THRESHOLD then return nil end
-    local endTime = start + duration
-    if endTime > GetTime() then return endTime end
+-- only for the ones that won't tell when they end
+local function UpdatePolling()
+	local isNeeded = HasUnknownEnd(spells) or HasUnknownEnd(items)
+	if isNeeded and not poller then
+		poller = C_Timer.NewTicker(POLL_EVERY, CheckAll)
+	elseif poller and not isNeeded then
+		poller:Cancel()
+		poller = nil
+	end
 end
 
-IsSpellEngaged = function(spellID)
-    if BUI.Tools.IsChargeSpell(spellID) then
-        local chargeInfo = C_Spell.GetSpellCharges(spellID)
-        local current = chargeInfo and BUI.Tools.SafeNum(chargeInfo.currentCharges)
-        if current then return current == 0 end
-
-        local icon = CDM.FindIconForSpell(spellID, true)
-        if icon then
-            local fromCharges = icon.wasSetFromCharges
-            if fromCharges ~= nil and not IsSecret(fromCharges) then
-                if fromCharges then return false end
-                local desaturated = icon.cooldownDesaturated
-                if desaturated ~= nil and not IsSecret(desaturated) then
-                    return desaturated == true
-                end
-                local actual = icon.isOnActualCooldown
-                if actual ~= nil and not IsSecret(actual) then
-                    return actual == true
-                end
-            end
-        end
-
-        return BUI.Tools.IsSpellOnCooldown(spellID) == true
-    end
-    if (BUI.Tools.GetAuraStacks('player', spellID) or 0) > 0 then return true end
-    local cdInfo = GetCooldownCached(spellID)
-    local rawActive = cdInfo and cdInfo.isActive
-    local rawOnGCD = cdInfo and cdInfo.isOnGCD
-    if not cdInfo or IsSecret(rawActive) or IsSecret(rawOnGCD) then
-        local durationObject = C_Spell.GetSpellCooldownDuration(spellID)
-        if durationObject then
-            return durationObject:EvaluateRemainingDuration(BUI.Tools.GCDFilterCurve, 0) > 0.5
-        end
-        return false
-    end
-    return rawActive and not rawOnGCD or false
+function CheckAll()
+	for spellID, watch in pairs(spells) do CheckSpell(spellID, watch) end
+	for itemID, watch in pairs(items) do CheckItem(itemID, watch) end
+	UpdatePolling()
 end
 
-local function RebuildCDWatchList()
-    wipe(cdWatchedSpells)
-    wipe(cdWatchedItems)
-    wipe(cdWatchedViewers)
-    wipe(cdAltToWatched)
-    cdAltConfigID = nil
-    CancelAllCDEndTimers()
-    local db = BUI.GetDB()
-    local any = false
-    for viewerIndex = 1, CDM.VIEWER_KEYS_COUNT do
-        local key = CDM.VIEWER_KEYS[viewerIndex]
-        if key ~= 'buffs' and db.cdm[key].enabled then
-            for id in pairs(CDM.GetShowOnlyOnCD(db.cdm[key])) do
-                local kind, numericID = ClassifyWatchEntry(id)
-                if numericID then
-                    if kind == 'item' then
-                        cdWatchedItems[numericID] = ItemCooldownEnd(numericID) ~= nil
-                    else
-                        cdWatchedSpells[numericID] = IsSpellEngaged(numericID)
-                    end
-                    local viewers = cdWatchedViewers[numericID]
-                    if not viewers then viewers = {}; cdWatchedViewers[numericID] = viewers end
-                    viewers[key] = true
-                    any = true
-                end
-            end
-        end
-    end
-    UpdateCDPollTicker()
-    return any
+local CheckSoon = BUI.Dispatcher.New(CheckAll)
+
+-- a talent can swap the spell, so a cast of its twin counts too
+local twins = {}
+local twinsConfig
+
+local function FindTwins()
+	wipe(twins)
+	twinsConfig = C_ClassTalents.GetActiveConfigID()
+	for spellID in pairs(spells) do
+		for _, twin in ipairs(Tools.GetChoiceAlternatives(spellID) or {}) do twins[twin.spellID] = spellID end
+	end
 end
 
-local function RefreshCDExpectation(spellID)
-    if BUI.Tools.IsChargeSpell(spellID) then return end
-    local cdInfo = GetCooldownCached(spellID)
-    if not cdInfo or IsSecret(cdInfo.startTime) or IsSecret(cdInfo.duration) then return end
-    local startTime, duration = cdInfo.startTime, cdInfo.duration
-    if duration <= 1.5 then return end
-    local endTime = startTime + duration
-    local now = GetTime()
-    if endTime <= now or cdExpectedEnd[spellID] == endTime then return end
-    cdExpectedEnd[spellID] = endTime
-    cdEstimatedEnd[spellID] = nil
-    BUI.Tools.ReplaceTimer(cdEndTimers, spellID, endTime - now + CD_END_GRACE, OnCDEndReached, spellID)
+local function OnChargeCast(spellID, watch)
+	CheckAll()
+	local charges = C_Spell.GetSpellCharges(spellID)
+	local start, duration = charges and SafeNum(charges.cooldownStartTime), charges and SafeNum(charges.cooldownDuration)
+	if start and duration and duration > 0 and start + duration > GetTime() then SetEnd(watch, start + duration) end
 end
 
-CheckCDWatchList = function()
-    local now = GetTime()
-    local anyDirty = false
-    for spellID, wasActive in pairs(cdWatchedSpells) do
-        local isActive
-        local expectedEnd = cdExpectedEnd[spellID]
-        if expectedEnd and now < expectedEnd and not cdEstimatedEnd[spellID] then
-            isActive = true
-            RefreshCDExpectation(spellID)
-        else
-            isActive = IsSpellEngaged(spellID)
-            if expectedEnd and (not isActive or now >= expectedEnd) then
-                ClearCDExpectation(spellID)
-            end
-            if isActive then RefreshCDExpectation(spellID) end
-        end
-        if isActive ~= wasActive then
-            cdWatchedSpells[spellID] = isActive
-            local viewers = cdWatchedViewers[spellID]
-            if viewers then
-                for viewerKey in pairs(viewers) do
-                    cdDirtyViewers[viewerKey] = true
-                    anyDirty = true
-                end
-            end
-        end
-    end
-    for itemID, wasActive in pairs(cdWatchedItems) do
-        local endTime = ItemCooldownEnd(itemID)
-        local isActive = endTime ~= nil
-        if isActive then
-            if itemExpectedEnd[itemID] ~= endTime then
-                itemExpectedEnd[itemID] = endTime
-                BUI.Tools.ReplaceTimer(itemEndTimers, itemID, endTime - now + CD_END_GRACE, function()
-                    itemExpectedEnd[itemID] = nil
-                    QueueCDCheck()
-                end)
-            end
-        elseif itemExpectedEnd[itemID] then
-            itemExpectedEnd[itemID] = nil
-            if itemEndTimers[itemID] then itemEndTimers[itemID]:Cancel(); itemEndTimers[itemID] = nil end
-        end
-        if isActive ~= wasActive then
-            cdWatchedItems[itemID] = isActive
-            local viewers = cdWatchedViewers[itemID]
-            if viewers then
-                for viewerKey in pairs(viewers) do
-                    cdDirtyViewers[viewerKey] = true
-                    anyDirty = true
-                end
-            end
-        end
-    end
-    if anyDirty then
-        for viewerKey in pairs(cdDirtyViewers) do
-            CDM.MarkLayoutDirty(viewerKey)
-            cdDirtyViewers[viewerKey] = nil
-        end
-    end
-    UpdateCDPollTicker()
+local function OnCast(_, _, _, spellID)
+	if not spells[spellID] and twinsConfig ~= C_ClassTalents.GetActiveConfigID() then FindTwins() end
+	local watch = spells[spellID] or spells[twins[spellID]]
+	if not watch then return end
+	if Tools.IsChargeSpell(spellID) then return OnChargeCast(spellID, watch) end
+
+	local now = GetTime()
+	local endsAt = CooldownEnd(C_Spell.GetSpellCooldown(spellID))
+	local isGuess = not endsAt
+	if isGuess then
+		local base = (GetSpellBaseCooldown(spellID) or 0) / 1000
+		endsAt = base > SHORTEST and now + base or now
+	end
+	if endsAt > now then SetEnd(watch, endsAt, isGuess) end
+	SetActive(watch, true)
+	UpdatePolling()
 end
 
-local function MarkWatchedSpellActive(targetID, castSpellID)
-    if not targetID or cdWatchedSpells[targetID] == nil then return end
-    local now = GetTime()
-    if BUI.Tools.IsChargeSpell(castSpellID or targetID) then
-        CheckCDWatchList()
-        local chargeInfo = C_Spell.GetSpellCharges(castSpellID or targetID)
-        local start = chargeInfo and BUI.Tools.SafeNum(chargeInfo.cooldownStartTime)
-        local duration = chargeInfo and BUI.Tools.SafeNum(chargeInfo.cooldownDuration)
-        if start and duration and duration > 0 and (start + duration) > now then
-            cdExpectedEnd[targetID] = start + duration
-            cdEstimatedEnd[targetID] = nil
-            BUI.Tools.ReplaceTimer(cdEndTimers, targetID, start + duration - now + CD_END_GRACE, OnCDEndReached, targetID)
-        end
-        return
-    end
-    local endTime, estimated
+-- which list it goes in, and the id to look for
+local function Resolve(id)
+	local slot = IconEngine.GetTrinketSlotNumber(id)
+	if slot then return items, IconEngine.ResolveTrinketSlot(slot) end
+	slot = IconEngine.GetRacialSlotNumber(id)
+	if slot then return spells, CDM.ResolveRacialSlot(slot) end
 
-    local cdInfo = C_Spell.GetSpellCooldown(castSpellID or targetID)
-    if cdInfo and not IsSecret(cdInfo.startTime) and not IsSecret(cdInfo.duration)
-       and cdInfo.duration > 1.5 then
-        endTime = cdInfo.startTime + cdInfo.duration
-    else
-        local baseCDMs = GetSpellBaseCooldown(castSpellID or targetID)
-        if baseCDMs and baseCDMs > 1500 then endTime = now + (baseCDMs / 1000); estimated = true end
-    end
-    if endTime and endTime > now then
-        cdExpectedEnd[targetID] = endTime
-        cdEstimatedEnd[targetID] = estimated
-        BUI.Tools.ReplaceTimer(cdEndTimers, targetID, endTime - now + CD_END_GRACE, OnCDEndReached, targetID)
-    end
-    if cdWatchedSpells[targetID] == true then return end
-    cdWatchedSpells[targetID] = true
-    MarkWatcherViewersDirty(targetID)
-    UpdateCDPollTicker()
+	local number = IconEngine.EntryNumber(id)
+	local isItem = IconEngine.GetCustomKeyID(id) and not C_SpellBook.IsSpellKnown(number) and C_Item.GetItemInfoInstant(number)
+	return isItem and items or spells, number
 end
 
-local function BuildCDAltIndex()
-    wipe(cdAltToWatched)
-    cdAltConfigID = nil
-    local GetChoiceAlternatives = BUI.Tools.GetChoiceAlternatives
-    local configID = C_ClassTalents.GetActiveConfigID()
-    if not configID then return end
-    for watchedID in pairs(cdWatchedSpells) do
-        local alternatives = GetChoiceAlternatives(watchedID)
-        if alternatives then
-            for _, alternative in ipairs(alternatives) do
-                local altID = alternative.spellID
-                if altID then cdAltToWatched[altID] = watchedID end
-            end
-        end
-    end
-    cdAltConfigID = configID
-end
-
-local function OnPlayerCastSucceeded(_, _, _, spellID)
-    if not spellID then return end
-    if cdWatchedSpells[spellID] ~= nil then
-        MarkWatchedSpellActive(spellID, spellID)
-        return
-    end
-    local configID = C_ClassTalents.GetActiveConfigID()
-    if configID and cdAltConfigID ~= configID then BuildCDAltIndex() end
-    local watchedID = cdAltToWatched[spellID]
-    if watchedID then MarkWatchedSpellActive(watchedID, spellID) end
+local function CollectWatched()
+	for _, list in ipairs({ spells, items }) do
+		for _, watch in pairs(list) do ForgetEnd(watch) end
+		wipe(list)
+	end
+	for _, key in ipairs(COOLDOWN_VIEWERS) do
+		local settings = CDM.GetSettings(key)
+		for id in pairs(settings.enabled and CDM.GetShowOnlyOnCD(settings) or {}) do
+			local list, watchedID = Resolve(id)
+			if watchedID then GetOrCreateTableEntry(list, watchedID, { viewers = {} }).viewers[key] = true end
+		end
+	end
+	for spellID, watch in pairs(spells) do watch.active = IsSpellInUse(spellID) end
+	for itemID, watch in pairs(items) do watch.active = ItemEnd(itemID) ~= nil end
 end
 
 function CDM.UpdateShowOnlyOnCDWatcher()
-    local needed = RebuildCDWatchList()
-    if needed and not cdLayoutRegistered then
-        cdLayoutRegistered = true
-        BUI.Events:Register("SPELL_UPDATE_COOLDOWN", "CDM.ShowOnlyOnCD", QueueCDCheck)
-        BUI.Events:Register("SPELL_UPDATE_CHARGES", "CDM.ShowOnlyOnCDCharges", QueueCDCheck)
-        BUI.Events:Register("BAG_UPDATE_COOLDOWN", "CDM.ShowOnlyOnCDBag", QueueCDCheck)
-        BUI.Events:RegisterUnit("UNIT_SPELLCAST_SUCCEEDED", "player", "CDM.ShowOnlyOnCDCast", OnPlayerCastSucceeded)
-    elseif not needed and cdLayoutRegistered then
-        cdLayoutRegistered = false
-        BUI.Events:Unregister("SPELL_UPDATE_COOLDOWN", "CDM.ShowOnlyOnCD")
-        BUI.Events:Unregister("SPELL_UPDATE_CHARGES", "CDM.ShowOnlyOnCDCharges")
-        BUI.Events:Unregister("BAG_UPDATE_COOLDOWN", "CDM.ShowOnlyOnCDBag")
-        BUI.Events:Unregister("UNIT_SPELLCAST_SUCCEEDED", "CDM.ShowOnlyOnCDCast")
-    end
-    if needed then BuildCDAltIndex() end
+	CollectWatched()
+	UpdatePolling()
+	FindTwins()
+
+	local isNeeded = next(spells) ~= nil or next(items) ~= nil
+	if isNeeded == isWatching then return end
+	isWatching = isNeeded
+	if not isNeeded then return Events:UnregisterAll('CDM.ShowOnlyOnCD') end
+	Events:Register('SPELL_UPDATE_COOLDOWN', 'CDM.ShowOnlyOnCD', CheckSoon)
+	Events:Register('SPELL_UPDATE_CHARGES', 'CDM.ShowOnlyOnCD', CheckSoon)
+	Events:Register('BAG_UPDATE_COOLDOWN', 'CDM.ShowOnlyOnCD', CheckSoon)
+	Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED', 'player', 'CDM.ShowOnlyOnCD', OnCast)
 end
 
 function CDM.IsShowOnlyOnCDActive(id)
-    return cdWatchedSpells[id] or cdWatchedItems[id] or false
+	local spell, item = spells[id], items[id]
+	return spell and spell.active or item and item.active or false
 end
 
-local function OnIconCooldownDone(icon)
-    if not cdLayoutRegistered then return end
-    local frameData = CDM.FrameData[icon]
-    local id = CDM.GetStableSpellID(icon)
-    if id == nil and frameData then id = frameData.knownBaseID or frameData.knownOverrideID end
-    local watched = id
-    if watched ~= nil and cdWatchedSpells[watched] == nil then watched = cdAltToWatched[watched] end
-    if id == nil then
-        ClearSpellExpectations()
-    elseif watched ~= nil and cdWatchedSpells[watched] ~= nil then
-        ClearCDExpectation(watched)
-    end
-    QueueCDCheck()
+-- the swipe ran out, so the end we had for it is wrong
+function CDM.OnCooldownWidgetDone(cooldown)
+	if not isWatching then return end
+	local icon = cooldown:GetParent()
+	local iconData = CDM.FrameData[icon]
+	local id = CDM.GetStableSpellID(icon) or iconData and (iconData.knownBaseID or iconData.knownOverrideID)
+	if id then
+		local watch = spells[id] or spells[twins[id]]
+		if watch then ForgetEnd(watch) end
+	else
+		for _, watch in pairs(spells) do ForgetEnd(watch) end
+	end
+	CheckSoon()
 end
 
-CDM.OnCooldownWidgetDone = function(cooldown)
-    OnIconCooldownDone(cooldown:GetParent())
+local function HidesAtZero(key)
+	local settings = CDM.GetSettings(key)
+	return settings.enabled and next(CDM.GetHideWhenZero(settings)) ~= nil
 end
 
-local function ForEachHideWhenZeroViewer(callback)
-    local db = BUI.GetDB()
-    local any = false
-    for key in pairs(CDM.VIEWERS) do
-        if key ~= 'buffs' and db.cdm[key].enabled and next(CDM.GetHideWhenZero(db.cdm[key])) then
-            any = true
-            if callback then callback(key) end
-        end
-    end
-    return any
-end
-
-local function RelayoutIfZeroChanged(key)
-    if CDM.HideWhenZeroChanged(key) then CDM.MarkLayoutDirty(key) end
-end
-
-local OnHideWhenZeroEvent = BUI.Dispatcher.New(function()
-    ForEachHideWhenZeroViewer(RelayoutIfZeroChanged)
+local OnCountsChanged = BUI.Dispatcher.New(function()
+	for _, key in ipairs(COOLDOWN_VIEWERS) do
+		if HidesAtZero(key) and CDM.HideWhenZeroChanged(key) then CDM.MarkLayoutDirty(key) end
+	end
 end)
 
-local hideWhenZeroRegistered = false
 function CDM.UpdateHideWhenZeroWatcher()
-    local needed = ForEachHideWhenZeroViewer(nil)
-    if needed and not hideWhenZeroRegistered then
-        hideWhenZeroRegistered = true
-        BUI.Events:Register("SPELL_UPDATE_CHARGES", "CDM.HideWhenZero", OnHideWhenZeroEvent)
-        BUI.Events:Register("BAG_UPDATE_DELAYED", "CDM.HideWhenZeroBag", OnHideWhenZeroEvent)
-    elseif not needed and hideWhenZeroRegistered then
-        hideWhenZeroRegistered = false
-        BUI.Events:Unregister("SPELL_UPDATE_CHARGES", "CDM.HideWhenZero")
-        BUI.Events:Unregister("BAG_UPDATE_DELAYED", "CDM.HideWhenZeroBag")
-    end
+	Events:UnregisterAll('CDM.HideWhenZero')
+	if not HidesAtZero('essential') and not HidesAtZero('utility') then return end
+	Events:Register('SPELL_UPDATE_CHARGES', 'CDM.HideWhenZero', OnCountsChanged)
+	Events:Register('BAG_UPDATE_DELAYED', 'CDM.HideWhenZero', OnCountsChanged)
 end
 
-local layoutRefreshing = false
-local layoutRefreshPending = false
-local layoutRefreshForced = false
-local RequestLayoutRefresh
+-- a refresh saves the layout, and that sends the event again. so one at a time, never in a fight
+local isRefreshing = false
+local waiting
+local lastLayout
 
-local function DeferLayoutRefresh(force)
-    layoutRefreshPending = true
-    if force then layoutRefreshForced = true end
+local RefreshLayout
+
+function CDM.FlushPendingLayoutRefresh()
+	if not waiting then return end
+	local force = waiting == 'force'
+	waiting = nil
+	RefreshLayout(force)
 end
 
-local function FlushPendingLayoutRefresh()
-    if not layoutRefreshPending then return end
-    local force = layoutRefreshForced
-    layoutRefreshPending = false
-    layoutRefreshForced = false
-    RequestLayoutRefresh(force)
+local function RunRefresh()
+	isRefreshing = true
+	CDM.RefreshAll(true)
+	C_Timer.After(0.2, function()
+		isRefreshing = false
+		CDM.FlushPendingLayoutRefresh()
+	end)
 end
 
-CDM.FlushPendingLayoutRefresh = FlushPendingLayoutRefresh
+function RefreshLayout(force)
+	local isEditing = EditModeManagerFrame:IsShown()
+	if isRefreshing or isEditing or InCombatLockdown() then
+		waiting = (force or isEditing or waiting == 'force') and 'force' or 'check'
+		if InCombatLockdown() then Events:AfterCombatSettled(CDM.FlushPendingLayoutRefresh, 'CDM.LayoutPending') end
+		return
+	end
 
-local function DoLayoutRefresh()
-    layoutRefreshing = true
-    CDM.RefreshAll(true)
-    C_Timer.After(0.2, function()
-        layoutRefreshing = false
-        FlushPendingLayoutRefresh()
-    end)
+	if not force then
+		local layout = C_EditMode.GetLayouts().activeLayout
+		if layout == lastLayout then return end
+		lastLayout = layout
+	end
+	waiting = nil
+	CDM.ForgetEditModeAnchors()
+	C_Timer.After(0, RunRefresh)
 end
 
-local lastActiveLayout
-
-RequestLayoutRefresh = function(force)
-    local editing = EditModeManagerFrame:IsShown()
-    if layoutRefreshing or editing or InCombatLockdown() then
-        DeferLayoutRefresh(force or editing)
-        if InCombatLockdown() then
-            BUI.Events:AfterCombatSettled(FlushPendingLayoutRefresh, "CDM.LayoutPending")
-        end
-        return
-    end
-    if not force then
-        local active = C_EditMode.GetLayouts().activeLayout
-        if active == lastActiveLayout then return end
-        lastActiveLayout = active
-    end
-    layoutRefreshPending = false
-    layoutRefreshForced = false
-    CDM.ForgetEditModeAnchors()
-    C_Timer.After(0, DoLayoutRefresh)
+local function OnTalents()
+	Tools.InvalidateOverrideCache()
+	Tools.InvalidateSpellBookIconCache()
+	CDM.InvalidateClassSpellCache()
+	CDM.MarkAllDirty()
+	CDM.UpdateShowOnlyOnCDWatcher()
+	CDM.UpdateHideWhenZeroWatcher()
 end
 
 function CDM.RegisterEvents()
-    BUI.Events:OnTalentBurst("CDM", OnTalentBurst)
-    BUI.Events:Register("COOLDOWN_VIEWER_DATA_LOADED", "CDM", OnCooldownViewerDataLoaded)
-    BUI.Events:Register("EDIT_MODE_LAYOUTS_UPDATED", "CDM.Layout", function() RequestLayoutRefresh() end)
-    CDM.Custom.RegisterEvents()
+	Events:OnTalentBurst('CDM', OnTalents)
+	Events:Register('COOLDOWN_VIEWER_DATA_LOADED', 'CDM', function()
+		CDM.InvalidateSkinCache()
+		CDM.MarkAllDirty()
+	end)
+	Events:Register('EDIT_MODE_LAYOUTS_UPDATED', 'CDM.Layout', function() RefreshLayout() end)
+	CDM.Custom.RegisterEvents()
 end
-

@@ -1,98 +1,123 @@
 local _, BUI = ...
 
 local Pixel = BUI.Pixel
-local AR    = BUI.AuraRules
+local Tools = BUI.Tools
+local AuraRules = BUI.AuraRules
 
-local pairs, ipairs = pairs, ipairs
-local tsort, tconcat = table.sort, table.concat
-local floor = math.floor
-
-local CreateFrame      = CreateFrame
-local UnitGUID         = UnitGUID
-local UnitExists       = UnitExists
-local UnitCanAssist    = UnitCanAssist
-local UnitIsPlayerControlledOrGroupMember = UnitIsPlayerControlledOrGroupMember
 local InCombatLockdown = InCombatLockdown
-local IsShiftKeyDown   = IsShiftKeyDown
-local IsSecret         = BUI.Tools.IsSecretValue
-local CanAccess        = canaccessvalue
-
-local WHITE8X8 = [[Interface\Buttons\WHITE8X8]]
+local AurasSecret = Tools.ShouldAurasBeSecret
 
 local Engine = {}
 BUI.AuraEngine = Engine
 
-local DISPEL_TOKENS = { 'Magic', 'Curse', 'Disease', 'Poison', 'Bleed' }
-local DISPEL_COLOR_KEY = {
-	Magic   = 'dispel_magic',
-	Curse   = 'dispel_curse',
-	Disease = 'dispel_disease',
-	Poison  = 'dispel_poison',
-	Bleed   = 'dispel_bleed',
-}
-local DISPEL_DEFAULTS = {
-	Magic   = { 0.20, 0.60, 1.00 },
-	Curse   = { 0.60, 0.00, 1.00 },
-	Disease = { 0.60, 0.40, 0.00 },
-	Poison  = { 0.00, 0.60, 0.00 },
-	Bleed   = { 1.00, 0.20, 0.20 },
-}
-Engine.DISPEL_DEFAULTS = DISPEL_DEFAULTS
+local WHITE = 'Interface\\Buttons\\WHITE8X8'
+local NAMEPLATE_ONLY = 'INCLUDE_NAME_PLATE_ONLY'
 
-function Engine.DispelColorRGB(token)
-	local fallback = DISPEL_DEFAULTS[token]
-	if not fallback then return 1, 1, 1 end
+-- every set in a container gets this many places in the row
+local SET_SIZE = 100
+
+local DISPEL_TYPES = { 'Magic', 'Curse', 'Disease', 'Poison', 'Bleed' }
+local DISPEL_KEYS = {
+	Magic = 'dispel_magic',
+	Curse = 'dispel_curse',
+	Disease = 'dispel_disease',
+	Poison = 'dispel_poison',
+	Bleed = 'dispel_bleed',
+}
+
+-- Blizzard's own numbers for them, 9 and 11 are enrage and bleed
+local DISPEL_POINTS = { Magic = { 1 }, Curse = { 2 }, Disease = { 3 }, Poison = { 4 }, Bleed = { 9, 11 } }
+
+Engine.DISPEL_DEFAULTS = {
+	Magic = { 0.20, 0.60, 1.00 },
+	Curse = { 0.60, 0.00, 1.00 },
+	Disease = { 0.60, 0.40, 0.00 },
+	Poison = { 0.00, 0.60, 0.00 },
+	Bleed = { 1.00, 0.20, 0.20 },
+}
+
+Engine.StackAnchors = {
+	TOPLEFT = { 'TOPLEFT', 1, -1 },
+	TOP = { 'TOP', 0, -1 },
+	TOPRIGHT = { 'TOPRIGHT', -1, -1 },
+	LEFT = { 'LEFT', 1, 0 },
+	CENTER = { 'CENTER', 0, 0 },
+	RIGHT = { 'RIGHT', -1, 0 },
+	BOTTOMLEFT = { 'BOTTOMLEFT', 1, 1 },
+	BOTTOM = { 'BOTTOM', 0, 1 },
+	BOTTOMRIGHT = { 'BOTTOMRIGHT', -1, 1 },
+}
+
+local SORT_METHODS = {
+	{ key = 'default', method = 'Default', label = 'Priority Order' },
+	{ key = 'expiration', method = 'Expiration', label = 'Time Remaining' },
+	{ key = 'applied', method = 'AuraInstanceIDOnly', label = 'Order Applied' },
+	{ key = 'name', method = 'Name', label = 'Spell Name' },
+}
+
+-- change one of these and the icons get dressed again
+local STYLE_KEYS = {
+	'size', 'gap', 'rowGap', 'perRow', 'max', 'growX', 'growY', 'sortMethod', 'showDispelType', 'showStack',
+	'stackSize', 'stackPos', 'showCd', 'cdSize', 'reverseSwipe', 'showTooltips', 'font', 'fontFlags', 'decimals',
+	'stackOffsetX', 'stackOffsetY', 'cdPos', 'cdOffsetX', 'cdOffsetY',
+}
+
+-- ours by the button Blizzard made, they never go away again
+local buttons = {}
+
+local function Restricted()
+	return AurasSecret() or Tools.AuraQueriesBlocked()
+end
+
+function Engine.DispelColorKey(dispelType)
+	return DISPEL_KEYS[dispelType]
+end
+
+function Engine.DispelColorRGB(dispelType)
+	local default = Engine.DISPEL_DEFAULTS[dispelType]
+	if not default then return 1, 1, 1 end
 	local colors = BUI.GetDB().colors
-	local color = colors and colors[DISPEL_COLOR_KEY[token]]
-	if not color then return fallback[1], fallback[2], fallback[3] end
+	local color = colors and colors[DISPEL_KEYS[dispelType]]
+	if not color then return unpack(default) end
 	return color.r, color.g, color.b
 end
 
-function Engine.DispelColorKey(token)
-	return DISPEL_COLOR_KEY[token]
-end
-
-function Engine.DispelColor(token)
-	local red, green, blue = Engine.DispelColorRGB(token)
-	return CreateColor(red, green, blue, 1)
-end
-
-function Engine.BuildDispelCurve(zeroColor)
-	local curve = C_CurveUtil.CreateColorCurve()
-	curve:SetType(Enum.LuaCurveType.Step)
-	curve:AddPoint(0,  zeroColor)
-	curve:AddPoint(1,  Engine.DispelColor('Magic'))
-	curve:AddPoint(2,  Engine.DispelColor('Curse'))
-	curve:AddPoint(3,  Engine.DispelColor('Disease'))
-	curve:AddPoint(4,  Engine.DispelColor('Poison'))
-	curve:AddPoint(9,  Engine.DispelColor('Bleed'))
-	curve:AddPoint(11, Engine.DispelColor('Bleed'))
-	return curve, Engine.DispelPaletteStamp()
-end
-
-local paletteStamp, paletteSource
-local paletteParts = {}
+local palette, paletteColors
 
 function Engine.InvalidateDispelPalette()
-	paletteStamp = nil
+	palette = nil
 end
 
+-- all five colors in one string, so anyone can tell if they changed
 function Engine.DispelPaletteStamp()
-	local source = BUI.GetDB().colors
-	if paletteStamp and source == paletteSource then return paletteStamp end
-	for tokenIndex = 1, #DISPEL_TOKENS do
-		local red, green, blue = Engine.DispelColorRGB(DISPEL_TOKENS[tokenIndex])
-		paletteParts[tokenIndex] = floor(red * 255) .. ':' .. floor(green * 255) .. ':' .. floor(blue * 255)
+	local colors = BUI.GetDB().colors
+	if palette and colors == paletteColors then return palette end
+	local parts = {}
+	for index, dispelType in ipairs(DISPEL_TYPES) do
+		local red, green, blue = Engine.DispelColorRGB(dispelType)
+		parts[index] = math.floor(red * 255) .. ':' .. math.floor(green * 255) .. ':' .. math.floor(blue * 255)
 	end
-	paletteStamp, paletteSource = tconcat(paletteParts, '|'), source
-	return paletteStamp
+	palette, paletteColors = table.concat(parts, '|'), colors
+	return palette
+end
+
+function Engine.BuildDispelCurve(noTypeColor)
+	local curve = C_CurveUtil.CreateColorCurve()
+	curve:SetType(Enum.LuaCurveType.Step)
+	curve:AddPoint(0, noTypeColor)
+	for _, dispelType in ipairs(DISPEL_TYPES) do
+		local red, green, blue = Engine.DispelColorRGB(dispelType)
+		local color = CreateColor(red, green, blue, 1)
+		for _, point in ipairs(DISPEL_POINTS[dispelType]) do curve:AddPoint(point, color) end
+	end
+	return curve, Engine.DispelPaletteStamp()
 end
 
 local borderCurve, borderStamp
 
 function Engine.SyncDispelBorder(button, texture, lastStamp, showWithoutDispelType)
 	local stamp = Engine.DispelPaletteStamp()
-	if stamp == lastStamp then return lastStamp end
+	if stamp == lastStamp then return stamp end
 	if stamp ~= borderStamp then borderCurve, borderStamp = Engine.BuildDispelCurve(DEBUFF_TYPE_NONE_COLOR) end
 	if lastStamp then button:RemoveDispelTypeTexture(texture) end
 	button:AddDispelTypeTexture(texture, {
@@ -104,408 +129,292 @@ function Engine.SyncDispelBorder(button, texture, lastStamp, showWithoutDispelTy
 	return stamp
 end
 
-Engine.StackAnchors = {
-	TOPLEFT      = { 'TOPLEFT', 1, -1 },
-	TOP          = { 'TOP', 0, -1 },
-	TOPRIGHT     = { 'TOPRIGHT', -1, -1 },
-	LEFT         = { 'LEFT', 1, 0 },
-	CENTER       = { 'CENTER', 0, 0 },
-	RIGHT        = { 'RIGHT', -1, 0 },
-	BOTTOMLEFT   = { 'BOTTOMLEFT', 1, 1 },
-	BOTTOM       = { 'BOTTOM', 0, 1 },
-	BOTTOMRIGHT  = { 'BOTTOMRIGHT', -1, 1 },
-}
-
 function Engine.GrowthToAnchor(growX, growY)
-	local vertical = growY == 'UP' and 'BOTTOM' or 'TOP'
-	local horizontal = growX == 'RIGHT' and 'LEFT' or 'RIGHT'
-	return vertical .. horizontal
+	return (growY == 'UP' and 'BOTTOM' or 'TOP') .. (growX == 'RIGHT' and 'LEFT' or 'RIGHT')
 end
 
 function Engine.SortedKeys(map)
-	local keys = {}
-	for key in pairs(map) do keys[#keys + 1] = key end
-	tsort(keys)
-	return tconcat(keys, ',')
+	local keys = GetKeysArray(map)
+	table.sort(keys)
+	return table.concat(keys, ',')
 end
 
-local SORT_CHOICES = {
-	{ key = 'default',    enumKey = 'Default',            label = 'Priority Order' },
-	{ key = 'expiration', enumKey = 'Expiration',         label = 'Time Remaining' },
-	{ key = 'applied',    enumKey = 'AuraInstanceIDOnly', label = 'Order Applied' },
-	{ key = 'name',       enumKey = 'Name',               label = 'Spell Name' },
-}
-
 function Engine.ResolveSortMethod(key)
-	for choiceIndex = 1, #SORT_CHOICES do
-		local choice = SORT_CHOICES[choiceIndex]
-		if choice.key == key then return AuraContainerSortMethod[choice.enumKey] end
+	for _, choice in ipairs(SORT_METHODS) do
+		if choice.key == key then return AuraContainerSortMethod[choice.method] end
 	end
 	return AuraContainerSortMethod.Default
 end
 
 function Engine.SortMethodItems()
 	local items = {}
-	for choiceIndex = 1, #SORT_CHOICES do
-		local choice = SORT_CHOICES[choiceIndex]
-		items[choiceIndex] = { value = choice.key, text = choice.label }
-	end
+	for index, choice in ipairs(SORT_METHODS) do items[index] = { value = choice.key, text = choice.label } end
 	return items
 end
 
 function Engine.ApplyFlowLayout(container, style)
-	local FlowDirection = AnchorUtil.FlowDirection
+	local Direction = AnchorUtil.FlowDirection
 	container:SetFlowLayoutAnchorPoint(Engine.GrowthToAnchor(style.growX, style.growY))
 	container:SetFlowLayoutGrowthDirection(
-		style.growX == 'RIGHT' and FlowDirection.Right or FlowDirection.Left,
-		style.growY == 'UP' and FlowDirection.Up or FlowDirection.Down)
+		style.growX == 'RIGHT' and Direction.Right or Direction.Left,
+		style.growY == 'UP' and Direction.Up or Direction.Down)
 	local padding = Pixel.Scale(style.padding or style.gap)
 	container:SetFlowLayoutPadding(padding, padding, padding, padding)
-	local lineSize = style.perRow * style.size + (style.perRow - 1) * style.gap + 0.4
-	container:SetFlowLayoutMaximumLineSize(Pixel.Scale(lineSize))
+	-- a hair more than the icons need
+	container:SetFlowLayoutMaximumLineSize(Pixel.Scale(style.perRow * style.size + (style.perRow - 1) * style.gap + 0.4))
 end
 
-local buttonData = setmetatable({}, { __mode = 'k' })
-local restyleQueue = {}
+-- shift right-click hides an aura. the button won't say which one it shows, so we go by the icon
+local function HideAura(button)
+	local parts = buttons[button]
+	local container = parts.container
+	if not container._buiUnit or InCombatLockdown() or Restricted() then return end
+	local texture = parts.icon:GetTexture()
+	if type(texture) ~= 'number' then return end
 
-local captureButtons = setmetatable({}, { __mode = 'k' })
-local armedButton
-local disarmPending = false
-
-local function CaptureSpell(container, buttonInfo)
-	local unit = container._buiUnit
-	if not unit then return end
-	if InCombatLockdown() or BUI.Tools.ShouldAurasBeSecret() or BUI.Tools.AuraQueriesBlocked() then return end
-	local fileID = buttonInfo.icon and buttonInfo.icon:GetTexture()
-	if type(fileID) ~= 'number' then return end
-	local harmful = buttonInfo.group.harmful
-	local polarity = harmful and 'HARMFUL' or 'HELPFUL'
+	local harmful = parts.group.harmful
 	local filter = harmful and 'HARMFUL|INCLUDE_NAME_PLATE_ONLY' or 'HELPFUL'
-	local auras = C_UnitAuras.GetUnitAuras(unit, filter, 40, 0, 0)
-	if not auras then return end
-	for auraIndex = 1, #auras do
-		local aura = auras[auraIndex]
+	local match
+	for _, aura in ipairs(C_UnitAuras.GetUnitAuras(container._buiUnit, filter, 40, 0, 0)) do
 		local icon, spellID = aura.icon, aura.spellId
-		if CanAccess(icon) and icon == fileID and CanAccess(spellID) and type(spellID) == 'number' then
-			local scope = container._buiScope
-			BUI.AuraBlacklist.UserAdd(scope, polarity, spellID)
-			BUI.AuraBlacklist.RefreshConsumers(scope)
-			local name = C_Spell.GetSpellName(spellID)
-			print(BUI.C.CHAT_PREFIX .. ('Blacklisted %s.'):format(name or ('spell ' .. spellID)))
-			return
+		if canaccessvalue(icon) and icon == texture and canaccessvalue(spellID) then
+			-- two different ones with the same icon, no way to tell which got clicked
+			if match and match ~= spellID then return BUI.Print('Two auras here share that icon. Hide it on the Filters page instead.') end
+			match = spellID
 		end
+	end
+	if not match then return end
+	BUI.AuraBlacklist.UserAdd(container._buiScope, harmful and 'HARMFUL' or 'HELPFUL', match)
+	BUI.AuraBlacklist.RefreshConsumers(container._buiScope)
+	BUI.Print(('Blacklisted %s.'):format(C_Spell.GetSpellName(match) or 'spell ' .. match))
+end
+
+local function OnMouseDown(button, mouseButton)
+	if mouseButton == 'RightButton' and IsShiftKeyDown() then HideAura(button) end
+end
+
+-- an icon only takes clicks while shift is down, the rest of the time they go through it
+local clickable
+local letGoLater = false
+
+local function StopClicks()
+	if not clickable then return end
+	letGoLater = AurasSecret()
+	if letGoLater then return end
+	clickable:SetMouseClickEnabled(false)
+	clickable = nil
+end
+
+local function ButtonUnderMouse()
+	for button, parts in pairs(buttons) do
+		if parts.finished and button:IsVisible() and button:IsMouseOver() then return button end
 	end
 end
 
-local function OnButtonMouseDown(button, mouseButton)
-	if mouseButton ~= 'RightButton' or not IsShiftKeyDown() then return end
-	local container = captureButtons[button]
-	local buttonInfo = buttonData[button]
-	if container and buttonInfo then CaptureSpell(container, buttonInfo) end
+local function TakeClicks()
+	if InCombatLockdown() or AurasSecret() then return end
+	local button = ButtonUnderMouse()
+	if button == clickable then return end
+	StopClicks()
+	clickable = button
+	if button then button:SetMouseClickEnabled(true) end
 end
 
-local function DisarmCapture()
-	if not armedButton then return end
-	if BUI.Tools.ShouldAurasBeSecret() then
-		disarmPending = true
+local function OnModifier(_, key, down)
+	if key ~= 'LSHIFT' and key ~= 'RSHIFT' then return end
+	if down == 1 then TakeClicks() else StopClicks() end
+end
+
+local function StyleCount(button, count, style)
+	count:SetShown(style.showStack ~= false)
+	if style.showStack == false then return end
+	Pixel.ApplyFont(count, style.stackSize, style.font, style.fontFlags)
+	local point, offsetX, offsetY = unpack(Engine.StackAnchors[style.stackPos] or Engine.StackAnchors.BOTTOMRIGHT)
+	count:ClearAllPoints()
+	count:SetPoint(point, button, point, offsetX + style.stackOffsetX, offsetY + style.stackOffsetY)
+end
+
+local function StyleCooldown(cooldown, style)
+	cooldown:SetReverse(style.reverseSwipe and true or false)
+	cooldown:SetHideCountdownNumbers(style.showCd == false)
+	cooldown:SetCountdownMillisecondsThreshold(style.decimals)
+	local text = style.showCd ~= false and Tools.CooldownFontString(cooldown)
+	if not text then return end
+	Pixel.ApplyFont(text, style.cdSize, style.font, style.fontFlags)
+	Tools.PlaceCooldownText(text, cooldown, style.cdPos, style.cdOffsetX, style.cdOffsetY, style.cdSize)
+end
+
+local function SyncDispel(button, parts, style)
+	if style.showDispelType then
+		parts.dispelStamp = Engine.SyncDispelBorder(button, parts.dispel, parts.dispelStamp)
+	elseif parts.dispelStamp then
+		button:RemoveDispelTypeTexture(parts.dispel)
+		parts.dispel:Hide()
+		parts.dispelStamp = nil
+	end
+end
+
+local function Dress(button, parts, style)
+	local size, edge = Pixel.Scale(style.size), Pixel.PixelSize(1)
+	button:SetSize(size, size)
+	parts.icon:ClearAllPoints()
+	parts.icon:SetPoint('TOPLEFT', edge, -edge)
+	parts.icon:SetPoint('BOTTOMRIGHT', -edge, edge)
+	parts.base:SetVertexColor(unpack(style.baseColor))
+	if parts.finished then SyncDispel(button, parts, style) end
+	StyleCount(button, parts.count, style)
+	StyleCooldown(parts.cooldown, style)
+end
+
+-- buttons that couldn't be touched when we wanted to
+local waiting = {}
+
+local function Restyle(button)
+	local parts = buttons[button]
+	if not parts.group.active then
+		waiting[button] = nil
 		return
 	end
-	armedButton:SetMouseClickEnabled(false)
-	armedButton = nil
-	disarmPending = false
-end
 
-local function ArmCapture()
-	if InCombatLockdown() or BUI.Tools.ShouldAurasBeSecret() then return end
-	local pointed
-	for button in pairs(captureButtons) do
-		if button:IsVisible() and button:IsMouseOver() then
-			pointed = button
-			break
-		end
+	local stamp = parts.container._buiStyleStamp
+	local dressed = parts.stamp == stamp
+	if dressed and not parts.mouseLater then return end
+	if parts.finished and AurasSecret() or dressed and InCombatLockdown() then
+		waiting[button] = true
+		return
 	end
-	if pointed == armedButton then return end
-	DisarmCapture()
-	if pointed then
-		pointed:SetMouseClickEnabled(true)
-		armedButton = pointed
-	end
-end
 
-local function OnModifierChanged(key, down)
-	if key ~= 'LSHIFT' and key ~= 'RSHIFT' then return end
-	if down == 1 then ArmCapture() else DisarmCapture() end
-end
-
-local function FinishPendingDisarm()
-	if disarmPending then DisarmCapture() end
-end
-
-local function ApplyCooldownText(cooldown, style)
-	local region = BUI.Tools.CooldownFontString(cooldown)
-	if not region then return end
-	Pixel.ApplyFont(region, style.cdSize, style.font, style.fontFlags)
-	BUI.Tools.PlaceCooldownText(region, cooldown, style.cdPos, style.cdOffsetX, style.cdOffsetY, style.cdSize)
-end
-
-local function ApplyMouse(button, buttonInfo, style)
-	buttonInfo.mousePending = nil
+	local style = parts.group.style
+	if not dressed then Dress(button, parts, style) end
+	parts.stamp = stamp
+	parts.mouseLater = InCombatLockdown()
+	waiting[button] = parts.mouseLater or nil
+	if parts.mouseLater then return end
 	button:SetMouseMotionEnabled(style.showTooltips and true or false)
 	button:SetPropagateMouseMotion(true)
 end
 
-local function RestyleButton(container, button, buttonInfo, style)
-	local size = Pixel.Scale(style.size)
-	button:SetSize(size, size)
-
-	local edge = Pixel.PixelSize(1)
-	buttonInfo.icon:ClearAllPoints()
-	buttonInfo.icon:SetPoint('TOPLEFT', edge, -edge)
-	buttonInfo.icon:SetPoint('BOTTOMRIGHT', -edge, edge)
-
-	buttonInfo.base:SetVertexColor(unpack(style.baseColor))
-	if buttonInfo.dispelStamp then
-		buttonInfo.dispelStamp = Engine.SyncDispelBorder(button, buttonInfo.dispel, buttonInfo.dispelStamp)
-	end
-
-	if style.showStack == false then
-		buttonInfo.count:Hide()
-	else
-		Pixel.ApplyFont(buttonInfo.count, style.stackSize, style.font, style.fontFlags)
-		local posData = Engine.StackAnchors[style.stackPos] or Engine.StackAnchors.BOTTOMRIGHT
-		buttonInfo.count:ClearAllPoints()
-		buttonInfo.count:SetPoint(posData[1], button, posData[1], posData[2] + style.stackOffsetX, posData[3] + style.stackOffsetY)
-		buttonInfo.count:Show()
-	end
-
-	buttonInfo.cooldown:SetReverse(style.reverseSwipe and true or false)
-	buttonInfo.cooldown:SetHideCountdownNumbers(style.showCd == false)
-	buttonInfo.cooldown:SetCountdownMillisecondsThreshold(style.decimals)
-	if style.showCd ~= false then
-		ApplyCooldownText(buttonInfo.cooldown, style)
-	end
-
-	if InCombatLockdown() then
-		buttonInfo.mousePending = true
-		restyleQueue[button] = container
-		return
-	end
-	ApplyMouse(button, buttonInfo, style)
-end
-
-local function Retired(buttonInfo)
-	local group = buttonInfo.group
-	return group ~= nil and not group.active
-end
-
-local function AttemptRestyle(container, button)
-	local buttonInfo = buttonData[button]
-	if not buttonInfo then return end
-	local style = buttonInfo.group.style
-	if Retired(buttonInfo) then
-		restyleQueue[button] = nil
-		return
-	end
-	if buttonInfo.stamp == container._buiStyleStamp and not buttonInfo.mousePending then return end
-
-	if buttonInfo.created and BUI.Tools.ShouldAurasBeSecret() then
-		restyleQueue[button] = container
-		return
-	end
-
-	if buttonInfo.stamp == container._buiStyleStamp then
-		if InCombatLockdown() then
-			restyleQueue[button] = container
-		else
-			ApplyMouse(button, buttonInfo, style)
-			restyleQueue[button] = nil
-		end
-		return
-	end
-
-	RestyleButton(container, button, buttonInfo, style)
-	buttonInfo.stamp = container._buiStyleStamp
-	restyleQueue[button] = buttonInfo.mousePending and container or nil
-end
-
 function Engine.RepaintDispelBorders()
 	Engine.InvalidateDispelPalette()
-	for button, container in pairs(captureButtons) do
-		local buttonInfo = buttonData[button]
-		if buttonInfo.dispelStamp then
-			buttonInfo.stamp = nil
-			AttemptRestyle(container, button)
+	for button, parts in pairs(buttons) do
+		if parts.finished and parts.dispelStamp then
+			parts.stamp = nil
+			Restyle(button)
 		end
 	end
 end
 
-local recreateQueue = {}
-local ConfigureContainer
+local function NewIcon(button)
+	local base = button:CreateTexture(nil, 'BACKGROUND', nil, 0)
+	base:SetAllPoints()
+	base:SetTexture(WHITE)
+	local dispel = button:CreateTexture(nil, 'BACKGROUND', nil, 1)
+	dispel:SetAllPoints()
+	dispel:SetTexture(WHITE)
+	dispel:Hide()
+	local icon = button:CreateTexture(nil, 'ARTWORK')
+	icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 
-local function DrainRestyleQueue()
-	for container in pairs(recreateQueue) do
-		recreateQueue[container] = nil
-		local args = container._buiLastConfig
-		if args then ConfigureContainer(container, args, true) end
-	end
-	if BUI.Tools.ShouldAurasBeSecret() then return end
-	for button, container in pairs(restyleQueue) do
-		AttemptRestyle(container, button)
-	end
+	local cooldown = CreateFrame('Cooldown', nil, button, 'CooldownFrameTemplate')
+	cooldown:SetAllPoints()
+	cooldown:SetDrawEdge(false)
+	cooldown:SetCountdownAbbrevThreshold(20)
+
+	-- on its own frame, or the swipe covers it
+	local overlay = CreateFrame('Frame', nil, button)
+	overlay:SetAllPoints()
+	overlay:SetFrameLevel(cooldown:GetFrameLevel() + 1)
+	overlay:EnableMouse(false)
+	local count = overlay:CreateFontString(nil, 'OVERLAY', 'NumberFontNormal')
+	return { base = base, dispel = dispel, icon = icon, cooldown = cooldown, count = count }
 end
 
-local function MakeInitializer(container, groupInfo)
+-- Blizzard makes them ten at a time and calls this for each one
+local function ButtonBuilder(container, group)
 	return function(button)
-		local buttonInfo = { group = groupInfo }
-		buttonData[button] = buttonInfo
-		container._buiButtons[#container._buiButtons + 1] = button
+		local parts = NewIcon(button)
+		parts.container, parts.group = container, group
+		buttons[button] = parts
+		table.insert(container._buiButtons, button)
+		xpcall(Restyle, geterrorhandler(), button)
 
-		local base = button:CreateTexture(nil, 'BACKGROUND', nil, 0)
-		base:SetAllPoints()
-		base:SetTexture(WHITE8X8)
-		buttonInfo.base = base
-
-		local dispel = button:CreateTexture(nil, 'BACKGROUND', nil, 1)
-		dispel:SetAllPoints()
-		dispel:SetTexture(WHITE8X8)
-		dispel:Hide()
-		buttonInfo.dispel = dispel
-
-		local icon = button:CreateTexture(nil, 'ARTWORK')
-		icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-		local edge = Pixel.PixelSize(1)
-		icon:SetPoint('TOPLEFT', edge, -edge)
-		icon:SetPoint('BOTTOMRIGHT', -edge, edge)
-		buttonInfo.icon = icon
-
-		local cooldown = CreateFrame('Cooldown', nil, button, 'CooldownFrameTemplate')
-		cooldown:SetAllPoints()
-		cooldown:SetDrawEdge(false)
-		cooldown:SetCountdownAbbrevThreshold(20)
-		buttonInfo.cooldown = cooldown
-
-		local countHost = CreateFrame('Frame', nil, button)
-		countHost:SetAllPoints()
-		countHost:SetFrameLevel(cooldown:GetFrameLevel() + 1)
-		countHost:EnableMouse(false)
-		local count = countHost:CreateFontString(nil, 'OVERLAY', 'NumberFontNormal')
-		buttonInfo.count = count
-
-		xpcall(AttemptRestyle, geterrorhandler(), container, button)
-
-		button:SetIcon(icon)
-		button:SetDurationCooldown(cooldown)
-		button:SetApplicationCount(count, {})
-
-		if groupInfo.style.showDispelType then
-			buttonInfo.dispelStamp = Engine.SyncDispelBorder(button, dispel)
-		end
-
-		captureButtons[button] = container
-		button:HookScript('OnMouseDown', OnButtonMouseDown)
+		button:SetIcon(parts.icon)
+		button:SetDurationCooldown(parts.cooldown)
+		button:SetApplicationCount(parts.count, {})
+		SyncDispel(button, parts, group.style)
+		button:HookScript('OnMouseDown', OnMouseDown)
 		button:SetMouseClickEnabled(false)
-
-		buttonInfo.created = true
+		parts.finished = true
 	end
 end
 
-local scratchWanted = {}
-
-local NAMEPLATE_ONLY_TOKEN = 'INCLUDE_NAME_PLATE_ONLY'
-
-local function HasFilterToken(filter, token)
+local function HasToken(filter, token)
 	return ('|' .. filter .. '|'):find('|' .. token .. '|', 1, true) ~= nil
 end
 
-local SET_LAYOUT_STRIDE = 100
-
-local function IdentityFiltersApply(unit, harmful)
-	if not unit or not UnitExists(unit) then return false end
-	if not harmful then
-		local member = UnitIsPlayerControlledOrGroupMember(unit)
-		if CanAccess(member) and member then return true end
-	end
-	local canAssist = UnitCanAssist('player', unit, true, true)
-	if not CanAccess(canAssist) then return false end
-	if harmful then return not canAssist end
-	return canAssist and true or false
+-- a copy with one thing changed, nil takes it out
+local function With(lists, key, value)
+	local copy = CopyTable(lists or {}, true)
+	copy[key] = value
+	return copy
 end
 
-local function SyncGatedGroups(container)
-	local unit = container._buiUnit
-	for _, info in pairs(container._buiGroups) do
-		if info.active and info.gated then
-			local max = IdentityFiltersApply(unit, info.harmful) and info.style.max or 0
-			if info.max ~= max then
-				info.max = max
-				container:SetAuraGroupMaxFrameCount(info.key, max)
-			end
-		end
-	end
-end
+-- what an aura has to be for a rule to take it. a claim with nothing in it takes everything
+local claims = {}
 
-local NON_CONDITION_TOKENS = { HARMFUL = true, HELPFUL = true, [NAMEPLATE_ONLY_TOKEN] = true }
-
-local ruleClaims = {}
-
-local function RuleClaim(rule)
-	local claim = ruleClaims[rule]
-	if claim then return claim end
-	claim = {}
+local function ClaimOf(rule)
+	if claims[rule] then return claims[rule] end
+	local claim = {}
 	for token in (rule.engineFilter or ''):gmatch('[^|]+') do
 		local negated = token:sub(1, 1) == '!'
 		local name = negated and token:sub(2) or token
-		if not NON_CONDITION_TOKENS[name] then claim[#claim + 1] = { token = name, negated = negated } end
+		if name ~= 'HARMFUL' and name ~= 'HELPFUL' then table.insert(claim, { token = name, negated = negated }) end
 	end
-	for flag, value in pairs(rule.engineCandidates or {}) do
-		if type(value) == 'boolean' then claim[#claim + 1] = { flag = flag, value = value } end
-	end
-	ruleClaims[rule] = claim
+	for flag, value in pairs(rule.engineCandidates or {}) do table.insert(claim, { flag = flag, value = value }) end
+	claims[rule] = claim
 	return claim
 end
 
-local function ConditionState(entry, condition)
+-- true, false, or nil when the group doesn't care
+local function Meets(entry, condition)
 	if condition.token then
-		if HasFilterToken(entry.filter, condition.token) then return not condition.negated end
-		if HasFilterToken(entry.filter, '!' .. condition.token) then return condition.negated end
+		if HasToken(entry.filter, condition.token) then return not condition.negated end
+		if HasToken(entry.filter, '!' .. condition.token) then return condition.negated end
 		return nil
 	end
-	local value = entry.cand and entry.cand[condition.flag]
+	local value = entry.lists and entry.lists[condition.flag]
 	if value == nil then return nil end
 	return value == condition.value
 end
 
-local function WithCondition(entry, condition, holds)
+local function Narrow(entry, condition, meets)
 	if condition.token then
-		local present = holds ~= condition.negated
-		return { filter = entry.filter .. (present and '|' or '|!') .. condition.token, cand = entry.cand, sig = entry.sig }
+		local join = meets ~= condition.negated and '|' or '|!'
+		return { filter = entry.filter .. join .. condition.token, lists = entry.lists, stamp = entry.stamp }
 	end
-	local cand = {}
-	for key, value in pairs(entry.cand or {}) do cand[key] = value end
-	local value = condition.value == holds
-	cand[condition.flag] = value
-	return { filter = entry.filter, cand = cand, sig = entry.sig .. (value and '+' or '-') .. condition.flag }
+	local value = condition.value == meets
+	return { filter = entry.filter, lists = With(entry.lists, condition.flag, value), stamp = entry.stamp .. (value and '+' or '-') .. condition.flag }
 end
 
-local function ExcludeClaim(entries, claim)
+local function IsApart(entry, claim)
+	for _, condition in ipairs(claim) do
+		if Meets(entry, condition) == false then return true end
+	end
+	return false
+end
+
+-- Blizzard shows an aura in every group it fits, so what a claim took gets cut out of the rest
+local function CutOut(entries, claim)
 	local kept = {}
-	for entryIndex = 1, #entries do
-		local entry = entries[entryIndex]
-		local outside = false
-		for conditionIndex = 1, #claim do
-			if ConditionState(entry, claim[conditionIndex]) == false then
-				outside = true
-				break
-			end
-		end
-		if outside then
-			kept[#kept + 1] = entry
+	for _, entry in ipairs(entries) do
+		if IsApart(entry, claim) then
+			table.insert(kept, entry)
 		else
-			for conditionIndex = 1, #claim do
-				local condition = claim[conditionIndex]
-				if ConditionState(entry, condition) == nil then
-					kept[#kept + 1] = WithCondition(entry, condition, false)
-					entry = WithCondition(entry, condition, true)
+			local inside = entry
+			for _, condition in ipairs(claim) do
+				if Meets(inside, condition) == nil then
+					table.insert(kept, Narrow(inside, condition, false))
+					inside = Narrow(inside, condition, true)
 				end
 			end
 		end
@@ -513,458 +422,332 @@ local function ExcludeClaim(entries, claim)
 	return kept
 end
 
-local function OwnSplit(cand, mine)
-	local split = {}
-	for key, value in pairs(cand) do
-		if key ~= 'ownExcludeSpellIDs' then split[key] = value end
-	end
-	if not mine then return split end
-	local exclude = {}
-	for spellID in pairs(cand.excludeSpellIDs or {}) do exclude[spellID] = true end
-	for spellID in pairs(cand.ownExcludeSpellIDs) do exclude[spellID] = true end
-	split.excludeSpellIDs = exclude
-	return split
+-- one set of rules, turned into groups from left to right
+local Row = {}
+
+function Row:Add(filter, lists, stamp)
+	local index = self.first + self.count
+	self.count = self.count + 1
+	self.wanted[self.prefix .. index .. self.suffix] = {
+		index = index,
+		filter = filter,
+		lists = lists,
+		stamp = stamp,
+		style = self.style,
+		harmful = self.harmful,
+		sortMethod = self.sortMethod or self.style.sortMethod,
+	}
 end
 
-local function SplitPinFilter(baseFilter, candidates)
-	if not (candidates and candidates.pinMineOnly) then return baseFilter, candidates end
-	local rest = {}
-	for key, value in pairs(candidates) do
-		if key ~= 'pinMineOnly' then rest[key] = value end
+-- hots with a square of their own only count when you cast them
+function Row:AddWithoutOwn(entry)
+	local own = entry.lists and entry.lists.ownExcludeSpellIDs
+	if not own then return self:Add(entry.filter, entry.lists, entry.stamp) end
+
+	local others = With(entry.lists, 'ownExcludeSpellIDs', nil)
+	local excluded = CopyTable(others.excludeSpellIDs or {})
+	MergeTable(excluded, own)
+	local mine = With(others, 'excludeSpellIDs', excluded)
+	if HasToken(entry.filter, '!PLAYER') then
+		self:Add(entry.filter, others, entry.stamp)
+	elseif HasToken(entry.filter, 'PLAYER') then
+		self:Add(entry.filter, mine, entry.stamp .. '+own')
+	else
+		self:Add(entry.filter .. '|PLAYER', mine, entry.stamp .. '+own')
+		self:Add(entry.filter .. '|!PLAYER', others, entry.stamp)
 	end
-	return baseFilter .. '|PLAYER', rest
 end
 
-local function CollectRuleGroups(wanted, container, setIndex, style, rules, baseFilter, candidates, candidateFingerprint, excludeRules)
-	local harmful = HasFilterToken(baseFilter, 'HARMFUL')
-	local slotPrefix = harmful and 'D' or 'B'
-	local slotSuffix = container._buiGeneration > 0 and ('@' .. container._buiGeneration) or ''
-	local layoutBase = (setIndex - 1) * SET_LAYOUT_STRIDE
-	local candidateSig = candidateFingerprint or ''
-	local position = 0
-	local claims = {}
-	local sortMethod
+function Row:AddUnclaimed(entry, taken)
+	local entries = { entry }
+	for _, claim in ipairs(taken) do entries = CutOut(entries, claim) end
+	for _, kept in ipairs(entries) do self:AddWithoutOwn(kept) end
+end
 
-	local function Want(filter, cand, candSig, gated)
-		local layoutIndex = layoutBase + position
-		position = position + 1
-		wanted[slotPrefix .. layoutIndex .. slotSuffix] = { index = layoutIndex, filter = filter, cand = cand, candSig = candSig, gated = gated, style = style, harmful = harmful, sortMethod = sortMethod }
+-- the lust debuffs and such can come from anybody, going by your own casts would lose them
+function Row:AddOpenPins(pins)
+	if not self.harmful or self.pinFilter == self.filter then return end
+	local open = {}
+	for spellID in pairs(pins) do
+		if C_Secrets.GetSpellAuraSecrecy(spellID) == Enum.SecrecyLevel.NeverSecret then open[spellID] = true end
 	end
+	if next(open) then self:Add(self.filter .. '|!PLAYER', { includeSpellIDs = open }, 'open/' .. self.stamp) end
+end
 
-	local function WantUnclaimed(entry, claimList, gated)
-		local entries = { entry }
-		for claimIndex = 1, #claimList do entries = ExcludeClaim(entries, claimList[claimIndex]) end
-		for entryIndex = 1, #entries do
-			local kept = entries[entryIndex]
-			local cand, filter = kept.cand, kept.filter
-			if not (cand and cand.ownExcludeSpellIDs) then
-				Want(filter, cand, kept.sig, gated)
-			elseif HasFilterToken(filter, '!PLAYER') then
-				Want(filter, OwnSplit(cand, false), kept.sig, gated)
-			elseif HasFilterToken(filter, 'PLAYER') then
-				Want(filter, OwnSplit(cand, true), kept.sig .. '+own', gated)
-			else
-				Want(filter .. '|PLAYER', OwnSplit(cand, true), kept.sig .. '+own', gated)
-				Want(filter .. '|!PLAYER', OwnSplit(cand, false), kept.sig, gated)
-			end
-		end
+function Row:AddPins()
+	local pins = self.lists and self.lists.pinSpellIDs
+	if not pins then return end
+	self:Add(self.pinFilter, { includeSpellIDs = pins }, 'pin/' .. self.stamp)
+	self:AddOpenPins(pins)
+	self.lists = With(self.lists, 'pinSpellIDs', nil)
+	if not next(self.lists) then self.lists = nil end
+end
+
+function Row:LimitDuration()
+	local longest = self.style.maxDuration
+	if not longest or longest <= 0 then return end
+	self.lists = With(self.lists, 'maxDuration', longest)
+	self.stamp = self.stamp .. '+max' .. longest
+end
+
+function Row:Entry(rule)
+	local filter = rule.engineFilter or self.filter
+	if HasToken(self.filter, NAMEPLATE_ONLY) and not HasToken(filter, NAMEPLATE_ONLY) then filter = filter .. '|' .. NAMEPLATE_ONLY end
+	local lists = self.lists
+	if rule.engineCandidates then
+		lists = CopyTable(lists or {}, true)
+		MergeTable(lists, rule.engineCandidates)
 	end
+	return { filter = filter, lists = lists, stamp = rule.id .. '/' .. self.stamp }
+end
 
-	local pinFilter
-	pinFilter, candidates = SplitPinFilter(baseFilter, candidates)
-	local pinIDs = candidates and candidates.pinSpellIDs
-	if pinIDs then
-		Want(pinFilter, { includeSpellIDs = pinIDs }, 'pin/' .. candidateSig, true)
-		local rest = {}
-		for key, value in pairs(candidates) do
-			if key ~= 'pinSpellIDs' then rest[key] = value end
-		end
-		candidates = next(rest) and rest or nil
+-- the rules below a sort rule still get to show their auras, it only takes what's left
+function Row:ClaimsAround(rules, index)
+	local taken = CopyTable(self.claims, true)
+	for below = index + 1, #rules do
+		local rule = AuraRules.BY_ID[rules[below]]
+		if rule and not rule.sortFirst then table.insert(taken, ClaimOf(rule)) end
 	end
+	return taken
+end
 
-	local excludeHidden = excludeRules and excludeRules.hidden
-	for ruleIndex = 1, excludeRules and #excludeRules or 0 do
-		local id = excludeRules[ruleIndex]
-		local rule = AR.BY_ID[id]
-		local claim = rule and not rule.sortFirst and not (excludeHidden and excludeHidden[id]) and RuleClaim(rule)
-		if claim and #claim > 0 then claims[#claims + 1] = claim end
-	end
-
-	if candidates and candidates.includeSpellIDs then
-		WantUnclaimed({ filter = pinFilter, cand = candidates, sig = 'only/' .. candidateSig }, claims, true)
-		return
-	end
-
-	local maxDuration = style.maxDuration
-	if maxDuration and maxDuration > 0 then
-		local capped = {}
-		for key, value in pairs(candidates or {}) do capped[key] = value end
-		capped.maxDuration = maxDuration
-		candidates = capped
-		candidateSig = candidateSig .. '+max' .. maxDuration
-	end
-
-	local keepNameplateOnly = HasFilterToken(baseFilter, NAMEPLATE_ONLY_TOKEN)
-
-	local function RuleEntry(rule)
-		local filter = rule.engineFilter or baseFilter
-		if keepNameplateOnly and not HasFilterToken(filter, NAMEPLATE_ONLY_TOKEN) then
-			filter = filter .. '|' .. NAMEPLATE_ONLY_TOKEN
-		end
-		local cand = candidates
-		if rule.engineCandidates then
-			cand = {}
-			for key, value in pairs(candidates or {}) do cand[key] = value end
-			for key, value in pairs(rule.engineCandidates) do cand[key] = value end
-		end
-		return { filter = filter, cand = cand, sig = rule.id .. '/' .. candidateSig }
-	end
-
-	local function ClaimsAround(ruleIndex)
-		local around = {}
-		for claimIndex = 1, #claims do around[claimIndex] = claims[claimIndex] end
-		for laterIndex = ruleIndex + 1, #rules do
-			local later = AR.BY_ID[rules[laterIndex]]
-			if later and not later.sortFirst then around[#around + 1] = RuleClaim(later) end
-		end
-		return around
-	end
-
-	local hidden = rules.hidden
-	for ruleIndex = 1, #rules do
-		local id = rules[ruleIndex]
-		local rule = AR.BY_ID[id]
-		local off = hidden and hidden[id]
+function Row:AddRules(rules)
+	for index, id in ipairs(rules) do
+		local rule = AuraRules.BY_ID[id]
+		local hidden = rules.hidden and rules.hidden[id]
 		if rule and rule.sortFirst then
-			if not off then
-				WantUnclaimed(RuleEntry(rule), ClaimsAround(ruleIndex))
-				sortMethod = AuraContainerSortMethod[rule.sortFirst]
+			if not hidden then
+				self:AddUnclaimed(self:Entry(rule), self:ClaimsAround(rules, index))
+				self.sortMethod = AuraContainerSortMethod[rule.sortFirst]
 			end
 		elseif rule then
-			if not off then WantUnclaimed(RuleEntry(rule), claims) end
-			claims[#claims + 1] = RuleClaim(rule)
+			-- a hidden rule still takes its auras, nothing below gets to show them
+			if not hidden then self:AddUnclaimed(self:Entry(rule), self.claims) end
+			table.insert(self.claims, ClaimOf(rule))
 		end
 	end
 end
 
-local function EnsureRuleGroups(container, sets)
-	local wanted = scratchWanted
-	wipe(wanted)
-	for setIndex, args in ipairs(sets) do
-		CollectRuleGroups(wanted, container, setIndex, unpack(args, 1, 6))
+function Row:TakeClaims(rules)
+	for _, id in ipairs(rules or {}) do
+		local rule = AuraRules.BY_ID[id]
+		local hidden = rules.hidden and rules.hidden[id]
+		local claim = rule and not hidden and ClaimOf(rule)
+		if claim and claim[1] then table.insert(self.claims, claim) end
 	end
+end
 
-	for slot, info in pairs(container._buiGroups) do
-		if not wanted[slot] and info.active then
-			info.active = false
-			info.max = 0
-			container:SetAuraGroupMaxFrameCount(info.key, 0)
+local function CollectSet(wanted, container, setIndex, set)
+	local style, rules, filter, lists, stamp, excludeRules = unpack(set, 1, 6)
+	local harmful = HasToken(filter, 'HARMFUL')
+	local generation = container._buiGeneration
+	local row = Mixin({
+		wanted = wanted, style = style, filter = filter, pinFilter = filter, lists = lists, stamp = stamp or '',
+		harmful = harmful, prefix = harmful and 'D' or 'B', suffix = generation > 0 and '@' .. generation or '',
+		first = (setIndex - 1) * SET_SIZE, count = 0, claims = {},
+	}, Row)
+
+	if lists and lists.pinMineOnly then
+		row.pinFilter = filter .. '|PLAYER'
+		row.lists = With(lists, 'pinMineOnly', nil)
+	end
+	row:AddPins()
+	row:TakeClaims(excludeRules)
+	if row.lists and row.lists.includeSpellIDs then
+		row:AddUnclaimed({ filter = row.pinFilter, lists = row.lists, stamp = 'only/' .. row.stamp }, row.claims)
+		row:AddOpenPins(row.lists.includeSpellIDs)
+		return
+	end
+	row:LimitDuration()
+	row:AddRules(rules)
+end
+
+-- a group can't be deleted, and turning it off isn't safe while auras are secret
+local function RetireGroups(container, wanted)
+	for slot, group in pairs(container._buiGroups) do
+		if group.active and not wanted[slot] then
+			group.active, group.max = false, 0
+			container:SetAuraGroupMaxFrameCount(group.key, 0)
 		end
 	end
+end
 
-	local sortDirection = AuraContainerSortDirection.Normal
+local function GroupLayout(spec)
+	local style = spec.style
+	return {
+		elementWidth = style.size,
+		elementHeight = style.size,
+		elementSpacing = style.gap,
+		lineSpacing = style.rowGap or style.gap,
+		layoutIndex = spec.index,
+	}
+end
 
+local function AddGroup(container, slot, spec)
+	container._buiGroupCount = container._buiGroupCount + 1
+	local group = {
+		key = 'bui' .. container._buiGroupCount,
+		active = true,
+		max = spec.style.max,
+		style = spec.style,
+		harmful = spec.harmful,
+		filter = spec.filter,
+		stamp = spec.stamp,
+	}
+	container:AddAuraGroup(group.key, spec.filter, {
+		maxFrameCount = group.max,
+		initializeFrame = ButtonBuilder(container, group),
+		candidateFilters = spec.lists,
+		layout = GroupLayout(spec),
+		sortMethod = spec.sortMethod,
+		sortDirection = AuraContainerSortDirection.Normal,
+	})
+	container._buiGroups[slot] = group
+end
+
+-- the filter and the spell lists make Blizzard read every aura again, so only when they changed
+local function UpdateGroup(container, group, spec)
+	group.active, group.style = true, spec.style
+	if group.filter ~= spec.filter then
+		group.filter = spec.filter
+		container:SetAuraGroupFilterString(group.key, spec.filter)
+	end
+	if group.stamp ~= spec.stamp then
+		group.stamp = spec.stamp
+		container:SetAuraGroupCandidateFilters(group.key, spec.lists)
+	end
+	if group.max ~= spec.style.max then
+		group.max = spec.style.max
+		container:SetAuraGroupMaxFrameCount(group.key, group.max)
+	end
+	container:SetAuraGroupLayout(group.key, GroupLayout(spec))
+	container:SetAuraGroupSortMethod(group.key, spec.sortMethod, AuraContainerSortDirection.Normal)
+end
+
+local function BuildGroups(container)
+	local wanted = {}
+	for setIndex, set in ipairs(container._buiSets) do CollectSet(wanted, container, setIndex, set) end
+
+	RetireGroups(container, wanted)
 	for slot, spec in pairs(wanted) do
-		local style = spec.style
-		local max = spec.gated and 0 or style.max
-		local layout = {
-			elementWidth = style.size, elementHeight = style.size,
-			elementSpacing = style.gap, lineSpacing = style.rowGap or style.gap,
-			layoutIndex = spec.index,
-		}
-		local info = container._buiGroups[slot]
-		if info then
-			info.active = true
-			info.style = style
-			info.gated = spec.gated
-			if info.filter ~= spec.filter then
-				info.filter = spec.filter
-				container:SetAuraGroupFilterString(info.key, spec.filter)
-			end
-			if info.candSig ~= spec.candSig then
-				info.candSig = spec.candSig
-				container:SetAuraGroupCandidateFilters(info.key, spec.cand)
-			end
-			if not spec.gated and info.max ~= max then
-				info.max = max
-				container:SetAuraGroupMaxFrameCount(info.key, max)
-			end
-			container:SetAuraGroupLayout(info.key, layout)
-			container:SetAuraGroupSortMethod(info.key, spec.sortMethod or style.sortMethod, sortDirection)
-		else
-			container._buiGroupSeq = container._buiGroupSeq + 1
-			info = {
-				key = 'bui' .. container._buiGroupSeq, active = true, max = max, style = style,
-				harmful = spec.harmful, gated = spec.gated, filter = spec.filter, candSig = spec.candSig,
-			}
-			container:AddAuraGroup(info.key, spec.filter, {
-				maxFrameCount = max,
-				initializeFrame = MakeInitializer(container, info),
-				candidateFilters = spec.cand,
-				layout = layout,
-				sortMethod = spec.sortMethod or style.sortMethod,
-				sortDirection = sortDirection,
-			})
-			container._buiGroups[slot] = info
-		end
+		local group = container._buiGroups[slot]
+		if group then UpdateGroup(container, group, spec) else AddGroup(container, slot, spec) end
 	end
-
-	SyncGatedGroups(container)
+	container._buiBuilt = true
 end
 
+-- _bui on everything, the frame is Blizzard's and has fields of its own
 function Engine.NewContainer(parent, isDebuff, levelOffset)
 	local container = CreateFrame('AuraContainer', nil, parent, 'CustomAuraContainerTemplate')
 	container:SetFrameLevel(parent:GetFrameLevel() + (levelOffset or 10))
 	container:SetSize(1, 1)
-	container._buiAuraContainer = true
 	container._buiIsDebuff = isDebuff
 	container._buiGroups = {}
 	container._buiButtons = {}
 	container._buiStyleStamp = 1
 	container._buiGeneration = 0
-	container._buiGroupSeq = 0
+	container._buiGroupCount = 0
 	return container
 end
 
-function Engine.NewAuraDriver(parent)
-	return { parent = parent, seq = 0, groupsBySet = {} }
-end
-
-local function SyncButtonDriver(driver, wanted, spellSet, stamp, width, height, init, style)
-	if not wanted then
-		if driver.container then
-			driver.container:Hide()
-			Engine.BindUnit(driver.container, nil)
-			driver.bound = false
-		end
-		return
+local function StyleSignature(sets)
+	local parts = { Pixel.PixelSize(1) }
+	for _, set in ipairs(sets) do
+		local style = set[1]
+		for _, key in ipairs(STYLE_KEYS) do table.insert(parts, tostring(style[key])) end
+		table.insert(parts, ('%.2f,%.2f,%.2f,%.2f'):format(unpack(style.baseColor)))
 	end
-	driver.init, driver.style = init, style
-	if not driver.container or driver.stamp ~= stamp then
-		-- restyling has to wait for the secrets, a new one can be made any time
-		if driver.container and (BUI.Tools.ShouldAurasBeSecret() or BUI.Tools.AuraQueriesBlocked()) then
-			if not driver.bound then
-				driver.container:Show()
-				Engine.BindUnit(driver.container, 'player')
-				driver.bound = true
-			end
-			return
-		end
-		if not driver.container then
-			driver.container = Engine.NewContainer(driver.parent, false, 2)
-			driver.container:SetPoint('CENTER', driver.parent, 'CENTER')
-		end
-		local container = driver.container
-		driver.w, driver.h = width, height
-		local layout = { elementWidth = width, elementHeight = height, layoutIndex = 1 }
-		local entry
-		if driver.spellSet == spellSet then
-			entry = driver.entry
-		else
-			if driver.group then container:SetAuraGroupMaxFrameCount(driver.group, 0) end
-			entry = driver.groupsBySet[spellSet]
-			if entry then container:SetAuraGroupMaxFrameCount(entry.key, 1) end
-		end
-		if entry then
-			container:SetAuraGroupLayout(entry.key, layout)
-			for buttonIndex = 1, #entry.buttons do
-				local button = entry.buttons[buttonIndex]
-				button:SetSize(width, height)
-				init(driver, button)
-			end
-		else
-			driver.seq = driver.seq + 1
-			local key = 'acd' .. driver.seq
-			local buttons = {}
-			entry = { key = key, buttons = buttons }
-			container:AddAuraGroup(key, 'HELPFUL', {
-				maxFrameCount = 1,
-				initializeFrame = function(button)
-					buttons[#buttons + 1] = button
-					button:SetSize(driver.w, driver.h)
-					driver.init(driver, button)
-					button:SetMouseClickEnabled(false)
-					button:SetMouseMotionEnabled(false)
-				end,
-				candidateFilters = { includeSpellIDs = spellSet },
-				layout = layout,
-			})
-			driver.groupsBySet[spellSet] = entry
-		end
-		driver.entry = entry
-		driver.group = entry.key
-		driver.spellSet = spellSet
-		driver.stamp = stamp
-		driver.bound = false
-		container:UpdateAllAuras()
-	end
-	if not driver.bound then
-		driver.container:Show()
-		Engine.BindUnit(driver.container, 'player')
-		driver.bound = true
-	end
-end
-
-local function InitCooldownButton(driver, button)
-	local cooldown = button._buiDriverCd
-	if not cooldown then
-		cooldown = CreateFrame('Cooldown', nil, button, 'CooldownFrameTemplate')
-		cooldown:SetAllPoints(button)
-		button._buiDriverCd = cooldown
-		button:SetDurationCooldown(cooldown)
-	end
-	driver.style(cooldown, button)
-end
-
-local function InitTextButton(driver, button)
-	local text = button._buiDriverText
-	if not text then
-		text = button:CreateFontString(nil, 'OVERLAY')
-		text:SetPoint('CENTER', button, 'CENTER', 0, 0)
-		button._buiDriverText = text
-	end
-	driver.style(text, button)
-end
-
-local function InitStackButton(driver, button)
-	if not driver.countFormatter then
-		driver.countFormatter = C_StringUtil.CreateNumericRuleFormatter()
-	end
-	driver.countFormatter:SetBreakpoints({ { threshold = 0, format = driver.countFormat or '%d' } })
-	local text = button._buiDriverText
-	if text then
-		driver.style(text, button)
-		return
-	end
-	text = button:CreateFontString(nil, 'OVERLAY')
-	text:SetPoint('CENTER', button, 'CENTER', 0, 0)
-	button._buiDriverText = text
-	driver.style(text, button)
-	button:SetApplicationCount(text, { formatter = driver.countFormatter })
-end
-
-function Engine.SyncAuraCooldownDriver(driver, wanted, spellSet, stamp, width, height, styleCooldown)
-	SyncButtonDriver(driver, wanted, spellSet, stamp, width, height, InitCooldownButton, styleCooldown)
-end
-
-function Engine.SyncAuraTextDriver(driver, wanted, spellSet, stamp, width, height, styleText)
-	SyncButtonDriver(driver, wanted, spellSet, stamp, width, height, InitTextButton, styleText)
-end
-
-function Engine.SyncAuraStackDriver(driver, wanted, spellSet, stamp, width, height, styleText, countFormat)
-	driver.countFormat = countFormat
-	SyncButtonDriver(driver, wanted, spellSet, stamp, width, height, InitStackButton, styleText)
-end
-
-local STYLE_SIGNATURE_KEYS = {
-	'size', 'gap', 'rowGap', 'perRow', 'max', 'growX', 'growY', 'sortMethod', 'showDispelType', 'showStack',
-	'stackSize', 'stackPos', 'showCd', 'cdSize', 'reverseSwipe', 'showTooltips', 'font', 'fontFlags', 'decimals',
-	'stackOffsetX', 'stackOffsetY', 'cdPos', 'cdOffsetX', 'cdOffsetY',
-}
-
-local signatureParts = {}
-local function StyleSignature(style)
-	wipe(signatureParts)
-	for index = 1, #STYLE_SIGNATURE_KEYS do
-		signatureParts[index] = tostring(style[STYLE_SIGNATURE_KEYS[index]])
-	end
-	local baseColor = style.baseColor
-	signatureParts[#signatureParts + 1] = ('%.2f,%.2f,%.2f,%.2f'):format(baseColor[1], baseColor[2], baseColor[3], baseColor[4])
-	signatureParts[#signatureParts + 1] = Pixel.PixelSize(1)
-	return tconcat(signatureParts, '|')
-end
-
-local function RestyleRestricted()
-	return BUI.Tools.ShouldAurasBeSecret() or BUI.Tools.AuraQueriesBlocked()
+	return table.concat(parts, '|')
 end
 
 local function HasLiveButtons(container)
-	local buttons = container._buiButtons
-	for index = 1, #buttons do
-		local buttonInfo = buttonData[buttons[index]]
-		if buttonInfo and buttonInfo.created and not Retired(buttonInfo) then return true end
+	for _, button in ipairs(container._buiButtons) do
+		local parts = buttons[button]
+		if parts.finished and parts.group.active then return true end
 	end
 	return false
 end
 
-local nest = {}
-local worldReady = false
+-- at login containers get their groups one per frame, there can be a lot of them
+local queue = {}
+local inWorld = false
 
-local HatchNext
-HatchNext = BUI.Dispatcher.New(function()
-	local container = table.remove(nest, 1)
+local BuildNext
+BuildNext = BUI.Dispatcher.New(function()
+	local container = table.remove(queue, 1)
 	if not container then return end
-	EnsureRuleGroups(container, container._buiLastConfig)
-	container._buiHatched = true
+	BuildGroups(container)
 	if container._buiOnHatch then container._buiOnHatch() end
 	if container._buiUnit then container:UpdateAllAuras() end
-	if nest[1] then HatchNext() end
+	if queue[1] then BuildNext() end
 end)
 
-BUI.Events:Once('PLAYER_ENTERING_WORLD', 'AuraEngine.Hatch', function()
-	worldReady = true
-	if nest[1] then HatchNext() end
-end)
+local remakeLater = {}
 
-local function SetsSignature(sets)
-	local parts = {}
-	for index, args in ipairs(sets) do parts[index] = StyleSignature(args[1]) end
-	return tconcat(parts, '||')
+-- old buttons can't be touched while auras are secret, new ones can. so all new groups,
+-- but not in a fight
+local function RemakeGroups(container)
+	if InCombatLockdown() then
+		remakeLater[container] = true
+		return false
+	end
+	container._buiGeneration = container._buiGeneration + 1
+	return true
 end
 
-ConfigureContainer = function(container, sets, forced)
-	container._buiLastConfig = sets
-	local signature = SetsSignature(sets)
-	local styleChanged = forced or signature ~= container._buiStyleSig
-	container._buiStyleSig = signature
-	if styleChanged then container._buiStyleStamp = container._buiStyleStamp + 1 end
-
-	local regenerated = false
-	if styleChanged and HasLiveButtons(container) and RestyleRestricted() then
-		if InCombatLockdown() then
-			recreateQueue[container] = true
-		else
-			container._buiGeneration = container._buiGeneration + 1
-			regenerated = true
-		end
+local function Apply(container, forced)
+	local sets = container._buiSets
+	local signature = StyleSignature(sets)
+	local remade = false
+	if forced or signature ~= container._buiSignature then
+		container._buiSignature = signature
+		container._buiStyleStamp = container._buiStyleStamp + 1
+		remade = HasLiveButtons(container) and Restricted() and RemakeGroups(container)
 	end
 
 	Engine.ApplyFlowLayout(container, sets[1][1])
-	if container._buiHatched or (worldReady and not nest[1]) then
-		EnsureRuleGroups(container, sets)
-		container._buiHatched = true
-	elseif not container._buiNested then
-		container._buiNested = true
-		nest[#nest + 1] = container
+	if container._buiBuilt or inWorld and not queue[1] then
+		BuildGroups(container)
+	elseif not tContains(queue, container) then
+		table.insert(queue, container)
 	end
 	container._buiGUID = nil
-	if regenerated and container._buiUnit then container:UpdateAllAuras() end
-
-	for _, button in ipairs(container._buiButtons) do
-		AttemptRestyle(container, button)
-	end
+	if remade and container._buiUnit then container:UpdateAllAuras() end
+	for _, button in ipairs(container._buiButtons) do Restyle(button) end
 end
 
-function Engine.Configure(container, style, rules, baseFilter, candidates, candidateFingerprint, excludeRules)
-	ConfigureContainer(container, { { style, rules, baseFilter, candidates, candidateFingerprint, excludeRules } }, false)
-end
-
+-- each set is { style, rules, filter, spell lists, stamp for the lists, rules shown elsewhere }
 function Engine.ConfigureSets(container, sets)
-	ConfigureContainer(container, sets, false)
+	container._buiSets = sets
+	Apply(container)
 end
 
-function Engine.BindUnit(container, unit)
-	if not unit then
-		container._buiUnit = nil
-		container._buiGUID = nil
-		if container._buiEnabled ~= false then
-			container._buiEnabled = false
-			container:SetEnabled(false)
-		end
-		return
+function Engine.Configure(container, ...)
+	Engine.ConfigureSets(container, { { ... } })
+end
+
+local function CatchUp()
+	for container in pairs(remakeLater) do
+		remakeLater[container] = nil
+		Apply(container, true)
 	end
+	if AurasSecret() then return end
+	for button in pairs(waiting) do Restyle(button) end
+end
+
+local function Unbind(container)
+	container._buiUnit, container._buiGUID = nil, nil
+	if container._buiEnabled == false then return end
+	container._buiEnabled = false
+	container:SetEnabled(false)
+end
+
+-- true when it reads the auras again
+function Engine.BindUnit(container, unit)
+	if not unit then return Unbind(container) end
+
 	local changed = false
-	if container._buiEnabled ~= true then
+	if not container._buiEnabled then
 		container._buiEnabled = true
 		container:SetEnabled(true)
 		changed = true
@@ -975,25 +758,147 @@ function Engine.BindUnit(container, unit)
 		changed = true
 	end
 	local guid = UnitGUID(unit)
-	if guid ~= nil and IsSecret(guid) then
-		if container._buiGUID ~= 'secret' then changed = true end
-		container._buiGUID = 'secret'
-	else
-		if guid ~= container._buiGUID then changed = true end
+	if Tools.IsSecretValue(guid) then guid = 'secret' end
+	if container._buiGUID ~= guid then
 		container._buiGUID = guid
+		changed = true
 	end
-	SyncGatedGroups(container)
 	if changed then container:UpdateAllAuras() end
 	return changed
 end
 
 function Engine.RebindUnit(container, unit)
-	if Engine.BindUnit(container, unit) then return end
+	if not Engine.BindUnit(container, unit) then container:UpdateAllAuras() end
+end
+
+-- a driver is one icon that shows up while you have one of the spells
+function Engine.NewAuraDriver(parent)
+	return { parent = parent, count = 0, groups = {}, pieces = {} }
+end
+
+local function BindDriver(driver)
+	if driver.bound then return end
+	driver.bound = true
+	driver.container:Show()
+	Engine.BindUnit(driver.container, 'player')
+end
+
+local function HideDriver(driver)
+	if not driver.container then return end
+	driver.bound = false
+	driver.container:Hide()
+	Engine.BindUnit(driver.container, nil)
+end
+
+local function AddDriverGroup(driver, spells, layout)
+	driver.count = driver.count + 1
+	local group = { key = 'acd' .. driver.count, buttons = {} }
+	driver.container:AddAuraGroup(group.key, 'HELPFUL', {
+		maxFrameCount = 1,
+		initializeFrame = function(button)
+			table.insert(group.buttons, button)
+			button:SetSize(driver.width, driver.height)
+			driver:Dress(button)
+			button:SetMouseClickEnabled(false)
+			button:SetMouseMotionEnabled(false)
+		end,
+		candidateFilters = { includeSpellIDs = spells },
+		layout = layout,
+	})
+	driver.groups[spells] = group
+	return group
+end
+
+local function UpdateDriverGroup(driver, group, layout)
+	driver.container:SetAuraGroupLayout(group.key, layout)
+	for _, button in ipairs(group.buttons) do
+		button:SetSize(driver.width, driver.height)
+		driver:Dress(button)
+	end
+end
+
+local function StyleDriver(driver, spells, stamp, width, height)
+	if not driver.container then
+		driver.container = Engine.NewContainer(driver.parent, false, 2)
+		driver.container:SetPoint('CENTER', driver.parent)
+	end
+	local container = driver.container
+	local layout = { elementWidth = width, elementHeight = height, layoutIndex = 1 }
+	local group = driver.groups[spells]
+	driver.width, driver.height = width, height
+
+	if driver.group and driver.group ~= group then
+		container:SetAuraGroupMaxFrameCount(driver.group.key, 0)
+		if group then container:SetAuraGroupMaxFrameCount(group.key, 1) end
+	end
+	if group then
+		UpdateDriverGroup(driver, group, layout)
+	else
+		group = AddDriverGroup(driver, spells, layout)
+	end
+	driver.group, driver.stamp, driver.bound = group, stamp, false
 	container:UpdateAllAuras()
 end
 
-BUI.Events:Register('PLAYER_REGEN_ENABLED', 'AuraEngine.RestyleDrain', function() BUI.Events:AfterCombatSettled(DrainRestyleQueue, 'AuraEngine.RestyleDrain') end)
-BUI.Events:Register('PLAYER_ENTERING_WORLD', 'AuraEngine.RestyleDrain', DrainRestyleQueue)
-BUI.Events:Register('MODIFIER_STATE_CHANGED', 'AuraEngine.Capture', OnModifierChanged)
-BUI.Events:Register('PLAYER_REGEN_DISABLED', 'AuraEngine.Capture', DisarmCapture)
-BUI.Tools.OnAuraQueriesUnblocked(FinishPendingDisarm)
+local function SyncDriver(driver, Dress, wanted, spells, stamp, width, height, style)
+	if not wanted then return HideDriver(driver) end
+	driver.Dress, driver.style = Dress, style
+	-- restyling has to wait for the secrets, a new one can be made any time
+	if not driver.container or driver.stamp ~= stamp and not Restricted() then StyleDriver(driver, spells, stamp, width, height) end
+	BindDriver(driver)
+end
+
+local function DressCooldown(driver, button)
+	local cooldown = driver.pieces[button]
+	if not cooldown then
+		cooldown = CreateFrame('Cooldown', nil, button, 'CooldownFrameTemplate')
+		cooldown:SetAllPoints(button)
+		driver.pieces[button] = cooldown
+		button:SetDurationCooldown(cooldown)
+	end
+	driver.style(cooldown, button)
+end
+
+local function DressText(driver, button)
+	local text = driver.pieces[button]
+	if not text then
+		text = button:CreateFontString(nil, 'OVERLAY')
+		text:SetPoint('CENTER', button)
+		driver.pieces[button] = text
+	end
+	driver.style(text, button)
+	return text
+end
+
+local function DressStack(driver, button)
+	local isNew = not driver.pieces[button]
+	driver.formatter = driver.formatter or C_StringUtil.CreateNumericRuleFormatter()
+	driver.formatter:SetBreakpoints({ { threshold = 0, format = driver.countFormat } })
+	local text = DressText(driver, button)
+	if isNew then button:SetApplicationCount(text, { formatter = driver.formatter }) end
+end
+
+function Engine.SyncAuraCooldownDriver(driver, ...)
+	SyncDriver(driver, DressCooldown, ...)
+end
+
+function Engine.SyncAuraTextDriver(driver, ...)
+	SyncDriver(driver, DressText, ...)
+end
+
+function Engine.SyncAuraStackDriver(driver, wanted, spells, stamp, width, height, style, countFormat)
+	driver.countFormat = countFormat
+	SyncDriver(driver, DressStack, wanted, spells, stamp, width, height, style)
+end
+
+BUI.Events:Once('PLAYER_ENTERING_WORLD', 'AuraEngine.Hatch', function()
+	inWorld = true
+	if queue[1] then BuildNext() end
+end)
+BUI.Events:Register('PLAYER_REGEN_ENABLED', 'AuraEngine.RestyleDrain', function() BUI.Events:AfterCombatSettled(CatchUp, 'AuraEngine.RestyleDrain') end)
+BUI.Events:Register('PLAYER_ENTERING_WORLD', 'AuraEngine.RestyleDrain', CatchUp)
+BUI.Events:Register('MODIFIER_STATE_CHANGED', 'AuraEngine.Capture', OnModifier)
+BUI.Events:Register('PLAYER_REGEN_DISABLED', 'AuraEngine.Capture', StopClicks)
+Tools.OnAuraQueriesUnblocked(function()
+	if letGoLater then StopClicks() end
+end)

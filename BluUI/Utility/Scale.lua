@@ -1,142 +1,96 @@
 local _, BUI = ...
-BUI.Scale = {}
-local Scale = BUI.Scale
-local BUILib = BluUI.BUILibClient
+
+local Scale = {}
+BUI.Scale = Scale
 
 local PRESETS = {
-    { key = "1080p",  value = 768 / 1080, label = "1080p Scale" },
-    { key = "1440p",  value = 768 / 1440, label = "1440p Scale" },
-    { key = "4K",     value = 768 / 2160, label = "4K Scale" },
-    { key = "Custom",                     label = "Custom" },
+	{ key = '1080p', value = 768 / 1080 },
+	{ key = '1440p', value = 768 / 1440 },
+	{ key = '4K', value = 768 / 2160 },
 }
+local SAME_SCALE = 0.000001
 
-local windows = setmetatable({}, { __mode = "k" })
+local buttons
 
-local function GetSavedScale()
-    return BUI.GetDB().uiScale.scale
+local function SavedScale()
+	return BUI.GetDB().uiScale.scale
 end
 
-local function SaveScale(value)
-    BUI.GetDB().uiScale.scale = value
+local function PresetFor(scale)
+	for _, preset in ipairs(PRESETS) do
+		if BUI.ApproxEqual(scale, preset.value) then return preset.key end
+	end
 end
 
-local function FindPresetKey(scale)
-    if not scale then return nil end
-    for presetIndex = 1, #PRESETS do
-        local preset = PRESETS[presetIndex]
-        if preset.value and BUI.ApproxEqual(scale, preset.value) then return preset.key end
-    end
-    return nil
+-- a profile change gets here before the window is ever opened
+function Scale.SyncButtons()
+	if not buttons then return end
+	local scale = SavedScale()
+	local active = scale and (PresetFor(scale) or 'Custom')
+	for _, preset in ipairs(PRESETS) do buttons[preset.key]:SetActive(preset.key == active) end
+	buttons.Custom:SetActive(active == 'Custom')
 end
 
-local function RefreshButtons(scale)
-    local matched = FindPresetKey(scale)
-    local isCustom = scale ~= nil and matched == nil
-    for _, buttons in pairs(windows) do
-        for presetIndex = 1, #PRESETS do
-            local preset = PRESETS[presetIndex]
-            local button = buttons[preset.key]
-            if button then
-                local active = (preset.key == "Custom") and isCustom or (preset.key == matched)
-                button:SetActive(active)
-            end
-        end
-    end
+local function Apply(scale)
+	BUI.GetDB().uiScale.scale = scale
+	if InCombatLockdown() then BUI.Print('Scale will apply after combat.') end
+	BUI.ApplyScale()
+	Scale.SyncButtons()
 end
 
-local function Apply(newScale)
-    SaveScale(newScale)
-    if InCombatLockdown() then
-        BUI.Print("Scale will apply after combat.")
-    end
-    BUI.ApplyScale()
-    RefreshButtons(newScale)
+local function Describe(value, Format)
+	local width, height = GetPhysicalScreenSize()
+	local perfect = BUI.Pixel.PerfectScale()
+	if BUI.ApproxEqual(value, perfect, SAME_SCALE) then return ('Pixel perfect for %d x %d'):format(width, height) end
+	local key = PresetFor(value)
+	if key then return 'The ' .. key .. ' preset' end
+	return ('Pixel perfect for %d x %d is %s'):format(width, height, Format(perfect))
 end
 
-local function Describe(value, format)
-    local width, height = GetPhysicalScreenSize()
-    local perfect = BUI.Pixel.PerfectScale()
-    if BUI.ApproxEqual(value, perfect, 0.000001) then return ("Pixel perfect for %d x %d"):format(width, height) end
-    local key = FindPresetKey(value)
-    if key then return "The " .. key .. " preset" end
-    return ("Pixel perfect for %d x %d is %s"):format(width, height, format(perfect))
-end
-
-local function ShowCustomDialog(parent)
-    local minimum, maximum = BUI.ScaleBounds()
-    local presets = { { label = "Pixel perfect", value = BUI.Pixel.PerfectScale() } }
-    for presetIndex = 1, #PRESETS do
-        local preset = PRESETS[presetIndex]
-        if preset.value then presets[#presets + 1] = { label = preset.key, value = preset.value } end
-    end
-    BUILib.Modals.Number({
-        parent = parent,
-        title = "Custom scale",
-        message = "Type the exact value or drag the slider. Lower numbers make the interface smaller.",
-        value = GetSavedScale() or BUI.ClampedUIScale(),
-        min = minimum,
-        max = maximum,
-        decimals = 8,
-        presets = presets,
-        hint = Describe,
-        confirmText = "Apply",
-        onConfirm = Apply,
-    })
+local function ShowCustomDialog()
+	local lowest, highest = BUI.ScaleBounds()
+	local choices = { { label = 'Pixel perfect', value = BUI.Pixel.PerfectScale() } }
+	for _, preset in ipairs(PRESETS) do table.insert(choices, { label = preset.key, value = preset.value }) end
+	BUI.Modals.Number({
+		parent = BUI.PageEngine.frame,
+		title = 'Custom scale',
+		message = 'Type the exact value or drag the slider. Lower numbers make the interface smaller.',
+		value = SavedScale() or BUI.ClampedUIScale(),
+		min = lowest,
+		max = highest,
+		decimals = 8,
+		presets = choices,
+		hint = Describe,
+		confirmText = 'Apply',
+		onConfirm = Apply,
+	})
 end
 
 function Scale.GetFooterButtons()
-    local buttonDefinitions = {}
-    for presetIndex = 1, #PRESETS do
-        local preset = PRESETS[presetIndex]
-        buttonDefinitions[#buttonDefinitions + 1] = {
-            key = preset.key,
-            text = preset.label,
-            indicator = true,
-        }
-    end
-    buttonDefinitions[#buttonDefinitions + 1] = {
-        key = "finish",
-        text = "Finish & Reload",
-        callback = BUI.Reload,
-    }
-    return buttonDefinitions
+	local footer = {}
+	for _, preset in ipairs(PRESETS) do
+		table.insert(footer, { key = preset.key, text = preset.key .. ' Scale', indicator = true, callback = function() Apply(preset.value) end })
+	end
+	table.insert(footer, { key = 'Custom', text = 'Custom', indicator = true, callback = ShowCustomDialog })
+	table.insert(footer, { key = 'finish', text = 'Finish & Reload', callback = BUI.Reload })
+	return footer
 end
 
-function Scale.SetupButtons(window, parent)
-    local buttons = {}
-    for presetIndex = 1, #PRESETS do
-        local preset = PRESETS[presetIndex]
-        local button = window.footerButtons[preset.key]
-        if button then
-            buttons[preset.key] = button
-            if preset.key == "Custom" then
-                button:SetScript("OnClick", function() ShowCustomDialog(parent) end)
-            else
-                button:SetScript("OnClick", function() Apply(preset.value) end)
-            end
-        end
-    end
-    windows[window] = buttons
-    RefreshButtons(GetSavedScale())
-end
-
-function Scale.SyncButtons()
-    RefreshButtons(GetSavedScale())
+function Scale.SetupButtons(window)
+	buttons = window.footerButtons
+	Scale.SyncButtons()
 end
 
 function Scale.Reset()
-    Apply(BUI.ClampedUIScale())
+	Apply(BUI.ClampedUIScale())
 end
 
+-- something else changed it, put ours back
 local function ProtectScale()
-    if BUI._applyingScale then return end
-    if InCombatLockdown() then return end
-
-    local target = BUI.AppliedUIScale()
-    if not BUI.ApproxEqual(UIParent:GetScale(), target) then
-        BUI.ApplyScale()
-    end
+	if BUI._applyingScale or InCombatLockdown() then return end
+	if not BUI.ApproxEqual(UIParent:GetScale(), BUI.AppliedUIScale()) then BUI.ApplyScale() end
 end
-BUI.Events:Register("UI_SCALE_CHANGED", "Scale.Protect", ProtectScale)
-BUI.Events:Register("DISPLAY_SIZE_CHANGED", "Scale.Protect", ProtectScale)
-BUI.Events:Register("PLAYER_REGEN_ENABLED", "Scale.Protect", ProtectScale)
+
+for _, event in ipairs({ 'UI_SCALE_CHANGED', 'DISPLAY_SIZE_CHANGED', 'PLAYER_REGEN_ENABLED' }) do
+	BUI.Events:Register(event, 'Scale.Protect', ProtectScale)
+end

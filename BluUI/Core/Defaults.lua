@@ -1879,7 +1879,7 @@ AddKeys(BUI.NilDefaultKeys, '', {
 	'cdmFont', 'trackingFont', 'powerFont', 'secondaryPowerFont', 'fontPath',
 	'spellQueueWindow', 'keybind', 'powerBgColor', 'spellNameMaxLength', 'specs',
 	'textAnchorFrame', 'noGap', 'scaleOffsets', 'stackLab',
-	'nameFormat', 'healthFormat', 'powerFormat', 'statusFormat',
+	'nameFormat', 'healthFormat', 'powerFormat', 'statusFormat', 'frameStyle',
 	'showBuffs', 'showDebuffs', 'showDebuffType',
 	'auraFlow', 'auraIconSize', 'auraSpacing', 'auraStackSize', 'auraCdSize',
 	'buffAnchorPoint', 'buffGrowthX', 'buffGrowthY', 'buffOffsetX', 'buffOffsetY',

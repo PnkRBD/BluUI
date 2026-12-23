@@ -1,144 +1,88 @@
 local _, BUI = ...
+local Events = BUI.Events
 local Pixel = BUI.Pixel
+local Scheduler = BUI.Scheduler
+local TimeFormat = BUI.TimeFormat
 local IsSecret = BUI.Tools.IsSecretValue
 
 local Bloodlust = {}
 BUI.Bloodlust = Bloodlust
 
-local MODULE_KEY = 'Bloodlust'
-local FRAME_NAME = 'BUI_BloodlustFrame'
-local BLOODLUST = 2825
-local SPELL_TEXT = 'Bloodlust'
-local TICK_INTERVAL = 0.1
-local BUFF_DURATION = 40
+local KEY = 'Bloodlust'
+local SPELL = 2825
+local SPELL_NAME = 'Bloodlust'
+local BUFF_LENGTH = 40
 local DECIMALS_BELOW = 10
-local WARMUP_SECS = 5
-local STABLE_NO_LOCKOUT_TICKS = 10
-local FORCED_SCAN_INTERVAL = 1
-local FLASH_HALF_PERIOD = 0.3
-local FLASH_LOW_ALPHA = 0.25
-local PREVIEW_ACTIVE_DURATION = 5
-local PREVIEW_CD_DURATION = 3
+local TICK = 0.1
+local SCAN_EVERY = 1
+local WARMUP = 5
+local CLEAR_TICKS = 10
 
-local LOCKOUT = { 57723, 57724, 80354, 264689, 390435 }
-local LOCKOUT_SET = {}
-for _, spellID in ipairs(LOCKOUT) do LOCKOUT_SET[spellID] = true end
+-- the debuffs that lock you out of the next lust
+local LOCKOUTS = { 57723, 57724, 80354, 264689, 390435 }
 
-local frame, text, flash
-local tile, tileIcon, swipe, tileTimer
-local iconLook = false
+local NEXT_PHASE = { used = 'active', active = 'cd', cd = 'ready' }
+local PREVIEW_LENGTH = { active = 5, cd = 3 }
+
+local frame, text, flash, flashTimer
+local tile, icon, swipe, countdown
 local iconPrefix = ''
-local lastText, lastState, lastBucket
-local previewState
-local wasLockedOut = false
-local noLockoutSeen = false
-local noLockoutStreak = 0
-local warnPlayed = false
-local usedMessageUntil = 0
-local readyMessageUntil = 0
-local flashGeneration = 0
-local warmupUntil = math.huge
-local lockoutInstanceID
-local cachedLockout
-local cachedLockoutValid = false
-local nextForcedScan = 0
+local iconLook = false
+local shownState, shownBucket
 
-local function GetConfig() return BUI.GetDB().bloodlust end
+local lockout, lockoutID
+local nextScan = 0
+local clearTicks = 0
+local warmupUntil = 0
+local wasLockedOut, seenClear = false, false
+local warned, warnedForReal = false, false
+local usedUntil, readyUntil = 0, 0
+local wakeTimer
+local preview
+
+local function Settings() return BUI.GetDB().bloodlust end
 
 local function Sleep()
-	BUI.Scheduler.SetUpdateEnabled(MODULE_KEY, false)
+	Scheduler.SetUpdateEnabled(KEY, false)
 end
 
 local function Wake()
-	cachedLockoutValid = false
-	BUI.Scheduler.SetUpdateEnabled(MODULE_KEY, true)
+	if not (preview or Settings().enabled) then return end
+	nextScan = 0
+	Scheduler.SetUpdateEnabled(KEY, true)
 end
 
-local countdownWakePending = false
-
-local function CountdownWake()
-	countdownWakePending = false
-	Wake()
-end
-
-local function SleepUntilNextSecond(remaining)
+local function SleepFor(seconds)
 	Sleep()
-	if countdownWakePending then return end
-	countdownWakePending = true
-	C_Timer.After(remaining % 1, CountdownWake)
+	if wakeTimer then wakeTimer:Cancel() end
+	wakeTimer = C_Timer.NewTimer(seconds, Wake)
 end
 
-BUI.Tools.OnAuraQueriesUnblocked(Wake)
-
-local function TouchesLockout(instanceIDs)
-	for index = 1, #instanceIDs do
-		if instanceIDs[index] == lockoutInstanceID then return true end
-	end
-	return false
-end
-
-local function GetLockoutAura()
-	for _, spellID in ipairs(LOCKOUT) do
+local function FindLockout()
+	for _, spellID in ipairs(LOCKOUTS) do
 		local aura = C_UnitAuras.GetPlayerAuraBySpellID(spellID)
 		if aura then return aura end
 	end
 end
 
-local function OnPlayerAura(_, _, updateInfo)
-	local full, addedSpellIDs, changedInstanceIDs = BUI.Tools.ReadAuraUpdate(updateInfo)
-	if full then
-		if BUI.Tools.AuraQueriesBlocked() or (GetLockoutAura() ~= nil) ~= wasLockedOut then Wake() end
-		return
-	end
-	for index = 1, #addedSpellIDs do
-		if LOCKOUT_SET[addedSpellIDs[index]] then
-			Wake()
-			return
-		end
-	end
-	if lockoutInstanceID and TouchesLockout(changedInstanceIDs) then Wake() end
+local function LockoutExpired(now)
+	return lockout and not IsSecret(lockout.expirationTime) and now >= lockout.expirationTime
 end
 
-local function SyncAuraWatch()
-	if GetConfig().enabled then
-		BUI.Events:RegisterUnit('UNIT_AURA', 'player', 'Bloodlust.Wake', OnPlayerAura)
-	else
-		BUI.Events:Unregister('UNIT_AURA', 'Bloodlust.Wake')
-	end
+local function ScanLockout(now)
+	if now < nextScan and not LockoutExpired(now) then return end
+	nextScan = now + SCAN_EVERY
+	lockout = FindLockout()
+	lockoutID = lockout and not IsSecret(lockout.auraInstanceID) and lockout.auraInstanceID
 end
 
-local function GetLockoutCached(now)
-	if cachedLockoutValid and cachedLockout then
-		local expiration = cachedLockout.expirationTime
-		if not IsSecret(expiration) and now >= expiration then cachedLockoutValid = false end
-	end
-	if not cachedLockoutValid or now >= nextForcedScan then
-		cachedLockout = GetLockoutAura()
-		cachedLockoutValid = true
-		nextForcedScan = now + FORCED_SCAN_INTERVAL
-	end
-	return cachedLockout
-end
-
-local function LockoutStart(lockout)
-	if not lockout or IsSecret(lockout.expirationTime) or IsSecret(lockout.duration) then return nil end
+local function LockoutStart()
+	if IsSecret(lockout.expirationTime) or IsSecret(lockout.duration) then return end
 	return lockout.expirationTime - lockout.duration
 end
 
-local function GetActiveRemaining(start, now)
-	if not start then return nil end
-	local remaining = start + BUFF_DURATION - now
-	if remaining > 0 then return remaining end
-end
-
-local function Format(formatString, seconds)
-	local timeText = seconds and BUI.TimeFormat.Format(seconds, DECIMALS_BELOW) or ''
-	return (formatString:gsub('%[spell%]', SPELL_TEXT):gsub('%[time%]', timeText))
-end
-
 local function Build()
-	if frame then return end
-	frame = CreateFrame('Frame', FRAME_NAME, UIParent)
+	frame = CreateFrame('Frame', 'BUI_BloodlustFrame', UIParent)
 	frame:SetFrameStrata('MEDIUM')
 	frame:Hide()
 
@@ -148,335 +92,328 @@ local function Build()
 	text:SetWordWrap(false)
 
 	flash = frame:CreateAnimationGroup()
-	flash:SetLooping('REPEAT')
-	local fadeOut = flash:CreateAnimation('Alpha')
-	fadeOut:SetFromAlpha(1)
-	fadeOut:SetToAlpha(FLASH_LOW_ALPHA)
-	fadeOut:SetDuration(FLASH_HALF_PERIOD)
-	fadeOut:SetOrder(1)
-	fadeOut:SetSmoothing('IN_OUT')
-	local fadeIn = flash:CreateAnimation('Alpha')
-	fadeIn:SetFromAlpha(FLASH_LOW_ALPHA)
-	fadeIn:SetToAlpha(1)
-	fadeIn:SetDuration(FLASH_HALF_PERIOD)
-	fadeIn:SetOrder(2)
-	fadeIn:SetSmoothing('IN_OUT')
+	flash:SetLooping('BOUNCE')
+	local fade = flash:CreateAnimation('Alpha')
+	fade:SetFromAlpha(1)
+	fade:SetToAlpha(0.25)
+	fade:SetDuration(0.3)
+	fade:SetSmoothing('IN_OUT')
 end
 
 local function BuildTile()
-	if tile then return end
 	tile = CreateFrame('Frame', nil, frame)
 	tile:SetAllPoints()
 
-	tileIcon = tile:CreateTexture(nil, 'ARTWORK')
-	tileIcon:SetTexture(C_Spell.GetSpellTexture(BLOODLUST))
-	tileIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	icon = tile:CreateTexture(nil, 'ARTWORK')
+	icon:SetTexture(C_Spell.GetSpellTexture(SPELL))
+	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
 	swipe = CreateFrame('Cooldown', nil, tile, 'CooldownFrameTemplate')
-	swipe:SetAllPoints(tileIcon)
+	swipe:SetAllPoints(icon)
 	swipe:SetDrawEdge(false)
 	swipe:SetDrawBling(false)
 	swipe:SetHideCountdownNumbers(true)
 	swipe:SetSwipeColor(0, 0, 0, 0.65)
 
+	-- or the swipe covers the numbers
 	local overlay = CreateFrame('Frame', nil, tile)
 	overlay:SetAllPoints()
 	overlay:SetFrameLevel(swipe:GetFrameLevel() + 2)
 
-	tileTimer = overlay:CreateFontString(nil, 'OVERLAY')
-	tileTimer:SetPoint('CENTER')
+	countdown = overlay:CreateFontString(nil, 'OVERLAY')
+	countdown:SetPoint('CENTER')
 end
 
-local function BuildIconPrefix(config)
-	if not config.showIcon then return '' end
-	return ('|T%s:%d:%d:0:0:64:64:5:59:5:59|t  '):format(C_Spell.GetSpellTexture(BLOODLUST), config.iconSize, config.iconSize)
+local function LayoutTile(settings)
+	if not tile then BuildTile() end
+	local size = Pixel.Scale(settings.tileSize)
+	frame:SetSize(size, size)
+	Pixel.ApplyBorder(tile)
+	local edge = Pixel.GetBorderSize(tile)
+	icon:ClearAllPoints()
+	icon:SetPoint('TOPLEFT', edge, -edge)
+	icon:SetPoint('BOTTOMRIGHT', -edge, edge)
+	Pixel.ApplyFont(countdown, settings.fontSize, BUI.GetModuleFont(settings))
 end
 
-local function ApplyLayout()
-	Build()
-	local config = GetConfig()
-	local font = BUI.GetModuleFont(config)
-	iconLook = config.style == 'icon'
-	if iconLook then
-		BuildTile()
-		local size = Pixel.Scale(config.tileSize)
-		frame:SetSize(size, size)
-		Pixel.ApplyBorder(tile, 1, 0, 0, 0, 1)
-		local edge = Pixel.GetBorderSize(tile)
-		tileIcon:ClearAllPoints()
-		tileIcon:SetPoint('TOPLEFT', tile, 'TOPLEFT', edge, -edge)
-		tileIcon:SetPoint('BOTTOMRIGHT', tile, 'BOTTOMRIGHT', -edge, edge)
-		Pixel.ApplyFont(tileTimer, config.fontSize, font, BUI.GetFontOutline())
-	else
-		local size = math.max(config.iconSize, config.fontSize + 4)
-		frame:SetSize(size, size)
-		Pixel.ApplyFont(text, config.fontSize, font, BUI.GetFontOutline())
-		iconPrefix = BuildIconPrefix(config)
+local function LayoutText(settings)
+	local size = math.max(settings.iconSize, settings.fontSize + 4)
+	frame:SetSize(size, size)
+	Pixel.ApplyFont(text, settings.fontSize, BUI.GetModuleFont(settings))
+	iconPrefix = ''
+	if settings.showIcon then
+		iconPrefix = ('|T%s:%d:%d:0:0:64:64:5:59:5:59|t  '):format(C_Spell.GetSpellTexture(SPELL), settings.iconSize, settings.iconSize)
 	end
+end
+
+local function Layout()
+	local settings = Settings()
+	iconLook = settings.style == 'icon'
+	if iconLook then LayoutTile(settings) else LayoutText(settings) end
 	if tile then tile:SetShown(iconLook) end
 	text:SetShown(not iconLook)
-	BUI.Anchor.ApplyPosition(frame, config)
-	lastText, lastState, lastBucket = nil, nil, nil
+	BUI.Anchor.ApplyPosition(frame, settings)
+	shownState, shownBucket = nil, nil
 end
 
-local function PaintTile(state, startTime, duration)
-	tileIcon:SetDesaturated(state == 'cd')
-	if startTime then swipe:SetCooldown(startTime, duration) else swipe:Clear() end
-end
-
-local function Show(config, state, remaining, startTime, duration)
-	local bucket = remaining and BUI.TimeFormat.Bucket(remaining, DECIMALS_BELOW)
-	if lastState == state and lastBucket == bucket and frame:IsShown() then return end
-	local color = config[state .. 'Color']
-	if iconLook then
-		if lastState ~= state then PaintTile(state, startTime, duration) end
-		tileTimer:SetText(remaining and BUI.TimeFormat.Format(remaining, DECIMALS_BELOW) or '')
-		tileTimer:SetTextColor(color[1], color[2], color[3], color[4])
-	else
-		local newText = iconPrefix .. Format(config[state .. 'Format'], remaining)
-		if newText ~= lastText then
-			lastText = newText
-			text:SetText(newText)
-		end
-		text:SetTextColor(color[1], color[2], color[3], color[4])
+local function PaintTile(state, color, time, start, length)
+	if state ~= shownState then
+		icon:SetDesaturated(state == 'cd')
+		if start then swipe:SetCooldown(start, length) else swipe:Clear() end
 	end
-	lastState, lastBucket = state, bucket
+	countdown:SetText(time)
+	countdown:SetTextColor(unpack(color))
+end
+
+local function PaintText(words, color, time)
+	text:SetText(iconPrefix .. words:gsub('%[spell%]', SPELL_NAME):gsub('%[time%]', time))
+	text:SetTextColor(unpack(color))
+end
+
+-- no start means there's nothing to count down
+local function Show(settings, state, start, length)
+	local remaining = start and length - (GetTime() - start)
+	local bucket = remaining and TimeFormat.Bucket(remaining, DECIMALS_BELOW)
+	if state == shownState and bucket == shownBucket and frame:IsShown() then return end
+
+	local color = settings[state .. 'Color']
+	local time = remaining and TimeFormat.Format(remaining, DECIMALS_BELOW) or ''
+	if iconLook then
+		PaintTile(state, color, time, start, length)
+	else
+		PaintText(settings[state .. 'Format'], color, time)
+	end
+	shownState, shownBucket = state, bucket
 	frame:Show()
 end
 
-local function ShownHere(hideInTown, dungeonOnly)
+local function AllowedHere(hideInTown, dungeonOnly)
 	if hideInTown and BUI.Tools.IsInTown() then return false end
-	if dungeonOnly and select(2, IsInInstance()) ~= 'party' then return false end
-	return true
+	return not dungeonOnly or select(2, IsInInstance()) == 'party'
 end
 
 local function StopFlash()
-	flashGeneration = flashGeneration + 1
+	if flashTimer then flashTimer:Cancel() end
 	flash:Stop()
 	frame:SetAlpha(1)
 end
 
 local function PlayFlash(seconds)
-	flashGeneration = flashGeneration + 1
-	local generation = flashGeneration
-	flash:Stop()
+	StopFlash()
 	flash:Play()
-	C_Timer.After(seconds, function()
-		if generation == flashGeneration then StopFlash() end
-	end)
+	flashTimer = C_Timer.NewTimer(seconds, StopFlash)
 end
 
-local function FireUsedAlert(config)
-	usedMessageUntil = GetTime() + config.usedHoldDuration
-	if config.flashOnUsed then PlayFlash(math.min(config.flashDuration, config.usedHoldDuration)) end
-	BUI.PlaySoundByName(config.soundOnUsed)
-	if config.ttsOnUsed then BUI.TTS.Speak((config.ttsUsedText:gsub('%[spell%]', SPELL_TEXT))) end
+local function Speak(words)
+	BUI.TTS.Speak((words:gsub('%[spell%]', SPELL_NAME)))
 end
 
-local function FireReadyAlert(config)
-	readyMessageUntil = GetTime() + config.readyHoldDuration
-	if config.flashOnReady then PlayFlash(math.min(config.flashReadyDuration, config.readyHoldDuration)) end
-	BUI.PlaySoundByName(config.soundOnReady)
-	if config.ttsOnReady then BUI.TTS.Speak(config.ttsReadyText) end
+local function AnnounceUsed(settings)
+	usedUntil = GetTime() + settings.usedHoldDuration
+	if settings.flashOnUsed then PlayFlash(math.min(settings.flashDuration, settings.usedHoldDuration)) end
+	BUI.PlaySoundByName(settings.soundOnUsed)
+	if settings.ttsOnUsed then Speak(settings.ttsUsedText) end
 end
 
-local function FireWarnIfDue(config, remaining)
-	if warnPlayed or config.warnBeforeReady <= 0 or remaining > config.warnBeforeReady then return end
-	warnPlayed = true
-	BUI.PlaySoundByName(config.soundOnWarn)
-	if config.ttsOnWarn then BUI.TTS.Speak(config.ttsWarnText) end
+local function AnnounceReady(settings)
+	readyUntil = GetTime() + settings.readyHoldDuration
+	if settings.flashOnReady then PlayFlash(math.min(settings.flashReadyDuration, settings.readyHoldDuration)) end
+	BUI.PlaySoundByName(settings.soundOnReady)
+	if settings.ttsOnReady then Speak(settings.ttsReadyText) end
 end
 
-local function EnterPreviewPhase(phase, now)
-	previewState.phase = phase
-	previewState.startedAt = now
+local function WarnIfDue(settings, remaining)
+	if warned or settings.warnBeforeReady <= 0 or remaining > settings.warnBeforeReady then return end
+	warned = true
+	BUI.PlaySoundByName(settings.soundOnWarn)
+	if settings.ttsOnWarn then Speak(settings.ttsWarnText) end
 end
 
-local function TickPreview(config)
-	local now = GetTime()
-	local elapsed = now - previewState.startedAt
-	local phase = previewState.phase
+local function NextPreviewPhase(settings)
+	local phase = NEXT_PHASE[preview.phase]
+	if phase == 'cd' and not settings.showWhenCD then phase = 'ready' end
+	if phase == 'ready' then AnnounceReady(settings) end
+	preview = { phase = phase, start = GetTime() }
+end
 
+local function TickPreview(settings)
+	local length = PREVIEW_LENGTH[preview.phase] or settings.usedHoldDuration
+	if preview.phase ~= 'ready' and GetTime() - preview.start >= length then NextPreviewPhase(settings) end
+
+	local phase, start = preview.phase, preview.start
+	length = PREVIEW_LENGTH[phase]
 	if phase == 'used' then
-		if elapsed < config.usedHoldDuration then
-			Show(config, 'used')
-			return
-		end
-		EnterPreviewPhase('active', now)
-		elapsed, phase = 0, 'active'
-	end
-
-	if phase == 'active' then
-		local remaining = PREVIEW_ACTIVE_DURATION - elapsed
-		if remaining > 0 then
-			if config.showWhenActive then Show(config, 'active', remaining, previewState.startedAt, PREVIEW_ACTIVE_DURATION) else frame:Hide() end
-			return
-		end
-		if config.showWhenCD then
-			EnterPreviewPhase('cd', now)
-			elapsed, phase = 0, 'cd'
-		else
-			FireReadyAlert(config)
-			EnterPreviewPhase('ready', now)
-			elapsed, phase = 0, 'ready'
-		end
-	end
-
-	if phase == 'cd' then
-		local remaining = PREVIEW_CD_DURATION - elapsed
-		if remaining > 0 then
-			Show(config, 'cd', remaining, previewState.startedAt, PREVIEW_CD_DURATION)
-			FireWarnIfDue(config, remaining)
-			return
-		end
-		FireReadyAlert(config)
-		EnterPreviewPhase('ready', now)
-		elapsed = 0
-	end
-
-	if elapsed < config.readyHoldDuration or config.showWhenReady then
-		Show(config, 'ready')
+		Show(settings, 'used')
+	elseif phase == 'active' then
+		if settings.showWhenActive then Show(settings, 'active', start, length) else frame:Hide() end
+	elseif phase == 'cd' then
+		Show(settings, 'cd', start, length)
+		WarnIfDue(settings, length - (GetTime() - start))
+	elseif settings.showWhenReady or GetTime() - start < settings.readyHoldDuration then
+		Show(settings, 'ready')
 	else
 		Bloodlust.StopPreview()
 	end
 end
 
-local function Tick()
-	local config = GetConfig()
+-- no timer to look at, but the warning still has to come
+local function HideUntilWarning(settings, remaining, allowed)
+	frame:Hide()
+	if allowed and not warned and settings.warnBeforeReady > 0 then
+		SleepFor(remaining - settings.warnBeforeReady)
+	else
+		Sleep()
+	end
+end
 
-	if previewState then
-		TickPreview(config)
+-- false once its time is up
+local function ShowLockout(settings, now)
+	local start = LockoutStart()
+	local buffRunning = start and now < start + BUFF_LENGTH
+	if now < usedUntil then
+		Show(settings, 'used', buffRunning and start, BUFF_LENGTH)
+		return true
+	end
+	if buffRunning then
+		if settings.showWhenActive then Show(settings, 'active', start, BUFF_LENGTH) else frame:Hide() end
+		return true
+	end
+	-- times are secret, leave up whatever is there
+	if not start then return true end
+
+	local remaining = lockout.expirationTime - now
+	if remaining <= 0 then return false end
+	local allowed = AllowedHere(settings.cdHideInTown, settings.cdDungeonOnly)
+	if allowed then WarnIfDue(settings, remaining) end
+	if allowed and settings.showWhenCD then
+		Show(settings, 'cd', start, lockout.duration)
+		-- nothing changes on screen until the next full second
+		if remaining > DECIMALS_BELOW then SleepFor(remaining % 1) end
+	else
+		HideUntilWarning(settings, remaining, allowed)
+	end
+	return true
+end
+
+local function ShowReady(settings, now)
+	if now < readyUntil or (settings.showWhenReady and AllowedHere(settings.readyHideInTown, settings.readyDungeonOnly)) then
+		Show(settings, 'ready')
+	else
+		frame:Hide()
+	end
+end
+
+local function Tick()
+	local settings = Settings()
+	if preview then
+		TickPreview(settings)
 		return
 	end
-
-	if not config.enabled then
+	if not settings.enabled then
 		frame:Hide()
-		wasLockedOut = false
-		warnPlayed = false
+		-- could be locked out already when it comes back on
+		wasLockedOut, seenClear = false, false
+		clearTicks = 0
+		warned = false
 		Sleep()
 		return
 	end
 
 	local now = GetTime()
-	local lockout = GetLockoutCached(now)
-	local hasLockout = lockout ~= nil
-	local inWarmup = now < warmupUntil
-
-	if hasLockout then
-		noLockoutStreak = 0
-		local instanceID = lockout.auraInstanceID
-		lockoutInstanceID = not IsSecret(instanceID) and instanceID or nil
+	local warmingUp = now < warmupUntil
+	ScanLockout(now)
+	if lockout then
+		clearTicks = 0
+		if seenClear and not wasLockedOut and not warmingUp then AnnounceUsed(settings) end
+		if ShowLockout(settings, now) then
+			wasLockedOut = true
+			return
+		end
 	else
-		noLockoutStreak = noLockoutStreak + 1
-		lockoutInstanceID = nil
+		clearTicks = clearTicks + 1
 	end
 
-	if hasLockout and not wasLockedOut and noLockoutSeen and not inWarmup then
-		FireUsedAlert(config)
-	end
-
-	local start = LockoutStart(lockout)
-	local activeRemaining = GetActiveRemaining(start, now)
-
-	if hasLockout and now < usedMessageUntil then
-		Show(config, 'used', activeRemaining, start, BUFF_DURATION)
-		wasLockedOut = true
-		return
-	end
-
-	if activeRemaining then
-		if config.showWhenActive then Show(config, 'active', activeRemaining, start, BUFF_DURATION) else frame:Hide() end
-		wasLockedOut = true
-		return
-	end
-
-	if hasLockout then
-		if not start then
-			wasLockedOut = true
-			return
-		end
-		local remaining = lockout.expirationTime - now
-		if remaining > 0 then
-			wasLockedOut = true
-			if config.showWhenCD and ShownHere(config.cdHideInTown, config.cdDungeonOnly) then
-				Show(config, 'cd', remaining, start, lockout.duration)
-				FireWarnIfDue(config, remaining)
-				if remaining > DECIMALS_BELOW then SleepUntilNextSecond(remaining) end
-			else
-				frame:Hide()
-				Sleep()
-			end
-			return
-		end
-	end
-
-	local settled = not hasLockout and not inWarmup and noLockoutStreak >= STABLE_NO_LOCKOUT_TICKS
+	-- one empty look isn't enough, it has to stay gone
+	local settled = clearTicks >= CLEAR_TICKS and not warmingUp
 	if settled then
-		if wasLockedOut then FireReadyAlert(config) end
+		if wasLockedOut then AnnounceReady(settings) end
 		wasLockedOut = false
-		warnPlayed = false
-		noLockoutSeen = true
+		warned = false
+		seenClear = true
 	end
+	ShowReady(settings, now)
+	if settled and now >= readyUntil then Sleep() end
+end
 
-	if now < readyMessageUntil then
-		Show(config, 'ready')
+local function OnPlayerAura(_, _, updateInfo)
+	local unreadable, addedSpellIDs, changedIDs = BUI.Tools.ReadAuraUpdate(updateInfo)
+	if unreadable then
+		if BUI.Tools.AuraQueriesBlocked() or (FindLockout() ~= nil) ~= wasLockedOut then Wake() end
 		return
 	end
-
-	if config.showWhenReady and ShownHere(config.readyHideInTown, config.readyDungeonOnly) then
-		Show(config, 'ready')
-	else
-		frame:Hide()
+	if lockoutID and tContains(changedIDs, lockoutID) then
+		Wake()
+		return
 	end
+	for _, spellID in ipairs(addedSpellIDs) do
+		if tContains(LOCKOUTS, spellID) then
+			Wake()
+			return
+		end
+	end
+end
 
-	if settled then Sleep() end
+-- a debuff showing up right after a loading screen is old news
+local function OnWorld()
+	warmupUntil = GetTime() + WARMUP
+	Wake()
+end
+
+local function WatchEvents()
+	if not Settings().enabled then
+		Events:Unregister('UNIT_AURA', KEY)
+		Events:Unregister('PLAYER_UPDATE_RESTING', KEY)
+		return
+	end
+	Events:RegisterUnit('UNIT_AURA', 'player', KEY, OnPlayerAura)
+	Events:Register('PLAYER_UPDATE_RESTING', KEY, Wake)
 end
 
 function Bloodlust.StartPreview()
-	ApplyLayout()
+	Layout()
 	StopFlash()
-	previewState = { startedAt = GetTime(), phase = 'used' }
-	warnPlayed = false
-	BUI.Scheduler.SetUpdateEnabled(MODULE_KEY, true)
+	preview = { phase = 'used', start = GetTime() }
+	warnedForReal, warned = warned, false
+	Scheduler.SetUpdateEnabled(KEY, true)
 	Tick()
-	FireUsedAlert(GetConfig())
+	AnnounceUsed(Settings())
 end
 
 function Bloodlust.StopPreview()
-	local wasPreviewing = previewState ~= nil
-	previewState = nil
-	wasLockedOut = false
+	preview = nil
+	warned = warnedForReal
+	usedUntil, readyUntil = 0, 0
 	StopFlash()
-	usedMessageUntil = 0
-	readyMessageUntil = 0
-	BUI.Scheduler.SetUpdateEnabled(MODULE_KEY, GetConfig().enabled)
+	Scheduler.SetUpdateEnabled(KEY, Settings().enabled)
 	Tick()
-	if wasPreviewing then BUI.NotifyModuleChange('bloodlust') end
+	BUI.NotifyModuleChange('bloodlust')
 end
 
-function Bloodlust.IsPreviewing() return previewState ~= nil end
+function Bloodlust.IsPreviewing() return preview ~= nil end
 
 function Bloodlust.Refresh()
-	ApplyLayout()
-	SyncAuraWatch()
-	BUI.Scheduler.SetUpdateEnabled(MODULE_KEY, GetConfig().enabled)
+	Layout()
+	WatchEvents()
+	Scheduler.SetUpdateEnabled(KEY, preview ~= nil or Settings().enabled)
 	Tick()
 end
 
-function Bloodlust.Initialize()
-	local config = GetConfig()
-	ApplyLayout()
-
-	BUI.Anchor.Follow('Bloodlust', function() return GetConfig().enabled and frame end, GetConfig)
-	BUI.Scheduler.RegisterUpdate(MODULE_KEY, Tick, TICK_INTERVAL, config.enabled)
-	SyncAuraWatch()
-end
-
-BUI.Events:OnLogin('Bloodlust', Bloodlust.Initialize)
-
-BUI.Events:Register('PLAYER_ENTERING_WORLD', 'Bloodlust.Warmup', function()
-	warmupUntil = GetTime() + WARMUP_SECS
-	Wake()
+Events:OnLogin(KEY, function()
+	Build()
+	Layout()
+	WatchEvents()
+	Events:Register('PLAYER_ENTERING_WORLD', KEY, OnWorld)
+	Scheduler.RegisterUpdate(KEY, Tick, TICK, Settings().enabled)
+	BUI.Anchor.Follow(KEY, function() return Settings().enabled and frame end, Settings)
+	BUI.Tools.OnAuraQueriesUnblocked(Wake)
 end)
-
-BUI.Events:Register('PLAYER_UPDATE_RESTING', 'Bloodlust.Resting', Wake)

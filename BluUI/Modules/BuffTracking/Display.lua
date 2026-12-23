@@ -259,10 +259,8 @@ local function AuraText(tracker, config, text)
 		width = math.max(height, text:GetStringWidth() + Pixel.Scale(10))
 	end
 
-	-- false when the container isn't there yet, it can't be made while auras are secret
 	function aura.Show()
 		Sync(driver, true, config.spells, stamp, width, height, StyleButton, countFormat)
-		return driver.container ~= nil
 	end
 
 	function aura.Hide() Sync(driver, false) end
@@ -352,7 +350,10 @@ function Display.CreateTracker(config)
 		local placing = settings.showAnchor
 		local stacks = config.getStacks()
 		if aura and placing then aura.Hide() end
-		if aura and not placing and aura.Show() then return ShowAura(settings, stacks) end
+		if aura and not placing then
+			aura.Show()
+			return ShowAura(settings, stacks)
+		end
 		if not placing and StaysHidden(settings, stacks) then return Hide() end
 
 		frame:SetShown(placing or settings.showText ~= false)

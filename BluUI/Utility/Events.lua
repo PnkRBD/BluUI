@@ -1,319 +1,220 @@
 local _, BUI = ...
-local pairs, next, ipairs, type = pairs, next, ipairs, type
+
+local pairs, next, xpcall = pairs, next, xpcall
 
 local Events = {}
 BUI.Events = Events
 
-local globalFrame = CreateFrame('Frame')
-local globalCallbacks = {}
-local onceCallbacks = {}
-local onceSnapshot = {}
+local TALENT_EVENTS = {
+	'ACTIVE_TALENT_GROUP_CHANGED', 'TRAIT_CONFIG_CREATED', 'TRAIT_CONFIG_UPDATED',
+	'PLAYER_TALENT_UPDATE', 'PLAYER_PVP_TALENT_UPDATE', 'WAR_MODE_STATUS_UPDATE',
+}
+local TALENT_WAIT = 3
+local SETTLE_DELAY = 0.35
+local DRAIN_MILLISECONDS = 1
 
-globalFrame:SetScript('OnEvent', function(_, event, ...)
-    if globalCallbacks[event] then
-        for _, callback in pairs(globalCallbacks[event]) do
-            xpcall(callback, geterrorhandler(), event, ...)
-        end
-    end
+local isProfiling = C_CVar.GetCVarBool('scriptProfile')
+local eventFrame = CreateFrame('Frame')
+local always, once = {}, {}
 
-    if onceCallbacks[event] then
-        for key, callback in pairs(onceCallbacks[event]) do
-            onceSnapshot[key] = callback
-        end
-        for key, callback in pairs(onceSnapshot) do
-            onceSnapshot[key] = nil
-            if onceCallbacks[event] then
-                onceCallbacks[event][key] = nil
-            end
-            xpcall(callback, geterrorhandler(), event, ...)
-        end
-        if onceCallbacks[event] and not next(onceCallbacks[event]) then
-            onceCallbacks[event] = nil
-            if not globalCallbacks[event] or not next(globalCallbacks[event]) then
-                globalFrame:UnregisterEvent(event)
-            end
-        end
-    end
+local function RunAll(callbacks, ...)
+	for _, callback in pairs(callbacks) do xpcall(callback, geterrorhandler(), ...) end
+end
+
+local function Add(list, event, key, callback)
+	list[event] = list[event] or {}
+	list[event][key] = callback
+	eventFrame:RegisterEvent(event)
+end
+
+local function Remove(list, event, key)
+	local callbacks = list[event]
+	if not callbacks then return end
+	callbacks[key] = nil
+	if not next(callbacks) then list[event] = nil end
+end
+
+local function StopIfUnused(event)
+	if not always[event] and not once[event] then eventFrame:UnregisterEvent(event) end
+end
+
+eventFrame:SetScript('OnEvent', function(_, event, ...)
+	if always[event] then RunAll(always[event], event, ...) end
+
+	local waiting = once[event]
+	if not waiting then return end
+	-- cleared first, one of them may ask to go again
+	once[event] = nil
+	RunAll(waiting, event, ...)
+	StopIfUnused(event)
 end)
 
-local function EnsureGlobalEvent(event)
-    if not globalCallbacks[event] then
-        globalCallbacks[event] = {}
-        globalFrame:RegisterEvent(event)
-    end
+-- a frame per event and unit, frames can't be deleted so the old ones get reused
+local unitFrames, spareFrames = {}, {}
+
+local function OnUnitEvent(frame, ...)
+	RunAll(frame.callbacks, ...)
 end
 
-local function CleanupGlobalEvent(event)
-    local hasGlobal = globalCallbacks[event] and next(globalCallbacks[event])
-    local hasOnce = onceCallbacks[event] and next(onceCallbacks[event])
-    if not hasGlobal and not hasOnce then
-        globalCallbacks[event] = nil
-        globalFrame:UnregisterEvent(event)
-    end
+local function UnitFrame(event, unit)
+	unitFrames[event] = unitFrames[event] or {}
+	local frame = unitFrames[event][unit]
+	if frame then return frame end
+
+	frame = table.remove(spareFrames) or CreateFrame('Frame')
+	frame.callbacks = {}
+	frame:SetScript('OnEvent', OnUnitEvent)
+	frame:RegisterUnitEvent(event, unit)
+	unitFrames[event][unit] = frame
+	return frame
 end
 
-local unitFramePool = {}
-local unitCallbacks = {}
-local retiredUnitFrames = {}
-
-local function AcquireUnitFrame(event, unit)
-    if not unitFramePool[event] then unitFramePool[event] = {} end
-    if unitFramePool[event][unit] then return unitFramePool[event][unit] end
-
-    local frame = table.remove(retiredUnitFrames) or CreateFrame('Frame')
-    frame:RegisterUnitEvent(event, unit)
-    frame:SetScript('OnEvent', function(_, firedEvent, ...)
-        local handlers = unitCallbacks[firedEvent] and unitCallbacks[firedEvent][unit]
-        if handlers then
-            for _, callback in pairs(handlers) do
-                xpcall(callback, geterrorhandler(), firedEvent, ...)
-            end
-        end
-    end)
-
-    unitFramePool[event][unit] = frame
-    return frame
+local function RemoveUnits(event, key)
+	local frames = unitFrames[event]
+	if not frames then return end
+	for unit, frame in pairs(frames) do
+		frame.callbacks[key] = nil
+		if not next(frame.callbacks) then
+			frame:UnregisterAllEvents()
+			frames[unit] = nil
+			table.insert(spareFrames, frame)
+		end
+	end
+	if not next(frames) then unitFrames[event] = nil end
 end
 
-local function ReleaseUnitFrame(event, unit)
-    if not unitFramePool[event] or not unitFramePool[event][unit] then return end
-    local frame = unitFramePool[event][unit]
-    frame:UnregisterAllEvents()
-    frame:SetScript('OnEvent', nil)
-    unitFramePool[event][unit] = nil
-    retiredUnitFrames[#retiredUnitFrames + 1] = frame
-    if not next(unitFramePool[event]) then unitFramePool[event] = nil end
-end
-
-local profiling = C_CVar.GetCVarBool('scriptProfile')
-
-local function Isolate(callback)
-    if not profiling then return callback end
-    return function(...) callback(...) end
+-- with script profiling on every listener gets a function of its own
+local function Separate(callback)
+	if not isProfiling then return callback end
+	return function(...) callback(...) end
 end
 
 function Events:Register(event, key, callback)
-    callback = Isolate(callback)
-    EnsureGlobalEvent(event)
-    globalCallbacks[event][key] = callback
+	Add(always, event, key, Separate(callback))
 end
 
 function Events:RegisterUnit(event, units, key, callback)
-    local unitList = type(units) == 'string' and { units } or units
-    callback = Isolate(callback)
-    for _, unit in ipairs(unitList) do
-        if not unitCallbacks[event] then unitCallbacks[event] = {} end
-        if not unitCallbacks[event][unit] then unitCallbacks[event][unit] = {} end
-        unitCallbacks[event][unit][key] = callback
-        AcquireUnitFrame(event, unit)
-    end
+	callback = Separate(callback)
+	if type(units) == 'string' then units = { units } end
+	for _, unit in ipairs(units) do UnitFrame(event, unit).callbacks[key] = callback end
 end
 
 function Events:Once(event, key, callback)
-    if not onceCallbacks[event] then onceCallbacks[event] = {} end
-    onceCallbacks[event][key] = callback
-    globalFrame:RegisterEvent(event)
+	Add(once, event, key, callback)
 end
 
 function Events:Unregister(event, key)
-    if globalCallbacks[event] and globalCallbacks[event][key] then
-        globalCallbacks[event][key] = nil
-        if not next(globalCallbacks[event]) then globalCallbacks[event] = nil end
-        CleanupGlobalEvent(event)
-    end
-
-    if onceCallbacks[event] and onceCallbacks[event][key] then
-        onceCallbacks[event][key] = nil
-        if not next(onceCallbacks[event]) then onceCallbacks[event] = nil end
-        CleanupGlobalEvent(event)
-    end
-
-    if unitCallbacks[event] then
-        for unit, handlers in pairs(unitCallbacks[event]) do
-            if handlers[key] then
-                handlers[key] = nil
-                if not next(handlers) then
-                    unitCallbacks[event][unit] = nil
-                    ReleaseUnitFrame(event, unit)
-                end
-            end
-        end
-        if not next(unitCallbacks[event]) then unitCallbacks[event] = nil end
-    end
+	Remove(always, event, key)
+	Remove(once, event, key)
+	StopIfUnused(event)
+	RemoveUnits(event, key)
 end
 
 function Events:UnregisterAll(key)
-    for event, handlers in pairs(globalCallbacks) do
-        if handlers[key] then
-            handlers[key] = nil
-            if not next(handlers) then globalCallbacks[event] = nil end
-            CleanupGlobalEvent(event)
-        end
-    end
-
-    for event, handlers in pairs(onceCallbacks) do
-        if handlers[key] then
-            handlers[key] = nil
-            if not next(handlers) then onceCallbacks[event] = nil end
-            CleanupGlobalEvent(event)
-        end
-    end
-
-    for event, units in pairs(unitCallbacks) do
-        for unit, handlers in pairs(units) do
-            if handlers[key] then
-                handlers[key] = nil
-                if not next(handlers) then
-                    units[unit] = nil
-                    ReleaseUnitFrame(event, unit)
-                end
-            end
-        end
-        if not next(units) then unitCallbacks[event] = nil end
-    end
-end
-
-local TALENT_BURST_PRELUDES = {
-    'ACTIVE_TALENT_GROUP_CHANGED', 'TRAIT_CONFIG_CREATED', 'TRAIT_CONFIG_UPDATED',
-    'PLAYER_TALENT_UPDATE', 'PLAYER_PVP_TALENT_UPDATE', 'WAR_MODE_STATUS_UPDATE',
-}
-local TALENT_BURST_BACKSTOP_SECS = 3
-
-local talentBurstCallbacks = {}
-local talentBurstSubscribed = false
-local talentBurstPending = false
-local talentBurstBackstopToken = 0
-
-local FlushTalentBurst = BUI.Dispatcher.New(function()
-    if not talentBurstPending then return end
-    talentBurstPending = false
-    talentBurstBackstopToken = talentBurstBackstopToken + 1
-    for _, callback in pairs(talentBurstCallbacks) do xpcall(callback, geterrorhandler()) end
-end)
-
-local function MarkTalentBurstPending()
-    talentBurstPending = true
-    talentBurstBackstopToken = talentBurstBackstopToken + 1
-    local myToken = talentBurstBackstopToken
-    C_Timer.After(TALENT_BURST_BACKSTOP_SECS, function()
-        if myToken ~= talentBurstBackstopToken then return end
-        if talentBurstPending then FlushTalentBurst() end
-    end)
-end
-
-local function OnTerminalSpellsChanged()
-    if not talentBurstPending then return end
-    FlushTalentBurst()
-end
-
-function Events:OnTalentBurst(key, callback)
-    if not talentBurstSubscribed then
-        talentBurstSubscribed = true
-        for _, event in ipairs(TALENT_BURST_PRELUDES) do
-            self:Register(event, '_TalentBurst:' .. event, MarkTalentBurstPending)
-        end
-        self:Register('SPELLS_CHANGED', '_TalentBurst:SPELLS_CHANGED', OnTerminalSpellsChanged)
-    end
-    talentBurstCallbacks[key] = callback
+	for _, list in ipairs({ always, once, unitFrames }) do
+		for event in pairs(list) do self:Unregister(event, key) end
+	end
 end
 
 function Events:OnLogin(key, callback, module)
-    if not module then
-        self:Once('PLAYER_LOGIN', key, callback)
-        return
-    end
-    self:Once('PLAYER_LOGIN', key, function(...)
-        if BUI.IsModuleEnabled(module) then callback(...) end
-    end)
+	self:Once('PLAYER_LOGIN', key, function(...)
+		if not module or BUI.IsModuleEnabled(module) then callback(...) end
+	end)
 end
 
-local SETTLE_DELAY = 0.35
-local DRAIN_BUDGET_MS = 1
+local talentCallbacks = {}
+local talentTimer
 
-local combatTasks = {}
-local combatTaskOrder = {}
-local settlePending = false
-local draining, drainingTasks, drainPosition
-local ArmSettle
+local RunTalentCallbacks = BUI.Dispatcher.New(function()
+	talentTimer:Cancel()
+	talentTimer = nil
+	RunAll(talentCallbacks)
+end)
+
+-- SPELLS_CHANGED comes last, the timer is for when it never does
+local function OnTalentEvent()
+	if talentTimer then talentTimer:Cancel() end
+	talentTimer = C_Timer.NewTimer(TALENT_WAIT, RunTalentCallbacks)
+end
+
+local function OnSpellsChanged()
+	if talentTimer then RunTalentCallbacks() end
+end
+
+function Events:OnTalentBurst(key, callback)
+	if not next(talentCallbacks) then
+		for _, event in ipairs(TALENT_EVENTS) do self:Register(event, 'Events.Talents', OnTalentEvent) end
+		self:Register('SPELLS_CHANGED', 'Events.Talents', OnSpellsChanged)
+	end
+	talentCallbacks[key] = callback
+end
+
+local queue = {}
+local draining
+local isSettling = false
 
 local drainer = CreateFrame('Frame')
 drainer:Hide()
 
+-- asking twice keeps your place in line, the newest callback wins
 local function Enqueue(callback, key)
-    key = key or tostring(callback)
-    if combatTasks[key] == nil then
-        combatTaskOrder[#combatTaskOrder + 1] = key
-    end
-    combatTasks[key] = callback
+	for _, task in ipairs(queue) do
+		if task.key == key then
+			task.callback = callback
+			return
+		end
+	end
+	table.insert(queue, { key = key, callback = callback })
 end
 
 local function StartDrain()
-    if InCombatLockdown() or draining or not combatTaskOrder[1] then return end
-    draining, drainingTasks, drainPosition = combatTaskOrder, combatTasks, 1
-    combatTasks, combatTaskOrder = {}, {}
-    drainer:Show()
+	isSettling = false
+	if InCombatLockdown() or draining or not queue[1] then return end
+	draining, queue = queue, {}
+	drainer:Show()
 end
 
-local function Requeue()
-    local order, tasks = {}, {}
-    for index = drainPosition, #draining do
-        local key = draining[index]
-        order[#order + 1] = key
-        tasks[key] = combatTasks[key] or drainingTasks[key]
-    end
-    for index = 1, #combatTaskOrder do
-        local key = combatTaskOrder[index]
-        if tasks[key] == nil then
-            order[#order + 1] = key
-            tasks[key] = combatTasks[key]
-        end
-    end
-    combatTasks, combatTaskOrder = tasks, order
-    draining, drainingTasks = nil, nil
-    drainer:Hide()
+local function DrainSoon()
+	if isSettling then return end
+	isSettling = true
+	C_Timer.After(SETTLE_DELAY, StartDrain)
 end
 
-local function DrainStep()
-    if InCombatLockdown() then
-        Requeue()
-        return
-    end
-    local deadline = debugprofilestop() + DRAIN_BUDGET_MS
-    while drainPosition <= #draining do
-        local key = draining[drainPosition]
-        drainPosition = drainPosition + 1
-        xpcall(drainingTasks[key], geterrorhandler())
-        if debugprofilestop() > deadline then return end
-    end
-    draining, drainingTasks = nil, nil
-    drainer:Hide()
-    if combatTaskOrder[1] then ArmSettle() end
+local function StopDrain()
+	draining = nil
+	drainer:Hide()
 end
-drainer:SetScript('OnUpdate', DrainStep)
 
-ArmSettle = function()
-    if settlePending then return end
-    settlePending = true
-    C_Timer.After(SETTLE_DELAY, function()
-        settlePending = false
-        StartDrain()
-    end)
+-- back in combat, what's left goes to the front of the line
+local function PutBack()
+	local newer = queue
+	queue = draining
+	for _, task in ipairs(newer) do Enqueue(task.callback, task.key) end
+	StopDrain()
 end
+
+drainer:SetScript('OnUpdate', function()
+	if InCombatLockdown() then return PutBack() end
+
+	local deadline = debugprofilestop() + DRAIN_MILLISECONDS
+	while draining[1] do
+		xpcall(table.remove(draining, 1).callback, geterrorhandler())
+		if debugprofilestop() > deadline then return end
+	end
+	StopDrain()
+	if queue[1] then DrainSoon() end
+end)
 
 function Events:AfterCombat(callback, key)
-    if not InCombatLockdown() then
-        callback()
-        return
-    end
-    Enqueue(callback, key)
+	if not InCombatLockdown() then return callback() end
+	Enqueue(callback, key)
 end
 
 function Events:AfterCombatSettled(callback, key)
-    Enqueue(callback, key)
-    if InCombatLockdown() then return end
-    ArmSettle()
+	Enqueue(callback, key)
+	if not InCombatLockdown() then DrainSoon() end
 end
 
-Events:Register('PLAYER_REGEN_ENABLED', '_CombatQueue', function()
-    if combatTaskOrder[1] then ArmSettle() end
+Events:Register('PLAYER_REGEN_ENABLED', 'Events.Queue', function()
+	if queue[1] then DrainSoon() end
 end)

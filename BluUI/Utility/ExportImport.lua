@@ -1,493 +1,410 @@
 local _, BUI = ...
-local LibSerialize = LibStub("LibSerialize")
-local LibDeflate = LibStub("LibDeflate")
+
+local LibSerialize = LibStub('LibSerialize')
+local LibDeflate = LibStub('LibDeflate')
 local DeepCopy = BUI.Tools.DeepCopy
 
-local function ProfileExists(aceDB, name)
-    for _, profile in pairs(aceDB:GetProfiles()) do
-        if profile == name then return true end
-    end
-    return false
-end
+local ExportImport = {}
+BUI.ExportImport = ExportImport
 
-local function MergeDefaults(dest, defaults)
-    for key, value in pairs(defaults) do
-        if type(value) == 'table' then
-            if dest[key] == nil then
-                dest[key] = DeepCopy(value)
-            elseif type(dest[key]) == 'table' then
-                MergeDefaults(dest[key], value)
-            end
-        elseif dest[key] == nil then
-            dest[key] = value
-        end
-    end
-end
+local PROFILE_PREFIX = 'BUI2='
+local THEME_PREFIX = 'BUITHEME='
+local FALLBACK_NAME = 'Imported'
+local NAME_LIMIT = 50
 
-local function CompletePartialArrays(node, defaults)
-    if type(node) ~= 'table' or type(defaults) ~= 'table' then return end
-    for key, defaultValue in pairs(defaults) do
-        local current = node[key]
-        if type(current) == 'table' and type(defaultValue) == 'table' then
-            for index, value in pairs(defaultValue) do
-                if type(index) == 'number' and current[index] == nil then
-                    current[index] = value
-                end
-            end
-            CompletePartialArrays(current, defaultValue)
-        end
-    end
-end
-
-local function DeepCopyClean(source)
-    if type(source) ~= 'table' then return source end
-    local copy = {}
-    for key, value in pairs(source) do
-        if type(key) ~= 'string' or not key:match('^_') then
-            copy[key] = DeepCopyClean(value)
-        end
-    end
-    return copy
-end
-
-local ImportCompanionKeys = {
-    powerBar = { "powerScope", "powerVariants" },
-    secondaryPower = { "powerScope", "powerVariants" },
-    datatextBars = { "datatextBarsInit", "datatextEnabled", "datatextMinimap" },
-    datatext = { "datatextEnabled", "datatextMinimap" },
-    skinning = { "chatGeometry" },
-    social = { "socialShowBattleTag", "socialAdvancedView", "socialCollapsedSections", "datatextSortState", "guildTooltipScore", "guildTooltipRanks" },
+-- settings without a checkbox of their own, they come along with these
+local COMPANIONS = {
+	powerBar = { 'powerScope', 'powerVariants' },
+	secondaryPower = { 'powerScope', 'powerVariants' },
+	datatextBars = { 'datatextBarsInit', 'datatextEnabled', 'datatextMinimap' },
+	skinning = { 'chatGeometry' },
+	social = {
+		'socialShowBattleTag', 'socialAdvancedView', 'socialCollapsedSections', 'socialInGameOnly', 'socialFavoritesOnly', 'socialHideApp',
+		'datatextSortState', 'guildTooltipScore', 'guildTooltipRanks',
+	},
 }
+ExportImport.CompanionKeys = COMPANIONS
 
-local function MigrationMarkers(general)
-    local markers = {}
-    for key, value in pairs(general) do
-        if type(key) == "string" and key:match("^_") then markers[key] = value end
-    end
-    return markers
+-- anything starting with _ is ours, not a setting
+local function IsSetting(key)
+	return type(key) == 'string' and not key:match('^_')
 end
 
-local function RestoreMigrationMarkers(profile, data)
-    if not data._migrations then return end
-    for key, value in pairs(data._migrations) do profile.general[key] = value end
+local function CopyClean(source)
+	if type(source) ~= 'table' then return source end
+	local copy = {}
+	for key, value in pairs(source) do
+		if type(key) ~= 'string' or IsSetting(key) then copy[key] = CopyClean(value) end
+	end
+	return copy
+end
+ExportImport.CopyClean = CopyClean
+
+local function MergeDefaults(saved, defaults)
+	for key, value in pairs(defaults) do
+		if saved[key] == nil then
+			saved[key] = DeepCopy(value)
+		elseif type(value) == 'table' and type(saved[key]) == 'table' then
+			MergeDefaults(saved[key], value)
+		end
+	end
+end
+ExportImport.MergeDefaults = MergeDefaults
+
+local function CopySettings(source, profile, wanted)
+	for key, value in pairs(source) do
+		if IsSetting(key) and (not wanted or wanted[key]) then profile[key] = CopyClean(value) end
+	end
+	MergeDefaults(profile, BUI.Defaults.profile)
+end
+
+local function Pack(data)
+	return LibDeflate:EncodeForPrint(LibDeflate:CompressDeflate(LibSerialize:Serialize(data)))
+end
+
+local function Inflate(text)
+	local decoded = LibDeflate:DecodeForPrint(text)
+	if not decoded then return nil, 'Failed to decode string' end
+	local inflated = LibDeflate:DecompressDeflate(decoded)
+	if not inflated then return nil, 'Failed to decompress' end
+	return inflated
+end
+
+function ExportImport.DecodeImportString(text)
+	text = strtrim(text)
+	if text:sub(1, #PROFILE_PREFIX) ~= PROFILE_PREFIX then return nil, 'Not a BUI2 string' end
+
+	local inflated, problem = Inflate(text:sub(#PROFILE_PREFIX + 1))
+	if not inflated then return nil, problem end
+	local success, data = LibSerialize:Deserialize(inflated)
+	if not success then return nil, 'Failed to deserialize: ' .. tostring(data) end
+	if type(data) ~= 'table' then return nil, 'Invalid data format' end
+	if data._addon ~= 'BluUI' then return nil, 'Not a BluUI profile' end
+	return data
+end
+
+local function CleanColor(color)
+	if type(color) ~= 'table' then return nil end
+	for index = 1, 3 do
+		if type(color[index]) ~= 'number' then return nil end
+	end
+	return { color[1], color[2], color[3], type(color[4]) == 'number' and color[4] or 1 }
+end
+
+-- comes from other people, only take what we know
+local function CleanTheme(source)
+	local theme = { mode = 'dark' }
+	if type(source.dark) == 'table' then
+		theme.dark = {}
+		for role, color in pairs(source.dark) do
+			if type(role) == 'string' then theme.dark[role] = CleanColor(color) end
+		end
+	end
+	if type(source.fonts) == 'table' then
+		theme.fonts = {}
+		for role, name in pairs(source.fonts) do
+			if type(role) == 'string' and type(name) == 'string' then theme.fonts[role] = name end
+		end
+	end
+	if source.edgeAccent == false then theme.edgeAccent = false end
+	if source.separators == 'solid' then theme.separators = 'solid' end
+	return theme
+end
+
+function ExportImport.ExportTheme(name, theme)
+	return THEME_PREFIX .. Pack({ name = name, theme = CleanTheme(theme) })
+end
+
+function ExportImport.DecodeTheme(text)
+	text = strtrim(text)
+	if text:sub(1, #THEME_PREFIX) ~= THEME_PREFIX then return nil, 'Not a BluUI theme string' end
+	local inflated = Inflate(text:sub(#THEME_PREFIX + 1))
+	if not inflated then return nil, 'Could not read the theme string' end
+	local success, data = LibSerialize:Deserialize(inflated)
+	if not success or type(data) ~= 'table' or type(data.theme) ~= 'table' then return nil, 'Not a BluUI theme string' end
+	return CleanTheme(data.theme), type(data.name) == 'string' and data.name or nil
 end
 
 local function FindSavedTheme(name)
-    for _, saved in ipairs(BUI.db.global.savedThemes) do
-        if saved.name == name then return saved end
-    end
+	for _, saved in ipairs(BUI.db.global.savedThemes) do
+		if saved.name == name then return saved end
+	end
 end
 
-local function ActiveSavedTheme(db)
-    local name = db.windowTheme.name
-    local saved = name and FindSavedTheme(name)
-    if saved then return { name = name, theme = DeepCopyClean(saved.theme) } end
+local function SaveTheme(name, theme)
+	table.insert(BUI.db.global.savedThemes, { name = name, theme = CopyClean(theme), time = time() })
 end
 
 local function AdoptSavedTheme(entry)
-    if type(entry) ~= "table" or type(entry.name) ~= "string" or type(entry.theme) ~= "table" then return end
-    if FindSavedTheme(entry.name) then return end
-    local saved = BUI.db.global.savedThemes
-    saved[#saved + 1] = { name = entry.name, theme = DeepCopyClean(entry.theme), time = time() }
+	if type(entry) ~= 'table' or type(entry.name) ~= 'string' or type(entry.theme) ~= 'table' then return end
+	if not FindSavedTheme(entry.name) then SaveTheme(entry.name, entry.theme) end
 end
-
-local IMPORTED_THEME_NAME = "%s (imported)"
 
 local function IsCustomLook(look)
-    for key, value in pairs(look) do
-        if key ~= "name" and key ~= "mode" and (type(value) ~= "table" or next(value) ~= nil) then return true end
-    end
-    return false
+	for key, value in pairs(look) do
+		if key ~= 'name' and key ~= 'mode' and (type(value) ~= 'table' or next(value) ~= nil) then return true end
+	end
+	return false
 end
 
-local function UniqueThemeName(base)
-    local name, copy = base, 1
-    while FindSavedTheme(name) do
-        copy = copy + 1
-        name = ("%s %d"):format(base, copy)
-    end
-    return name
-end
-
+-- a look without a name goes in the saved themes, or it's gone the first time you pick another
 local function KeepImportedLook(look, profileName)
-    if look.name or not IsCustomLook(look) then return end
-    local saved = BUI.db.global.savedThemes
-    for _, entry in ipairs(saved) do
-        if BUI.SameThemeLook(entry.theme, look) then
-            look.name = entry.name
-            return
-        end
-    end
-    local name = UniqueThemeName(IMPORTED_THEME_NAME:format(profileName or "Profile"))
-    saved[#saved + 1] = { name = name, theme = DeepCopyClean(look), time = time() }
-    look.name = name
+	if look.name or not IsCustomLook(look) then return end
+	for _, saved in ipairs(BUI.db.global.savedThemes) do
+		if BUI.SameThemeLook(saved.theme, look) then
+			look.name = saved.name
+			return
+		end
+	end
+
+	local base = profileName .. ' (imported)'
+	local name, copy = base, 1
+	while FindSavedTheme(name) do
+		copy = copy + 1
+		name = base .. ' ' .. copy
+	end
+	SaveTheme(name, look)
+	look.name = name
 end
 
-local function ApplyImportData(db, data, selectedKeys)
-    local keySet
-    if selectedKeys then
-        keySet = {}
-        for _, key in ipairs(selectedKeys) do keySet[key] = true end
-        local extra = {}
-        for key in pairs(keySet) do
-            local companions = ImportCompanionKeys[key]
-            if companions then
-                for _, companionKey in ipairs(companions) do extra[companionKey] = true end
-            end
-        end
-        for key in pairs(extra) do keySet[key] = true end
-    end
-    for key, value in pairs(data) do
-        if type(key) == "string" and not key:match("^_") and (not keySet or keySet[key]) then
-            db[key] = DeepCopyClean(value)
-        end
-    end
-    MergeDefaults(db, BUI.Defaults.profile)
-    RestoreMigrationMarkers(db, data)
-    if (not keySet or keySet.customBars) and data.customBars then
-        BUI.CustomBars.AdoptProfileSpells()
-    end
-    if not keySet or keySet.windowTheme then
-        AdoptSavedTheme(data._savedTheme)
-        KeepImportedLook(db.windowTheme, data._profileName)
-    end
+-- the default drops out of lists too, put it back so nobody gets holes
+local function FillLists(settings, defaults)
+	for key, value in pairs(defaults) do
+		if settings[key] == nil then
+			if type(key) == 'number' then settings[key] = value end
+		elseif type(value) == 'table' and type(settings[key]) == 'table' then
+			FillLists(settings[key], value)
+		end
+	end
 end
 
-local function SerializeProfile(db, profileName)
-    local exportData = { _version = 2, _addon = "BluUI", _profileName = profileName }
-    for key, value in pairs(db) do
-        if type(key) == "string" and not key:match("^_") and key ~= "chatHistory" then
-            exportData[key] = DeepCopyClean(value)
-        end
-    end
-    CompletePartialArrays(exportData, BUI.Defaults.profile)
-    exportData._migrations = MigrationMarkers(db.general)
-    exportData._savedTheme = ActiveSavedTheme(db)
-    exportData._cdmLayoutData = BUI.CDM.Profiles.ExportCurrent()
-    local serialized = LibSerialize:Serialize(exportData)
-    return "BUI2=" .. LibDeflate:EncodeForPrint(LibDeflate:CompressDeflate(serialized))
+-- what already got migrated, or it all runs again on the other side
+local function MigrationMarkers(general)
+	local markers = {}
+	for key, value in pairs(general) do
+		if type(key) == 'string' and not IsSetting(key) then markers[key] = value end
+	end
+	return markers
 end
 
-local function ExportSettings()
-    local profileName = BUI.db:GetCurrentProfile()
-    return SerializeProfile(BUI.GetDB(), profileName), profileName
+local function RestoreMigrationMarkers(profile, data)
+	for key, value in pairs(data._migrations or {}) do profile.general[key] = value end
 end
 
-local function DecodeImportString(importString)
-    if not importString or importString == "" then return nil, "Empty import string" end
+function ExportImport.ExportSettings()
+	local profile, name = BUI.GetDB(), BUI.db:GetCurrentProfile()
+	local data = { _version = 2, _addon = 'BluUI', _profileName = name }
+	for key, value in pairs(profile) do
+		if IsSetting(key) and key ~= 'chatHistory' then data[key] = CopyClean(value) end
+	end
+	FillLists(data, BUI.Defaults.profile)
 
-    importString = importString:gsub("^%s+", ""):gsub("%s+$", "")
-    if not importString:match("^BUI2=") then return nil, "Not a BUI2 string" end
-
-    local decoded = LibDeflate:DecodeForPrint(importString:sub(6))
-    if not decoded then return nil, "Failed to decode string" end
-
-    local decompressed = LibDeflate:DecompressDeflate(decoded)
-    if not decompressed then return nil, "Failed to decompress" end
-
-    local success, data = LibSerialize:Deserialize(decompressed)
-    if not success then return nil, "Failed to deserialize: " .. tostring(data) end
-
-    if type(data) ~= "table" then return nil, "Invalid data format" end
-    if data._addon ~= "BluUI" then return nil, "Not a BluUI profile" end
-
-    return data
+	data._migrations = MigrationMarkers(profile.general)
+	data._cdmLayoutData = BUI.CDM.Profiles.ExportCurrent()
+	local saved = FindSavedTheme(profile.windowTheme.name)
+	if saved then data._savedTheme = { name = saved.name, theme = CopyClean(saved.theme) } end
+	return PROFILE_PREFIX .. Pack(data), name
 end
 
-local IMPORTED_PROFILE_NAME = "Imported"
-local PROFILE_NAME_LETTER_LIMIT = 50
+local shippedData, factoryProfile
 
-local function UsableProfileName(name)
-    if type(name) ~= "string" then return IMPORTED_PROFILE_NAME end
-    name = strtrim(name)
-    if name == "" or strlenutf8(name) > PROFILE_NAME_LETTER_LIMIT then return IMPORTED_PROFILE_NAME end
-    return name
+local function ShippedData()
+	shippedData = shippedData or ExportImport.DecodeImportString(BUI.DefaultProfileString)
+	return shippedData
 end
 
-local function ImportSettings(importString, forceOverwrite)
-    local data, errorMessage = DecodeImportString(importString)
-    if not data then return false, errorMessage end
-
-    local profileName = UsableProfileName(data._profileName)
-    local aceDB = BUI.db
-
-    if ProfileExists(aceDB, profileName) and not forceOverwrite then
-        return "conflict", profileName, data
-    end
-    return "chooser", profileName, data
+function ExportImport.FactoryProfile()
+	if not factoryProfile then
+		factoryProfile = {}
+		CopySettings(ShippedData(), factoryProfile)
+	end
+	return factoryProfile
 end
 
-local function RefreshAllModules()
-    local profile = BUI.GetDB()
-    local modules = profile.modules
-    local function on(key) return modules[key] ~= false end
+function ExportImport.ApplyDefaultProfile(profile)
+	CopySettings(ShippedData(), profile)
+	RestoreMigrationMarkers(profile, ShippedData())
+	BUI.CustomBars.AdoptProfileSpells()
+end
 
-    if on('unitFrames') then
-        BUI.UnitFrames.InvalidateFilterCache()
-        BUI.UnitFrames:Refresh()
-    end
+local function RefreshWindow()
+	BUI.ApplyScale()
+	BUI.Scale.SyncButtons()
+	BUI.PageEngine.RebuildAllPages()
+	BUI.BUILibClient.SetFont(BUI.WindowFont())
+	if BUI.PageEngine.window then BUI.PageEngine.window:ApplyTheme(BUI.GetDB().windowTheme) end
+	BUI.Painter.Repaint()
+end
 
-    if on('groupFrames') then BUI.GroupFrames.OnProfileChanged() end
-    if on('actionBars') then BUI.ActionBars.Refresh() end
+function ExportImport.RefreshAllModules()
+	local On = BUI.IsModuleEnabled
+	if On('unitFrames') then
+		BUI.UnitFrames.InvalidateFilterCache()
+		BUI.UnitFrames:Refresh()
+	end
+	if On('groupFrames') then BUI.GroupFrames.OnProfileChanged() end
+	if On('actionBars') then BUI.ActionBars.Refresh() end
+	if On('cdm') then
+		BUI.CDM.RefreshAll(true)
+		BUI.CDM.RefreshAssistHighlight()
+		BUI.CDM.PressHighlight.Refresh()
+		BUI.CDM.RefreshProcMsgWatcher()
+	end
+	BUI.Power.Primary.Apply()
+	BUI.Power.Secondary.Apply()
+	BUI.GCDHistory.Toggle(On('streamerTools') and BUI.GetDB().gcdHistory.enabled)
 
-    if on('cdm') then
-        BUI.CDM.RefreshAll(true)
-        BUI.CDM.RefreshAssistHighlight()
-        BUI.CDM.PressHighlight.Refresh()
-        BUI.CDM.RefreshProcMsgWatcher()
-    end
+	BUI.Auras.RefreshAll()
+	BUI.Bloodlust.Refresh()
+	BUI.CooldownFlash.Reload()
+	BUI.BuffFrames.Initialize()
+	BUI.CDAnnouncer.Initialize()
+	BUI.Markers.Refresh()
+	if On('datatext') then BUI.Datatext.Initialize() end
+	if On('cursor') then BUI.MouseCursor.Initialize() end
+	BUI.RefreshMinimapButton()
+	if On('minimap') then BUI.Minimap.Initialize() end
+	if On('cdm') then
+		BUI.CustomBars.Initialize()
+		BUI.CustomBars.RefreshAllBars()
+	end
+	if On('buffTracking') then BUI.BuffTracking.Display.RefreshAll() end
+	BUI.Skinning.RefreshAll()
+	BUI.MoveFrames.Refresh()
 
-    BUI.Power.Primary.Apply()
-    BUI.Power.Secondary.Apply()
-
-    BUI.GCDHistory.Toggle(on('streamerTools') and profile.gcdHistory.enabled and true or false)
-
-    BUI.Auras.RefreshAll()
-    BUI.Bloodlust.Refresh()
-    BUI.CDAnnouncer.Initialize()
-
-    if on('datatext') then
-        BUI.Datatext.Initialize()
-    end
-
-    if on('cursor') then BUI.MouseCursor.Initialize() end
-    BUI.RefreshMinimapButton()
-    if on('minimap') then BUI.Minimap.Initialize() end
-
-    if on('cdm') then
-        BUI.CustomBars.Initialize()
-        BUI.CustomBars.RefreshAllBars()
-    end
-
-    if on('buffTracking') then BUI.BuffTracking.Display.RefreshAll() end
-
-    BUI.Skinning.RefreshAll()
-    BUI.MoveFrames.Refresh()
-
-    BUI.ApplyScale()
-    BUI.Scale.SyncButtons()
-    BUI.PageEngine.RebuildAllPages()
-    BUI.BUILibClient.SetFont(BUI.WindowFont())
-    if BUI.PageEngine.window then BUI.PageEngine.window:ApplyTheme(profile.windowTheme) end
-    BUI.Painter.Repaint()
-
-    if on('cdm') then
-        BUI.CDM.ApplyAllPositions()
-        BUI.CDM.NotifyDependents()
-    end
-    BUI.CombatLogging.Refresh()
+	RefreshWindow()
+	if On('cdm') then
+		BUI.CDM.ApplyAllPositions()
+		BUI.CDM.NotifyDependents()
+	end
+	BUI.CombatLogging.Refresh()
+	BUI.Settings.Apply()
 end
 
 local function HasStringKeys(candidate)
-    for key in pairs(candidate) do
-        if type(key) == 'string' then return true end
-    end
-    return false
+	for key in pairs(candidate) do
+		if type(key) == 'string' then return true end
+	end
+	return false
 end
 
-local function GetNumericTemplate(defaults)
-    local template = defaults[1]
-    if type(template) == 'table' and HasStringKeys(template) then return template end
-    return nil
+local function Classify(saved, defaults, prefix, unknown, deprecated)
+	for key, value in pairs(saved) do
+		if IsSetting(key) then
+			local path = prefix and prefix .. '.' .. key or key
+			local default = defaults[key]
+			if BUI.DeprecatedKeys[path] then
+				table.insert(deprecated, path)
+			elseif default == nil and not BUI.NilDefaultKeys[key] and not BUI.LiveOverrideKeys[path] then
+				table.insert(unknown, path)
+			elseif type(value) == 'table' and type(default) == 'table' and HasStringKeys(default) then
+				Classify(value, default, path, unknown, deprecated)
+			end
+		end
+	end
+
+	-- in a list everybody looks like the first one
+	local first = defaults[1]
+	if type(first) ~= 'table' or not HasStringKeys(first) then return end
+	for key, value in pairs(saved) do
+		if type(key) == 'number' and type(value) == 'table' then
+			Classify(value, first, prefix .. '[' .. key .. ']', unknown, deprecated)
+		end
+	end
 end
 
-local function WalkKeys(saved, defaults, prefix, result)
-    for key, value in pairs(saved) do
-        if type(key) == 'string' and not key:match('^_') then
-            local path = prefix and (prefix .. '.' .. key) or key
-            local defaultValue = defaults and defaults[key]
-
-            if BUI.LiveOverrideKeys[path] then
-                result.protected[#result.protected + 1] = path
-            elseif BUI.DeprecatedKeys[path] then
-                result.deprecated[#result.deprecated + 1] = path
-            elseif defaultValue == nil and not BUI.NilDefaultKeys[key] then
-                result.unknown[#result.unknown + 1] = path
-            elseif type(value) == 'table' and type(defaultValue) == 'table' and HasStringKeys(defaultValue) then
-                WalkKeys(value, defaultValue, path, result)
-            end
-        end
-    end
-
-    if defaults then
-        local template = GetNumericTemplate(defaults)
-        if template then
-            for key, value in pairs(saved) do
-                if type(key) == 'number' and type(value) == 'table' then
-                    local path = prefix and (prefix .. '[' .. key .. ']') or ('[' .. key .. ']')
-                    WalkKeys(value, template, path, result)
-                end
-            end
-        end
-    end
+function ExportImport.ClassifyData(data)
+	local unknown, deprecated = {}, {}
+	Classify(data, BUI.Defaults.profile, nil, unknown, deprecated)
+	table.sort(unknown)
+	table.sort(deprecated)
+	return unknown, deprecated
 end
 
-local function ClassifyData(data)
-    local result = { deprecated = {}, protected = {}, unknown = {} }
-    WalkKeys(data, BUI.Defaults.profile, nil, result)
-    table.sort(result.deprecated)
-    table.sort(result.protected)
-    table.sort(result.unknown)
-    return result
+local function ProfileName(name)
+	name = type(name) == 'string' and strtrim(name) or ''
+	if name == '' or strlenutf8(name) > NAME_LIMIT then return FALLBACK_NAME end
+	return name
 end
 
-local defaultProfileData
-
-local function GetDefaultProfileData()
-    if defaultProfileData == nil then
-        local data = DecodeImportString(BUI.DefaultProfileString)
-        if data then
-            data._version, data._addon, data._profileName, data._cdmLayoutData = nil, nil, nil, nil
-        end
-        defaultProfileData = data or false
-    end
-    return defaultProfileData or nil
+function ExportImport.ImportSettings(text, overwrite)
+	local data, problem = ExportImport.DecodeImportString(text)
+	if not data then return false, problem end
+	local name = ProfileName(data._profileName)
+	local taken = not overwrite and tContains(BUI.db:GetProfiles(), name)
+	return taken and 'conflict' or 'chooser', name, data
 end
 
-local factoryProfile
+local function ApplySections(profile, data, sections)
+	local wanted = {}
+	for _, key in ipairs(sections) do
+		wanted[key] = true
+		for _, companion in ipairs(COMPANIONS[key] or {}) do wanted[companion] = true end
+	end
 
-local function FactoryProfile()
-    if not factoryProfile then
-        factoryProfile = {}
-        for key, value in pairs(GetDefaultProfileData() or {}) do
-            if type(key) == 'string' and not key:match('^_') then factoryProfile[key] = DeepCopy(value) end
-        end
-        MergeDefaults(factoryProfile, BUI.Defaults.profile)
-    end
-    return factoryProfile
+	CopySettings(data, profile, wanted)
+	RestoreMigrationMarkers(profile, data)
+	if wanted.customBars and data.customBars then BUI.CustomBars.AdoptProfileSpells() end
+	if wanted.windowTheme then
+		AdoptSavedTheme(data._savedTheme)
+		KeepImportedLook(profile.windowTheme, ProfileName(data._profileName))
+	end
 end
 
-local function ApplyDefaultProfile(profile)
-    local data = GetDefaultProfileData()
-    if not data or type(profile) ~= 'table' then return false end
-    for key, value in pairs(data) do
-        if type(key) == 'string' and not key:match('^_') then
-            profile[key] = DeepCopy(value)
-        end
-    end
-    MergeDefaults(profile, BUI.Defaults.profile)
-    RestoreMigrationMarkers(profile, data)
-    if profile.customBars then
-        BUI.CustomBars.AdoptProfileSpells()
-    end
-    return true
+local function OfferCDMLayouts(layouts, OnDone)
+	if not layouts or layouts == '' then
+		OnDone()
+		return
+	end
+	local Profiles = BUI.CDM.Profiles
+	BUI.Modals.Confirm({
+		title = 'Cooldown Manager Layouts',
+		message = 'This profile includes Cooldown Manager layouts.',
+		confirmText = 'Add to Mine',
+		laterText = 'Replace Everything',
+		cancelText = 'Skip',
+		fullscreen = true,
+		onConfirm = function()
+			local added, result = Profiles.ImportLayoutString(layouts)
+			OnDone(added and 'Added ' .. result .. ' Cooldown Manager layout(s) next to your existing ones.' or result)
+		end,
+		onLater = function()
+			local backed, backup = Profiles.AutoBackupSnapshot()
+			local applied, problem = Profiles.ApplyLayoutData(layouts)
+			if not applied then
+				OnDone(problem)
+			elseif backed then
+				OnDone("Cooldown Manager layouts applied, the previous ones were saved as snapshot '" .. backup .. "'.")
+			else
+				OnDone('Cooldown Manager layouts applied.')
+			end
+		end,
+		onCancel = OnDone,
+	})
 end
 
-local THEME_PREFIX = "BUITHEME="
-
-local function CleanColor(value)
-    if type(value) ~= "table" then return nil end
-    for index = 1, 3 do
-        if type(value[index]) ~= "number" then return nil end
-    end
-    return { value[1], value[2], value[3], type(value[4]) == "number" and value[4] or 1 }
+local function ShowResult(profileName, count, note)
+	local message = "Now on '" .. profileName .. "'. " .. count .. ' section(s) imported. '
+	if note then message = message .. note .. ' ' end
+	BUI.Modals.Confirm({
+		title = 'Import Complete',
+		message = message .. 'Reload to apply.',
+		confirmText = 'Reload Now',
+		cancelText = 'Later',
+		fullscreen = true,
+		onConfirm = BUI.Reload,
+	})
 end
 
-local function CleanTheme(source)
-    local theme = { mode = "dark" }
-    if type(source.dark) == "table" then
-        theme.dark = {}
-        for role, value in pairs(source.dark) do
-            if type(role) == "string" then theme.dark[role] = CleanColor(value) end
-        end
-    end
-    if type(source.fonts) == "table" then
-        theme.fonts = {}
-        for role, name in pairs(source.fonts) do
-            if type(role) == "string" and type(name) == "string" then theme.fonts[role] = name end
-        end
-    end
-    if source.edgeAccent == false then theme.edgeAccent = false end
-    if source.separators == "solid" then theme.separators = "solid" end
-    return theme
+function ExportImport.StartImport(data, profileName)
+	local current = DeepCopy(BUI.db.profiles[profileName] or {})
+	BUI.ImportChooser.ShowChooser(data, current, function(sections)
+		if #sections == 0 then return end
+		BUI._suppressProfileCallback = true
+		BUI.db:SetProfile(profileName)
+		BUI._suppressProfileCallback = nil
+		ApplySections(BUI.GetDB(), data, sections)
+		ExportImport.RefreshAllModules()
+		OfferCDMLayouts(data._cdmLayoutData, function(note) ShowResult(profileName, #sections, note) end)
+	end)
 end
-
-local function ExportTheme(name, theme)
-    local serialized = LibSerialize:Serialize({ name = name, theme = CleanTheme(theme) })
-    return THEME_PREFIX .. LibDeflate:EncodeForPrint(LibDeflate:CompressDeflate(serialized))
-end
-
-local function DecodeTheme(text)
-    text = text:gsub("^%s+", ""):gsub("%s+$", "")
-    if text:sub(1, #THEME_PREFIX) ~= THEME_PREFIX then return nil, "Not a BluUI theme string" end
-    local decoded = LibDeflate:DecodeForPrint(text:sub(#THEME_PREFIX + 1))
-    local decompressed = decoded and LibDeflate:DecompressDeflate(decoded)
-    if not decompressed then return nil, "Could not read the theme string" end
-    local success, data = LibSerialize:Deserialize(decompressed)
-    if not success or type(data) ~= "table" or type(data.theme) ~= "table" then return nil, "Not a BluUI theme string" end
-    return CleanTheme(data.theme), type(data.name) == "string" and data.name or nil
-end
-
-BUI.ExportImport = {
-    ExportTheme = ExportTheme,
-    DecodeTheme = DecodeTheme,
-    ExportSettings = ExportSettings,
-    ImportSettings = ImportSettings,
-    DecodeImportString = DecodeImportString,
-    RefreshAllModules = RefreshAllModules,
-    ClassifyData = ClassifyData,
-    MergeDefaults = MergeDefaults,
-    ApplyDefaultProfile = ApplyDefaultProfile,
-    FactoryProfile = FactoryProfile,
-    CompanionKeys = ImportCompanionKeys,
-}
-
-local function ShowImportResult(message)
-    BUI.Modals.Confirm({
-        title = "Import Complete",
-        message = message,
-        confirmText = "Reload Now",
-        cancelText = "Later",
-        fullscreen = true,
-        onConfirm = BUI.Reload,
-    })
-end
-
-local function OfferCDMLayouts(data, andThen)
-    local blob = data._cdmLayoutData
-    local Profiles = BUI.CDM.Profiles
-    if not blob or blob == "" then
-        andThen()
-        return
-    end
-    BUI.Modals.Confirm({
-        title = "Cooldown Manager Layouts",
-        message = "This profile includes Cooldown Manager layouts.",
-        confirmText = "Add to Mine", laterText = "Replace Everything", cancelText = "Skip", fullscreen = true,
-        onConfirm = function()
-            local ok, result = Profiles.ImportLayoutString(blob)
-            andThen(ok and ("Added " .. result .. " Cooldown Manager layout(s) next to your existing ones.") or result)
-        end,
-        onLater = function()
-            local backed, backupName = Profiles.AutoBackupSnapshot()
-            local ok, errorMessage = Profiles.ApplyLayoutData(blob)
-            if ok then
-                andThen(backed and ("Cooldown Manager layouts applied, the previous ones were saved as snapshot '" .. backupName .. "'.") or "Cooldown Manager layouts applied.")
-            else
-                andThen(errorMessage)
-            end
-        end,
-        onCancel = andThen,
-    })
-end
-
-local function DoImport(data, profileKey)
-    local aceDB = BUI.db
-    data._version, data._addon, data._profileName = nil, nil, nil
-
-    local currentRaw = DeepCopy(aceDB.profiles[profileKey] or {})
-
-    BUI.ImportChooser.ShowChooser(data, currentRaw, function(selectedKeys)
-        if #selectedKeys == 0 then return end
-        BUI._suppressProfileCallback = true
-        aceDB:SetProfile(profileKey)
-        BUI._suppressProfileCallback = nil
-        ApplyImportData(BUI.GetDB(), data, selectedKeys)
-        RefreshAllModules()
-        OfferCDMLayouts(data, function(note)
-            ShowImportResult("Now on '" .. profileKey .. "'. " .. #selectedKeys .. " section(s) imported. " .. (note and (note .. " ") or "") .. "Reload to apply.")
-        end)
-    end)
-end
-
-BUI.ExportImport.StartImport = DoImport

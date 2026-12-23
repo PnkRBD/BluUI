@@ -1129,7 +1129,7 @@ local function BarRows(ui, board, page)
 	end)
 	for _, entry in ipairs(entries) do
 		local row = board:AddDragTools(entry.name, nil, entry.art, {
-			{ kind = 'onoff', slot = 'button', width = PLACE_WIDTH, choices = PLACE_CHOICES,
+			{ kind = 'choice', slot = 'button', width = PLACE_WIDTH, choices = PLACE_CHOICES,
 				get = function() return IconBars.Parked(bar, entry.key) end,
 				set = function(parked) IconBars.Park(bar, entry.key, parked) end },
 			{ title = entry.name, options = {
@@ -1342,6 +1342,7 @@ BUI.PageEngine.RegisterPage('minimap', {
 		railPage = rail
 		pageFrame._page = rail.adapter
 		BUI.OnModuleChange('minimapLock', Repaint)
+		BUI.OnModuleChange('buffFrames', Repaint)
 		page:AutoRefresh()
 	end,
 })

@@ -230,7 +230,7 @@ local function UpdateXP()
 end
 
 local function ParagonProgress(factionID, name)
-	if not C_Reputation.IsFactionParagon(factionID) then return end
+	if not C_Reputation.IsFactionParagonForCurrentPlayer(factionID) then return end
 	local paragonValue, paragonThreshold, _, hasReward = C_Reputation.GetFactionParagonInfo(factionID)
 	if paragonThreshold <= 0 then return end
 	local suffix = hasReward and ' |cff00ff00Reward!|r' or ''
@@ -653,7 +653,6 @@ local function CreateBars()
 		showHint = true,
 		showUnlockedBg = true,
 		hintText = 'Drag to Reposition | Right-Click to Lock',
-		hintAnchor = 'TOP',
 		skipClickThrough = true,
 	})
 	BUI.SecureRelay.Attach(barFrame, {

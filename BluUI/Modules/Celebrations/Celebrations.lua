@@ -1,40 +1,30 @@
 local _, BUI = ...
 
-local Celebrations = {}
-BUI.Celebrations = Celebrations
+local Events = BUI.Events
+local Confetti = BUI.Confetti
+local IsSecret = BUI.Tools.IsSecretValue
 
-local EVENT_KEY = 'Celebrations'
-local KILLED = 1
-
-local function Settings()
-	return BUI.GetDB().celebrations
-end
-
+-- last boss of a key fires both events, one burst is enough
 local function Celebrate()
-	if not BUI.Confetti.IsOnScreen() then BUI.Confetti.BurstOnScreen() end
+	if not Confetti.IsOnScreen() then Confetti.BurstOnScreen() end
 end
 
-local function OnEncounterEnd(_, _, _, _, _, success)
-	if BUI.Tools.IsSecretValue(success) or success ~= KILLED then return end
-	local settings = Settings()
-	local _, instanceType = GetInstanceInfo()
-	if (instanceType == 'raid' and settings.raidBoss) or (instanceType == 'party' and settings.dungeonBoss) then
-		Celebrate()
-	end
+local function OnBossEnd(_, _, _, _, _, success)
+	if IsSecret(success) or success ~= 1 then return end
+	local settings = BUI.GetDB().celebrations
+	local wanted = { raid = settings.raidBoss, party = settings.dungeonBoss }
+	local _, place = GetInstanceInfo()
+	if wanted[place] then Celebrate() end
 end
 
-local function OnKeyCompleted()
-	if not Settings().timedKey then return end
-	local info = C_ChallengeMode.GetChallengeCompletionInfo()
-	if BUI.Tools.IsSecretValue(info.onTime) or info.practiceRun then return end
-	if info.onTime then Celebrate() end
+local function OnKeyDone()
+	if not BUI.GetDB().celebrations.timedKey then return end
+	local run = C_ChallengeMode.GetChallengeCompletionInfo()
+	if IsSecret(run.onTime) or run.practiceRun then return end
+	if run.onTime then Celebrate() end
 end
 
-function Celebrations.Test()
-	BUI.Confetti.BurstOnScreen()
-end
-
-BUI.Events:OnLogin('Celebrations', function()
-	BUI.Events:Register('ENCOUNTER_END', EVENT_KEY, OnEncounterEnd)
-	BUI.Events:Register('CHALLENGE_MODE_COMPLETED', EVENT_KEY, OnKeyCompleted)
+Events:OnLogin('Celebrations', function()
+	Events:Register('ENCOUNTER_END', 'Celebrations', OnBossEnd)
+	Events:Register('CHALLENGE_MODE_COMPLETED', 'Celebrations', OnKeyDone)
 end)

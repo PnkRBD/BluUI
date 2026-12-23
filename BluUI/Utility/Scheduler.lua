@@ -1,139 +1,88 @@
 local _, BUI = ...
+
 local GetTime = GetTime
-local C_Timer_NewTimer = C_Timer.NewTimer
-local huge = math.huge
+local HUGE = math.huge
 
-BUI.Scheduler = {}
-local Scheduler = BUI.Scheduler
+local Scheduler = {}
+BUI.Scheduler = Scheduler
 
-local registry = {}
-local entries = {}
-local activeCount = 0
-local nextDue = huge
-local dirty = false
+local updates, byName = {}, {}
+local isLoading = true
+local nextDue = HUGE
 local wakeTimer
-local wakeAt = huge
+local wakeAt = HUGE
 
-local frame = CreateFrame('Frame', 'BUI_SchedulerPump')
-frame:Hide()
+-- only shown for the one frame that has something to run, a timer covers the wait
+local pump = CreateFrame('Frame', 'BUI_SchedulerPump')
+pump:Hide()
 
-local loading = true
-
-local loadWatcher = CreateFrame('Frame')
-loadWatcher:RegisterEvent('LOADING_SCREEN_ENABLED')
-loadWatcher:RegisterEvent('LOADING_SCREEN_DISABLED')
-loadWatcher:RegisterEvent('PLAYER_ENTERING_WORLD')
-loadWatcher:SetScript('OnEvent', function(_, event)
-    if event == 'LOADING_SCREEN_ENABLED' then
-        loading = true
-        frame:Hide()
-    else
-        if not loading then return end
-        loading = false
-        if activeCount > 0 then frame:Show() end
-    end
-end)
-
-local function RebuildEntries()
-    local count = 0
-    for _, entry in pairs(registry) do
-        count = count + 1
-        entries[count] = entry
-    end
-    for index = count + 1, #entries do entries[index] = nil end
-    dirty = false
+local function Wake()
+	wakeTimer = nil
+	wakeAt = HUGE
+	if nextDue < HUGE and not isLoading then pump:Show() end
 end
 
-local function RecalcNextDue()
-    local earliest = huge
-    for index = 1, #entries do
-        local entry = entries[index]
-        if entry.active and entry.due < earliest then
-            earliest = entry.due
-        end
-    end
-    nextDue = earliest
+local function PlanWake()
+	nextDue = HUGE
+	for _, update in ipairs(updates) do
+		if update.active and update.due < nextDue then nextDue = update.due end
+	end
+	if nextDue == HUGE then return pump:Hide() end
+	if nextDue >= wakeAt then return end
+
+	if wakeTimer then wakeTimer:Cancel() end
+	wakeAt = nextDue
+	wakeTimer = C_Timer.NewTimer(math.max(nextDue - GetTime(), 0), Wake)
 end
 
-local function OnWake()
-    wakeTimer = nil
-    wakeAt = huge
-    if activeCount > 0 and not loading then frame:Show() end
+local function RunDue()
+	pump:Hide()
+	if isLoading then return end
+
+	local now = GetTime()
+	-- counted up front, one that gets added by a callback waits for the next round
+	for index = 1, #updates do
+		local update = updates[index]
+		if update.active and now >= update.due then
+			update.due = now + update.interval
+			xpcall(update.callback, geterrorhandler())
+		end
+	end
+	PlanWake()
 end
 
-local function ScheduleWake()
-    if activeCount <= 0 or nextDue >= wakeAt then return end
-    if wakeTimer then wakeTimer:Cancel() end
-    local delay = nextDue - GetTime()
-    if delay < 0 then delay = 0 end
-    wakeAt = nextDue
-    wakeTimer = C_Timer_NewTimer(delay, OnWake)
+local function OnLoadingEvent(_, event)
+	local wasLoading = isLoading
+	isLoading = event == 'LOADING_SCREEN_ENABLED'
+	if isLoading then
+		pump:Hide()
+	elseif wasLoading and nextDue < HUGE then
+		pump:Show()
+	end
 end
-
-local function Refresh()
-    RebuildEntries()
-    RecalcNextDue()
-    if activeCount > 0 then
-        ScheduleWake()
-    else
-        frame:Hide()
-    end
-end
-
-frame:SetScript('OnUpdate', function()
-    frame:Hide()
-    if loading then return end
-
-    local now = GetTime()
-    local earliest = huge
-    for index = 1, #entries do
-        local entry = entries[index]
-        if entry.active then
-            if now >= entry.due then
-                entry.due = now + entry.interval
-                entry.fn()
-            end
-            if entry.due < earliest then
-                earliest = entry.due
-            end
-        end
-    end
-    nextDue = earliest
-
-    if dirty then
-        RebuildEntries()
-        RecalcNextDue()
-    end
-
-    if activeCount > 0 then ScheduleWake() end
-end)
 
 function Scheduler.RegisterUpdate(name, callback, interval, active)
-    local existing = registry[name]
-    if existing and existing.active then activeCount = activeCount - 1 end
-
-    local enabled = active ~= false
-    registry[name] = {
-        fn       = callback,
-        interval = interval,
-        due      = GetTime(),
-        active   = enabled,
-    }
-    if enabled then activeCount = activeCount + 1 end
-    Refresh()
+	local update = byName[name]
+	if not update then
+		update = {}
+		byName[name] = update
+		table.insert(updates, update)
+	end
+	update.callback = callback
+	update.interval = interval
+	update.due = GetTime()
+	update.active = active ~= false
+	PlanWake()
 end
 
 function Scheduler.SetUpdateEnabled(name, enabled)
-    local entry = registry[name]
-    if not entry or entry.active == enabled then return end
-    entry.active = enabled
-    activeCount = activeCount + (enabled and 1 or -1)
-    if enabled then entry.due = GetTime() end
-    RecalcNextDue()
-    if activeCount > 0 then
-        ScheduleWake()
-    else
-        frame:Hide()
-    end
+	local update = byName[name]
+	if not update or update.active == enabled then return end
+	update.active = enabled
+	if enabled then update.due = GetTime() end
+	PlanWake()
 end
 
+pump:SetScript('OnUpdate', RunDue)
+pump:SetScript('OnEvent', OnLoadingEvent)
+FrameUtil.RegisterFrameForEvents(pump, { 'LOADING_SCREEN_ENABLED', 'LOADING_SCREEN_DISABLED', 'PLAYER_ENTERING_WORLD' })
