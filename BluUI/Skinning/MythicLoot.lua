@@ -1082,6 +1082,14 @@ local function BuildGuideButton()
 	guide:SetScript('OnClick', function() ToggleEncounterJournal() end)
 end
 
+-- Alt+Z hides us too, so everything starts here and not in Open
+local function OnShow()
+	for _, event in ipairs(LIVE_EVENTS) do BUI.Events:Register(event, OWNER, OnLiveEvent) end
+	C_MythicPlus.RequestMapInfo()
+	Loot.Refresh()
+	Loot.Paint()
+end
+
 local function OnHide()
 	BUI.Events:UnregisterAll(OWNER)
 	Picker.Close()
@@ -1109,6 +1117,7 @@ local function Build()
 	BuildBar(barTop)
 	BuildList(barTop - Pixel.Scale(BUTTON_HEIGHT + WINDOW.listGap - 8))
 	BuildGuideButton()
+	window:HookScript('OnShow', OnShow)
 	window:HookScript('OnHide', OnHide)
 end
 
@@ -1117,10 +1126,6 @@ function Loot.Open()
 	if not state.classID then state.classID, state.specID = PlayerSpec() end
 	window:Show()
 	window:Raise()
-	for _, event in ipairs(LIVE_EVENTS) do BUI.Events:Register(event, OWNER, OnLiveEvent) end
-	C_MythicPlus.RequestMapInfo()
-	Loot.Refresh()
-	Loot.Paint()
 end
 
 function Loot.Close()

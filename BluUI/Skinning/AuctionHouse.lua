@@ -39,7 +39,7 @@ local context = Skin.Define('auctionhouse', {
 	icon = 'Interface/Icons/INV_Misc_Coin_01',
 	newLook = true,
 })
-local Hook = context.Hook
+local Hook, Once = context.Hook, context.Once
 local Fade, FadeKeys, FadeRegions = context.Fade, context.FadeKeys, context.FadeRegions
 local Shell, Card, Button, ToolButton, Tab = context.Shell, context.Card, context.Button, context.ToolButton, context.Tab
 local Dropdown, EditBox, CheckBox, ScrollBar = context.Dropdown, context.EditBox, context.CheckBox, context.ScrollBar
@@ -352,9 +352,7 @@ local function OnRowSelected(highlight, isShown)
 	Skin.SetActiveEdge(highlight:GetParent(), isShown)
 end
 
-local function OnRowPopulated(row)
-	if row._buiRow then return end
-	row._buiRow = true
+local function SkinRow(row)
 	Fade(row:GetNormalTexture())
 	Card(row, ROW_INSET)
 
@@ -366,13 +364,17 @@ local function OnRowPopulated(row)
 	Skin.FlatTexture(hover, 1, 1, 1, ROW_ALPHA.hover)
 	FitToCard(hover)
 
+	if row._buiRow then return end
+	row._buiRow = true
 	Hook(selected, 'SetShown', OnRowSelected)
 	Hook(selected, 'Hide', OnRowSelected)
 end
 
+local function OnRowPopulated(row)
+	Once(row, SkinRow)
+end
+
 local function SkinCell(cell)
-	if cell._buiCell then return end
-	cell._buiCell = true
 	for _, key in ipairs(CELL_TEXTS) do
 		if cell[key] then HoldFont(cell[key]) end
 	end
@@ -383,17 +385,19 @@ end
 -- every table in the game goes through here, only auction rows have GetItemList
 local function OnCellsArranged(_, row)
 	if not row.GetItemList then return end
-	for _, cell in ipairs(row.cells) do SkinCell(cell) end
+	for _, cell in ipairs(row.cells) do Once(cell, SkinCell) end
 end
 
-local function OnSummaryLine(line)
-	if line._buiSummaryLine then return end
-	line._buiSummaryLine = true
+local function SkinSummaryLine(line)
 	SkinIcon(line)
 	Fade(line.SelectedHighlight)
 	Fade(line.HighlightTexture)
 	Card(line, SUMMARY_INSET)
 	Body(line.Text)
+end
+
+local function OnSummaryLine(line)
+	Once(line, SkinSummaryLine)
 end
 
 local function HookWindow(frame)

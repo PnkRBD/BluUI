@@ -275,7 +275,7 @@ end
 function Prices.GiveUpWaiting()
 	local itemID = Prices.inFlight
 	Prices.inFlight = nil
-	if Prices.tries[itemID] < PRICE_TRIES then
+	if (Prices.tries[itemID] or 0) < PRICE_TRIES then
 		table.insert(Prices.queue, 1, itemID)
 	else
 		Prices.Arrived(itemID)

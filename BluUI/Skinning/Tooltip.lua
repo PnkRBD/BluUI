@@ -597,10 +597,11 @@ local function PlacementOf(kind)
 	return placement.show, placement.where
 end
 
-local function Unmute(tooltip)
+-- only the game tooltip ever gets muted
+local function Unmute()
 	if not isMuted then return end
 	isMuted = false
-	tooltip:SetAlpha(1)
+	GameTooltip:SetAlpha(1)
 end
 
 local function ShouldHide(tooltip)
@@ -620,7 +621,7 @@ function Place.OnBeforeData(tooltip)
 end
 
 function Place.Beside()
-	Unmute(GameTooltip)
+	Unmute()
 	local owner = GameTooltip:GetOwner()
 	local kind = KindOf(owner)
 	if not kind or kind == 'world' or GameTooltip:IsAnchoringRestricted() then return end
@@ -666,7 +667,7 @@ function Tooltip.OnData(tooltip, data)
 end
 
 function Tooltip.OnHide(tooltip)
-	Unmute(tooltip)
+	if tooltip == GameTooltip then Unmute() end
 	SetTint(tooltip, nil)
 	Unit.HideCorner(tooltip)
 end
@@ -792,7 +793,11 @@ function Tooltip.Enable()
 end
 
 function Tooltip.Disable()
-	for tooltip in pairs(dressed) do Tooltip.Undress(tooltip) end
+	Unmute()
+	for tooltip in pairs(dressed) do
+		Tooltip.Undress(tooltip)
+		Unit.HideCorner(tooltip)
+	end
 	for region in pairs(faded) do region:SetAlpha(1) end
 	wipe(dressed)
 	wipe(faded)
@@ -816,7 +821,7 @@ context.Hook('GameTooltip_SetDefaultAnchor', Place.OnDefaultAnchor)
 context.Hook('ContainerFrameItemButton_CalculateItemTooltipAnchors', function(button, tooltip) Place.ToCursor(tooltip, button) end)
 context.Hook(GameTooltip, 'SetObjectTooltipPosition', function() Place.ToCursor(GameTooltip, GameTooltip:GetOwner()) end)
 context.Hook(GameTooltip, 'SetOwner', function()
-	Unmute(GameTooltip)
+	Unmute()
 	Unit.HideCorner(GameTooltip)
 end)
 context.Hook(TooltipComparisonManager, 'AnchorShoppingTooltips', Tooltip.OnCompare)

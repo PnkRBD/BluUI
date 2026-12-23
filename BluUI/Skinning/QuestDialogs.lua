@@ -52,13 +52,14 @@ local context = Skin.Define('questdialogs', {
 	icon = 'Interface/QuestFrame/UI-QuestLog-BookIcon',
 	newLook = true,
 })
-local Hook, Guard, Enabled = context.Hook, context.Guard, context.Enabled
+local Hook, Guard, Enabled, Once = context.Hook, context.Guard, context.Enabled, context.Once
 local Fade, FadeRegions, FadeKeys = context.Fade, context.FadeRegions, context.FadeKeys
 local Shell, Card, Button, ScrollBar = context.Shell, context.Card, context.Button, context.ScrollBar
 local Title, Body, Face = context.Title, context.Body, context.Face
 
 local panelTexts, questParents = {}, {}
-local breakLine
+local breakLine, itemGlow
+local isGossipShaped = false
 
 local function FadeArtExcept(frame, first, second)
 	for _, region in ipairs({ frame:GetRegions() }) do
@@ -100,7 +101,6 @@ local function SkinListRow(button, inset)
 end
 
 local function SkinRewardItem(button)
-	if button._buiRewardIcon then return end
 	button._buiRewardIcon = true
 	for _, key in ipairs(REWARD_ART) do Fade(button[key]) end
 	Skin.SquareIcon(button, button.Icon)
@@ -109,23 +109,17 @@ local function SkinRewardItem(button)
 end
 
 local function SkinSpellReward(button)
-	if button._buiSpellReward then return end
-	button._buiSpellReward = true
 	FadeArtExcept(button, button.Icon)
 	Skin.SquareIcon(button, button.Icon)
 	Face(button.Name)
 end
 
 local function SkinFollowerReward(button)
-	if button._buiFollowerReward then return end
-	button._buiFollowerReward = true
 	Fade(button.BG)
 	Face(button.Name)
 end
 
 local function SkinReputationReward(button)
-	if button._buiReputationReward then return end
-	button._buiReputationReward = true
 	Fade(button.NameFrame)
 	Skin.SquareIcon(button, button.Icon)
 	Face(button.Name)
@@ -133,17 +127,16 @@ local function SkinReputationReward(button)
 end
 
 local function SkinItemHighlight(highlight)
-	if highlight._buiItemHighlight then return end
-	highlight._buiItemHighlight = true
 	FadeRegions(highlight)
-	local fill = context.Keep(highlight:CreateTexture(nil, 'BACKGROUND'))
-	fill:SetPoint('TOPLEFT', highlight, 'TOPLEFT', ITEM_HIGHLIGHT.x, ITEM_HIGHLIGHT.y)
-	fill:SetSize(ITEM_HIGHLIGHT.width, ITEM_HIGHLIGHT.height)
-	Skin.SelectedTexture(fill, ITEM_HIGHLIGHT.alpha)
+	if itemGlow then return end
+	itemGlow = context.Own(highlight:CreateTexture(nil, 'BACKGROUND'))
+	itemGlow:SetPoint('TOPLEFT', highlight, 'TOPLEFT', ITEM_HIGHLIGHT.x, ITEM_HIGHLIGHT.y)
+	itemGlow:SetSize(ITEM_HIGHLIGHT.width, ITEM_HIGHLIGHT.height)
+	Skin.SelectedTexture(itemGlow, ITEM_HIGHLIGHT.alpha)
 end
 
 local function SkinRewards(rewards)
-	for _, key in ipairs(REWARD_ITEMS) do SkinRewardItem(rewards[key]) end
+	for _, key in ipairs(REWARD_ITEMS) do Once(rewards[key], SkinRewardItem) end
 	Fade(rewards.ArtifactXPFrame.Overlay)
 
 	local skill = rewards.SkillPointFrame
@@ -158,7 +151,7 @@ local function SkinRewards(rewards)
 
 	Face(rewards.XPFrame.ValueText)
 	FaceMoney(rewards.MoneyFrame)
-	SkinItemHighlight(rewards.ItemHighlight)
+	Once(rewards.ItemHighlight, SkinItemHighlight)
 end
 
 local function RefreshQualityEdge(button)
@@ -172,13 +165,13 @@ end
 local function RefreshRewards()
 	local rewards = QuestInfoRewardsFrame
 	for _, button in ipairs(rewards.RewardButtons) do
-		SkinRewardItem(button)
+		Once(button, SkinRewardItem)
 		RefreshQualityEdge(button)
 	end
 	for header in rewards.spellHeaderPool:EnumerateActive() do Body(header) end
-	for button in rewards.spellRewardPool:EnumerateActive() do SkinSpellReward(button) end
-	for button in rewards.followerRewardPool:EnumerateActive() do SkinFollowerReward(button) end
-	for button in rewards.reputationRewardPool:EnumerateActive() do SkinReputationReward(button) end
+	for button in rewards.spellRewardPool:EnumerateActive() do Once(button, SkinSpellReward) end
+	for button in rewards.followerRewardPool:EnumerateActive() do Once(button, SkinFollowerReward) end
+	for button in rewards.reputationRewardPool:EnumerateActive() do Once(button, SkinReputationReward) end
 end
 
 -- finished lines only differ by the word Blizzard puts behind them
@@ -294,9 +287,9 @@ local function SkinQuestFrame(frame)
 	Fade(QuestGreetingFrameHorizontalBreak)
 	Skin.TipFont(QuestProgressRequiredMoneyText, 'label')
 	FaceMoney(QuestProgressRequiredMoneyFrame)
-	for index = 1, PROGRESS_ITEMS do SkinRewardItem(_G['QuestProgressItem' .. index]) end
+	for index = 1, PROGRESS_ITEMS do Once(_G['QuestProgressItem' .. index], SkinRewardItem) end
 	SkinRewards(QuestInfoRewardsFrame)
-	SkinSpellReward(QuestInfoSpellObjectiveFrame)
+	Once(QuestInfoSpellObjectiveFrame, SkinSpellReward)
 	FaceMoney(QuestInfoRequiredMoneyDisplay)
 	SkinModelScene()
 end
@@ -370,7 +363,7 @@ local function PadGossip(scrollBox, scrollBar)
 	scrollBox:GetView():SetPadding(GOSSIP.pad, GOSSIP.pad, GOSSIP.pad, right, GOSSIP.spacing)
 end
 
-local function ShapeGossip(scrollBox, scrollBar)
+local function HookGossipShape(scrollBox, scrollBar)
 	local view = scrollBox:GetView()
 	local Measure = view:GetElementExtentCalculator()
 	view:SetElementExtentCalculator(function(dataIndex, elementData)
@@ -378,14 +371,21 @@ local function ShapeGossip(scrollBox, scrollBar)
 		return Measure(dataIndex, elementData)
 	end)
 
-	PadGossip(scrollBox, scrollBar)
 	local function Repad()
 		PadGossip(scrollBox, scrollBar)
 		scrollBox:FullUpdate()
 	end
 	scrollBar:HookScript('OnShow', Repad)
 	scrollBar:HookScript('OnHide', Repad)
-	if view:GetDataProvider() then scrollBox:Rebuild(ScrollBoxConstants.RetainScrollPosition) end
+end
+
+local function ShapeGossip(scrollBox, scrollBar)
+	if not isGossipShaped then
+		isGossipShaped = true
+		HookGossipShape(scrollBox, scrollBar)
+	end
+	PadGossip(scrollBox, scrollBar)
+	if scrollBox:GetView():GetDataProvider() then scrollBox:Rebuild(ScrollBoxConstants.RetainScrollPosition) end
 end
 
 local function SkinGossipFrame(frame)
