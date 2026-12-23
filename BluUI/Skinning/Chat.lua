@@ -50,8 +50,14 @@ local HOVER_LINK_TYPES = {
 	mount = true,
 }
 
-local BAR_WIDTH = 16
-local SCROLL_GUTTER = 20
+local SCROLL_GUTTER = 10
+local BUTTON_SIZE = 30
+local BUTTON_ICON_SIZE = 15
+local BUTTON_SPACING = 4
+local BUTTON_OFFSET = 5
+local BUTTON_FILL = { 0.08, 0.08, 0.1, 0.94 }
+local BUTTON_HOVER = { 0.2, 0.2, 0.25, 1 }
+local BUTTON_EDGE = { 0, 0, 0, 1 }
 local TAB_TEXT_PAD = 4
 local TAB_LINE_HEIGHT = 2
 local TAB_LINE_PAD = 3
@@ -60,10 +66,10 @@ local TAB_FILL_IDLE_ALPHA = 0.28
 local TAB_HOVER_ALPHA = 0.05
 local TAB_PULSE_HALF_PERIOD = math.pi / 5
 local BUTTON_IDLE = Skin.GLYPH_IDLE
-local BUTTON_IDLE_ALPHA = 0.25
-local auxPainters = {}
-local chatPanel, panelSquare, sizer, fader, copyWindow, mover
-local UpdateMover, UpdateSizer, ApplyMsgFontSize
+-- blizzard buttons wearing our look right now
+local dressedButtons = {}
+local chatPanel, buttonColumn, panelSquare, sizer, fader, copyWindow, mover
+local UpdateMover, UpdateSizer, ApplyMsgFontSize, LayoutButtons
 local skinnedTabs = {}
 local skinnedFrames = {}
 local fadeState = { alpha = 1, lastActive = 0 }
@@ -923,20 +929,6 @@ local function ApplyTopStrip()
 	strip:SetHeight(Config.insetTop)
 end
 
-local function ApplyRightStrip()
-	local thickness = Config.borderThickness
-	local verticalStrip = chatPanel._vstrip
-	verticalStrip:ClearAllPoints()
-	verticalStrip:SetWidth(BAR_WIDTH)
-	verticalStrip:SetPoint('TOPRIGHT', chatPanel, 'TOPRIGHT', -thickness, -(Config.insetTop + thickness))
-	verticalStrip:SetPoint('BOTTOMRIGHT', chatPanel, 'BOTTOMRIGHT', -thickness, thickness)
-	local gutter = chatPanel._gutter
-	gutter:ClearAllPoints()
-	gutter:SetWidth(SCROLL_GUTTER)
-	gutter:SetPoint('TOPRIGHT', chatPanel, 'TOPRIGHT', -thickness, -(Config.insetTop + thickness))
-	gutter:SetPoint('BOTTOMRIGHT', chatPanel, 'BOTTOMRIGHT', -thickness, thickness)
-end
-
 local function ApplyPanelFill()
 	local red, green, blue, alpha = BGColor()
 	local textureName = Config.bgTexture
@@ -957,56 +949,66 @@ local function ApplyBorder()
 	for _, edgeKey in ipairs(EDGES) do panelSquare[edgeKey]:SetColorTexture(BorderColor()) end
 end
 
-local function UpdateCornerButtons()
-	local chat = ChatFrame1
-	local hovered = chatPanel._gutter:IsMouseOver()
-	local alpha = (hovered and 1 or BUTTON_IDLE_ALPHA) * (Config.mouseoverFade and fadeState.alpha or 1)
-	chat._buiCog:SetAlpha(alpha)
-	chat._buiLock:SetAlpha(alpha)
-	if Config.showCopyButton then chat._buiCopy:SetAlpha(alpha) end
-	for button, paint in pairs(auxPainters) do
-		if button:IsMouseOver() then
-			local hover = HoverColor()
-			paint(hover[1], hover[2], hover[3], alpha)
-		else
-			paint(BUTTON_IDLE[1], BUTTON_IDLE[2], BUTTON_IDLE[3], alpha)
-		end
-	end
-end
-
 local function TouchFader()
 	fadeState.lastActive = GetTime()
 	StartFader()
-	UpdateCornerButtons()
 end
 
-local function MakeCornerButton(chat, mediaKey)
-	local button = CreateFrame('Button', nil, UIParent)
-	button:SetFrameStrata('MEDIUM')
-	button:SetSize(14, 14)
-	button:SetFrameLevel(chat:GetFrameLevel() + 8)
-	button:SetAlpha(BUTTON_IDLE_ALPHA)
-	local texture = button:CreateTexture(nil, 'ARTWORK')
-	texture:SetAllPoints()
+local function LightButton(button, hovered)
+	button._buiSquare.fill:SetColorTexture(unpack(hovered and BUTTON_HOVER or BUTTON_FILL))
+end
+
+local function DressButton(button)
+	local square = Skin3.SquarePanel(button, { bg = BUTTON_FILL, border = BUTTON_EDGE })
+	for _, texture in pairs(square) do texture:Show() end
+	LightButton(button, false)
+end
+
+local function PlaceGlyph(texture, mediaKey)
+	texture:ClearAllPoints()
+	texture:SetPoint('CENTER')
+	texture:SetSize(BUTTON_ICON_SIZE, BUTTON_ICON_SIZE)
 	BUILib.Widget.SetGlyph(texture, BUILib.GetLibMedia(mediaKey))
-	texture:SetVertexColor(BUTTON_IDLE[1], BUTTON_IDLE[2], BUTTON_IDLE[3], 1)
-	button._tex = texture
-	button:SetScript('OnEnter', function()
-		texture:SetVertexColor(unpack(HoverColor()))
+	texture:SetVertexColor(1, 1, 1, 1)
+end
+
+local function ShowButtonTip(button, text)
+	GameTooltip:SetOwner(button, 'ANCHOR_RIGHT')
+	GameTooltip:SetText(text)
+	GameTooltip:Show()
+end
+
+local function MakeColumnButton(mediaKey, tip)
+	local button = CreateFrame('Button', nil, buttonColumn)
+	button:SetFrameStrata('MEDIUM')
+	button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
+	button.tip = tip
+	DressButton(button)
+	local icon = button:CreateTexture(nil, 'ARTWORK')
+	PlaceGlyph(icon, mediaKey)
+	button.icon = icon
+	button:SetScript('OnEnter', function(self)
+		LightButton(self, true)
+		ShowButtonTip(self, self.tip)
 		TouchFader()
 	end)
-	button:SetScript('OnLeave', function()
-		texture:SetVertexColor(BUTTON_IDLE[1], BUTTON_IDLE[2], BUTTON_IDLE[3], 1)
-		UpdateCornerButtons()
+	button:SetScript('OnLeave', function(self)
+		LightButton(self, false)
+		GameTooltip:Hide()
 	end)
 	return button
 end
 
-local function UpdateCopyButton()
-	local chat = ChatFrame1
-	local shown = Config.showCopyButton
-	chat._buiCopy:SetShown(shown)
-	chat._buiLock:SetPoint('TOP', shown and chat._buiCopy or chat._buiCog, 'BOTTOM', 0, -5)
+-- right side unless the chat is up against the edge of the screen
+local function PlaceColumn()
+	local needed = BUTTON_SIZE + BUTTON_OFFSET
+	local left, right = chatPanel:GetLeft(), chatPanel:GetRight()
+	buttonColumn:ClearAllPoints()
+	if left and left >= needed and UIParent:GetRight() - right < needed then
+		buttonColumn:SetPoint('TOPRIGHT', chatPanel, 'TOPLEFT', -BUTTON_OFFSET, 0)
+	else
+		buttonColumn:SetPoint('TOPLEFT', chatPanel, 'TOPRIGHT', BUTTON_OFFSET, 0)
+	end
 end
 
 local function SkinPanel()
@@ -1026,37 +1028,20 @@ local function SkinPanel()
 	panel._strip = strip
 	ApplyTopStrip()
 
-	local verticalStrip = panel:CreateTexture(nil, 'BORDER')
-	verticalStrip:SetColorTexture(0, 0, 0, 0.08)
-	panel._vstrip = verticalStrip
+	local column = CreateFrame('Frame', nil, panel)
+	column:SetSize(BUTTON_SIZE, BUTTON_SIZE)
+	column:SetClampedToScreen(true)
+	buttonColumn = column
 
-	local gutter = CreateFrame('Frame', nil, panel)
-	gutter:SetFrameStrata('BACKGROUND')
-	gutter:SetFrameLevel(panel:GetFrameLevel() + 1)
-	gutter:EnableMouse(true)
-	gutter:SetPropagateMouseClicks(true)
-	panel._gutter = gutter
-	gutter:SetScript('OnEnter', function()
-		if not Enabled() then return end
-		TouchFader()
-	end)
-	gutter:SetScript('OnLeave', function()
-		if not Enabled() then return end
-		UpdateCornerButtons()
-	end)
-	ApplyRightStrip()
-
-	local cog = MakeCornerButton(chat, 'cog')
-	cog:SetPoint('TOP', verticalStrip, 'TOP', 0, -3)
+	local cog = MakeColumnButton('cog', 'Chat settings')
 	cog:SetScript('OnClick', function()
 		if not BUI.PageEngine.EnsureLoaded() then return end
 		BUI.PageEngine.Show()
 		BUI.PageEngine.NavigateToID('chat')
 	end)
-	chat._buiCog = cog
+	column.cog = cog
 
-	local copy = MakeCornerButton(chat, 'copy')
-	copy:SetPoint('TOP', cog, 'BOTTOM', 0, -5)
+	local copy = MakeColumnButton('copy', 'Copy chat')
 	copy:SetScript('OnClick', function()
 		local win = GetCopyWindow()
 		if win:IsShown() then
@@ -1065,40 +1050,27 @@ local function SkinPanel()
 			CopyChat(GeneralDockManager.selected or ChatFrame1)
 		end
 	end)
-	chat._buiCopy = copy
+	column.copy = copy
 
-	local lock = MakeCornerButton(chat, 'lock')
-	lock:SetPoint('TOP', copy, 'BOTTOM', 0, -5)
-	local function PaintLock(hovered)
-		if hovered then
-			lock._tex:SetVertexColor(unpack(HoverColor()))
-		elseif lock._lockedTint then
-			lock._tex:SetVertexColor(MUTED[1], MUTED[2], MUTED[3], 1)
+	local lock = MakeColumnButton('lock')
+	function lock:Refresh()
+		local locked = Config.locked
+		self.tip = locked and 'Unlock chat' or 'Lock chat'
+		if locked then
+			self.icon:SetVertexColor(MUTED[1], MUTED[2], MUTED[3], 1)
 		else
-			lock._tex:SetVertexColor(BUTTON_IDLE[1], BUTTON_IDLE[2], BUTTON_IDLE[3], 1)
+			self.icon:SetVertexColor(1, 1, 1, 1)
 		end
 	end
-	local function UpdateLockIcon()
-		lock._lockedTint = Config.locked and true or false
-		PaintLock(lock:IsMouseOver())
-	end
-	lock.Refresh = UpdateLockIcon
-	lock:SetScript('OnEnter', function()
-		PaintLock(true)
-		TouchFader()
-	end)
-	lock:SetScript('OnLeave', function()
-		PaintLock(false)
-		UpdateCornerButtons()
-	end)
-	lock:SetScript('OnClick', function()
+	lock:SetScript('OnClick', function(self)
 		GetConfig().locked = not Config.locked
-		UpdateLockIcon()
+		self:Refresh()
+		ShowButtonTip(self, self.tip)
 		UpdateMover()
 		UpdateSizer()
 	end)
-	UpdateLockIcon()
-	chat._buiLock = lock
+	lock:Refresh()
+	column.lock = lock
 end
 
 local function PositionMover()
@@ -1136,6 +1108,7 @@ local function CreateMover()
 	mover:SetScript('OnDragStop', function()
 		chat:StopMovingOrSizing()
 		SaveGeometry(chat)
+		PlaceColumn()
 	end)
 	UpdateMover()
 end
@@ -1186,6 +1159,7 @@ local function CreateSizer()
 	sizer:SetScript('OnMouseUp', function()
 		chat:StopMovingOrSizing()
 		SaveGeometry(chat)
+		PlaceColumn()
 	end)
 	UpdateSizer()
 end
@@ -1305,7 +1279,7 @@ end
 local function PositionScrollBar(chat)
 	local scrollBar = chat._buiSB
 	local thickness = Config.borderThickness
-	local offsetX = Config.insetX + SCROLL_GUTTER - thickness - BAR_WIDTH - 4
+	local offsetX = Config.insetX + SCROLL_GUTTER - thickness - 4
 	scrollBar:ClearAllPoints()
 	scrollBar:SetPoint('TOP', chat, 'TOPRIGHT', offsetX, -(thickness + 2))
 	scrollBar:SetPoint('BOTTOM', chat, 'BOTTOMRIGHT', offsetX, -Config.insetBottom + thickness + 2)
@@ -1342,7 +1316,7 @@ local function CreateChatScrollBar(chat)
 end
 
 local function IsChatHovered()
-	if chatPanel:IsMouseOver() then return true end
+	if chatPanel:IsMouseOver() or buttonColumn:IsMouseOver() then return true end
 	for frameIndex = 1, #skinnedFrames do
 		local chatFrame = skinnedFrames[frameIndex]
 		if chatFrame:IsShown() and chatFrame:IsMouseOver() then return true end
@@ -1365,15 +1339,14 @@ end
 function StopFader()
 	if fader then fader:SetScript('OnUpdate', nil) end
 	fadeState.target = nil
-	fadeState.lastHovered = nil
 	if fadeState.alpha ~= 1 then
 		fadeState.alpha = 1
 		ApplyFadeAlpha(1)
-		UpdateCornerButtons()
 	end
 end
 
 function StartFader()
+	if not Config.mouseoverFade then return end
 	if not fader then
 		fader = CreateFrame('Frame')
 		local accumulated = 0
@@ -1382,22 +1355,7 @@ function StartFader()
 			local animating = fadeState.target ~= nil and fadeState.alpha ~= fadeState.target
 			if accumulated < 0.1 and not animating then return end
 			accumulated = 0
-			if not Enabled() then StopFader() return end
-			local hovered = chatPanel._gutter:IsMouseOver()
-			if hovered ~= fadeState.lastHovered then
-				fadeState.lastHovered = hovered
-				UpdateCornerButtons()
-			end
-			if not Config.mouseoverFade then
-				fadeState.target = nil
-				if fadeState.alpha ~= 1 then
-					fadeState.alpha = 1
-					ApplyFadeAlpha(1)
-					UpdateCornerButtons()
-				end
-				if not hovered then StopFader() end
-				return
-			end
+			if not Enabled() or not Config.mouseoverFade then StopFader() return end
 			local now = GetTime()
 			if IsChatHovered() then fadeState.lastActive = now end
 			local target = (now - fadeState.lastActive) < Config.fadeDelay and 1 or 0
@@ -1408,7 +1366,6 @@ function StartFader()
 			if alpha ~= fadeState.alpha then
 				fadeState.alpha = alpha
 				ApplyFadeAlpha(alpha)
-				UpdateCornerButtons()
 			end
 			if target == 0 and alpha == 0 then
 				fader:SetScript('OnUpdate', nil)
@@ -1459,14 +1416,12 @@ function ApplyMsgFontSize()
 	for frameIndex = 1, #skinnedFrames do ApplyChatFont(skinnedFrames[frameIndex]) end
 end
 
-local PlaceAuxButton, RestoreAuxButton, RepositionAuxButtons
-local RepositionAuxLater = BUI.Dispatcher.New(function() RepositionAuxButtons() end)
+local AdoptButton, ReleaseButton
+local LayoutButtonsLater = BUI.Dispatcher.New(function() LayoutButtons() end)
 
 do
-	local AUX_BUTTON_SIZE = 14
 	local MENU_GLYPH = 'more'
 	local FRIENDS_GLYPH = 'profile'
-	local VOICE_BUTTON_NAMES = { ChatFrameChannelButton = true, ChatFrameToggleVoiceDeafenButton = true, ChatFrameToggleVoiceMuteButton = true }
 	local FRIENDS_ART = { FriendsButton = 'quickjoin-button-friendslist-up', QueueButton = 'quickjoin-button-quickjoin-up', FlashingLayer = 'quickjoin-button-quickjoin-up' }
 	local FRIENDS_COUNTS = { 'FriendCount', 'QueueCount' }
 
@@ -1481,51 +1436,35 @@ do
 		return button:GetNormalTexture(), button:GetPushedTexture(), button:GetDisabledTexture(), button:GetHighlightTexture()
 	end
 
-	local function FillButton(texture)
-		texture:ClearAllPoints()
-		texture:SetAllPoints()
-	end
-
-	local function Glyph(button)
+	local function Glyph(button, mediaKey)
 		local glyph = button._buiGlyph
 		if not glyph then
 			glyph = button:CreateTexture(nil, 'OVERLAY')
 			button._buiGlyph = glyph
 		end
-		FillButton(glyph)
+		PlaceGlyph(glyph, mediaKey)
 		glyph:Show()
-		return glyph
 	end
 
 	local function KeepFriendsArtBlank(texture)
-		if auxPainters[QuickJoinToastButton] then texture:SetTexture(nil) end
+		if dressedButtons[QuickJoinToastButton] then texture:SetTexture(nil) end
 	end
 
 	local function SkinMenuButton(button)
 		SetArtAlpha(0, ButtonArt(button))
-		local glyph = Glyph(button)
-		BUILib.Widget.SetGlyph(glyph, BUILib.GetLibMedia(MENU_GLYPH))
-		return function(red, green, blue, alpha)
-			glyph:SetVertexColor(red, green, blue, 1)
-			button:SetAlpha(alpha)
-		end
+		Glyph(button, MENU_GLYPH)
 	end
 
 	local function SkinVoiceButton(button)
 		SetArtAlpha(0, ButtonArt(button))
 		button.Icon:SetDesaturated(true)
-		FillButton(button.Icon)
 		if not button._buiVoiceHook then
 			button._buiVoiceHook = true
 			local function HideHighlight(self)
-				if auxPainters[self] then SetArtAlpha(0, self:GetHighlightTexture()) end
+				if dressedButtons[self] then SetArtAlpha(0, self:GetHighlightTexture()) end
 			end
 			Hook(button, 'SetHighlight', HideHighlight)
 			Hook(button, 'UpdateHighlight', HideHighlight)
-		end
-		return function(red, green, blue, alpha)
-			button.Icon:SetVertexColor(red, green, blue, 1)
-			button:SetAlpha(alpha)
 		end
 	end
 
@@ -1539,72 +1478,68 @@ do
 			end
 		end
 		for _, key in ipairs(FRIENDS_COUNTS) do button[key]:Hide() end
-		local glyph = Glyph(button)
-		BUILib.Widget.SetGlyph(glyph, BUILib.GetLibMedia(FRIENDS_GLYPH))
-		return function(red, green, blue, alpha)
-			glyph:SetVertexColor(red, green, blue, alpha)
+		Glyph(button, FRIENDS_GLYPH)
+	end
+
+	local function SkinButton(button)
+		if button == ChatFrameMenuButton then
+			SkinMenuButton(button)
+		elseif button == QuickJoinToastButton then
+			SkinFriendsButton(button)
+		else
+			SkinVoiceButton(button)
 		end
 	end
 
-	local function SkinAuxButton(button)
-		local name = button:GetName()
-		if name == 'ChatFrameMenuButton' then return SkinMenuButton(button) end
-		if name == 'QuickJoinToastButton' then return SkinFriendsButton(button) end
-		if VOICE_BUTTON_NAMES[name] then return SkinVoiceButton(button) end
-	end
-
-	local function HookAuxHover(button)
-		if button._buiAuxHover then return end
-		button._buiAuxHover = true
+	local function HookButton(button)
+		if button._buiColumnHook then return end
+		button._buiColumnHook = true
 		button:HookScript('OnEnter', function(self)
-			if not auxPainters[self] then return end
+			if not dressedButtons[self] then return end
+			LightButton(self, true)
+			-- the only one blizzard gives no tooltip
+			if self == ChatFrameMenuButton then ShowButtonTip(self, 'Chat menu') end
 			TouchFader()
 		end)
 		button:HookScript('OnLeave', function(self)
-			if auxPainters[self] then UpdateCornerButtons() end
+			if not dressedButtons[self] then return end
+			LightButton(self, false)
+			if self == ChatFrameMenuButton then GameTooltip:Hide() end
 		end)
+		button:HookScript('OnShow', LayoutButtonsLater)
+		button:HookScript('OnHide', LayoutButtonsLater)
 	end
 
-	local function UnskinAuxButton(button)
-		if not auxPainters[button] then return end
-		auxPainters[button] = nil
-		button:SetAlpha(1)
+	function AdoptButton(button)
+		button._buiOrigParent = button._buiOrigParent or button:GetParent()
+		button:SetParent(buttonColumn)
+		button:SetFrameLevel(buttonColumn:GetFrameLevel() + 1)
+		button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
+		if button.UpdateVisibleState then button:UpdateVisibleState() end
+		if not dressedButtons[button] then
+			dressedButtons[button] = true
+			DressButton(button)
+			SkinButton(button)
+			HookButton(button)
+		end
+	end
+
+	local function UndressButton(button)
+		if not dressedButtons[button] then return end
+		dressedButtons[button] = nil
+		for _, texture in pairs(button._buiSquare) do texture:Hide() end
 		SetArtAlpha(1, ButtonArt(button))
 		if button._buiGlyph then button._buiGlyph:Hide() end
-		if VOICE_BUTTON_NAMES[button:GetName()] then
-			button.Icon:SetDesaturated(false)
-			button.Icon:SetVertexColor(1, 1, 1, 1)
-			button.Icon:ClearAllPoints()
-			button.Icon:SetPoint('CENTER')
-			button.Icon:SetSize(button.fixedIconWidth, button.fixedIconHeight)
-		elseif button == QuickJoinToastButton then
+		if button == QuickJoinToastButton then
 			for key, atlas in pairs(FRIENDS_ART) do button[key]:SetAtlas(atlas) end
 			for _, key in ipairs(FRIENDS_COUNTS) do button[key]:Show() end
+		elseif button ~= ChatFrameMenuButton then
+			button.Icon:SetDesaturated(false)
 		end
 	end
 
-	function PlaceAuxButton(button, previous, gap)
-		button._buiOrigParent = button._buiOrigParent or button:GetParent()
-		button:SetParent(chatPanel)
-		button:SetFrameLevel(chatPanel:GetFrameLevel() + 10)
-		button:ClearAllPoints()
-		button:SetPoint('TOP', previous, 'BOTTOM', 0, -(gap or 5))
-		button:SetSize(AUX_BUTTON_SIZE, AUX_BUTTON_SIZE)
-		if button.UpdateVisibleState then button:UpdateVisibleState() end
-		if not auxPainters[button] then
-			auxPainters[button] = SkinAuxButton(button)
-			HookAuxHover(button)
-		end
-		if not button._buiAuxRelayout then
-			button._buiAuxRelayout = true
-			button:HookScript('OnShow', RepositionAuxLater)
-			button:HookScript('OnHide', RepositionAuxLater)
-		end
-		return button:IsShown() and button or previous
-	end
-
-	function RestoreAuxButton(button)
-		UnskinAuxButton(button)
+	function ReleaseButton(button)
+		UndressButton(button)
 		if button._buiOrigParent then
 			button:SetParent(button._buiOrigParent)
 			button._buiOrigParent = nil
@@ -1612,19 +1547,32 @@ do
 	end
 end
 
-function RepositionAuxButtons()
+function LayoutButtons()
 	if not Enabled() or not chatPanel then return end
-	local previous = ChatFrame1._buiLock
+	buttonColumn:SetShown(not Config.chatHidden)
+	buttonColumn.copy:SetShown(Config.showCopyButton)
+	PlaceColumn()
+
+	local buttons = { buttonColumn.cog, buttonColumn.copy, buttonColumn.lock }
+	local function Adopt(...)
+		for index = 1, select('#', ...) do
+			local button = select(index, ...)
+			AdoptButton(button)
+			buttons[#buttons + 1] = button
+		end
+	end
 	if not Config.hideVoiceButtons then
-		previous = PlaceAuxButton(ChatFrameChannelButton, previous, 8)
-		previous = PlaceAuxButton(ChatFrameToggleVoiceDeafenButton, previous)
-		previous = PlaceAuxButton(ChatFrameToggleVoiceMuteButton, previous)
+		Adopt(ChatFrameChannelButton, ChatFrameToggleVoiceDeafenButton, ChatFrameToggleVoiceMuteButton)
 	end
-	if not Config.hideButtons then
-		previous = PlaceAuxButton(ChatFrameMenuButton, previous, 8)
-		previous = PlaceAuxButton(QuickJoinToastButton, previous)
+	if not Config.hideButtons then Adopt(ChatFrameMenuButton, QuickJoinToastButton) end
+
+	local offset = 0
+	for _, button in ipairs(buttons) do
+		button:ClearAllPoints()
+		button:SetPoint('TOP', buttonColumn, 'TOP', 0, -offset)
+		if button:IsShown() then offset = offset + BUTTON_SIZE + BUTTON_SPACING end
 	end
-	UpdateCornerButtons()
+	buttonColumn:SetHeight(offset - BUTTON_SPACING)
 end
 
 local function ApplyTimestampCVar()
@@ -1703,7 +1651,6 @@ local function ApplySettings()
 	ApplyPanelFill()
 	ApplyBorder()
 	ApplyTopStrip()
-	ApplyRightStrip()
 	NormalizeDock()
 	ApplyTimestampCVar()
 
@@ -1729,12 +1676,10 @@ local function ApplySettings()
 	RefreshTabs()
 	RefreshTabPulses()
 
-	RepositionAuxButtons()
-
-	UpdateCopyButton()
+	LayoutButtons()
 	UpdateMover()
 	UpdateSizer()
-	ChatFrame1._buiLock.Refresh()
+	buttonColumn.lock:Refresh()
 
 	if Config.mouseoverFade then StartFader() else StopFader() end
 end
@@ -1783,6 +1728,7 @@ local function ApplyChatHidden()
 		wipe(chatPreviouslyShown)
 		FCF_DockUpdate()
 	end
+	LayoutButtons()
 end
 
 local function InstallChat(chat)
@@ -1844,13 +1790,14 @@ local function InstallChat(chat)
 		if tab._buiChat then StyleTab(tab) end
 	end)
 
-	Hook(ChatAlertFrame, 'UpdateAnchors', RepositionAuxLater)
+	Hook(ChatAlertFrame, 'UpdateAnchors', LayoutButtonsLater)
 
 	local function ReassertNow()
 		if not Enabled() or GeometryMatches() then return end
 		RestoreGeometry()
 		NormalizeDock()
 		AnchorPanel()
+		PlaceColumn()
 		PositionEditBox(chat)
 		PositionScrollBar(chat)
 		UpdateMover()
@@ -1882,8 +1829,6 @@ local function EnableChat(chat)
 	if conflict then return end
 	if chatPanel then
 		chatPanel:Show()
-		chat._buiCog:Show()
-		chat._buiLock:Show()
 		for frameIndex = 1, #skinnedFrames do skinnedFrames[frameIndex]._buiSB:Show() end
 	end
 	SkinPanel()
@@ -1894,7 +1839,11 @@ local function EnableChat(chat)
 	ApplySettings()
 	if Config.chatHidden ~= chatHiddenActive then ApplyChatHidden() end
 	RestoreGeometry()
-	C_Timer.After(0.5, RestoreGeometry)
+	PlaceColumn()
+	C_Timer.After(0.5, function()
+		RestoreGeometry()
+		PlaceColumn()
+	end)
 end
 
 local function Deactivate()
@@ -1902,10 +1851,6 @@ local function Deactivate()
 	mover:Hide()
 	sizer:Hide()
 	StopFader()
-	local chat = ChatFrame1
-	chat._buiCog:Hide()
-	chat._buiCopy:Hide()
-	chat._buiLock:Hide()
 	for frameIndex = 1, #skinnedFrames do
 		local chatFrame = skinnedFrames[frameIndex]
 		chatFrame:SetAlpha(1)
@@ -1920,11 +1865,11 @@ local function Deactivate()
 		tab._buiFill:Hide()
 		tab._buiText:SetTextColor(NORMAL_FONT_COLOR:GetRGB())
 	end
-	RestoreAuxButton(ChatFrameMenuButton)
-	RestoreAuxButton(QuickJoinToastButton)
-	RestoreAuxButton(ChatFrameChannelButton)
-	RestoreAuxButton(ChatFrameToggleVoiceDeafenButton)
-	RestoreAuxButton(ChatFrameToggleVoiceMuteButton)
+	ReleaseButton(ChatFrameMenuButton)
+	ReleaseButton(QuickJoinToastButton)
+	ReleaseButton(ChatFrameChannelButton)
+	ReleaseButton(ChatFrameToggleVoiceDeafenButton)
+	ReleaseButton(ChatFrameToggleVoiceMuteButton)
 	ManageHidden(ChatFrameMenuButton, false)
 	ManageHidden(QuickJoinToastButton, false)
 	ManageHidden(ChatFrameChannelButton, false)
