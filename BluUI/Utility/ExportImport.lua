@@ -270,6 +270,7 @@ function ExportImport.RefreshAllModules()
 		BUI.CustomBars.RefreshAllBars()
 	end
 	if On('buffTracking') then BUI.BuffTracking.Display.RefreshAll() end
+	BUI.DamageMeter.Refresh()
 	BUI.Skinning.RefreshAll()
 	BUI.MoveFrames.Refresh()
 

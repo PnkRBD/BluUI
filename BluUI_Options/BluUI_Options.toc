@@ -17,6 +17,7 @@ Pages\Minimap.lua
 Pages\Datatext.lua
 Pages\SkinPages.lua
 Pages\Markers.lua
+Pages\DamageMeter.lua
 Pages\QualityOfLife.lua
 Pages\Appearance.lua
 Pages\SpellSearch.lua
