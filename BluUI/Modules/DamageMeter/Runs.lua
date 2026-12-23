@@ -11,6 +11,8 @@ local KEPT_RUNS = 3
 local MOST_SPELLS = 40
 -- the game needs a moment to roll the whole key into one fight
 local SETTLE = 2
+-- 30 seconds for the game to give up everybody's name
+local NAME_TRIES = 15
 
 local PLAYER_FIELDS = { 'name', 'sourceGUID', 'sourceCreatureID', 'classFilename', 'totalAmount', 'amountPerSecond', 'isLocalPlayer', 'deathTimeSeconds' }
 local SPELL_FIELDS = { 'spellID', 'totalAmount', 'amountPerSecond', 'creatureName' }
@@ -78,9 +80,11 @@ local function CopyList(fight, kind)
 	local saved = { players = {}, spells = {} }
 	for _, source in ipairs(ReadPlayers(fight, kind.type)) do
 		local player = Copy(source, PLAYER_FIELDS)
-		if player.name and (player.sourceGUID or player.sourceCreatureID) then
-			player.isSaved = true
-			table.insert(saved.players, player)
+		player.isSaved = true
+		-- never leave anybody out, a class says enough
+		player.name = player.name or LOCALIZED_CLASS_NAMES_MALE[player.classFilename] or UNKNOWN
+		table.insert(saved.players, player)
+		if player.sourceGUID or player.sourceCreatureID then
 			local key = KeyFor(player.sourceGUID, player.sourceCreatureID)
 			specIcons[key] = source.specIconID
 			-- dps and hps have the same spells as damage and healing
@@ -90,15 +94,14 @@ local function CopyList(fight, kind)
 	return saved
 end
 
--- a key ends up as one long fight. too short and it's just the last boss, then overall has to do
+-- a key ends up as one long fight, newest first or it finds the key before this one.
+-- too short and it's just the last boss, then overall has to do
 local function WholeKey(seconds)
-	local longest, length = nil, seconds / 2
-	for _, fight in ipairs(Meter.GetAvailableCombatSessions()) do
-		if fight.durationSeconds and fight.durationSeconds > length then
-			longest, length = fight.sessionID, fight.durationSeconds
-		end
+	local fights = Meter.GetAvailableCombatSessions()
+	for index = #fights, 1, -1 do
+		local length = fights[index].durationSeconds
+		if length and length > seconds / 2 then return fights[index].sessionID, length end
 	end
-	return longest, length
 end
 
 local function Save(name, keySeconds)
@@ -137,6 +140,14 @@ end
 
 local finished
 
+-- some names stay hidden a while longer than the numbers
+local function HidesNames(players)
+	for _, player in ipairs(players) do
+		if IsSecret(player.name) or IsSecret(player.sourceGUID) then return true end
+	end
+	return false
+end
+
 local SaveAndClear
 
 local function Wait()
@@ -144,9 +155,15 @@ local function Wait()
 end
 
 function SaveAndClear()
-	local first = ReadPlayers(nil, Fights.KINDS.damage.type)[1]
+	local players = ReadPlayers(nil, Fights.KINDS.damage.type)
+	local first = players[1]
 	-- still hidden while somebody is fighting
 	if InCombatLockdown() or first and IsSecret(first.totalAmount) then
+		Wait()
+		return
+	end
+	if finished.tries < NAME_TRIES and HidesNames(players) then
+		finished.tries = finished.tries + 1
 		Wait()
 		return
 	end
@@ -164,5 +181,6 @@ function Runs.Finish(event)
 	else
 		finished = { name = (GetInstanceInfo()) }
 	end
+	finished.tries = 0
 	Wait()
 end
