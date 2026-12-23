@@ -1,7 +1,6 @@
 local _, BUI = ...
 
 local BUILib = BluUI.BUILibClient
-local FONT = BUILib.Font
 local Skin = BUI.Skinning
 local Painter = BUI.Painter
 local Pixel = BUI.Pixel
@@ -69,11 +68,11 @@ end
 
 local function CreateRow(parent)
 	local row = Skin.CreateListRow(parent, ROW_HEIGHT, ICON_SIZE)
-	Pixel.ApplyFont(row.priceText, 11, FONT, '')
+	Pixel.ApplyFont(row.priceText, 11, BUILib.Font, '')
 	Painter.Text(row.nameText, 'skinText')
 
 	row.statusText = row:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(row.statusText, 9, FONT, '')
+	Pixel.ApplyFont(row.statusText, 9, BUILib.Font, '')
 	row.statusText:SetPoint('LEFT', row.iconBorder, 'RIGHT', Pixel.Scale(8), Pixel.Scale(-8))
 	Painter.Text(row.statusText, 'skinLabel')
 
@@ -189,7 +188,7 @@ local function BuildFrame()
 	frame.searchBox:SetPoint('RIGHT', frame.filterDD, 'LEFT', Pixel.Scale(-8), 0)
 
 	frame.countText = frame:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(frame.countText, 10, FONT, '')
+	Pixel.ApplyFont(frame.countText, 10, BUILib.Font, '')
 	frame.countText:SetPoint('TOPLEFT', Pixel.Scale(14), Pixel.Scale(-48))
 	Painter.Text(frame.countText, 'skinLabel')
 
@@ -200,7 +199,7 @@ local function BuildFrame()
 	frame.emptyText = Skin.CreateEmptyText(frame, contentArea)
 
 	frame.moneyText = frame:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(frame.moneyText, 11, FONT, '')
+	Pixel.ApplyFont(frame.moneyText, 11, BUILib.Font, '')
 	frame.moneyText:SetPoint('BOTTOMLEFT', Pixel.Scale(16), Pixel.Scale(20))
 	Painter.Text(frame.moneyText, 'skinText')
 

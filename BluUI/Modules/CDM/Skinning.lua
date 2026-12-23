@@ -424,28 +424,3 @@ function CDM.SkinIcon(icon, settings, key)
 	iconData.skinVer = CDM.state.skinVersion
 	ApplyGray(icon.Icon)
 end
-
-local function UnskinCooldown(icon)
-	local cooldown = icon.Cooldown
-	styled[cooldown] = nil
-	cooldown:SetAllPoints(icon)
-	cooldown:SetDrawSwipe(true)
-	cooldown:SetDrawBling(true)
-	cooldown:SetDrawEdge(true)
-	cooldown:SetReverse(false)
-	cooldown:SetHideCountdownNumbers(false)
-	cooldown:SetSwipeColor(0, 0, 0, 0.58)
-end
-
-function CDM.UnskinIcon(icon)
-	FrameData[icon].skinVer = nil
-	Pixel.HideBorder(icon)
-	icon:EnableMouse(true)
-	CDM.StopProcGlow(icon)
-	CDM.ShowBlizzardGlow(icon)
-
-	icon.Icon:SetAllPoints(icon)
-	icon.Icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	UnskinCooldown(icon)
-	if icon.CooldownFlash then icon.CooldownFlash:SetAlpha(1) end
-end

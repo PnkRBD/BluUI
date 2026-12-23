@@ -56,9 +56,7 @@ function CDM.Initialize()
 	for _, key in ipairs(CDM.VIEWER_KEYS) do CDM.CreateAnchor(key) end
 	CDM.RegisterEvents()
 	CDM.HookViewers()
-	for _, key in ipairs(CDM.VIEWER_KEYS) do
-		if CDM.IsViewerEnabled(key) then CDM.SaveToEditModeLayout(key) end
-	end
+	for _, key in ipairs(CDM.VIEWER_KEYS) do CDM.SaveToEditModeLayout(key) end
 
 	LayOutFirstTime()
 	StartExtras()

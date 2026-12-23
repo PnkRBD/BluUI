@@ -341,7 +341,20 @@ local function ScanRiders()
 	end
 end
 
+local function Uses(alert, icon)
+	return alert.live and (alert.glowsOnBuff and alert.stamps[icon] or alert.cooldownIcon == icon)
+end
+
+-- two alerts can light up the same icon, it goes dark with the last one
+local function ReleaseGlow(owner, icon)
+	for _, alert in pairs(alerts) do
+		if alert ~= owner and Uses(alert, icon) then return end
+	end
+	StopGlow(icon)
+end
+
 local function UpdateBuffGlows(alert, glows)
+	alert.glowsOnBuff = glows
 	for icon, entry in pairs(alert.found) do
 		local stamp = BuffStamp(icon)
 		if glows then UpdateGlow(icon, entry, stamp ~= alert.stamps[icon]) end
@@ -350,14 +363,14 @@ local function UpdateBuffGlows(alert, glows)
 	for icon in pairs(alert.stamps) do
 		if not alert.found[icon] then
 			alert.stamps[icon] = nil
-			StopGlow(icon)
+			ReleaseGlow(alert, icon)
 		end
 	end
 end
 
 local function UpdateCooldownGlow(alert, icon, entry, stamp)
 	local isNew = icon ~= alert.cooldownIcon or stamp ~= alert.cooldownStamp
-	if alert.cooldownIcon and icon ~= alert.cooldownIcon then StopGlow(alert.cooldownIcon) end
+	if alert.cooldownIcon and icon ~= alert.cooldownIcon then ReleaseGlow(alert, alert.cooldownIcon) end
 	alert.cooldownIcon, alert.cooldownStamp = icon, stamp
 	if icon then UpdateGlow(icon, entry, isNew) end
 end
@@ -380,9 +393,9 @@ end
 
 local function EndAlert(key, alert)
 	alert.live = false
-	for icon in pairs(alert.stamps) do StopGlow(icon) end
+	for icon in pairs(alert.stamps) do ReleaseGlow(alert, icon) end
 	wipe(alert.stamps)
-	if alert.cooldownIcon then StopGlow(alert.cooldownIcon) end
+	if alert.cooldownIcon then ReleaseGlow(alert, alert.cooldownIcon) end
 	alert.cooldownIcon = nil
 	HideMessage(key)
 
@@ -419,11 +432,12 @@ local QueueScan = BUI.Dispatcher.New(function()
 	for bar in CDM.BarItems() do ScanIcon(bar) end
 	ScanRiders()
 
-	for key, alert in pairs(alerts) do
-		if next(alert.found) then UpdateAlert(key, alert) end
-	end
+	-- the ones that ended first, their icon can already belong to the next
 	for key, alert in pairs(alerts) do
 		if alert.live and not next(alert.found) then EndAlert(key, alert) end
+	end
+	for key, alert in pairs(alerts) do
+		if next(alert.found) then UpdateAlert(key, alert) end
 	end
 end)
 

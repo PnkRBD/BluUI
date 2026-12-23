@@ -7,7 +7,6 @@ local ipairs = ipairs
 local BUILib = BluUI.BUILibClient or LibStub('BUILib')
 local LibSkin = BUILib.Skin
 local LibWidget = BUILib.Widget
-local FONT = BUILib.Font or STANDARD_TEXT_FONT
 local Skin = BUI.Skinning
 local Pixel = BUI.Pixel
 local Painter = BUI.Painter
@@ -163,11 +162,11 @@ end
 
 local function GetSkinFont()
 	local fontName = GetSettings().font
-	if fontName == BUI.C.GLOBAL_OPTION then return BUI.GetGlobalFont() or FONT end
+	if fontName == BUI.C.GLOBAL_OPTION then return BUI.GetGlobalFont() or BUILib.Font end
 	if fontName ~= LIBRARY_FONT_OPTION then
-		return sharedMedia:Fetch('font', fontName, true) or FONT
+		return sharedMedia:Fetch('font', fontName, true) or BUILib.Font
 	end
-	return BUI.WindowFont() or FONT
+	return BUI.WindowFont() or BUILib.Font
 end
 
 local function ApplySkinFont(fontString, role)
@@ -919,12 +918,12 @@ function QuestItem.Ensure()
 	button.cooldown = cooldown
 
 	local hotkey = button:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(hotkey, BAR_LABEL_SIZE, FONT, 'OUTLINE')
+	Pixel.ApplyFont(hotkey, BAR_LABEL_SIZE, BUILib.Font, 'OUTLINE')
 	hotkey:SetPoint('TOPRIGHT', button, 'TOPRIGHT', -Pixel.Scale(2), -Pixel.Scale(3))
 	button.hotkey = hotkey
 
 	local count = button:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(count, BAR_LABEL_SIZE, FONT, 'OUTLINE')
+	Pixel.ApplyFont(count, BAR_LABEL_SIZE, BUILib.Font, 'OUTLINE')
 	count:SetPoint('BOTTOMRIGHT', button, 'BOTTOMRIGHT', -Pixel.Scale(2), Pixel.Scale(3))
 	button.count = count
 
@@ -1674,7 +1673,7 @@ local function SkinBar(bar, thin)
 	if thin then
 		Sections.ThinBar(bar)
 	elseif label then
-		Pixel.ApplyFont(label, BAR_LABEL_SIZE, FONT, 'OUTLINE')
+		Pixel.ApplyFont(label, BAR_LABEL_SIZE, BUILib.Font, 'OUTLINE')
 		label:ClearAllPoints()
 		label:SetPoint('CENTER', bar, 'CENTER', 0, 0)
 	end
@@ -1738,7 +1737,7 @@ local function SkinItemButton(button)
 	glow:SetPoint('TOPLEFT', button, 'TOPLEFT', -outset, outset)
 	glow:SetPoint('BOTTOMRIGHT', button, 'BOTTOMRIGHT', outset, -outset)
 
-	Pixel.ApplyFont(button.Count, BAR_LABEL_SIZE, FONT, 'OUTLINE')
+	Pixel.ApplyFont(button.Count, BAR_LABEL_SIZE, BUILib.Font, 'OUTLINE')
 end
 
 local function PaintCheck(icon)

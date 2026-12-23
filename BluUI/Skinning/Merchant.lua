@@ -3,7 +3,6 @@ local _, BUI = ...
 local BUILib = BluUI.BUILibClient
 local Widget = BUILib.Widget
 local Controls = BUILib.Controls
-local FONT = BUILib.Font
 local Skin = BUI.Skinning
 local Painter = BUI.Painter
 local Pixel = BUI.Pixel
@@ -232,7 +231,7 @@ local function CreateIconLabel(parent, fontSize)
 	Skin.CropIcon(frame.icon)
 
 	frame.qtyText = frame:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(frame.qtyText, fontSize or 10, FONT, '')
+	Pixel.ApplyFont(frame.qtyText, fontSize or 10, BUILib.Font, '')
 	frame.qtyText:SetPoint('LEFT', frame.icon, 'RIGHT', Pixel.Scale(2), 0)
 	Painter.Text(frame.qtyText, 'skinText')
 
@@ -399,7 +398,7 @@ local function CreateBuyRow(parent)
 	row.nameText:SetPoint('RIGHT', row, 'RIGHT', Pixel.Scale(-170), 0)
 
 	row.stockText = row:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(row.stockText, 9, FONT, '')
+	Pixel.ApplyFont(row.stockText, 9, BUILib.Font, '')
 	row.stockText:SetPoint('LEFT', row.nameText, 'RIGHT', Pixel.Scale(4), 0)
 	Painter.Text(row.stockText, 'skinLabel')
 
@@ -566,7 +565,7 @@ local function BuildFrame()
 	local titleBar = frame.titleBar
 
 	frame.countText = titleBar:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(frame.countText, 11, FONT, '')
+	Pixel.ApplyFont(frame.countText, 11, BUILib.Font, '')
 	frame.countText:SetPoint('RIGHT', titleBar.closeBtn.frame, 'LEFT', Pixel.Scale(-12), 0)
 	Painter.Text(frame.countText, 'skinLabel')
 
@@ -649,7 +648,7 @@ local function BuildFrame()
 	frame.buybackAllBtn:Hide()
 
 	frame.emptyText = contentArea:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(frame.emptyText, 13, FONT, '')
+	Pixel.ApplyFont(frame.emptyText, 13, BUILib.Font, '')
 	frame.emptyText:SetPoint('CENTER', 0, Pixel.Scale(20))
 	Painter.Text(frame.emptyText, 'skinLabel')
 	frame.emptyText:Hide()
@@ -666,7 +665,7 @@ local function BuildFrame()
 	frame.sellJunk:SetFrameLevel(frame:GetFrameLevel() + 10)
 
 	frame.moneyText = frame:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(frame.moneyText, 11, FONT, '')
+	Pixel.ApplyFont(frame.moneyText, 11, BUILib.Font, '')
 	frame.moneyText:SetPoint('BOTTOMLEFT', Pixel.Scale(16), Pixel.Scale(20))
 	Painter.Text(frame.moneyText, 'skinText')
 

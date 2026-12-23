@@ -220,7 +220,7 @@ end
 local function StripArt(icon)
 	for _, region in ipairs({ icon:GetRegions() }) do
 		local atlas = region:IsObjectType('Texture') and region:GetAtlas()
-		if atlas and atlas:find(ART_PREFIX) then
+		if atlas and atlas:find(ART_PREFIX, 1, true) then
 			region:SetTexture(nil)
 			region:SetAtlas(nil)
 			region:Hide()

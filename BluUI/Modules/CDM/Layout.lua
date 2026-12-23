@@ -102,13 +102,13 @@ end
 
 function CDM.HideWhenZeroChanged(key)
 	local settings = CDM.GetSettings(key)
-	if not settings.enabled or not CDM.Viewer(key):IsShown() then return false end
+	if not CDM.IsViewerEnabled(key) or not CDM.Viewer(key):IsShown() then return false end
 
 	local hideWhenZero = CDM.GetHideWhenZero(settings)
-	for index, icon in ipairs(CDM.GetViewerIcons(key)) do
+	for _, icon in ipairs(CDM.GetViewerIcons(key)) do
 		local baseID, overrideID = EntryIDs(icon)
 		local entryID = baseID or overrideID
-		if entryID and hideWhenZero[entryID] and not settings.hiddenSlots[index] then
+		if entryID and hideWhenZero[entryID] then
 			local iconData = FrameData[icon]
 			local isZero = CountLeft(iconData, iconData.customSpellID or entryID) == 0
 			if iconData.zeroHidden ~= isZero then return true end
@@ -176,19 +176,19 @@ local visible = {}
 -- sorts out who gets a place, the rest gets hidden
 local function FilterIcons(key, anchor, settings)
 	local isBuff = key == 'buffs'
-	local hiddenIcons, hiddenSlots = CDM.GetHiddenIcons(settings), settings.hiddenSlots
+	local hiddenIcons = CDM.GetHiddenIcons(settings)
 	local showOnlyOnCD, hideWhenZero = CDM.GetShowOnlyOnCD(settings), CDM.GetHideWhenZero(settings)
-	local most = CDM.RowCapacity(settings, not isBuff) or math.huge
+	local most = CDM.RowCapacity(settings) or math.huge
 	local tooltips = BUI.GetDB().cdm.showTooltips ~= false
 
 	wipe(visible)
-	for index, icon in ipairs(CDM.GetViewerIcons(key)) do
+	for _, icon in ipairs(CDM.GetViewerIcons(key)) do
 		local baseID, overrideID = EntryIDs(icon)
 		local iconData, entryID = FrameData[icon], baseID or overrideID
 		local spellID = iconData.customSpellID or entryID
-		local hide = hiddenSlots[index] or IsHiddenByUser(key, hiddenIcons, baseID, overrideID)
+		local hide = IsHiddenByUser(key, hiddenIcons, baseID, overrideID)
 			or not isBuff and IsUnwanted(icon, settings, showOnlyOnCD, entryID, spellID)
-		if not isBuff and not hiddenSlots[index] and entryID and hideWhenZero[entryID] then
+		if not isBuff and entryID and hideWhenZero[entryID] then
 			iconData.zeroHidden = CountLeft(iconData, spellID) == 0
 			hide = hide or iconData.zeroHidden
 		end
@@ -239,15 +239,12 @@ end
 local rows = {}
 local widest = 0
 
-local function FillRows(settings, count, isBuff)
+local function FillRows(settings, count)
 	local perRow = settings.iconsPerRow > 0 and settings.iconsPerRow or count
-	local row2, row3 = settings.row2Count, settings.row3Count
-	if isBuff then row2, row3 = nil, nil end
-
 	wipe(rows)
 	widest = 0
 	while count > 0 do
-		local size = CDM.NextRowSize(#rows + 1, count, perRow, row2, row3)
+		local size = CDM.NextRowSize(#rows + 1, count, perRow, settings.row2Count, settings.row3Count)
 		rows[#rows + 1] = size
 		widest = math.max(widest, size)
 		count = count - size
@@ -281,7 +278,6 @@ local function SizeAnchor(anchor, settings, isBuff)
 	anchor._bottomEdgeOffset = growUp and 0 or overhang
 
 	anchor._row1W, anchor._row1CenterOffsetX = RowShape(anchor, settings, 1)
-	if vertical and settings.iconsPerRow > 0 then anchor._row1W = Span(rows[1], width, spacing) end
 	anchor._topRowW, anchor._topRowCenterOffsetX = RowShape(anchor, settings, growUp and #rows or 1)
 	anchor._bottomRowW, anchor._bottomRowCenterOffsetX = RowShape(anchor, settings, growUp and 1 or #rows)
 	if isBuff then anchor._row1CenterOffsetX, anchor._topRowCenterOffsetX, anchor._bottomRowCenterOffsetX = 0, 0, 0 end
@@ -332,19 +328,24 @@ local function PlaceGrid(anchor, settings, alpha)
 	end
 end
 
--- buffs are one row out of the middle, however many rows are set
-local function PlaceBuffs(anchor, settings, count, alpha)
+-- buffs grow out of the middle, every row for itself
+local function PlaceBuffs(anchor, settings, alpha)
 	local width, height, spacing = anchor._cachedScaledW, anchor._cachedScaledH, anchor._cachedScaledSpacing
 	local stepX, stepY = Pixel.Snap(width + spacing), Pixel.Snap(height + spacing)
-	local startX = Pixel.Snap(-((count - 1) * stepX) / 2)
-	if settings.vertical then startX, stepX = 0, 0 else stepY = 0 end
 	if settings.rowGrowth ~= 'Up' then stepY = -stepY end
 
-	for index = 1, count do
-		local x, y = startX + (index - 1) * stepX, (index - 1) * stepY
-		local left = Pixel.Snap(anchor._layoutW / 2 + x - width / 2)
-		local top = Pixel.Snap(anchor._layoutH / 2 - y - height / 2)
-		PlaceIcon(visible[index], anchor, left, top, alpha)
+	local first = 0
+	for row, size in ipairs(rows) do
+		local across = settings.vertical and #rows or size
+		local startX = Pixel.Snap(-((across - 1) * stepX) / 2)
+		for index = 0, size - 1 do
+			local column, line = index, row - 1
+			if settings.vertical then column, line = line, column end
+			local left = Pixel.Snap(anchor._layoutW / 2 + startX + column * stepX - width / 2)
+			local top = Pixel.Snap(anchor._layoutH / 2 - line * stepY - height / 2)
+			PlaceIcon(visible[first + index + 1], anchor, left, top, alpha)
+		end
+		first = first + size
 	end
 end
 
@@ -352,15 +353,17 @@ local function LayBuffs(anchor, settings, count)
 	if count == 0 then return anchor:Hide() end
 	if not anchor._opacityHidden then anchor:Show() end
 	for _, icon in ipairs(visible) do CDM.SkinIcon(icon, settings, 'buffs') end
-	PlaceBuffs(anchor, settings, count, CDM.GetContextualOpacity() / 100)
+	PlaceBuffs(anchor, settings, CDM.GetContextualOpacity() / 100)
 end
 
 function CDM.CenterBuffsNow()
 	local anchor, settings = CDM.Anchors.buffs, CDM.GetSettings('buffs')
-	if not anchor or not settings.enabled then return end
+	if not anchor or not CDM.IsViewerEnabled('buffs') then return end
 	Measure(anchor, settings)
 	CDM.InvalidateIconCache('buffs')
-	LayBuffs(anchor, settings, FilterIcons('buffs', anchor, settings))
+	local count = FilterIcons('buffs', anchor, settings)
+	FillRows(settings, count)
+	LayBuffs(anchor, settings, count)
 end
 
 CDM.MarkBuffCenterDirty = BUI.Dispatcher.New(CDM.CenterBuffsNow)
@@ -368,7 +371,7 @@ CDM.MarkBuffCenterDirty = BUI.Dispatcher.New(CDM.CenterBuffsNow)
 -- true when the buffs got their places, so nobody has to do them again
 function CDM.ApplyIconPositions(key)
 	local anchor, settings = CDM.Anchors[key], CDM.GetSettings(key)
-	if not anchor or not settings.enabled then return end
+	if not anchor or not CDM.IsViewerEnabled(key) then return end
 	local isBuff = key == 'buffs'
 	if isBuff then HideInactiveBuffs(anchor, CDM.GetHiddenIcons(settings)) end
 	Measure(anchor, settings)
@@ -379,7 +382,7 @@ function CDM.ApplyIconPositions(key)
 	local count = FilterIcons(key, anchor, settings)
 	if count == 0 then return anchor:Hide() end
 
-	FillRows(settings, count, isBuff)
+	FillRows(settings, count)
 	SizeAnchor(anchor, settings, isBuff)
 	CDM.ApplyAnchorPosition(key)
 	if isBuff then

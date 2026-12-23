@@ -2,11 +2,13 @@ local _, BUI = ...
 
 local CDM = BUI.CDM
 local Pixel = BUI.Pixel
+local Events = BUI.Events
 local FrameData = CDM.FrameData
 local GetFrameData = CDM.GetFrameData
 local GlowManager = BUI.GlowManager
 
 local GLOW_KEY = 'BUI_CDMProc'
+local WAIT_KEY = 'CDM.Glow.Wait'
 local NO_TUNING = {}
 
 CDM.GLOW_LAYER = 15
@@ -33,7 +35,7 @@ function CDM.HideBlizzardGlow(icon)
 	alert.ProcStartFlipbook:Hide()
 end
 
-function CDM.ShowBlizzardGlow(icon)
+local function ShowBlizzardGlow(icon)
 	local alert = icon.SpellActivationAlert
 	if not alert then return end
 	alert:Show()
@@ -119,9 +121,28 @@ function CDM.StopProcGlow(icon)
 	frameData.procGlow = nil
 end
 
+local isWaiting = false
+
+local TryAgain = BUI.Dispatcher.New(function()
+	if not isWaiting or CDM.HighlightsSuppressed() then return end
+	isWaiting = false
+	Events:UnregisterAll(WAIT_KEY)
+	CDM.ForAllIcons(function(icon) CDM.ResumeProcGlow(icon, FrameData[icon]) end)
+end)
+
+-- nothing glows while you cast outside a fight, so it has to start after
+local function WaitForCast()
+	if isWaiting then return end
+	isWaiting = true
+	Events:RegisterUnit('UNIT_SPELLCAST_STOP', 'player', WAIT_KEY, TryAgain)
+	Events:RegisterUnit('UNIT_SPELLCAST_CHANNEL_STOP', 'player', WAIT_KEY, TryAgain)
+	for _, event in ipairs({ 'PLAYER_REGEN_DISABLED', 'PLAYER_ALIVE', 'PLAYER_UNGHOST' }) do Events:Register(event, WAIT_KEY, TryAgain) end
+end
+
 local function StartBlizzardProc(icon, frameData)
 	CDM.HideBlizzardGlow(icon)
 	if frameData.hidden or frameData.parked then return end
+	if CDM.HighlightsSuppressed() then return WaitForCast() end
 	CDM.StartProcGlow(icon)
 	frameData.procGlow = frameData.glowActive
 end
@@ -133,12 +154,14 @@ end
 
 local function RestartGlow(icon)
 	local frameData = FrameData[icon]
-	if not frameData.procGlow then return end
+	-- that one belongs to an alert
+	if frameData.glowActive and not frameData.procGlow then return end
+	if not frameData.procPending then return end
 	CDM.StopProcGlow(icon)
 	if GlowSettings().enabled then
 		StartBlizzardProc(icon, frameData)
 	else
-		CDM.ShowBlizzardGlow(icon)
+		ShowBlizzardGlow(icon)
 	end
 end
 

@@ -45,7 +45,7 @@ end
 
 -- same spell, but the icon could have moved
 CDM.RecheckAssistHighlight = BUI.Dispatcher.New(function()
-	litSpell = nil
+	litSpell = false
 	HighlightSuggestion()
 end)
 

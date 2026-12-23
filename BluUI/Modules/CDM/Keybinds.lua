@@ -52,7 +52,8 @@ local mainBar
 -- spell or item id to its bind, false when there is none
 local binds = {}
 local rawKeys = {}
-local macroBinds, itemSlots
+local macroNames, itemSlots
+local macroSpells, macroItems = {}, {}
 local macroSlots, slotsWithItems = {}, {}
 
 local function OverridePage()
@@ -124,7 +125,9 @@ local function SpellVariants(spellID)
 end
 
 local function ForgetMacros()
-	macroBinds = nil
+	macroNames = nil
+	wipe(macroSpells)
+	wipe(macroItems)
 	wipe(macroSlots)
 end
 
@@ -207,26 +210,21 @@ local function ForgetChangedSlots()
 	return true
 end
 
-local function Remember(id, bind)
-	binds[id] = binds[id] or bind
-end
-
-local function RememberSpell(spellID, bind)
-	for _, variant in ipairs(SpellVariants(spellID)) do Remember(variant, bind) end
+local function RememberSpell(known, spellID, bind)
+	for _, variant in ipairs(SpellVariants(spellID)) do known[variant] = known[variant] or bind end
 end
 
 local function RememberName(name, bind)
 	name = name:lower()
-	macroBinds[name] = macroBinds[name] or bind
+	macroNames[name] = macroNames[name] or bind
 end
 
 local function RememberMacroSpell(spellID, bind)
-	RememberSpell(spellID, bind)
+	RememberSpell(macroSpells, spellID, bind)
 	local name = C_Spell.GetSpellName(spellID)
 	if name then RememberName(name, bind) end
 end
 
--- only the first line that casts something
 local function MacroSpells(body)
 	local names = {}
 	for line in body:gmatch('[^\r\n]+') do
@@ -237,7 +235,6 @@ local function MacroSpells(body)
 				local name = strtrim(part)
 				if name ~= '' then names[#names + 1] = name end
 			end
-			return names
 		end
 	end
 	return names
@@ -267,18 +264,18 @@ local function ReadMacro(slot, actionID)
 	if spellID then RememberMacroSpell(spellID, bind) end
 	local _, itemLink = GetMacroItem(index)
 	local itemID = itemLink and C_Item.GetItemInfoInstant(itemLink)
-	if itemID then Remember(itemID, bind) end
+	if itemID then macroItems[itemID] = macroItems[itemID] or bind end
 
 	for _, name in ipairs(MacroSpells(GetMacroBody(index) or '')) do
 		RememberName(name, bind)
 		local namedID = SpellFromName(name)
-		if namedID and binds[namedID] == nil then RememberMacroSpell(namedID, bind) end
+		if namedID and not macroSpells[namedID] then RememberMacroSpell(namedID, bind) end
 	end
 end
 
 local function ReadMacros()
-	if macroBinds then return end
-	macroBinds = {}
+	if macroNames then return end
+	macroNames = {}
 	for slot = 1, SLOT_COUNT do
 		local kind, id = SlotAction(slot)
 		if kind == 'macro' and id then ReadMacro(slot, id) end
@@ -303,18 +300,18 @@ local function FindSpellBind(spellID)
 	for _, variant in ipairs(variants) do
 		local bind = ShortestBind(C_ActionBar.FindSpellActionButtons(variant) or {})
 		if bind then
-			RememberSpell(spellID, bind)
+			RememberSpell(binds, spellID, bind)
 			return bind
 		end
 	end
 
 	ReadMacros()
-	if binds[spellID] then return binds[spellID] end
+	if macroSpells[spellID] then return macroSpells[spellID] end
 	for _, variant in ipairs(variants) do
 		local name = C_Spell.GetSpellName(variant)
-		local bind = name and macroBinds[name:lower()]
+		local bind = name and macroNames[name:lower()]
 		if bind then
-			RememberSpell(spellID, bind)
+			RememberSpell(binds, spellID, bind)
 			return bind
 		end
 	end
@@ -331,14 +328,12 @@ local function FindItemBind(itemID)
 	if bind then return bind end
 
 	ReadMacros()
-	return binds[itemID] or ShortestBind(SlotsWithItem(itemID))
+	return macroItems[itemID] or ShortestBind(SlotsWithItem(itemID))
 end
 
 local function ItemBind(itemID)
-	if binds[itemID] ~= nil then return binds[itemID] end
-	local bind = FindItemBind(itemID) or false
-	Remember(itemID, bind)
-	return bind
+	if binds[itemID] == nil then binds[itemID] = FindItemBind(itemID) or false end
+	return binds[itemID]
 end
 
 local function IconIDs(icon)
@@ -399,7 +394,7 @@ end
 
 local function ShowsKeybinds(viewerKey)
 	local settings = CDM.GetSettings(viewerKey)
-	return settings.enabled and settings.showKeybinds
+	return CDM.IsViewerEnabled(viewerKey) and settings.showKeybinds
 end
 
 local function UpdateViewer(viewerKey)

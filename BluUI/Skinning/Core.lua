@@ -997,16 +997,17 @@ local function Hide(texture)
 	texture:SetAlpha(0)
 end
 
--- hand it a context's Fade and Blizzard's bar comes back when the skin goes off
-function Skin.TipSliderTrack(slider, Fade)
-	if not slider or slider._buiTrack then return end
-	Fade = Fade or Hide
+-- hand it a context and Blizzard's bar comes back when the skin goes off
+function Skin.TipSliderTrack(slider, context)
+	if not slider then return end
+	local Fade, Own = context and context.Fade or Hide, context and context.Own or Keep
 	local thumb = slider.Thumb or slider.GetThumbTexture and slider:GetThumbTexture()
 	for _, region in ipairs({ slider:GetRegions() }) do
 		if region ~= thumb and IsArt(region) then Fade(region) end
 	end
+	if slider._buiTrack then return end
 
-	local track = Keep(slider:CreateTexture(nil, 'BACKGROUND'))
+	local track = Own(slider:CreateTexture(nil, 'BACKGROUND'))
 	track:SetHeight(2)
 	track:SetPoint('LEFT', slider, 'LEFT', 0, 0)
 	track:SetPoint('RIGHT', slider, 'RIGHT', 0, 0)
@@ -1014,11 +1015,11 @@ function Skin.TipSliderTrack(slider, Fade)
 	slider._buiTrack = track
 	if not thumb then return end
 
-	local fill = Keep(slider:CreateTexture(nil, 'BACKGROUND', nil, 1))
+	local fill = Own(slider:CreateTexture(nil, 'BACKGROUND', nil, 1))
 	fill:SetHeight(2)
 	fill:SetPoint('LEFT', track, 'LEFT', 0, 0)
 	fill:SetPoint('RIGHT', thumb, 'CENTER', 0, 0)
-	Skin.SelectedTexture(fill, 1)
+	Painter.Fill(fill, 'skinTitle')
 end
 
 local THUMB_ALPHA = { rest = 0.35, hover = 0.6, drag = 0.85 }
@@ -1036,9 +1037,11 @@ local function ScrollThumb(thumb)
 	local fill = Keep(thumb:CreateTexture(nil, 'OVERLAY'))
 	fill:SetPoint('TOPLEFT', thumb, 'TOPLEFT', 1, 0)
 	fill:SetPoint('BOTTOMRIGHT', thumb, 'BOTTOMRIGHT', -1, 0)
-	local isDragging = false
+	local isDragging, shownAlpha = false, THUMB_ALPHA.rest
 	local function Paint(alpha)
-		if not isDragging then Skin.SelectedTexture(fill, alpha) end
+		if isDragging then return end
+		shownAlpha = alpha
+		Skin.SelectedTexture(fill, alpha)
 	end
 	thumb:HookScript('OnEnter', function() Paint(THUMB_ALPHA.hover) end)
 	thumb:HookScript('OnLeave', function() Paint(THUMB_ALPHA.rest) end)
@@ -1050,7 +1053,7 @@ local function ScrollThumb(thumb)
 		isDragging = false
 		Paint(thumb:IsMouseOver() and THUMB_ALPHA.hover or THUMB_ALPHA.rest)
 	end)
-	Paint(THUMB_ALPHA.rest)
+	Painter.Custom(fill, function() Skin.SelectedTexture(fill, shownAlpha) end)
 end
 
 local function ScrollBar(scrollBar, keepThumb)
@@ -1651,9 +1654,9 @@ local function AddControls(context)
 
 	function context.Shell(frame, inset)
 		if not frame then return end
+		if not shelled[frame] then Skin.HideHelpButtons(frame) end
 		shelled[frame] = true
 		Skin.TipShell(frame, inset)
-		Skin.HideHelpButtons(frame)
 	end
 
 	function context.Card(row, inset)

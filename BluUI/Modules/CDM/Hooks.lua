@@ -182,24 +182,9 @@ local function HookViewer(viewer, key)
 	CDM.MarkDirty(key)
 end
 
-local function RestoreViewer(viewer, key)
-	if not FrameData[viewer] then return end
-	local icons, count = CDM.GetTrackedIcons(key)
-	for index = 1, count do
-		local icon = icons[index]
-		local iconData = FrameData[icon]
-		iconData.anchor, iconData.parked = nil, nil
-		iconData.hidden, iconData.hiddenParked = nil, nil
-		iconData.sizeW, iconData.sizeH = nil, nil
-		icon:SetAlpha(1)
-		CDM.UnskinIcon(icon)
-	end
-end
-
 function CDM.HookViewers()
 	for _, key in ipairs(CDM.VIEWER_KEYS) do
-		local viewer = CDM.Viewer(key)
-		if CDM.IsViewerEnabled(key) then HookViewer(viewer, key) else RestoreViewer(viewer, key) end
+		if CDM.IsViewerEnabled(key) then HookViewer(CDM.Viewer(key), key) end
 	end
 end
 

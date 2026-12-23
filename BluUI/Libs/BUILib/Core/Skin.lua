@@ -111,6 +111,8 @@ end
 
 local aligners = setmetatable({}, { __mode = 'k' })
 local alignQueued = false
+local everythingMoved = false
+local movedHosts = {}
 
 function Skin.PixelRect(region)
 	local left, right, top, bottom = region:GetLeft(), region:GetRight(), region:GetTop(), region:GetBottom()
@@ -134,22 +136,58 @@ local function AlignHost(host)
 	for entryIndex = 1, #entries do Align(entries[entryIndex]) end
 end
 
-local function AlignAll()
-	alignQueued = false
-	for host in pairs(aligners) do
-		if host:IsVisible() then AlignHost(host) end
+local function SaveSpot(host)
+	local entries = aligners[host]
+	entries.left, entries.right, entries.top, entries.bottom, entries.pixel = Skin.PixelRect(host)
+end
+
+local function HasMoved(host)
+	local entries = aligners[host]
+	local left, right, top, bottom, pixel = Skin.PixelRect(host)
+	return not left or entries.left ~= left or entries.right ~= right or entries.top ~= top or entries.bottom ~= bottom or entries.pixel ~= pixel
+end
+
+local function AnyMoved(hosts)
+	for host in pairs(hosts) do
+		if HasMoved(host) then return true end
+	end
+	return false
+end
+
+-- anything can hang off a host that moved, so then all of them get a look. a SetPoint to the same spot is only about itself
+local function AlignMoved()
+	local moved = movedHosts
+	local hosts = (everythingMoved or AnyMoved(moved)) and aligners or moved
+	alignQueued, everythingMoved, movedHosts = false, false, {}
+	for host in pairs(hosts) do
+		if host:IsVisible() then
+			AlignHost(host)
+			SaveSpot(host)
+		else
+			aligners[host].left = nil
+		end
 	end
 end
 
-function Skin.QueuePixelAlign()
+local function QueueAlign()
 	if alignQueued then return end
 	alignQueued = true
-	C_Timer.After(0, AlignAll)
+	C_Timer.After(0, AlignMoved)
+end
+
+function Skin.QueuePixelAlign()
+	everythingMoved = true
+	QueueAlign()
+end
+
+local function OnHostMoved(host)
+	movedHosts[host] = true
+	QueueAlign()
 end
 
 local function OnHostSizeChanged(host)
 	AlignHost(host)
-	Skin.QueuePixelAlign()
+	OnHostMoved(host)
 end
 
 function Skin.PixelAlign(host, region, apply)
@@ -159,12 +197,13 @@ function Skin.PixelAlign(host, region, apply)
 		aligners[host] = entries
 		host:HookScript('OnShow', AlignHost)
 		host:HookScript('OnSizeChanged', OnHostSizeChanged)
-		hooksecurefunc(host, 'SetPoint', Skin.QueuePixelAlign)
+		hooksecurefunc(host, 'SetPoint', OnHostMoved)
+		SaveSpot(host)
 	end
 	local entry = { region = region, apply = apply, last = {} }
 	entries[#entries + 1] = entry
 	Align(entry, true)
-	Skin.QueuePixelAlign()
+	OnHostMoved(host)
 	return entry
 end
 
@@ -388,6 +427,7 @@ end
 
 function Skin.RefreshTabStyle(style)
 	local fonts = style.fonts
+	for _, font in pairs(fonts) do BUILib.WriteFont(font, BUILib.Font, style.fontSize, '') end
 	TintFont(fonts.rest, style.restText)
 	TintFont(fonts.hover, style.hoverText)
 	TintFont(fonts.selected, style.hoverText)

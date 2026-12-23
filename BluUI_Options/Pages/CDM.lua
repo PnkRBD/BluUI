@@ -128,12 +128,10 @@ local function LiveIcons(viewerKey, viewerSettings)
 	local module = CDM()
 	local icons = module.GetViewerIcons(viewerKey)
 	if #icons == 0 then return nil end
-	local hiddenSlots = viewerSettings.hiddenSlots
 	local hiddenIcons = module.GetHiddenIcons(viewerSettings)
 	local results = {}
-	for index, icon in ipairs(icons) do
-		local hidden = hiddenSlots[index] or module.IsIconHiddenByUser(viewerKey, hiddenIcons, icon)
-		if not hidden then
+	for _, icon in ipairs(icons) do
+		if not module.IsIconHiddenByUser(viewerKey, hiddenIcons, icon) then
 			local info = icon.cooldownInfo
 			local spellID = info and BUI.Tools.SafeNum(info.overrideSpellID or info.spellID)
 			local frameData = module.FrameData[icon]
@@ -442,12 +440,7 @@ local function CreateViewerMock(stage, withKeybinds)
 		self.slotRects = slotRects
 
 		local perRow = viewerSettings.iconsPerRow > 0 and viewerSettings.iconsPerRow or count
-		local numRows, maxCols
-		if viewerKey == 'buffs' then
-			numRows, maxCols = module.RowMetrics(count, perRow)
-		else
-			numRows, maxCols = module.RowMetrics(count, perRow, viewerSettings.row2Count, viewerSettings.row3Count)
-		end
+		local numRows, maxCols = module.RowMetrics(count, perRow, viewerSettings.row2Count, viewerSettings.row3Count)
 		if numRows < 1 or maxCols < 1 then return self:Hide() end
 
 		local stepX, stepY = iconWidth + spacing, iconHeight + spacing
@@ -465,12 +458,7 @@ local function CreateViewerMock(stage, withKeybinds)
 		local growUp = viewerSettings.rowGrowth == 'Up'
 		local iconIndex, remaining = 0, count
 		for row = 1, numRows do
-			local rowCount
-			if viewerKey == 'buffs' then
-				rowCount = module.NextRowSize(row, remaining, perRow)
-			else
-				rowCount = module.NextRowSize(row, remaining, perRow, viewerSettings.row2Count, viewerSettings.row3Count)
-			end
+			local rowCount = module.NextRowSize(row, remaining, perRow, viewerSettings.row2Count, viewerSettings.row3Count)
 			if rowCount <= 0 then break end
 			remaining = remaining - rowCount
 			local slot = growUp and (numRows - row) or (row - 1)

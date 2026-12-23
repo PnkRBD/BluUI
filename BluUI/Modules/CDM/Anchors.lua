@@ -115,6 +115,7 @@ local function SaveWaiting()
 end
 
 function CDM.SaveToEditModeLayout(key)
+	if not CDM.IsViewerEnabled(key) then return end
 	waiting[key] = true
 	BUI.Tools.ReplaceTimer(timers, 'save', SAVE_DELAY, SaveWaiting)
 end

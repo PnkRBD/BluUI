@@ -7,7 +7,6 @@ local BUILib = BluUI.BUILibClient
 local Controls = BUILib.Controls
 local Motion = BUILib.Motion
 
-local FONT = BUILib.Font
 local PALETTE = Skin.PALETTE
 
 local SCROLL_BAR_WIDTH = 6
@@ -16,7 +15,7 @@ local THUMB_HOVER = { 0.5, 0.5, 0.5, 0.9 }
 
 local function Label(parent, size, role)
 	local label = parent:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(label, size, FONT, '')
+	Pixel.ApplyFont(label, size, BUILib.Font, '')
 	Painter.Text(label, role)
 	return label
 end
@@ -244,7 +243,7 @@ function Skin.CreateSearchBox(parent, width, onSearch)
 	local editBox = CreateFrame('EditBox', nil, box)
 	editBox:SetAllPoints()
 	editBox:SetTextInsets(8, 8, 0, 0)
-	Pixel.ApplyFont(editBox, 11, FONT, '')
+	Pixel.ApplyFont(editBox, 11, BUILib.Font, '')
 	Painter.Text(editBox, 'skinText')
 	editBox:SetAutoFocus(false)
 	editBox:SetScript('OnTextChanged', function(_, userInput)
@@ -309,7 +308,7 @@ end
 
 local KIT_ROLES = { page = 'skinBackground', edge = 'skinBorder', rule = 'skinBorder', text = 'skinText', muted = 'skinLabel', faint = 'skinLabel' }
 local kitBinds = setmetatable({}, { __mode = 'k' })
-local KitWindow = { font = FONT, frame = UIParent }
+local KitWindow = setmetatable({ frame = UIParent }, { __index = function(_, key) return key == 'font' and BUILib.Font or nil end })
 
 function KitWindow:Paint(region, role)
 	if type(role) == 'function' then return Painter.Custom(region, role) end
@@ -335,7 +334,7 @@ end
 
 function KitWindow:Text(parent, text, size, role)
 	local label = parent:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(label, size, FONT, '')
+	Pixel.ApplyFont(label, size, BUILib.Font, '')
 	label:SetText(text)
 	return self:Paint(label, role)
 end
@@ -424,7 +423,7 @@ function Skin.CreateListRow(parent, height, iconSize)
 	Skin.CropIcon(row.icon)
 
 	row.nameText = row:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(row.nameText, 12, FONT, '')
+	Pixel.ApplyFont(row.nameText, 12, BUILib.Font, '')
 	row.nameText:SetPoint('LEFT', row.iconBorder, 'RIGHT', Pixel.Scale(8), Pixel.Scale(6))
 	row.nameText:SetJustifyH('LEFT')
 	row.nameText:SetWordWrap(false)

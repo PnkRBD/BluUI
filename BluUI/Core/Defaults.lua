@@ -175,7 +175,6 @@ local CdmViewerBase = Merge(AnchorBase, {
 	centerHorizontally = true,
 	positionX = 0,
 	positionY = 0,
-	hiddenSlots = {},
 	customSpells = {},
 	iconOrder = {},
 	hiddenIcons = {},
