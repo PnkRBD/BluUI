@@ -360,11 +360,7 @@ local function DatatextsBoard(ui, parent, width, config, page, after)
 		after()
 		page:RebuildCurrent()
 	end, function() return OrderChanged(config) end)
-	if addButton then
-		orderLink:SetPoint('RIGHT', addButton, 'LEFT', -TOOL_GAP, 0)
-	else
-		orderLink:SetPoint('TOPRIGHT', board.frame, 'TOPRIGHT', 0, -ui.STACK_TITLE_TOP)
-	end
+	board:AddTitleLink(orderLink)
 	board:DragList(function(index, delta, count)
 		Layout.ShiftBlock(active, index, delta, count)
 		local slot = 0

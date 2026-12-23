@@ -72,9 +72,7 @@ function Board:AddCaption(text, tip, buttons)
 	RowTip(caption, tip)
 	local label = kit.Text(caption, text:upper(), CAPTION_FONT, 'text', nil, 'title')
 	label:SetPoint('LEFT', 0, -CAPTION_DROP)
-	local line = self.window:Fill(caption, 'captionLine', 'ARTWORK')
-	line:SetPoint('LEFT', label, 'RIGHT', CAPTION_LINE_GAP, 0)
-	Widget.HairlineHeight(line)
+	local line = kit.CaptionLine(caption, label)
 
 	local leftmost
 	for index = #(buttons or {}), 1, -1 do
