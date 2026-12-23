@@ -2,7 +2,6 @@ local _, BUI = ...
 local IsSecret = BUI.Tools.IsSecretValue
 
 local BUILib = BluUI.BUILibClient
-local FONT = BUILib.Font
 local Motion = BUILib.Motion
 local Skin = BUI.Skinning
 local Painter = BUI.Painter
@@ -221,7 +220,7 @@ end
 
 local function TextFont(size)
 	if size <= SMALL_TEXT_SIZE then return DescriptionFont() end
-	return FONT
+	return BUILib.Font
 end
 
 local function Text(parent, size, role, justify, font)
@@ -1570,7 +1569,7 @@ function Panel.NumberBox(parent, width, getValue, onChange, onEnter)
 	local box = CreateFrame('EditBox', nil, parent, 'BackdropTemplate')
 	box:SetSize(Pixel.Scale(width), Pixel.Scale(BUTTON_H))
 	Skin.PaintBackdrop(box, PALETTE.card)
-	Pixel.ApplyFont(box, 12, FONT, '')
+	Pixel.ApplyFont(box, 12, BUILib.Font, '')
 	Painter.Text(box, 'skinTitle')
 	box:SetJustifyH('CENTER')
 	box:SetNumeric(true)
@@ -2559,7 +2558,7 @@ function Bar.Square(parent, group, onClick)
 	Skin.SquareIcon(square, square.icon, 1)
 
 	square.name = square:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(square.name, BESIDE.nameSize, FONT, 'OUTLINE')
+	Pixel.ApplyFont(square.name, BESIDE.nameSize, BUILib.Font, 'OUTLINE')
 	square.name:SetPoint('CENTER')
 	square.name:SetWordWrap(false)
 	square.name:SetText(BUI.PortalManager.ShortName(group.label))

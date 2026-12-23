@@ -10,7 +10,6 @@ local FrameData = CDM.FrameData
 
 local GetTime = GetTime
 local GetItemCount = C_Item.GetItemCount
-local IsEquippedItem = C_Item.IsEquippedItem
 local IsSpellKnown = C_SpellBook.IsSpellKnown
 local IsSpellUsable = C_Spell.IsSpellUsable
 local GetPlayerAuraBySpellID = C_UnitAuras.GetPlayerAuraBySpellID
@@ -33,7 +32,7 @@ local LINKED_POTIONS = {
 -- everything about the entry an icon shows, gone when it gets another one
 local ENTRY_FIELDS = {
 	'storedValue', 'customKey', 'customSpellID', 'isItemByPrefix', 'iconType', 'itemID', 'activeChoiceID', 'available',
-	'potionPrio', 'carriedID', 'lastCount', 'itemCooldownKey', 'hasCharges', '_cdFingerStart', '_cdFingerDuration',
+	'potionPrio', 'carriedID', 'hasOwnTexture', 'lastCount', 'itemCooldownKey', 'hasCharges', '_cdFingerStart', '_cdFingerDuration',
 	'trackedBuff', 'manualBuff', 'manualStart', 'lastStart',
 }
 
@@ -87,7 +86,7 @@ local function UpdateWarning()
 	warning.bucket = bucket
 
 	local text = warning.template:gsub('%[time%]', BUI.TimeFormat.Format(remaining, warning.decimalsBelow))
-	text = text:gsub('%[name%]', warning.spellName)
+	text = text:gsub('%[name%]', warning.name)
 	warning.text:SetText(text)
 end
 
@@ -103,16 +102,20 @@ local function CreateWarning()
 	warning.text:SetPoint('CENTER')
 end
 
-local function ShowWarning(icon, glow, remaining, spellID)
+local function WarningName(frameData)
+	local id = frameData.customSpellID
+	local itemName = frameData.itemID == id and C_Item.GetItemNameByID(id)
+	return itemName or C_Spell.GetSpellName(id) or tostring(id)
+end
+
+local function ShowWarning(icon, frameData, glow, remaining)
 	if not warning.frame then CreateWarning() end
 
 	local settings = glow.warning
-	local spellName = C_Spell.GetSpellName(spellID) or tostring(spellID)
-	if spellName ~= warning.spellName then warning.expiry = nil end
 	warning.owner = icon
-	warning.spellName = spellName
+	warning.name = WarningName(frameData)
 	warning.template = settings.text or 'BUFF EXPIRING!'
-	warning.expiry = warning.expiry or GetTime() + remaining
+	warning.expiry = GetTime() + remaining
 	warning.decimalsBelow = BUI.GetDB().cdm.buffs.showCooldownDecimals and (glow.threshold or 5) or 0
 	warning.bucket = nil
 
@@ -126,7 +129,12 @@ end
 local function HideWarning(icon)
 	if warning.owner ~= icon then return end
 	warning.frame:Hide()
-	warning.owner, warning.expiry, warning.spellName = nil, nil, nil
+	warning.owner, warning.expiry, warning.name = nil, nil, nil
+end
+
+-- used it again while the text was still up
+local function RestartWarning(icon, remaining)
+	if warning.owner == icon then warning.expiry = GetTime() + remaining end
 end
 
 local function CancelGlowTimer(frameData)
@@ -136,14 +144,14 @@ local function CancelGlowTimer(frameData)
 end
 
 local function StartManualGlow(icon, frameData, glow, remaining)
-	if frameData.manualGlowActive then return end
+	if frameData.manualGlowActive then return RestartWarning(icon, remaining) end
 	frameData.manualGlowActive = true
 	CDM.StartProcGlow(icon, glow)
 
 	local settings = glow.warning
 	if not settings then return end
 	if settings.sound and settings.sound ~= 0 then PlaySound(settings.sound, 'Master') end
-	if settings.enabled then ShowWarning(icon, glow, remaining, frameData.customSpellID) end
+	if settings.enabled then ShowWarning(icon, frameData, glow, remaining) end
 end
 
 local function StopManualGlow(icon, frameData)
@@ -472,9 +480,9 @@ end
 
 local function SetInstance(icon, frameData, instanceID)
 	if instanceID == frameData.auraInstanceID then return end
-	if frameData.auraInstanceID then instanceIcons[frameData.auraInstanceID] = nil end
+	Unwatch(instanceIcons, frameData.auraInstanceID, icon)
 	frameData.auraInstanceID = instanceID
-	if instanceID then instanceIcons[instanceID] = icon end
+	if instanceID then Watch(instanceIcons, instanceID, icon) end
 end
 
 local function ShowCount(icon, text)
@@ -652,7 +660,7 @@ local function UpdateConsumable(icon, frameData)
 	end
 	if carriedID ~= frameData.carriedID then
 		frameData.carriedID = carriedID
-		local texture = C_Item.GetItemIconByID(carriedID)
+		local texture = not frameData.hasOwnTexture and C_Item.GetItemIconByID(carriedID)
 		if texture then icon.Icon:SetTexture(texture) end
 	end
 	IconEngine.ApplyItemVisual(icon.Icon, icon.Cooldown, count, carriedID, frameData.refresh)
@@ -676,13 +684,15 @@ local function UpdateSpell(icon, frameData)
 
 	local isUsable, notEnoughPower = IsSpellUsable(spellID)
 	if not IconEngine.SpellCooldownChanged(frameData, spellID, frameData.hasCharges, cooldown, charges) then
-		if not IsSecret(notEnoughPower) and notEnoughPower ~= texture._lastNotEnoughPower then ShowPower(texture, notEnoughPower) end
+		local powerChanged = not IsSecret(notEnoughPower) and notEnoughPower ~= texture._lastNotEnoughPower
+		if powerChanged and not texture.unusable then ShowPower(texture, notEnoughPower) end
 		return
 	end
 
 	if IsSecret(notEnoughPower) then notEnoughPower = false end
 	if not IsSecret(isUsable) then frameData.usableKey = UsableKey(isUsable, notEnoughPower) end
-	ShowPower(texture, notEnoughPower)
+	-- one you can't use at all stays dark
+	if IsSecret(isUsable) or isUsable then ShowPower(texture, notEnoughPower) end
 
 	local chargeText = IconEngine.ApplySpellVisual(texture, icon.Cooldown, spellID, frameData.hasCharges, frameData.refresh, nil, nil, isUsable, notEnoughPower, cooldown, charges)
 	if frameData.trackedBuff then return end
@@ -725,6 +735,7 @@ end
 
 local function CreateIcon(parent)
 	local icon = CreateFrame('Frame', nil, parent, 'BackdropTemplate')
+	icon:Hide()
 	icon:SetSize(Pixel.Scale(50), Pixel.Scale(50))
 	icon.Icon = icon:CreateTexture(nil, 'ARTWORK')
 
@@ -757,6 +768,8 @@ end
 
 local function PutAway(icon)
 	CDM.StopProcGlow(icon)
+	HideWarning(icon)
+	ResetManualBuff(icon, FrameData[icon])
 	UnwatchIcon(icon)
 	icon:Hide()
 	icon:ClearAllPoints()
@@ -768,7 +781,6 @@ local function ReleaseIcon(viewerKey, entry, icon)
 	PutAway(icon)
 
 	local frameData = FrameData[icon]
-	ResetManualBuff(icon, frameData)
 	ClearFields(frameData, ENTRY_FIELDS)
 	ClearFields(frameData, PLACED_FIELDS)
 
@@ -790,11 +802,10 @@ end
 
 local function SwapToActiveChoice(frameData)
 	local activeID = frameData.activeChoiceID
-	if not activeID or activeID == frameData.customSpellID or not IsSpellKnown(activeID) then return false end
+	if not activeID or activeID == frameData.customSpellID or not IsSpellKnown(activeID) then return end
 	frameData.customSpellID = activeID
 	frameData.customKey = IconEngine.CustomKey(activeID)
 	frameData.iconType, frameData.itemID = nil, nil
-	return true
 end
 
 local function ItemIcon(itemID)
@@ -813,22 +824,16 @@ local function BuffTexture(settings, frameData)
 	return overrides[entry] or stable or overrides[id] or Tools.GetStableSpellTexture(id)
 end
 
--- second value is false when it's nothing you have
 local function CooldownTexture(settings, frameData)
-	local overrides = CDM.GetIconOverrides(settings)
-	local override = overrides[frameData.storedValue] or overrides[frameData.customSpellID]
-	if override then return override, true end
-	if frameData.isItemByPrefix then return ItemIcon(frameData.customSpellID), true end
+	local overrides, savedID = CDM.GetIconOverrides(settings), frameData.customSpellID
+	if not frameData.isItemByPrefix and not IsSpellKnown(savedID) then SwapToActiveChoice(frameData) end
+	ResolveType(frameData)
 
 	local id = frameData.customSpellID
-	if not IsSpellKnown(id) and SwapToActiveChoice(frameData) then id = frameData.customSpellID end
-	if IsSpellKnown(id) then return C_Spell.GetSpellTexture(id), true end
-	if GetItemCount(id, true) == 0 and not IsEquippedItem(id) then return nil, false end
-
-	local name, _, _, _, _, _, _, _, _, texture = C_Item.GetItemInfo(id)
-	if not name then return C_Spell.GetSpellTexture(id), true end
-	frameData.itemID = id
-	return texture, true
+	local override = overrides[frameData.storedValue] or overrides[savedID] or overrides[id]
+	frameData.hasOwnTexture = override ~= nil
+	if override then return override end
+	return frameData.itemID == id and ItemIcon(id) or C_Spell.GetSpellTexture(id)
 end
 
 local function EntryID(entry, settings)
@@ -885,10 +890,8 @@ local function SetupIcon(icon, entry, index)
 		ResetManualBuff(icon, frameData)
 	end
 
-	local texture, isMine
-	if buffs then texture = BuffTexture(settings, frameData) else texture, isMine = CooldownTexture(settings, frameData) end
-	if isMine == false then return icon:Hide() end
-	icon.Icon:SetTexture(texture or MISSING_ICON)
+	local FindTexture = buffs and BuffTexture or CooldownTexture
+	icon.Icon:SetTexture(FindTexture(settings, frameData) or MISSING_ICON)
 
 	WatchIcon(icon, frameData, settings)
 	UpdateIcon(icon)
@@ -964,7 +967,7 @@ end
 
 local function RefreshViewer(viewerKey)
 	local settings = CDM.GetSettings(viewerKey)
-	if not settings.enabled then
+	if not CDM.IsViewerEnabled(viewerKey) then
 		for entry, icon in pairs(iconByEntry[viewerKey]) do ReleaseIcon(viewerKey, entry, icon) end
 		return wipe(icons[viewerKey])
 	end
@@ -1049,12 +1052,6 @@ local function UpdateItems()
 	for _, set in pairs(itemIcons) do
 		for icon in pairs(set) do UpdateItemCooldown(icon) end
 	end
-	-- a plain id that turned out to be an item is still in here
-	for _, set in pairs(spellIcons) do
-		for icon in pairs(set) do
-			if FrameData[icon].itemID then UpdateItemCooldown(icon) end
-		end
-	end
 end
 
 local function CountChanged(frameData)
@@ -1077,7 +1074,7 @@ local function UpdateUsable()
 	for _, set in pairs(spellIcons) do
 		for icon in pairs(set) do
 			local frameData = FrameData[icon]
-			if not frameData.hidden and not IsItem(frameData) then
+			if not frameData.hidden then
 				local isUsable, notEnoughPower = IsSpellUsable(frameData.customSpellID)
 				local known = not IsSecret(isUsable) and not IsSecret(notEnoughPower)
 				if known and frameData.usableKey ~= UsableKey(isUsable, notEnoughPower) then
@@ -1112,7 +1109,7 @@ local function UpdateAuras()
 		end
 	else
 		for instanceID in pairs(changedInstances) do
-			if instanceIcons[instanceID] then UpdateAuraIcon(instanceIcons[instanceID]) end
+			for icon in pairs(instanceIcons[instanceID] or {}) do UpdateAuraIcon(icon) end
 		end
 		for spellID in pairs(changedBuffs) do
 			for icon in pairs(buffIcons[spellID] or {}) do UpdateAuraIcon(icon) end
@@ -1238,10 +1235,6 @@ end)
 
 local function IsAvailable(frameData)
 	ResolveType(frameData)
-	if not frameData.isItemByPrefix and frameData.iconType ~= 'trinket' and not IsSpellKnown(frameData.customSpellID) then
-		if not SwapToActiveChoice(frameData) then return false end
-		ResolveType(frameData)
-	end
 	return IconEngine.IsEquippedOrKnownOrInBags(frameData.iconType, frameData.customSpellID, frameData.itemID)
 end
 

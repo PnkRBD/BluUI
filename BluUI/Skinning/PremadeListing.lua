@@ -3,7 +3,6 @@ local IsSecret = BUI.Tools.IsSecretValue
 
 local Premade = BUI.Premade
 local BUILib = BluUI.BUILibClient
-local FONT = BUILib.Font
 local Skin = BUI.Skinning
 local Painter = BUI.Painter
 local Pixel = BUI.Pixel
@@ -707,7 +706,7 @@ function Listing.Square(index, choice)
 	if not square then
 		square = Bar.Square(listing, { label = choice.label, texture = FALLBACK_ICON }, Listing.ChooseSquare)
 		square.badge = square:CreateFontString(nil, 'OVERLAY')
-		Pixel.ApplyFont(square.badge, FORM.badgeSize, FONT, 'OUTLINE')
+		Pixel.ApplyFont(square.badge, FORM.badgeSize, BUILib.Font, 'OUTLINE')
 		square.badge:SetPoint('BOTTOMRIGHT', Pixel.Scale(-1), Pixel.Scale(1))
 		Painter.Text(square.badge, 'skinTitle')
 		listing.squares[index] = square

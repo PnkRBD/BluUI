@@ -184,7 +184,7 @@ local function CollectWatched()
 	end
 	for _, key in ipairs(COOLDOWN_VIEWERS) do
 		local settings = CDM.GetSettings(key)
-		for id in pairs(settings.enabled and CDM.GetShowOnlyOnCD(settings) or {}) do
+		for id in pairs(CDM.IsViewerEnabled(key) and CDM.GetShowOnlyOnCD(settings) or {}) do
 			local list, watchedID = Resolve(id)
 			if watchedID then GetOrCreateTableEntry(list, watchedID, { viewers = {} }).viewers[key] = true end
 		end
@@ -229,8 +229,7 @@ function CDM.OnCooldownWidgetDone(cooldown)
 end
 
 local function HidesAtZero(key)
-	local settings = CDM.GetSettings(key)
-	return settings.enabled and next(CDM.GetHideWhenZero(settings)) ~= nil
+	return CDM.IsViewerEnabled(key) and next(CDM.GetHideWhenZero(CDM.GetSettings(key))) ~= nil
 end
 
 local OnCountsChanged = BUI.Dispatcher.New(function()

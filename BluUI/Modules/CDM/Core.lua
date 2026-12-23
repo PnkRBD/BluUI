@@ -24,7 +24,7 @@ CDM.SIZE_SETTINGS = { iconWidth = true, iconHeight = true, zoom = true, keepAspe
 
 CDM.state = { initialized = false, skinVersion = 1 }
 
-local DEAD_SHADE = 0.4
+local DARK_SHADE = 0.4
 local GAME_BUILD = select(2, GetBuildInfo())
 
 local CATEGORIES = {
@@ -74,8 +74,9 @@ function CDM.GetSettings(key)
 	return BUI.GetDB().cdm[key]
 end
 
+-- going off takes a reload, so one we already hooked stays on until then
 function CDM.IsViewerEnabled(key)
-	return BUI.GetDB().cdm[key].enabled
+	return CDM.GetSettings(key).enabled or FrameData[CDM.Viewer(key)] ~= nil
 end
 
 function CDM.GetContextualOpacity()
@@ -316,14 +317,11 @@ function CDM.GetUnavailableTag(storedValue, isItemID)
 	return SpellTag(tonumber(storedValue))
 end
 
--- without counts for row two and three, the second row takes everything that's left
 function CDM.NextRowSize(rowIndex, remaining, perRow, row2Count, row3Count)
 	if rowIndex == 1 then return math.min(perRow, remaining) end
 
 	local size = perRow
-	if not row2Count then
-		size = remaining
-	elseif rowIndex == 2 and row2Count > 0 then
+	if rowIndex == 2 and row2Count > 0 then
 		size = row2Count
 	elseif rowIndex == 3 and row3Count > 0 then
 		size = row3Count
@@ -342,13 +340,11 @@ function CDM.RowMetrics(count, perRow, row2Count, row3Count)
 	return rows, widest
 end
 
-function CDM.RowCapacity(settings, hasThirdRow)
+function CDM.RowCapacity(settings)
 	if not settings.capRows or settings.iconsPerRow <= 0 then return nil end
 	local total = settings.iconsPerRow
 	if settings.row2Count <= 0 then return total end
-	total = total + settings.row2Count
-	if hasThirdRow then total = total + math.max(settings.row3Count, 0) end
-	return total
+	return total + settings.row2Count + math.max(settings.row3Count, 0)
 end
 
 local lastAlpha = {}
@@ -359,7 +355,7 @@ local function FadeIcon(icon, alpha)
 	if frameData.hidden or frameData.parked then return end
 	icon:SetAlpha(alpha)
 	if not frameData.customIcon then return end
-	local shade = lastDead and DEAD_SHADE or 1
+	local shade = (lastDead or icon.Icon.unusable) and DARK_SHADE or 1
 	icon.Icon:SetVertexColor(shade, shade, shade)
 end
 

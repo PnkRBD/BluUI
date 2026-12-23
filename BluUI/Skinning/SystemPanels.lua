@@ -49,7 +49,7 @@ local STEP_TEXTS = { 'LeftText', 'RightText', 'TopText', 'MinText', 'MaxText' }
 
 local function StepSlider(stepper)
 	if not stepper then return end
-	Skin.TipSliderTrack(stepper.Slider, Fade)
+	Skin.TipSliderTrack(stepper.Slider, context)
 	Stepper(stepper.Back, 'previous')
 	Stepper(stepper.Forward, 'next')
 	Each(stepper, STEP_TEXTS, Face)

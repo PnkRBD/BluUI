@@ -52,11 +52,11 @@ local function LayoutIcons(settings)
 	local width, height, gap = Pixel.Scale(settings.iconWidth), Pixel.Scale(settings.iconHeight), Pixel.Scale(settings.spacing)
 	local perRow = settings.iconsPerRow > 0 and settings.iconsPerRow or ICON_COUNT
 	local rowStep = (settings.rowGrowth == 'Up' and 1 or -1) * (height + gap)
-	local rowCount, columnCount = CDM.RowMetrics(ICON_COUNT, perRow)
+	local rowCount, columnCount = CDM.RowMetrics(ICON_COUNT, perRow, settings.row2Count, settings.row3Count)
 
 	local index = 0
 	for row = 1, rowCount do
-		local rowSize = CDM.NextRowSize(row, ICON_COUNT - index, perRow)
+		local rowSize = CDM.NextRowSize(row, ICON_COUNT - index, perRow, settings.row2Count, settings.row3Count)
 		local rowWidth = rowSize * width + (rowSize - 1) * gap
 		for column = 0, rowSize - 1 do
 			index = index + 1
