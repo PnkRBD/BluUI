@@ -643,7 +643,6 @@ BUI.PageEngine.RegisterPage('actionbars', {
 		local enabled = BUI.IsModuleEnabled('actionBars')
 		local rail
 		rail = Layout.RailPage(tab, { window = Window() }, {
-			icon = 'dashboard',
 			title = 'Action Bars',
 			placeholder = 'Search action bar settings...',
 			tools = {

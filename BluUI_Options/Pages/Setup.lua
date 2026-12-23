@@ -1059,7 +1059,6 @@ BUI.OptionsWindow.New('setup', {
 	onClosed = RestoreOpeningLook,
 	build = function(tab, shell)
 		Layout.RailPage(tab, shell, {
-			icon = 'check',
 			title = 'Setup BluUI',
 			rail = { style = 'steps', groups = { { items = STEPS } }, isDone = function(step) return done[step.id] end },
 			build = function(kit, pageShell, parent, width, item, railPage)

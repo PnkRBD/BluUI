@@ -11,13 +11,15 @@ local function BackToSkins()
 	BUI.PageEngine.NavigateToTab('settings', 'skinning')
 end
 
-local function RegisterSkinPage(id, title, icon, inSidebar)
+-- an icon puts it in the sidebar, the rest open from the skins list
+local function RegisterSkinPage(id, title, icon)
+	local inSidebar = icon ~= nil
 	local back = { label = 'skins', onClick = BackToSkins }
 	if inSidebar then back = nil end
 	BUI.PageEngine.RegisterPage(id, {
 		title = title,
 		buttonText = title,
-		icon = inSidebar and icon or nil,
+		icon = icon,
 		hidden = not inSidebar,
 		navParent = not inSidebar and 'settings' or nil,
 		OnBuild = function(pageFrame)
@@ -36,7 +38,6 @@ local function RegisterSkinPage(id, title, icon, inSidebar)
 				if not value then BUI.SkinningPage.ConfirmReload(info) end
 			end }
 			local spec = {
-				icon = icon,
 				title = title,
 				placeholder = 'Search ' .. title:lower() .. ' settings...',
 				disabled = function() return not Skin.IsSkinEnabled(id) end,
@@ -58,6 +59,6 @@ local function RegisterSkinPage(id, title, icon, inSidebar)
 	})
 end
 
-RegisterSkinPage('chat', 'Chat', 'chat')
-RegisterSkinPage('objectivetracker', 'Objective Tracker', 'order')
-RegisterSkinPage('tooltips', 'Tooltips', 'chat', true)
+RegisterSkinPage('chat', 'Chat')
+RegisterSkinPage('objectivetracker', 'Objective Tracker')
+RegisterSkinPage('tooltips', 'Tooltips', 'chat')

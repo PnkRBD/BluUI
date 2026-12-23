@@ -644,7 +644,6 @@ BUI.PageEngine.RegisterPage('exportimport', {
     OnBuild = function(pageFrame)
         local page = Layout.Page(pageFrame, PAGE_WIDTH)
         local rail = Layout.RailPage(page:GetTab(1), { window = Window() }, {
-            icon = 'profile',
             title = 'Profiles',
             placeholder = 'Search profiles...',
             tabs = PANE_IDS,

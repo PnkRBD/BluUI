@@ -54,7 +54,6 @@ BUI.PageEngine.RegisterPage('markers', {
 	OnBuild = function(pageFrame)
 		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		Layout.TablePage(page:GetTab(1), { window = Window() }, {
-			icon = 'markers',
 			title = 'Markers',
 			placeholder = 'Search marker settings...',
 			disabled = function() return not BUI.IsModuleEnabled('markers') end,

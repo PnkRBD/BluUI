@@ -1055,7 +1055,6 @@ BUI.PageEngine.RegisterPage('unitframes', {
 		local enabled = settings.enabled == true
 		local rail
 		rail = Layout.RailPage(tab, { window = Window() }, {
-			icon = 'profile',
 			title = 'Unit Frames',
 			placeholder = 'Search frame settings...',
 			tabs = TAB_IDS,

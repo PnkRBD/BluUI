@@ -323,7 +323,6 @@ BUI.PageEngine.RegisterPage('castbars', {
 		local tab = page:GetTab(1)
 		local rail
 		rail = Layout.RailPage(tab, { window = Window() }, {
-			icon = 'play',
 			title = 'Cast Bars',
 			placeholder = 'Search cast bar settings...',
 			tabs = UNITS,
