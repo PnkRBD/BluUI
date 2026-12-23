@@ -28,6 +28,7 @@ local POP_PAD = 16
 local POP_ROW = 34
 local POP_GROUP = 12
 local POP_TITLE = 24
+local POP_TITLE_FONT = 11
 local POP_CONTROL = 200
 local POP_SLIDER = 224
 local POP_OFFSET = 4
@@ -253,7 +254,13 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 		local width = spec.width or POP_WIDTH
 		local y = POP_PAD
 		if spec.title then
-			kit.Text(frame, spec.title:upper(), 9, 'faint'):SetPoint('TOPLEFT', POP_PAD, -y)
+			local caption = CreateFrame('Frame', nil, frame)
+			caption:SetPoint('TOPLEFT', POP_PAD, -y)
+			caption:SetPoint('TOPRIGHT', -POP_PAD, -y)
+			caption:SetHeight(POP_TITLE_FONT)
+			local title = kit.Text(caption, spec.title:upper(), POP_TITLE_FONT, 'text', nil, 'title')
+			title:SetPoint('LEFT')
+			kit.CaptionLine(caption, title):SetPoint('RIGHT')
 			y = y + POP_TITLE
 		end
 		local rows = {}
