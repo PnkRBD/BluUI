@@ -444,8 +444,12 @@ function Skin.FlatTexture(texture, red, green, blue, alpha)
 	if texture then texture:SetColorTexture(red, green, blue, alpha) end
 end
 
+local function SelectedBrush(texture, alpha)
+	texture:SetColorTexture(TITLE[1], TITLE[2], TITLE[3], alpha)
+end
+
 function Skin.SelectedTexture(texture, alpha)
-	if texture then texture:SetColorTexture(TITLE[1], TITLE[2], TITLE[3], alpha) end
+	if texture then Painter.Custom(texture, SelectedBrush, alpha) end
 end
 
 function Skin.RowHighlight(button, alpha)
@@ -1038,12 +1042,11 @@ local function ScrollThumb(thumb)
 	local fill = Keep(thumb:CreateTexture(nil, 'OVERLAY'))
 	fill:SetPoint('TOPLEFT', thumb, 'TOPLEFT', 1, 0)
 	fill:SetPoint('BOTTOMRIGHT', thumb, 'BOTTOMRIGHT', -1, 0)
-	local isDragging, shownAlpha = false, THUMB_ALPHA.rest
+	local isDragging = false
 	local function Paint(alpha)
-		if isDragging then return end
-		shownAlpha = alpha
-		Skin.SelectedTexture(fill, alpha)
+		if not isDragging then Skin.SelectedTexture(fill, alpha) end
 	end
+	Paint(THUMB_ALPHA.rest)
 	thumb:HookScript('OnEnter', function() Paint(THUMB_ALPHA.hover) end)
 	thumb:HookScript('OnLeave', function() Paint(THUMB_ALPHA.rest) end)
 	thumb:HookScript('OnMouseDown', function()
@@ -1054,7 +1057,6 @@ local function ScrollThumb(thumb)
 		isDragging = false
 		Paint(thumb:IsMouseOver() and THUMB_ALPHA.hover or THUMB_ALPHA.rest)
 	end)
-	Painter.Custom(fill, function() Skin.SelectedTexture(fill, shownAlpha) end)
 end
 
 local function ScrollBar(scrollBar, keepThumb)

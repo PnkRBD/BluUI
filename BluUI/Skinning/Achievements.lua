@@ -349,7 +349,8 @@ local function OnStatRow(row, stat)
 	Face(row.FriendValue)
 	SetColor(row.FriendValue, BODY)
 	if stat.header then
-		Skin.SelectedTexture(row._buiFill, 0.1)
+		local red, green, blue = unpack(Skin.SELECTED_COLOR)
+		row._buiFill:SetColorTexture(red, green, blue, 0.1)
 	else
 		row._buiFill:SetColorTexture(1, 1, 1, stat.colorIndex == 1 and 0.03 or 0)
 	end

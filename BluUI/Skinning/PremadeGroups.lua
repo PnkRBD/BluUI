@@ -634,7 +634,8 @@ do
 		local entry = entryByID[resultID]
 		if entry == false then return nil end
 		if entry and not entry.dirty then return entry end
-		if not C_LFGList.HasSearchResultInfo(resultID) then return entry end
+		-- everything about a group is secret while chat is locked
+		if C_ChatInfo.InChatMessagingLockdown() or not C_LFGList.HasSearchResultInfo(resultID) then return entry end
 
 		local info = C_LFGList.GetSearchResultInfo(resultID)
 		local activity = Activity(info.activityIDs[1])
