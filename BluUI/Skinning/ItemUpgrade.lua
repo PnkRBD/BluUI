@@ -5,14 +5,7 @@ local ipairs = ipairs
 local BUILib = BluUI.BUILibClient
 local Skin = BUI.Skinning
 
-local SLOT_ART = { 'ButtonFrame', 'EmptySlotGlow', 'IconBorder' }
-local PREVIEW_KEYS = { 'LeftItemPreviewFrame', 'RightItemPreviewFrame', 'ItemHoverPreviewFrame' }
-local CURRENCY_KEYS = { 'UpgradeCostFrame', 'PlayerCurrencies' }
-local CARD_X, CARD_TOP, CARD_BOTTOM = 15, -30, -172
-local SLOT_X, SLOT_Y = 141, -72
-local SLOT_HOVER_ALPHA = 0.2
-local PLUS_SIZE = 22
-local MONEY_DEPTH = 2
+local PREVIEWS = { 'LeftItemPreviewFrame', 'RightItemPreviewFrame', 'ItemHoverPreviewFrame' }
 
 local context = Skin.Define('itemupgrade', {
 	name = 'Item Upgrade',
@@ -21,121 +14,119 @@ local context = Skin.Define('itemupgrade', {
 	newLook = true,
 })
 local Hook = context.Hook
-local Fade, FadeRegions, FadeKeys = context.Fade, context.FadeRegions, context.FadeKeys
-local Shell, Button, Card, Dropdown = context.Shell, context.Button, context.Card, context.Dropdown
+local Fade, Card = context.Fade, context.Card
 local Body, Face = context.Body, context.Face
-local FlatTexture = Skin.FlatTexture
 
 local topCard
 
-local function SkinPanels(frame)
-	if not topCard then
-		topCard = context.Own(CreateFrame('Frame', nil, frame))
-		topCard:SetFrameLevel(frame:GetFrameLevel())
-		topCard:SetPoint('TOPLEFT', frame, 'TOPLEFT', CARD_X, CARD_TOP)
-		topCard:SetPoint('BOTTOMRIGHT', frame, 'TOPRIGHT', -CARD_X, CARD_BOTTOM)
-	end
-	Card(topCard)
-	local slot = frame.UpgradeItemButton
-	slot:ClearAllPoints()
-	slot:SetPoint('TOPLEFT', frame, 'TOPLEFT', SLOT_X, SLOT_Y)
+local function TopCard(frame)
+	local card = context.Own(CreateFrame('Frame', nil, frame))
+	card:SetFrameLevel(frame:GetFrameLevel())
+	card:SetPoint('TOPLEFT', 15, -30)
+	card:SetPoint('BOTTOMRIGHT', frame, 'TOPRIGHT', -15, -172)
+	return card
 end
 
-local function FadeState(texture)
+local function Plus(slot)
+	local plus = context.Own(slot:CreateTexture(nil, 'OVERLAY'))
+	BUILib.Widget.SetGlyph(plus, BUILib.GetLibMedia('plus'))
+	plus:SetSize(22, 22)
+	plus:SetPoint('CENTER')
+	BUI.Painter.Tint(plus, 'skinLabel')
+	return plus
+end
+
+local function Hide(texture)
 	if texture then texture:SetAlpha(0) end
 end
 
-local function RefreshSlot(button)
-	button.PulseEmptySlotGlow:Stop()
-	FadeState(button:GetNormalTexture())
-	FadeState(button:GetPushedTexture())
-	local plus = button._buiPlus
-	if plus then plus:SetShown(not _G.ItemUpgradeFrame.upgradeInfo) end
-	Skin.SetIconEdgeQuality(button.icon, button.IconBorder)
+-- blizzard keeps putting the slot art back, so this runs on every change
+local function RefreshSlot(slot)
+	slot.PulseEmptySlotGlow:Stop()
+	Hide(slot:GetNormalTexture())
+	Hide(slot:GetPushedTexture())
+	if slot._buiPlus then slot._buiPlus:SetShown(not ItemUpgradeFrame.upgradeInfo) end
+	Skin.SetIconEdgeQuality(slot.icon, slot.IconBorder)
 end
 
-local function SkinSlot(button)
-	FadeKeys(button, SLOT_ART)
-	Skin.SquareIcon(button, button.icon)
-	FlatTexture(button:GetHighlightTexture(), 1, 1, 1, SLOT_HOVER_ALPHA)
-	Skin.TipCount(button.Count)
-	if not button._buiPlus then
-		local plus = context.Own(button:CreateTexture(nil, 'OVERLAY'))
-		BUILib.Widget.SetGlyph(plus, BUILib.GetLibMedia('plus'))
-		plus:SetSize(PLUS_SIZE, PLUS_SIZE)
-		plus:SetPoint('CENTER')
-		BUI.Painter.Tint(plus, 'skinLabel')
-		button._buiPlus = plus
+local function SkinSlot(slot)
+	context.FadeKeys(slot, { 'ButtonFrame', 'EmptySlotGlow', 'IconBorder' })
+	Skin.SquareIcon(slot, slot.icon)
+	Skin.FlatTexture(slot:GetHighlightTexture(), 1, 1, 1, 0.2)
+	Skin.TipCount(slot.Count)
+	slot._buiPlus = slot._buiPlus or Plus(slot)
+	slot:ClearAllPoints()
+	slot:SetPoint('TOPLEFT', 141, -72)
+	RefreshSlot(slot)
+end
+
+local function RefreshItem(item)
+	Body(item.MissingItemText)
+	Face(item.ItemName)
+	Body(item.UpgradeProgress)
+	Skin.TipFont(item.UpgradeTo, 'label')
+	context.Dropdown(item.Dropdown)
+end
+
+local function RefreshCurrencies(currencies)
+	Skin.TipFont(currencies.Label, 'label')
+	if currencies.quantityPool then
+		for quantity in currencies.quantityPool:EnumerateActive() do Face(quantity) end
 	end
-	RefreshSlot(button)
-end
-
-local function RefreshItemInfo(itemInfo)
-	Body(itemInfo.MissingItemText)
-	Face(itemInfo.ItemName)
-	Body(itemInfo.UpgradeProgress)
-	Skin.TipFont(itemInfo.UpgradeTo, 'label')
-	Dropdown(itemInfo.Dropdown)
-end
-
-local function RefreshCurrencyFrame(currencyFrame)
-	Skin.TipFont(currencyFrame.Label, 'label')
-	if currencyFrame.quantityPool then
-		for fontString in currencyFrame.quantityPool:EnumerateActive() do Face(fontString) end
+	if currencies.iconPool then
+		for icon in currencies.iconPool:EnumerateActive() do Skin.SquareIcon(icon, icon.Icon) end
 	end
-	if currencyFrame.iconPool then
-		for iconFrame in currencyFrame.iconPool:EnumerateActive() do Skin.SquareIcon(iconFrame, iconFrame.Icon) end
-	end
-	Skin.TipFaceTree(currencyFrame.MoneyCostFrame, MONEY_DEPTH)
+	Skin.TipFaceTree(currencies.MoneyCostFrame, 2)
 end
 
-local function RefreshPreviewText(preview)
+local function RefreshPreview(preview)
 	local name = preview:GetName()
-	for lineIndex = 1, preview:NumLines() do
-		Face(_G[name .. 'TextLeft' .. lineIndex])
-		Face(_G[name .. 'TextRight' .. lineIndex])
+	for index = 1, preview:NumLines() do
+		Face(_G[name .. 'TextLeft' .. index])
+		Face(_G[name .. 'TextRight' .. index])
 	end
 end
 
-local function SkinPreview(preview, plate)
+local function SkinPreview(preview, SkinBox)
 	Fade(preview.NineSlice)
-	plate(preview)
-	RefreshPreviewText(preview)
+	SkinBox(preview)
+	RefreshPreview(preview)
+end
+
+local function RefreshCost(frame)
+	RefreshSlot(frame.UpgradeItemButton)
+	RefreshCurrencies(frame.UpgradeCostFrame)
+	RefreshCurrencies(frame.PlayerCurrencies)
 end
 
 local function Refresh(frame)
-	RefreshSlot(frame.UpgradeItemButton)
-	RefreshItemInfo(frame.ItemInfo)
-	for _, key in ipairs(CURRENCY_KEYS) do RefreshCurrencyFrame(frame[key]) end
-	for _, key in ipairs(PREVIEW_KEYS) do RefreshPreviewText(frame[key]) end
+	RefreshCost(frame)
+	RefreshItem(frame.ItemInfo)
+	for _, key in ipairs(PREVIEWS) do RefreshPreview(frame[key]) end
 end
 
-local function SkinFrame(frame)
-	context.Chrome(frame)
-	SkinPanels(frame)
-	Body(frame.MissingDescription)
-	Face(frame.FrameErrorText)
-	Face(frame.LeftPreviewBigText)
-	Face(frame.RightPreviewBigText)
-	SkinSlot(frame.UpgradeItemButton)
-	Button(frame.UpgradeButton)
-	Fade(frame.UpgradeCostFrame.BGTex)
-	FadeRegions(frame.PlayerCurrenciesBorder)
-	SkinPreview(frame.LeftItemPreviewFrame, Card)
-	SkinPreview(frame.RightItemPreviewFrame, Card)
-	SkinPreview(frame.ItemHoverPreviewFrame, Shell)
-end
-
-local function OnPreviewFramesPopulated(frame)
-	RefreshSlot(frame.UpgradeItemButton)
-	for _, key in ipairs(CURRENCY_KEYS) do RefreshCurrencyFrame(frame[key]) end
-end
-
-local function InstallFrame(frame)
-	Hook(frame, 'UpdateUpgradeItemInfo', Refresh)
-	Hook(frame, 'PopulatePreviewFrames', OnPreviewFramesPopulated)
-	Hook(frame.ItemInfo, 'Setup', RefreshItemInfo)
-	for _, key in ipairs(PREVIEW_KEYS) do Hook(frame[key], 'GeneratePreviewTooltip', RefreshPreviewText) end
-end
-
-context.Window('ItemUpgradeFrame', { skin = SkinFrame, show = Refresh, install = InstallFrame })
+context.Window('ItemUpgradeFrame', {
+	skin = function(frame)
+		context.Chrome(frame)
+		topCard = topCard or TopCard(frame)
+		Card(topCard)
+		SkinSlot(frame.UpgradeItemButton)
+		context.Button(frame.UpgradeButton)
+		Body(frame.MissingDescription)
+		Face(frame.FrameErrorText)
+		Face(frame.LeftPreviewBigText)
+		Face(frame.RightPreviewBigText)
+		Fade(frame.UpgradeCostFrame.BGTex)
+		context.FadeRegions(frame.PlayerCurrenciesBorder)
+		SkinPreview(frame.LeftItemPreviewFrame, Card)
+		SkinPreview(frame.RightItemPreviewFrame, Card)
+		SkinPreview(frame.ItemHoverPreviewFrame, context.Shell)
+	end,
+	show = Refresh,
+	install = function(frame)
+		Hook(frame, 'UpdateUpgradeItemInfo', Refresh)
+		Hook(frame, 'PopulatePreviewFrames', RefreshCost)
+		Hook(frame.ItemInfo, 'Setup', RefreshItem)
+		for _, key in ipairs(PREVIEWS) do Hook(frame[key], 'GeneratePreviewTooltip', RefreshPreview) end
+	end,
+})

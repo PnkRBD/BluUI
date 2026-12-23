@@ -1,77 +1,46 @@
 local _, BUI = ...
-local IsSecret = BUI.Tools.IsSecretValue
 
 local Premade = BUI.Premade
-local BUILib = BluUI.BUILibClient
+local BUILib = BUI.BUILibClient
+local Widget = BUILib.Widget
 local Skin = BUI.Skinning
 local Painter = BUI.Painter
 local Pixel = BUI.Pixel
+local Scale = Pixel.Scale
+local IsSecret = BUI.Tools.IsSecretValue
 local PALETTE = Skin.PALETTE
 
-local context, Settings = Premade.context, Premade.Settings
-local Text, Rule, Panel, Strip, Comp = Premade.Text, Premade.Rule, Premade.Panel, Premade.Strip, Premade.Comp
-local Bar, Look, BESIDE = Premade.Bar, Premade.Look, Premade.BESIDE
-local BUTTON_H, FRAME, STRIP, SIDE = Premade.BUTTON_H, Premade.FRAME, Premade.STRIP, Premade.SIDE
-local BAR, ROW, POP, ALPHA = Premade.BAR, Premade.ROW, Premade.POP, Premade.ALPHA
+local context, Settings, Realms = Premade.context, Premade.Settings, Premade.Realms
+local Panel, Strip, Bar, Look, Comp = Premade.Panel, Premade.Strip, Premade.Bar, Premade.Look, Premade.Comp
+local Text, Rule, Icon, GlyphOnly = Premade.Text, Premade.Rule, Premade.Icon, Premade.GlyphOnly
+local WINDOW, TILE, BAR, ROW, PANEL, ALPHA = Premade.WINDOW, Premade.TILE, Premade.BAR, Premade.ROW, Premade.PANEL, Premade.ALPHA
 local ROLES, ROLE_ATLAS, ROLE_NAMES = Premade.ROLES, Premade.ROLE_ATLAS, Premade.ROLE_NAMES
 local SLOT_ROLES, SLOT_RANK = Premade.SLOT_ROLES, Premade.SLOT_RANK
-local FALLBACK_ICON = Premade.FALLBACK_ICON
+local BUTTON_HEIGHT, FALLBACK_ICON, ANY = Premade.BUTTON_H, Premade.FALLBACK_ICON, Premade.ANY
+local REGIONS, DUNGEON_CATEGORY = Premade.REGIONS, Premade.DUNGEON_CATEGORY
 
-local OWNER = 'Skinning.PremadeListing'
-local FORM = {
-	stripGap = 14, sidePad = 12, top = 14, caption = 18, gap = 12, mainPad = 14, numberW = 88,
-	fieldH = 30, noteH = 84, descriptionLines = 4, inset = 10,
-	segmentLit = 0.22, segmentPad = 4, badgeSize = 11, tileMax = 15,
-	moreArt = 'Interface/Buttons/WHITE8X8', moreShade = 0.16, moreW = 300, moreRows = 12, moreGap = 8, scrollTrack = 20,
-}
-FORM.sideInner = FRAME.sideW - FORM.sidePad * 2
-local APPS = {
-	cardH = 62, art = 40, artInset = 11, textX = 61, textRight = 200, titleY = 15, commentY = -15,
-	memberH = 26, pad = 4, roleIcon = 16, roleGap = 2, specX = 64, specIcon = 18, nameX = 88, nameW = 170,
-	ilvlW = 36, ratingW = 40, bestW = 32, columnGap = 8, inviteW = 64, declineW = 64, actionGap = 4,
-	actionsW = 146, clearSize = 10, headerH = 16, headerGap = 2, sortW = 130, autoW = 110, browseW = 110, editW = 70,
-}
-local EMPTY = {}
-local STYLES = {}
-for value, item in ipairs(Premade.PLAYSTYLES) do STYLES[value] = { value = value, label = item.label } end
-local ROLE_ITEMS = {}
-for index, role in ipairs(ROLES) do ROLE_ITEMS[index] = { key = role, label = ROLE_NAMES[role] } end
-local ROLE_FIELD = { TANK = 'tank', HEALER = 'healer', DAMAGER = 'damage' }
-local LUST_ITEMS = { { key = 'any', label = Premade.ANY }, { key = 'lust', label = 'Brings lust' } }
-local LUST = {}
-for _, classFile in ipairs(Comp.lust) do LUST[classFile] = true end
-local AUTO_ITEM = { label = 'Auto accept' }
-local APP_SORTS = {
-	{ label = 'Rating', sort = 'rating' },
-	{ label = 'Item level', sort = 'ilvl' },
-	{ label = 'Newest', sort = 'newest' },
-}
-local APP_EVENTS = {
-	'LFG_LIST_APPLICANT_LIST_UPDATED', 'LFG_LIST_APPLICANT_UPDATED', 'LFG_LIST_ACTIVE_ENTRY_UPDATE',
-	'GROUP_ROSTER_UPDATE', 'PARTY_LEADER_CHANGED', 'PLAYER_ROLES_ASSIGNED',
-}
-local APP_STATUS = {
-	invited = 'Invited', inviteaccepted = 'Joined', invitedeclined = 'Declined invite', declined = 'Declined',
-	declined_full = 'Declined', declined_delisted = 'Declined', cancelled = 'Cancelled', failed = 'Cancelled',
-	timedout = 'Expired',
-}
-local APP_DONE = {
-	inviteaccepted = true, invitedeclined = true, declined = true, declined_full = true, declined_delisted = true,
-	cancelled = true, failed = true, timedout = true,
-}
-local STATUS_RANK = { applied = 1, invited = 2 }
+local KEY = 'Skinning.PremadeListing'
+local SIDE = { width = 240, pad = 12, inner = 216, header = 18, section = 16, number = 70 }
+local TOGGLE = { height = 24, gap = 4 }
+local FORM = { top = 14, caption = 18, gap = 12, pad = 14, field = 30, note = 84, inset = 10, maxTiles = 15 }
+FORM.bodyTop = TILE.top + TILE.size + 14
+local MORE = { width = 300, rows = 12, gap = 8 }
+local CARD = { top = 62, height = 62, inset = 11, textX = 61, textRight = 200, line = 15 }
+local LINE = { height = 26, pad = 4, role = 16, roleGap = 2, nameX = 88, itemLevel = 36, rating = 40, best = 32, gap = 8, actions = 146 }
+
 local OVERFILL_CAUTION = 'An invite is still pending, so this one goes past the free spots.'
 local OVERFILL_WARNING = 'Someone you already invited has not answered yet, so this invite turns the group into a raid.\n\nTurn it back into a party before you start.'
-
-local REGIONS = Premade.REGIONS
+local STYLES = {}
+for value, item in ipairs(Premade.PLAYSTYLES) do STYLES[value] = { value = value, label = item.label } end
+local LUST = tInvert(Comp.lust)
 
 local finder, listing, applicants
 local form = { choices = {}, more = {}, activities = {} }
 local appFilter = {}
-local shown, cards, artCache, tagParts, applicantRealms = {}, {}, {}, {}, {}
-local groupRoles = { TANK = {}, HEALER = {}, DAMAGER = {} }
-local appSort = 'rating'
-local Listing, Applicants = {}, {}
+local shown, cards, applicantRealms = {}, {}, {}
+local PaintForm, RefreshApplicants
+local QueuePaint = BUI.Dispatcher.New(function() PaintForm() end)
+local QueueApplicants = BUI.Dispatcher.New(function() RefreshApplicants() end)
 
 local function Plain(value)
 	if IsSecret(value) then return nil end
@@ -82,54 +51,42 @@ local function Colored(role, text)
 	return '|cff' .. BUI.Hex(Painter.Color(role)) .. text .. '|r'
 end
 
-local function Locked()
-	return C_ChatInfo.InChatMessagingLockdown() == true
-end
-
 local function IsLeader()
 	return not IsInGroup(LE_PARTY_CATEGORY_HOME) or UnitIsGroupLeader('player', LE_PARTY_CATEGORY_HOME)
 end
 
-local function Empowered()
-	return IsLeader() or UnitIsGroupAssistant('player', LE_PARTY_CATEGORY_HOME)
-end
-
-local function Creation()
-	return LFGListFrame.EntryCreation
-end
-
-local function ActivityName(info)
-	local short = info.shortName
-	return short and short ~= '' and short or info.fullName
-end
-
-local function ArtEntry(activityID)
-	local entry = artCache[activityID]
-	if not entry then
-		local info = C_LFGList.GetActivityInfoTable(activityID)
-		local _, texture, wide
-		if info then _, texture, _, wide = Premade.DungeonArt(info) end
-		entry = { texture or FALLBACK_ICON, wide }
-		artCache[activityID] = entry
-	end
-	return entry
-end
-
-local function ActivityArt(activityID)
-	if not activityID then return FALLBACK_ICON end
-	return ArtEntry(activityID)[1]
-end
-
-local function SortChoices(left, right)
-	if left.order ~= right.order then return left.order < right.order end
-	return left.label < right.label
-end
+-- counts you too when you're on your own
+local function GroupSize() return math.max(1, GetNumGroupMembers(LE_PARTY_CATEGORY_HOME)) end
 
 local function ResetAppFilter()
-	appFilter.TANK, appFilter.HEALER, appFilter.DAMAGER = true, true, true
-	appFilter.comp, appFilter.lust, appFilter.rating, appFilter.ilvl = 'any', false, 0, 0
+	Mixin(appFilter, { TANK = true, HEALER = true, DAMAGER = true, comp = 'any', lust = false, rating = 0, itemLevel = 0 })
 end
 ResetAppFilter()
+
+local ActivityArt
+do
+	local cache = {}
+
+	-- icon, then the wide picture if there is one
+	function ActivityArt(activityID)
+		if not activityID then return FALLBACK_ICON end
+		if not cache[activityID] then
+			local info = C_LFGList.GetActivityInfoTable(activityID)
+			local _, texture, wide
+			if info then _, texture, _, wide = Premade.DungeonArt(info) end
+			cache[activityID] = { icon = texture or FALLBACK_ICON, wide = wide }
+		end
+		return cache[activityID].icon, cache[activityID].wide
+	end
+end
+
+local function CreatePage()
+	local page = CreateFrame('Frame', nil, finder)
+	page:SetAllPoints()
+	page:Hide()
+	finder.pages[#finder.pages + 1] = page
+	return page
+end
 
 local function OpenPage(page)
 	Strip.ShowSearch(false)
@@ -139,360 +96,534 @@ local function OpenPage(page)
 end
 
 local function ClosePage(page, now)
-	BUI.Events:UnregisterAll(OWNER)
+	BUI.Events:UnregisterAll(KEY)
 	if not page or not page:IsShown() then return end
 	Premade.HidePanel()
 	page:Hide()
 	Strip.Release(now)
 end
 
-local function BlankPage()
-	local page = CreateFrame('Frame', nil, finder)
-	page:SetAllPoints()
-	page:Hide()
-	finder.pages[#finder.pages + 1] = page
-	return page
-end
+local NumberBox, PaintNumber
+do
+	function PaintNumber(box)
+		if box:HasFocus() then return end
+		local value = box.values[box.key]
+		box:SetText(value > 0 and tostring(value) or '')
+		box.hint:SetShown(value == 0)
+	end
 
-local function NewPage()
-	local page = BlankPage()
-	page.side = CreateFrame('Frame', nil, page)
-	page.side:SetPoint('BOTTOMLEFT')
-	page.side:SetWidth(Pixel.Scale(FRAME.sideW))
-	page.main = CreateFrame('Frame', nil, page)
-	page.main:SetPoint('BOTTOMRIGHT')
-	page.divider = Rule(page)
-	page.divider:SetHeight(Pixel.PixelSize(1))
-	local sideRule = Rule(page)
-	sideRule:SetWidth(Pixel.PixelSize(1))
-	sideRule:SetPoint('TOPLEFT', page.side, 'TOPRIGHT')
-	sideRule:SetPoint('BOTTOMLEFT', page.side, 'BOTTOMRIGHT', 0, Pixel.Scale(1))
-	page.header = Panel.Header(page, '', FRAME.edge, STRIP.top)
-	return page
-end
+	-- keeps values[key] on whatever you type
+	function NumberBox(parent, width, values, key, OnTyped)
+		local box = CreateFrame('EditBox', nil, parent, 'BackdropTemplate')
+		box.values, box.key = values, key
+		box:SetSize(Scale(width), Scale(BUTTON_HEIGHT))
+		Skin.PaintBackdrop(box, PALETTE.card)
+		Pixel.ApplyFont(box, 12, BUILib.Font, '')
+		Painter.Text(box, 'skinTitle')
+		box:SetJustifyH('CENTER')
+		box:SetNumeric(true)
+		box:SetMaxLetters(4)
+		box:SetAutoFocus(false)
+		box.hint = Text(box, 11, 'skinLabel', 'CENTER')
+		box.hint:SetPoint('CENTER')
+		box.hint:SetText(ANY)
 
-local function PlaceBody(page, top)
-	page.divider:SetPoint('TOPLEFT', Pixel.Scale(1), Pixel.Scale(-(top - 1)))
-	page.divider:SetPoint('TOPRIGHT', Pixel.Scale(-1), Pixel.Scale(-(top - 1)))
-	page.side:SetPoint('TOPLEFT', 0, Pixel.Scale(-top))
-	page.main:SetPoint('TOPLEFT', Pixel.Scale(FRAME.sideW), Pixel.Scale(-top))
+		box:SetScript('OnTextChanged', function(_, userInput)
+			if not userInput then return end
+			values[key] = tonumber(box:GetText()) or 0
+			OnTyped()
+		end)
+		box:SetScript('OnEnterPressed', box.ClearFocus)
+		box:SetScript('OnEscapePressed', box.ClearFocus)
+		box:SetScript('OnEditFocusGained', function() box.hint:Hide() end)
+		box:SetScript('OnEditFocusLost', PaintNumber)
+		return box
+	end
 end
-
-local QueuePaint = BUI.Dispatcher.New(function() Listing.Paint() end)
-local QueueApplicants = BUI.Dispatcher.New(function() Applicants.Refresh() end)
 
 local function OwnedKey()
 	local activityID, groupID, level = C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel()
-	if not activityID then activityID, groupID, level = C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel(true) end
-	return activityID, groupID, level
+	if activityID then return activityID, groupID, level end
+	return C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel(true)
 end
 
-local function Difficulty(info)
-	if info.isMythicPlusActivity then return 'mplus' end
-	if info.isMythicActivity then return 'mythic' end
-	if info.isHeroicActivity then return 'heroic' end
-	if info.isNormalActivity then return 'normal' end
-end
+local ReadChoices, ReadActivities, SelectedKey, SelectedMore, Choose, SelectActivity, SetStyle
+do
+	local function ActivityInfo(activityID)
+		return activityID and C_LFGList.GetActivityInfoTable(activityID)
+	end
 
-local function SelectedKey()
-	if form.groupID and form.groupID ~= 0 then return 'g' .. form.groupID end
-	return form.activityID and ('a' .. form.activityID)
-end
+	local function ActivityName(info)
+		return info.shortName and info.shortName ~= '' and info.shortName or info.fullName
+	end
 
-function Listing.Collect(list, seen, filters)
-	local category = form.category
-	for _, groupID in ipairs(C_LFGList.GetAvailableActivityGroups(category, filters)) do
-		local key = 'g' .. groupID
-		if not seen[key] then
-			seen[key] = true
-			local name, order = C_LFGList.GetActivityGroupInfo(groupID)
-			local first = C_LFGList.GetAvailableActivities(category, groupID, filters)[1]
-			list[#list + 1] = { key = key, groupID = groupID, label = name or '', order = order or 0, art = first }
+	local function ByOrder(left, right)
+		if left.order ~= right.order then return left.order < right.order end
+		return left.label < right.label
+	end
+
+	local function AddGroups(list, seen, filters)
+		for _, groupID in ipairs(C_LFGList.GetAvailableActivityGroups(form.category, filters)) do
+			local key = 'g' .. groupID
+			if not seen[key] then
+				seen[key] = true
+				local name, order = C_LFGList.GetActivityGroupInfo(groupID)
+				local first = C_LFGList.GetAvailableActivities(form.category, groupID, filters)[1]
+				list[#list + 1] = { key = key, groupID = groupID, label = name or '', order = order or 0, art = first }
+			end
 		end
 	end
-	for _, activityID in ipairs(C_LFGList.GetAvailableActivities(category, 0, filters)) do
-		local key = 'a' .. activityID
-		local info = not seen[key] and C_LFGList.GetActivityInfoTable(activityID)
-		if info then
-			seen[key] = true
-			list[#list + 1] = { key = key, activityID = activityID, label = ActivityName(info), order = info.orderIndex or 0, art = activityID }
+
+	-- group 0 is everything that isn't in a group
+	local function AddLoose(list, seen, filters)
+		for _, activityID in ipairs(C_LFGList.GetAvailableActivities(form.category, 0, filters)) do
+			local key = 'a' .. activityID
+			local info = not seen[key] and ActivityInfo(activityID)
+			if info then
+				seen[key] = true
+				list[#list + 1] = { key = key, activityID = activityID, label = ActivityName(info), order = info.orderIndex or 0, art = activityID }
+			end
+		end
+	end
+
+	local function Collect(seen, filters)
+		local list = {}
+		AddGroups(list, seen, filters)
+		AddLoose(list, seen, filters)
+		table.sort(list, ByOrder)
+		return list
+	end
+
+	-- this season gets a tile each, the rest goes behind the +n one
+	function ReadChoices()
+		form.choices, form.more = {}, {}
+		local info = C_LFGList.GetLfgCategoryInfo(form.category)
+		if not info or info.autoChooseActivity then return end
+
+		local seen = {}
+		local current = form.category == DUNGEON_CATEGORY and Enum.LFGListFilter.CurrentSeason or Enum.LFGListFilter.Recommended
+		form.choices = Collect(seen, bit.bor(form.filters, current))
+		form.more = Collect(seen, form.filters)
+		if #form.choices == 0 then form.choices, form.more = form.more, {} end
+		for index = #form.choices, FORM.maxTiles + 1, -1 do table.insert(form.more, 1, table.remove(form.choices, index)) end
+	end
+
+	function ReadActivities()
+		form.activities = {}
+		if (form.groupID or 0) == 0 then return end
+		for _, activityID in ipairs(C_LFGList.GetAvailableActivities(form.category, form.groupID, form.filters)) do
+			local info = ActivityInfo(activityID)
+			if info then
+				local label = info.isMythicPlusActivity and PLAYER_DIFFICULTY_MYTHIC_PLUS or ActivityName(info)
+				form.activities[#form.activities + 1] = { activityID = activityID, label = label, order = info.orderIndex or 0 }
+			end
+		end
+		table.sort(form.activities, ByOrder)
+	end
+
+	function SelectedKey()
+		if (form.groupID or 0) ~= 0 then return 'g' .. form.groupID end
+		return form.activityID and 'a' .. form.activityID
+	end
+
+	function SelectedMore()
+		local key = SelectedKey()
+		for _, choice in ipairs(form.more) do
+			if choice.key == key then return choice end
+		end
+	end
+
+	local function Difficulty(info)
+		if info.isMythicPlusActivity then return 'mythicPlus' end
+		if info.isMythicActivity then return 'mythic' end
+		if info.isHeroicActivity then return 'heroic' end
+		if info.isNormalActivity then return 'normal' end
+	end
+
+	-- your own key wins, then the difficulty you already had
+	local function PickActivity(groupID)
+		local keyActivity, keyGroup = OwnedKey()
+		if keyGroup == groupID then return keyActivity end
+
+		local current = ActivityInfo(form.activityID)
+		local wanted = current and Difficulty(current)
+		local activities = C_LFGList.GetAvailableActivities(form.category, groupID, form.filters)
+		for _, activityID in ipairs(activities) do
+			local info = wanted and ActivityInfo(activityID)
+			if info and Difficulty(info) == wanted then return activityID end
+		end
+		return activities[1]
+	end
+
+	local function SetPrebuiltTitle()
+		local info = ActivityInfo(form.activityID)
+		if not info then return end
+		if info.isMythicPlusActivity or IsActivityLockedForCustomText(form.category, form.activityID) then
+			C_LFGList.SetEntryTitle(form.activityID, form.groupID or 0, nil, form.playstyle)
+		end
+	end
+
+	function SelectActivity(activityID)
+		local info = ActivityInfo(activityID)
+		if form.editMode or not info then return end
+		form.activityID, form.groupID = activityID, info.groupFinderActivityGroupID
+		SetPrebuiltTitle()
+		ReadActivities()
+		PaintForm()
+	end
+
+	function Choose(choice)
+		SelectActivity(choice.groupID and PickActivity(choice.groupID) or choice.activityID)
+	end
+
+	function SetStyle(value)
+		local previous = form.playstyle
+		form.playstyle = value
+		if form.activityID and C_LFGList.DoesEntryTitleMatchPrebuiltTitle(form.activityID, form.groupID or 0, Enum.LFGEntryPlaystyle.None, previous) then
+			SetPrebuiltTitle()
 		end
 	end
 end
 
-function Listing.BuildChoices(category)
-	wipe(form.choices)
-	wipe(form.more)
-	if not category or category.autoChooseActivity then return end
-	local seen = {}
-	local flag = form.category == Premade.DUNGEON_CATEGORY and Enum.LFGListFilter.CurrentSeason or Enum.LFGListFilter.Recommended
-	Listing.Collect(form.choices, seen, bit.bor(form.filters, flag))
-	Listing.Collect(form.more, seen, form.filters)
-	if #form.choices == 0 then
-		for index, choice in ipairs(form.more) do form.choices[index] = choice end
-		wipe(form.more)
-	end
-	table.sort(form.choices, SortChoices)
-	table.sort(form.more, SortChoices)
-	for index = #form.choices, FORM.tileMax + 1, -1 do table.insert(form.more, 1, table.remove(form.choices, index)) end
+local function Creation() return LFGListFrame.EntryCreation end
+
+local function OpenMore(button)
+	if not form.editMode then Panel.Open(button) end
 end
 
-function Listing.GroupActivities()
-	wipe(form.activities)
-	local groupID = form.groupID
-	if not groupID or groupID == 0 then return end
-	for _, activityID in ipairs(C_LFGList.GetAvailableActivities(form.category, groupID, form.filters)) do
-		local info = C_LFGList.GetActivityInfoTable(activityID)
-		if info then
-			local label = info.isMythicPlusActivity and PLAYER_DIFFICULTY_MYTHIC_PLUS or ActivityName(info)
-			form.activities[#form.activities + 1] = { activityID = activityID, label = label, order = info.orderIndex or 0 }
-		end
-	end
-	table.sort(form.activities, SortChoices)
-end
-
-function Listing.PickActivity(groupID)
-	local keyActivity, keyGroup = OwnedKey()
-	if keyGroup == groupID then return keyActivity end
-	local current = form.activityID and C_LFGList.GetActivityInfoTable(form.activityID)
-	local wanted = current and Difficulty(current)
-	local activities = C_LFGList.GetAvailableActivities(form.category, groupID, form.filters)
-	for _, activityID in ipairs(activities) do
-		local info = wanted and C_LFGList.GetActivityInfoTable(activityID)
-		if info and Difficulty(info) == wanted then return activityID end
-	end
-	return activities[1]
-end
-
-function Listing.SetPrebuiltTitle()
-	local info = form.activityID and C_LFGList.GetActivityInfoTable(form.activityID)
-	if not info then return end
-	if info.isMythicPlusActivity or IsActivityLockedForCustomText(form.category, form.activityID) then
-		C_LFGList.SetEntryTitle(form.activityID, form.groupID or 0, nil, form.playstyle)
-	end
-end
-
-function Listing.Select(activityID)
-	local info = activityID and C_LFGList.GetActivityInfoTable(activityID)
-	if not info then return end
-	form.activityID, form.groupID = activityID, info.groupFinderActivityGroupID
-	Listing.SetPrebuiltTitle()
-	Listing.Layout()
-end
-
-function Listing.Choose(choice)
-	if form.editMode or not choice then return end
-	Listing.Select(choice.groupID and Listing.PickActivity(choice.groupID) or choice.activityID)
-end
-
-function Listing.MoreChoice()
-	local key = SelectedKey()
-	for _, choice in ipairs(form.more) do
-		if choice.key == key then return choice end
-	end
-end
-
-function Listing.SelectedChoice()
-	local key = SelectedKey()
-	for _, choice in ipairs(form.choices) do
-		if choice.key == key then return choice end
-	end
-	return Listing.MoreChoice()
-end
-
-function Listing.Rated(activity)
-	return activity ~= nil and (activity.isMythicPlusActivity or activity.isRatedPvpActivity)
-end
-
-function Listing.DifficultyItems(activity)
-	if #form.activities > 0 then return form.activities end
-	if not activity then return EMPTY end
-	form.single = form.single or {}
-	form.single[1] = { activityID = form.activityID, label = ActivityName(activity) }
-	return form.single
-end
-
-function Listing.MoreMatches(choice, query)
-	return not query or query == '' or choice.label:lower():find(query, 1, true) ~= nil
-end
-
-function Listing.PickMore(check)
-	Premade.HidePanel()
-	Listing.Choose(check.choice)
-end
-
-function Listing.MoreRow(pop, count, y, choice, key)
-	local check = pop.rows[count]
-	if not check then
-		check = Panel.CheckRow(pop.list, pop.rowW, Listing.PickMore, FALLBACK_ICON)
-		pop.rows[count] = check
-	end
-	check.choice = choice
-	check.icon:SetTexture(ActivityArt(choice.art))
-	check.text:SetText(choice.label)
-	check:ClearAllPoints()
-	check:SetPoint('TOPLEFT', 0, -Pixel.Scale(y))
-	Panel.SetChecked(check, choice.key == key)
-	check:Show()
-end
-
-function Listing.RefreshMore(pop)
-	local key, count = SelectedKey(), 0
-	for _, choice in ipairs(form.more) do
-		if Listing.MoreMatches(choice, pop.query) then
-			count = count + 1
-			Listing.MoreRow(pop, count, (count - 1) * POP.checkRow, choice, key)
-		end
-	end
-	for index = count + 1, #pop.rows do pop.rows[index]:Hide() end
-	pop.list:SetHeight(math.max(1, Pixel.Scale(count * POP.checkRow)))
-	pop.emptyText:SetShown(count == 0)
-end
-
-function Listing.BuildMore()
-	local inner = FORM.moreW - POP.pad * 2
-	local pop = Panel.Popover('more', FORM.moreW, 'TOPLEFT', 'BOTTOMLEFT', 0, -POP.gap)
-	pop.search = Skin.CreateSearchBox(pop, inner, function(text)
-		pop.query = text
-		Listing.RefreshMore(pop)
+function Panel.BUILDERS.more(kind)
+	local panel = Panel.Create(kind, MORE.width)
+	local width, height = MORE.width - PANEL.pad * 2, MORE.rows * PANEL.checkRow
+	local top = PANEL.pad + BUTTON_HEIGHT + MORE.gap
+	local rows, query = {}, ''
+	local search = Skin.CreateSearchBox(panel, width, function(text)
+		query = text
+		panel:Refresh()
 	end)
-	pop.search:SetPoint('TOPLEFT', Pixel.Scale(POP.pad), Pixel.Scale(-POP.pad))
-	local top = POP.pad + BUTTON_H + FORM.moreGap
-	local area = CreateFrame('Frame', nil, pop)
-	area:SetPoint('TOPLEFT', Pixel.Scale(POP.pad), Pixel.Scale(-top))
-	area:SetSize(Pixel.Scale(inner), Pixel.Scale(FORM.moreRows * POP.checkRow))
-	pop.scroll, pop.list = Skin.CreateScrollArea(area, POP.checkRow, 0)
-	pop.emptyText = Skin.CreateEmptyText(pop, area)
-	pop.emptyText:SetText('Nothing matches.')
-	pop.rows, pop.rowW = {}, inner - FORM.scrollTrack
-	pop:SetHeight(Pixel.Scale(top + FORM.moreRows * POP.checkRow + POP.pad))
-	pop.Refresh = Listing.RefreshMore
+	search:SetPoint('TOPLEFT', Scale(PANEL.pad), Scale(-PANEL.pad))
+
+	local area = CreateFrame('Frame', nil, panel)
+	area:SetPoint('TOPLEFT', Scale(PANEL.pad), Scale(-top))
+	area:SetSize(Scale(width), Scale(height))
+	local _, list = Skin.CreateScrollArea(area, PANEL.checkRow, 0)
+	local emptyText = Skin.CreateEmptyText(panel, area)
+	emptyText:SetText('Nothing matches.')
+	panel:SetHeight(Scale(top + height + PANEL.pad))
+
+	local function PickMore(check)
+		Premade.HidePanel()
+		Choose(check.choice)
+	end
+
+	local function FillRow(index, choice)
+		local check = rows[index] or Panel.CheckRow(list, width - 20, PickMore, FALLBACK_ICON)
+		rows[index] = check
+		check.choice = choice
+		check.icon:SetTexture((ActivityArt(choice.art)))
+		check.text:SetText(choice.label)
+		check:SetPoint('TOPLEFT', 0, -Scale((index - 1) * PANEL.checkRow))
+		Panel.SetChecked(check, choice.key == SelectedKey())
+		check:Show()
+	end
+
+	function panel:Refresh()
+		local count = 0
+		for _, choice in ipairs(form.more) do
+			if choice.label:lower():find(query, 1, true) then
+				count = count + 1
+				FillRow(count, choice)
+			end
+		end
+		for index = count + 1, #rows do rows[index]:Hide() end
+		list:SetHeight(math.max(1, Scale(count * PANEL.checkRow)))
+		emptyText:SetShown(count == 0)
+	end
+	return panel
 end
 
-function Listing.OpenMore(button)
-	if not form.editMode then Panel.OpenPanel(button) end
-end
+local LayoutTiles, PaintTiles
+do
+	local tiles, more = {}, nil
 
-function Listing.ToggleActivity(button)
-	if form.editMode then return end
-	Listing.Select(button.item.activityID)
-end
+	local function AddMore()
+		more = Bar.Tile(listing, { label = 'Other activities', texture = 'Interface/Buttons/WHITE8X8' }, OpenMore)
+		more.kind = 'more'
+		more.icon:SetVertexColor(0.16, 0.16, 0.19)
+	end
 
-function Listing.SetStyle(value)
-	local previous = form.playstyle
-	form.playstyle = value
-	if form.activityID and C_LFGList.DoesEntryTitleMatchPrebuiltTitle(form.activityID, form.groupID or 0, Enum.LFGEntryPlaystyle.None, previous) then
-		Listing.SetPrebuiltTitle()
+	local function CreateTile()
+		local tile = Bar.Tile(listing, { texture = FALLBACK_ICON }, function(self) Choose(self.choice) end)
+		tile.badge = tile:CreateFontString(nil, 'OVERLAY')
+		Pixel.ApplyFont(tile.badge, 11, BUILib.Font, 'OUTLINE')
+		tile.badge:SetPoint('BOTTOMRIGHT', Scale(-1), Scale(1))
+		Painter.Text(tile.badge, 'skinTitle')
+		return tile
+	end
+
+	local function FillTile(index, choice, keyGroup, keyLevel)
+		local tile = tiles[index] or CreateTile()
+		tiles[index] = tile
+		tile.choice, tile.label = choice, choice.label
+		tile.art, tile.wideArt = ActivityArt(choice.art)
+		tile.isFull = form.category ~= DUNGEON_CATEGORY
+		tile.badge:SetText(choice.groupID and choice.groupID == keyGroup and '+' .. keyLevel or '')
+		tile:Show()
+		return tile
+	end
+
+	function LayoutTiles()
+		if not more then AddMore() end
+		local _, keyGroup, keyLevel = OwnedKey()
+		local row = {}
+		for index, choice in ipairs(form.choices) do row[index] = FillTile(index, choice, keyGroup, keyLevel) end
+		for index = #row + 1, #tiles do tiles[index]:Hide() end
+
+		more:SetShown(#form.more > 0)
+		if #form.more > 0 then
+			more.short = '+' .. #form.more
+			more.gap = #row > 0 and 10 or TILE.gap
+			row[#row + 1] = more
+		end
+		Bar.Lay(listing, row)
+	end
+
+	function PaintTiles()
+		for _, tile in ipairs(tiles) do
+			if tile:IsShown() then Bar.PaintTile(tile, tile.choice.key == SelectedKey()) end
+		end
+		Painter.Text(more.name, SelectedMore() and 'skinTitle' or 'skinLabel')
 	end
 end
 
-function Listing.ToggleStyle(button)
-	Listing.SetStyle(button.item.value)
-	Listing.Paint()
+local function Caption(parent, text)
+	local caption = Text(parent, 10, 'skinLabel')
+	caption:SetText(text:upper())
+	return caption
 end
 
-function Listing.ToggleLocked(button)
-	local activityID = button.item.activityID
-	return form.editMode and activityID ~= nil and activityID ~= form.activityID
-end
+local BuildSide, PaintSide
+do
+	local side, styleButtons, difficultyButtons = nil, {}, {}
 
-function Listing.Ilvl()
-	return form.ilvl
-end
-
-function Listing.SetIlvl(value)
-	form.ilvl = value
-	QueuePaint()
-end
-
-function Listing.Rating()
-	return form.rating
-end
-
-function Listing.SetRating(value)
-	form.rating = value
-	QueuePaint()
-end
-
-function Listing.Layout()
-	Listing.GroupActivities()
-	Listing.Paint()
-end
-
-function Listing.MirrorField(slot)
-	local box = slot.box
-	local text = box:GetText()
-	local focused = box:HasFocus()
-	slot.text:SetText(text)
-	slot.hint:SetShown(Plain(text) == '' and not focused)
-	slot:SetAlpha(box:IsEnabled() and 1 or ALPHA.dimmed)
-	if slot.caret then Strip.PlaceCaret(slot.caret, box, focused) end
-	local edge = Look.faint
-	if focused then
-		edge = Skin.SELECTED_COLOR
-	elseif slot:IsMouseOver() then
-		edge = Skin.HoverColor()
-	end
-	Pixel.SetBorderColor(slot, edge[1], edge[2], edge[3], edge[4])
-end
-
-function Listing.FocusField(slot)
-	if slot.box:IsEnabled() then slot.box:SetFocus() end
-end
-
-function Listing.FieldEnter(slot)
-	if slot.box:IsEnabled() then
-		Pixel.SetBorderColor(slot, unpack(Skin.HoverColor()))
-		return
-	end
-	local reason = GetLFGLockedTooltip(form.activityID)
-	if reason == '' then return end
-	GameTooltip:SetOwner(slot, 'ANCHOR_TOP')
-	GameTooltip:SetText(reason, 1, 1, 1, 1, true)
-	GameTooltip:Show()
-end
-
-function Listing.FieldLeave(slot)
-	Listing.MirrorField(slot)
-	GameTooltip:Hide()
-end
-
-function Listing.Field(parent, height, hint, multiline)
-	local slot = CreateFrame('Button', nil, parent, 'BackdropTemplate')
-	slot:SetHeight(Pixel.Scale(height))
-	Skin.PaintBackdrop(slot, PALETTE.card)
-	slot.text = Text(slot, 12, 'skinTitle')
-	slot.hint = Text(slot, 11, 'skinLabel')
-	slot.hint:SetText(hint)
-	local inset = Pixel.Scale(FORM.inset)
-	for _, label in ipairs({ slot.text, slot.hint }) do
-		if multiline then
-			label:SetPoint('TOPLEFT', inset, -inset)
-			label:SetPoint('TOPRIGHT', -inset, -inset)
-			label:SetJustifyV('TOP')
+	local function PaintSegment(button)
+		local red, green, blue = BUILib.Theme.GetAccent()
+		button.lit:SetColorTexture(red, green, blue, button.isOn and 0.22 or 0)
+		if button.isOn then
+			Pixel.SetBorderColor(button, red, green, blue, 1)
 		else
-			label:SetPoint('LEFT', inset, 0)
-			label:SetPoint('RIGHT', -inset, 0)
+			Pixel.SetBorderColor(button, unpack(button:IsMouseOver() and Skin.HoverColor() or Look.faint))
+		end
+		Painter.Text(button.label, button.isOn and 'skinTitle' or 'skinLabel')
+		button:SetAlpha(button.isLocked and ALPHA.dimmed or 1)
+	end
+
+	local function Segment(parent, onClick)
+		local button = Skin.SmallButton(parent, BUTTON_HEIGHT, BUTTON_HEIGHT, '')
+		local edge = Pixel.PixelSize(1)
+		button.lit = button:CreateTexture(nil, 'BACKGROUND', nil, 1)
+		button.lit:SetPoint('TOPLEFT', edge, -edge)
+		button.lit:SetPoint('BOTTOMRIGHT', -edge, edge)
+		button.label:SetWordWrap(false)
+		button:SetScript('OnClick', onClick)
+		button:HookScript('OnEnter', PaintSegment)
+		button:HookScript('OnLeave', PaintSegment)
+		return button
+	end
+
+	-- two to a row, borders on top of each other, a lone last one gets the whole row
+	local function PlaceSegments(buttons, count)
+		local edge, height = Pixel.PixelSize(1), Scale(BUTTON_HEIGHT)
+		for index, button in ipairs(buttons) do
+			local column, row = (index - 1) % 2, math.floor((index - 1) / 2)
+			local columns = math.min(2, count - row * 2)
+			local left, right = Scale(SIDE.inner * column / columns), Scale(SIDE.inner * (column + 1) / columns)
+			local overlap = column > 0 and edge or 0
+			button:SetShown(index <= count)
+			if index <= count then
+				button:ClearAllPoints()
+				button:SetPoint('TOPLEFT', left - overlap, -(height - edge) * row)
+				button:SetSize(right - left + overlap, height)
+				button.label:SetWidth(right - left - Scale(8))
+			end
+		end
+		local rows = math.ceil(count / 2)
+		return rows * height - (rows - 1) * edge
+	end
+
+	local function PaintDifficulties()
+		for index, item in ipairs(form.activities) do
+			local button = difficultyButtons[index] or Segment(side.difficulties, function(self) SelectActivity(self.item.activityID) end)
+			difficultyButtons[index] = button
+			button.item, button.isOn = item, item.activityID == form.activityID
+			button.isLocked = form.editMode and not button.isOn
+			button.label:SetText(item.label)
+		end
+		side.difficulties:SetHeight(PlaceSegments(difficultyButtons, #form.activities))
+		for index = 1, #form.activities do PaintSegment(difficultyButtons[index]) end
+	end
+
+	local function PlaceAt(region, y)
+		region:ClearAllPoints()
+		region:SetPoint('TOPLEFT', Scale(SIDE.pad), -y)
+	end
+
+	function PaintSide(activity)
+		local gap, caption, y = Scale(FORM.gap), Scale(FORM.caption), Scale(FORM.top)
+		local hasDifficulties = #form.activities > 1
+		side.difficultyCaption:SetShown(hasDifficulties)
+		side.difficulties:SetShown(hasDifficulties)
+		if hasDifficulties then
+			PaintDifficulties()
+			PlaceAt(side.difficultyCaption, y)
+			PlaceAt(side.difficulties, y + caption)
+			y = y + caption + side.difficulties:GetHeight() + gap
+		end
+
+		PlaceAt(side.styleCaption, y)
+		PlaceAt(side.styles, y + caption)
+		y = y + caption + side.styles:GetHeight() + gap
+		for _, button in ipairs(styleButtons) do
+			button.isOn = button.item.value == form.playstyle
+			PaintSegment(button)
+		end
+
+		PlaceAt(side.itemLevel, y)
+		PaintNumber(side.itemLevel.box)
+		side.rating:SetShown(activity and (activity.isMythicPlusActivity or activity.isRatedPvpActivity) or false)
+		side.rating.label:SetText(activity and activity.isRatedPvpActivity and 'MIN RATING' or 'MIN SCORE')
+		PlaceAt(side.rating, y + Scale(BUTTON_HEIGHT) + gap)
+		PaintNumber(side.rating.box)
+	end
+
+	local function NumberLine(label, key)
+		local line = CreateFrame('Frame', nil, side)
+		line:SetSize(Scale(SIDE.inner), Scale(BUTTON_HEIGHT))
+		line.label = Caption(line, label)
+		line.label:SetPoint('LEFT')
+		line.box = NumberBox(line, 88, form, key, QueuePaint)
+		line.box:SetPoint('RIGHT')
+		return line
+	end
+
+	function BuildSide()
+		local edge = Pixel.PixelSize(1)
+		side = CreateFrame('Frame', nil, listing)
+		side:SetPoint('TOPLEFT', 0, -Scale(FORM.bodyTop))
+		side:SetPoint('BOTTOMLEFT')
+		side:SetWidth(Scale(SIDE.width))
+		local rule = Rule(side)
+		rule:SetWidth(edge)
+		rule:SetPoint('TOPRIGHT')
+		rule:SetPoint('BOTTOMRIGHT', 0, edge)
+
+		side.difficultyCaption = Caption(side, LFG_LIST_DIFFICULTY)
+		side.difficulties = CreateFrame('Frame', nil, side)
+		side.difficulties:SetWidth(Scale(SIDE.inner))
+		side.styleCaption = Caption(side, GROUP_FINDER_FILTER_PLAYSTYLE)
+		side.styles = CreateFrame('Frame', nil, side)
+		for index, item in ipairs(STYLES) do
+			local button = Segment(side.styles, function()
+				SetStyle(item.value)
+				PaintForm()
+			end)
+			button.item = item
+			button.label:SetText(item.label)
+			styleButtons[index] = button
+		end
+		side.styles:SetSize(Scale(SIDE.inner), PlaceSegments(styleButtons, #STYLES))
+		side.itemLevel = NumberLine('Min item level', 'itemLevel')
+		side.rating = NumberLine('Min score', 'rating')
+	end
+end
+
+-- typing goes into Blizzard's boxes, these only show it
+local TextField, MirrorField
+do
+	function MirrorField(field)
+		local box = field.box
+		local isFocused = box:HasFocus()
+		field.text:SetText(box:GetText())
+		field.hint:SetShown(Plain(box:GetText()) == '' and not isFocused)
+		field:SetAlpha(box:IsEnabled() and 1 or ALPHA.dimmed)
+		if field.caret then Strip.PlaceCaret(field.caret, box, isFocused) end
+		local edge = isFocused and Skin.SELECTED_COLOR or field:IsMouseOver() and Skin.HoverColor() or Look.faint
+		Pixel.SetBorderColor(field, unpack(edge))
+	end
+
+	local function EnterField(field)
+		if field.box:IsEnabled() then
+			Pixel.SetBorderColor(field, unpack(Skin.HoverColor()))
+			return
+		end
+		local reason = GetLFGLockedTooltip(form.activityID)
+		if reason == '' then return end
+		GameTooltip:SetOwner(field, 'ANCHOR_TOP')
+		GameTooltip:SetText(reason, 1, 1, 1, 1, true)
+		GameTooltip:Show()
+	end
+
+	local function LeaveField(field)
+		MirrorField(field)
+		GameTooltip:Hide()
+	end
+
+	local function PlaceText(text, isTall)
+		local inset = Scale(FORM.inset)
+		if isTall then
+			text:SetPoint('TOPLEFT', inset, -inset)
+			text:SetPoint('TOPRIGHT', -inset, -inset)
+			text:SetJustifyV('TOP')
+		else
+			text:SetPoint('LEFT', inset, 0)
+			text:SetPoint('RIGHT', -inset, 0)
 		end
 	end
-	if multiline then
-		slot.text:SetWordWrap(true)
-		slot.text:SetMaxLines(FORM.descriptionLines)
-	else
-		slot.caret = Strip.Caret(slot, slot.text, 12)
+
+	function TextField(parent, height, hint, box, isTall)
+		local field = CreateFrame('Button', nil, parent, 'BackdropTemplate')
+		field.box = box
+		field:SetHeight(Scale(height))
+		Skin.PaintBackdrop(field, PALETTE.card)
+		field.text = Text(field, 12, 'skinTitle')
+		field.hint = Text(field, 11, 'skinLabel')
+		field.hint:SetText(hint)
+		PlaceText(field.text, isTall)
+		PlaceText(field.hint, isTall)
+		if isTall then
+			field.text:SetWordWrap(true)
+			field.text:SetMaxLines(4)
+		else
+			field.caret = Strip.Caret(field, field.text, 12)
+		end
+
+		field:SetScript('OnClick', function()
+			if box:IsEnabled() then box:SetFocus() end
+		end)
+		field:SetScript('OnEnter', EnterField)
+		field:SetScript('OnLeave', LeaveField)
+		return field
 	end
-	slot:SetScript('OnClick', Listing.FocusField)
-	slot:SetScript('OnEnter', Listing.FieldEnter)
-	slot:SetScript('OnLeave', Listing.FieldLeave)
-	return slot
 end
 
-function Listing.NameEmpty()
-	local text = Plain(Creation().Name:GetText())
-	return text ~= nil and text:match('^%s*(.-)%s*$') == ''
+local function HasNoName()
+	local name = Plain(Creation().Name:GetText())
+	return name ~= nil and not name:find('%S')
 end
 
-function Listing.Problem(activity)
+local function LevelProblem(activity)
+	local itemLevel, _, pvpItemLevel = GetAverageItemLevel()
+	if activity.isPvpActivity then
+		if form.itemLevel > pvpItemLevel then return LFG_LIST_PVP_ILVL_ABOVE_YOURS end
+	elseif form.itemLevel > itemLevel then
+		return LFG_LIST_ILVL_ABOVE_YOURS
+	end
+	if form.rating == 0 then return nil end
+	if activity.isMythicPlusActivity and not C_LFGList.ValidateRequiredDungeonScore(form.rating) then return LFG_LIST_DUNGEON_SCORE_ABOVE_YOURS end
+	if activity.isRatedPvpActivity and not C_LFGList.ValidateRequiredPvpRatingForActivity(form.activityID, form.rating) then return LFG_LIST_PVP_RATING_ABOVE_YOURS end
+end
+
+-- same checks Blizzard's own button does
+local function Problem(activity)
 	if not activity then return 'Pick what the group is for.' end
 	local maxPlayers = activity.maxNumPlayers or 0
 	if maxPlayers > 0 and GetNumGroupMembers(LE_PARTY_CATEGORY_HOME) >= maxPlayers then return LFG_LIST_TOO_MANY_FOR_ACTIVITY:format(maxPlayers) end
@@ -500,133 +631,67 @@ function Listing.Problem(activity)
 	if activity.isMythicPlusActivity and not C_LFGList.IsPlayerAuthenticatedForLFG(activity.categoryID) and not C_LFGList.GetKeystoneForActivity(form.activityID) then
 		return LFG_AUTHENTICATOR_BUTTON_MYTHIC_PLUS_TOOLTIP
 	end
-	if Listing.NameEmpty() then return LFG_LIST_MUST_HAVE_NAME end
-	local itemLevel, _, pvpItemLevel = GetAverageItemLevel()
-	if activity.isPvpActivity and form.ilvl > pvpItemLevel then return LFG_LIST_PVP_ILVL_ABOVE_YOURS end
-	if not activity.isPvpActivity and form.ilvl > itemLevel then return LFG_LIST_ILVL_ABOVE_YOURS end
-	if form.rating > 0 then
-		if activity.isMythicPlusActivity and not C_LFGList.ValidateRequiredDungeonScore(form.rating) then return LFG_LIST_DUNGEON_SCORE_ABOVE_YOURS end
-		if activity.isRatedPvpActivity and not C_LFGList.ValidateRequiredPvpRatingForActivity(form.activityID, form.rating) then return LFG_LIST_PVP_RATING_ABOVE_YOURS end
-	end
-	return LFGListUtil_GetActiveQueueMessage(false)
+	if HasNoName() then return LFG_LIST_MUST_HAVE_NAME end
+	return LevelProblem(activity) or LFGListUtil_GetActiveQueueMessage(false)
 end
 
-function Listing.KeyText()
-	local mapID = form.category == Premade.DUNGEON_CATEGORY and C_MythicPlus.GetOwnedKeystoneChallengeMapID()
+local function KeyText()
+	local mapID = form.category == DUNGEON_CATEGORY and C_MythicPlus.GetOwnedKeystoneChallengeMapID()
 	if not mapID then return '' end
-	return 'Your keystone  ' .. Colored('skinTitle', ('+%d %s'):format(C_MythicPlus.GetOwnedKeystoneLevel() or 0, C_ChallengeMode.GetMapUIInfo(mapID) or ''))
+	local level, dungeon = C_MythicPlus.GetOwnedKeystoneLevel() or 0, C_ChallengeMode.GetMapUIInfo(mapID) or ''
+	return 'Your keystone  ' .. Colored('skinTitle', ('+%d %s'):format(level, dungeon))
 end
 
-function Listing.PaintSquare(square)
-	local on = square.choice.key == SelectedKey()
-	local alpha = on and 1 or ALPHA.tileOff
-	square.icon:SetDesaturated(not on)
-	square.icon:SetAlpha(alpha)
-	square.name:SetAlpha(alpha)
-end
-
-function Listing.PaintMore()
-	Painter.Text(listing.more.name, Listing.MoreChoice() and 'skinTitle' or 'skinLabel')
-end
-
-function Listing.PaintDifficulty(items)
-	local buttons, holder = listing.diffButtons, listing.side.diffHolder
-	for index, item in ipairs(items) do
-		local button = buttons[index] or Listing.Segment(holder, Listing.ToggleActivity)
-		buttons[index] = button
-		button.item, button.on = item, item.activityID == form.activityID
-		button.locked = Listing.ToggleLocked(button)
-		button.label:SetText(item.label)
-	end
-	local height = Listing.Grid(buttons, #items, 2, FORM.sideInner)
-	for index = 1, #items do Listing.PaintSegment(buttons[index]) end
-	return height
-end
-
-function Listing.Place(region, y)
-	region:ClearAllPoints()
-	region:SetPoint('TOPLEFT', Pixel.Scale(FORM.sidePad), -y)
-end
-
-function Listing.PaintSide(activity)
-	local side, gap, caption = listing.side, Pixel.Scale(FORM.gap), Pixel.Scale(FORM.caption)
-	local y = Pixel.Scale(FORM.top)
-	local items = Listing.DifficultyItems(activity)
-	local several = #items > 1
-	side.diffCaption:SetShown(several)
-	side.diffHolder:SetShown(several)
-	if several then
-		Listing.Place(side.diffCaption, y)
-		Listing.Place(side.diffHolder, y + caption)
-		local height = Listing.PaintDifficulty(items)
-		side.diffHolder:SetHeight(height)
-		y = y + caption + height + gap
-	end
-	Listing.Place(side.styleCaption, y)
-	Listing.Place(side.styleHolder, y + caption)
-	y = y + caption + side.styleHolder:GetHeight() + gap
-	for _, button in ipairs(listing.styleButtons) do
-		button.on = button.item.value == form.playstyle
-		Listing.PaintSegment(button)
-	end
-	Listing.Place(side.ilvlLine, y)
-	Panel.PaintNumber(side.ilvlLine.box)
-	side.ratingLine:SetShown(Listing.Rated(activity))
-	Listing.Place(side.ratingLine, y + Pixel.Scale(BUTTON_H) + gap)
-	side.ratingLine.label:SetText(activity and activity.isRatedPvpActivity and 'MIN RATING' or 'MIN SCORE')
-	Panel.PaintNumber(side.ratingLine.box)
-end
-
-function Listing.ListLabel()
-	if form.working then return 'Listing...' end
+local function SubmitText()
+	if form.isWorking then return 'Listing...' end
 	return form.editMode and 'Save changes' or 'List group'
 end
 
-function Listing.Paint()
+function PaintForm()
 	if not listing or not listing:IsShown() then return end
 	local activity = form.activityID and C_LFGList.GetActivityInfoTable(form.activityID)
-	for _, square in ipairs(listing.squares) do
-		if square:IsShown() then Listing.PaintSquare(square) end
-	end
-	Listing.PaintMore()
-	Listing.PaintSide(activity)
-	Listing.MirrorField(listing.titleSlot)
-	Listing.MirrorField(listing.descriptionSlot)
-	listing.keyText:SetText(Listing.KeyText())
-	local button = listing.listButton
-	button.blocker = Listing.Problem(activity)
-	button:SetAlpha((button.blocker or form.working) and ALPHA.dimmed or 1)
-	button.label:SetText(Listing.ListLabel())
-	for _, control in ipairs({ button, listing.back }) do
-		control:SetWidth(control.label:GetUnboundedStringWidth() + Pixel.Scale(BAR.startPad * 2))
-		Look.Rest(control)
+	PaintTiles()
+	PaintSide(activity)
+	MirrorField(listing.title)
+	MirrorField(listing.description)
+	listing.keyText:SetText(KeyText())
+
+	local submit = listing.submit
+	submit.blocker = Problem(activity)
+	submit:SetAlpha((submit.blocker or form.isWorking) and ALPHA.dimmed or 1)
+	submit.label:SetText(SubmitText())
+	for _, button in ipairs({ submit, listing.back }) do
+		Strip.FitButton(button)
+		Look.Rest(button)
 	end
 end
 
-function Listing.Submit(button)
-	if form.working then return end
-	if button.blocker then
-		UIErrorsFrame:AddExternalErrorMessage(button.blocker)
-		return
-	end
+local function ListingData()
 	local activity = C_LFGList.GetActivityInfoTable(form.activityID)
 	local category = C_LFGList.GetLfgCategoryInfo(form.category)
-	local crossFaction = category.allowCrossFaction and activity.allowCrossFaction and not form.sameFaction or false
-	local data = {
+	return {
 		activityIDs = { form.activityID },
 		isAutoAccept = false,
-		isCrossFactionListing = crossFaction,
+		isCrossFactionListing = category.allowCrossFaction and activity.allowCrossFaction and not form.sameFaction or false,
 		isPrivateGroup = form.private,
 		playstyle = Enum.LFGEntryPlaystyle.None,
 		generalPlaystyle = form.playstyle,
 		requiredDungeonScore = activity.isMythicPlusActivity and form.rating or 0,
-		requiredItemLevel = form.ilvl,
+		requiredItemLevel = form.itemLevel,
 		requiredPvpRating = activity.isRatedPvpActivity and form.rating or 0,
 	}
+end
+
+local function Submit(button)
+	if form.isWorking then return end
+	if button.blocker then return UIErrorsFrame:AddExternalErrorMessage(button.blocker) end
+
+	local data = ListingData()
 	local entry = form.editMode and C_LFGList.GetActiveEntryInfo()
 	if entry then
 		data.isAutoAccept, data.questID = entry.autoAccept, entry.questID
-		if entry.isCrossFactionListing == crossFaction then
+		-- cross faction can't be changed on a listing that's up
+		if entry.isCrossFactionListing == data.isCrossFactionListing then
 			C_LFGList.UpdateListing(data)
 		else
 			C_LFGList.RemoveListing()
@@ -635,955 +700,915 @@ function Listing.Submit(button)
 		LFGListFrame_SetActivePanel(LFGListFrame, LFGListFrame.ApplicationViewer)
 		return
 	end
-	if C_LFGList.CreateListing(data) then
-		form.working = true
-		ResetAppFilter()
-		Creation().Name:ClearFocus()
-		Creation().Description.EditBox:ClearFocus()
-		Listing.Paint()
-	end
+
+	if not C_LFGList.CreateListing(data) then return end
+	form.isWorking = true
+	ResetAppFilter()
+	Creation().Name:ClearFocus()
+	Creation().Description.EditBox:ClearFocus()
+	PaintForm()
 end
 
-function Listing.Back()
-	if form.fromSearch then
+local function LeaveForm()
+	if form.isFromSearch then
 		LFGListFrame_SetActivePanel(LFGListFrame, LFGListFrame.SearchPanel)
 	else
 		Creation().CancelButton:Click()
 	end
 end
 
-function Listing.PaintSegment(button)
-	local red, green, blue = BUILib.Theme.GetAccent()
-	button.lit:SetColorTexture(red, green, blue, button.on and FORM.segmentLit or 0)
-	if button.on then
-		Pixel.SetBorderColor(button, red, green, blue, 1)
-	else
-		local edge = button:IsMouseOver() and Skin.HoverColor() or Look.faint
-		Pixel.SetBorderColor(button, edge[1], edge[2], edge[3], edge[4])
-	end
-	Painter.Text(button.label, button.on and 'skinTitle' or 'skinLabel')
-	button:SetAlpha(button.locked and ALPHA.dimmed or 1)
-end
-
-function Listing.Segment(parent, onClick)
-	local button = Skin.SmallButton(parent, BUTTON_H, BUTTON_H, '')
-	local edge = Pixel.PixelSize(1)
-	button.lit = button:CreateTexture(nil, 'BACKGROUND', nil, 1)
-	button.lit:SetPoint('TOPLEFT', edge, -edge)
-	button.lit:SetPoint('BOTTOMRIGHT', -edge, edge)
-	button.label:SetWordWrap(false)
-	button:SetScript('OnClick', onClick)
-	button:HookScript('OnEnter', Listing.PaintSegment)
-	button:HookScript('OnLeave', Listing.PaintSegment)
-	return button
-end
-
-function Listing.Grid(buttons, count, perRow, width)
-	local edge, height = Pixel.PixelSize(1), Pixel.Scale(BUTTON_H)
-	for index = 1, count do
-		local button = buttons[index]
-		local column, row = (index - 1) % perRow, math.floor((index - 1) / perRow)
-		local columns = math.min(perRow, count - row * perRow)
-		local left, right = Pixel.Scale(width * column / columns), Pixel.Scale(width * (column + 1) / columns)
-		local overlap = column > 0 and edge or 0
-		button:ClearAllPoints()
-		button:SetPoint('TOPLEFT', left - overlap, -(height - edge) * row)
-		button:SetSize(right - left + overlap, height)
-		button.label:SetWidth(right - left - Pixel.Scale(FORM.segmentPad * 2))
-		button:Show()
-	end
-	for index = count + 1, #buttons do buttons[index]:Hide() end
-	local rows = math.ceil(count / perRow)
-	return rows * height - (rows - 1) * edge
-end
-
-function Listing.ChooseSquare(square)
-	Listing.Choose(square.choice)
-end
-
-function Listing.Square(index, choice)
-	local square = listing.squares[index]
-	if not square then
-		square = Bar.Square(listing, { label = choice.label, texture = FALLBACK_ICON }, Listing.ChooseSquare)
-		square.badge = square:CreateFontString(nil, 'OVERLAY')
-		Pixel.ApplyFont(square.badge, FORM.badgeSize, BUILib.Font, 'OUTLINE')
-		square.badge:SetPoint('BOTTOMRIGHT', Pixel.Scale(-1), Pixel.Scale(1))
-		Painter.Text(square.badge, 'skinTitle')
-		listing.squares[index] = square
-	end
-	local art = choice.art and ArtEntry(choice.art)
-	square.choice, square.label = choice, choice.label
-	square.art, square.wideArt = art and art[1] or FALLBACK_ICON, art and art[2]
-	square.full = form.category ~= Premade.DUNGEON_CATEGORY
-	return square
-end
-
-function Listing.LayoutSquares()
-	local _, keyGroup, keyLevel = OwnedKey()
-	local tiles = listing.tiles
-	wipe(tiles)
-	for index, choice in ipairs(form.choices) do
-		local square = Listing.Square(index, choice)
-		local isKey = choice.groupID ~= nil and choice.groupID == keyGroup
-		square.badge:SetText(isKey and ('+%d'):format(keyLevel) or '')
-		square:Show()
-		tiles[index] = square
-	end
-	for index = #form.choices + 1, #listing.squares do listing.squares[index]:Hide() end
-	local more = listing.more
-	more:SetShown(#form.more > 0)
-	if more:IsShown() then
-		more.short = ('+%d'):format(#form.more)
-		more.gap = #tiles > 0 and BESIDE.groupGap or BESIDE.squareGap
-		tiles[#tiles + 1] = more
-	end
-	Bar.Lay(listing, tiles, #tiles)
-end
-
-function Listing.Relayout()
-	Listing.LayoutSquares()
-	Listing.Paint()
-end
-
-function Listing.SplitTop()
-	return BESIDE.barTop + BESIDE.square + FORM.stripGap
-end
-
-function Listing.Caption(parent, text)
-	local caption = Text(parent, 10, 'skinLabel')
-	caption:SetText(text:upper())
-	return caption
-end
-
-function Listing.NumberLine(parent, label, getValue, onChange)
-	local line = CreateFrame('Frame', nil, parent)
-	line:SetSize(Pixel.Scale(FORM.sideInner), Pixel.Scale(BUTTON_H))
-	line.label = Listing.Caption(line, label)
-	line.label:SetPoint('LEFT')
-	line.box = Panel.NumberBox(line, FORM.numberW, getValue, onChange)
-	line.box:SetPoint('RIGHT')
-	return line
-end
-
-function Listing.BuildStrip()
-	local more = Bar.Square(listing, { label = 'Other activities', texture = FORM.moreArt }, Listing.OpenMore)
-	more.kind, more.below = 'more', true
-	more.icon:SetVertexColor(FORM.moreShade, FORM.moreShade, FORM.moreShade + 0.03)
-	listing.more = more
-	local edge, top = Pixel.PixelSize(1), Pixel.Scale(Listing.SplitTop())
+local function BuildForm()
+	listing = CreatePage()
+	local edge, top = Pixel.PixelSize(1), Scale(FORM.bodyTop)
 	local rule = Rule(listing)
 	rule:SetHeight(edge)
 	rule:SetPoint('TOPLEFT', edge, -top)
 	rule:SetPoint('TOPRIGHT', -edge, -top)
-end
+	BuildSide()
 
-function Listing.BuildSide()
-	local side = CreateFrame('Frame', nil, listing)
-	side:SetPoint('TOPLEFT', 0, -Pixel.Scale(Listing.SplitTop()))
-	side:SetPoint('BOTTOMLEFT')
-	side:SetWidth(Pixel.Scale(FRAME.sideW))
-	local edge = Rule(side)
-	edge:SetWidth(Pixel.PixelSize(1))
-	edge:SetPoint('TOPRIGHT')
-	edge:SetPoint('BOTTOMRIGHT', 0, Pixel.PixelSize(1))
-	side.diffCaption = Listing.Caption(side, LFG_LIST_DIFFICULTY)
-	side.diffHolder = CreateFrame('Frame', nil, side)
-	side.diffHolder:SetWidth(Pixel.Scale(FORM.sideInner))
-	side.styleCaption = Listing.Caption(side, GROUP_FINDER_FILTER_PLAYSTYLE)
-	side.styleHolder = CreateFrame('Frame', nil, side)
-	listing.side, listing.diffButtons, listing.styleButtons = side, {}, {}
-	for index, item in ipairs(STYLES) do
-		local button = Listing.Segment(side.styleHolder, Listing.ToggleStyle)
-		button.item = item
-		button.label:SetText(item.label)
-		listing.styleButtons[index] = button
-	end
-	side.styleHolder:SetSize(Pixel.Scale(FORM.sideInner), Listing.Grid(listing.styleButtons, #STYLES, 2, FORM.sideInner))
-	side.ilvlLine = Listing.NumberLine(side, 'Min item level', Listing.Ilvl, Listing.SetIlvl)
-	side.ratingLine = Listing.NumberLine(side, 'Min score', Listing.Rating, Listing.SetRating)
-end
-
-function Listing.BuildMain()
 	local main = CreateFrame('Frame', nil, listing)
-	main:SetPoint('TOPLEFT', Pixel.Scale(FRAME.sideW), -Pixel.Scale(Listing.SplitTop()))
+	main:SetPoint('TOPLEFT', Scale(SIDE.width), -top)
 	main:SetPoint('BOTTOMRIGHT')
-	local x, y = Pixel.Scale(FORM.mainPad), FORM.top
-	Listing.Caption(main, 'Title'):SetPoint('TOPLEFT', x, -Pixel.Scale(y))
-	y = y + FORM.caption
-	listing.titleSlot = Listing.Field(main, FORM.fieldH, LFG_LIST_ENTER_NAME, false)
-	listing.titleSlot:SetPoint('TOPLEFT', x, -Pixel.Scale(y))
-	listing.titleSlot:SetPoint('RIGHT', -x, 0)
-	y = y + FORM.fieldH + FORM.gap
-	Listing.Caption(main, DESCRIPTION):SetPoint('TOPLEFT', x, -Pixel.Scale(y))
-	y = y + FORM.caption
-	listing.descriptionSlot = Listing.Field(main, FORM.noteH, DESCRIPTION_OF_YOUR_GROUP, true)
-	listing.descriptionSlot:SetPoint('TOPLEFT', x, -Pixel.Scale(y))
-	listing.descriptionSlot:SetPoint('RIGHT', -x, 0)
+	local x, y = Scale(FORM.pad), FORM.top
+	local function AddField(caption, height, hint, box, isTall)
+		Caption(main, caption):SetPoint('TOPLEFT', x, -Scale(y))
+		local field = TextField(main, height, hint, box, isTall)
+		field:SetPoint('TOPLEFT', x, -Scale(y + FORM.caption))
+		field:SetPoint('RIGHT', -x, 0)
+		y = y + FORM.caption + height + FORM.gap
+		return field
+	end
+	listing.title = AddField('Title', FORM.field, LFG_LIST_ENTER_NAME, Creation().Name)
+	listing.description = AddField(DESCRIPTION, FORM.note, DESCRIPTION_OF_YOUR_GROUP, Creation().Description.EditBox, true)
 
-	local list = Skin.SmallButton(main, BAR.startPad * 2, BUTTON_H, '')
-	list:SetPoint('BOTTOMRIGHT', Pixel.Scale(-FRAME.edge), Pixel.Scale(FRAME.footerY))
-	list:SetScript('OnClick', Listing.Submit)
-	list:HookScript('OnEnter', Premade.BlockerTip)
-	list:HookScript('OnLeave', GameTooltip_Hide)
-	list:HookScript('OnLeave', Look.Rest)
-	listing.listButton = list
-	local back = Skin.SmallButton(main, BAR.startPad * 2, BUTTON_H, 'Back')
-	back:SetPoint('RIGHT', list, 'LEFT', -Pixel.Scale(BAR.gap), 0)
-	back:SetScript('OnClick', Listing.Back)
+	local submit = Skin.SmallButton(main, BAR.buttonPad * 2, BUTTON_HEIGHT, '')
+	submit:SetPoint('BOTTOMRIGHT', Scale(-WINDOW.edge), Scale(WINDOW.footer))
+	submit:SetScript('OnClick', Submit)
+	submit:HookScript('OnEnter', Premade.ShowBlockerTip)
+	submit:HookScript('OnLeave', GameTooltip_Hide)
+	submit:HookScript('OnLeave', Look.Rest)
+	local back = Skin.SmallButton(main, BAR.buttonPad * 2, BUTTON_HEIGHT, 'Back')
+	back:SetPoint('RIGHT', submit, 'LEFT', -Scale(BAR.gap), 0)
+	back:SetScript('OnClick', LeaveForm)
 	back:HookScript('OnLeave', Look.Rest)
-	listing.back = back
+	listing.submit, listing.back = submit, back
 	listing.keyText = Text(main, 11, 'skinLabel')
-	listing.keyText:SetPoint('LEFT', main, 'BOTTOMLEFT', x, Pixel.Scale(FRAME.footerY + BUTTON_H / 2))
-	listing.keyText:SetPoint('RIGHT', back, 'LEFT', -Pixel.Scale(FORM.gap), 0)
+	listing.keyText:SetPoint('LEFT', main, 'BOTTOMLEFT', x, Scale(WINDOW.footer + BUTTON_HEIGHT / 2))
+	listing.keyText:SetPoint('RIGHT', back, 'LEFT', -Scale(FORM.gap), 0)
+
+	function listing.Relayout()
+		LayoutTiles()
+		PaintForm()
+	end
 end
 
-function Listing.Build()
-	if listing then return end
-	listing = BlankPage()
-	listing.Relayout = Listing.Relayout
-	listing.squares, listing.tiles = {}, {}
-	Listing.BuildStrip()
-	Listing.BuildSide()
-	Listing.BuildMain()
-	listing.titleSlot.box, listing.descriptionSlot.box = Creation().Name, Creation().Description.EditBox
-	Listing.BuildMore()
-end
-
-function Listing.Load()
+local function LoadForm()
 	local creation = Creation()
+	local itemLevel = creation.PvpItemLevel:IsShown() and creation.PvpItemLevel or creation.ItemLevel
 	form.category = creation.selectedCategory
 	form.filters = bit.bor(creation.baseFilters or 0, creation.selectedFilters or 0)
 	form.editMode = LFGListEntryCreation_IsEditMode(creation) == true
 	form.activityID, form.groupID = creation.selectedActivity, creation.selectedGroup
 	form.playstyle = creation.generalPlaystyle or 0
-	local itemLevel = creation.PvpItemLevel:IsShown() and creation.PvpItemLevel or creation.ItemLevel
-	form.ilvl = tonumber(itemLevel.EditBox:GetText()) or 0
+	form.itemLevel = tonumber(itemLevel.EditBox:GetText()) or 0
 	form.rating = tonumber(creation.MythicPlusRating.EditBox:GetText()) or tonumber(creation.PVPRating.EditBox:GetText()) or 0
 	form.private = form.editMode and creation.PrivateGroup.CheckButton:GetChecked() == true
 	form.sameFaction = form.editMode and creation.CrossFactionGroup.CheckButton:GetChecked() == true
-	form.working = false
-	if form.playstyle == 0 then Listing.SetStyle(Enum.LFGEntryGeneralPlaystyle.FunSerious) end
-	Listing.BuildChoices(C_LFGList.GetLfgCategoryInfo(form.category))
-	Listing.LayoutSquares()
-	Listing.Layout()
+	form.isWorking = false
+	if form.playstyle == 0 then SetStyle(Enum.LFGEntryGeneralPlaystyle.FunSerious) end
+
+	ReadChoices()
+	ReadActivities()
+	listing.Relayout()
 end
 
-function Listing.OnEvent(event)
-	if event == 'LFG_LIST_ENTRY_CREATION_FAILED' then form.working = false end
+local function OnListingFailed()
+	form.isWorking = false
 	QueuePaint()
 end
 
-function Listing.Shown()
+local function ShowForm()
 	finder = Premade.Frame()
-	form.fromSearch = finder:IsShown() and finder.searchShown ~= false
-	Listing.Build()
+	form.isFromSearch = finder:IsShown() and finder.searchShown ~= false
+	if not listing then BuildForm() end
 	OpenPage(listing)
-	Listing.Load()
-	BUI.Events:Register('LFG_LIST_ENTRY_CREATION_FAILED', OWNER, Listing.OnEvent)
-	BUI.Events:Register('GROUP_ROSTER_UPDATE', OWNER, Listing.OnEvent)
+	LoadForm()
+	BUI.Events:Register('LFG_LIST_ENTRY_CREATION_FAILED', KEY, OnListingFailed)
+	BUI.Events:Register('GROUP_ROSTER_UPDATE', KEY, QueuePaint)
 end
 
-function Listing.Hidden()
-	ClosePage(listing)
+local CollectApplicants
+do
+	local STATUS_RANK = { applied = 1, invited = 2 }
+
+	local function ReadMember(applicantID, index, activityID, activity)
+		local name, class, _, _, itemLevel, _, tank, healer, damage, role, relationship, score, pvpItemLevel, _, _, specID, isLeaver = C_LFGList.GetApplicantMemberInfo(applicantID, index)
+		local member = {
+			name = name, class = class, TANK = tank, HEALER = healer, DAMAGER = damage, role = role,
+			relationship = relationship, isLeaver = isLeaver, specID = Plain(specID), rating = 0, best = 0, isTimed = false,
+			itemLevel = Plain(activity.isPvpActivity and pvpItemLevel or itemLevel) or 0,
+		}
+		member.realm = Plain(name) and Premade.RealmOf(name)
+		if member.realm then
+			applicantRealms[member.realm] = (applicantRealms[member.realm] or 0) + 1
+			member.region = Premade.RegionOf(member.realm)
+		end
+
+		if activity.isRatedPvpActivity then
+			local pvp = C_LFGList.GetApplicantPvpRatingInfoForListing(applicantID, index, activityID)
+			member.rating = pvp and Plain(pvp.rating) or 0
+			return member
+		end
+		member.rating = Plain(score) or 0
+		if activity.isMythicPlusActivity then
+			local best = C_LFGList.GetApplicantDungeonScoreForListing(applicantID, index, activityID)
+			if best then member.best, member.isTimed = Plain(best.bestRunLevel) or 0, best.finishedSuccess == true end
+		end
+		return member
+	end
+
+	local function MemberPasses(member)
+		if member.realm and Realms().hidden[member.realm] then return false end
+		if member.region and Realms().hiddenRegions[member.region] then return false end
+		if member.rating < appFilter.rating or member.itemLevel < appFilter.itemLevel then return false end
+		local damage = appFilter.comp ~= 'any' and member.role == 'DAMAGER' and Comp.damage[member.specID]
+		return not damage or damage == appFilter.comp
+	end
+
+	-- everyone has to pass, but one of them with the role or the lust is enough
+	local function Passes(app)
+		if app.status == 'invited' or app.status == 'inviteaccepted' then return true end
+		local hasRole, hasLust = false, not appFilter.lust
+		for _, member in ipairs(app.members) do
+			if not MemberPasses(member) then return false end
+			for _, role in ipairs(ROLES) do hasRole = hasRole or member[role] and appFilter[role] end
+			hasLust = hasLust or LUST[member.class]
+		end
+		return hasRole and hasLust
+	end
+
+	local function BySort(left, right)
+		local leftRank, rightRank = STATUS_RANK[left.status] or 3, STATUS_RANK[right.status] or 3
+		if leftRank ~= rightRank then return leftRank < rightRank end
+		if applicants.sort ~= 'newest' then
+			local leftValue, rightValue = left.members[1][applicants.sort], right.members[1][applicants.sort]
+			if leftValue ~= rightValue then return leftValue > rightValue end
+		end
+		return (left.info.displayOrderID or left.id) > (right.info.displayOrderID or right.id)
+	end
+
+	-- how many applied, and how many of those the filters hide
+	function CollectApplicants(activityID, activity)
+		local total = 0
+		for _, applicantID in ipairs(C_LFGList.GetApplicants()) do
+			local info = C_LFGList.GetApplicantInfo(applicantID)
+			if info then
+				total = total + 1
+				local app = { id = applicantID, info = info, status = info.applicationStatus, members = {} }
+				for index = 1, info.numMembers do app.members[index] = ReadMember(applicantID, index, activityID, activity) end
+				if Passes(app) then shown[#shown + 1] = app end
+			end
+		end
+		table.sort(shown, BySort)
+		return total, total - #shown
+	end
 end
 
-function Applicants.RoleOn(button)
-	return appFilter[button.item.key]
+local CreateLine, FillLine
+do
+	local function EnterLine(line)
+		local card = line:GetParent()
+		Pixel.SetBorderColor(card, unpack(Skin.HoverColor()))
+		LFGListApplicantMember_OnEnter(line)
+		if not line.realm or not GameTooltip:IsOwned(line) then return end
+
+		Premade.AddServerLines(line.realm)
+		local name = Plain((C_LFGList.GetApplicantMemberInfo(card.applicantID, line.memberIdx)))
+		if RaiderIO and name then RaiderIO.ShowProfile(GameTooltip, name:match('^[^-]+'), line.realm) end
+		GameTooltip:Show()
+	end
+
+	local function LeaveLine(line)
+		Pixel.SetBorderColor(line:GetParent(), unpack(PALETTE.edge))
+		GameTooltip:Hide()
+	end
+
+	local function OpenMenu(line)
+		local applicantID = line:GetParent().applicantID
+		local name = Plain((C_LFGList.GetApplicantMemberInfo(applicantID, line.memberIdx)))
+		if not name then return end
+		Premade.ServerMenu(Premade.RealmOf(name), 'Hide applicants from this server', {
+			{ title = Ambiguate(name, 'short') },
+			{ text = WHISPER, callback = function() ChatFrameUtil.SendTell(name) end },
+			{ text = 'Ignore and decline', callback = function()
+				C_FriendList.AddIgnore(name)
+				C_LFGList.DeclineApplicant(applicantID)
+			end },
+		})
+	end
+
+	local function RoleButton(line, slot)
+		local button = CreateFrame('Button', nil, line)
+		button:SetSize(Scale(LINE.role), Scale(LINE.role))
+		button:SetPoint('LEFT', Scale(ROW.inset + (slot - 1) * (LINE.role + LINE.roleGap)), 0)
+		button:SetMotionScriptsWhileDisabled(true)
+		button.icon = button:CreateTexture(nil, 'ARTWORK')
+		button.icon:SetAllPoints()
+		button:SetScript('OnClick', function()
+			C_LFGList.SetApplicantMemberRole(line:GetParent().applicantID, line.memberIdx, button.role)
+		end)
+		button:SetScript('OnEnter', function()
+			Premade.ShowTip(button, 'ANCHOR_TOP', (button:IsEnabled() and 'Switch to ' or '') .. ROLE_NAMES[button.role])
+		end)
+		button:SetScript('OnLeave', GameTooltip_Hide)
+		return button
+	end
+
+	local function RightText(line, size, role, width, anchor)
+		local text = Text(line, size, role, 'RIGHT')
+		text:SetWidth(Scale(width))
+		if anchor then
+			text:SetPoint('RIGHT', anchor, 'LEFT', Scale(-LINE.gap), 0)
+		else
+			text:SetPoint('RIGHT')
+		end
+		return text
+	end
+
+	-- memberIdx is what Blizzard's tooltip looks for
+	function CreateLine(card, index)
+		local line = CreateFrame('Button', nil, card)
+		line:SetHeight(Scale(LINE.height))
+		line:SetPoint('TOPLEFT', 0, -Scale(LINE.pad + (index - 1) * LINE.height))
+		line:SetPoint('RIGHT', Scale(-LINE.actions), 0)
+		line.memberIdx = index
+		line.roles = {}
+		for slot = 1, #ROLES do line.roles[slot] = RoleButton(line, slot) end
+		line.spec = Icon(line, 18)
+		line.spec:SetPoint('LEFT', Scale(64), 0)
+		Skin.SquareIcon(line, line.spec, 1)
+		line.name = Text(line, 12, 'skinText')
+		line.name:SetPoint('LEFT', Scale(LINE.nameX), 0)
+		line.name:SetWidth(Scale(170))
+		line.best = RightText(line, 11, 'skinText', LINE.best)
+		line.rating = RightText(line, 12, 'skinTitle', LINE.rating, line.best)
+		line.itemLevel = RightText(line, 11, 'skinText', LINE.itemLevel, line.rating)
+		line.tags = Text(line, 10, 'skinLabel')
+		line.tags:SetPoint('LEFT', line.name, 'RIGHT', Scale(LINE.gap), 0)
+		line.tags:SetPoint('RIGHT', line.itemLevel, 'LEFT', Scale(-LINE.gap), 0)
+		line:RegisterForClicks('RightButtonUp')
+		line:SetScript('OnClick', OpenMenu)
+		line:SetScript('OnEnter', EnterLine)
+		line:SetScript('OnLeave', LeaveLine)
+		return line
+	end
+
+	local function FillRoles(line, member, canSwitch)
+		local slot = 0
+		for _, role in ipairs(ROLES) do
+			if member[role] then
+				slot = slot + 1
+				local button, isAssigned = line.roles[slot], member.role == role
+				button.role = role
+				button.icon:SetAtlas(ROLE_ATLAS[role])
+				button.icon:SetAlpha(isAssigned and 1 or ALPHA.emptyRole)
+				button:SetEnabled(canSwitch and not isAssigned)
+				button:Show()
+			end
+		end
+		for index = slot + 1, #ROLES do line.roles[index]:Hide() end
+	end
+
+	local function NameText(member)
+		local name = Plain(member.name)
+		if not name then return member.name or '' end
+		local color = RAID_CLASS_COLORS[member.class]
+		local text = Ambiguate(name, 'short')
+		if color then text = color:WrapTextInColorCode(text) end
+		if not Settings().showServer then return text end
+		return text .. '  ' .. Colored(Realms().flagged[member.realm] and 'danger' or 'skinLabel', member.realm)
+	end
+
+	local function TagText(member, specName)
+		local tags = { specName }
+		local damage = member.role == 'DAMAGER' and Comp.damage[member.specID]
+		if damage then tags[#tags + 1] = Comp.labels[damage] end
+		if LUST[member.class] then tags[#tags + 1] = Colored('positive', 'Lust') end
+		if member.relationship then tags[#tags + 1] = member.relationship == 'guild' and 'Guild' or 'Friend' end
+		if member.isLeaver then tags[#tags + 1] = Colored('danger', 'Leaver') end
+		return table.concat(tags, '  ·  ')
+	end
+
+	local function RatingText(rating, activity)
+		if rating == 0 then return '' end
+		if activity.isMythicPlusActivity then return BUI.Tools.DungeonScoreColor(rating):WrapTextInColorCode(rating) end
+		return activity.isRatedPvpActivity and rating or ''
+	end
+
+	function FillLine(line, member, status, activity)
+		local specName, icon, _
+		if member.specID then _, specName, _, icon = GetSpecializationInfoByID(member.specID) end
+		FillRoles(line, member, status == 'applied')
+		line.realm = member.realm
+		line.spec:SetTexture(icon or FALLBACK_ICON)
+		line.name:SetText(NameText(member))
+		line.tags:SetText(TagText(member, specName))
+		line.itemLevel:SetText(member.itemLevel > 0 and math.floor(member.itemLevel) or '')
+		line.rating:SetText(RatingText(member.rating, activity))
+		line.best:SetText(member.best > 0 and '+' .. member.best or '')
+		Painter.Text(line.best, member.isTimed and 'skinText' or 'skinLabel')
+	end
 end
 
-function Applicants.ToggleRole(button)
-	local key = button.item.key
-	local on = (appFilter.TANK and 1 or 0) + (appFilter.HEALER and 1 or 0) + (appFilter.DAMAGER and 1 or 0)
-	if appFilter[key] and on == 1 then return end
-	appFilter[key] = not appFilter[key]
-	Applicants.Refresh()
+local PaintCards
+do
+	local DONE_TEXT = {
+		inviteaccepted = 'Joined', invitedeclined = 'Declined invite', declined = 'Declined', declined_full = 'Declined',
+		declined_delisted = 'Declined', cancelled = 'Cancelled', failed = 'Cancelled', timedout = 'Expired',
+	}
+
+	local function Invite(button)
+		if button.blocker then return end
+		local card = button:GetParent()
+		local applicantID = card.applicantID
+		local size = GroupSize() + card.numMembers + C_LFGList.GetNumInvitedApplicantMembers()
+		if IsInRaid(LE_PARTY_CATEGORY_HOME) or size <= MAX_PARTY_MEMBERS + 1 then
+			C_LFGList.InviteApplicant(applicantID)
+		elseif button.caution then
+			BUILib.Modals.Confirm({
+				parent = PVEFrame,
+				title = 'Invite past a full group',
+				message = OVERFILL_WARNING,
+				confirmText = INVITE,
+				onConfirm = function()
+					C_PartyInfo.ConfirmConvertToRaid()
+					C_LFGList.InviteApplicant(applicantID)
+				end,
+			})
+		else
+			StaticPopup_Show('LFG_LIST_INVITING_CONVERT_TO_RAID', nil, nil, applicantID)
+		end
+	end
+
+	local function CreateCard()
+		local card = CreateFrame('Frame', nil, applicants.child, 'BackdropTemplate')
+		Skin.PaintBackdrop(card, PALETTE.card)
+		card.lines = {}
+		card.decline = Skin.SmallButton(card, 64, BUTTON_HEIGHT, DECLINE)
+		card.decline:SetPoint('RIGHT', Scale(-ROW.inset), 0)
+		card.decline:SetScript('OnClick', function() C_LFGList.DeclineApplicant(card.applicantID) end)
+		card.invite = Skin.SmallButton(card, 64, BUTTON_HEIGHT, INVITE)
+		card.invite:SetPoint('RIGHT', card.decline, 'LEFT', Scale(-4), 0)
+		card.invite:SetScript('OnClick', Invite)
+		card.invite:HookScript('OnEnter', Premade.ShowBlockerTip)
+		card.invite:HookScript('OnLeave', GameTooltip_Hide)
+		card.status = Text(card, 11, 'skinTitle', 'RIGHT')
+		card.status:SetPoint('RIGHT', Scale(-ROW.inset * 2), 0)
+
+		card.cover = Strip.Cover(card)
+		card.clear = GlyphOnly(card.cover, 10, 'x', function() C_LFGList.RemoveApplicant(card.applicantID) end)
+		card.clear:SetPoint('RIGHT', Scale(-ROW.inset * 2), 0)
+		card.clear:SetScript('OnEnter', function(button) button.glyph:SetVertexColor(unpack(Skin.HoverColor())) end)
+		card.clear:SetScript('OnLeave', function(button) Painter.Tint(button.glyph, 'skinLabel') end)
+		return card
+	end
+
+	local function StatusText(app)
+		local pending = app.info.pendingApplicationStatus
+		if pending == 'invited' then return 'Inviting...' end
+		if pending then return 'Updating...' end
+		return app.status == 'invited' and 'Invited' or ''
+	end
+
+	local function PaintInvite(card, isOpen, room, free)
+		local invite, members = card.invite, card.numMembers
+		invite.blocker = members > room and LFG_LIST_GROUP_TOO_FULL or nil
+		invite.caution = members > free and not invite.blocker and OVERFILL_CAUTION or nil
+		invite:SetShown(isOpen)
+		invite:SetAlpha(invite.blocker and ALPHA.dimmed or 1)
+		Painter.Text(invite.label, invite.caution and 'danger' or 'skinText')
+	end
+
+	local function FillCard(card, app, activity, isEmpowered)
+		local info, status = app.info, app.status
+		local isDone = DONE_TEXT[status] ~= nil and not info.pendingApplicationStatus
+		card.applicantID, card.numMembers, card.isOpen = app.id, info.numMembers, isEmpowered and status == 'applied' and not info.pendingApplicationStatus
+		for index, member in ipairs(app.members) do
+			local line = card.lines[index] or CreateLine(card, index)
+			card.lines[index] = line
+			FillLine(line, member, status, activity)
+			line:SetAlpha(isDone and ALPHA.dimmed or 1)
+			line:Show()
+		end
+		for index = #app.members + 1, #card.lines do card.lines[index]:Hide() end
+
+		card.decline:SetShown(card.isOpen)
+		card.status:SetText(card.isOpen and '' or StatusText(app))
+		Painter.Text(card.status, status == 'invited' and 'positive' or 'skinTitle')
+		card.cover:SetShown(isDone)
+		card.cover.label:SetText(isDone and DONE_TEXT[status]:upper() or '')
+		card.clear:SetShown(isDone and isEmpowered)
+	end
+
+	function PaintCards(activity, isEmpowered)
+		local maxPlayers = activity.maxNumPlayers or 0
+		local room = (maxPlayers > 0 and maxPlayers or MAX_RAID_MEMBERS) - GroupSize()
+		local free = room - C_LFGList.GetNumInvitedApplicantMembers()
+		local y = 0
+		for index, app in ipairs(shown) do
+			local card = cards[index] or CreateCard()
+			cards[index] = card
+			local height = #app.members * LINE.height + LINE.pad * 2
+			card:SetHeight(Scale(height))
+			card:SetPoint('TOPLEFT', 0, -Scale(y))
+			card:SetPoint('RIGHT')
+			FillCard(card, app, activity, isEmpowered)
+			PaintInvite(card, card.isOpen, room, free)
+			card:Show()
+			y = y + height + ROW.gap
+		end
+		for index = #shown + 1, #cards do cards[index]:Hide() end
+		applicants.child:SetHeight(math.max(1, Scale(y)))
+	end
 end
 
-function Applicants.CompOn(button)
-	return appFilter.comp == button.item.key
+local BuildListingCard, PaintListingCard
+do
+	local card
+
+	local function GroupClasses()
+		local classes = { TANK = {}, HEALER = {}, DAMAGER = {} }
+		local isRaid = IsInRaid(LE_PARTY_CATEGORY_HOME)
+		local count = isRaid and GetNumGroupMembers(LE_PARTY_CATEGORY_HOME) or GetNumSubgroupMembers(LE_PARTY_CATEGORY_HOME) + 1
+		for index = 1, count do
+			local unit = isRaid and 'raid' .. index or index == 1 and 'player' or 'party' .. index - 1
+			local role = UnitGroupRolesAssigned(unit)
+			if role == 'NONE' and UnitIsUnit(unit, 'player') then
+				local spec = C_SpecializationInfo.GetSpecialization()
+				role = spec and GetSpecializationRole(spec) or role
+			end
+			local _, class = UnitClass(unit)
+			table.insert(classes[role] or classes.DAMAGER, class)
+		end
+		return classes, isRaid
+	end
+
+	local function PaintGroup(maxPlayers)
+		local classes, isRaid = GroupClasses()
+		local isSmall = not isRaid and maxPlayers > 0 and maxPlayers <= #SLOT_ROLES
+		for index, slot in ipairs(card.slots) do
+			slot:SetShown(isSmall)
+			if isSmall then Premade.PaintSlot(slot, classes[SLOT_ROLES[index]][SLOT_RANK[index]]) end
+		end
+		card.roleText:SetShown(not isSmall)
+		card.roleText:SetText(('%d tanks  ·  %d healers  ·  %d damage'):format(#classes.TANK, #classes.HEALER, #classes.DAMAGER))
+	end
+
+	local function Subtitle(entry, activity)
+		local parts = { activity.fullName }
+		local style = STYLES[entry.generalPlaystyle]
+		if style then parts[#parts + 1] = style.label end
+		if entry.requiredItemLevel > 0 then parts[#parts + 1] = ('%d+ ilvl'):format(entry.requiredItemLevel) end
+		if (entry.requiredDungeonScore or 0) > 0 then parts[#parts + 1] = ('%d+ score'):format(entry.requiredDungeonScore) end
+		if (entry.requiredPvpRating or 0) > 0 then parts[#parts + 1] = ('%d+ rating'):format(entry.requiredPvpRating) end
+		if entry.privateGroup then parts[#parts + 1] = 'Private' end
+		if entry.autoAccept then parts[#parts + 1] = 'Auto accept' end
+		return table.concat(parts, '  ·  ')
+	end
+
+	function PaintListingCard(entry, activity)
+		card.icon:SetTexture((ActivityArt(entry.activityIDs[1])))
+		card.title:SetText(entry.censored and 'Title hidden' or entry.name)
+		card.subtitle:SetText(Subtitle(entry, activity))
+		card.comment:SetText(not entry.censored and entry.comment or '')
+		PaintGroup(activity.maxNumPlayers or 0)
+	end
+
+	local function CardText(size, role, y)
+		local text = Text(card, size, role)
+		text:SetPoint('LEFT', Scale(CARD.textX), Scale(y))
+		text:SetPoint('RIGHT', Scale(-CARD.textRight), Scale(y))
+		return text
+	end
+
+	function BuildListingCard()
+		card = CreateFrame('Frame', nil, applicants, 'BackdropTemplate')
+		card:SetPoint('TOPLEFT', Scale(WINDOW.edge), Scale(-CARD.top))
+		card:SetPoint('TOPRIGHT', Scale(-WINDOW.edge), Scale(-CARD.top))
+		card:SetHeight(Scale(CARD.height))
+		Skin.PaintBackdrop(card, PALETTE.card)
+		card.icon = Icon(card, 40)
+		card.icon:SetPoint('LEFT', Scale(CARD.inset), 0)
+		Skin.SquareIcon(card, card.icon, 1)
+		card.title = CardText(13, 'skinTitle', CARD.line)
+		card.subtitle = CardText(10, 'skinLabel', 0)
+		card.comment = CardText(10, 'skinText', -CARD.line)
+
+		card.slots = {}
+		for index, role in ipairs(SLOT_ROLES) do
+			local slot = Premade.CreateSlot(card, role)
+			slot:SetPoint('RIGHT', Scale(-(CARD.inset + (#SLOT_ROLES - index) * (ROW.slot + ROW.slotGap))), 0)
+			card.slots[index] = slot
+		end
+		card.roleText = Text(card, 11, 'skinText', 'RIGHT')
+		card.roleText:SetPoint('RIGHT', Scale(-CARD.inset), 0)
+	end
 end
 
-function Applicants.ToggleComp(button)
-	appFilter.comp = button.item.key
-	Applicants.Refresh()
+-- the servers of everyone applying, plus the hidden ones that aren't
+function Panel.BUILDERS.applicantServers(kind)
+	local panel = Panel.Create(kind, PANEL.serversWidth)
+	panel.side = 'right'
+	local width, height = PANEL.serversWidth - PANEL.pad * 2, 240
+	local rows, query = {}, ''
+	local search = Skin.CreateSearchBox(panel, width, function(text)
+		query = text
+		panel:Refresh()
+	end)
+	search:SetPoint('TOPLEFT', Scale(PANEL.pad), Scale(-PANEL.pad))
+	local y = PANEL.pad + BUTTON_HEIGHT + PANEL.section
+	Panel.Header(panel, 'Servers applying', PANEL.pad, y)
+	y = y + PANEL.header
+
+	local area = CreateFrame('Frame', nil, panel)
+	area:SetPoint('TOPLEFT', Scale(PANEL.pad), Scale(-y))
+	area:SetSize(Scale(width), Scale(height))
+	local _, list = Skin.CreateScrollArea(area, PANEL.serverRow, 0)
+	local emptyText = Skin.CreateEmptyText(panel, area)
+	panel:SetHeight(Scale(y + height + PANEL.section + PANEL.pad))
+
+	local function ServerRow()
+		local row = CreateFrame('Frame', nil, list)
+		row:SetHeight(Scale(PANEL.serverRow))
+		row.flag = Skin.SmallButton(row, 52, PANEL.flagHeight, 'Flag')
+		row.flag:SetPoint('RIGHT', Scale(-2), 0)
+		row.flag:SetScript('OnClick', function() Premade.ToggleFlagged(row.realm) end)
+		row.eye = GlyphOnly(row, PANEL.eye, 'eye', function() Premade.ToggleHidden(row.realm) end)
+		row.eye:SetPoint('RIGHT', row.flag, 'LEFT', Scale(-PANEL.textGap), 0)
+		row.count = Text(row, 10, 'skinLabel', 'RIGHT')
+		row.count:SetPoint('RIGHT', row.eye, 'LEFT', Scale(-PANEL.textGap), 0)
+		row.name = Text(row, 11, 'skinText')
+		row.name:SetPoint('LEFT', Scale(4), 0)
+		row.name:SetPoint('RIGHT', row.count, 'LEFT', Scale(-PANEL.textGap), 0)
+		return row
+	end
+
+	local function FillRow(index, realm)
+		local row = rows[index] or ServerRow()
+		rows[index] = row
+		row.realm = realm
+		row:SetPoint('TOPLEFT', 0, -Scale((index - 1) * PANEL.serverRow))
+		row:SetPoint('RIGHT')
+
+		local isHidden, count = Realms().hidden[realm], applicantRealms[realm]
+		local role = isHidden and 'skinLabel' or 'skinText'
+		row.name:SetText(Premade.RealmText(realm))
+		Painter.Text(row.name, role)
+		row.count:SetText(count == 1 and '1 applicant' or count and count .. ' applicants' or 'Not applying')
+		Widget.SetGlyph(row.eye.glyph, BUILib.GetLibMedia(isHidden and 'hide' or 'eye'))
+		Painter.Tint(row.eye.glyph, role)
+		row.flag.label:SetText(Realms().flagged[realm] and 'Unflag' or 'Flag')
+		row:Show()
+	end
+
+	local function ServerNames()
+		local names = {}
+		local function Consider(realm)
+			if realm:lower():find(query, 1, true) then names[#names + 1] = realm end
+		end
+		for realm in pairs(applicantRealms) do Consider(realm) end
+		for realm in pairs(Realms().hidden) do
+			if not applicantRealms[realm] then Consider(realm) end
+		end
+		table.sort(names, function(left, right)
+			local leftApplies, rightApplies = applicantRealms[left] ~= nil, applicantRealms[right] ~= nil
+			if leftApplies ~= rightApplies then return leftApplies end
+			return left < right
+		end)
+		return names
+	end
+
+	function panel:Refresh()
+		local names = ServerNames()
+		for index, realm in ipairs(names) do FillRow(index, realm) end
+		for index = #names + 1, #rows do rows[index]:Hide() end
+		emptyText:SetShown(#names == 0)
+		emptyText:SetText(next(applicantRealms) and 'No servers match.' or 'No applicants yet.')
+		list:SetHeight(math.max(1, Scale(#names * PANEL.serverRow)))
+	end
+	return panel
 end
 
-function Applicants.LustOn(button)
-	return appFilter.lust == (button.item.key == 'lust')
+local function ServersSummary()
+	local realms, parts = Realms(), {}
+	if Premade.HAS_REGIONS and next(realms.hiddenRegions) then
+		local on, off = {}, {}
+		for _, region in ipairs(REGIONS) do table.insert(realms.hiddenRegions[region.key] and off or on, region.label) end
+		parts[1] = #off < #on and table.concat(off, ', ') .. ' off' or table.concat(on, ', ') .. ' only'
+	end
+	if next(realms.hidden) then parts[#parts + 1] = CountTable(realms.hidden) .. ' hidden' end
+	if next(realms.flagged) then parts[#parts + 1] = CountTable(realms.flagged) .. ' flagged' end
+	return #parts > 0 and table.concat(parts, ' · ') or 'All shown'
 end
 
-function Applicants.ToggleLust(button)
-	appFilter.lust = button.item.key == 'lust'
-	Applicants.Refresh()
+local function PaintToggle(button)
+	local isOn = button.IsOn(button.item)
+	button.lit:SetShown(isOn)
+	Pixel.SetBorderColor(button, unpack(button:IsMouseOver() and Skin.HoverColor() or PALETTE.edge))
+	Painter.Text(button.label, isOn and 'skinTitle' or 'skinLabel')
 end
 
-function Applicants.MinRating()
-	return appFilter.rating
+local function Toggle(parent, width, height, item, IsOn, onClick)
+	local button = Skin.SmallButton(parent, width, height, item.label)
+	local edge = Pixel.PixelSize(1)
+	button.item, button.IsOn = item, IsOn
+	button.lit = button:CreateTexture(nil, 'BACKGROUND', nil, 1)
+	button.lit:SetPoint('TOPLEFT', edge, -edge)
+	button.lit:SetPoint('BOTTOMRIGHT', -edge, edge)
+	Skin.SelectedTexture(button.lit, ALPHA.lit)
+	button:SetScript('OnClick', onClick)
+	button:HookScript('OnEnter', PaintToggle)
+	button:HookScript('OnLeave', PaintToggle)
+	if item.tip then
+		button:HookScript('OnEnter', function()
+			GameTooltip:SetOwner(button, 'ANCHOR_RIGHT')
+			GameTooltip:SetText(item.label .. ' servers')
+			GameTooltip:AddLine(item.tip, Painter.Color('skinLabel'))
+			GameTooltip:Show()
+		end)
+		button:HookScript('OnLeave', GameTooltip_Hide)
+	end
+	return button
 end
 
-function Applicants.SetMinRating(value)
-	appFilter.rating = value
-	QueueApplicants()
+local BuildFilters, PaintFilters
+do
+	local ROLE_ITEMS = {}
+	for index, role in ipairs(ROLES) do ROLE_ITEMS[index] = { key = role, label = ROLE_NAMES[role] } end
+	local LUST_ITEMS = { { key = false, label = ANY }, { key = true, label = 'Brings lust' } }
+	local toggles = {}
+	local side, rating, itemLevel, servers
+
+	local function ToggleRole(button)
+		local role, picked = button.item.key, 0
+		for _, each in ipairs(ROLES) do
+			if appFilter[each] then picked = picked + 1 end
+		end
+		if appFilter[role] and picked == 1 then return end
+		appFilter[role] = not appFilter[role]
+		RefreshApplicants()
+	end
+
+	local function AddToggles(y, title, items, perRow, IsOn, onClick)
+		Panel.Header(side, title, SIDE.pad, y)
+		y = y + SIDE.header
+		local width = (SIDE.inner - TOGGLE.gap * (perRow - 1)) / perRow
+		for index, item in ipairs(items) do
+			local button = Toggle(side, width, TOGGLE.height, item, IsOn, onClick)
+			local column, line = (index - 1) % perRow, math.floor((index - 1) / perRow)
+			button:SetPoint('TOPLEFT', Scale(SIDE.pad + column * (width + TOGGLE.gap)), Scale(-(y + line * (TOGGLE.height + TOGGLE.gap))))
+			toggles[#toggles + 1] = button
+		end
+		return y + TOGGLE.height + SIDE.section
+	end
+
+	local function AddChoice(y, title, items, key)
+		return AddToggles(y, title, items, #items, function(item) return appFilter[key] == item.key end, function(button)
+			appFilter[key] = button.item.key
+			RefreshApplicants()
+		end)
+	end
+
+	local function AddNumber(y, title, key)
+		Panel.Header(side, title, SIDE.pad, y + BUTTON_HEIGHT / 2 - PANEL.headerMiddle)
+		local box = NumberBox(side, SIDE.number, appFilter, key, QueueApplicants)
+		box:SetPoint('TOPRIGHT', side, 'TOPLEFT', Scale(SIDE.width - SIDE.pad), Scale(-y))
+		return box, y + BUTTON_HEIGHT + SIDE.section
+	end
+
+	local function AddServers()
+		servers = Skin.SmallButton(side, SIDE.inner, 28, 'Servers')
+		servers:SetPoint('BOTTOMLEFT', Scale(SIDE.pad), Scale(SIDE.pad))
+		servers.label:ClearAllPoints()
+		servers.label:SetPoint('LEFT', Scale(SIDE.pad), 0)
+		servers.kind = 'applicantServers'
+		servers:SetScript('OnClick', Panel.Open)
+		servers.value = Text(servers, 11, 'skinLabel', 'RIGHT')
+		servers.value:SetPoint('LEFT', servers.label, 'RIGHT', Scale(SIDE.pad), 0)
+		servers.value:SetPoint('RIGHT', Scale(-SIDE.pad), 0)
+	end
+
+	function BuildFilters(parent)
+		side = parent
+		local reset = Panel.LinkButton(side, RESET, function()
+			ResetAppFilter()
+			RefreshApplicants()
+		end)
+		reset:SetPoint('RIGHT', side, 'TOPRIGHT', Scale(-SIDE.pad), Scale(-(SIDE.pad + PANEL.headerMiddle)))
+
+		local y = AddToggles(SIDE.pad, ROLE, ROLE_ITEMS, #ROLES, function(item) return appFilter[item.key] end, ToggleRole)
+		y = AddChoice(y, 'Comp', Comp.choices, 'comp')
+		y = AddChoice(y, 'Lust', LUST_ITEMS, 'lust')
+		rating, y = AddNumber(y, 'Min rating', 'rating')
+		itemLevel, y = AddNumber(y, 'Min item level', 'itemLevel')
+		if Premade.HAS_REGIONS then
+			AddToggles(y, 'Region', REGIONS, 2, function(region) return not Realms().hiddenRegions[region.key] end, Panel.ToggleRegion)
+		end
+		AddServers()
+	end
+
+	function PaintFilters()
+		for _, button in ipairs(toggles) do PaintToggle(button) end
+		PaintNumber(rating)
+		PaintNumber(itemLevel)
+		servers.value:SetText(ServersSummary())
+	end
 end
 
-function Applicants.MinIlvl()
-	return appFilter.ilvl
-end
-
-function Applicants.SetMinIlvl(value)
-	appFilter.ilvl = value
-	QueueApplicants()
-end
-
-function Applicants.ResetFilters()
-	ResetAppFilter()
-	Applicants.Refresh()
-end
-
-function Applicants.AutoOn()
+local function IsAutoAccepting()
 	local entry = C_LFGList.GetActiveEntryInfo()
 	return entry ~= nil and entry.autoAccept == true
 end
 
-function Applicants.ToggleAuto()
-	if IsLeader() then LFGListUtil_SetAutoAccept(not Applicants.AutoOn()) end
-end
-
-function Applicants.OnSort(item)
-	appSort = item.sort
-	Applicants.Refresh()
-end
-
-function Applicants.RefreshList()
-	C_LFGList.RefreshApplicants()
-end
-
-function Applicants.Browse()
-	LFGListFrame.ApplicationViewer.BrowseGroupsButton:Click()
-end
-
-function Applicants.Back()
-	LFGListFrame_SetActivePanel(LFGListFrame, LFGListFrame.CategorySelection)
-end
-
-function Applicants.Edit(button)
-	if not button.blocker then LFGListFrame.ApplicationViewer.EditButton:Click() end
-end
-
-function Applicants.Delist()
-	LFGListFrame.ApplicationViewer.RemoveEntryButton:Click()
-end
-
-function Applicants.ReadMember(applicantID, index, activityID, activity)
-	local name, class, _, _, itemLevel, _, tank, healer, damage, role, relationship, score, pvpItemLevel, _, _, specID, isLeaver = C_LFGList.GetApplicantMemberInfo(applicantID, index)
-	local member = {
-		index = index, name = name, class = class, tank = tank, healer = healer, damage = damage, role = role,
-		relationship = relationship, leaver = isLeaver, specID = Plain(specID), rating = 0, best = 0, timed = false,
-		itemLevel = Plain(activity.isPvpActivity and pvpItemLevel or itemLevel) or 0,
-	}
-	local plain = Plain(name)
-	member.realm = plain and (plain:match('%-(.+)$') or GetNormalizedRealmName())
-	if member.realm then
-		applicantRealms[member.realm] = (applicantRealms[member.realm] or 0) + 1
-		member.region = REGIONS.split and (REGIONS.byRealm[(member.realm:lower():gsub('[%s%p]', ''))] or 'us') or nil
-	end
-	if activity.isRatedPvpActivity then
-		local pvp = C_LFGList.GetApplicantPvpRatingInfoForListing(applicantID, index, activityID)
-		member.rating = pvp and Plain(pvp.rating) or 0
-		return member
-	end
-	member.rating = Plain(score) or 0
-	if activity.isMythicPlusActivity then
-		local best = C_LFGList.GetApplicantDungeonScoreForListing(applicantID, index, activityID)
-		if best then member.best, member.timed = Plain(best.bestRunLevel) or 0, best.finishedSuccess == true end
-	end
-	return member
-end
-
-function Applicants.Keep(app)
-	if app.status == 'invited' or app.status == 'inviteaccepted' then return true end
-	local realms = Premade.Realms()
-	local role, lust = false, false
-	for _, member in ipairs(app.members) do
-		if member.realm and realms.hidden[member.realm] then return false end
-		if member.region and realms.hiddenRegions[member.region] then return false end
-		if appFilter.rating > 0 and member.rating < appFilter.rating then return false end
-		if appFilter.ilvl > 0 and member.itemLevel < appFilter.ilvl then return false end
-		local damage = appFilter.comp ~= 'any' and member.role == 'DAMAGER' and member.specID and Comp.damage[member.specID]
-		if damage and damage ~= appFilter.comp then return false end
-		role = role or (member.tank and appFilter.TANK) or (member.healer and appFilter.HEALER) or (member.damage and appFilter.DAMAGER) or false
-		lust = lust or LUST[member.class] == true
-	end
-	return role and (lust or not appFilter.lust)
-end
-
-function Applicants.Sort(left, right)
-	local leftRank, rightRank = STATUS_RANK[left.status] or 3, STATUS_RANK[right.status] or 3
-	if leftRank ~= rightRank then return leftRank < rightRank end
-	if appSort ~= 'newest' then
-		local key = appSort == 'ilvl' and 'itemLevel' or 'rating'
-		local leftValue, rightValue = left.members[1][key], right.members[1][key]
-		if leftValue ~= rightValue then return leftValue > rightValue end
-	end
-	return (left.info.displayOrderID or left.id) > (right.info.displayOrderID or right.id)
-end
-
-function Applicants.Collect(activityID, activity)
-	wipe(shown)
-	wipe(applicantRealms)
-	local total, hidden = 0, 0
-	for _, applicantID in ipairs(C_LFGList.GetApplicants()) do
-		local info = C_LFGList.GetApplicantInfo(applicantID)
-		if info then
-			total = total + 1
-			local app = { id = applicantID, info = info, status = info.applicationStatus, members = {} }
-			for index = 1, info.numMembers do app.members[index] = Applicants.ReadMember(applicantID, index, activityID, activity) end
-			if Applicants.Keep(app) then
-				shown[#shown + 1] = app
-			else
-				hidden = hidden + 1
-			end
-		end
-	end
-	table.sort(shown, Applicants.Sort)
-	return total, hidden
-end
-
-function Applicants.MemberEnter(line)
-	Pixel.SetBorderColor(line:GetParent(), unpack(Skin.HoverColor()))
-	LFGListApplicantMember_OnEnter(line)
-	local realm = line.realm
-	if not realm or not GameTooltip:IsOwned(line) then return end
-	local labelR, labelG, labelB = Painter.Color('skinLabel')
-	local valueR, valueG, valueB = Painter.Color('skinTitle')
-	if Premade.Realms().flagged[realm] then valueR, valueG, valueB = BUI.ThemeColor('danger') end
-	GameTooltip:AddLine(' ')
-	GameTooltip:AddDoubleLine('Server', realm, labelR, labelG, labelB, valueR, valueG, valueB)
-	GameTooltip:AddLine('Right-click to hide or flag this server', labelR, labelG, labelB)
-	local name = Plain((C_LFGList.GetApplicantMemberInfo(line:GetParent().applicantID, line.memberIdx)))
-	if RaiderIO and name then RaiderIO.ShowProfile(GameTooltip, name:match('^[^-]+'), realm) end
-	GameTooltip:Show()
-end
-
-function Applicants.MemberLeave(line)
-	Pixel.SetBorderColor(line:GetParent(), unpack(PALETTE.edge))
-	GameTooltip:Hide()
-end
-
-function Applicants.MemberMenu(line)
-	local applicantID = line:GetParent().applicantID
-	local name = Plain((C_LFGList.GetApplicantMemberInfo(applicantID, line.memberIdx)))
-	if not name then return end
-	local realm = name:match('%-(.+)$') or GetNormalizedRealmName()
-	local realms = Premade.Realms()
-	Skin.ContextMenu({
-		{ title = Ambiguate(name, 'short') },
-		{ text = WHISPER, callback = function() ChatFrameUtil.SendTell(name) end },
-		{ text = 'Ignore and decline', callback = function()
-			C_FriendList.AddIgnore(name)
-			C_LFGList.DeclineApplicant(applicantID)
-		end },
-		{ title = realm },
-		{ text = 'Hide applicants from this server', checked = realms.hidden[realm] == true, callback = function() Premade.ToggleHidden(realm) end },
-		{ text = 'Flag this server', checked = realms.flagged[realm] == true, callback = function() Premade.ToggleFlagged(realm) end },
-	}, { atCursor = true, width = Premade.MENU_W })
-end
-
-function Applicants.SwitchRole(button)
-	local line = button:GetParent()
-	C_LFGList.SetApplicantMemberRole(line:GetParent().applicantID, line.memberIdx, button.role)
-end
-
-function Applicants.RoleEnter(button)
-	GameTooltip:SetOwner(button, 'ANCHOR_TOP')
-	GameTooltip:SetText(button:IsEnabled() and ('Switch to ' .. ROLE_NAMES[button.role]) or ROLE_NAMES[button.role])
-	GameTooltip:Show()
-end
-
-function Applicants.Line(card, index)
-	local line = CreateFrame('Button', nil, card)
-	line:SetHeight(Pixel.Scale(APPS.memberH))
-	line:SetPoint('TOPLEFT', 0, -Pixel.Scale(APPS.pad + (index - 1) * APPS.memberH))
-	line:SetPoint('RIGHT', Pixel.Scale(-APPS.actionsW), 0)
-	line.memberIdx = index
-	line.roles = {}
-	for slot = 1, #ROLES do
-		local button = CreateFrame('Button', nil, line)
-		button:SetSize(Pixel.Scale(APPS.roleIcon), Pixel.Scale(APPS.roleIcon))
-		button:SetPoint('LEFT', Pixel.Scale(ROW.inset + (slot - 1) * (APPS.roleIcon + APPS.roleGap)), 0)
-		button:SetMotionScriptsWhileDisabled(true)
-		button.icon = button:CreateTexture(nil, 'ARTWORK')
-		button.icon:SetAllPoints()
-		button:SetScript('OnClick', Applicants.SwitchRole)
-		button:SetScript('OnEnter', Applicants.RoleEnter)
-		button:SetScript('OnLeave', GameTooltip_Hide)
-		line.roles[slot] = button
-	end
-	line.spec = line:CreateTexture(nil, 'ARTWORK')
-	line.spec:SetSize(Pixel.Scale(APPS.specIcon), Pixel.Scale(APPS.specIcon))
-	line.spec:SetPoint('LEFT', Pixel.Scale(APPS.specX), 0)
-	Skin.SquareIcon(line, line.spec, 1)
-	line.name = Text(line, 12, 'skinText')
-	line.name:SetPoint('LEFT', Pixel.Scale(APPS.nameX), 0)
-	line.name:SetWidth(Pixel.Scale(APPS.nameW))
-	line.best = Text(line, 11, 'skinText', 'RIGHT')
-	line.best:SetPoint('RIGHT')
-	line.best:SetWidth(Pixel.Scale(APPS.bestW))
-	line.rating = Text(line, 12, 'skinTitle', 'RIGHT')
-	line.rating:SetPoint('RIGHT', line.best, 'LEFT', Pixel.Scale(-APPS.columnGap), 0)
-	line.rating:SetWidth(Pixel.Scale(APPS.ratingW))
-	line.ilvl = Text(line, 11, 'skinText', 'RIGHT')
-	line.ilvl:SetPoint('RIGHT', line.rating, 'LEFT', Pixel.Scale(-APPS.columnGap), 0)
-	line.ilvl:SetWidth(Pixel.Scale(APPS.ilvlW))
-	line.tags = Text(line, 10, 'skinLabel')
-	line.tags:SetPoint('LEFT', line.name, 'RIGHT', Pixel.Scale(APPS.columnGap), 0)
-	line.tags:SetPoint('RIGHT', line.ilvl, 'LEFT', Pixel.Scale(-APPS.columnGap), 0)
-	line:RegisterForClicks('RightButtonUp')
-	line:SetScript('OnClick', Applicants.MemberMenu)
-	line:SetScript('OnEnter', Applicants.MemberEnter)
-	line:SetScript('OnLeave', Applicants.MemberLeave)
-	return line
-end
-
-function Applicants.FillRoles(line, member, status)
-	local slot = 0
-	for _, role in ipairs(ROLES) do
-		if member[ROLE_FIELD[role]] then
-			slot = slot + 1
-			local button = line.roles[slot]
-			local assigned = member.role == role
-			button.role = role
-			button.icon:SetAtlas(ROLE_ATLAS[role])
-			button.icon:SetAlpha(assigned and 1 or ALPHA.emptyRole)
-			button:SetEnabled(not assigned and status == 'applied')
-			button:Show()
-		end
-	end
-	for index = slot + 1, #line.roles do line.roles[index]:Hide() end
-end
-
-function Applicants.NameText(member)
-	local name = Plain(member.name)
-	if not name then return member.name or '' end
-	local color = member.class and RAID_CLASS_COLORS[member.class]
-	local text = Ambiguate(name, 'short')
-	if color then text = color:WrapTextInColorCode(text) end
-	if not member.realm or not Settings().showServer then return text end
-	local flagged = Premade.Realms().flagged[member.realm]
-	return text .. '  ' .. Colored(flagged and 'danger' or 'skinLabel', member.realm)
-end
-
-function Applicants.FillLine(line, member, status, activity)
-	Applicants.FillRoles(line, member, status)
-	local specName, icon
-	if member.specID then
-		local _, name, _, specIcon = GetSpecializationInfoByID(member.specID)
-		specName, icon = name, specIcon
-	end
-	line.spec:SetTexture(icon or FALLBACK_ICON)
-	line.realm = member.realm
-	line.name:SetText(Applicants.NameText(member))
-	wipe(tagParts)
-	if specName then tagParts[1] = specName end
-	local damage = member.role == 'DAMAGER' and member.specID and Comp.damage[member.specID]
-	if damage then tagParts[#tagParts + 1] = Comp.labels[damage] end
-	if LUST[member.class] then tagParts[#tagParts + 1] = Colored('positive', 'Lust') end
-	if member.relationship then tagParts[#tagParts + 1] = member.relationship == 'guild' and 'Guild' or 'Friend' end
-	if member.leaver then tagParts[#tagParts + 1] = Colored('danger', 'Leaver') end
-	line.tags:SetText(table.concat(tagParts, '  ·  '))
-	line.ilvl:SetText(member.itemLevel > 0 and math.floor(member.itemLevel) or '')
-	if member.rating > 0 and activity.isMythicPlusActivity then
-		line.rating:SetText(BUI.Tools.DungeonScoreColor(member.rating):WrapTextInColorCode(member.rating))
-	else
-		line.rating:SetText(member.rating > 0 and activity.isRatedPvpActivity and member.rating or '')
-	end
-	if member.best > 0 then
-		line.best:SetText(('+%d'):format(member.best))
-		Painter.Text(line.best, member.timed and 'skinText' or 'skinLabel')
-	else
-		line.best:SetText('')
-	end
-end
-
-function Applicants.Invite(button)
-	if button.blocker then return end
-	local card = button:GetParent()
-	local applicantID = card.applicantID
-	local members = math.max(1, GetNumGroupMembers(LE_PARTY_CATEGORY_HOME))
-	if IsInRaid(LE_PARTY_CATEGORY_HOME) or members + card.numMembers + C_LFGList.GetNumInvitedApplicantMembers() <= MAX_PARTY_MEMBERS + 1 then
-		C_LFGList.InviteApplicant(applicantID)
-	elseif button.caution then
-		BUILib.Modals.Confirm({
-			parent = PVEFrame,
-			title = 'Invite past a full group',
-			message = OVERFILL_WARNING,
-			confirmText = INVITE,
-			onConfirm = function()
-				C_PartyInfo.ConfirmConvertToRaid()
-				C_LFGList.InviteApplicant(applicantID)
-			end,
-		})
-	else
-		StaticPopup_Show('LFG_LIST_INVITING_CONVERT_TO_RAID', nil, nil, applicantID)
-	end
-end
-
-function Applicants.Decline(button)
-	C_LFGList.DeclineApplicant(button:GetParent().applicantID)
-end
-
-function Applicants.Clear(button)
-	C_LFGList.RemoveApplicant(button.card.applicantID)
-end
-
-function Applicants.ClearEnter(button)
-	button.glyph:SetVertexColor(unpack(Skin.HoverColor()))
-end
-
-function Applicants.ClearLeave(button)
-	Painter.Tint(button.glyph, 'skinLabel')
-end
-
-function Applicants.Card(parent)
-	local card = CreateFrame('Frame', nil, parent, 'BackdropTemplate')
-	Skin.PaintBackdrop(card, PALETTE.card)
-	card.lines = {}
-	card.decline = Skin.SmallButton(card, APPS.declineW, BUTTON_H, DECLINE)
-	card.decline:SetPoint('RIGHT', Pixel.Scale(-ROW.inset), 0)
-	card.decline:SetScript('OnClick', Applicants.Decline)
-	card.invite = Skin.SmallButton(card, APPS.inviteW, BUTTON_H, INVITE)
-	card.invite:SetPoint('RIGHT', card.decline, 'LEFT', Pixel.Scale(-APPS.actionGap), 0)
-	card.invite:SetScript('OnClick', Applicants.Invite)
-	card.invite:HookScript('OnEnter', Premade.BlockerTip)
-	card.invite:HookScript('OnLeave', GameTooltip_Hide)
-	card.status = Text(card, 11, 'skinTitle', 'RIGHT')
-	card.status:SetPoint('RIGHT', Pixel.Scale(-ROW.inset * 2), 0)
-	card.cover = Strip.Cover(card)
-	card.clear = CreateFrame('Button', nil, card.cover)
-	card.clear:SetSize(Pixel.Scale(APPS.clearSize), Pixel.Scale(APPS.clearSize))
-	card.clear:SetPoint('RIGHT', Pixel.Scale(-ROW.inset * 2), 0)
-	card.clear.card = card
-	card.clear.glyph = card.clear:CreateTexture(nil, 'ARTWORK')
-	card.clear.glyph:SetAllPoints()
-	BUILib.Widget.SetGlyph(card.clear.glyph, BUILib.GetLibMedia('x'))
-	Painter.Tint(card.clear.glyph, 'skinLabel')
-	card.clear:SetScript('OnClick', Applicants.Clear)
-	card.clear:SetScript('OnEnter', Applicants.ClearEnter)
-	card.clear:SetScript('OnLeave', Applicants.ClearLeave)
-	return card
-end
-
-function Applicants.StatusText(status, pending)
-	if pending == 'invited' then return 'Inviting...' end
-	if pending then return 'Updating...' end
-	return APP_STATUS[status] or ''
-end
-
-function Applicants.FillCard(card, app, activity, empowered, free, room)
-	local info, status = app.info, app.status
-	card.applicantID, card.numMembers = app.id, info.numMembers
-	for index = 1, info.numMembers do
-		local line = card.lines[index] or Applicants.Line(card, index)
-		card.lines[index] = line
-		Applicants.FillLine(line, app.members[index], status, activity)
-		line:Show()
-	end
-	for index = info.numMembers + 1, #card.lines do card.lines[index]:Hide() end
-	local pending = info.pendingApplicationStatus
-	local done = APP_DONE[status] == true and not pending
-	local open = empowered and status == 'applied' and not pending
-	card.invite:SetShown(open)
-	card.decline:SetShown(open)
-	local blocker, caution
-	if info.numMembers > room then
-		blocker = LFG_LIST_GROUP_TOO_FULL
-	elseif info.numMembers > free then
-		caution = OVERFILL_CAUTION
-	end
-	card.invite.blocker = blocker
-	card.invite.caution = caution
-	Painter.Text(card.invite.label, caution and 'danger' or 'skinText')
-	card.invite:SetAlpha(blocker and ALPHA.dimmed or 1)
-	card.status:SetText(not open and not done and Applicants.StatusText(status, pending) or '')
-	Painter.Text(card.status, status == 'invited' and 'positive' or 'skinTitle')
-	card.cover:SetShown(done)
-	card.cover.label:SetText(done and APP_STATUS[status]:upper() or '')
-	card.clear:SetShown(done and empowered)
-	for _, line in ipairs(card.lines) do line:SetAlpha(done and ALPHA.dimmed or 1) end
-end
-
-function Applicants.Populate(activity, empowered)
-	local maxPlayers = activity.maxNumPlayers or 0
-	local allowed = maxPlayers > 0 and maxPlayers or MAX_RAID_MEMBERS
-	local room = allowed - math.max(1, GetNumGroupMembers(LE_PARTY_CATEGORY_HOME))
-	local free = room - C_LFGList.GetNumInvitedApplicantMembers()
-	local y = 0
-	for index, app in ipairs(shown) do
-		local card = cards[index]
-		if not card then
-			card = Applicants.Card(applicants.child)
-			cards[index] = card
-		end
-		local height = app.info.numMembers * APPS.memberH + APPS.pad * 2
-		card:SetHeight(Pixel.Scale(height))
-		card:ClearAllPoints()
-		card:SetPoint('TOPLEFT', 0, -Pixel.Scale(y))
-		card:SetPoint('RIGHT')
-		Applicants.FillCard(card, app, activity, empowered, free, room)
-		card:Show()
-		y = y + height + ROW.pad
-	end
-	for index = #shown + 1, #cards do cards[index]:Hide() end
-	applicants.child:SetHeight(math.max(1, Pixel.Scale(y)))
-end
-
-function Applicants.PaintGroup(card, activity)
-	for _, list in pairs(groupRoles) do wipe(list) end
-	local raid = IsInRaid(LE_PARTY_CATEGORY_HOME)
-	local count = raid and GetNumGroupMembers(LE_PARTY_CATEGORY_HOME) or GetNumSubgroupMembers(LE_PARTY_CATEGORY_HOME) + 1
-	for index = 1, count do
-		local unit = raid and ('raid' .. index) or (index == 1 and 'player' or ('party' .. (index - 1)))
-		local role = UnitGroupRolesAssigned(unit)
-		if role == 'NONE' and UnitIsUnit(unit, 'player') then
-			local spec = C_SpecializationInfo.GetSpecialization()
-			role = spec and GetSpecializationRole(spec) or role
-		end
-		local _, classFile = UnitClass(unit)
-		local list = groupRoles[role] or groupRoles.DAMAGER
-		list[#list + 1] = classFile
-	end
-	local maxPlayers = activity.maxNumPlayers or 0
-	local small = not raid and maxPlayers > 0 and maxPlayers <= #SLOT_ROLES
-	for index, slot in ipairs(card.slots) do
-		slot:SetShown(small)
-		if small then Premade.PaintSlot(slot, groupRoles[SLOT_ROLES[index]][SLOT_RANK[index]]) end
-	end
-	card.roleText:SetShown(not small)
-	card.roleText:SetText(('%d tanks  ·  %d healers  ·  %d damage'):format(#groupRoles.TANK, #groupRoles.HEALER, #groupRoles.DAMAGER))
-end
-
-function Applicants.PaintCard(entry, activity)
-	local card = applicants.card
-	card.icon:SetTexture(ActivityArt(entry.activityIDs[1]))
-	card.title:SetText(entry.censored and Premade.CENSORED_TITLE or entry.name)
-	wipe(tagParts)
-	tagParts[1] = activity.fullName
-	local style = STYLES[entry.generalPlaystyle]
-	if style then tagParts[#tagParts + 1] = style.label end
-	if entry.requiredItemLevel > 0 then tagParts[#tagParts + 1] = ('%d+ ilvl'):format(entry.requiredItemLevel) end
-	if (entry.requiredDungeonScore or 0) > 0 then tagParts[#tagParts + 1] = ('%d+ score'):format(entry.requiredDungeonScore) end
-	if (entry.requiredPvpRating or 0) > 0 then tagParts[#tagParts + 1] = ('%d+ rating'):format(entry.requiredPvpRating) end
-	if entry.privateGroup then tagParts[#tagParts + 1] = 'Private' end
-	if entry.autoAccept then tagParts[#tagParts + 1] = 'Auto accept' end
-	card.sub:SetText(table.concat(tagParts, '  ·  '))
-	card.comment:SetText(not entry.censored and entry.comment or '')
-	Applicants.PaintGroup(card, activity)
-end
-
-function Applicants.Message(total)
-	if Locked() then return 'Applicants show again once the encounter ends.' end
+local function EmptyMessage(isLocked, total)
+	if isLocked then return 'Applicants show again once the encounter ends.' end
 	if total == 0 then return 'No applicants yet.' end
 	if #shown == 0 then return 'No applicants match your filters.' end
 end
 
-function Applicants.Refresh()
+local function PaintButtons(isEmpowered)
+	local isLeader = IsLeader()
+	applicants.auto:SetShown(C_LFGList.CanActiveEntryUseAutoAccept() and isEmpowered)
+	applicants.auto:SetAlpha(isLeader and 1 or ALPHA.dimmed)
+	PaintToggle(applicants.auto)
+	for _, button in ipairs(applicants.leaderButtons) do button:SetShown(isLeader) end
+	applicants.edit.blocker = IsRestrictedAccount() and ERR_RESTRICTED_ACCOUNT_LFG_LIST_TRIAL or nil
+	applicants.edit:SetAlpha(applicants.edit.blocker and ALPHA.dimmed or 1)
+end
+
+function RefreshApplicants()
 	if not applicants or not applicants:IsShown() then return end
 	local entry = C_LFGList.GetActiveEntryInfo()
 	local activityID = entry and entry.activityIDs[1]
 	local activity = activityID and C_LFGList.GetActivityInfoTable(activityID)
 	if not activity then return end
+
 	local category = C_LFGList.GetLfgCategoryInfo(activity.categoryID)
+	local isEmpowered = IsLeader() or UnitIsGroupAssistant('player', LE_PARTY_CATEGORY_HOME)
 	applicants.header:SetText(('Your listing  ·  ' .. (category and category.name or '')):upper())
-	Applicants.PaintCard(entry, activity)
-	local side = applicants.side
-	for _, button in ipairs(side.toggles) do Panel.PaintToggle(button) end
-	Panel.PaintNumber(side.ratingBox)
-	Panel.PaintNumber(side.ilvlBox)
-	side.servers.value:SetText(Premade.ServersSummary())
-	local leader, empowered = IsLeader(), Empowered()
-	applicants.auto:SetShown(C_LFGList.CanActiveEntryUseAutoAccept() and empowered)
-	applicants.auto:SetAlpha(leader and 1 or ALPHA.dimmed)
-	Panel.PaintToggle(applicants.auto)
-	for _, button in ipairs(applicants.leaderButtons) do button:SetShown(leader) end
-	applicants.edit.blocker = IsRestrictedAccount() and ERR_RESTRICTED_ACCOUNT_LFG_LIST_TRIAL or nil
-	applicants.edit:SetAlpha(applicants.edit.blocker and ALPHA.dimmed or 1)
 	applicants.ratingHeader:SetShown(activity.isMythicPlusActivity or activity.isRatedPvpActivity)
 	applicants.bestHeader:SetShown(activity.isMythicPlusActivity)
+	PaintListingCard(entry, activity)
+	PaintFilters()
+	PaintButtons(isEmpowered)
+
+	-- names and scores are all secret during an encounter
+	local isLocked = C_ChatInfo.InChatMessagingLockdown() == true
 	local total, hidden = 0, 0
-	if Locked() then
-		wipe(shown)
-		wipe(applicantRealms)
-	else
-		total, hidden = Applicants.Collect(activityID, activity)
-	end
-	Applicants.Populate(activity, empowered)
-	local message = Applicants.Message(total)
+	wipe(shown)
+	wipe(applicantRealms)
+	if not isLocked then total, hidden = CollectApplicants(activityID, activity) end
+	PaintCards(activity, isEmpowered)
+
+	local message = EmptyMessage(isLocked, total)
 	applicants.emptyText:SetText(message or '')
 	applicants.emptyText:SetShown(message ~= nil)
-	local count = #shown == 1 and '1 applicant' or (#shown .. ' applicants')
+	local count = #shown == 1 and '1 applicant' or #shown .. ' applicants'
 	applicants.countText:SetText(hidden > 0 and ('%s  ·  %d hidden by filters'):format(count, hidden) or count)
-	local pop = applicants.serversPop
-	if pop and pop:IsShown() then pop:Refresh() end
+	local servers = Panel.panels.applicantServers
+	if servers and servers:IsShown() then servers:Refresh() end
 end
+Panel.OnRealmsChanged = QueueApplicants
 
-function Applicants.BuildCard(page)
-	local card = CreateFrame('Frame', nil, page, 'BackdropTemplate')
-	local y = STRIP.top + STRIP.header
-	card:SetPoint('TOPLEFT', Pixel.Scale(FRAME.edge), Pixel.Scale(-y))
-	card:SetPoint('TOPRIGHT', Pixel.Scale(-FRAME.edge), Pixel.Scale(-y))
-	card:SetHeight(Pixel.Scale(APPS.cardH))
-	Skin.PaintBackdrop(card, PALETTE.card)
-	card.icon = card:CreateTexture(nil, 'ARTWORK')
-	card.icon:SetSize(Pixel.Scale(APPS.art), Pixel.Scale(APPS.art))
-	card.icon:SetPoint('LEFT', Pixel.Scale(APPS.artInset), 0)
-	Skin.SquareIcon(card, card.icon, 1)
-	card.title = Text(card, 13, 'skinTitle')
-	card.title:SetPoint('LEFT', Pixel.Scale(APPS.textX), Pixel.Scale(APPS.titleY))
-	card.title:SetPoint('RIGHT', Pixel.Scale(-APPS.textRight), Pixel.Scale(APPS.titleY))
-	card.sub = Text(card, 10, 'skinLabel')
-	card.sub:SetPoint('LEFT', Pixel.Scale(APPS.textX), 0)
-	card.sub:SetPoint('RIGHT', Pixel.Scale(-APPS.textRight), 0)
-	card.comment = Text(card, 10, 'skinText')
-	card.comment:SetPoint('LEFT', Pixel.Scale(APPS.textX), Pixel.Scale(APPS.commentY))
-	card.comment:SetPoint('RIGHT', Pixel.Scale(-APPS.textRight), Pixel.Scale(APPS.commentY))
-	card.slots = {}
-	for index, role in ipairs(SLOT_ROLES) do
-		local slot = Premade.CreateSlot(card, role)
-		slot:SetPoint('RIGHT', Pixel.Scale(-(APPS.artInset + (#SLOT_ROLES - index) * (ROW.slot + ROW.slotGap))), 0)
-		card.slots[index] = slot
+local BuildApplicants
+do
+	local function ColumnLabel(header, text, point, offset)
+		local label = Text(header, 10, 'skinLabel', point)
+		label:SetPoint(point, Scale(offset), 0)
+		label:SetText(text:upper())
+		return label
 	end
-	card.roleText = Text(card, 11, 'skinText', 'RIGHT')
-	card.roleText:SetPoint('RIGHT', Pixel.Scale(-APPS.artInset), 0)
-	page.card = card
-	return y + APPS.cardH
-end
 
-function Applicants.BuildSide(side)
-	side.toggles = {}
-	local y = SIDE.pad
-	Panel.Header(side, ROLE, SIDE.pad, y)
-	local reset = Panel.LinkButton(side, RESET, Applicants.ResetFilters)
-	reset:SetPoint('RIGHT', side, 'TOPRIGHT', Pixel.Scale(-SIDE.pad), Pixel.Scale(-(y + POP.headerMid)))
-	y = Strip.ToggleGrid(side, ROLE_ITEMS, #ROLE_ITEMS, SIDE.toggleH, y + SIDE.header, Applicants.RoleOn, Applicants.ToggleRole) + SIDE.section
-	Panel.Header(side, 'Comp', SIDE.pad, y)
-	y = Strip.ToggleGrid(side, Comp.choices, #Comp.choices, SIDE.toggleH, y + SIDE.header, Applicants.CompOn, Applicants.ToggleComp) + SIDE.section
-	Panel.Header(side, 'Lust', SIDE.pad, y)
-	y = Strip.ToggleGrid(side, LUST_ITEMS, #LUST_ITEMS, SIDE.toggleH, y + SIDE.header, Applicants.LustOn, Applicants.ToggleLust) + SIDE.section
-	Panel.Header(side, 'Min rating', SIDE.pad, y + BUTTON_H / 2 - POP.headerMid)
-	side.ratingBox = Panel.NumberBox(side, SIDE.ratingW, Applicants.MinRating, Applicants.SetMinRating)
-	side.ratingBox:SetPoint('TOPRIGHT', side, 'TOPLEFT', Pixel.Scale(FRAME.sideW - SIDE.pad), Pixel.Scale(-y))
-	y = y + BUTTON_H + SIDE.section
-	Panel.Header(side, 'Min item level', SIDE.pad, y + BUTTON_H / 2 - POP.headerMid)
-	side.ilvlBox = Panel.NumberBox(side, SIDE.ratingW, Applicants.MinIlvl, Applicants.SetMinIlvl)
-	side.ilvlBox:SetPoint('TOPRIGHT', side, 'TOPLEFT', Pixel.Scale(FRAME.sideW - SIDE.pad), Pixel.Scale(-y))
-	y = y + BUTTON_H + SIDE.section
-	if REGIONS.split then
-		Panel.Header(side, 'Region', SIDE.pad, y)
-		Strip.ToggleGrid(side, REGIONS, 2, SIDE.toggleH, y + SIDE.header, Panel.RegionOn, Panel.ToggleRegion)
+	local function AddHeaders(scroll)
+		local header = CreateFrame('Frame', nil, scroll:GetParent())
+		header:SetPoint('BOTTOMLEFT', scroll, 'TOPLEFT', 0, Scale(2))
+		header:SetPoint('BOTTOMRIGHT', scroll, 'TOPRIGHT', 0, Scale(2))
+		header:SetHeight(Scale(14))
+		local ratingX = LINE.actions + LINE.best + LINE.gap
+		ColumnLabel(header, NAME, 'LEFT', LINE.nameX)
+		applicants.bestHeader = ColumnLabel(header, 'Best', 'RIGHT', -LINE.actions)
+		applicants.ratingHeader = ColumnLabel(header, 'Rating', 'RIGHT', -ratingX)
+		ColumnLabel(header, 'Item level', 'RIGHT', -(ratingX + LINE.rating + LINE.gap))
 	end
-	side.servers = Strip.ServersButton(side, 'applicantServers')
-	side.servers:SetPoint('BOTTOMLEFT', Pixel.Scale(SIDE.pad), Pixel.Scale(SIDE.pad))
-end
 
-function Applicants.BuildServers(kind)
-	applicants.serversPop = Panel.BuildServers(kind)
-	return applicants.serversPop
-end
-
-Panel.SERVER_LISTS.applicantServers = {
-	counts = applicantRealms, noun = 'applicant', absent = 'Not applying', empty = 'No applicants yet.',
-	header = 'Servers applying',
-}
-Panel.BUILDERS.applicantServers = Applicants.BuildServers
-Panel.onRealmsChanged = QueueApplicants
-
-function Applicants.ColumnLabel(header, text, point, offset)
-	local label = Text(header, 10, 'skinLabel', point)
-	label:SetPoint(point, Pixel.Scale(offset), 0)
-	label:SetText(text:upper())
-	return label
-end
-
-function Applicants.BuildColumns(scroll)
-	local header = CreateFrame('Frame', nil, scroll:GetParent())
-	header:SetPoint('BOTTOMLEFT', scroll, 'TOPLEFT', 0, Pixel.Scale(APPS.headerGap))
-	header:SetPoint('BOTTOMRIGHT', scroll, 'TOPRIGHT', 0, Pixel.Scale(APPS.headerGap))
-	header:SetHeight(Pixel.Scale(APPS.headerH - APPS.headerGap))
-	Applicants.ColumnLabel(header, NAME, 'LEFT', APPS.nameX)
-	applicants.bestHeader = Applicants.ColumnLabel(header, 'Best', 'RIGHT', -APPS.actionsW)
-	applicants.ratingHeader = Applicants.ColumnLabel(header, 'Rating', 'RIGHT', -(APPS.actionsW + APPS.bestW + APPS.columnGap))
-	Applicants.ColumnLabel(header, 'Item level', 'RIGHT', -(APPS.actionsW + APPS.bestW + APPS.ratingW + APPS.columnGap * 2))
-end
-
-function Applicants.FooterButton(main, width, label, onClick, anchor)
-	local button = Skin.SmallButton(main, width, BUTTON_H, label)
-	if anchor then
-		button:SetPoint('RIGHT', anchor, 'LEFT', Pixel.Scale(-BAR.gap), 0)
-	else
-		button:SetPoint('BOTTOMRIGHT', Pixel.Scale(-FRAME.edge), Pixel.Scale(FRAME.footerY))
+	local function ClickBlizzard(name)
+		return function() LFGListFrame.ApplicationViewer[name]:Click() end
 	end
-	button:SetScript('OnClick', onClick)
-	return button
+
+	local function AddFooter(main)
+		local previous
+		local function Button(width, label, onClick)
+			local button = Skin.SmallButton(main, width, BUTTON_HEIGHT, label)
+			if previous then
+				button:SetPoint('RIGHT', previous, 'LEFT', Scale(-BAR.gap), 0)
+			else
+				button:SetPoint('BOTTOMRIGHT', Scale(-WINDOW.edge), Scale(WINDOW.footer))
+			end
+			button:SetScript('OnClick', onClick)
+			previous = button
+			return button
+		end
+
+		Button(70, 'Back', function() LFGListFrame_SetActivePanel(LFGListFrame, LFGListFrame.CategorySelection) end)
+		local browse = Button(110, 'Browse groups', ClickBlizzard('BrowseGroupsButton'))
+		local Edit = ClickBlizzard('EditButton')
+		local edit = Button(70, 'Edit', function(button)
+			if not button.blocker then Edit() end
+		end)
+		edit:HookScript('OnEnter', Premade.ShowBlockerTip)
+		edit:HookScript('OnLeave', GameTooltip_Hide)
+		local delist = Button(70, 'Delist', ClickBlizzard('RemoveEntryButton'))
+		applicants.edit = edit
+		applicants.leaderButtons = { browse, edit, delist }
+
+		applicants.countText = Text(main, 11, 'skinLabel')
+		applicants.countText:SetPoint('LEFT', main, 'BOTTOMLEFT', Scale(WINDOW.edge), Scale(WINDOW.footer + BUTTON_HEIGHT / 2))
+	end
+
+	local function AddMain(main)
+		local refresh = Strip.GlyphButton(main, 'reload', 'Refresh applicants', function() C_LFGList.RefreshApplicants() end)
+		refresh:SetPoint('TOPLEFT', Scale(WINDOW.edge), Scale(-WINDOW.toolbar))
+		local sorts = { { label = 'Rating', sort = 'rating' }, { label = 'Item level', sort = 'itemLevel' }, { label = 'Newest', sort = 'newest' } }
+		local sort = Skin.CreateDropdown(main, sorts, function(item)
+			applicants.sort = item.sort
+			RefreshApplicants()
+		end, BAR.sortWidth)
+		sort:SetPoint('LEFT', refresh, 'RIGHT', Scale(BAR.gap), 0)
+		applicants.sort = 'rating'
+		applicants.auto = Toggle(main, 110, BUTTON_HEIGHT, { label = 'Auto accept' }, IsAutoAccepting, function()
+			if IsLeader() then LFGListUtil_SetAutoAccept(not IsAutoAccepting()) end
+		end)
+		applicants.auto:SetPoint('TOPRIGHT', Scale(-WINDOW.edge), Scale(-WINDOW.toolbar))
+
+		local area = CreateFrame('Frame', nil, main)
+		area:SetPoint('TOPLEFT', Scale(WINDOW.edge - WINDOW.scrollPad), Scale(-(WINDOW.listTop + 16)))
+		area:SetPoint('BOTTOMRIGHT', Scale(WINDOW.scrollPad - WINDOW.edge), Scale(WINDOW.listBottom))
+		local scroll
+		scroll, applicants.child = Skin.CreateScrollArea(area, LINE.height, WINDOW.scrollPad)
+		applicants.emptyText = Skin.CreateEmptyText(main, area)
+		AddHeaders(scroll)
+		AddFooter(main)
+	end
+
+	function BuildApplicants()
+		applicants = CreatePage()
+		local edge, top = Pixel.PixelSize(1), CARD.top + CARD.height + 11
+		local side, main = CreateFrame('Frame', nil, applicants), CreateFrame('Frame', nil, applicants)
+		side:SetPoint('TOPLEFT', 0, Scale(-top))
+		side:SetPoint('BOTTOMLEFT')
+		side:SetWidth(Scale(SIDE.width))
+		main:SetPoint('TOPLEFT', Scale(SIDE.width), Scale(-top))
+		main:SetPoint('BOTTOMRIGHT')
+
+		local divider, sideRule = Rule(applicants), Rule(applicants)
+		divider:SetHeight(edge)
+		divider:SetPoint('TOPLEFT', Scale(1), Scale(1 - top))
+		divider:SetPoint('TOPRIGHT', Scale(-1), Scale(1 - top))
+		sideRule:SetWidth(edge)
+		sideRule:SetPoint('TOPLEFT', side, 'TOPRIGHT')
+		sideRule:SetPoint('BOTTOMLEFT', side, 'BOTTOMRIGHT', 0, Scale(1))
+
+		applicants.header = Panel.Header(applicants, '', WINDOW.edge, 44)
+		BuildListingCard()
+		BuildFilters(side)
+		AddMain(main)
+	end
 end
 
-function Applicants.BuildMain(main)
-	local refresh = Strip.GlyphButton(main, 'reload', 'Refresh applicants', Applicants.RefreshList)
-	refresh:SetPoint('TOPLEFT', Pixel.Scale(FRAME.edge), Pixel.Scale(-FRAME.toolbarY))
-	local sort = Skin.CreateDropdown(main, APP_SORTS, Applicants.OnSort, APPS.sortW)
-	sort:SetPoint('LEFT', refresh, 'RIGHT', Pixel.Scale(BAR.gap), 0)
-	applicants.auto = Panel.Toggle(main, APPS.autoW, BUTTON_H, AUTO_ITEM, nil, Applicants.AutoOn, Applicants.ToggleAuto)
-	applicants.auto:SetPoint('TOPRIGHT', Pixel.Scale(-FRAME.edge), Pixel.Scale(-FRAME.toolbarY))
-
-	local area = CreateFrame('Frame', nil, main)
-	area:SetPoint('TOPLEFT', Pixel.Scale(FRAME.edge - FRAME.scrollPad), Pixel.Scale(-(FRAME.listTop + APPS.headerH)))
-	area:SetPoint('BOTTOMRIGHT', Pixel.Scale(FRAME.scrollPad - FRAME.edge), Pixel.Scale(FRAME.listBottom))
-	applicants.scroll, applicants.child = Skin.CreateScrollArea(area, APPS.memberH, FRAME.scrollPad)
-	applicants.emptyText = Skin.CreateEmptyText(main, area)
-	Applicants.BuildColumns(applicants.scroll)
-
-	applicants.countText = Text(main, 11, 'skinLabel')
-	applicants.countText:SetPoint('LEFT', main, 'BOTTOMLEFT', Pixel.Scale(FRAME.edge), Pixel.Scale(FRAME.footerY + BUTTON_H / 2))
-	local back = Applicants.FooterButton(main, APPS.editW, 'Back', Applicants.Back)
-	local browse = Applicants.FooterButton(main, APPS.browseW, 'Browse groups', Applicants.Browse, back)
-	applicants.edit = Applicants.FooterButton(main, APPS.editW, 'Edit', Applicants.Edit, browse)
-	applicants.edit:HookScript('OnEnter', Premade.BlockerTip)
-	applicants.edit:HookScript('OnLeave', GameTooltip_Hide)
-	local delist = Applicants.FooterButton(main, APPS.editW, 'Delist', Applicants.Delist, applicants.edit)
-	applicants.leaderButtons = { browse, applicants.edit, delist }
-end
-
-function Applicants.Build()
-	if applicants then return end
-	applicants = NewPage()
-	PlaceBody(applicants, Applicants.BuildCard(applicants) + STRIP.divider + 1)
-	Applicants.BuildSide(applicants.side)
-	Applicants.BuildMain(applicants.main)
-end
-
-function Applicants.Shown()
+local function ShowApplicants()
 	finder = Premade.Frame()
-	Applicants.Build()
+	if not applicants then BuildApplicants() end
 	OpenPage(applicants)
-	for _, event in ipairs(APP_EVENTS) do BUI.Events:Register(event, OWNER, QueueApplicants) end
-	Applicants.Refresh()
-end
-
-function Applicants.Hidden()
-	ClosePage(applicants)
+	for _, event in ipairs({
+		'LFG_LIST_APPLICANT_LIST_UPDATED', 'LFG_LIST_APPLICANT_UPDATED', 'LFG_LIST_ACTIVE_ENTRY_UPDATE',
+		'GROUP_ROSTER_UPDATE', 'PARTY_LEADER_CHANGED', 'PLAYER_ROLES_ASSIGNED',
+	}) do
+		BUI.Events:Register(event, KEY, QueueApplicants)
+	end
+	RefreshApplicants()
 end
 
 context.Window('LFGListFrame', {
 	install = function(frame)
 		local creation, viewer = frame.EntryCreation, frame.ApplicationViewer
-		creation:HookScript('OnShow', context.Guard(Listing.Shown))
-		creation:HookScript('OnHide', context.Guard(Listing.Hidden))
-		viewer:HookScript('OnShow', context.Guard(Applicants.Shown))
-		viewer:HookScript('OnHide', context.Guard(Applicants.Hidden))
+		creation:HookScript('OnShow', context.Guard(ShowForm))
+		creation:HookScript('OnHide', context.Guard(function() ClosePage(listing) end))
+		viewer:HookScript('OnShow', context.Guard(ShowApplicants))
+		viewer:HookScript('OnHide', context.Guard(function() ClosePage(applicants) end))
 		for _, box in ipairs({ creation.Name, creation.Description.EditBox }) do
-			box:HookScript('OnTextChanged', QueuePaint)
-			box:HookScript('OnEditFocusGained', QueuePaint)
-			box:HookScript('OnEditFocusLost', QueuePaint)
-			box:HookScript('OnCursorChanged', QueuePaint)
+			for _, script in ipairs({ 'OnTextChanged', 'OnEditFocusGained', 'OnEditFocusLost', 'OnCursorChanged' }) do
+				box:HookScript(script, QueuePaint)
+			end
 		end
 	end,
 })

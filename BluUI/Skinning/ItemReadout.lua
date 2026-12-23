@@ -1,73 +1,67 @@
 local _, BUI = ...
-local IsSecret = BUI.Tools.IsSecretValue
 
+local IsSecret = BUI.Tools.IsSecretValue
 local Skin = BUI.Skinning
 
 local Readout = {}
 Skin.Readout = Readout
 
-local GEM_MAX = 4
-local GEM_RARE_QUALITY = 3
-local GEM_BORDER_RARE = { 1, 0.82, 0 }
-local GEM_BORDER_COMMON = { 0.75, 0.75, 0.75 }
-local EMPTY_SOCKET_ALPHA = 0.6
-local EMPTY_SOCKET_PATH = 'Interface\\ItemSocketingFrame\\UI-EmptySocket-'
-local QUESTION_MARK_ICON = 134400
-local ENCHANT_ALPHA = 0.95
-local ENCHANT_LINE_TYPE = Enum.TooltipDataLineType.ItemEnchantmentPermanent
+local MAX_GEMS = 4
+local GOLD, SILVER = { 1, 0.82, 0 }, { 0.75, 0.75, 0.75 }
+local QUESTION_MARK = 134400
+local MARK_GAP = '  '
+local TIER_MARK = GREEN_FONT_COLOR:WrapTextInColorCode('Tier')
+local EMBELLISHED_MARK = NORMAL_FONT_COLOR:WrapTextInColorCode('Embellished')
 local ATLAS_MARKUP = '|A:[^|]+|a'
-local TEXTURE_MARKUP = '|T[^|]+|t'
 
-Readout.MISSING_COLOR = { 0.898, 0.286, 0.286, 1 }
-Readout.TRACK_COLORS = {
-	explorer   = { 0.62, 0.62, 0.62 },
+local TRACK_COLORS = {
+	explorer = { 0.62, 0.62, 0.62 },
 	adventurer = { 1, 1, 1 },
-	veteran    = { 0.12, 1, 0 },
-	champion   = { 0, 0.44, 0.87 },
-	hero       = { 0.64, 0.21, 0.93 },
-	myth       = { 1, 0.5, 0 },
+	veteran = { 0.12, 1, 0 },
+	champion = { 0, 0.44, 0.87 },
+	hero = { 0.64, 0.21, 0.93 },
+	myth = { 1, 0.5, 0 },
 }
-local TRACK_COLORS = Readout.TRACK_COLORS
+-- the names are translated, the ids aren't
+local TRACK_IDS = {
+	[970] = 'explorer', [971] = 'adventurer', [972] = 'veteran',
+	[973] = 'champion', [974] = 'hero', [978] = 'myth',
+}
+Readout.MISSING_COLOR = { 0.898, 0.286, 0.286, 1 }
 
 local SOCKET_TYPES = {
-	EMPTY_SOCKET_META       = 'Meta',
-	EMPTY_SOCKET_RED        = 'Red',
-	EMPTY_SOCKET_YELLOW     = 'Yellow',
-	EMPTY_SOCKET_BLUE       = 'Blue',
-	EMPTY_SOCKET_PRISMATIC  = 'Prismatic',
-	EMPTY_SOCKET_TINKER     = 'Tinker',
+	EMPTY_SOCKET_META = 'Meta',
+	EMPTY_SOCKET_RED = 'Red',
+	EMPTY_SOCKET_YELLOW = 'Yellow',
+	EMPTY_SOCKET_BLUE = 'Blue',
+	EMPTY_SOCKET_PRISMATIC = 'Prismatic',
+	EMPTY_SOCKET_TINKER = 'Tinker',
 	EMPTY_SOCKET_PRIMORDIAL = 'Primordial',
 	EMPTY_SOCKET_DOMINATION = 'Domination',
-	EMPTY_SOCKET_CYPHER     = 'Cypher',
-	EMPTY_SOCKET_HYDRAULIC  = 'Hydraulic',
-	EMPTY_SOCKET_COGWHEEL   = 'Cogwheel',
+	EMPTY_SOCKET_CYPHER = 'Cypher',
+	EMPTY_SOCKET_HYDRAULIC = 'Hydraulic',
+	EMPTY_SOCKET_COGWHEEL = 'Cogwheel',
+}
+
+local GEAR_STATS = {
+	'ITEM_MOD_STRENGTH_SHORT', 'ITEM_MOD_AGILITY_SHORT', 'ITEM_MOD_INTELLECT_SHORT', 'ITEM_MOD_STAMINA_SHORT',
+	'ITEM_MOD_CRIT_RATING_SHORT', 'ITEM_MOD_HASTE_RATING_SHORT', 'ITEM_MOD_MASTERY_RATING_SHORT', 'ITEM_MOD_VERSATILITY',
+	'ITEM_MOD_CR_LIFESTEAL_SHORT', 'ITEM_MOD_CR_AVOIDANCE_SHORT', 'ITEM_MOD_CR_SPEED_SHORT',
 }
 
 local function EscapePattern(text)
 	return (text:gsub('([%(%)%.%[%]%^%$%*%+%-%?%%])', '%%%1'))
 end
 
-local function PatternFromFormat(format)
-	local head, tail = format:match('^(.-)%%s(.*)$')
-	if not head then return nil end
-	return '^' .. EscapePattern(head) .. '(.+)' .. EscapePattern(tail) .. '$'
+-- turns Blizzard's own tooltip wording into something we can match
+local function LinePattern(format, text, number)
+	return '^' .. EscapePattern(format):gsub('%%%%s', text):gsub('%%%%d', number) .. '$'
 end
 
-local ENCHANT_PATTERN = PatternFromFormat(ENCHANTED_TOOLTIP_LINE)
-local UPGRADE_PATTERN = '^' .. EscapePattern(ITEM_UPGRADE_TOOLTIP_FORMAT):gsub('%%%%s', '(.-)'):gsub('%%%%d', '(%%d+)') .. '$'
-local LIMIT_PATTERN = '^' .. EscapePattern(ITEM_LIMIT_CATEGORY_MULTIPLE):gsub('%%%%s', '(.-)'):gsub('%%%%d', '%%d+') .. '$'
+local ENCHANT_LINE = LinePattern(ENCHANTED_TOOLTIP_LINE, '(.+)', '%%d+')
+local UPGRADE_LINE = LinePattern(ITEM_UPGRADE_TOOLTIP_FORMAT, '(.-)', '(%%d+)')
+local LIMIT_LINE = LinePattern(ITEM_LIMIT_CATEGORY_MULTIPLE, '(.-)', '%%d+')
 local STAT_LINE = '^%s*%+([%d' .. EscapePattern(LARGE_NUMBER_SEPERATOR) .. ']+)%s+(.+)$'
-local GEAR_STATS = {
-	'ITEM_MOD_STRENGTH_SHORT', 'ITEM_MOD_AGILITY_SHORT', 'ITEM_MOD_INTELLECT_SHORT', 'ITEM_MOD_STAMINA_SHORT',
-	'ITEM_MOD_CRIT_RATING_SHORT', 'ITEM_MOD_HASTE_RATING_SHORT', 'ITEM_MOD_MASTERY_RATING_SHORT', 'ITEM_MOD_VERSATILITY',
-	'ITEM_MOD_CR_LIFESTEAL_SHORT', 'ITEM_MOD_CR_AVOIDANCE_SHORT', 'ITEM_MOD_CR_SPEED_SHORT',
-}
-local VENOM_MARK = 'Venomforged'
-local VENOM_PREFIX = 'Venomforged '
-local EMBELLISH_CATEGORY = 'Embellish'
-local MARK_GAP = '  '
-local TIER_MARK = GREEN_FONT_COLOR:WrapTextInColorCode('Tier')
-local EMBELLISH_MARK = NORMAL_FONT_COLOR:WrapTextInColorCode('Embellished')
 
 local function StripMarkup(text)
 	if not text then return '' end
@@ -77,143 +71,133 @@ local function StripMarkup(text)
 	return text
 end
 
-local function StripColors(text)
-	return (StripMarkup(text):gsub('^%s*[%+&]%s*', ''))
+local function PlainLine(line)
+	return (StripMarkup(line.leftText):gsub('^%s*[%+&]%s*', ''))
 end
 
-local function Lines(unit, slotID, link)
-	local data = unit and C_TooltipInfo.GetInventoryItem(unit, slotID) or C_TooltipInfo.GetHyperlink(link)
-	return data and data.lines
+local function TooltipLines(unit, slotID, link)
+	local tooltip = unit and C_TooltipInfo.GetInventoryItem(unit, slotID) or C_TooltipInfo.GetHyperlink(link)
+	return tooltip and tooltip.lines
 end
 
-local function ParseUpgradeLine(raw)
-	local track, current, maximum = raw:match(UPGRADE_PATTERN)
+local function UpgradeTrack(text)
+	local track, current, maximum = text:match(UPGRADE_LINE)
 	if track then return track, current, maximum end
-	track, current, maximum = raw:match('(%a+)%s+(%d+)%s*/%s*(%d+)%s*$')
+	track, current, maximum = text:match('(%a+)%s+(%d+)%s*/%s*(%d+)%s*$')
 	if track and TRACK_COLORS[track:lower()] then return track, current, maximum end
 end
 
-local function ParseVenomforged(raw)
-	local _, stop = raw:find(VENOM_MARK, 1, true)
-	if not stop then return nil end
-	for word in raw:sub(stop + 1):gmatch('%a+') do
+local function VenomforgedTrack(text)
+	local _, stop = text:find('Venomforged', 1, true)
+	if not stop then return end
+	for word in text:sub(stop + 1):gmatch('%a+') do
 		if TRACK_COLORS[word:lower()] then return word end
 	end
 end
 
-local trackCache, enchantCache = {}, {}
-
-local function IsEmbellishLine(raw)
-	local category = raw:match(LIMIT_PATTERN)
-	return category ~= nil and category:find(EMBELLISH_CATEGORY, 1, true) ~= nil
+local function ReadTrack(text)
+	local track, current, maximum = UpgradeTrack(text)
+	if track then return track .. ' ' .. current .. '/' .. maximum, TRACK_COLORS[track:lower():match('^(%a+)')] end
+	track = VenomforgedTrack(text)
+	if track then return 'Venomforged ' .. track, BUI.Lookup.VENOM_COLOR end
 end
 
-local function ScanTrack(lines)
+local function IsEmbellished(text)
+	local category = text:match(LIMIT_LINE)
+	return category ~= nil and category:find('Embellish', 1, true) ~= nil
+end
+
+-- anything the tooltip words couldn't tell us
+local function FillFromUpgrade(scan, link)
+	local info = C_Item.GetItemUpgradeInfo(link)
+	if not info or not info.trackString or info.maxLevel == 0 then return end
+	scan.text = scan.text or ('%s %d/%d'):format(info.trackString, info.currentLevel, info.maxLevel)
+	scan.color = TRACK_COLORS[TRACK_IDS[info.trackStringID]]
+end
+
+local function ScanTrack(lines, link)
 	local scan = {}
 	for _, line in ipairs(lines) do
-		local raw = StripColors(line.leftText)
-		if not scan.text then
-			local track, current, maximum = ParseUpgradeLine(raw)
-			if track then
-				scan.text, scan.color = track .. ' ' .. current .. '/' .. maximum, TRACK_COLORS[track:lower():match('^(%a+)')]
-			else
-				local forged = ParseVenomforged(raw)
-				if forged then scan.text, scan.color = VENOM_PREFIX .. forged, BUI.Lookup.VENOM_COLOR end
-			end
-		end
-		if not scan.embellished and IsEmbellishLine(raw) then scan.embellished = true end
+		local text = PlainLine(line)
+		if not scan.text then scan.text, scan.color = ReadTrack(text) end
+		scan.embellished = scan.embellished or IsEmbellished(text)
 	end
+	if not scan.color then FillFromUpgrade(scan, link) end
 	return scan
-end
-
-local function AddMark(text, mark)
-	if text then return text .. MARK_GAP .. mark end
-	return mark
-end
-
-local function TrackLine(scan, link, marksFirst)
-	local marks
-	if select(16, C_Item.GetItemInfo(link)) then marks = TIER_MARK end
-	if scan.embellished then marks = AddMark(marks, EMBELLISH_MARK) end
-	if not (marks and scan.text) then return marks or scan.text end
-	if marksFirst then return marks .. MARK_GAP .. scan.text end
-	return scan.text .. MARK_GAP .. marks
 end
 
 local function ScanEnchant(lines)
 	for _, line in ipairs(lines) do
-		local raw = StripColors(line.leftText)
-		local matched = ENCHANT_PATTERN and raw:match(ENCHANT_PATTERN)
-		if not matched and line.type == ENCHANT_LINE_TYPE then matched = raw end
-		if matched and matched ~= '' then return (matched:gsub('^Enchanted:%s*', '')) end
+		local text = PlainLine(line)
+		local enchant = text:match(ENCHANT_LINE)
+		if not enchant and line.type == Enum.TooltipDataLineType.ItemEnchantmentPermanent then enchant = text end
+		if enchant and enchant ~= '' then return (enchant:gsub('^Enchanted:%s*', '')) end
 	end
 end
 
+local function TrackLine(scan, link, marksFirst)
+	local parts = {}
+	if select(16, C_Item.GetItemInfo(link)) then table.insert(parts, TIER_MARK) end
+	if scan.embellished then table.insert(parts, EMBELLISHED_MARK) end
+	if scan.text then table.insert(parts, marksFirst and #parts + 1 or 1, scan.text) end
+	if #parts > 0 then return table.concat(parts, MARK_GAP) end
+end
+
+-- reading a tooltip is slow and the same link always says the same thing
+local tracks, enchants = {}, {}
+
 function Readout.Read(unit, slotID, link, wantEnchant, marksFirst)
-	local track = trackCache[link]
-	local enchantID = wantEnchant and tonumber(link:match('item:%d+:(%d+)'))
-	if enchantID == 0 then enchantID = nil end
-	local enchant = enchantID and enchantCache[enchantID]
-	if not track or (enchantID and not enchant) then
-		local lines = Lines(unit, slotID, link)
-		if lines then
-			if not track then
-				track = ScanTrack(lines)
-				trackCache[link] = track
-			end
-			if enchantID and not enchant then
-				enchant = ScanEnchant(lines)
-				enchantCache[enchantID] = enchant
-			end
+	local enchantID = wantEnchant and link:match('item:%d+:([1-9]%d*)')
+	local track, enchant = tracks[link], enchantID and enchants[enchantID]
+	if not track or enchantID and not enchant then
+		local lines = TooltipLines(unit, slotID, link)
+		if not lines then return nil, nil, enchant or '' end
+		track = track or ScanTrack(lines, link)
+		-- a half loaded item is missing lines, look again next time
+		if C_Item.IsItemDataCachedByID(link) then tracks[link] = track end
+		if enchantID and not enchant then
+			enchant = ScanEnchant(lines)
+			enchants[enchantID] = enchant
 		end
 	end
-	if not track then return nil, nil, enchant or '' end
 	return TrackLine(track, link, marksFirst), track.color, enchant or ''
 end
 
-function Readout.CanHaveEnchant(info, link)
-	if info.enchant == 'weapon' then
-		local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(link)
-		return classID == Enum.ItemClass.Weapon
-	end
-	return info.enchant == true
+function Readout.CanHaveEnchant(slot, link)
+	if slot.enchant ~= 'weapon' then return slot.enchant == true end
+	return select(6, C_Item.GetItemInfoInstant(link)) == Enum.ItemClass.Weapon
 end
 
 function Readout.AtEnchantLevel(unit)
 	local level = UnitLevel(unit)
-	if not level or IsSecret(level) then return false end
-	return level >= GetMaxLevelForPlayerExpansion()
+	return not IsSecret(level) and level >= GetMaxLevelForPlayerExpansion()
 end
 
 function Readout.PaintEnchant(label, hover, enchant)
 	local icons = ''
-	for atlas in enchant:gmatch(ATLAS_MARKUP) do icons = icons .. atlas end
+	for icon in enchant:gmatch(ATLAS_MARKUP) do icons = icons .. icon end
 	local name = enchant:gsub(ATLAS_MARKUP, ''):gsub('^%s+', ''):gsub('%s+$', ''):gsub('^Enchant%s+[^%-]+%-%s*', '')
-	label:SetText(icons ~= '' and (icons .. ' ' .. name) or name)
+	label:SetText(icons ~= '' and icons .. ' ' .. name or name)
 	local red, green, blue = BUI.Painter.Color('skinText')
-	label:SetTextColor(red, green, blue, ENCHANT_ALPHA)
+	label:SetTextColor(red, green, blue, 0.95)
 	hover.tooltip = name
 end
 
 function Readout.PaintMissingEnchant(label, hover)
-	local color = Readout.MISSING_COLOR
 	label:SetText('No Enchant')
-	label:SetTextColor(color[1], color[2], color[3], color[4])
+	label:SetTextColor(unpack(Readout.MISSING_COLOR))
 	hover.tooltip = 'Enchant missing'
 end
 
-local function StatLine(text)
-	text = StripMarkup(text):gsub(TEXTURE_MARKUP, '')
-	text = text:gsub(ATLAS_MARKUP, '')
+local function StatLine(line)
+	local text = StripMarkup(line.leftText):gsub('|T[^|]+|t', ''):gsub(ATLAS_MARKUP, '')
 	return text:match(STAT_LINE)
 end
 
 function Readout.GearStats(unit, slotID, link)
 	local stats = {}
-	local lines = Lines(unit, slotID, link)
-	if not lines then return stats end
-	for _, line in ipairs(lines) do
-		local amount, names = StatLine(line.leftText)
+	for _, line in ipairs(TooltipLines(unit, slotID, link) or {}) do
+		local amount, names = StatLine(line)
 		if amount then
 			amount = tonumber((amount:gsub('%D', '')))
 			for _, key in ipairs(GEAR_STATS) do
@@ -224,64 +208,55 @@ function Readout.GearStats(unit, slotID, link)
 	return stats
 end
 
-local socketIcons, socketLinks, socketIndexes, takenSockets = {}, {}, {}, {}
-
-local function ReadSockets(link)
-	wipe(socketIcons)
-	wipe(socketLinks)
-	wipe(socketIndexes)
-	wipe(takenSockets)
-	if not link then return 0 end
-	local filled = 0
-	for gemIndex = 1, GEM_MAX do
-		local _, gemLink = C_Item.GetItemGem(link, gemIndex)
-		if gemLink then
-			filled = filled + 1
-			socketIcons[filled] = C_Item.GetItemIconByID(gemLink) or QUESTION_MARK_ICON
-			socketLinks[filled] = gemLink
-			socketIndexes[filled] = gemIndex
-			takenSockets[gemIndex] = true
-		end
-	end
-	local stats = C_Item.GetItemStats(link)
-	if not stats then return filled end
-	local total, socketType = 0, nil
-	for key, count in pairs(stats) do
-		local name = SOCKET_TYPES[key]
+local function CountSockets(link)
+	local total, kind = 0, nil
+	for stat, count in pairs(C_Item.GetItemStats(link) or {}) do
+		local name = SOCKET_TYPES[stat]
 		if name and count > 0 then
 			total = total + count
-			socketType = socketType or name
+			kind = kind or name
 		end
 	end
-	local free = 0
-	for index = filled + 1, math.max(filled, total) do
-		repeat free = free + 1 until not takenSockets[free]
-		socketIcons[index] = EMPTY_SOCKET_PATH .. socketType
-		socketLinks[index] = false
-		socketIndexes[index] = free
-	end
-	return math.max(filled, total)
+	return total, kind
 end
 
-local function GemTooltip(self)
-	if not (self.link or self.onClick) then return end
-	GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
-	if self.link then
-		GameTooltip:SetHyperlink(self.link)
+local function ReadSockets(link)
+	local sockets, taken = {}, {}
+	if not link then return sockets end
+	for index = 1, MAX_GEMS do
+		local _, gem = C_Item.GetItemGem(link, index)
+		if gem then
+			taken[index] = true
+			table.insert(sockets, { index = index, link = gem, icon = C_Item.GetItemIconByID(gem) or QUESTION_MARK })
+		end
+	end
+
+	local total, kind = CountSockets(link)
+	local free = 0
+	for _ = #sockets + 1, total do
+		repeat free = free + 1 until not taken[free]
+		table.insert(sockets, { index = free, icon = 'Interface\\ItemSocketingFrame\\UI-EmptySocket-' .. kind })
+	end
+	return sockets
+end
+
+local function ShowGemTip(gem)
+	if not gem.link and not gem.onClick then return end
+	GameTooltip:SetOwner(gem, 'ANCHOR_RIGHT')
+	if gem.link then
+		GameTooltip:SetHyperlink(gem.link)
 	else
 		GameTooltip:SetText('Empty socket', 1, 1, 1)
 	end
-	if self.onClick then
-		GameTooltip:AddLine(self.link and 'Click to swap it for a gem in your bags.' or 'Click to add a gem from your bags.', 0.7, 0.7, 0.7)
+	if gem.onClick then
+		GameTooltip:AddLine(gem.link and 'Click to swap it for a gem in your bags.' or 'Click to add a gem from your bags.', 0.7, 0.7, 0.7)
 	end
 	GameTooltip:Show()
 end
 
-local function GemClick(self, button)
-	if button == 'LeftButton' and self:IsMouseOver() then self.onClick(self) end
+local function OnGemMouseUp(gem, button)
+	if button == 'LeftButton' and gem:IsMouseOver() then gem:onClick() end
 end
-
-local function HideTooltip() GameTooltip:Hide() end
 
 local function NewGem(metrics)
 	local gem = CreateFrame('Frame', nil, metrics.parent, 'BackdropTemplate')
@@ -292,41 +267,36 @@ local function NewGem(metrics)
 	gem.icon:SetPoint('TOPLEFT', 1, -1)
 	gem.icon:SetPoint('BOTTOMRIGHT', -1, 1)
 	gem:EnableMouse(true)
-	gem:SetScript('OnEnter', GemTooltip)
-	gem:SetScript('OnLeave', HideTooltip)
-	if metrics.onClick then
-		gem.onClick = metrics.onClick
-		gem:SetScript('OnMouseUp', GemClick)
-	end
+	gem:SetScript('OnEnter', ShowGemTip)
+	gem:SetScript('OnLeave', GameTooltip_Hide)
+	gem.onClick = metrics.onClick
+	if gem.onClick then gem:SetScript('OnMouseUp', OnGemMouseUp) end
 	return gem
 end
 
-function Readout.RefreshGems(labels, link, metrics)
-	local count = ReadSockets(link)
-	local gems = labels.gems
-	for index = 1, math.max(count, #gems) do
-		local gem = gems[index]
-		if index > count then
-			gem:Hide()
-		else
-			if not gem then
-				gem = NewGem(metrics)
-				gems[index] = gem
-			end
-			local gemLink = socketLinks[index] or nil
-			gem.link, gem.socket, gem.labels = gemLink, socketIndexes[index], labels
-			gem.icon:SetTexture(socketIcons[index])
-			if gemLink then
-				Skin.CropIcon(gem.icon)
-				local border = (C_Item.GetItemQualityByID(gemLink) or 2) >= GEM_RARE_QUALITY and GEM_BORDER_RARE or GEM_BORDER_COMMON
-				gem:SetBackdropBorderColor(border[1], border[2], border[3], 1)
-			else
-				gem.icon:SetTexCoord(0, 1, 0, 1)
-				gem:SetBackdropBorderColor(GEM_BORDER_COMMON[1], GEM_BORDER_COMMON[2], GEM_BORDER_COMMON[3], EMPTY_SOCKET_ALPHA)
-			end
-			gem:ClearAllPoints()
-			gem:SetPoint('BOTTOMRIGHT', labels.button, 'BOTTOMRIGHT', -metrics.inset, metrics.inset + (index - 1) * (metrics.size + metrics.pad))
-			gem:Show()
-		end
+local function PaintGem(gem, socket)
+	gem.icon:SetTexture(socket.icon)
+	if not socket.link then
+		gem.icon:SetTexCoord(0, 1, 0, 1)
+		gem:SetBackdropBorderColor(SILVER[1], SILVER[2], SILVER[3], 0.6)
+		return
 	end
+	Skin.CropIcon(gem.icon)
+	local isRare = (C_Item.GetItemQualityByID(socket.link) or 0) >= Enum.ItemQuality.Rare
+	local red, green, blue = unpack(isRare and GOLD or SILVER)
+	gem:SetBackdropBorderColor(red, green, blue, 1)
+end
+
+function Readout.RefreshGems(labels, link, metrics)
+	local sockets, gems = ReadSockets(link), labels.gems
+	for index, socket in ipairs(sockets) do
+		local gem = gems[index] or NewGem(metrics)
+		gems[index] = gem
+		gem.link, gem.socket, gem.labels = socket.link, socket.index, labels
+		PaintGem(gem, socket)
+		gem:ClearAllPoints()
+		gem:SetPoint('BOTTOMRIGHT', labels.button, 'BOTTOMRIGHT', -metrics.inset, metrics.inset + (index - 1) * (metrics.size + metrics.pad))
+		gem:Show()
+	end
+	for index = #sockets + 1, #gems do gems[index]:Hide() end
 end

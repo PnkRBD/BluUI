@@ -6,63 +6,39 @@ local BUILib = BluUI.BUILibClient
 local Skin = BUI.Skinning
 local Painter = BUI.Painter
 
-local INBOX_ROW_COUNT = 7
-local ATTACHMENT_COUNT = 16
-local BOTTOM_TAB_COUNT = 2
-local BODY_FONT_SIZE = 12
-local ROW_FILL_ALPHA = 0.03
-local MUTED_TEXT_THRESHOLD = 0.6
-local HTML_ELEMENTS = { P = 12, H1 = 16, H2 = 14, H3 = 13 }
-local MONEY_BOX_KEYS = { 'Gold', 'Silver', 'Copper' }
-local RADIO_GAP = 4
-local INVOICE_TEXT_NAMES = {
-	'OpenMailInvoiceItemLabel', 'OpenMailInvoicePurchaser', 'OpenMailInvoiceSalePrice', 'OpenMailInvoiceDeposit',
-	'OpenMailInvoiceHouseCut', 'OpenMailInvoiceAmountReceived', 'OpenMailInvoiceNotYetSent', 'OpenMailInvoiceMoneyDelay',
-}
-local CONSORTIUM_TEXT_KEYS = { 'OpeningText', 'CrafterText', 'CommissionReceived', 'CrafterNote', 'ConsortiumNote', 'CommissionPaidText' }
-local OPEN_MAIL_BUTTONS = { 'OpenMailReportSpamButton', 'OpenMailReplyButton', 'OpenMailDeleteButton', 'OpenMailCancelButton' }
+local HTML_SIZES = { P = 12, H1 = 16, H2 = 14, H3 = 13 }
 
 local context = Skin.Define('mail', {
 	name = 'Mail',
 	description = 'The mailbox: inbox rows, the open-mail letter with its invoice and attachments, and the send-mail form.',
 	icon = 'Interface/MailFrame/Mail-Icon',
 })
-local Hook = context.Hook
-local Fade, FadeRegions, FadeArt = context.Fade, context.FadeRegions, context.FadeArt
-local Shell, Button, Close, EditBox, CheckBox = context.Shell, context.Button, context.Close, context.EditBox, context.CheckBox
-local ScrollBar, Body, Title, Keep, PageButton = context.ScrollBar, context.Body, context.Title, context.Keep, context.PageButton
-local FlatTexture, CropIcon = Skin.FlatTexture, Skin.CropIcon
+local Hook, Once = context.Hook, context.Once
+local Fade, FadeRegions = context.Fade, context.FadeRegions
+local Shell, Button, EditBox = context.Shell, context.Button, context.EditBox
+local ScrollBar, Body, Title = context.ScrollBar, context.Body, context.Title
 
 local function SetColor(fontString, role)
 	fontString:SetTextColor(Painter.Color(role))
 end
 
-local function IsMutedText(fontString)
-	local red = fontString:GetTextColor()
-	return red < MUTED_TEXT_THRESHOLD
+-- blizzard greys these out when there is nothing to do, ours have to stay grey too
+local function RecolorText(fontString)
+	SetColor(fontString, fontString:GetTextColor() < 0.6 and 'skinLabel' or 'skinText')
 end
 
-local function FadeLayer(frame, layer)
-	for _, region in ipairs({ frame:GetRegions() }) do
-		if region:IsObjectType('Texture') and region:GetDrawLayer() == layer then Fade(region) end
-	end
+local function Panel(frame)
+	context.FadeArt(frame)
+	Fade(frame.PortraitContainer.portrait)
+	Shell(frame)
+	Title(frame.TitleContainer.TitleText)
+	context.Close(frame.CloseButton)
 end
 
-local function InboxRowParts(rowIndex)
-	local name = 'MailItem' .. rowIndex
-	return _G[name], _G[name .. 'Sender'], _G[name .. 'Subject'], _G[name .. 'ExpireTime'], name .. 'Button'
-end
-
-local function SkinInboxRow(rowIndex)
-	local row, sender, subject, expire, buttonName = InboxRowParts(rowIndex)
-	if not row or row._buiMailRow then return end
-	row._buiMailRow = true
+local function InboxRow(row)
+	local rowName, button = row:GetName(), row.Button
+	local buttonName = button:GetName()
 	FadeRegions(row)
-	local fill = Keep(row:CreateTexture(nil, 'BACKGROUND'))
-	fill:SetPoint('TOPLEFT', row, 'TOPLEFT', 0, 0)
-	fill:SetPoint('BOTTOMRIGHT', row, 'BOTTOMRIGHT', 0, 2)
-	FlatTexture(fill, 1, 1, 1, ROW_FILL_ALPHA)
-	local button = row.Button
 	Fade(_G[buttonName .. 'Slot'])
 	Fade(button.IconOverlay)
 	Fade(button.IconOverlay2)
@@ -70,151 +46,178 @@ local function SkinInboxRow(rowIndex)
 	Skin.SquareIcon(button, button.Icon)
 	Body(_G[buttonName .. 'Count'])
 	Body(_G[buttonName .. 'COD'])
-	Skin.TipFace(sender, 'title')
-	Skin.TipFace(subject, 'body')
-	Skin.TipFace(expire:GetFontString(), 'body')
+	Skin.TipFace(_G[rowName .. 'Sender'], 'title')
+	Skin.TipFace(_G[rowName .. 'Subject'], 'body')
+	Skin.TipFace(_G[rowName .. 'ExpireTime']:GetFontString(), 'body')
 end
 
-local function RefreshInboxRow(rowIndex)
-	local row, sender, subject = InboxRowParts(rowIndex)
-	if not row or not row._buiMailRow or not row.Button:IsShown() then return end
-	local mailIndex = (_G.InboxFrame.pageNum - 1) * INBOX_ROW_COUNT + rowIndex
-	local wasRead = select(9, GetInboxHeaderInfo(mailIndex))
-	SetColor(sender, wasRead and 'skinLabel' or 'skinTitle')
-	SetColor(subject, wasRead and 'skinLabel' or 'skinText')
+local function SkinInboxRow(row)
+	Once(row, InboxRow)
+	if row._buiFill then return end
+	local fill = context.Own(row:CreateTexture(nil, 'BACKGROUND'))
+	fill:SetPoint('TOPLEFT')
+	fill:SetPoint('BOTTOMRIGHT', 0, 2)
+	Skin.FlatTexture(fill, 1, 1, 1, 0.03)
+	row._buiFill = fill
 end
 
 local function RefreshInbox()
-	for rowIndex = 1, INBOX_ROW_COUNT do RefreshInboxRow(rowIndex) end
-	local inbox = _G.InboxFrame
+	local inbox = InboxFrame
+	for index = 1, INBOXITEMS_TO_DISPLAY do
+		local rowName = 'MailItem' .. index
+		local row = _G[rowName]
+		if row._buiFill and row.Button:IsShown() then
+			local mail = (inbox.pageNum - 1) * INBOXITEMS_TO_DISPLAY + index
+			local wasRead = select(9, GetInboxHeaderInfo(mail))
+			SetColor(_G[rowName .. 'Sender'], wasRead and 'skinLabel' or 'skinTitle')
+			SetColor(_G[rowName .. 'Subject'], wasRead and 'skinLabel' or 'skinText')
+		end
+	end
 	Skin.RefreshPageButtons(inbox.PrevPageButton, inbox.NextPageButton)
 end
 
-local function SkinAttachment(button)
-	if not button or button._buiAttachment then return end
-	button._buiAttachment = true
+local function SkinInbox(inbox)
+	Fade(InboxFrameBg)
+	Body(InboxCurrentPage)
+	Body(InboxTooMuchMailText)
+	context.PageButton(inbox.PrevPageButton, 'previous')
+	context.PageButton(inbox.NextPageButton, 'next')
+	Button(OpenAllMail)
+	for index = 1, INBOXITEMS_TO_DISPLAY do SkinInboxRow(_G['MailItem' .. index]) end
+end
+
+local function ReceivedArt(button)
 	Fade(button:GetNormalTexture())
 	Fade(button.IconOverlay)
 	Skin.SquareIcon(button, button.icon)
 	Skin.TipCount(button.Count)
 end
 
-local function SkinSendAttachment(button)
-	if not button then return end
-	if not button._buiAttachment then
-		button._buiAttachment = true
-		FadeLayer(button, 'BACKGROUND')
-		Fade(button.IconOverlay)
-		Fade(button.IconOverlay2)
-		Skin.TipCount(button.Count)
-		Skin.TipIconFrame(button, button)
-	end
-	CropIcon(button:GetNormalTexture())
+local function SkinReceived(button)
+	Once(button, ReceivedArt)
 end
 
-local function SkinPanelFrame(frame)
-	FadeArt(frame)
-	Fade(frame.PortraitContainer.portrait)
-	Shell(frame)
-	Title(frame.TitleContainer.TitleText)
-	Close(frame.CloseButton)
+local function SkinInvoice(invoice)
+	Body(OpenMailInvoiceItemLabel)
+	Body(OpenMailInvoicePurchaser)
+	Body(OpenMailInvoiceSalePrice)
+	Body(OpenMailInvoiceDeposit)
+	Body(OpenMailInvoiceHouseCut)
+	Body(OpenMailInvoiceAmountReceived)
+	Body(OpenMailInvoiceNotYetSent)
+	Body(OpenMailInvoiceMoneyDelay)
+
+	Body(invoice.OpeningText)
+	Body(invoice.CrafterText)
+	Body(invoice.CommissionReceived)
+	Body(invoice.CrafterNote)
+	Body(invoice.ConsortiumNote)
+	Body(invoice.CommissionPaidText)
 end
 
-local function SkinBodyHtml(html)
-	for element, size in pairs(HTML_ELEMENTS) do
-		BUI.Pixel.SetHTMLFont(html, element, BUILib.Font, size)
-		html:SetTextColor(element, Painter.Color('skinText'))
+local function SkinLetter(letter)
+	Fade(OpenStationeryBackgroundLeft)
+	Fade(OpenStationeryBackgroundRight)
+	Shell(OpenMailScrollFrame)
+	ScrollBar(OpenMailScrollFrame.ScrollBar)
+	for element, size in pairs(HTML_SIZES) do
+		BUI.Pixel.SetHTMLFont(letter, element, BUILib.Font, size)
+		letter:SetTextColor(element, Painter.Color('skinText'))
 	end
 end
 
 local function SkinOpenMail(frame)
-	SkinPanelFrame(frame)
-	Skin.TipFont(_G.OpenMailSenderLabel, 'label')
-	Skin.TipFont(_G.OpenMailSubjectLabel, 'label')
-	Body(_G.OpenMailSubject)
-	Title(_G.OpenMailSender.Name)
-	Body(_G.OpenMailAttachmentText)
-	for _, name in ipairs(OPEN_MAIL_BUTTONS) do Button(_G[name]) end
-	Fade(_G.OpenStationeryBackgroundLeft)
-	Fade(_G.OpenStationeryBackgroundRight)
-	local scroll = _G.OpenMailScrollFrame
-	Shell(scroll)
-	ScrollBar(scroll.ScrollBar)
-	SkinBodyHtml(_G.OpenMailBodyText)
-	for _, name in ipairs(INVOICE_TEXT_NAMES) do Body(_G[name]) end
-	local consortium = _G.ConsortiumMailFrame
-	for _, key in ipairs(CONSORTIUM_TEXT_KEYS) do Body(consortium[key]) end
-	SkinAttachment(_G.OpenMailLetterButton)
-	SkinAttachment(_G.OpenMailMoneyButton)
-	for attachmentIndex = 1, ATTACHMENT_COUNT do SkinAttachment(_G['OpenMailAttachmentButton' .. attachmentIndex]) end
+	Panel(frame)
+	Skin.TipFont(OpenMailSenderLabel, 'label')
+	Skin.TipFont(OpenMailSubjectLabel, 'label')
+	Body(OpenMailSubject)
+	Title(OpenMailSender.Name)
+	Body(OpenMailAttachmentText)
+	Button(OpenMailReportSpamButton)
+	Button(OpenMailReplyButton)
+	Button(OpenMailDeleteButton)
+	Button(OpenMailCancelButton)
+
+	SkinLetter(OpenMailBodyText)
+	SkinInvoice(ConsortiumMailFrame)
+	SkinReceived(OpenMailLetterButton)
+	SkinReceived(OpenMailMoneyButton)
+	for _, button in ipairs(frame.OpenMailAttachments) do SkinReceived(button) end
 end
 
 local function RefreshOpenMail()
-	local attachmentText = _G.OpenMailAttachmentText
-	SetColor(attachmentText, IsMutedText(attachmentText) and 'skinLabel' or 'skinText')
+	RecolorText(OpenMailAttachmentText)
+end
+
+local function SentArt(button)
+	for _, region in ipairs({ button:GetRegions() }) do
+		if region:IsObjectType('Texture') and region:GetDrawLayer() == 'BACKGROUND' then Fade(region) end
+	end
+	Fade(button.IconOverlay)
+	Fade(button.IconOverlay2)
+	Skin.TipCount(button.Count)
+	Skin.TipIconFrame(button, button)
+end
+
+local function SkinSent(button)
+	Once(button, SentArt)
+	Skin.CropIcon(button:GetNormalTexture())
+end
+
+local function RefreshSendMail()
+	RecolorText(SendMailCODButtonText)
+	for _, button in ipairs(SendMailFrame.SendMailAttachments) do SkinSent(button) end
+end
+
+local function SkinMoney(sendMoney, cod)
+	Skin.TipFont(SendMailMoneyText, 'label')
+	context.CheckBox(sendMoney, 0)
+	context.CheckBox(cod, 0)
+	cod:ClearAllPoints()
+	cod:SetPoint('TOPLEFT', sendMoney, 'BOTTOMLEFT', 0, -4)
+
+	EditBox(SendMailMoneyGold)
+	EditBox(SendMailMoneySilver)
+	EditBox(SendMailMoneyCopper)
+	FadeRegions(SendMailMoneyInset)
+	Fade(SendMailMoneyInset.NineSlice)
+	FadeRegions(SendMailMoneyBg)
 end
 
 local function SkinSendMail(frame)
 	FadeRegions(frame)
-	Fade(_G.SendStationeryBackgroundLeft)
-	Fade(_G.SendStationeryBackgroundRight)
-	EditBox(_G.SendMailNameEditBox)
-	EditBox(_G.SendMailSubjectEditBox)
-	local scroll = _G.SendMailScrollFrame
-	Shell(scroll)
-	ScrollBar(scroll.ScrollBar)
-	local body = _G.SendMailBodyEditBox
-	BUI.SetFont(body, BUILib.Font, BODY_FONT_SIZE, '')
-	SetColor(body, 'skinText')
-	Skin.TipFont(_G.SendMailMoneyText, 'label')
-	local sendMoney, cod = _G.SendMailSendMoneyButton, _G.SendMailCODButton
-	CheckBox(sendMoney, 0)
-	CheckBox(cod, 0)
-	cod:ClearAllPoints()
-	cod:SetPoint('TOPLEFT', sendMoney, 'BOTTOMLEFT', 0, -RADIO_GAP)
-	for _, key in ipairs(MONEY_BOX_KEYS) do EditBox(_G['SendMailMoney' .. key]) end
-	local inset = _G.SendMailMoneyInset
-	FadeRegions(inset)
-	Fade(inset.NineSlice)
-	FadeRegions(_G.SendMailMoneyBg)
-	Button(_G.SendMailMailButton)
-	Button(_G.SendMailCancelButton)
-	for attachmentIndex = 1, ATTACHMENT_COUNT do SkinSendAttachment(_G['SendMailAttachment' .. attachmentIndex]) end
+	Fade(SendStationeryBackgroundLeft)
+	Fade(SendStationeryBackgroundRight)
+	EditBox(SendMailNameEditBox)
+	EditBox(SendMailSubjectEditBox)
+
+	Shell(SendMailScrollFrame)
+	ScrollBar(SendMailScrollFrame.ScrollBar)
+	BUI.SetFont(SendMailBodyEditBox, BUILib.Font, 12, '')
+	SetColor(SendMailBodyEditBox, 'skinText')
+
+	SkinMoney(SendMailSendMoneyButton, SendMailCODButton)
+	Button(SendMailMailButton)
+	Button(SendMailCancelButton)
+	for _, button in ipairs(frame.SendMailAttachments) do SkinSent(button) end
 end
 
-local function RefreshSendMail()
-	local codText = _G.SendMailCODButtonText
-	SetColor(codText, IsMutedText(codText) and 'skinLabel' or 'skinText')
-	for attachmentIndex = 1, ATTACHMENT_COUNT do SkinSendAttachment(_G['SendMailAttachment' .. attachmentIndex]) end
-end
-
-local function SkinMailFrame(frame)
-	SkinPanelFrame(frame)
-	Fade(_G.InboxFrameBg)
-	Body(_G.InboxCurrentPage)
-	Body(_G.InboxTooMuchMailText)
-	local inbox = _G.InboxFrame
-	PageButton(inbox.PrevPageButton, 'previous')
-	PageButton(inbox.NextPageButton, 'next')
-	Button(_G.OpenAllMail)
-	for rowIndex = 1, INBOX_ROW_COUNT do SkinInboxRow(rowIndex) end
-	local tabs = {}
-	for tabIndex = 1, BOTTOM_TAB_COUNT do tabs[tabIndex] = _G['MailFrameTab' .. tabIndex] end
-	Skin.RegisterTabStrip(frame, tabs, context)
-	SkinSendMail(_G.SendMailFrame)
-end
-
-local function RefreshMailFrame(frame)
-	Skin.RefreshTabStrip(frame)
-	RefreshInbox()
-	RefreshSendMail()
-end
-
-local function InstallMailFrame()
-	Hook(_G.InboxFrame, 'Update', RefreshInbox)
-	Hook(_G.OpenMailFrame, 'Update', RefreshOpenMail)
-	Hook('SendMailFrame_Update', RefreshSendMail)
-end
-
-context.Window('MailFrame', { skin = SkinMailFrame, show = RefreshMailFrame, install = InstallMailFrame })
+context.Window('MailFrame', {
+	skin = function(frame)
+		Panel(frame)
+		SkinInbox(InboxFrame)
+		Skin.RegisterTabStrip(frame, { MailFrameTab1, MailFrameTab2 }, context)
+		SkinSendMail(SendMailFrame)
+	end,
+	show = function(frame)
+		Skin.RefreshTabStrip(frame)
+		RefreshInbox()
+		RefreshSendMail()
+	end,
+	install = function()
+		Hook(InboxFrame, 'Update', RefreshInbox)
+		Hook(OpenMailFrame, 'Update', RefreshOpenMail)
+		Hook('SendMailFrame_Update', RefreshSendMail)
+	end,
+})
 context.Window('OpenMailFrame', { skin = SkinOpenMail, show = RefreshOpenMail })

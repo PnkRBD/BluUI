@@ -1,62 +1,47 @@
 local _, BUI = ...
 
-local ipairs = ipairs
-local pairs = pairs
-local unpack = unpack
-
+local BUILib = BluUI.BUILibClient
 local Skin = BUI.Skinning
 local SELECTED = Skin.SELECTED_COLOR
-local BUILib = BluUI.BUILibClient
 
-local BORDER_ART = { 'Bg', 'TopTileStreaks', 'InsetBorderTop', 'Underlay' }
-local DETAILS_ART = { 'Bg', 'SealMaterialBG' }
-local REWARDS_ART = { 'Bottom', 'Top', 'Background' }
+local COLUMN = { left = 2, right = 304 }
+COLUMN.text = COLUMN.left + 15
+COLUMN.control = COLUMN.right - 12
+local SEARCH = { width = 160, height = 22, gap = 8 }
+
+local QUEST = { top = 2, bottom = 4 }
+local HEADER = { top = 0, bottom = 0 }
+local CAMPAIGN = { top = 2, bottom = 7, title = 16, next = 42, pad = 8 }
+local MINIMAL = { top = -2, bottom = 2, next = 19, pad = 5 }
+local STORY = { top = 12, bottom = 14 }
+
 local CAMPAIGN_ART = { 'Background', 'TopFiligree', 'HighlightTexture', 'SelectedHighlight' }
 local CALLINGS_ART = { 'Background', 'Divider', 'SelectedTexture', 'SelectedHighlight', 'HighlightTexture' }
-local STORY_ART = { 'Background', 'Divider', 'HighlightTexture' }
-local DETAIL_BUTTON_KEYS = { 'AbandonButton', 'ShareButton', 'TrackButton' }
-local SIDE_TAB_KEYS = { 'QuestsTab', 'EventsTab', 'MapLegendTab' }
-local SIDE_TAB_OPTIONS = { dim = true }
-local SIDE_TAB_TOP_OFFSET = -2
-local ROW_HOVER_ALPHA = 0.07
-local CHECK_GLYPH_SIZE = 10
-local CHECK_ATLAS = 'questlog-icon-checkmark-yellow'
-local ACTIVE_RING_PADDING = 3
-local PARENT_WALK_DEPTH = 6
-local SEARCH_WIDTH, SEARCH_HEIGHT = 160, 22
-local SEARCH_INSET = 8
-local SEARCH_TEXT_INSET = 6
-local SEARCH_ROOM = SEARCH_WIDTH + SEARCH_INSET * 2
-local TITLE_COORDS_GAP = 16
-local COLUMN_LEFT, COLUMN_RIGHT = 2, 304
-local TEXT_X = COLUMN_LEFT + 15
-local CONTROL_X = COLUMN_RIGHT - 12
-local QUEST = { top = 2, bottom = 4, control = 15 }
-local HEADER = { top = 0, bottom = 0 }
-local CAMPAIGN = { top = 2, bottom = 7, height = 53, title = 16, progress = 32, next = 42, pad = 8 }
-local MINIMAL = { top = -2, bottom = 2, title = 9, control = 10, next = 19, pad = 5 }
-local STORY = { top = 12, bottom = 14, title = 20 }
 
 local context = Skin.Define('worldmap', {
 	name = 'World Map',
 	description = 'The map and quest log frame in the dark shell, plus continent-map extras: zone name labels and dungeon/raid entrance pins.',
 	newLook = true,
 })
-local Hook = context.Hook
-local Fade, FadeRegions, FadeKeys, Keep = context.Fade, context.FadeRegions, context.FadeKeys, context.Keep
-local Shell, Button, Card, Dropdown = context.Shell, context.Button, context.Card, context.Dropdown
-local EditBox, ScrollBar, Body = context.EditBox, context.ScrollBar, context.Body
-local CollapseButton, Once, Line, CheckedSideTab = context.CollapseButton, context.Once, context.Line, context.CheckedSideTab
-local SelectedTexture = Skin.SelectedTexture
+local Hook, Once, Guard, Keep = context.Hook, context.Once, context.Guard, context.Keep
+local Fade, FadeRegions, FadeKeys = context.Fade, context.FadeRegions, context.FadeKeys
+local Shell, Button, Card, CollapseButton = context.Shell, context.Button, context.Card, context.CollapseButton
+local EditBox, ScrollBar, Face, Body = context.EditBox, context.ScrollBar, context.Face, context.Body
+
+-- how Blizzard had it, for when the skin goes off
+local clearedArt, checkMarks = {}, {}
+local anchors, sizes = {}, {}
 
 local sideTabs = {}
-local clearedArt = {}
-local restyledChecks = {}
-local anchors = {}
-local sizes = {}
-local rareScannerSearch
-local navCorner
-local searchRoom
+local rareScannerSearch, navBarCorner, navBarRoom
+
+local function Each(frame, keys, SkinPiece)
+	for _, key in ipairs(keys) do SkinPiece(frame[key]) end
+end
+
+local function TitleFace(fontString)
+	Skin.TipFace(fontString, 'title')
+end
 
 local function ClearArt(texture)
 	if not texture or clearedArt[texture] ~= nil then return end
@@ -68,24 +53,24 @@ local function RestoreArt()
 	for texture, atlas in pairs(clearedArt) do
 		if atlas then texture:SetAtlas(atlas, true) end
 	end
-	wipe(clearedArt)
-	for check in pairs(restyledChecks) do
-		check:SetAtlas(CHECK_ATLAS, true)
+	for check in pairs(checkMarks) do
+		check:SetAtlas('questlog-icon-checkmark-yellow', true)
 		check:SetVertexColor(1, 1, 1, 1)
 		check:ClearAllPoints()
 		check:SetPoint('CENTER', 1, 1)
 	end
-	wipe(restyledChecks)
+	wipe(clearedArt)
+	wipe(checkMarks)
 end
 
-local function Place(region, point, relativeTo, relativePoint, x, y)
-	if not anchors[region] then anchors[region] = { region:GetPoint(1) } end
+local function Place(region, ...)
+	anchors[region] = anchors[region] or { region:GetPoint(1) }
 	region:ClearAllPoints()
-	region:SetPoint(point, relativeTo, relativePoint, x, y)
+	region:SetPoint(...)
 end
 
 local function Resize(region, width, height)
-	if not sizes[region] then sizes[region] = { region:GetSize() } end
+	sizes[region] = sizes[region] or { region:GetSize() }
 	region:SetSize(width, height)
 end
 
@@ -94,65 +79,58 @@ local function RestoreLayout()
 		region:ClearAllPoints()
 		region:SetPoint(unpack(point))
 	end
+	for region, size in pairs(sizes) do region:SetSize(unpack(size)) end
 	wipe(anchors)
-	for region, size in pairs(sizes) do region:SetSize(size[1], size[2]) end
 	wipe(sizes)
 end
 
-local function Span(frame)
-	local left = frame.leftPadding or 0
-	return left, left + frame:GetWidth()
+-- every kind of row is indented its own way, these line them all up
+local function Span(row)
+	local left = row.leftPadding or 0
+	return left, left + row:GetWidth()
 end
 
-local function ColumnCard(frame, shape)
-	local left, right = Span(frame)
-	Card(frame, { left = COLUMN_LEFT - left, right = right - COLUMN_RIGHT, top = shape.top, bottom = shape.bottom })
+local function ColumnCard(row, shape)
+	local left, right = Span(row)
+	Card(row, { left = COLUMN.left - left, right = right - COLUMN.right, top = shape.top, bottom = shape.bottom })
 end
 
-local function ColumnControl(control, frame, relativePoint, y)
-	local _, right = Span(frame)
-	Place(control, 'CENTER', frame, relativePoint, CONTROL_X - right, y)
+local function ColumnControl(control, row, relativePoint, y)
+	local _, right = Span(row)
+	Place(control, 'CENTER', row, relativePoint, COLUMN.control - right, y)
 end
 
-local function ColumnTitle(text, frame, point, y)
-	Place(text, point, frame, 'TOPLEFT', TEXT_X - Span(frame), y)
+local function ColumnText(text, row, point, y)
+	Place(text, point, row, 'TOPLEFT', COLUMN.text - Span(row), y)
 end
 
-local function DividerLine(frame)
-	if frame._buiDivider then return end
-	local left, right = Span(frame)
-	frame._buiDivider = Line(frame, frame, false, COLUMN_LEFT - left, right - COLUMN_RIGHT, nil, 'skinLine')
-end
-
-local function SkinWindow(map)
+local function Window(map)
+	local toggle = map.SidePanelToggle
 	FadeRegions(map)
 	Shell(map)
 	Shell(map.ScrollContainer)
-	local toggle = map.SidePanelToggle
 	FadeRegions(toggle.OpenButton)
 	FadeRegions(toggle.CloseButton)
 	Skin.TipPageButtons(toggle.CloseButton, toggle.OpenButton)
 end
 
-local function SkinBorder(border)
+local function Border(border)
 	Fade(border.NineSlice)
-	FadeKeys(border, BORDER_ART)
+	FadeKeys(border, { 'Bg', 'TopTileStreaks', 'InsetBorderTop', 'Underlay' })
 	Fade(border.PortraitContainer.portrait)
 	Skin.LeftTitle(border)
 	context.Close(border.CloseButton)
-	local maxMin = border.MaximizeMinimizeFrame
-	Skin.TipPageButton(maxMin.MaximizeButton, 'expand')
-	Skin.TipPageButton(maxMin.MinimizeButton, 'condense')
+	Skin.TipPageButton(border.MaximizeMinimizeFrame.MaximizeButton, 'expand')
+	Skin.TipPageButton(border.MaximizeMinimizeFrame.MinimizeButton, 'condense')
 end
 
 local function PlaceTomTomCoords()
-	local coords = _G.TomTomWorldFrame
-	if not coords then return end
-	coords.Player:ClearAllPoints()
-	coords.Player:SetPoint('LEFT', WorldMapFrame.BorderFrame.TitleContainer.TitleText, 'RIGHT', TITLE_COORDS_GAP, 0)
+	if not TomTomWorldFrame then return end
+	TomTomWorldFrame.Player:ClearAllPoints()
+	TomTomWorldFrame.Player:SetPoint('LEFT', WorldMapFrame.BorderFrame.TitleContainer.TitleText, 'RIGHT', 16, 0)
 end
 
-local function StyleNavButton(button)
+local function NavButton(button)
 	FadeRegions(button)
 	Shell(button)
 	Body(button.text)
@@ -160,363 +138,341 @@ local function StyleNavButton(button)
 end
 
 local function OnNavButtonAdded(navBar)
-	if navBar ~= WorldMapFrame.NavBar then return end
-	Once(navBar.navList[#navBar.navList], StyleNavButton)
+	if navBar == WorldMapFrame.NavBar then Once(navBar.navList[#navBar.navList], NavButton) end
 end
 
-local function SkinNavBar(navBar)
+local function NavigationBar(navBar)
 	FadeRegions(navBar)
 	Fade(navBar.overlay)
-	Once(navBar.homeButton, StyleNavButton)
-	local overflow = navBar.overflowButton
-	FadeRegions(overflow)
-	Skin.TipPageButton(overflow, 'previous')
-	Shell(overflow)
-	for _, button in ipairs(navBar.navList) do Once(button, StyleNavButton) end
+	Once(navBar.homeButton, NavButton)
+	FadeRegions(navBar.overflowButton)
+	Skin.TipPageButton(navBar.overflowButton, 'previous')
+	Shell(navBar.overflowButton)
+	for _, button in ipairs(navBar.navList) do Once(button, NavButton) end
 end
 
-local function SkinRoundButton(button)
-	Keep(button.Icon)
-	Keep(button.IconOverlay)
-	Keep(button.ActiveTexture)
-	Keep(button.FilterCounterBanner)
+local function RoundButton(button)
+	local icon, ring = button.Icon, button.ActiveTexture
+	Each(button, { 'Icon', 'IconOverlay', 'ActiveTexture', 'FilterCounterBanner' }, Keep)
 	Button(button)
-	button.Icon:ClearAllPoints()
-	button.Icon:SetPoint('CENTER')
-	local ring = button.ActiveTexture
+	icon:ClearAllPoints()
+	icon:SetPoint('CENTER')
 	if ring then
 		ring:ClearAllPoints()
-		ring:SetPoint('TOPLEFT', button.Icon, 'TOPLEFT', -ACTIVE_RING_PADDING, ACTIVE_RING_PADDING)
-		ring:SetPoint('BOTTOMRIGHT', button.Icon, 'BOTTOMRIGHT', ACTIVE_RING_PADDING, -ACTIVE_RING_PADDING)
+		ring:SetPoint('TOPLEFT', icon, 'TOPLEFT', -3, 3)
+		ring:SetPoint('BOTTOMRIGHT', icon, 'BOTTOMRIGHT', 3, -3)
 	end
 	if button.FilterCounter then Body(button.FilterCounter.Count) end
 end
 
-local function SkinOverlayFrames(map)
-	for _, frame in ipairs(map.overlayFrames) do
-		if frame.CursorCoords then
-			Body(frame.CursorCoords.Label)
-			Body(frame.PlayerCoords.Label)
-		elseif frame.FilterCounter or frame.ActiveTexture then
-			SkinRoundButton(frame)
-		elseif frame.SetupMenu and frame.Text then
-			Dropdown(frame)
-		end
+local function MapOverlay(overlay)
+	if overlay.CursorCoords then
+		Body(overlay.CursorCoords.Label)
+		Body(overlay.PlayerCoords.Label)
+	elseif overlay.FilterCounter or overlay.ActiveTexture then
+		RoundButton(overlay)
+	elseif overlay.SetupMenu and overlay.Text then
+		context.Dropdown(overlay)
 	end
 end
 
-local SyncSearchRoom = function()
-	if not navCorner then return end
-	local room = rareScannerSearch.EditBox:IsShown() and SEARCH_ROOM or 0
-	if room == searchRoom then return end
-	searchRoom = room
-	local navBar = WorldMapFrame.NavBar
-	navBar:SetPoint('BOTTOMRIGHT', navCorner[1], navCorner[2], navCorner[3] - room, navCorner[4])
-	NavBar_CheckLength(navBar)
+local function RefreshNavBarRoom()
+	if not navBarCorner then return end
+	local room = rareScannerSearch.EditBox:IsShown() and SEARCH.width + SEARCH.gap * 2 or 0
+	if room == navBarRoom then return end
+	navBarRoom = room
+	local relativeTo, relativePoint, x, y = unpack(navBarCorner)
+	WorldMapFrame.NavBar:SetPoint('BOTTOMRIGHT', relativeTo, relativePoint, x - room, y)
+	NavBar_CheckLength(WorldMapFrame.NavBar)
 end
 
 local function FindRareScannerSearch(map)
-	local mixin = _G.RSSearchMixin
-	if rareScannerSearch or not mixin then return rareScannerSearch end
+	if rareScannerSearch or not RSSearchMixin then return end
 	for _, child in ipairs({ map:GetChildren() }) do
-		if child.OnLoad == mixin.OnLoad then
+		if child.OnLoad == RSSearchMixin.OnLoad then
 			rareScannerSearch = child
-			child.EditBox:HookScript('OnShow', SyncSearchRoom)
-			child.EditBox:HookScript('OnHide', SyncSearchRoom)
-			return child
+			child.EditBox:HookScript('OnShow', RefreshNavBarRoom)
+			child.EditBox:HookScript('OnHide', RefreshNavBarRoom)
+			return
 		end
 	end
 end
 
-local function NavBarCorner(navBar)
-	for index = 1, navBar:GetNumPoints() do
-		local point, relativeTo, relativePoint, x, y = navBar:GetPoint(index)
+local function BottomRightAnchor(frame)
+	for index = 1, frame:GetNumPoints() do
+		local point, relativeTo, relativePoint, x, y = frame:GetPoint(index)
 		if point == 'BOTTOMRIGHT' then return { relativeTo, relativePoint, x, y } end
 	end
 end
 
-local function SkinRareScannerSearch(map)
-	local search = FindRareScannerSearch(map)
-	if not search or navCorner then return end
-	local editBox = search.EditBox
-	navCorner = NavBarCorner(map.NavBar)
+local function RareScannerSearch(map)
+	FindRareScannerSearch(map)
+	if not rareScannerSearch or navBarCorner then return end
+	navBarCorner = BottomRightAnchor(map.NavBar)
+	local editBox = rareScannerSearch.EditBox
 	FadeRegions(editBox)
 	EditBox(editBox)
-	editBox:SetTextInsets(SEARCH_TEXT_INSET, SEARCH_TEXT_INSET, 0, 0)
-	Resize(editBox, SEARCH_WIDTH, SEARCH_HEIGHT)
-	Resize(search, SEARCH_WIDTH, SEARCH_HEIGHT)
-	Place(search, 'LEFT', map.NavBar, 'RIGHT', SEARCH_INSET, 0)
-	SyncSearchRoom()
+	editBox:SetTextInsets(6, 6, 0, 0)
+	Resize(editBox, SEARCH.width, SEARCH.height)
+	Resize(rareScannerSearch, SEARCH.width, SEARCH.height)
+	Place(rareScannerSearch, 'LEFT', map.NavBar, 'RIGHT', SEARCH.gap, 0)
+	RefreshNavBarRoom()
 end
 
 local function ReleaseRareScannerSearch()
-	if not navCorner then return end
-	local navBar = WorldMapFrame.NavBar
-	navBar:SetPoint('BOTTOMRIGHT', unpack(navCorner))
-	navCorner, searchRoom = nil, nil
+	if not navBarCorner then return end
+	WorldMapFrame.NavBar:SetPoint('BOTTOMRIGHT', unpack(navBarCorner))
+	navBarCorner, navBarRoom = nil, nil
 	rareScannerSearch.EditBox:SetTextInsets(0, 0, 0, 0)
-	NavBar_CheckLength(navBar)
+	NavBar_CheckLength(WorldMapFrame.NavBar)
 end
 
-local function IsTabSelected(questLog, tab)
-	return questLog.displayMode == tab.displayMode
-end
-
-local function SkinSideTabs(questLog)
-	for index, key in ipairs(SIDE_TAB_KEYS) do
-		local tab = questLog[key]
-		sideTabs[index] = tab
-		CheckedSideTab(tab, SIDE_TAB_OPTIONS)
-	end
+local function SideTabs(questLog)
+	sideTabs = { questLog.QuestsTab, questLog.EventsTab, questLog.MapLegendTab }
+	for _, tab in ipairs(sideTabs) do context.CheckedSideTab(tab, { dim = true }) end
 end
 
 local function RefreshSideTabs()
-	local questLog = QuestMapFrame
-	for _, tab in ipairs(sideTabs) do Skin.SetSideTabSelected(tab, IsTabSelected(questLog, tab)) end
-	Skin.LayoutSideTabs(questLog, sideTabs, SIDE_TAB_TOP_OFFSET)
+	for _, tab in ipairs(sideTabs) do Skin.SetSideTabSelected(tab, QuestMapFrame.displayMode == tab.displayMode) end
+	Skin.LayoutSideTabs(QuestMapFrame, sideTabs, -2)
 end
 
-local SyncRowHighlight = function(texture)
-	local row = texture:GetParent()
-	local lit = texture:IsShown()
-	if row._buiLit == lit then return end
-	row._buiLit = lit
-	Skin.TipShellEdges(row, lit and Skin.HoverColor())
-end
-
-local function SkinTrackBox(checkbox)
+local function TrackBox(checkbox)
 	local check = checkbox.CheckMark
 	for _, region in ipairs({ checkbox:GetRegions() }) do
 		if region ~= check and region:IsObjectType('Texture') then ClearArt(region) end
 	end
-	restyledChecks[check] = true
+	checkMarks[check] = true
 	BUILib.Widget.SetGlyph(check, BUILib.GetLibMedia('check'))
-	check:SetSize(CHECK_GLYPH_SIZE, CHECK_GLYPH_SIZE)
+	check:SetSize(10, 10)
 	check:ClearAllPoints()
 	check:SetPoint('CENTER')
 	check:SetVertexColor(SELECTED[1], SELECTED[2], SELECTED[3], 1)
 	Shell(checkbox)
 end
 
-local function SkinQuestTitle(button)
-	local highlight = button.HighlightTexture
-	Skin.TipFace(button.Text, 'body')
-	Fade(highlight)
-	ColumnCard(button, QUEST)
-	SkinTrackBox(button.Checkbox)
-	ColumnControl(button.Checkbox, button, 'TOPRIGHT', -QUEST.control)
-	if not button._buiHighlightHooked then
-		button._buiHighlightHooked = true
-		Hook(highlight, 'Show', SyncRowHighlight)
-		Hook(highlight, 'Hide', SyncRowHighlight)
-		Hook(highlight, 'SetShown', SyncRowHighlight)
+local function SyncRowHighlight(highlight)
+	local row, isLit = highlight:GetParent(), highlight:IsShown()
+	if row._buiLit == isLit then return end
+	row._buiLit = isLit
+	Skin.TipShellEdges(row, isLit and Skin.HoverColor())
+end
+
+local function QuestRow(row)
+	Face(row.Text)
+	Fade(row.HighlightTexture)
+	ColumnCard(row, QUEST)
+	TrackBox(row.Checkbox)
+	ColumnControl(row.Checkbox, row, 'TOPRIGHT', -15)
+
+	if not row._buiHighlightHooked then
+		row._buiHighlightHooked = true
+		for _, method in ipairs({ 'Show', 'Hide', 'SetShown' }) do Hook(row.HighlightTexture, method, SyncRowHighlight) end
 	end
-	button._buiLit = nil
-	SyncRowHighlight(highlight)
+	row._buiLit = nil
+	SyncRowHighlight(row.HighlightTexture)
 end
 
-local function SkinObjective(line)
-	Skin.TipFace(line.Dash, 'body')
-	Skin.TipFace(line.Text, 'body')
+local function ObjectiveLine(line)
+	Face(line.Dash)
+	Face(line.Text)
 end
 
-local function SkinListHeader(header)
+local function ListHeader(header)
 	Fade(header:GetNormalTexture())
 	Fade(header:GetHighlightTexture())
-	Skin.TipFace(header.ButtonText, 'title')
+	TitleFace(header.ButtonText)
 	CollapseButton(header.CollapseButton)
 	ColumnControl(header.CollapseButton, header, 'RIGHT', 0)
 	ColumnCard(header, HEADER)
 end
 
-local function SkinCallingsHeader(header)
+local function CallingsHeader(header)
 	FadeKeys(header, CALLINGS_ART)
-	SkinListHeader(header)
+	ListHeader(header)
 end
 
-local function AttachNextObjective(header, shape)
-	local nextObjective = header.NextObjective
-	local text = nextObjective.Text
-	Skin.TipFace(text, 'body')
-	Place(nextObjective, 'TOPLEFT', header, 'TOPLEFT', TEXT_X - Span(header) - select(4, text:GetPoint(1)), -shape.next)
-	if nextObjective._buiPad then return end
-	local pad = context.Own(nextObjective:CreateTexture())
-	pad:SetSize(1, shape.pad + shape.bottom)
-	pad:SetPoint('TOPLEFT', text, 'BOTTOMLEFT')
-	nextObjective._buiPad = pad
+-- the empty texture only makes the header grow so the card has some room below the text
+local function NextObjective(header, shape)
+	local objective = header.NextObjective
+	local _, _, _, textX = objective.Text:GetPoint(1)
+	Face(objective.Text)
+	Place(objective, 'TOPLEFT', header, 'TOPLEFT', COLUMN.text - Span(header) - textX, -shape.next)
+	if objective._buiPad then return end
+	objective._buiPad = context.Own(objective:CreateTexture())
+	objective._buiPad:SetSize(1, shape.pad + shape.bottom)
+	objective._buiPad:SetPoint('TOPLEFT', objective.Text, 'BOTTOMLEFT')
 end
 
-local function SkinCampaignHeader(header)
+local function CampaignHeader(header)
 	FadeKeys(header, CAMPAIGN_ART)
-	Skin.TipFace(header.Text, 'title')
-	Skin.TipFace(header.Progress, 'body')
+	TitleFace(header.Text)
+	Face(header.Progress)
 	CollapseButton(header.CollapseButton)
-	Resize(header.Background, header.Background:GetWidth(), CAMPAIGN.height)
-	ColumnTitle(header.Text, header, 'LEFT', -CAMPAIGN.title)
-	ColumnTitle(header.Progress, header, 'LEFT', -CAMPAIGN.progress)
+	Resize(header.Background, header.Background:GetWidth(), 53)
+	ColumnText(header.Text, header, 'LEFT', -CAMPAIGN.title)
+	ColumnText(header.Progress, header, 'LEFT', -32)
 	ColumnControl(header.CollapseButton, header, 'TOPRIGHT', -CAMPAIGN.title)
-	AttachNextObjective(header, CAMPAIGN)
+	NextObjective(header, CAMPAIGN)
 	ColumnCard(header, CAMPAIGN)
 end
 
-local function SkinCampaignMinimalHeader(header)
+local function MinimalCampaignHeader(header)
 	Fade(header.Background)
 	Fade(header.Highlight)
-	Skin.TipFace(header.Text, 'title')
+	TitleFace(header.Text)
 	CollapseButton(header.CollapseButton)
-	ColumnTitle(header.Text, header, 'LEFT', -MINIMAL.title)
-	ColumnControl(header.CollapseButton, header, 'TOPRIGHT', -MINIMAL.control)
-	AttachNextObjective(header, MINIMAL)
+	ColumnText(header.Text, header, 'LEFT', -9)
+	ColumnControl(header.CollapseButton, header, 'TOPRIGHT', -10)
+	NextObjective(header, MINIMAL)
 	ColumnCard(header, MINIMAL)
 end
 
-local function SweepPool(pool, skin)
-	for frame in pool:EnumerateActive() do Once(frame, skin) end
+local function StoryHeader(header)
+	FadeKeys(header, { 'Background', 'Divider', 'HighlightTexture' })
+	TitleFace(header.Text)
+	Face(header.Progress)
+	ColumnText(header.Text, header, 'TOPLEFT', -20)
+	ColumnCard(header, STORY)
 end
 
-local function CampaignSetHook(skin)
-	return function(header)
-		if header:GetParent() == QuestScrollFrame.Contents then Once(header, skin) end
-	end
+local function SweepPool(pool, SkinRow)
+	for row in pool:EnumerateActive() do Once(row, SkinRow) end
 end
 
 local function SweepQuestLog()
 	if not QuestMapFrame:IsVisible() then return end
-	local scroll = QuestScrollFrame
-	SweepPool(scroll.titleFramePool, SkinQuestTitle)
-	SweepPool(scroll.objectiveFramePool, SkinObjective)
-	SweepPool(scroll.headerFramePool, SkinListHeader)
-	SweepPool(scroll.covenantCallingsHeaderFramePool, SkinCallingsHeader)
-	SweepPool(scroll.campaignHeaderFramePool, SkinCampaignHeader)
-	SweepPool(scroll.campaignHeaderMinimalFramePool, SkinCampaignMinimalHeader)
+	SweepPool(QuestScrollFrame.titleFramePool, QuestRow)
+	SweepPool(QuestScrollFrame.objectiveFramePool, ObjectiveLine)
+	SweepPool(QuestScrollFrame.headerFramePool, ListHeader)
+	SweepPool(QuestScrollFrame.covenantCallingsHeaderFramePool, CallingsHeader)
+	SweepPool(QuestScrollFrame.campaignHeaderFramePool, CampaignHeader)
+	SweepPool(QuestScrollFrame.campaignHeaderMinimalFramePool, MinimalCampaignHeader)
 end
 
-Hook(CampaignHeaderMixin, 'SetCampaign', CampaignSetHook(SkinCampaignHeader))
-Hook(CampaignHeaderMinimalMixin, 'SetCampaign', CampaignSetHook(SkinCampaignMinimalHeader))
-
-local function SkinStoryHeader(header)
-	FadeKeys(header, STORY_ART)
-	Skin.TipFace(header.Text, 'title')
-	Skin.TipFace(header.Progress, 'body')
-	ColumnTitle(header.Text, header, 'TOPLEFT', -STORY.title)
-	ColumnCard(header, STORY)
-end
-
-local function SkinQuestScroll(scroll)
-	local search = scroll.SearchBox
-	local _, _, _, _, searchY = search:GetPoint(1)
+local function QuestList(scroll)
+	local search, separator = scroll.SearchBox, scroll.Contents.Separator
 	Fade(scroll.Background)
 	Fade(scroll.Edge)
 	Skin.FadeTree(scroll.BorderFrame)
+
+	local _, _, _, _, searchY = search:GetPoint(1)
 	EditBox(search)
-	Place(search, 'BOTTOMLEFT', scroll, 'TOPLEFT', COLUMN_LEFT, searchY)
-	Resize(search, COLUMN_RIGHT - COLUMN_LEFT, search:GetHeight())
+	Place(search, 'BOTTOMLEFT', scroll, 'TOPLEFT', COLUMN.left, searchY)
+	Resize(search, COLUMN.right - COLUMN.left, search:GetHeight())
 	ScrollBar(scroll.ScrollBar)
 	Body(scroll.EmptyText)
 	Body(scroll.NoSearchResultsText)
-	local contents = scroll.Contents
-	Fade(contents.Separator.Divider)
-	DividerLine(contents.Separator)
-	SkinStoryHeader(contents.StoryHeader)
+
+	Fade(separator.Divider)
+	if not separator._buiDivider then
+		local left, right = Span(separator)
+		separator._buiDivider = context.Line(separator, separator, false, COLUMN.left - left, right - COLUMN.right, nil, 'skinLine')
+	end
+	StoryHeader(scroll.Contents.StoryHeader)
 end
 
-local function SkinDetails(details)
-	FadeKeys(details, DETAILS_ART)
+local function QuestDetails(details)
+	local rewards = details.RewardsFrameContainer.RewardsFrame
+	FadeKeys(details, { 'Bg', 'SealMaterialBG' })
 	Skin.FadeTree(details.BorderFrame)
 	FadeRegions(details.BackFrame)
 	Button(details.BackFrame.BackButton)
-	for _, key in ipairs(DETAIL_BUTTON_KEYS) do Button(details[key]) end
+	Each(details, { 'AbandonButton', 'ShareButton', 'TrackButton' }, Button)
 	ScrollBar(details.ScrollFrame.ScrollBar)
-	local rewards = details.RewardsFrameContainer.RewardsFrame
-	FadeKeys(rewards, REWARDS_ART)
-	Skin.TipFace(rewards.Label, 'title')
+	FadeKeys(rewards, { 'Bottom', 'Top', 'Background' })
+	TitleFace(rewards.Label)
 end
 
-local function SkinCampaignOverview(overview)
+local function CampaignOverview(overview)
 	Skin.FadeTree(overview.BorderFrame)
 	Fade(overview.BG)
-	local header = overview.Header
-	Fade(header.Background)
-	Fade(header.TopFiligree)
-	Skin.TipFace(header.Text, 'title')
-	Skin.TipFace(header.Progress, 'body')
-	local scroll = overview.ScrollFrame
-	ScrollBar(scroll.ScrollBar)
-	Fade(scroll.TopShadow)
-	Fade(scroll.BottomShadow)
+	Fade(overview.Header.Background)
+	Fade(overview.Header.TopFiligree)
+	TitleFace(overview.Header.Text)
+	Face(overview.Header.Progress)
+	ScrollBar(overview.ScrollFrame.ScrollBar)
+	Fade(overview.ScrollFrame.TopShadow)
+	Fade(overview.ScrollFrame.BottomShadow)
 end
 
-local function StyleEventRow(frame)
-	if frame.Name then
-		Skin.TipFace(frame.Name, 'body')
-		Skin.TipFace(frame.Location, 'body')
-		Fade(frame.Background)
-		ClearArt(frame.Background)
-		ClearArt(frame.Background2)
-		Fade(frame.Highlight)
-		Card(frame)
-	elseif frame.Label then
-		Skin.TipFace(frame.Label, frame.Background and 'title' or 'body')
-		Fade(frame.Background)
+local function EventRow(row)
+	if row.Name then
+		Face(row.Name)
+		Face(row.Location)
+		Fade(row.Background)
+		ClearArt(row.Background)
+		ClearArt(row.Background2)
+		Fade(row.Highlight)
+		Card(row)
+	elseif row.Label then
+		Skin.TipFace(row.Label, row.Background and 'title' or 'body')
+		Fade(row.Background)
 	end
 end
 
-local function SkinEventRow(frame)
-	Once(frame, StyleEventRow)
-end
-
-local function SkinEvents(events)
+local function Events(events)
 	FadeRegions(events)
 	Skin.FadeTree(events.BorderFrame)
 	Fade(events.ScrollBox.Background)
 	Body(events.ScrollBox.EmptyText)
 	ScrollBar(events.ScrollBar)
-	Skin.TipFace(events.TitleText, 'title')
-	Skin.SweepScrollBox(events.ScrollBox, context.Guard(SkinEventRow))
+	TitleFace(events.TitleText)
+	Skin.SweepScrollBox(events.ScrollBox, Guard(function(row) Once(row, EventRow) end))
 end
 
-local function SkinLegendButton(button)
-	local highlight = button:GetHighlightTexture()
-	highlight:SetBlendMode('BLEND')
-	SelectedTexture(highlight, ROW_HOVER_ALPHA)
-	Skin.TipFace(button:GetFontString(), 'body')
-end
-
-local function SkinLegend(legend)
-	Skin.FadeTree(legend.BorderFrame)
-	Fade(legend.ScrollFrame.Background)
-	ScrollBar(legend.ScrollFrame.ScrollBar)
-	Skin.TipFace(legend.TitleText, 'title')
-	for _, category in ipairs({ legend.ScrollFrame.ScrollChild:GetChildren() }) do
-		if category.TitleText then
-			Skin.TipFace(category.TitleText, 'title')
-			for _, button in ipairs({ category:GetChildren() }) do
-				if button.Icon and button.GetFontString then SkinLegendButton(button) end
-			end
+local function LegendCategory(category)
+	TitleFace(category.TitleText)
+	for _, button in ipairs({ category:GetChildren() }) do
+		if button.Icon and button.GetFontString then
+			button:GetHighlightTexture():SetBlendMode('BLEND')
+			Skin.SelectedTexture(button:GetHighlightTexture(), 0.07)
+			Face(button:GetFontString())
 		end
 	end
 end
 
-local function SkinSessionManagement(session)
+local function Legend(legend)
+	Skin.FadeTree(legend.BorderFrame)
+	Fade(legend.ScrollFrame.Background)
+	ScrollBar(legend.ScrollFrame.ScrollBar)
+	TitleFace(legend.TitleText)
+	for _, category in ipairs({ legend.ScrollFrame.ScrollChild:GetChildren() }) do
+		if category.TitleText then LegendCategory(category) end
+	end
+end
+
+local function QuestLog(questLog)
+	local session = questLog.QuestSessionManagement
+	Fade(questLog.VerticalSeparator)
+	QuestList(questLog.QuestsFrame.ScrollFrame)
+	QuestDetails(questLog.QuestsFrame.DetailsFrame)
+	CampaignOverview(questLog.QuestsFrame.CampaignOverview)
+	Events(questLog.EventsFrame)
+	Legend(questLog.MapLegend)
 	Fade(session.BG)
 	Body(session.CommandText)
 	Body(session.HelpText)
+	SideTabs(questLog)
 end
 
-local function SkinQuestLog(questLog)
-	Fade(questLog.VerticalSeparator)
-	local quests = questLog.QuestsFrame
-	SkinQuestScroll(quests.ScrollFrame)
-	SkinDetails(quests.DetailsFrame)
-	SkinCampaignOverview(quests.CampaignOverview)
-	SkinEvents(questLog.EventsFrame)
-	SkinLegend(questLog.MapLegend)
-	SkinSessionManagement(questLog.QuestSessionManagement)
-	SkinSideTabs(questLog)
+local function SkinMap(map)
+	Window(map)
+	Border(map.BorderFrame)
+	NavigationBar(map.NavBar)
+	for _, overlay in ipairs(map.overlayFrames) do MapOverlay(overlay) end
+	QuestLog(QuestMapFrame)
+end
+
+local function RefreshMap(map)
+	RareScannerSearch(map)
+	PlaceTomTomCoords()
+	SweepQuestLog()
+	RefreshSideTabs()
 end
 
 local function IsInsideQuestLog(frame)
-	for _ = 1, PARENT_WALK_DEPTH do
+	for _ = 1, 6 do
 		if not frame then return false end
 		if frame == QuestMapFrame then return true end
 		frame = frame:GetParent()
@@ -524,32 +480,24 @@ local function IsInsideQuestLog(frame)
 	return false
 end
 
-local function OnQuestInfoDisplayed(_, parentFrame)
-	if IsInsideQuestLog(parentFrame) then Skin.RefreshQuestInfoText() end
-end
-
-local function RefreshMap(map)
-	SkinRareScannerSearch(map)
-	PlaceTomTomCoords()
-	SweepQuestLog()
-	RefreshSideTabs()
-end
-
-local function SkinMap(map)
-	SkinWindow(map)
-	SkinBorder(map.BorderFrame)
-	SkinNavBar(map.NavBar)
-	SkinOverlayFrames(map)
-	SkinQuestLog(QuestMapFrame)
+local function HookCampaignHeader(mixin, SkinHeader)
+	Hook(mixin, 'SetCampaign', function(header)
+		if header:GetParent() == QuestScrollFrame.Contents then Once(header, SkinHeader) end
+	end)
 end
 
 local function InstallMap()
 	Hook('NavBar_AddButton', OnNavButtonAdded)
 	Hook('QuestLogQuests_Update', SweepQuestLog)
-	Hook('QuestInfo_Display', OnQuestInfoDisplayed)
+	Hook('QuestInfo_Display', function(_, parentFrame)
+		if IsInsideQuestLog(parentFrame) then Skin.RefreshQuestInfoText() end
+	end)
 	Hook(QuestMapFrame, 'ValidateTabs', RefreshSideTabs)
-	if _G.TomTom and TomTom.ShowHideWorldCoords then Hook(TomTom, 'ShowHideWorldCoords', PlaceTomTomCoords) end
+	if TomTom and TomTom.ShowHideWorldCoords then Hook(TomTom, 'ShowHideWorldCoords', PlaceTomTomCoords) end
 end
+
+HookCampaignHeader(CampaignHeaderMixin, CampaignHeader)
+HookCampaignHeader(CampaignHeaderMinimalMixin, MinimalCampaignHeader)
 
 context.Window('WorldMapFrame', { skin = SkinMap, show = RefreshMap, install = InstallMap })
 
@@ -557,7 +505,7 @@ context.OnDisable(function()
 	ReleaseRareScannerSearch()
 	RestoreArt()
 	RestoreLayout()
-	if _G.TomTom and TomTom.ShowHideWorldCoords and _G.TomTomWorldFrame then TomTom:ShowHideWorldCoords() end
+	if TomTomWorldFrame and TomTom.ShowHideWorldCoords then TomTom:ShowHideWorldCoords() end
 end)
 
 Skin.OnToggle('worldmap', BUI.WorldMapOverlay.RefreshAll)

@@ -982,15 +982,16 @@ local function CheckBox(check, inset)
 end
 
 function Skin.TipRoleButton(context, button)
-	if not button or button._buiRole then return end
-	button._buiRole = true
-	local check = button.checkButton or button.CheckButton
-	if check then
-		check:SetScale(1)
-		check:SetSize(18, 18)
-		context.CheckBox(check, 0)
-	end
-	context.Fade(button.shortageBorder)
+	if not button then return end
+	context.Once(button, function()
+		local check = button.checkButton or button.CheckButton
+		if check then
+			check:SetScale(1)
+			check:SetSize(18, 18)
+			context.CheckBox(check, 0)
+		end
+		context.Fade(button.shortageBorder)
+	end)
 end
 
 local function Hide(texture)

@@ -4,20 +4,23 @@ local ipairs = ipairs
 
 local Skin = BUI.Skinning
 
-local ANCHOR_KEY = 'alerts'
-local ANCHOR_DEFAULT_Y = 180
-local STACK_GAP = 10
-local FACE_DEPTH = 2
 local ICON_KEYS = { 'Icon', 'dungeonTexture', 'QuestTexture' }
 local PART_KEYS = { 'Icon', 'Shield', 'lootItem' }
-local KEEP_KEYS = { 'RollTypeIcon', 'SpecIcon', 'heroicIcon', 'DigsiteTypeTexture', 'EmblemIcon', 'GuildTabardEmblem', 'MissionType', 'Portrait', 'DieIcon', 'Banner', 'Checkmark' }
+local KEEP_KEYS = {
+	'RollTypeIcon', 'SpecIcon', 'heroicIcon', 'DigsiteTypeTexture', 'EmblemIcon', 'GuildTabardEmblem',
+	'MissionType', 'Portrait', 'DieIcon', 'Banner', 'Checkmark',
+}
 local EFFECT_KEYS = {
 	'Background2', 'Background3', 'Ring1', 'Particles1', 'Particles2', 'Particles3', 'Starglow',
 	'Sheen', 'BorderGlow', 'BaseQualityBorder', 'UpgradeQualityBorder', 'Glow', 'LightRays', 'LightRays2', 'Sparkles',
 }
+-- blizzard turns these back on for every single toast
 local RESHOWN_KEYS = { 'glow', 'shine', 'Background', 'BGAtlas', 'PvPBackground', 'RatedPvPBackground' }
-local CAPTION_KEYS = { 'Label', 'Title', 'Unlocked', 'ToastText', 'completionText', 'HeaderLabel', 'CollectedLabel', 'CompletedLabel' }
-local NAME_KEYS = { 'Name', 'Amount', 'instanceName', 'dungeonName', 'QuestName', 'ZoneName', 'DigsiteType', 'Description', 'GuildName', 'DecorName', 'TaskName' }
+local TITLE_KEYS = { 'Label', 'Title', 'Unlocked', 'ToastText', 'completionText', 'HeaderLabel', 'CollectedLabel', 'CompletedLabel' }
+local BODY_KEYS = {
+	'Name', 'Amount', 'instanceName', 'dungeonName', 'QuestName', 'ZoneName', 'DigsiteType',
+	'Description', 'GuildName', 'DecorName', 'TaskName',
+}
 
 local context = Skin.Define('alerts', {
 	name = 'Alert Toasts',
@@ -26,21 +29,38 @@ local context = Skin.Define('alerts', {
 	newLook = true,
 	unlock = {
 		tooltip = 'Unlock position. Drag the toast window, then click again to lock.',
-		get = function() return Skin.ToastAnchors.IsUnlocked(ANCHOR_KEY) end,
-		set = function(value) Skin.ToastAnchors.SetUnlocked(ANCHOR_KEY, value) end,
+		get = function() return Skin.ToastAnchors.IsUnlocked('alerts') end,
+		set = function(value) Skin.ToastAnchors.SetUnlocked('alerts', value) end,
 	},
 })
-local FadeRegions, Shell, Keep = context.FadeRegions, context.Shell, context.Keep
-local Title, Body, Face = context.Title, context.Body, context.Face
-local CropIcon = Skin.CropIcon
+local FadeRegions, Keep = context.FadeRegions, context.Keep
 
 local skinned = {}
 
-local function AlertIcon(frame)
-	local loot = frame.lootItem
-	if loot then return loot.Icon end
+local function Each(frame, keys, Act)
+	for _, key in ipairs(keys) do
+		if frame[key] then Act(frame[key]) end
+	end
+end
+
+local function EachToast(container, Act)
+	for _, subSystem in ipairs(container.alertFrameSubSystems) do
+		local pool = subSystem.alertFramePool
+		if pool then
+			for toast in pool:EnumerateActive() do
+				if not toast:IsForbidden() then Act(toast) end
+			end
+		end
+	end
+end
+
+local function Hide(region) region:Hide() end
+
+local function ToastIcon(toast)
+	if toast.lootItem then return toast.lootItem.Icon end
+
 	for _, key in ipairs(ICON_KEYS) do
-		local icon = frame[key]
+		local icon = toast[key]
 		if icon then
 			if icon:IsObjectType('Texture') then return icon end
 			return icon.Texture
@@ -48,78 +68,46 @@ local function AlertIcon(frame)
 	end
 end
 
-local function StripArt(part)
-	for _, key in ipairs(KEEP_KEYS) do Keep(part[key]) end
+local function FadeArt(part)
+	Each(part, KEEP_KEYS, Keep)
 	FadeRegions(part)
 end
 
-local function HideKeys(frame, keys)
-	for _, key in ipairs(keys) do
-		local region = frame[key]
-		if region then region:Hide() end
+local function SkinToast(toast)
+	local icon = Keep(ToastIcon(toast))
+	FadeArt(toast)
+	Each(toast, PART_KEYS, FadeArt)
+	Each(toast, EFFECT_KEYS, Hide)
+
+	context.Shell(toast)
+	Skin.HoverEdge(toast)
+	if icon and not icon:GetAtlas() then Skin.SquareIcon(toast, icon) end
+
+	Skin.TipFaceTree(toast, 2)
+	Each(toast, TITLE_KEYS, context.Title)
+	Each(toast, BODY_KEYS, context.Body)
+	if toast.lootItem then Skin.TipCount(toast.lootItem.Count) end
+end
+
+local function ShowToast(toast)
+	if toast.tradeSkillID then
+		toast.Icon:SetMask('')
+		Skin.CropIcon(toast.Icon)
 	end
-end
-
-local function ApplyFonts(frame, keys, apply)
-	for _, key in ipairs(keys) do apply(frame[key]) end
-end
-
-local function SkinAlert(frame)
-	local icon = Keep(AlertIcon(frame))
-	StripArt(frame)
-	for _, key in ipairs(PART_KEYS) do
-		local part = frame[key]
-		if part then StripArt(part) end
+	if not skinned[toast] then
+		skinned[toast] = true
+		SkinToast(toast)
 	end
-	HideKeys(frame, EFFECT_KEYS)
-	Shell(frame)
-	Skin.HoverEdge(frame)
-	if icon and not icon:GetAtlas() then Skin.SquareIcon(frame, icon) end
-	Skin.TipFaceTree(frame, FACE_DEPTH)
-	ApplyFonts(frame, CAPTION_KEYS, Title)
-	ApplyFonts(frame, NAME_KEYS, Body)
-	local loot = frame.lootItem
-	if loot then Skin.TipCount(loot.Count) end
+
+	Each(toast, RESHOWN_KEYS, Hide)
+	if toast.hyperlink then Skin.SetIconEdgeItemQuality(ToastIcon(toast), toast.hyperlink) end
+	if toast.Shield then context.Face(toast.Shield.Points) end
 end
 
-local function SquareProfessionIcon(frame)
-	if not frame.tradeSkillID then return end
+local function SkinRewards(toast)
+	if not toast.RewardFrames then return end
 
-	frame.Icon:SetMask('')
-	CropIcon(frame.Icon)
-end
-
-local function RefreshAlert(frame)
-	HideKeys(frame, RESHOWN_KEYS)
-	if frame.hyperlink then Skin.SetIconEdgeItemQuality(AlertIcon(frame), frame.hyperlink) end
-	local shield = frame.Shield
-	if shield then Face(shield.Points) end
-end
-
-local function OnAlertAdded(_, frame)
-	if frame:IsForbidden() then return end
-
-	SquareProfessionIcon(frame)
-	if not skinned[frame] then
-		skinned[frame] = true
-		SkinAlert(frame)
-	end
-	RefreshAlert(frame)
-end
-
-local function SkinActive(container)
-	for _, subSystem in ipairs(container.alertFrameSubSystems) do
-		local pool = subSystem.alertFramePool
-		if pool then
-			for frame in pool:EnumerateActive() do OnAlertAdded(container, frame) end
-		end
-	end
-end
-
-local function SkinRewards(frame)
-	local rewards = frame.RewardFrames
-	if not rewards then return end
-	for _, button in ipairs(rewards) do
+	for _, button in ipairs(toast.RewardFrames) do
 		if not skinned[button] then
 			skinned[button] = true
 			local icon = Keep(button.texture)
@@ -132,56 +120,47 @@ end
 
 context.Window('AlertFrame', {
 	install = function(frame)
-		context.Hook(frame, 'AddAlertFrame', OnAlertAdded)
+		context.Hook(frame, 'AddAlertFrame', function(_, toast)
+			if not toast:IsForbidden() then ShowToast(toast) end
+		end)
 		context.Hook('StandardRewardAlertFrame_AdjustRewardAnchors', SkinRewards)
 	end,
-	enable = SkinActive,
+	enable = function(frame) EachToast(frame, ShowToast) end,
 })
 
 context.OnDisable(function() wipe(skinned) end)
 
-local function GrowsDown()
-	local config = BUI.GetDB().alerts
-	return config.positioned == true and config.posY > 0
-end
-
 local function StackDown(container)
-	if not GrowsDown() then return end
-	local base = container.baseAnchorFrame
-	local previous
-	for _, subSystem in ipairs(container.alertFrameSubSystems) do
-		local pool = subSystem.alertFramePool
-		if pool then
-			for frame in pool:EnumerateActive() do
-				if not frame:IsForbidden() then
-					frame:ClearAllPoints()
-					if previous then
-						frame:SetPoint('TOP', previous, 'BOTTOM', 0, -STACK_GAP)
-					else
-						frame:SetPoint('BOTTOM', base, 'TOP', 0, STACK_GAP)
-					end
-					previous = frame
-				end
-			end
+	local saved = BUI.GetDB().alerts
+	if saved.positioned ~= true or saved.posY <= 0 then return end
+
+	local above
+	EachToast(container, function(toast)
+		toast:ClearAllPoints()
+		if above then
+			toast:SetPoint('TOP', above, 'BOTTOM', 0, -10)
+		else
+			toast:SetPoint('BOTTOM', container.baseAnchorFrame, 'TOP', 0, 10)
 		end
-	end
+		above = toast
+	end)
 end
 
 Skin.ToastAnchors.Register({
-	key = ANCHOR_KEY,
+	key = 'alerts',
 	label = 'ALERT FRAMES',
-	defaultY = ANCHOR_DEFAULT_Y,
+	defaultY = 180,
 	point = 'BOTTOM',
 	sample = 'toast',
 	sampleRelativePoint = 'TOP',
 	config = function() return BUI.GetDB().alerts end,
-	frame = function() return _G.AlertFrame end,
+	frame = function() return AlertFrame end,
 	apply = function(frame, anchor)
 		frame:ClearAllPoints()
 		frame:SetAllPoints(anchor)
 	end,
 	hooks = function(reapply)
-		hooksecurefunc(_G.AlertFrame, 'UpdateAnchors', reapply)
-		hooksecurefunc(_G.AlertFrame, 'UpdateAnchors', StackDown)
+		hooksecurefunc(AlertFrame, 'UpdateAnchors', reapply)
+		hooksecurefunc(AlertFrame, 'UpdateAnchors', StackDown)
 	end,
 })

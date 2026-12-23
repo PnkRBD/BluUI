@@ -1,58 +1,16 @@
 local _, BUI = ...
 
-local ipairs, pairs = ipairs, pairs
-
+local Painter = BUI.Painter
 local Skin = BUI.Skinning
 
-local HOVER_ALPHA = 0.06
-local SELECTED_ALPHA = 0.12
-local ICON_SELECTED_ALPHA = 0.15
-local SIDE_TAB_TOP_OFFSET = -36
-local SIDE_TAB_OPTIONS = { width = 34, height = 34, iconWidth = 26, crop = true, dim = true }
-local LIST_SHELL_INSET = { left = 1 }
-local LIST_CARD_INSET = { left = 6, right = 6, top = 3, bottom = 3 }
-local MEMBER_LIST_SHELL_INSET = { top = -3 }
-local SEARCH_BOX_INSET = { left = -5, top = 7, bottom = 7 }
-local CHAT_EDIT_INSET = { left = -2, right = -3, top = 2, bottom = 10 }
-local CHECK_INSET_DIVISOR = 4
-local NAME_SCALE = 1.5
-local BIG_TITLE_SCALE = 2
-local LIST_ART = { 'Bg', 'TopFiligree', 'BottomFiligree' }
-local SIDE_TAB_KEYS = { 'ChatTab', 'RosterTab', 'GuildBenefitsTab', 'GuildInfoTab' }
-local FINDER_TAB_KEYS = { 'ClubFinderSearchTab', 'ClubFinderPendingTab' }
-local LIST_ENTRY_METHODS = { 'Init', 'SetAddCommunity', 'SetFindCommunity', 'SetGuildFinder' }
-local THREE_SLICE_ART = { 'Left', 'Middle', 'Right' }
-local CHAT_EDIT_ART = { 'Left', 'Mid', 'Right' }
-local MEMBER_ROW_TEXT = { 'Level', 'Zone', 'Rank', 'Note', 'GuildInfo' }
-local APPLICANT_ROW_TEXT = { 'Name', 'Level', 'ItemLevel', 'Note', 'AllSpec', 'RequestStatus' }
-local TICKET_ROW_TEXT = { 'Creator', 'Link', 'Expires', 'Uses' }
-local FACTION_BAR_ART = { 'Left', 'Right', 'Middle', 'Shadow' }
-local INVITATION_KEEP = { 'Icon', 'GuildBannerBackground', 'GuildBannerShadow', 'GuildBannerBorder', 'GuildBannerEmblemLogo' }
-local INVITATION_TEXT = { 'Type', 'MemberCount', 'Leader', 'Description' }
-local INVITATION_BUTTONS = { 'AcceptButton', 'DeclineButton', 'ApplyButton' }
-local FINDER_DROPDOWN_KEYS = { 'ClubFilterDropdown', 'ClubSizeDropdown', 'SortByDropdown' }
-local FINDER_ROLE_KEYS = { 'TankRoleFrame', 'HealerRoleFrame', 'DpsRoleFrame' }
-local FINDER_CARD_KEYS = { 'GuildCards', 'PendingGuildCards' }
-local FINDER_LIST_KEYS = { 'CommunityCards', 'PendingCommunityCards' }
-local REQUEST_TEXT = { 'ClubName', 'ClubDescription', 'ClubDescription2', 'ErrorDescription', 'RecruitingSpecDescriptions' }
-local POSTING_DROPDOWN_KEYS = { 'ClubFocusDropdown', 'LookingForDropdown', 'LanguageDropdown' }
-local OPTION_ROW_KEYS = { 'ShouldListClub', 'AutoAcceptApplications', 'MaxLevelOnly', 'MinIlvlOnly' }
-local SETTINGS_LABEL_KEYS = { 'NameLabel', 'ShortNameLabel', 'DescriptionLabel', 'MessageOfTheDayLabel' }
-local SETTINGS_BUTTON_KEYS = { 'ChangeAvatarButton', 'Delete', 'Accept', 'Cancel' }
-local STREAM_LABEL_KEYS = { 'NameLabel', 'DescriptionLabel', 'TypeLabel' }
-local STREAM_BUTTON_KEYS = { 'Accept', 'Delete', 'Cancel' }
-local TICKET_BUTTON_KEYS = { 'LinkToChat', 'Copy', 'GenerateLinkButton', 'Close' }
-local TICKET_DROPDOWN_KEYS = { 'ExpiresDropdown', 'UsesDropdown' }
-local NAME_CHANGE_KEYS = { 'GuildNameChangeFrame', 'CommunityNameChangeFrame', 'GuildPostingChangeFrame', 'CommunityPostingChangeFrame' }
-local CONTROL_BUTTON_KEYS = { 'CommunitiesSettingsButton', 'GuildControlButton', 'GuildRecruitmentButton' }
-local ICON_SELECTOR_EDIT_ART = { 'IconSelectorPopupNameLeft', 'IconSelectorPopupNameMiddle', 'IconSelectorPopupNameRight' }
-local RANK_BUTTON_KEYS = { 'deleteButton', 'downButton', 'upButton' }
-local DIALOG_BORDER_KEYS = { 'BG' }
-local DETAIL_BORDER_KEYS = { 'Border' }
-local SELECTOR_KEYS = { 'Selector' }
-local BORDER_BOX_KEYS = { 'BorderBox' }
-local BANK_TAB_COUNT = 4
-local BANK_TAB_INSET = 1
+local PICKED_ALPHA = { row = 0.12, icon = 0.15 }
+local CARD_INSET = { left = 6, right = 6, top = 3, bottom = 3 }
+local SIDE_TAB = { width = 34, height = 34, iconWidth = 26, crop = true, dim = true }
+
+local ENTRY_METHODS = { 'Init', 'SetAddCommunity', 'SetFindCommunity', 'SetGuildFinder' }
+local BUTTON_SLICES = { 'Left', 'Middle', 'Right' }
+local OPTION_ROWS = { 'ShouldListClub', 'AutoAcceptApplications', 'MaxLevelOnly', 'MinIlvlOnly' }
+local POSTING_DROPDOWNS = { 'ClubFocusDropdown', 'LookingForDropdown', 'LanguageDropdown' }
 
 local context = Skin.Define('guild', {
 	name = 'Guild & Communities',
@@ -60,34 +18,51 @@ local context = Skin.Define('guild', {
 	icon = 'Interface/Icons/achievement_guildperk_everybodysfriend',
 	newLook = true,
 })
-local Hook, Guard, Own, Keep, SideTab = context.Hook, context.Guard, context.Own, context.Keep, context.SideTab
+local Hook, Guard, Keep, Once = context.Hook, context.Guard, context.Keep, context.Once
 local Fade, FadeRegions, FadeKeys, FadeArt = context.Fade, context.FadeRegions, context.FadeKeys, context.FadeArt
 local Shell, Button, Close, Dropdown, EditBox, CheckBox = context.Shell, context.Button, context.Close, context.Dropdown, context.EditBox, context.CheckBox
-local ScrollBar, TextBox, Face, Title, Card = context.ScrollBar, context.TextBox, context.Face, context.Title, context.Card
-local FlatTexture, SelectedTexture, CropIcon = Skin.FlatTexture, Skin.SelectedTexture, Skin.CropIcon
+local ScrollBar, TextBox, Face, Title = context.ScrollBar, context.TextBox, context.Face, context.Title
 
-local function FitToCard(texture, host)
-	local inset = LIST_CARD_INSET
-	texture:ClearAllPoints()
-	texture:SetPoint('TOPLEFT', host, 'TOPLEFT', inset.left + 1, -inset.top - 1)
-	texture:SetPoint('BOTTOMRIGHT', host, 'BOTTOMRIGHT', -inset.right - 1, inset.bottom + 1)
+local function Each(frame, keys, SkinPiece)
+	for _, key in ipairs(keys) do SkinPiece(frame[key]) end
 end
 
-local function Highlight(button, rowHighlight)
-	local highlight = button:GetHighlightTexture()
+local function Label(fontString)
+	Skin.TipFont(fontString, 'label')
+end
+
+-- only the text sitting right on the frame
+local function OwnText(frame)
+	Skin.TipFaceTree(frame, 1)
+end
+
+-- the lists hand out the same rows again, once each is enough
+local function Rows(list, SkinRow)
+	ScrollBar(list.ScrollBar)
+	Skin.SweepScrollBox(list.ScrollBox, Guard(function(row) Once(row, SkinRow) end))
+end
+
+local function WhiteHover(button)
+	local highlight = Keep(button:GetHighlightTexture())
 	if not highlight then return end
-	Keep(highlight)
 	highlight:SetBlendMode('BLEND')
-	if rowHighlight then
-		Skin.RowHighlight(button)
-	else
-		FlatTexture(highlight, 1, 1, 1, HOVER_ALPHA)
-	end
+	highlight:SetColorTexture(1, 1, 1, 0.06)
+end
+
+local function RowHover(button)
+	local highlight = Keep(button:GetHighlightTexture())
+	if not highlight then return end
+	highlight:SetBlendMode('BLEND')
+	Skin.RowHighlight(button)
+end
+
+local function Picked(texture, alpha)
+	texture:SetBlendMode('BLEND')
+	Skin.SelectedTexture(texture, alpha)
 end
 
 local function FrameIcon(parent, icon)
-	Keep(icon)
-	Skin.SquareIcon(parent, icon)
+	Skin.SquareIcon(parent, Keep(icon))
 end
 
 local function IconButton(button)
@@ -95,21 +70,8 @@ local function IconButton(button)
 	Button(button)
 end
 
-local function FaceKeys(frame, keys)
-	for _, key in ipairs(keys) do Face(frame[key]) end
-end
-
-local function Label(fontString)
-	if fontString then Skin.TipFont(fontString, 'label') end
-end
-
-local function ButtonKeys(frame, keys)
-	for _, key in ipairs(keys) do Button(frame[key]) end
-end
-
 local function SizedCheckBox(check)
-	if not check then return end
-	CheckBox(check, math.floor(check:GetHeight() / CHECK_INSET_DIVISOR))
+	if check then CheckBox(check, math.floor(check:GetHeight() / 4)) end
 end
 
 local function LabeledDropdown(dropdown)
@@ -122,13 +84,30 @@ local function OptionRow(row)
 	if not row then return end
 	SizedCheckBox(row.Button or row.CheckButton)
 	Face(row.Label)
-	if row.EditBox then
-		EditBox(row.EditBox)
-		Face(row.EditBox.Text)
-	end
+	if not row.EditBox then return end
+	EditBox(row.EditBox)
+	Face(row.EditBox.Text)
 end
 
-local function SkinDialogButtons(frame)
+local function ShellBox(box)
+	Fade(box.NineSlice)
+	Shell(box)
+end
+
+local function Dialog(dialog, title)
+	FadeKeys(dialog, { 'BG' })
+	Shell(dialog)
+	Title(title)
+end
+
+local function SelectorButtons(dialog)
+	FadeKeys(dialog, { 'Selector' })
+	Button(dialog.Selector.OkayButton)
+	Button(dialog.Selector.CancelButton)
+end
+
+-- the close button is the one without text
+local function DialogButtons(frame)
 	for _, child in ipairs({ frame:GetChildren() }) do
 		if child:IsObjectType('Button') then
 			local text = child:GetText()
@@ -143,165 +122,141 @@ end
 
 local tabGroups = {}
 
-local function RefreshTabGroup(tabs)
+local function RefreshTabs(tabs)
 	for _, tab in ipairs(tabs) do Skin.SetSideTabSelected(tab, tab:GetChecked()) end
-	Skin.LayoutSideTabs(_G.CommunitiesFrame, tabs, SIDE_TAB_TOP_OFFSET)
+	Skin.LayoutSideTabs(CommunitiesFrame, tabs, -36)
 end
 
-local function SkinTabGroup(host, keys, method)
+local function SideTabs(host, keys, HookTabs)
 	local tabs = tabGroups[host]
 	if not tabs then
 		tabs = {}
-		for index, key in ipairs(keys) do tabs[index] = host[key] end
+		Each(host, keys, function(tab) table.insert(tabs, tab) end)
 		tabGroups[host] = tabs
-		local function Refresh() RefreshTabGroup(tabs) end
-		if method then
-			Hook(host, method, Refresh)
-		else
-			for _, tab in ipairs(tabs) do Hook(tab, 'SetTab', Refresh) end
-		end
+		HookTabs(tabs, function() RefreshTabs(tabs) end)
 	end
-	for _, tab in ipairs(tabs) do SideTab(tab, SIDE_TAB_OPTIONS) end
-	RefreshTabGroup(tabs)
+	for _, tab in ipairs(tabs) do context.SideTab(tab, SIDE_TAB) end
+	RefreshTabs(tabs)
 end
 
-local function RestyleListEntry(entry)
-	local selection = entry.Selection
-	if selection then
-		selection:SetBlendMode('BLEND')
-		SelectedTexture(selection, SELECTED_ALPHA)
-	end
-	local edges = entry.Icon and entry.Icon._buiIconFrame
-	if edges then
-		local shown = entry.Icon:IsShown()
-		for edgeIndex = 1, 4 do edges[edgeIndex]:SetShown(shown) end
-	end
+local function RefreshEntry(entry)
+	entry.CircleMask:Hide()
+	Picked(entry.Selection, PICKED_ALPHA.row)
+	for _, edge in ipairs(entry.Icon._buiIconFrame) do edge:SetShown(entry.Icon:IsShown()) end
 end
 
-local function SkinListEntry(entry)
+local function FitToCard(texture, entry)
+	texture:ClearAllPoints()
+	texture:SetPoint('TOPLEFT', entry, 'TOPLEFT', CARD_INSET.left + 1, -CARD_INSET.top - 1)
+	texture:SetPoint('BOTTOMRIGHT', entry, 'BOTTOMRIGHT', -CARD_INSET.right - 1, CARD_INSET.bottom + 1)
+end
+
+local function EntryArt(entry)
+	Fade(entry.Background)
+	Fade(entry.IconRing)
+	WhiteHover(entry)
+	FitToCard(entry:GetHighlightTexture(), entry)
+	FitToCard(entry.Selection, entry)
+	FrameIcon(entry, entry.Icon)
+	Face(entry.Name)
+end
+
+local function ListEntry(entry)
+	Once(entry, EntryArt)
 	if not entry._buiListEntry then
 		entry._buiListEntry = true
-		Fade(entry.Background)
-		Fade(entry.IconRing)
-		entry.CircleMask:Hide()
-		Highlight(entry)
-		FitToCard(entry:GetHighlightTexture(), entry)
-		FitToCard(entry.Selection, entry)
-		FrameIcon(entry, entry.Icon)
-		Face(entry.Name)
-		for _, method in ipairs(LIST_ENTRY_METHODS) do Hook(entry, method, RestyleListEntry) end
+		for _, method in ipairs(ENTRY_METHODS) do Hook(entry, method, RefreshEntry) end
 	end
-	Card(entry, LIST_CARD_INSET)
-	RestyleListEntry(entry)
+	context.Card(entry, CARD_INSET)
+	RefreshEntry(entry)
 end
 
-local function SkinCommunitiesList(list)
-	FadeKeys(list, LIST_ART)
+local function CommunitiesList(list)
+	FadeKeys(list, { 'Bg', 'TopFiligree', 'BottomFiligree' })
 	FadeRegions(list.FilligreeOverlay)
 	FadeArt(list.InsetFrame)
-	Shell(list, LIST_SHELL_INSET)
+	Shell(list, { left = 1 })
 	ScrollBar(list.ScrollBar)
-	Skin.SweepScrollBox(list.ScrollBox, Guard(SkinListEntry))
+	Skin.SweepScrollBox(list.ScrollBox, Guard(ListEntry))
 end
 
-local function SkinColumnHeader(header)
-	if header._buiColumnHeader then return end
-	header._buiColumnHeader = true
-	FadeKeys(header, THREE_SLICE_ART)
-	Highlight(header)
+local function ColumnHeader(header)
+	FadeKeys(header, BUTTON_SLICES)
+	WhiteHover(header)
 	Face(header:GetFontString())
 end
 
-local function SkinColumnHeaders(columnDisplay)
-	for _, child in ipairs({ columnDisplay:GetChildren() }) do
-		if child:IsObjectType('Button') then SkinColumnHeader(child) end
+local function ColumnHeaders(display)
+	for _, header in ipairs({ display:GetChildren() }) do
+		if header:IsObjectType('Button') then Once(header, ColumnHeader) end
 	end
 end
 
-local function SkinColumnDisplay(columnDisplay)
-	if columnDisplay._buiColumns then return end
-	columnDisplay._buiColumns = true
-	FadeRegions(columnDisplay)
-	Hook(columnDisplay, 'LayoutColumns', SkinColumnHeaders)
-	SkinColumnHeaders(columnDisplay)
+local function Columns(display)
+	FadeRegions(display)
+	ColumnHeaders(display)
+	if display._buiColumns then return end
+	display._buiColumns = true
+	Hook(display, 'LayoutColumns', ColumnHeaders)
 end
 
-local function SkinMemberRow(row)
-	if row._buiMemberRow then return end
-	row._buiMemberRow = true
+local function MemberRow(row)
 	Fade(row:GetNormalTexture())
-	Highlight(row, true)
-	FaceKeys(row, MEMBER_ROW_TEXT)
+	RowHover(row)
+	Each(row, { 'Level', 'Zone', 'Rank', 'Note', 'GuildInfo' }, Face)
 	Face(row.NameFrame.Name)
 	local header = row.ProfessionHeader
-	FadeKeys(header, THREE_SLICE_ART)
+	FadeKeys(header, BUTTON_SLICES)
 	Face(header.Name)
 	Face(header.AllRecipes:GetFontString())
 	IconButton(row.CancelInvitationButton)
 end
 
-local function HideWatermark(memberList)
-	memberList.WatermarkFrame:Hide()
+local function HideWatermark(list)
+	list.WatermarkFrame:Hide()
 end
 
-local function SkinMemberList(memberList)
-	FadeArt(memberList.InsetFrame)
-	Shell(memberList, MEMBER_LIST_SHELL_INSET)
-	Fade(memberList.WatermarkFrame.Watermark)
-	HideWatermark(memberList)
-	if not memberList._buiWatermarkHooked then
-		memberList._buiWatermarkHooked = true
-		Hook(memberList, 'UpdateWatermark', HideWatermark)
+local function MemberList(list)
+	FadeArt(list.InsetFrame)
+	Shell(list, { top = -3 })
+	Fade(list.WatermarkFrame.Watermark)
+	HideWatermark(list)
+	if not list._buiWatermarkHooked then
+		list._buiWatermarkHooked = true
+		Hook(list, 'UpdateWatermark', HideWatermark)
 	end
-	Label(memberList.MemberCount)
-	CheckBox(memberList.ShowOfflineButton)
-	SkinColumnDisplay(memberList.ColumnDisplay)
-	ScrollBar(memberList.ScrollBar)
-	Skin.SweepScrollBox(memberList.ScrollBox, Guard(SkinMemberRow))
+	Label(list.MemberCount)
+	CheckBox(list.ShowOfflineButton)
+	Columns(list.ColumnDisplay)
+	Rows(list, MemberRow)
 end
 
-local function SkinNoteBox(box)
-	Fade(box.NineSlice)
-	Shell(box)
-end
-
-local function SkinMemberDetail(detail)
-	FadeKeys(detail, DETAIL_BORDER_KEYS)
+local function MemberDetail(detail)
+	FadeKeys(detail, { 'Border' })
 	Shell(detail)
-	Skin.TipFaceTree(detail, 1)
+	OwnText(detail)
 	Title(detail.Name)
 	Close(detail.CloseButton)
 	Button(detail.RemoveButton)
 	Button(detail.GroupInviteButton)
 	Dropdown(detail.RankDropdown)
-	SkinNoteBox(detail.NoteBackground)
-	SkinNoteBox(detail.OfficerNoteBackground)
+	ShellBox(detail.NoteBackground)
+	ShellBox(detail.OfficerNoteBackground)
 	Face(detail.NoteBackground.PersonalNoteText)
 	Face(detail.OfficerNoteBackground.OfficerNoteText)
 end
 
-local function SkinChat(frame)
-	local chat = frame.Chat
-	FadeArt(chat.InsetFrame)
-	Shell(chat.InsetFrame)
-	ScrollBar(chat.ScrollBar)
-	Button(_G.JumpToUnreadButton)
-	local editBox = frame.ChatEditBox
-	FadeKeys(editBox, CHAT_EDIT_ART)
-	EditBox(editBox, CHAT_EDIT_INSET)
-	editBox:SetTextInsets(6, 6, 0, 8)
+local function Chat(frame)
+	FadeArt(frame.Chat.InsetFrame)
+	Shell(frame.Chat.InsetFrame)
+	ScrollBar(frame.Chat.ScrollBar)
+	Button(JumpToUnreadButton)
+	FadeKeys(frame.ChatEditBox, { 'Left', 'Mid', 'Right' })
+	EditBox(frame.ChatEditBox, { left = -2, right = -3, top = 2, bottom = 10 })
+	frame.ChatEditBox:SetTextInsets(6, 6, 0, 8)
 end
 
-local function SkinAddToChat(button)
-	FadeRegions(button)
-	Shell(button)
-	Skin.TipArrow(button, true)
-	Label(button.Label)
-end
-
-local function SkinPerkRow(row)
-	if row._buiPerkRow then return end
-	row._buiPerkRow = true
+local function PerkRow(row)
 	Keep(row.Icon)
 	FadeRegions(row)
 	FadeRegions(row.NormalBorder)
@@ -310,108 +265,89 @@ local function SkinPerkRow(row)
 	Face(row.Name)
 end
 
-local function SkinRewardRow(row)
-	if row._buiRewardRow then return end
-	row._buiRewardRow = true
+local function RewardRow(row)
 	Fade(row:GetNormalTexture())
-	Highlight(row, true)
+	RowHover(row)
 	FrameIcon(row, row.Icon)
 	Face(row.Name)
 	Face(row.SubText)
 end
 
-local function SkinFactionBar(factionFrame)
-	Label(factionFrame.Label)
-	local bar = factionFrame.Bar
-	FadeKeys(bar, FACTION_BAR_ART)
-	local trough = bar.BG
-	BUI.Painter.Fill(trough, 'skinBackground')
-	Skin.TipIconFrame(bar, trough)
-	SelectedTexture(bar.Progress, 1)
+local function FactionBar(faction)
+	local bar = faction.Bar
+	Label(faction.Label)
+	FadeKeys(bar, { 'Left', 'Right', 'Middle', 'Shadow' })
+	Painter.Fill(bar.BG, 'skinBackground')
+	Skin.TipIconFrame(bar, bar.BG)
+	Skin.SelectedTexture(bar.Progress, 1)
 	Face(bar.Label)
 end
 
-local function SkinBenefits(benefits)
+local function Benefits(benefits)
 	FadeRegions(benefits)
-	local perks = benefits.Perks
-	FadeRegions(perks)
-	Title(perks.TitleText)
-	ScrollBar(perks.ScrollBar)
-	Skin.SweepScrollBox(perks.ScrollBox, Guard(SkinPerkRow))
-	local rewards = benefits.Rewards
-	Fade(rewards.Bg)
-	Title(rewards.TitleText)
-	ScrollBar(rewards.ScrollBar)
-	Skin.SweepScrollBox(rewards.ScrollBox, Guard(SkinRewardRow))
-	local tutorial = benefits.GuildRewardsTutorialButton
-	Fade(tutorial)
-	tutorial:EnableMouse(false)
+	FadeRegions(benefits.Perks)
+	Title(benefits.Perks.TitleText)
+	Rows(benefits.Perks, PerkRow)
+	Fade(benefits.Rewards.Bg)
+	Title(benefits.Rewards.TitleText)
+	Rows(benefits.Rewards, RewardRow)
+	Fade(benefits.GuildRewardsTutorialButton)
+	benefits.GuildRewardsTutorialButton:EnableMouse(false)
 	Face(benefits.GuildAchievementPointDisplay.SumText)
-	SkinFactionBar(benefits.FactionFrame)
+	FactionBar(benefits.FactionFrame)
 end
 
-local function SkinChallenges(info)
+local function GuildInfo(info)
+	FadeRegions(info)
+	OwnText(info)
+	Title(info.TitleText)
+	Label(info.Header1Label)
+	Label(info.Header2Label)
 	for _, challenge in ipairs(info.Challenges) do
 		Face(challenge.label)
 		Face(challenge.count)
 	end
-end
-
-local function SkinGuildInfo(info)
-	FadeRegions(info)
-	Skin.TipFaceTree(info, 1)
-	Title(info.TitleText)
-	Label(info.Header1Label)
-	Label(info.Header2Label)
-	SkinChallenges(info)
 	ScrollBar(info.MOTDScrollFrame.ScrollBar)
-	Skin.TipFont(info.MOTDScrollFrame.MOTD, 'body')
+	context.Body(info.MOTDScrollFrame.MOTD)
 	ScrollBar(info.DetailsFrame.ScrollBar)
 	Face(info.DetailsFrame:GetScrollChild().Details)
 	Face(info.EditMOTDButton:GetFontString())
 	Face(info.EditDetailsButton:GetFontString())
 end
 
-local function SkinNewsRow(row)
+local function NewsRow(row)
 	if not row._buiNewsRow then
 		row._buiNewsRow = true
-		Highlight(row, true)
+		RowHover(row)
 		Face(row.text)
 		Face(row.dash)
 	end
 	Fade(row.header)
 end
 
-local function SkinBossModel(model)
+local function BossModel(model)
 	FadeRegions(model)
 	Shell(model)
 	Face(model.BossName)
-	local textFrame = model.TextFrame
-	FadeRegions(textFrame)
-	Shell(textFrame)
-	Face(textFrame.BossLocationText)
+	FadeRegions(model.TextFrame)
+	Shell(model.TextFrame)
+	Face(model.TextFrame.BossLocationText)
 end
 
-local function SkinGuildNews(news)
+local function GuildNews(news)
 	FadeRegions(news)
-	Skin.TipFaceTree(news, 1)
+	OwnText(news)
 	Title(news.TitleText)
 	Face(news.NoNews)
 	Face(news.SetFiltersButton:GetFontString())
-	Highlight(news.GMImpeachButton, true)
+	RowHover(news.GMImpeachButton)
 	Face(news.GMImpeachButton.Text)
 	ScrollBar(news.ScrollBar)
-	Skin.SweepScrollBox(news.ScrollBox, Guard(SkinNewsRow))
-	SkinBossModel(news.BossModel)
+	Skin.SweepScrollBox(news.ScrollBox, Guard(NewsRow))
+	BossModel(news.BossModel)
 end
 
-local function SkinGuildDetails(details)
-	FadeRegions(details)
-	SkinGuildInfo(details.Info)
-	SkinGuildNews(details.News)
-end
-
-local function SkinNewsFilters(filters)
+local function NewsFilters(filters)
 	FadeArt(filters)
 	Shell(filters)
 	Title(filters.Title)
@@ -419,98 +355,76 @@ local function SkinNewsFilters(filters)
 	for _, check in ipairs(filters.GuildNewsFilterButtons) do CheckBox(check) end
 end
 
-local function SkinTextContainer(container)
-	Fade(container.NineSlice)
-	Shell(container)
-	ScrollBar(container.ScrollFrame.ScrollBar)
+local function TextWindow(frame, title)
+	FadeArt(frame)
+	Shell(frame)
+	Title(title)
+	DialogButtons(frame)
+	ShellBox(frame.Container)
+	ScrollBar(frame.Container.ScrollFrame.ScrollBar)
 end
 
-local function SkinGuildLog(log)
-	FadeArt(log)
-	Shell(log)
-	Title(_G.CommunitiesGuildLogFrameTitle)
-	SkinDialogButtons(log)
-	SkinTextContainer(log.Container)
-	Skin.TipFont(log.Container.ScrollFrame.Child.HTMLFrame, 'body')
-end
-
-local function SkinTextEdit(edit)
-	FadeArt(edit)
-	Shell(edit)
-	Title(edit.Title)
-	SkinDialogButtons(edit)
-	SkinTextContainer(edit.Container)
-	Face(edit.Container.ScrollFrame.EditBox)
-end
-
-local function SkinStreamDialog(dialog)
-	FadeKeys(dialog, DIALOG_BORDER_KEYS)
-	Shell(dialog)
-	Title(dialog.TitleLabel)
-	for _, key in ipairs(STREAM_LABEL_KEYS) do Label(dialog[key]) end
+local function StreamDialog(dialog)
+	Dialog(dialog, dialog.TitleLabel)
+	Each(dialog, { 'NameLabel', 'DescriptionLabel', 'TypeLabel' }, Label)
 	EditBox(dialog.NameEdit)
 	TextBox(dialog.Description)
 	CheckBox(dialog.TypeCheckbox)
-	ButtonKeys(dialog, STREAM_BUTTON_KEYS)
+	Each(dialog, { 'Accept', 'Delete', 'Cancel' }, Button)
 end
 
-local function SkinNotificationEntries(dialog)
+local function StreamEntry(entry)
+	Face(entry.StreamName)
+	WhiteHover(entry)
+	SizedCheckBox(entry.ShowNotificationsButton)
+	SizedCheckBox(entry.HideNotificationsButton)
+end
+
+local function StreamEntries(dialog)
 	for _, entry in ipairs({ dialog.ScrollFrame.Child:GetChildren() }) do
-		if entry.StreamName and not entry._buiStreamEntry then
-			entry._buiStreamEntry = true
-			Face(entry.StreamName)
-			Highlight(entry)
-			SizedCheckBox(entry.ShowNotificationsButton)
-			SizedCheckBox(entry.HideNotificationsButton)
-		end
+		if entry.StreamName then Once(entry, StreamEntry) end
 	end
 end
 
-local function SkinNotificationDialog(dialog)
+local function NotificationDialog(dialog)
 	Fade(dialog.BG)
-	FadeKeys(dialog, SELECTOR_KEYS)
+	SelectorButtons(dialog)
 	Shell(dialog)
 	Title(dialog.TitleLabel)
 	Dropdown(dialog.CommunitiesListDropdown)
-	Button(dialog.Selector.OkayButton)
-	Button(dialog.Selector.CancelButton)
-	local scroll = dialog.ScrollFrame
-	ScrollBar(scroll.ScrollBar)
-	Face(scroll.Child.SettingsLabel)
-	CheckBox(scroll.Child.QuickJoinButton)
-	Button(scroll.Child.NoneButton)
-	Button(scroll.Child.AllButton)
+	ScrollBar(dialog.ScrollFrame.ScrollBar)
+	local child = dialog.ScrollFrame.Child
+	Face(child.SettingsLabel)
+	CheckBox(child.QuickJoinButton)
+	Button(child.NoneButton)
+	Button(child.AllButton)
 	if not dialog._buiRefreshHooked then
 		dialog._buiRefreshHooked = true
-		Hook(dialog, 'Refresh', SkinNotificationEntries)
+		Hook(dialog, 'Refresh', StreamEntries)
 	end
-	SkinNotificationEntries(dialog)
+	StreamEntries(dialog)
 end
 
-local function SkinMessageInput(messageFrame, inputKey)
-	FadeRegions(messageFrame)
-	Label(messageFrame.Label)
-	TextBox(messageFrame[inputKey])
+local function MessageBox(frame, inputKey)
+	FadeRegions(frame)
+	Label(frame.Label)
+	TextBox(frame[inputKey])
 end
 
-local function SkinRecruitmentDialog(dialog)
-	FadeKeys(dialog, DIALOG_BORDER_KEYS)
-	Shell(dialog)
-	Title(dialog.DialogLabel)
-	for _, key in ipairs(OPTION_ROW_KEYS) do OptionRow(dialog[key]) end
-	for _, key in ipairs(POSTING_DROPDOWN_KEYS) do LabeledDropdown(dialog[key]) end
-	SkinMessageInput(dialog.RecruitmentMessageFrame, 'RecruitmentMessageInput')
+local function RecruitmentDialog(dialog)
+	Dialog(dialog, dialog.DialogLabel)
+	Each(dialog, OPTION_ROWS, OptionRow)
+	Each(dialog, POSTING_DROPDOWNS, LabeledDropdown)
+	MessageBox(dialog.RecruitmentMessageFrame, 'RecruitmentMessageInput')
 	Button(dialog.Accept)
 	Button(dialog.Cancel)
 end
 
-local function SkinSettingsDialog(dialog)
-	FadeKeys(dialog, DIALOG_BORDER_KEYS)
+local function SettingsDialog(dialog)
+	Dialog(dialog, dialog.DialogLabel)
 	Fade(dialog.IconPreviewRing)
 	dialog.CircleMask:Hide()
-	Shell(dialog)
-	Title(dialog.DialogLabel)
-	for _, key in ipairs(SETTINGS_LABEL_KEYS) do Label(dialog[key]) end
+	Each(dialog, { 'NameLabel', 'ShortNameLabel', 'DescriptionLabel', 'MessageOfTheDayLabel' }, Label)
 	Face(dialog.ClubFinderPostingBannedError)
 	FrameIcon(dialog, dialog.IconPreview)
 	EditBox(dialog.NameEdit)
@@ -518,278 +432,266 @@ local function SkinSettingsDialog(dialog)
 	TextBox(dialog.Description)
 	TextBox(dialog.MessageOfTheDay)
 	OptionRow(dialog.CrossFactionToggle)
-	for _, key in ipairs(OPTION_ROW_KEYS) do OptionRow(dialog[key]) end
-	for _, key in ipairs(POSTING_DROPDOWN_KEYS) do LabeledDropdown(dialog[key]) end
-	ButtonKeys(dialog, SETTINGS_BUTTON_KEYS)
+	Each(dialog, OPTION_ROWS, OptionRow)
+	Each(dialog, POSTING_DROPDOWNS, LabeledDropdown)
+	Each(dialog, { 'ChangeAvatarButton', 'Delete', 'Accept', 'Cancel' }, Button)
 end
 
-local function SkinAvatarButton(button)
+local function AvatarButton(button)
 	if not button.Icon or button._buiAvatar then return end
 	button._buiAvatar = true
-	Highlight(button)
+	WhiteHover(button)
 	FrameIcon(button, button.Icon)
-	local selected = button.Selected
-	selected:SetBlendMode('BLEND')
-	SelectedTexture(selected, ICON_SELECTED_ALPHA)
+	Picked(button.Selected, PICKED_ALPHA.icon)
 end
 
-local function SkinAvatarRow(row)
-	if row.Icon then
-		SkinAvatarButton(row)
-		return
-	end
-	for _, child in ipairs({ row:GetChildren() }) do SkinAvatarButton(child) end
+local function AvatarRow(row)
+	if row.Icon then return AvatarButton(row) end
+	for _, child in ipairs({ row:GetChildren() }) do AvatarButton(child) end
 end
 
-local function SkinAvatarPicker(dialog)
+local function AvatarPicker(dialog)
 	FadeRegions(dialog)
-	FadeKeys(dialog, SELECTOR_KEYS)
+	SelectorButtons(dialog)
 	Shell(dialog)
-	Skin.TipFaceTree(dialog, 1)
-	Button(dialog.Selector.OkayButton)
-	Button(dialog.Selector.CancelButton)
+	OwnText(dialog)
 	ScrollBar(dialog.ScrollBar)
-	Skin.SweepScrollBox(dialog.ScrollBox, Guard(SkinAvatarRow))
+	Skin.SweepScrollBox(dialog.ScrollBox, Guard(AvatarRow))
 end
 
-local function SkinTicketRow(row)
-	if row._buiTicketRow then return end
-	row._buiTicketRow = true
+local function TicketRow(row)
 	Fade(row.Stripe)
-	Highlight(row, true)
-	FaceKeys(row, TICKET_ROW_TEXT)
+	RowHover(row)
+	Each(row, { 'Creator', 'Link', 'Expires', 'Uses' }, Face)
 	Button(row.CopyLinkButton)
 	IconButton(row.RevokeButton)
 end
 
-local function SkinTicketManager(dialog)
+local function TicketManager(dialog)
 	Keep(dialog.Icon)
-	Keep(dialog.CircleMask)
+	Keep(dialog.CircleMask):Hide()
 	FadeRegions(dialog)
-	dialog.CircleMask:Hide()
 	FrameIcon(dialog, dialog.Icon)
 	Shell(dialog)
-	Skin.TipFaceTree(dialog, 1)
+	OwnText(dialog)
 	Title(dialog.DialogLabel)
-	ButtonKeys(dialog, TICKET_BUTTON_KEYS)
-	for _, key in ipairs(TICKET_DROPDOWN_KEYS) do Dropdown(dialog[key]) end
+	Each(dialog, { 'LinkToChat', 'Copy', 'GenerateLinkButton', 'Close' }, Button)
+	Dropdown(dialog.ExpiresDropdown)
+	Dropdown(dialog.UsesDropdown)
 	IconButton(dialog.MaximizeButton)
+
 	local manager = dialog.InviteManager
 	FadeRegions(manager.ArtOverlay)
-	SkinColumnDisplay(manager.ColumnDisplay)
+	Columns(manager.ColumnDisplay)
 	Fade(manager.ScrollBox.Background)
-	ScrollBar(manager.ScrollBar)
-	Skin.SweepScrollBox(manager.ScrollBox, Guard(SkinTicketRow))
+	Rows(manager, TicketRow)
 end
 
-local function SkinApplicantRow(row)
-	if row._buiApplicantRow then return end
-	row._buiApplicantRow = true
+local function ApplicantRow(row)
 	Fade(row:GetNormalTexture())
-	Highlight(row, true)
-	FaceKeys(row, APPLICANT_ROW_TEXT)
+	RowHover(row)
+	Each(row, { 'Name', 'Level', 'ItemLevel', 'Note', 'AllSpec', 'RequestStatus' }, Face)
 	IconButton(row.CancelInvitationButton)
-	local invite = row.InviteButton
-	Button(invite)
-	Face(invite.Text)
+	Button(row.InviteButton)
+	Face(row.InviteButton.Text)
 end
 
-local function SkinApplicantList(list)
+local function ApplicantList(list)
 	FadeArt(list.InsetFrame)
 	Shell(list)
-	SkinColumnDisplay(list.ColumnDisplay)
-	ScrollBar(list.ScrollBar)
-	Skin.SweepScrollBox(list.ScrollBox, Guard(SkinApplicantRow))
+	Columns(list.ColumnDisplay)
+	Rows(list, ApplicantRow)
 end
 
-local function SkinRequestSpecs(request)
-	local pool = request.SpecsPool
-	if not pool then return end
-	for spec in pool:EnumerateActive() do
+local function RequestSpecs(request)
+	if not request.SpecsPool then return end
+	for spec in request.SpecsPool:EnumerateActive() do
 		SizedCheckBox(spec.Checkbox)
 		Face(spec.SpecName)
 	end
 end
 
-local function SkinRequestToJoin(request)
-	if not request or request._buiRequest then return end
-	request._buiRequest = true
-	FadeKeys(request, DIALOG_BORDER_KEYS)
-	Shell(request)
-	Title(request.DialogLabel)
-	FaceKeys(request, REQUEST_TEXT)
-	SkinMessageInput(request.MessageFrame, 'MessageScroll')
+local function RequestToJoin(request)
+	if not request then return end
+	Dialog(request, request.DialogLabel)
+	Each(request, { 'ClubName', 'ClubDescription', 'ClubDescription2', 'ErrorDescription', 'RecruitingSpecDescriptions' }, Face)
+	MessageBox(request.MessageFrame, 'MessageScroll')
 	Button(request.Apply)
 	Button(request.Cancel)
-	Hook(request, 'Initialize', SkinRequestSpecs)
-	SkinRequestSpecs(request)
+	RequestSpecs(request)
+	if request._buiRequest then return end
+	request._buiRequest = true
+	Hook(request, 'Initialize', RequestSpecs)
 end
 
-local function SkinWarningDialog(warning)
+local function WarningDialog(warning)
 	if not warning then return end
-	FadeKeys(warning, DIALOG_BORDER_KEYS)
+	FadeKeys(warning, { 'BG' })
 	Shell(warning)
 	Face(warning.DialogLabel)
 	Button(warning.Accept)
 	Button(warning.Cancel)
 end
 
-local function SkinInvitation(invitation)
-	for _, key in ipairs(INVITATION_KEEP) do Keep(invitation[key]) end
-	Keep(invitation.CircleMask)
-	FadeRegions(invitation)
+local function Invitation(invitation)
+	Each(invitation, { 'Icon', 'GuildBannerBackground', 'GuildBannerShadow', 'GuildBannerBorder', 'GuildBannerEmblemLogo', 'CircleMask' }, Keep)
 	invitation.CircleMask:Hide()
+	FadeRegions(invitation)
 	FrameIcon(invitation, invitation.Icon)
 	FadeArt(invitation.InsetFrame)
 	Shell(invitation)
 	Title(invitation.InvitationText)
-	Skin.TipFace(invitation.Name, 'title', NAME_SCALE)
-	FaceKeys(invitation, INVITATION_TEXT)
-	ButtonKeys(invitation, INVITATION_BUTTONS)
-	SkinWarningDialog(invitation.WarningDialog)
-	SkinRequestToJoin(invitation.RequestToJoinFrame)
+	Skin.TipFace(invitation.Name, 'title', 1.5)
+	Each(invitation, { 'Type', 'MemberCount', 'Leader', 'Description' }, Face)
+	Each(invitation, { 'AcceptButton', 'DeclineButton', 'ApplyButton' }, Button)
+	WarningDialog(invitation.WarningDialog)
+	RequestToJoin(invitation.RequestToJoinFrame)
 end
 
-local function RefreshCardPager(cards)
-	Skin.RefreshPageButtons(cards.PreviousPage, cards.NextPage)
-end
-
-local function SkinGuildCard(card)
-	if card._buiGuildCard then return end
-	card._buiGuildCard = true
+local function GuildCardArt(card)
 	Fade(card.CardBackground)
 	Shell(card)
-	Skin.TipFaceTree(card, 1)
+	OwnText(card)
 	Title(card.Name)
 	Button(card.RequestJoin)
 end
 
-local function SkinGuildCards(cards)
-	for _, card in ipairs(cards.Cards) do SkinGuildCard(card) end
+local function GuildCard(card)
+	Once(card, GuildCardArt)
+end
+
+local function RefreshCardPages(cards)
+	Skin.RefreshPageButtons(cards.PreviousPage, cards.NextPage)
+end
+
+local function GuildCards(cards)
+	for _, card in ipairs(cards.Cards) do GuildCard(card) end
 	Skin.TipPageButtons(cards.PreviousPage, cards.NextPage)
 	if not cards._buiLayoutHooked then
 		cards._buiLayoutHooked = true
-		Hook(cards, 'RefreshLayout', RefreshCardPager)
+		Hook(cards, 'RefreshLayout', RefreshCardPages)
 	end
 	Title(cards.SearchingSpinner.Label)
 end
 
-local function SkinCommunityCard(card)
-	if card._buiCommunityCard then return end
-	card._buiCommunityCard = true
+local function CommunityCard(card)
 	Fade(card.Background)
 	Fade(card.LogoBorder)
 	card.CircleMask:Hide()
-	Highlight(card)
+	WhiteHover(card)
 	FrameIcon(card, card.CommunityLogo)
 	Shell(card)
-	Skin.TipFaceTree(card, 1)
+	OwnText(card)
 	Title(card.Name)
 	Face(card.RequestJoin.InvitedString)
 end
 
-local function SkinCommunityCards(cards)
-	ScrollBar(cards.ScrollBar)
-	Skin.SweepScrollBox(cards.ScrollBox, Guard(SkinCommunityCard))
-end
-
-local function SkinFinderOptions(options)
+local function FinderOptions(options)
 	Title(options.PendingTextFrame.Text)
-	for _, key in ipairs(FINDER_DROPDOWN_KEYS) do LabeledDropdown(options[key]) end
-	for _, key in ipairs(FINDER_ROLE_KEYS) do SizedCheckBox(options[key].Checkbox) end
-	EditBox(options.SearchBox, SEARCH_BOX_INSET)
+	Each(options, { 'ClubFilterDropdown', 'ClubSizeDropdown', 'SortByDropdown' }, LabeledDropdown)
+	Each(options, { 'TankRoleFrame', 'HealerRoleFrame', 'DpsRoleFrame' }, function(role) SizedCheckBox(role.Checkbox) end)
+	EditBox(options.SearchBox, { left = -5, top = 7, bottom = 7 })
 	Button(options.Search)
 end
 
-local function SkinFinder(finder)
-	SkinFinderOptions(finder.OptionsList)
-	for _, key in ipairs(FINDER_CARD_KEYS) do SkinGuildCards(finder[key]) end
-	for _, key in ipairs(FINDER_LIST_KEYS) do SkinCommunityCards(finder[key]) end
-	SkinRequestToJoin(finder.RequestToJoinFrame)
-	local inset = finder.InsetFrame
-	FadeArt(inset)
-	Skin.TipFace(inset.GuildDescription, 'title')
-	Skin.TipFace(inset.ErrorDescription, 'title')
-	local disabled = finder.DisabledFrame
-	FadeArt(disabled)
-	Skin.TipFace(disabled.Title, 'title', BIG_TITLE_SCALE)
-	Skin.TipFace(disabled.Description, 'title')
-	SkinTabGroup(finder, FINDER_TAB_KEYS)
+local function HookFinderTabs(tabs, Refresh)
+	for _, tab in ipairs(tabs) do Hook(tab, 'SetTab', Refresh) end
 end
 
-local function SkinNameChange(frame)
+local function Finder(finder)
+	FinderOptions(finder.OptionsList)
+	GuildCards(finder.GuildCards)
+	GuildCards(finder.PendingGuildCards)
+	Rows(finder.CommunityCards, CommunityCard)
+	Rows(finder.PendingCommunityCards, CommunityCard)
+	RequestToJoin(finder.RequestToJoinFrame)
+	FadeArt(finder.InsetFrame)
+	Skin.TipFace(finder.InsetFrame.GuildDescription, 'title')
+	Skin.TipFace(finder.InsetFrame.ErrorDescription, 'title')
+	FadeArt(finder.DisabledFrame)
+	Skin.TipFace(finder.DisabledFrame.Title, 'title', 2)
+	Skin.TipFace(finder.DisabledFrame.Description, 'title')
+	SideTabs(finder, { 'ClubFinderSearchTab', 'ClubFinderPendingTab' }, HookFinderTabs)
+end
+
+local function NameChange(frame)
 	FadeRegions(frame)
 	Shell(frame)
-	Skin.TipFaceTree(frame, 1)
+	OwnText(frame)
 	Title(frame.RenameText)
 	Close(frame.CloseButton)
 	Button(frame.Button)
 	EditBox(frame.EditBox)
 end
 
-local function SkinPostingExpiration(expiration)
-	Skin.TipFaceTree(expiration, 1)
+local function MainFrame(frame)
+	context.Chrome(frame)
+	Keep(frame.PortraitOverlay.CircleMask)
+	FadeRegions(frame.PortraitOverlay)
+	SideTabs(frame, { 'ChatTab', 'RosterTab', 'GuildBenefitsTab', 'GuildInfoTab' }, function(_, Refresh)
+		Hook(frame, 'UpdateCommunitiesTabs', Refresh)
+	end)
+	Each(frame, { 'StreamDropdown', 'GuildMemberListDropdown', 'CommunityMemberListDropdown', 'CommunitiesListDropdown' }, Dropdown)
+
+	local addToChat = frame.AddToChatButton
+	FadeRegions(addToChat)
+	Shell(addToChat)
+	Skin.TipArrow(addToChat, true)
+	Label(addToChat.Label)
+	Button(frame.InviteButton)
+	Button(frame.GuildLogButton)
+	Each(frame.CommunitiesControlFrame, { 'CommunitiesSettingsButton', 'GuildControlButton', 'GuildRecruitmentButton' }, Button)
+
+	local expiration = frame.PostingExpirationText
+	OwnText(expiration)
 	Fade(expiration.InfoButton)
 	expiration.InfoButton:EnableMouse(false)
 end
 
-local function SkinMainFrame(frame)
-	context.Chrome(frame)
-	Keep(frame.PortraitOverlay.CircleMask)
-	FadeRegions(frame.PortraitOverlay)
-	SkinTabGroup(frame, SIDE_TAB_KEYS, 'UpdateCommunitiesTabs')
-	Dropdown(frame.StreamDropdown)
-	Dropdown(frame.GuildMemberListDropdown)
-	Dropdown(frame.CommunityMemberListDropdown)
-	Dropdown(frame.CommunitiesListDropdown)
-	SkinAddToChat(frame.AddToChatButton)
-	Button(frame.InviteButton)
-	Button(frame.GuildLogButton)
-	ButtonKeys(frame.CommunitiesControlFrame, CONTROL_BUTTON_KEYS)
-	SkinPostingExpiration(frame.PostingExpirationText)
-end
-
 local function SkinCommunities(frame)
-	SkinMainFrame(frame)
-	SkinCommunitiesList(frame.CommunitiesList)
-	SkinChat(frame)
-	SkinMemberList(frame.MemberList)
-	SkinMemberDetail(frame.GuildMemberDetailFrame)
-	SkinBenefits(frame.GuildBenefitsFrame)
-	SkinGuildDetails(frame.GuildDetailsFrame)
-	SkinNewsFilters(_G.CommunitiesGuildNewsFiltersFrame)
-	SkinGuildLog(_G.CommunitiesGuildLogFrame)
-	SkinTextEdit(_G.CommunitiesGuildTextEditFrame)
-	SkinStreamDialog(frame.EditStreamDialog)
-	SkinNotificationDialog(frame.NotificationSettingsDialog)
-	SkinRecruitmentDialog(frame.RecruitmentDialog)
-	SkinSettingsDialog(_G.CommunitiesSettingsDialog)
-	SkinAvatarPicker(_G.CommunitiesAvatarPickerDialog)
-	SkinTicketManager(_G.CommunitiesTicketManagerDialog)
-	SkinApplicantList(frame.ApplicantList)
-	SkinInvitation(frame.InvitationFrame)
-	SkinInvitation(frame.TicketFrame)
-	SkinInvitation(frame.ClubFinderInvitationFrame)
-	SkinFinder(frame.GuildFinderFrame)
-	SkinFinder(frame.CommunityFinderFrame)
-	for _, key in ipairs(NAME_CHANGE_KEYS) do SkinNameChange(frame[key]) end
+	MainFrame(frame)
+	CommunitiesList(frame.CommunitiesList)
+	Chat(frame)
+	MemberList(frame.MemberList)
+	MemberDetail(frame.GuildMemberDetailFrame)
+	Benefits(frame.GuildBenefitsFrame)
+	FadeRegions(frame.GuildDetailsFrame)
+	GuildInfo(frame.GuildDetailsFrame.Info)
+	GuildNews(frame.GuildDetailsFrame.News)
+	NewsFilters(CommunitiesGuildNewsFiltersFrame)
+
+	TextWindow(CommunitiesGuildLogFrame, CommunitiesGuildLogFrameTitle)
+	context.Body(CommunitiesGuildLogFrame.Container.ScrollFrame.Child.HTMLFrame)
+	TextWindow(CommunitiesGuildTextEditFrame, CommunitiesGuildTextEditFrame.Title)
+	Face(CommunitiesGuildTextEditFrame.Container.ScrollFrame.EditBox)
+
+	StreamDialog(frame.EditStreamDialog)
+	NotificationDialog(frame.NotificationSettingsDialog)
+	RecruitmentDialog(frame.RecruitmentDialog)
+	SettingsDialog(CommunitiesSettingsDialog)
+	AvatarPicker(CommunitiesAvatarPickerDialog)
+	TicketManager(CommunitiesTicketManagerDialog)
+	ApplicantList(frame.ApplicantList)
+	Each(frame, { 'InvitationFrame', 'TicketFrame', 'ClubFinderInvitationFrame' }, Invitation)
+	Finder(frame.GuildFinderFrame)
+	Finder(frame.CommunityFinderFrame)
+	Each(frame, { 'GuildNameChangeFrame', 'CommunityNameChangeFrame', 'GuildPostingChangeFrame', 'CommunityPostingChangeFrame' }, NameChange)
 end
 
-local function RefreshTabGroups()
-	for _, tabs in pairs(tabGroups) do RefreshTabGroup(tabs) end
-end
-
-local function SkinBankSlot(button)
-	if button._buiBankSlot then return end
-	button._buiBankSlot = true
+local function BankSlotArt(button)
 	Fade(button:GetNormalTexture())
 	Fade(button.IconBorder)
 	Fade(button.IconOverlay)
-	local icon = button.icon
-	local fill = Own(button:CreateTexture(nil, 'BACKGROUND'))
-	fill:SetAllPoints(icon)
-	BUI.Painter.Fill(fill, 'skinBackground')
-	FrameIcon(button, icon)
+end
+
+local function BankSlot(button)
+	Once(button, BankSlotArt)
+	if button._buiBankSlot then return end
+	button._buiBankSlot = true
+	local fill = context.Own(button:CreateTexture(nil, 'BACKGROUND'))
+	fill:SetAllPoints(button.icon)
+	Painter.Fill(fill, 'skinBackground')
+	FrameIcon(button, button.icon)
 end
 
 local function RefreshBankSlots(frame)
@@ -797,91 +699,69 @@ local function RefreshBankSlots(frame)
 	local tab = GetCurrentGuildBankTab()
 	for _, column in ipairs(frame.Columns) do
 		for _, button in ipairs(column.Buttons) do
-			local icon = button.icon
-			if icon._buiIconFrame then
-				CropIcon(icon)
+			if button._buiBankSlot then
 				local _, _, _, _, quality = GetGuildBankItemInfo(tab, button:GetID())
-				Skin.SetIconEdgeRarity(icon, quality)
+				Skin.CropIcon(button.icon)
+				Skin.SetIconEdgeRarity(button.icon, quality)
 			end
 		end
 	end
 end
 
-local function SkinBankTab(tab)
-	if tab._buiBankTab then return end
+local function BankTab(tab)
 	tab._buiBankTab = true
 	FadeRegions(tab)
 	local button = tab.Button
 	Fade(button.NormalTexture)
 	Fade(button:GetPushedTexture())
 	Fade(button:GetCheckedTexture())
-	Highlight(button)
-	CropIcon(button.IconTexture)
-	Shell(button, BANK_TAB_INSET)
+	WhiteHover(button)
+	Skin.CropIcon(button.IconTexture)
+	Shell(button, 1)
 	Skin.TipCount(button.Count)
 end
 
 local function RefreshBankTabs(frame)
 	for _, tab in ipairs(frame.BankTabs) do
 		if tab._buiBankTab then
-			local button = tab.Button
-			CropIcon(button.IconTexture)
-			Skin.TipShellEdges(button, button:GetChecked() == true)
+			Skin.CropIcon(tab.Button.IconTexture)
+			Skin.TipShellEdges(tab.Button, tab.Button:GetChecked() == true)
 		end
 	end
 end
 
-local function SkinIconCell(button)
-	if button._buiIconCell then return end
-	button._buiIconCell = true
+local function BankIcon(button)
 	Keep(button.Icon)
 	Keep(button.SelectedTexture)
-	Highlight(button)
+	WhiteHover(button)
 	FadeRegions(button)
 	FrameIcon(button, button.Icon)
-	local selected = button.SelectedTexture
-	if selected then
-		selected:SetBlendMode('BLEND')
-		SelectedTexture(selected, ICON_SELECTED_ALPHA)
-	end
+	if button.SelectedTexture then Picked(button.SelectedTexture, PICKED_ALPHA.icon) end
 end
 
-local function SkinSelectedIcon(area)
-	local button = area.SelectedIconButton
-	Keep(button.Icon)
-	FadeRegions(button)
-	FrameIcon(button, button.Icon)
-	Skin.TipFaceTree(area, 3)
-end
-
-local function SkinBankPopup(popup)
+local function BankPopup(popup)
+	local box, picked = popup.BorderBox, popup.BorderBox.SelectedIconArea
 	Fade(popup.BG)
-	FadeKeys(popup, BORDER_BOX_KEYS)
+	FadeKeys(popup, { 'BorderBox' })
 	Shell(popup)
-	local box = popup.BorderBox
 	Label(box.EditBoxHeaderText)
 	Face(box.IconSelectionText)
-	local editBox = box.IconSelectorEditBox
-	FadeKeys(editBox, ICON_SELECTOR_EDIT_ART)
-	EditBox(editBox)
+	FadeKeys(box.IconSelectorEditBox, { 'IconSelectorPopupNameLeft', 'IconSelectorPopupNameMiddle', 'IconSelectorPopupNameRight' })
+	EditBox(box.IconSelectorEditBox)
 	Dropdown(box.IconTypeDropdown)
 	Button(box.OkayButton)
 	Button(box.CancelButton)
-	SkinSelectedIcon(box.SelectedIconArea)
+
+	Keep(picked.SelectedIconButton.Icon)
+	FadeRegions(picked.SelectedIconButton)
+	FrameIcon(picked.SelectedIconButton, picked.SelectedIconButton.Icon)
+	Skin.TipFaceTree(picked, 3)
 	Skin.TipFaceTree(box.IconDragArea, 2)
-	local selector = popup.IconSelector
-	FadeRegions(selector)
-	ScrollBar(selector.ScrollBar)
-	Skin.SweepScrollBox(selector.ScrollBox, Guard(SkinIconCell))
+	FadeRegions(popup.IconSelector)
+	Rows(popup.IconSelector, BankIcon)
 end
 
-local function SkinBankInfo(info)
-	Button(info.SaveButton)
-	ScrollBar(info.ScrollFrame.ScrollBar)
-	Face(info.ScrollFrame.EditBox)
-end
-
-local function SkinGuildBankFrame(frame)
+local function SkinBank(frame)
 	context.Chrome(frame)
 	FadeRegions(frame.Emblem)
 	Face(frame.TabTitle)
@@ -889,139 +769,133 @@ local function SkinGuildBankFrame(frame)
 	Face(frame.ErrorMessage)
 	for _, column in ipairs(frame.Columns) do
 		Fade(column.Background)
-		for _, button in ipairs(column.Buttons) do SkinBankSlot(button) end
+		for _, button in ipairs(column.Buttons) do BankSlot(button) end
 	end
-	local moneyBackground = frame.MoneyFrameBG
-	FadeRegions(moneyBackground)
-	Label(moneyBackground.LimitLabel)
-	Face(moneyBackground.UnlimitedLabel)
+	FadeRegions(frame.MoneyFrameBG)
+	Label(frame.MoneyFrameBG.LimitLabel)
+	Face(frame.MoneyFrameBG.UnlimitedLabel)
 	Button(frame.DepositButton)
 	Button(frame.WithdrawButton)
-	local tabs = {}
-	for tabIndex = 1, BANK_TAB_COUNT do tabs[tabIndex] = _G['GuildBankFrameTab' .. tabIndex] end
-	Skin.RegisterTabStrip(frame, tabs, context)
-	for _, tab in ipairs(frame.BankTabs) do SkinBankTab(tab) end
-	local buyInfo = frame.BuyInfo
-	Skin.TipFaceTree(buyInfo, 1)
-	Button(buyInfo.PurchaseButton)
+
+	Skin.RegisterTabStrip(frame, { GuildBankFrameTab1, GuildBankFrameTab2, GuildBankFrameTab3, GuildBankFrameTab4 }, context)
+	for _, tab in ipairs(frame.BankTabs) do BankTab(tab) end
+	OwnText(frame.BuyInfo)
+	Button(frame.BuyInfo.PurchaseButton)
 	ScrollBar(frame.Log.ScrollBar)
-	SkinBankInfo(frame.Info)
-	EditBox(_G.GuildItemSearchBox)
-	SkinBankPopup(_G.GuildBankPopupFrame)
+	Button(frame.Info.SaveButton)
+	ScrollBar(frame.Info.ScrollFrame.ScrollBar)
+	Face(frame.Info.ScrollFrame.EditBox)
+	EditBox(GuildItemSearchBox)
+	BankPopup(GuildBankPopupFrame)
 end
 
-local function RefreshGuildBank(frame)
+local function RefreshBank(frame)
 	Skin.RefreshTabStrip(frame)
 	RefreshBankTabs(frame)
 	RefreshBankSlots(frame)
 end
 
-local function SkinRankRows()
-	for rankIndex = 1, GuildControlGetNumRanks() do
-		local rankFrame = _G['GuildControlUIRankOrderFrameRank' .. rankIndex]
-		if rankFrame and not rankFrame._buiRankRow then
-			rankFrame._buiRankRow = true
-			EditBox(rankFrame.nameBox)
-			Label(rankFrame.rankLabel)
-			for _, key in ipairs(RANK_BUTTON_KEYS) do IconButton(rankFrame[key]) end
-		end
+local function RankRow(row)
+	EditBox(row.nameBox)
+	Label(row.rankLabel)
+	Each(row, { 'deleteButton', 'downButton', 'upButton' }, IconButton)
+end
+
+local function RankRows()
+	for rank = 1, GuildControlGetNumRanks() do
+		local row = _G['GuildControlUIRankOrderFrameRank' .. rank]
+		if row then Once(row, RankRow) end
 	end
 end
 
-local function SkinBankPermissionRow(row)
-	if row._buiPermissionRow then return end
-	row._buiPermissionRow = true
+local function PermissionRow(row)
 	local owned = row.owned
 	FrameIcon(owned, owned.tabIcon)
 	Face(owned.tabName)
 	CheckBox(owned.viewCB)
 	CheckBox(owned.depositCB)
-	local stackBox = owned.editBox
-	EditBox(stackBox)
-	Label(_G[stackBox:GetName() .. 'LabelText'])
-	local buy = row.buy
-	Skin.TipFaceTree(buy, 1)
-	Button(buy.button)
+	EditBox(owned.editBox)
+	Label(_G[owned.editBox:GetName() .. 'LabelText'])
+	OwnText(row.buy)
+	Button(row.buy.button)
 end
 
-local function SkinBankPermissionRows()
-	local rowIndex = 1
-	local row = _G['GuildControlBankTab' .. rowIndex]
-	while row do
-		SkinBankPermissionRow(row)
-		rowIndex = rowIndex + 1
-		row = _G['GuildControlBankTab' .. rowIndex]
+-- Blizzard makes these as the guild buys tabs
+local function PermissionRows()
+	local index = 1
+	while _G['GuildControlBankTab' .. index] do
+		Once(_G['GuildControlBankTab' .. index], PermissionRow)
+		index = index + 1
 	end
 end
 
-local function SkinDiscordPanels()
-	local linked = _G.DiscordLinkFrame
-	if linked and not linked._buiDiscord then
-		linked._buiDiscord = true
-		Skin.TipFaceTree(linked, 1)
-		Title(linked.linkedTitle)
-		OptionRow(linked.SeparateStream)
-		Button(linked.button)
-	end
-	local unlinked = _G.DiscordUnlinkFrame
-	if unlinked and not unlinked._buiDiscord then
-		unlinked._buiDiscord = true
-		Face(unlinked.unlinkedTitle)
-		Button(unlinked.button)
-	end
+local function DiscordLinked(panel)
+	OwnText(panel)
+	Title(panel.linkedTitle)
+	OptionRow(panel.SeparateStream)
+	Button(panel.button)
 end
 
-local function SkinRankPermissions(permissions)
-	Dropdown(permissions.dropdown)
-	Skin.TipFaceTree(permissions.dropdown, 1)
+local function DiscordUnlinked(panel)
+	Face(panel.unlinkedTitle)
+	Button(panel.button)
+end
+
+local function DiscordPanels()
+	if DiscordLinkFrame then Once(DiscordLinkFrame, DiscordLinked) end
+	if DiscordUnlinkFrame then Once(DiscordUnlinkFrame, DiscordUnlinked) end
+end
+
+local function TextDropdown(dropdown)
+	Dropdown(dropdown)
+	OwnText(dropdown)
+end
+
+local function RankPermissions(permissions)
+	TextDropdown(permissions.dropdown)
 	Face(permissions.OfficerPermissions)
-	Label(_G.GuildControlUIRankSettingsFrameBankLabel)
+	Label(GuildControlUIRankSettingsFrameBankLabel)
 	CheckBox(permissions.OfficerCheckbox)
-	for flagIndex = 1, NUM_RANK_FLAGS do CheckBox(_G['GuildControlUIRankSettingsFrameCheckbox' .. flagIndex]) end
-	local goldBox = permissions.goldBox
-	EditBox(goldBox)
-	Skin.TipFaceTree(goldBox, 1)
+	for flag = 1, NUM_RANK_FLAGS do CheckBox(_G['GuildControlUIRankSettingsFrameCheckbox' .. flag]) end
+	EditBox(permissions.goldBox)
+	OwnText(permissions.goldBox)
 end
 
-local function SkinGuildControlFrame(frame)
+local function SkinControl(frame)
 	FadeArt(frame)
 	Shell(frame)
-	Title(_G.GuildControlUITitle)
-	Close(_G.GuildControlUICloseButton)
+	Title(GuildControlUITitle)
+	Close(GuildControlUICloseButton)
 	Dropdown(frame.dropdown)
-	FadeRegions(_G.GuildControlUIHbar)
-	local order = frame.orderFrame
-	Button(order.newButton)
-	Button(order.dupButton)
-	local bank = frame.bankTabFrame
-	Dropdown(bank.dropdown)
-	Skin.TipFaceTree(bank.dropdown, 1)
-	local inset = bank.inset
+	FadeRegions(GuildControlUIHbar)
+	Button(frame.orderFrame.newButton)
+	Button(frame.orderFrame.dupButton)
+
+	local inset = frame.bankTabFrame.inset
+	TextDropdown(frame.bankTabFrame.dropdown)
 	FadeArt(inset)
 	Shell(inset)
 	ScrollBar(inset.scrollFrame.ScrollBar)
+
 	local discord = frame.discordFrame
-	Dropdown(discord.serverDropdown)
-	Skin.TipFaceTree(discord.serverDropdown, 1)
-	Dropdown(discord.channelDropdown)
-	Skin.TipFaceTree(discord.channelDropdown, 1)
+	TextDropdown(discord.serverDropdown)
+	TextDropdown(discord.channelDropdown)
 	Button(discord.channelButton)
 	Face(discord.channelListTitle)
 	Face(discord.noChannelsError)
-	SkinRankPermissions(frame.rankPermFrame)
+	RankPermissions(frame.rankPermFrame)
 end
 
-local function RefreshGuildControl()
-	SkinRankRows()
-	SkinBankPermissionRows()
-	SkinDiscordPanels()
-end
-
-context.Window('CommunitiesFrame', { skin = SkinCommunities, show = RefreshTabGroups })
+context.Window('CommunitiesFrame', {
+	skin = SkinCommunities,
+	show = function()
+		for _, tabs in pairs(tabGroups) do RefreshTabs(tabs) end
+	end,
+})
 
 context.Window('GuildBankFrame', {
-	skin = SkinGuildBankFrame,
-	show = RefreshGuildBank,
+	skin = SkinBank,
+	show = RefreshBank,
 	install = function(frame)
 		Hook(frame, 'Update', RefreshBankSlots)
 		Hook(frame, 'UpdateTabs', RefreshBankTabs)
@@ -1029,11 +903,15 @@ context.Window('GuildBankFrame', {
 })
 
 context.Window('GuildControlUI', {
-	skin = SkinGuildControlFrame,
-	show = RefreshGuildControl,
+	skin = SkinControl,
+	show = function()
+		RankRows()
+		PermissionRows()
+		DiscordPanels()
+	end,
 	install = function()
-		Hook('GuildControlUI_RankOrder_Update', SkinRankRows)
-		Hook('GuildControlUI_BankTabPermissions_Update', SkinBankPermissionRows)
-		Hook('GuildControlUI_Discord_Update', SkinDiscordPanels)
+		Hook('GuildControlUI_RankOrder_Update', RankRows)
+		Hook('GuildControlUI_BankTabPermissions_Update', PermissionRows)
+		Hook('GuildControlUI_Discord_Update', DiscordPanels)
 	end,
 })

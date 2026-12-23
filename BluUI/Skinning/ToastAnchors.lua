@@ -3,14 +3,8 @@ local IsSecret = BUI.Tools.IsSecretValue
 
 local Skin = BUI.Skinning
 
-local ANCHOR_WIDTH = 300
-local CAPTION_BUTTON_WIDTH = 58
-local UNLOCKED_STRATA = 'TOOLTIP'
-local LOCKED_STRATA = 'HIGH'
-local ANCHOR_HEIGHT = 20
-local CAPTION_LEVEL = 8
+local WIDTH, HEIGHT = 300, 20
 local SAMPLE_ICON = 'Interface/Icons/INV_Misc_Bag_10'
-local SAMPLE_LINE_HEIGHT = 2
 
 local entries = {}
 local order = {}
@@ -18,24 +12,14 @@ local order = {}
 local ToastAnchors = {}
 Skin.ToastAnchors = ToastAnchors
 
-local function SharedConfig(key)
-	local skinning = BUI.GetDB().skinning
-	local store = skinning.toastAnchors
-	if not store then
-		store = {}
-		skinning.toastAnchors = store
-	end
-	local config = store[key]
-	if not config then
-		config = {}
-		store[key] = config
-	end
-	return config
-end
-
-local function Config(entry)
+local function Saved(entry)
 	if entry.config then return entry.config() end
-	return SharedConfig(entry.key)
+
+	local skinning = BUI.GetDB().skinning
+	skinning.toastAnchors = skinning.toastAnchors or {}
+	local all = skinning.toastAnchors
+	all[entry.key] = all[entry.key] or {}
+	return all[entry.key]
 end
 
 local function EntryPoint(entry)
@@ -44,66 +28,68 @@ local function EntryPoint(entry)
 	return point
 end
 
+-- blizzard hides frame positions from us now and then, so nil means "no idea where it is"
 local function ScreenOffset(frame, point)
 	local x, y = frame:GetCenter()
-	if not x or IsSecret(x) or IsSecret(y) then return nil end
+	if not x or IsSecret(x) or IsSecret(y) then return end
+
 	if point == 'BOTTOM' then
 		local bottom = frame:GetBottom()
-		if IsSecret(bottom) then return nil end
-		y = bottom + ANCHOR_HEIGHT / 2
+		if IsSecret(bottom) then return end
+		y = bottom + HEIGHT / 2
 	elseif point == 'TOP' then
 		local top = frame:GetTop()
-		if IsSecret(top) then return nil end
-		y = top - ANCHOR_HEIGHT / 2
+		if IsSecret(top) then return end
+		y = top - HEIGHT / 2
 	end
+
 	local parentX, parentY = UIParent:GetCenter()
 	local ratio = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
 	return x * ratio - parentX, y * ratio - parentY
 end
 
-local function SnapshotPoints(entry, frame)
-	local points = {}
+local function SavePoints(entry)
+	local frame = entry.target
+	entry.points = {}
 	for index = 1, frame:GetNumPoints() do
 		local point, relativeTo, relativePoint, x, y = frame:GetPoint(index)
-		points[index] = { point, relativeTo or UIParent, relativePoint, x, y }
+		entry.points[index] = { point, relativeTo or UIParent, relativePoint, x, y }
 	end
-	entry.points = points
 end
 
 local function RestorePoints(entry)
-	local frame, points = entry.target, entry.points
+	local frame = entry.target
 	frame:ClearAllPoints()
-	if #points == 0 then
+	if #entry.points == 0 then
 		frame:SetAllPoints(UIParent)
 		return
 	end
-	for index = 1, #points do
-		local saved = points[index]
-		frame:SetPoint(saved[1], saved[2], saved[3], saved[4], saved[5])
-	end
+	for _, point in ipairs(entry.points) do frame:SetPoint(unpack(point)) end
 end
 
 local function PlaceAnchor(entry)
-	local anchor, config = entry.anchor, Config(entry)
+	local anchor, saved = entry.anchor, Saved(entry)
+	local x, y
+	if saved.positioned then
+		x, y = saved.posX, saved.posY
+	elseif entry.followFrame then
+		x, y = ScreenOffset(entry.target, EntryPoint(entry))
+	end
+
 	anchor:ClearAllPoints()
-	if config.positioned then
-		anchor:SetPoint('CENTER', UIParent, 'CENTER', config.posX, config.posY)
-		return
+	if x or saved.positioned then
+		anchor:SetPoint('CENTER', UIParent, 'CENTER', x, y)
+	else
+		anchor:SetPoint('BOTTOM', UIParent, 'BOTTOM', 0, entry.defaultY)
 	end
-	if entry.followFrame then
-		local x, y = ScreenOffset(entry.target, EntryPoint(entry))
-		if x then
-			anchor:SetPoint('CENTER', UIParent, 'CENTER', x, y)
-			return
-		end
-	end
-	anchor:SetPoint('BOTTOM', UIParent, 'BOTTOM', 0, entry.defaultY)
 end
 
-local function Apply(entry)
-	if not entry.pinned and not Config(entry).positioned then return end
+local function PlaceFrame(entry)
+	if not entry.pinned and not Saved(entry).positioned then return end
+
 	local frame, anchor = entry.target, entry.anchor
 	if InCombatLockdown() and frame:IsProtected() then return end
+
 	if entry.apply then
 		entry.apply(frame, anchor)
 		return
@@ -113,40 +99,37 @@ local function Apply(entry)
 	frame:SetPoint(point, anchor, point, 0, 0)
 end
 
-local function OnDragStart(anchor)
-	anchor:StartMoving()
+local function Place(entry)
+	PlaceAnchor(entry)
+	PlaceFrame(entry)
 end
 
-local function OnDragStop(anchor)
+local function SaveDrag(entry)
+	local anchor, saved = entry.anchor, Saved(entry)
 	anchor:StopMovingOrSizing()
-	local entry = anchor._buiEntry
-	local config = Config(entry)
-	config.posX, config.posY = ScreenOffset(anchor, 'CENTER')
-	config.positioned = true
-	PlaceAnchor(entry)
-	Apply(entry)
+	saved.posX, saved.posY = ScreenOffset(anchor, 'CENTER')
+	saved.positioned = true
+	Place(entry)
 end
 
-local function ResetEntry(entry)
-	Config(entry).positioned = false
+local function Reset(entry)
+	Saved(entry).positioned = false
 	if not entry.pinned then RestorePoints(entry) end
-	PlaceAnchor(entry)
-	Apply(entry)
+	Place(entry)
 end
 
-local function CenterEntry(entry)
-	local config = Config(entry)
-	if not config.positioned then
+local function Center(entry)
+	local saved = Saved(entry)
+	if not saved.positioned then
 		local _, y = ScreenOffset(entry.anchor, 'CENTER')
-		config.posY = y
+		saved.posY = y
 	end
-	config.posX = 0
-	config.positioned = true
-	PlaceAnchor(entry)
-	Apply(entry)
+	saved.posX = 0
+	saved.positioned = true
+	Place(entry)
 end
 
-local function CloseEntry(entry)
+local function Lock(entry)
 	ToastAnchors.SetUnlocked(entry.key, false)
 	local window = BUI.PageEngine.window
 	if window then window:Repaint() end
@@ -156,182 +139,169 @@ local function SampleShell(parent, width, height)
 	local frame = CreateFrame('Frame', nil, parent)
 	frame:SetSize(width, height)
 	Skin.TipShell(frame)
-	return frame
-end
 
-local function SampleIcon(frame, size, x)
 	local icon = frame:CreateTexture(nil, 'ARTWORK')
-	icon:SetSize(size, size)
-	icon:SetPoint('LEFT', frame, 'LEFT', x, 0)
+	icon:SetSize(44, 44)
+	icon:SetPoint('LEFT', 10, 0)
 	icon:SetTexture(SAMPLE_ICON)
 	Skin.SquareIcon(frame, icon)
-	return icon
+	return frame, icon
 end
 
-local function SampleText(frame, kind, text, point, relativeTo, relativePoint, x, y)
+local function SampleText(frame, kind, text)
 	local fontString = frame:CreateFontString(nil, 'OVERLAY')
 	Skin.TipFont(fontString, kind)
-	fontString:SetPoint(point, relativeTo, relativePoint, x, y)
 	fontString:SetText(text)
 	return fontString
-end
-
-local function SampleButton(frame, text, width, point, relativeTo, relativePoint, x, y)
-	local button = CreateFrame('Button', nil, frame)
-	button:SetSize(width, 22)
-	button:SetPoint(point, relativeTo, relativePoint, x, y)
-	Skin.TipButton(button)
-	button:SetText(text)
-	button:EnableMouse(false)
-	return button
-end
-
-local function SampleTimer(frame, fraction)
-	local line = BUI.Painter.Fill(frame:CreateTexture(nil, 'OVERLAY'), 'skinTitle')
-	line:SetPoint('BOTTOMLEFT', frame, 'BOTTOMLEFT', 1, 1)
-	line:SetSize(math.floor(frame:GetWidth() * fraction), SAMPLE_LINE_HEIGHT)
-	return line
 end
 
 local SAMPLES = {}
 
 function SAMPLES.toast(parent)
-	local frame = SampleShell(parent, 280, 64)
-	local icon = SampleIcon(frame, 44, 10)
-	local title = SampleText(frame, 'title', 'You received', 'TOPLEFT', icon, 'TOPRIGHT', 12, -4)
-	SampleText(frame, 'body', 'Sample Item', 'TOPLEFT', title, 'BOTTOMLEFT', 0, -4)
+	local frame, icon = SampleShell(parent, 280, 64)
+	local title = SampleText(frame, 'title', 'You received')
+	title:SetPoint('TOPLEFT', icon, 'TOPRIGHT', 12, -4)
+	SampleText(frame, 'body', 'Sample Item'):SetPoint('TOPLEFT', title, 'BOTTOMLEFT', 0, -4)
 	return frame
 end
 
 function SAMPLES.bonus(parent)
-	local frame = SampleShell(parent, 300, 72)
-	local icon = SampleIcon(frame, 44, 10)
-	local roll = SampleButton(frame, 'Roll', 60, 'RIGHT', frame, 'RIGHT', -10, 0)
-	local title = SampleText(frame, 'title', 'Bonus Roll', 'TOPLEFT', icon, 'TOPRIGHT', 12, -6)
-	local body = SampleText(frame, 'body', 'Spend a seal to roll again', 'TOPLEFT', title, 'BOTTOMLEFT', 0, -4)
+	local frame, icon = SampleShell(parent, 300, 72)
+
+	local roll = CreateFrame('Button', nil, frame)
+	roll:SetSize(60, 22)
+	roll:SetPoint('RIGHT', -10, 0)
+	Skin.TipButton(roll)
+	roll:SetText('Roll')
+	roll:EnableMouse(false)
+
+	local title = SampleText(frame, 'title', 'Bonus Roll')
+	title:SetPoint('TOPLEFT', icon, 'TOPRIGHT', 12, -6)
+
+	local body = SampleText(frame, 'body', 'Spend a seal to roll again')
+	body:SetPoint('TOPLEFT', title, 'BOTTOMLEFT', 0, -4)
 	body:SetPoint('RIGHT', roll, 'LEFT', -8, 0)
 	body:SetJustifyH('LEFT')
 	body:SetWordWrap(false)
-	SampleTimer(frame, 0.5)
+
+	local timer = BUI.Painter.Fill(frame:CreateTexture(nil, 'OVERLAY'), 'skinTitle')
+	timer:SetPoint('BOTTOMLEFT', 1, 1)
+	timer:SetSize(150, 2)
 	return frame
 end
 
-local function SampleDragStart(sample)
-	sample._buiAnchor:StartMoving()
-end
-
-local function SampleDragStop(sample)
-	OnDragStop(sample._buiAnchor)
+local function DragAnchor(frame, entry)
+	frame:RegisterForDrag('LeftButton')
+	frame:SetScript('OnDragStart', function() entry.anchor:StartMoving() end)
+	frame:SetScript('OnDragStop', function() SaveDrag(entry) end)
 end
 
 local function PointSample(entry)
 	local point = EntryPoint(entry)
-	local sample = entry.sampleFrame
-	sample:ClearAllPoints()
-	sample:SetPoint(point, entry.anchor, entry.sampleRelativePoint or point, 0, 0)
+	entry.sampleFrame:ClearAllPoints()
+	entry.sampleFrame:SetPoint(point, entry.anchor, entry.sampleRelativePoint or point, 0, 0)
 end
 
-local function EnsureSample(entry)
-	if entry.sampleFrame then return entry.sampleFrame end
-	local anchor = entry.anchor
-	local build = type(entry.sample) == 'function' and entry.sample or SAMPLES[entry.sample]
+local function Sample(entry)
+	local anchor, caption = entry.anchor, entry.caption
+	local build = SAMPLES[entry.sample] or entry.sample
 	local sample = build(anchor)
-	sample._buiAnchor = anchor
 	sample:SetFrameLevel(anchor:GetFrameLevel() + 1)
 	sample:EnableMouse(true)
-	sample:RegisterForDrag('LeftButton')
-	sample:SetScript('OnDragStart', SampleDragStart)
-	sample:SetScript('OnDragStop', SampleDragStop)
-	sample:Hide()
+	DragAnchor(sample, entry)
 	entry.sampleFrame = sample
 	PointSample(entry)
-	local caption = entry.caption
+
 	caption:ClearAllPoints()
-	caption:SetSize(ANCHOR_WIDTH, ANCHOR_HEIGHT)
+	caption:SetSize(WIDTH, HEIGHT)
 	caption:SetPoint('TOP', sample, 'BOTTOM', 0, -2)
-	return sample
 end
 
-local function CreateAnchor(entry)
-	local anchor = CreateFrame('Frame', 'BluUIToastAnchor_' .. entry.key, UIParent)
-	anchor._buiEntry = entry
-	anchor:SetSize(ANCHOR_WIDTH, ANCHOR_HEIGHT)
-	anchor:SetFrameStrata(LOCKED_STRATA)
-	anchor:SetMovable(true)
-	anchor:SetClampedToScreen(true)
-	anchor:EnableMouse(false)
-	anchor:RegisterForDrag('LeftButton')
-	anchor:SetScript('OnDragStart', OnDragStart)
-	anchor:SetScript('OnDragStop', OnDragStop)
+local function CaptionButton(caption, text, rightOf, onClick)
+	local button = CreateFrame('Button', nil, caption)
+	button:SetSize(58, HEIGHT)
+	button:SetPoint('RIGHT', rightOf, 'LEFT', -2, 0)
 
+	local label = button:CreateFontString(nil, 'OVERLAY', 'GameFontHighlightSmall')
+	label:SetPoint('CENTER')
+	label:SetText(text)
+
+	button:SetScript('OnClick', onClick)
+	button:SetScript('OnEnter', function() label:SetTextColor(1, 0.82, 0) end)
+	button:SetScript('OnLeave', function() label:SetTextColor(1, 1, 1) end)
+	return button
+end
+
+local function Caption(entry)
+	local anchor = entry.anchor
 	local caption = CreateFrame('Frame', nil, anchor)
 	caption:SetAllPoints(anchor)
-	caption:SetFrameLevel(anchor:GetFrameLevel() + CAPTION_LEVEL)
-	entry.caption = caption
+	caption:SetFrameLevel(anchor:GetFrameLevel() + 8)
 
 	local fill = caption:CreateTexture(nil, 'BACKGROUND')
 	fill:SetAllPoints(caption)
 	fill:SetColorTexture(0, 0, 0, 0.7)
 
 	local label = caption:CreateFontString(nil, 'OVERLAY', 'GameFontNormalSmall')
-	label:SetPoint('LEFT', caption, 'LEFT', 8, 0)
+	label:SetPoint('LEFT', 8, 0)
 	label:SetText(entry.label)
 
-	local function CaptionButton(text, anchorTo, onClick)
-		local button = CreateFrame('Button', nil, caption)
-		button:SetSize(CAPTION_BUTTON_WIDTH, ANCHOR_HEIGHT)
-		button:SetPoint('RIGHT', anchorTo, 'LEFT', -2, 0)
-		local buttonText = button:CreateFontString(nil, 'OVERLAY', 'GameFontHighlightSmall')
-		buttonText:SetPoint('CENTER')
-		buttonText:SetText(text)
-		button:SetScript('OnClick', onClick)
-		button:SetScript('OnEnter', function() buttonText:SetTextColor(1, 0.82, 0) end)
-		button:SetScript('OnLeave', function() buttonText:SetTextColor(1, 1, 1) end)
-		return button
-	end
 	local close = CreateFrame('Button', nil, caption)
-	close:SetSize(ANCHOR_HEIGHT, ANCHOR_HEIGHT)
-	close:SetPoint('RIGHT', caption, 'RIGHT', -2, 0)
+	close:SetSize(HEIGHT, HEIGHT)
+	close:SetPoint('RIGHT', -2, 0)
 	Skin.TipClose(close)
-	close:SetScript('OnClick', function() CloseEntry(entry) end)
-	local reset = CaptionButton('RESET', close, function() ResetEntry(entry) end)
-	CaptionButton('CENTER', reset, function() CenterEntry(entry) end)
+	close:SetScript('OnClick', function() Lock(entry) end)
 
-	anchor:Hide()
-	entry.anchor = anchor
-	PlaceAnchor(entry)
+	local reset = CaptionButton(caption, 'RESET', close, function() Reset(entry) end)
+	CaptionButton(caption, 'CENTER', reset, function() Center(entry) end)
+	return caption
 end
 
-local function SetEntryUnlocked(entry, value)
-	entry.unlocked = value
-	local anchor = entry.anchor
-	if value then PlaceAnchor(entry) end
-	anchor:SetFrameStrata(value and UNLOCKED_STRATA or LOCKED_STRATA)
-	anchor:EnableMouse(value)
-	anchor:SetShown(value)
-	EnsureSample(entry):SetShown(value)
+local function Anchor(entry)
+	local anchor = CreateFrame('Frame', 'BluUIToastAnchor_' .. entry.key, UIParent)
+	anchor:SetSize(WIDTH, HEIGHT)
+	anchor:SetFrameStrata('HIGH')
+	anchor:SetMovable(true)
+	anchor:SetClampedToScreen(true)
+	anchor:EnableMouse(false)
+	DragAnchor(anchor, entry)
+	anchor:Hide()
+	return anchor
 end
 
 local function Install(entry)
 	local frame = entry.frame()
 	if not frame then return end
+
 	entry.target = frame
-	if not entry.pinned then SnapshotPoints(entry, frame) end
-	CreateAnchor(entry)
-	local function Reapply() Apply(entry) end
+	if not entry.pinned then SavePoints(entry) end
+	entry.anchor = Anchor(entry)
+	entry.caption = Caption(entry)
+	PlaceAnchor(entry)
+
+	local function Reapply() PlaceFrame(entry) end
 	frame:HookScript('OnShow', Reapply)
 	entry.hooks(Reapply, entry.anchor)
-	Apply(entry)
+	PlaceFrame(entry)
 end
 
 function ToastAnchors.Register(entry)
 	entries[entry.key] = entry
-	order[#order + 1] = entry
+	table.insert(order, entry)
 end
 
 function ToastAnchors.SetUnlocked(key, value)
 	local entry = entries[key]
-	if entry.anchor then SetEntryUnlocked(entry, value) end
+	local anchor = entry.anchor
+	if not anchor then return end
+
+	entry.unlocked = value
+	if value then PlaceAnchor(entry) end
+	anchor:SetFrameStrata(value and 'TOOLTIP' or 'HIGH')
+	anchor:EnableMouse(value)
+	anchor:SetShown(value)
+	if not entry.sampleFrame then Sample(entry) end
+	entry.sampleFrame:SetShown(value)
 end
 
 function ToastAnchors.IsUnlocked(key)
@@ -339,9 +309,8 @@ function ToastAnchors.IsUnlocked(key)
 end
 
 function ToastAnchors.Places(frame)
-	for index = 1, #order do
-		local entry = order[index]
-		if entry.target == frame and (entry.pinned or Config(entry).positioned) then return true end
+	for _, entry in ipairs(order) do
+		if entry.target == frame and (entry.pinned or Saved(entry).positioned) then return true end
 	end
 	return false
 end
@@ -349,11 +318,11 @@ end
 function ToastAnchors.Refresh(key)
 	local entry = entries[key]
 	if not entry.anchor then return end
+
 	if entry.sampleFrame then PointSample(entry) end
-	PlaceAnchor(entry)
-	Apply(entry)
+	Place(entry)
 end
 
 BUI.Events:Once('PLAYER_LOGIN', 'Skin.ToastAnchors', function()
-	for index = 1, #order do Install(order[index]) end
+	for _, entry in ipairs(order) do Install(entry) end
 end)

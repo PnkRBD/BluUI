@@ -5,28 +5,21 @@ local ipairs = ipairs
 local BUILib = BluUI.BUILibClient
 local Skin = BUI.Skinning
 
-local FONT_DEPTH = 3
-local SECTION_KEYS = { 'shownSection', 'hiddenSection' }
-local GEAR_GLYPH_SIZE = 14
-
 local context = Skin.Define('cooldownmanager', {
 	name = 'Cooldown Manager',
 	description = 'The Cooldown Manager settings window: the metal frame stripped off, dark category headers, framed icons, and the search box, settings cog, layout dropdown, buttons and side tabs in the library style.',
 	icon = 'Interface/Icons/INV_Misc_PocketWatch_01',
 })
-local Hook = context.Hook
-local FadeRegions, Keep = context.FadeRegions, context.Keep
-local Shell, Button, Dropdown, EditBox, ScrollBar = context.Shell, context.Button, context.Dropdown, context.EditBox, context.ScrollBar
-local Once, CheckedSideTab = context.Once, context.CheckedSideTab
+local Hook, Once = context.Hook, context.Once
 
 local function SkinItem(item)
 	Skin.SquareIcon(item, item.Icon)
 end
 
 local function SkinHeader(header)
-	FadeRegions(header)
-	Shell(header)
-	Skin.TipFace(header.Name, 'body')
+	context.FadeRegions(header)
+	context.Shell(header)
+	context.Face(header.Name)
 end
 
 local function SkinCategory(category)
@@ -34,68 +27,53 @@ local function SkinCategory(category)
 	for item in category.itemPool:EnumerateActive() do Once(item, SkinItem) end
 end
 
-local function SweepCategories(frame)
+local function SkinCategories(frame)
 	for category in frame.categoryPool:EnumerateActive() do SkinCategory(category) end
 end
 
-local function SweepSections(filter)
-	for _, key in ipairs(SECTION_KEYS) do SkinCategory(filter[key]) end
+local function SkinFilter(filter)
+	SkinCategory(filter.shownSection)
+	SkinCategory(filter.hiddenSection)
 end
 
-local function GearEnter(dropdown)
-	dropdown._buiGear:SetVertexColor(unpack(Skin.HoverColor()))
-end
-
-local function GearLeave(dropdown)
-	BUI.Painter.Tint(dropdown._buiGear, 'skinLabel')
-end
-
-local function SkinGear(dropdown)
-	FadeRegions(dropdown)
+local function SkinCog(dropdown)
+	context.FadeRegions(dropdown)
 	if dropdown._buiGear then return end
+
 	local glyph = context.Own(dropdown:CreateTexture(nil, 'ARTWORK'))
 	BUILib.Widget.SetGlyph(glyph, BUILib.GetLibMedia('cog'))
-	glyph:SetSize(GEAR_GLYPH_SIZE, GEAR_GLYPH_SIZE)
+	glyph:SetSize(14, 14)
 	glyph:SetPoint('CENTER')
 	BUI.Painter.Tint(glyph, 'skinLabel')
 	dropdown._buiGear = glyph
-	dropdown:HookScript('OnEnter', GearEnter)
-	dropdown:HookScript('OnLeave', GearLeave)
+	dropdown:HookScript('OnEnter', function() glyph:SetVertexColor(unpack(Skin.HoverColor())) end)
+	dropdown:HookScript('OnLeave', function() BUI.Painter.Tint(glyph, 'skinLabel') end)
 end
 
-local function SkinSideTabs(frame)
-	for _, tab in ipairs(frame.TabButtons) do
-		Keep(tab.NewOptionsFrame)
-		CheckedSideTab(tab, { width = tab:GetWidth(), height = tab:GetHeight() })
-	end
-end
-
-local function RefreshSideTabs(frame)
-	for _, tab in ipairs(frame.TabButtons) do Skin.SetSideTabSelected(tab, frame.displayMode == tab.displayMode) end
-end
-
-local function SkinSettings(frame)
-	Skin.TipFaceTree(frame, FONT_DEPTH)
-	context.Chrome(frame)
-	EditBox(frame.SearchBox)
-	SkinGear(frame.SettingsDropdown)
-	Dropdown(frame.LayoutDropdown)
-	Button(frame.UndoButton)
-	ScrollBar(frame.CooldownScroll.ScrollBar)
-	ScrollBar(frame.GroupBuffFilter.Scroll.ScrollBar)
-	SkinSideTabs(frame)
-end
-
-local function RefreshSettings(frame)
-	SweepCategories(frame)
-	SweepSections(frame.GroupBuffFilter)
-	RefreshSideTabs(frame)
-end
-
-local function InstallSettings(frame)
-	Hook(frame, 'RefreshLayout', SweepCategories)
-	Hook(frame, 'RefreshVisibleCategories', SweepCategories)
-	Hook(frame.GroupBuffFilter, 'Refresh', SweepSections)
-end
-
-context.Window('CooldownViewerSettings', { install = InstallSettings, skin = SkinSettings, show = RefreshSettings })
+context.Window('CooldownViewerSettings', {
+	skin = function(frame)
+		Skin.TipFaceTree(frame, 3)
+		context.Chrome(frame)
+		context.EditBox(frame.SearchBox)
+		SkinCog(frame.SettingsDropdown)
+		context.Dropdown(frame.LayoutDropdown)
+		context.Button(frame.UndoButton)
+		context.ScrollBar(frame.CooldownScroll.ScrollBar)
+		context.ScrollBar(frame.GroupBuffFilter.Scroll.ScrollBar)
+		for _, tab in ipairs(frame.TabButtons) do
+			-- the little "new" sign on the tab
+			context.Keep(tab.NewOptionsFrame)
+			context.CheckedSideTab(tab, { width = tab:GetWidth(), height = tab:GetHeight() })
+		end
+	end,
+	show = function(frame)
+		SkinCategories(frame)
+		SkinFilter(frame.GroupBuffFilter)
+		for _, tab in ipairs(frame.TabButtons) do Skin.SetSideTabSelected(tab, frame.displayMode == tab.displayMode) end
+	end,
+	install = function(frame)
+		Hook(frame, 'RefreshLayout', SkinCategories)
+		Hook(frame, 'RefreshVisibleCategories', SkinCategories)
+		Hook(frame.GroupBuffFilter, 'Refresh', SkinFilter)
+	end,
+})

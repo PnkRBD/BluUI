@@ -4,19 +4,10 @@ local ipairs = ipairs
 
 local Skin = BUI.Skinning
 
-local SLOT_KEEP_KEYS = { 'Icon', 'DisabledIcon', 'HiddenVisualIcon' }
-local SLOT_POOLS = { 'CharacterAppearanceSlotFramePool', 'CharacterIllusionSlotFramePool' }
-local TOGGLE_KEYS = { 'HideIgnoredToggle', 'SheatheWeaponToggle', 'PreviewedWeaponToggle' }
 local OUTFIT_ART = { 'NormalTexture', 'HighlightTexture', 'Selected', 'SelectedPurple', 'Glow', 'GlowPurple' }
-local ITEM_MODEL_ART = { 'Border', 'BorderHighlight', 'StateTexture' }
-local SET_MODEL_ART = { 'Border', 'Highlight', 'TransmogStateTexture' }
-local PAGED_FRAMES = { 'ItemsFrame', 'SetsFrame', 'CustomSetsFrame' }
-local DROPDOWN_KEYS = { 'WeaponDropdown', 'WeaponSheatheDropdown' }
-local SEARCH = { gap = 8, textX = 8 }
-local DISPLAY_ICON = { scale = 0.8, x = 4, textX = 42 }
-local TABS = { x = 23, y = -24, level = 10 }
-local NEW_SET_PAD = 14
-local SITUATIONS = { textX = 29, textY = -75, defaultsX = -29, defaultsY = -72 }
+local ITEM_ART = { 'Border', 'BorderHighlight', 'StateTexture' }
+local SET_ART = { 'Border', 'Highlight', 'TransmogStateTexture' }
+local DISPLAY_ICON_SCALE = 0.8
 
 local context = Skin.Define('transmog', {
 	name = 'Transmogrify',
@@ -24,72 +15,86 @@ local context = Skin.Define('transmog', {
 	icon = 'Interface/Icons/INV_Arcane_Orb',
 	newLook = true,
 })
-local Hook = context.Hook
+local Hook, Keep = context.Hook, context.Keep
 local Fade, FadeRegions, FadeKeys = context.Fade, context.FadeRegions, context.FadeKeys
-local Shell, Button, Card, CheckBox = context.Shell, context.Button, context.Card, context.CheckBox
-local TextDropdown, EditBox, ScrollBar = context.TextDropdown, context.EditBox, context.ScrollBar
-local Body, Title, Keep, Paging = context.Body, context.Title, context.Keep, context.Paging
+local Button, Card, TextDropdown = context.Button, context.Card, context.TextDropdown
+local Body, Title = context.Body, context.Title
 
-local function ActiveIconEdge(icon, active)
-	if active then
+local function Place(region, ...)
+	region:ClearAllPoints()
+	region:SetPoint(...)
+end
+
+local function Toggle(toggle)
+	context.CheckBox(toggle.Checkbox)
+	Body(toggle.Text)
+end
+
+local function MarkIcon(icon, isMarked)
+	if isMarked then
 		Skin.SetIconEdgeColor(icon, unpack(Skin.SELECTED_COLOR))
 	else
 		Skin.SetIconEdgeColor(icon)
 	end
 end
 
-local function PaintOutfit(entry)
-	local button = entry.OutfitButton
+local function PaintOutfit(outfit)
+	local button, icon = outfit.OutfitButton, outfit.OutfitIcon
 	local text = button.TextContent
-	local selected = button.Selected:IsShown()
-	Skin.SetActiveEdge(button, selected)
-	Skin.TipFont(text.Name, selected and 'title' or 'body')
+	local isSelected = button.Selected:IsShown()
+	Skin.SetActiveEdge(button, isSelected)
+	Skin.TipFont(text.Name, isSelected and 'title' or 'body')
 	Skin.TipFont(text.SituationInfo, 'label')
+	-- new font, new line heights
 	text:Layout()
-	ActiveIconEdge(entry.OutfitIcon.Icon, entry.OutfitIcon.OverlayActive:IsShown())
+	MarkIcon(icon.Icon, icon.OverlayActive:IsShown())
 end
 
-local function SkinOutfit(entry)
-	local icon = entry.OutfitIcon
-	if not entry._buiOutfit then
-		entry._buiOutfit = true
+local function SkinOutfit(outfit)
+	local button, icon = outfit.OutfitButton, outfit.OutfitIcon
+	if not outfit._buiOutfit then
+		outfit._buiOutfit = true
 		Skin.SquareIcon(icon, icon.Icon)
-		Hook(entry, 'SetSelected', PaintOutfit)
+		Hook(outfit, 'SetSelected', PaintOutfit)
 	end
 	Fade(icon.Border)
 	Fade(icon.OverlayActive)
 	Fade(icon:GetHighlightTexture())
-	FadeKeys(entry.OutfitButton, OUTFIT_ART)
-	Card(entry.OutfitButton)
-	PaintOutfit(entry)
+	FadeKeys(button, OUTFIT_ART)
+	Card(button)
+	PaintOutfit(outfit)
 end
 
 local function SkinOutfits(outfits)
+	local spell, list = outfits.ShowEquippedGearSpellFrame, outfits.OutfitList
 	FadeRegions(outfits)
+	FadeRegions(outfits.MoneyFrame)
 	Body(outfits.UsableDiscountText)
-	local spell = outfits.ShowEquippedGearSpellFrame
+
 	Fade(spell.Button.Border)
 	Fade(spell.OverlayFX.OverlayActive)
 	Skin.SquareIcon(spell.Button, spell.Button.Icon)
 	Title(spell.Label)
-	FadeRegions(outfits.OutfitList)
-	ScrollBar(outfits.OutfitList.ScrollBar)
-	Skin.SweepScrollBox(outfits.OutfitList.ScrollBox, context.Guard(SkinOutfit))
-	local purchase = outfits.PurchaseOutfitButton
-	Keep(purchase.Icon)
-	Button(purchase)
+
+	FadeRegions(list)
+	context.ScrollBar(list.ScrollBar)
+	Skin.SweepScrollBox(list.ScrollBox, context.Guard(SkinOutfit))
+
+	Keep(outfits.PurchaseOutfitButton.Icon)
+	Button(outfits.PurchaseOutfitButton)
 	Button(outfits.SaveOutfitButton)
-	FadeRegions(outfits.MoneyFrame)
 end
 
 local function PaintSlot(slot)
-	ActiveIconEdge(slot.Icon, slot.SelectedFrame:IsShown())
+	MarkIcon(slot.Icon, slot.SelectedFrame:IsShown())
 end
 
 local function SkinSlot(slot)
 	if not slot._buiSlot then
 		slot._buiSlot = true
-		for _, key in ipairs(SLOT_KEEP_KEYS) do Keep(slot[key]) end
+		Keep(slot.Icon)
+		Keep(slot.DisabledIcon)
+		Keep(slot.HiddenVisualIcon)
 		Skin.SquareIcon(slot, slot.Icon, 1)
 		Hook(slot, 'SetSelected', PaintSlot)
 	end
@@ -98,79 +103,72 @@ local function SkinSlot(slot)
 	PaintSlot(slot)
 end
 
-local function SweepSlots(preview)
-	for _, key in ipairs(SLOT_POOLS) do
-		for slot in preview[key]:EnumerateActive() do SkinSlot(slot) end
-	end
+local function SkinSlots(preview)
+	for slot in preview.CharacterAppearanceSlotFramePool:EnumerateActive() do SkinSlot(slot) end
+	for slot in preview.CharacterIllusionSlotFramePool:EnumerateActive() do SkinSlot(slot) end
 end
 
 local function SkinPreview(preview)
+	local options, clear = preview.ToggleOptions, preview.ClearAllPendingButton
 	FadeRegions(preview)
 	Fade(preview.Gradients)
-	for _, key in ipairs(TOGGLE_KEYS) do
-		local toggle = preview.ToggleOptions[key]
-		CheckBox(toggle.Checkbox)
-		Body(toggle.Text)
+	Toggle(options.HideIgnoredToggle)
+	Toggle(options.SheatheWeaponToggle)
+	Toggle(options.PreviewedWeaponToggle)
+	Keep(clear.Icon)
+	Button(clear)
+	SkinSlots(preview)
+end
+
+local function EachDisplayButton(items, Act)
+	for _, button in ipairs({ items.DisplayTypes:GetChildren() }) do
+		if button.StateTexture then Act(button) end
 	end
-	Keep(preview.ClearAllPendingButton.Icon)
-	Button(preview.ClearAllPendingButton)
-	SweepSlots(preview)
+end
+
+local function PaintDisplayButton(button)
+	button:GetNormalTexture():SetAlpha(0)
+	Skin.TipButtonFonts(button)
+	Skin.SetActiveEdge(button, button.StateTexture:IsShown())
 end
 
 local function PaintDisplayButtons(items)
-	for _, button in ipairs({ items.DisplayTypes:GetChildren() }) do
-		if button.StateTexture then
-			button:GetNormalTexture():SetAlpha(0)
-			Skin.TipButtonFonts(button)
-			Skin.SetActiveEdge(button, button.StateTexture:IsShown())
-		end
-	end
+	EachDisplayButton(items, PaintDisplayButton)
 end
 
-local function SkinDisplayButtons(items)
-	for _, button in ipairs({ items.DisplayTypes:GetChildren() }) do
-		if button.StateTexture then
-			Button(button)
-			Fade(button.StateTexture)
-			local iconFrame = button.IconFrame
-			Fade(iconFrame.Border)
-			iconFrame:SetScale(DISPLAY_ICON.scale)
-			iconFrame:ClearAllPoints()
-			iconFrame:SetPoint('LEFT', button, 'LEFT', DISPLAY_ICON.x / DISPLAY_ICON.scale, 0)
-			button.Text:SetPoint('LEFT', button, 'LEFT', DISPLAY_ICON.textX, 1)
-		end
-	end
-	PaintDisplayButtons(items)
-end
-
-local function SkinFilterRow(paged, tabs)
-	local filter, search = paged.FilterButton, paged.SearchBox
-	if not filter then return end
-	TextDropdown(filter)
-	local text = filter.Text
-	text:ClearAllPoints()
-	text:SetPoint('LEFT', filter, 'LEFT', SEARCH.textX, 0)
-	text:SetJustifyH('LEFT')
-	EditBox(search)
-	search:SetHeight(filter:GetHeight())
-	search:ClearAllPoints()
-	search:SetPoint('LEFT', tabs, 'RIGHT', SEARCH.gap, 0)
-	search:SetPoint('RIGHT', filter, 'LEFT', -SEARCH.gap, 0)
-end
-
-local function SkinPager(paged)
-	local content = paged.PagedContent
-	Paging(content.PagingControls)
-	Body(content.NoEntriesText)
+local function SkinDisplayButton(button)
+	Button(button)
+	Fade(button.StateTexture)
+	Fade(button.IconFrame.Border)
+	button.IconFrame:SetScale(DISPLAY_ICON_SCALE)
+	Place(button.IconFrame, 'LEFT', 4 / DISPLAY_ICON_SCALE, 0)
+	button.Text:SetPoint('LEFT', 42, 1)
+	PaintDisplayButton(button)
 end
 
 local function SkinItems(items)
 	Skin.TipFont(items.ActiveSlotTitle, 'title', 1.5)
-	for _, key in ipairs(DROPDOWN_KEYS) do TextDropdown(items[key]) end
-	SkinDisplayButtons(items)
-	local toggle = items.SecondaryAppearanceToggle
-	CheckBox(toggle.Checkbox)
-	Body(toggle.Text)
+	TextDropdown(items.WeaponDropdown)
+	TextDropdown(items.WeaponSheatheDropdown)
+	EachDisplayButton(items, SkinDisplayButton)
+	Toggle(items.SecondaryAppearanceToggle)
+end
+
+local function SkinSearch(page, tabs)
+	local filter, search = page.FilterButton, page.SearchBox
+	TextDropdown(filter)
+	Place(filter.Text, 'LEFT', 8, 0)
+	filter.Text:SetJustifyH('LEFT')
+
+	context.EditBox(search)
+	search:SetHeight(filter:GetHeight())
+	Place(search, 'LEFT', tabs, 'RIGHT', 8, 0)
+	search:SetPoint('RIGHT', filter, 'LEFT', -8, 0)
+end
+
+local function SkinPages(page)
+	context.Paging(page.PagedContent.PagingControls)
+	Body(page.PagedContent.NoEntriesText)
 end
 
 local function PaintSituations(situations)
@@ -183,77 +181,76 @@ local function PaintSituations(situations)
 end
 
 local function SkinSituations(situations)
+	local description, defaults = situations.DescriptionText, situations.DefaultsButton
 	Fade(situations.Situations.Background)
 	Card(situations.Situations)
-	Body(situations.DescriptionText)
-	situations.DescriptionText:SetPoint('TOPLEFT', situations, 'TOPLEFT', SITUATIONS.textX, SITUATIONS.textY)
-	Button(situations.DefaultsButton)
-	situations.DefaultsButton:SetPoint('TOPRIGHT', situations, 'TOPRIGHT', SITUATIONS.defaultsX, SITUATIONS.defaultsY)
+	Body(description)
+	description:SetPoint('TOPLEFT', 29, -75)
+	Button(defaults)
+	defaults:SetPoint('TOPRIGHT', -29, -72)
 	Button(situations.ApplyButton)
-	CheckBox(situations.EnabledToggle.Checkbox)
+	context.CheckBox(situations.EnabledToggle.Checkbox)
 	PaintSituations(situations)
 end
 
-local function SkinWardrobe(collection)
-	FadeRegions(collection)
-	local content = collection.TabContent
+local function SkinTabs(tabs, content)
+	for _, tab in ipairs(tabs.tabs) do Fade(tab.SelectedHighlight) end
+	context.SegmentTabs(tabs)
+	Place(tabs, 'TOPLEFT', content, 23, -24)
+	tabs:SetFrameLevel(content:GetFrameLevel() + 10)
+end
+
+local function SkinWardrobe(wardrobe)
+	local content, tabs = wardrobe.TabContent, wardrobe.TabHeaders
+	local items, sets, customSets = content.ItemsFrame, content.SetsFrame, content.CustomSetsFrame
+	FadeRegions(wardrobe)
 	FadeRegions(content)
-	Shell(content)
-	local headers = collection.TabHeaders
-	for _, tab in ipairs(headers.tabs) do Fade(tab.SelectedHighlight) end
-	context.SegmentTabs(headers)
-	headers:ClearAllPoints()
-	headers:SetPoint('TOPLEFT', content, 'TOPLEFT', TABS.x, TABS.y)
-	headers:SetFrameLevel(content:GetFrameLevel() + TABS.level)
-	for _, key in ipairs(PAGED_FRAMES) do
-		local paged = content[key]
-		SkinFilterRow(paged, headers)
-		SkinPager(paged)
-	end
-	SkinItems(content.ItemsFrame)
-	local newSet = content.CustomSetsFrame.NewCustomSetButton
+	context.Shell(content)
+	SkinTabs(tabs, content)
+
+	SkinSearch(items, tabs)
+	SkinSearch(sets, tabs)
+	SkinPages(items)
+	SkinPages(sets)
+	SkinPages(customSets)
+	SkinItems(items)
+
+	local newSet = customSets.NewCustomSetButton
 	Button(newSet)
-	newSet:SetSize(math.ceil(newSet.Text:GetStringWidth()) + NEW_SET_PAD * 2, Skin.DropdownHeight())
-	newSet:ClearAllPoints()
-	newSet:SetPoint('LEFT', headers, 'RIGHT', SEARCH.gap, 0)
+	newSet:SetSize(math.ceil(newSet.Text:GetStringWidth()) + 28, Skin.DropdownHeight())
+	Place(newSet, 'LEFT', tabs, 'RIGHT', 8, 0)
 	SkinSituations(content.SituationsFrame)
 end
 
-local function SkinModel(model, art, state)
-	FadeKeys(model, art)
+local function SkinItem(model)
+	FadeKeys(model, ITEM_ART)
 	Card(model)
-	Skin.SetActiveEdge(model, model[state]:IsShown())
+	Skin.SetActiveEdge(model, model.StateTexture:IsShown())
 end
 
-local function OnItemModel(model)
-	SkinModel(model, ITEM_MODEL_ART, 'StateTexture')
+local function SkinSet(model)
+	FadeKeys(model, SET_ART)
+	Card(model)
+	Skin.SetActiveEdge(model, model.TransmogStateTexture:IsShown())
 end
 
-local function OnSetModel(model)
-	SkinModel(model, SET_MODEL_ART, 'TransmogStateTexture')
-end
-
-local function SkinFrame(frame)
-	context.Chrome(frame)
-	SkinOutfits(frame.OutfitCollection)
-	SkinPreview(frame.CharacterPreview)
-	SkinWardrobe(frame.WardrobeCollection)
-	Skin.TipIconPopup(context, frame.OutfitPopup)
-end
-
-local function InstallFrame(frame)
-	Hook(frame.CharacterPreview, 'SetupSlots', SweepSlots)
-	Hook(frame.WardrobeCollection.TabContent.ItemsFrame, 'RefreshDisplayTypeButtons', PaintDisplayButtons)
-	Hook(TransmogItemModelMixin, 'UpdateItemBorder', OnItemModel)
-	Hook(TransmogSetModelMixin, 'UpdateSet', OnSetModel)
-	Hook(TransmogCustomSetModelMixin, 'UpdateSet', OnSetModel)
-	local situations = frame.WardrobeCollection.TabContent.SituationsFrame
-	Hook(situations, 'Init', PaintSituations)
-	Hook(situations, 'Refresh', PaintSituations)
-end
-
-local function RefreshFrame(frame)
-	SweepSlots(frame.CharacterPreview)
-end
-
-context.Window('TransmogFrame', { skin = SkinFrame, show = RefreshFrame, install = InstallFrame })
+context.Window('TransmogFrame', {
+	skin = function(frame)
+		context.Chrome(frame)
+		SkinOutfits(frame.OutfitCollection)
+		SkinPreview(frame.CharacterPreview)
+		SkinWardrobe(frame.WardrobeCollection)
+		Skin.TipIconPopup(context, frame.OutfitPopup)
+	end,
+	show = function(frame) SkinSlots(frame.CharacterPreview) end,
+	install = function(frame)
+		local content = frame.WardrobeCollection.TabContent
+		Hook(frame.CharacterPreview, 'SetupSlots', SkinSlots)
+		Hook(content.ItemsFrame, 'RefreshDisplayTypeButtons', PaintDisplayButtons)
+		Hook(content.SituationsFrame, 'Init', PaintSituations)
+		Hook(content.SituationsFrame, 'Refresh', PaintSituations)
+		Hook(TransmogItemModelMixin, 'UpdateItemBorder', SkinItem)
+		Hook(TransmogSetModelMixin, 'UpdateSet', SkinSet)
+		Hook(TransmogCustomSetModelMixin, 'UpdateSet', SkinSet)
+	end,
+})
