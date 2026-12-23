@@ -43,12 +43,15 @@ function Installer.AppliedStyle()
 	return style
 end
 
+-- used to be one switch for the whole account, that still counts until a profile has its own
 function Installer.MatchesGroupFrames()
-	return BUI.db.global.installerMatchGroups
+	local matches = BUI.GetDB().unitFrames.matchGroups
+	if matches == nil then return BUI.db.global.installerMatchGroups end
+	return matches
 end
 
 function Installer.SetMatchGroupFrames(enabled)
-	BUI.db.global.installerMatchGroups = enabled
+	BUI.GetDB().unitFrames.matchGroups = enabled
 end
 
 function Installer.SyncGroupFrames()
