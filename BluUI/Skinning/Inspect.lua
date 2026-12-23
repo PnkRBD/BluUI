@@ -1,162 +1,145 @@
 local _, BUI = ...
 
-local ipairs = ipairs
-local floor = math.floor
-
-local BUILib = BluUI.BUILibClient
+local BUILib = BUI.BUILibClient
 local Skin = BUI.Skinning
 local Readout = Skin.Readout
-local IsSecretValue = BUI.Tools.IsSecretValue
+local IsSecret = BUI.Tools.IsSecretValue
 
-local BOTTOM_TAB_COUNT = 3
-local PVP_TALENT_SLOT_COUNT = 3
-local SLOT_NAMES = {
-	'Head', 'Neck', 'Shoulder', 'Back', 'Chest', 'Shirt', 'Tabard', 'Wrist',
-	'Hands', 'Waist', 'Legs', 'Feet', 'Finger0', 'Finger1', 'Trinket0', 'Trinket1',
-	'MainHand', 'SecondaryHand',
+local SLOTS = {
+	{ name = 'Head', side = 'RIGHT', enchant = true },
+	{ name = 'Neck', side = 'RIGHT' },
+	{ name = 'Shoulder', side = 'RIGHT', enchant = true },
+	{ name = 'Back', side = 'RIGHT' },
+	{ name = 'Chest', side = 'RIGHT', enchant = true },
+	{ name = 'Shirt', side = 'RIGHT', cosmetic = true },
+	{ name = 'Tabard', side = 'RIGHT', cosmetic = true },
+	{ name = 'Wrist', side = 'RIGHT' },
+	{ name = 'Hands', side = 'LEFT' },
+	{ name = 'Waist', side = 'LEFT' },
+	{ name = 'Legs', side = 'LEFT', enchant = true },
+	{ name = 'Feet', side = 'LEFT', enchant = true },
+	{ name = 'Finger0', side = 'LEFT', enchant = true },
+	{ name = 'Finger1', side = 'LEFT', enchant = true },
+	{ name = 'Trinket0', side = 'LEFT' },
+	{ name = 'Trinket1', side = 'LEFT' },
+	{ name = 'MainHand', side = 'LEFT', enchant = true },
+	{ name = 'SecondaryHand', side = 'RIGHT', enchant = 'weapon' },
 }
-local SLOT_CONTENT_KEYS = { 'icon', 'IconOverlay', 'IconOverlay2', 'searchOverlay' }
-local PVP_STAT_KEYS = { 'RatedBG', 'Arena2v2', 'Arena3v3', 'RatedSoloShuffle', 'RatedBGBlitz' }
-local PVP_STAT_LABEL_KEYS = { 'RatingLabel', 'RecordLabel' }
-local PVP_STAT_VALUE_KEYS = { 'Rating', 'Record' }
-local GUILD_TEXT_KEYS = { 'guildRealmName', 'guildLevel', 'guildNumMembers' }
-local GUILD_POINTS_ART = { 'LeftCap', 'RightCap' }
-local ILVL_SIZE = 11
-local TRACK_SIZE = 10
-local ILVL_ALPHA = 0.9
-local TRACK_ALPHA = 0.6
-local LABEL_GAP_X = 5
-local LABEL_LINE_Y = 13
-local GEM_SIZE = 14
-local GEM_PAD = 1
-local GEM_INSET = 2
-local READOUT_SIZE = 24
-local READOUT_INSET_X = 8
-local READOUT_TOP = -20
-local READOUT_REACH_X = 110
-local READOUT_BOTTOM = -67
-local TOTAL_LEVEL_COLOR = { 1, 0.82, 0, 1 }
-local SCALE_SETTING = 'inspectScale'
-local ENCHANT_SIZE = 9
-local ENCHANT_NAME_W = 100
-local ENCHANT_HOVER_H = 14
-local OVERLAY_LEVEL_BUMP = 20
-local SLOT_INFO = {
-	Head = { col = 'left', enchant = true },
-	Neck = { col = 'left' },
-	Shoulder = { col = 'left', enchant = true },
-	Back = { col = 'left' },
-	Chest = { col = 'left', enchant = true },
-	Shirt = { col = 'left', cosmetic = true },
-	Tabard = { col = 'left', cosmetic = true },
-	Wrist = { col = 'left' },
-	Hands = { col = 'right' },
-	Waist = { col = 'right' },
-	Legs = { col = 'right', enchant = true },
-	Feet = { col = 'right', enchant = true },
-	Finger0 = { col = 'right', enchant = true },
-	Finger1 = { col = 'right', enchant = true },
-	Trinket0 = { col = 'right' },
-	Trinket1 = { col = 'right' },
-	MainHand = { col = 'mainhand', enchant = true },
-	SecondaryHand = { col = 'offhand', enchant = 'weapon' },
-}
+local SLOT_CONTENT = { 'icon', 'IconOverlay', 'IconOverlay2', 'searchOverlay' }
+local LABEL = { gap = 5, line = 13, enchantWidth = 100 }
+local GEMS = { size = 14, pad = 1, inset = 2 }
+local PVP_BRACKETS = { 'RatedBG', 'Arena2v2', 'Arena3v3', 'RatedSoloShuffle', 'RatedBGBlitz' }
 
-local SLOT_HOVER_ALPHA = 0.22
-local GUILD_NAME_SCALE = 1.5
-local HONOR_LEVEL_SCALE = 1.2
-
-local skinned = false
 local slotButtons = {}
-local totalLevelText, ratingText
-local overlay
+local overlay, itemLevelText, ratingText
+local isSkinned = false
 
 local context = Skin.Define('inspect', {
 	name = 'Inspect',
 	description = 'The inspect window: dark shell, library tabs, framed equipment slots with quality edges and item levels, their M+ rating, flat PvP ratings and guild panel. Preview needs an inspectable target.',
 	icon = 'Interface/Icons/INV_Misc_Spyglass_03',
 })
-local Enabled = context.Enabled
-local Fade, FadeRegions, FadeKeys = context.Fade, context.FadeRegions, context.FadeKeys
-local Shell, Button = context.Shell, context.Button
-local Face, Title, Body = context.Face, context.Title, context.Body
-local RowHighlight = Skin.RowHighlight
+local Fade, Body = context.Fade, context.Body
 
-local function SlotSides(info)
-	if info.col == 'left' or info.col == 'offhand' then return 'RIGHT', 'LEFT' end
-	return 'LEFT', 'RIGHT'
-end
-
-local function IsSlotContent(button, region)
-	for _, key in ipairs(SLOT_CONTENT_KEYS) do
-		if button[key] == region then return true end
-	end
-	return region == button:GetHighlightTexture()
-end
-
-local function FadeSlotArt(button)
-	for _, region in ipairs({ button:GetRegions() }) do
-		if region:IsObjectType('Texture') and not region.__buiSkin and not IsSlotContent(button, region) then Fade(region) end
-	end
-end
-
-local function CreateReadout(side)
-	local text = overlay:CreateFontString(nil, 'OVERLAY', nil, 7)
-	text:SetShadowColor(0, 0, 0, 0)
-	BUI.SetFont(text, BUILib.Font, READOUT_SIZE, 'OUTLINE')
-	text:SetJustifyH(side)
-	text:SetJustifyV('MIDDLE')
-	local anchor, corner = _G.InspectPaperDollItemsFrame, 'TOP' .. side
-	local sign = side == 'RIGHT' and -1 or 1
-	text:SetPoint(corner, anchor, corner, sign * READOUT_INSET_X, READOUT_TOP)
-	text:SetPoint(side == 'RIGHT' and 'BOTTOMLEFT' or 'BOTTOMRIGHT', anchor, corner, sign * READOUT_REACH_X, READOUT_BOTTOM)
-	return text
-end
-
-local function UpdateTotalLevel()
-	local unit = _G.InspectFrame.unit
-	local level = unit and C_PaperDollInfo.GetInspectItemLevel(unit)
-	if level and not IsSecretValue(level) and level > 0 then
-		totalLevelText:SetText(floor(level + 0.5))
-	else
-		totalLevelText:SetText('')
-	end
-end
-
-local function UpdateRating()
-	local unit = _G.InspectFrame.unit
-	local summary = unit and C_PlayerInfo.GetPlayerMythicPlusRatingSummary(unit)
-	local score = summary and summary.currentSeasonScore
-	if score and not IsSecretValue(score) and score > 0 then
-		ratingText:SetText(floor(score))
-		ratingText:SetTextColor(BUI.Tools.DungeonScoreColor(score):GetRGB())
-	else
-		ratingText:SetText('')
-	end
+local function Settings()
+	return BUI.GetDB().skinning
 end
 
 local function ApplyScale()
-	_G.InspectFrame:SetScale(BUI.GetDB().skinning[SCALE_SETTING] / 100)
+	InspectFrame:SetScale(Settings().inspectScale / 100)
 end
 
-local function ColorSlotEdges(button)
-	local unit = _G.InspectFrame.unit
-	if button.hasItem and unit then
-		Skin.SetIconEdgeColor(button.icon, Skin.QualityColor(GetInventoryItemID(unit, button:GetID())))
+local function IsKnown(value)
+	return value and not IsSecret(value) and value > 0
+end
+
+local function UpdateItemLevel()
+	local unit = InspectFrame.unit
+	local level = unit and C_PaperDollInfo.GetInspectItemLevel(unit)
+	itemLevelText:SetText(IsKnown(level) and math.round(level) or '')
+end
+
+local function UpdateRating()
+	local unit = InspectFrame.unit
+	local summary = unit and C_PlayerInfo.GetPlayerMythicPlusRatingSummary(unit)
+	local score = summary and summary.currentSeasonScore
+	if not IsKnown(score) then
+		ratingText:SetText('')
+		return
+	end
+	ratingText:SetText(math.floor(score))
+	ratingText:SetTextColor(BUI.Tools.DungeonScoreColor(score):GetRGB())
+end
+
+local function ColorEdge(button)
+	if button.hasItem and InspectFrame.unit then
+		Skin.SetIconEdgeColor(button.icon, Skin.QualityColor(GetInventoryItemID(InspectFrame.unit, button:GetID())))
 	else
 		Skin.SetIconEdgeColor(button.icon)
 	end
 end
 
-local gemMetrics = { size = GEM_SIZE, pad = GEM_PAD, inset = GEM_INSET }
+local function PaintEnchant(labels, unit, slotID, enchant, canEnchant)
+	local hover = labels.hover
+	if enchant ~= '' then
+		Readout.PaintEnchant(labels.enchant, hover, enchant)
+		hover.unit, hover.slot = unit, slotID
+		hover:Show()
+	elseif canEnchant and Readout.AtEnchantLevel(unit) then
+		Readout.PaintMissingEnchant(labels.enchant, hover)
+		hover.unit = nil
+		hover:Show()
+	else
+		labels.enchant:SetText('')
+		hover:Hide()
+	end
+end
 
+local function ClearLabels(labels)
+	labels.level:SetText('')
+	labels.track:SetText('')
+	labels.enchant:SetText('')
+	labels.hover:Hide()
+	Readout.RefreshGems(labels, nil, GEMS)
+end
 
-local function EnchantTooltip(self)
-	GameTooltip:SetOwner(self, self.anchor)
-	if self.unit and self.slot and GetInventoryItemLink(self.unit, self.slot) then
-		GameTooltip:SetInventoryItem(self.unit, self.slot)
-	elseif self.tooltip and self.tooltip ~= '' then
-		GameTooltip:SetText(self.tooltip, 1, 1, 1, 1, true)
+local function UpdateLabels(button)
+	local labels, slot = button._buiLabels, button._buiInfo
+	local unit, slotID = InspectFrame.unit, button:GetID()
+	local link = button.hasItem and unit and GetInventoryItemLink(unit, slotID)
+	if not link or slot.cosmetic then return ClearLabels(labels) end
+
+	local canEnchant = Readout.CanHaveEnchant(slot, link)
+	local track, trackColor, enchant = Readout.Read(unit, slotID, link, canEnchant, slot.side == 'LEFT')
+	local red, green, blue = unpack(trackColor or { Skin.QualityColor(link) })
+
+	local level = C_Item.GetDetailedItemLevelInfo(link)
+	labels.level:SetText(IsKnown(level) and level or '')
+	labels.level:SetTextColor(red, green, blue, 0.9)
+	labels.track:SetText(track or '')
+	labels.track:SetTextColor(red, green, blue, 0.6)
+	PaintEnchant(labels, unit, slotID, enchant, canEnchant)
+	Readout.RefreshGems(labels, link, GEMS)
+end
+
+local function RefreshSlot(button)
+	if not button._buiLabels then return end
+	ColorEdge(button)
+	UpdateLabels(button)
+end
+
+local function RefreshReadouts()
+	for _, button in ipairs(slotButtons) do RefreshSlot(button) end
+	UpdateItemLevel()
+	UpdateRating()
+end
+
+local function ShowEnchantTip(hover)
+	GameTooltip:SetOwner(hover, hover.anchor)
+	if hover.unit and GetInventoryItemLink(hover.unit, hover.slot) then
+		GameTooltip:SetInventoryItem(hover.unit, hover.slot)
+	elseif hover.tooltip ~= '' then
+		GameTooltip:SetText(hover.tooltip, 1, 1, 1, 1, true)
 	else
 		GameTooltip:Hide()
 		return
@@ -164,147 +147,111 @@ local function EnchantTooltip(self)
 	GameTooltip:Show()
 end
 
-local function CreateSlotLabels(button, info)
-	local outer, inner = SlotSides(info)
-	local offsetX = LABEL_GAP_X * (outer == 'RIGHT' and 1 or -1)
-	local labels = { button = button, gems = {} }
+-- outer is the side of the slot the text sits on, the text itself leans back towards the slot
+local function PlaceLabel(region, button, outer, y)
+	local inner = outer == 'RIGHT' and 'LEFT' or 'RIGHT'
+	region:SetPoint(inner, button, outer, outer == 'RIGHT' and LABEL.gap or -LABEL.gap, y)
+	return inner
+end
 
-	labels.ilvl = overlay:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(labels.ilvl, BUILib.Font, ILVL_SIZE, '')
-	labels.ilvl:SetJustifyH(inner)
-	labels.ilvl:SetPoint(inner, button, outer, offsetX, LABEL_LINE_Y)
+local function SlotText(button, outer, y, size)
+	local text = overlay:CreateFontString(nil, 'OVERLAY')
+	BUI.SetFont(text, BUILib.Font, size, '')
+	text:SetJustifyH(PlaceLabel(text, button, outer, y))
+	return text
+end
 
-	labels.track = overlay:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(labels.track, BUILib.Font, TRACK_SIZE, '')
-	labels.track:SetJustifyH(inner)
-	labels.track:SetPoint(inner, button, outer, offsetX, 0)
+local function EnchantHover(button, outer)
+	local hover = CreateFrame('Frame', nil, overlay)
+	hover:SetSize(LABEL.enchantWidth, 14)
+	PlaceLabel(hover, button, outer, -LABEL.line)
+	hover:EnableMouse(true)
+	hover.anchor = 'ANCHOR_' .. outer
+	hover:SetScript('OnEnter', ShowEnchantTip)
+	hover:SetScript('OnLeave', GameTooltip_Hide)
+	return hover
+end
 
-	labels.enchant = overlay:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(labels.enchant, BUILib.Font, ENCHANT_SIZE, '')
-	labels.enchant:SetJustifyH(inner)
+local function SlotLabels(button, outer)
+	local labels = {
+		button = button,
+		gems = {},
+		level = SlotText(button, outer, LABEL.line, 11),
+		track = SlotText(button, outer, 0, 10),
+		enchant = SlotText(button, outer, -LABEL.line, 9),
+		hover = EnchantHover(button, outer),
+	}
 	labels.enchant:SetWordWrap(false)
-	labels.enchant:SetWidth(ENCHANT_NAME_W)
-	labels.enchant:SetPoint(inner, button, outer, offsetX, -LABEL_LINE_Y)
-
-	labels.hover = CreateFrame('Frame', nil, overlay)
-	labels.hover:SetSize(ENCHANT_NAME_W, ENCHANT_HOVER_H)
-	labels.hover:SetPoint(inner, button, outer, offsetX, -LABEL_LINE_Y)
-	labels.hover:EnableMouse(true)
-	labels.hover.anchor = outer == 'RIGHT' and 'ANCHOR_RIGHT' or 'ANCHOR_LEFT'
-	labels.hover:SetScript('OnEnter', EnchantTooltip)
-	labels.hover:SetScript('OnLeave', function() GameTooltip:Hide() end)
-	labels.hover:Hide()
-
+	labels.enchant:SetWidth(LABEL.enchantWidth)
 	return labels
 end
 
-local function UpdateSlotLabels(button)
-	local labels, info = button._buiLabels, button._buiInfo
-	local unit = _G.InspectFrame.unit
-	local slotID = button:GetID()
-	local link = button.hasItem and unit and GetInventoryItemLink(unit, slotID)
-
-	if not link or info.cosmetic then
-		labels.ilvl:SetText('')
-		labels.track:SetText('')
-		labels.enchant:SetText('')
-		labels.hover:Hide()
-		Readout.RefreshGems(labels, nil, gemMetrics)
-		return
-	end
-
-	local canEnchant = Readout.CanHaveEnchant(info, link)
-	local trackText, trackColor, enchant = Readout.Read(unit, slotID, link, canEnchant, labels.track:GetJustifyH() == 'RIGHT')
-	local red, green, blue
-	if trackColor then
-		red, green, blue = trackColor[1], trackColor[2], trackColor[3]
-	else
-		red, green, blue = Skin.QualityColor(link)
-	end
-
-	local level = C_Item.GetDetailedItemLevelInfo(link)
-	if level and not IsSecretValue(level) and level > 0 then
-		labels.ilvl:SetText(level)
-	else
-		labels.ilvl:SetText('')
-	end
-	labels.ilvl:SetTextColor(red, green, blue, ILVL_ALPHA)
-
-	labels.track:SetText(trackText or '')
-	labels.track:SetTextColor(red, green, blue, TRACK_ALPHA)
-
-	if enchant ~= '' then
-		Readout.PaintEnchant(labels.enchant, labels.hover, enchant)
-		labels.hover.unit, labels.hover.slot = unit, slotID
-		labels.hover:Show()
-	elseif canEnchant and Readout.AtEnchantLevel(unit) then
-		Readout.PaintMissingEnchant(labels.enchant, labels.hover)
-		labels.hover.unit, labels.hover.slot = nil, nil
-		labels.hover:Show()
-	else
-		labels.enchant:SetText('')
-		labels.hover:Hide()
-	end
-
-	Readout.RefreshGems(labels, link, gemMetrics)
-end
-
-local function RefreshSlot(button)
-	if not Enabled() or not button._buiSlot then return end
-	ColorSlotEdges(button)
-	UpdateSlotLabels(button)
-end
-
-local function SkinSlot(button, info)
-	if not button._buiSlot then
-		button._buiSlot = true
-		button._buiInfo = info
-		slotButtons[#slotButtons + 1] = button
-		Skin.SquareIcon(button, button.icon)
+local function SkinSlot(slot)
+	local button = _G['Inspect' .. slot.name .. 'Slot']
+	if not button._buiLabels then
 		local highlight = button:GetHighlightTexture()
-		if highlight then
-			highlight:SetBlendMode('BLEND')
-			RowHighlight(button, SLOT_HOVER_ALPHA)
-		end
+		highlight:SetBlendMode('BLEND')
+		Skin.RowHighlight(button, 0.22)
+		Skin.SquareIcon(button, button.icon)
 		Skin.TipCount(button.Count)
-		button._buiLabels = CreateSlotLabels(button, info)
+
+		context.Keep(highlight)
+		for _, key in ipairs(SLOT_CONTENT) do context.Keep(button[key]) end
+		button._buiInfo, button._buiLabels = slot, SlotLabels(button, slot.side)
+		table.insert(slotButtons, button)
 	end
-	FadeSlotArt(button)
+	context.FadeRegions(button)
 	RefreshSlot(button)
 end
 
-local function SkinPaperDoll(paperDoll)
-	overlay = overlay or CreateFrame('Frame', nil, paperDoll)
-	overlay:SetAllPoints()
-	overlay:SetFrameLevel(paperDoll:GetFrameLevel() + OVERLAY_LEVEL_BUMP)
-	gemMetrics.parent = overlay
-	if not totalLevelText then
-		totalLevelText = CreateReadout('RIGHT')
-		totalLevelText:SetTextColor(TOTAL_LEVEL_COLOR[1], TOTAL_LEVEL_COLOR[2], TOTAL_LEVEL_COLOR[3], TOTAL_LEVEL_COLOR[4])
-		ratingText = CreateReadout('LEFT')
-	end
-	Body(_G.InspectLevelText)
-	Button(paperDoll.ViewButton)
-	FadeRegions(_G.InspectModelFrame)
-	for _, slotName in ipairs(SLOT_NAMES) do SkinSlot(_G['Inspect' .. slotName .. 'Slot'], SLOT_INFO[slotName]) end
+local function CornerText(side)
+	local anchor, corner = InspectPaperDollItemsFrame, 'TOP' .. side
+	local sign = side == 'RIGHT' and -1 or 1
+	local text = overlay:CreateFontString(nil, 'OVERLAY', nil, 7)
+	BUI.SetFont(text, BUILib.Font, 24, 'OUTLINE')
+	text:SetJustifyH(side)
+	text:SetJustifyV('MIDDLE')
+	text:SetPoint(corner, anchor, corner, sign * 8, -20)
+	text:SetPoint(side == 'RIGHT' and 'BOTTOMLEFT' or 'BOTTOMRIGHT', anchor, corner, sign * 110, -67)
+	return text
 end
 
+local function BuildOverlay()
+	overlay = CreateFrame('Frame', nil, InspectPaperDollFrame)
+	overlay:SetAllPoints()
+	GEMS.parent = overlay
+	itemLevelText = CornerText('RIGHT')
+	itemLevelText:SetTextColor(1, 0.82, 0, 1)
+	ratingText = CornerText('LEFT')
+end
+
+local function SkinPaperDoll()
+	if not overlay then BuildOverlay() end
+	overlay:SetFrameLevel(InspectPaperDollFrame:GetFrameLevel() + 20)
+	Body(InspectLevelText)
+	context.Button(InspectPaperDollFrame.ViewButton)
+	context.FadeRegions(InspectModelFrame)
+	for _, slot in ipairs(SLOTS) do SkinSlot(slot) end
+end
+
+-- Blizzard's talents button sits on the character, we line it up with the tabs
 local function TalentsTab()
-	local button = _G.InspectPaperDollItemsFrame.InspectTalents
-	local reference = _G.InspectFrameTab1
-	button:SetParent(_G.InspectFrame)
-	button:SetHeight(reference:GetHeight())
-	button:SetFrameLevel(reference:GetFrameLevel())
+	local button = InspectPaperDollItemsFrame.InspectTalents
+	button:SetParent(InspectFrame)
+	button:SetHeight(InspectFrameTab1:GetHeight())
+	button:SetFrameLevel(InspectFrameTab1:GetFrameLevel())
 	return button
 end
 
-local function SkinPvpStat(stat)
-	Title(stat.BGType)
-	for _, key in ipairs(PVP_STAT_LABEL_KEYS) do Skin.TipFont(stat[key], 'label') end
-	for _, key in ipairs(PVP_STAT_VALUE_KEYS) do Body(stat[key]) end
+local function SkinBracket(bracket)
+	context.Title(bracket.BGType)
+	Skin.TipFont(bracket.RatingLabel, 'label')
+	Skin.TipFont(bracket.RecordLabel, 'label')
+	Body(bracket.Rating)
+	Body(bracket.Record)
 end
 
-local function SkinPvpTalentSlot(slot)
+local function SkinPvpTalent(slot)
 	Fade(slot.Shadow)
 	Fade(slot.Border)
 	if slot._buiPvpSlot then return end
@@ -312,98 +259,84 @@ local function SkinPvpTalentSlot(slot)
 	Skin.SquareIcon(slot, slot.Texture)
 end
 
-local function SkinPvp(pvp)
+local function SkinPvp()
+	local pvp = InspectPVPFrame
 	Fade(pvp.BG)
 	Body(pvp.HKs)
-	Skin.TipFont(pvp.HonorLevel, 'title', HONOR_LEVEL_SCALE)
-	for _, key in ipairs(PVP_STAT_KEYS) do SkinPvpStat(pvp[key]) end
-	for slotIndex = 1, PVP_TALENT_SLOT_COUNT do SkinPvpTalentSlot(pvp['TalentSlot' .. slotIndex]) end
+	Skin.TipFont(pvp.HonorLevel, 'title', 1.2)
+	for _, key in ipairs(PVP_BRACKETS) do SkinBracket(pvp[key]) end
+	for _, slot in ipairs(pvp.Slots) do SkinPvpTalent(slot) end
 end
 
-local function SkinGuild(guild)
-	Fade(_G.InspectGuildFrameBG)
-	Skin.TipFont(guild.guildName, 'title', GUILD_NAME_SCALE)
-	for _, key in ipairs(GUILD_TEXT_KEYS) do Body(guild[key]) end
-	FadeKeys(guild.Points, GUILD_POINTS_ART)
-	Face(guild.Points.SumText)
+local function SkinGuild()
+	local guild = InspectGuildFrame
+	Fade(InspectGuildFrameBG)
+	Skin.TipFont(guild.guildName, 'title', 1.5)
+	Body(guild.guildRealmName)
+	Body(guild.guildLevel)
+	Body(guild.guildNumMembers)
+	context.FadeKeys(guild.Points, { 'LeftCap', 'RightCap' })
+	context.Face(guild.Points.SumText)
 end
 
-local function SkinMainFrame(frame)
+local function SkinWindow(frame)
+	isSkinned = true
 	context.Chrome(frame)
-	Shell(frame.Inset)
-	local tabs = {}
-	for tabIndex = 1, BOTTOM_TAB_COUNT do tabs[tabIndex] = _G['InspectFrameTab' .. tabIndex] end
-	tabs[#tabs + 1] = TalentsTab()
-	Skin.RegisterTabStrip(frame, tabs, context)
+	context.Shell(frame.Inset)
+	Skin.RegisterTabStrip(frame, { InspectFrameTab1, InspectFrameTab2, InspectFrameTab3, TalentsTab() }, context)
+	SkinPaperDoll()
+	SkinPvp()
+	SkinGuild()
 end
 
-local function ShowSlotLabels(shown)
-	for _, button in ipairs(slotButtons) do
-		local labels = button._buiLabels
-		labels.ilvl:SetShown(shown)
-		labels.track:SetShown(shown)
-		labels.enchant:SetShown(shown)
-		if not shown then
-			labels.hover:Hide()
-			for _, gem in ipairs(labels.gems) do gem:Hide() end
-		end
-	end
-	if totalLevelText then
-		totalLevelText:SetShown(shown)
-		ratingText:SetShown(shown)
-	end
+local RefreshLoadedItems = BUI.Dispatcher.New(function()
+	if isSkinned and InspectFrame:IsShown() then RefreshReadouts() end
+end)
+
+local function StopWaitingForItems()
+	BUI.Events:Unregister('GET_ITEM_INFO_RECEIVED', 'Skin.InspectLevels')
 end
 
-local function SkinFrame(frame)
-	skinned = true
-	SkinMainFrame(frame)
-	SkinPaperDoll(_G.InspectPaperDollFrame)
-	SkinPvp(_G.InspectPVPFrame)
-	SkinGuild(_G.InspectGuildFrame)
-end
-
-local function RefreshReadouts()
-	for _, button in ipairs(slotButtons) do RefreshSlot(button) end
-	UpdateTotalLevel()
-	UpdateRating()
-end
-
-local function RefreshFrame(frame)
-	ShowSlotLabels(true)
+local function RefreshWindow(frame)
+	BUI.Events:Register('GET_ITEM_INFO_RECEIVED', 'Skin.InspectLevels', RefreshLoadedItems)
+	overlay:Show()
 	RefreshReadouts()
 	ApplyScale()
 	Skin.RefreshTabStrip(frame)
 end
 
-local function ClearModelOverlay(model)
-	if model == _G.InspectModelFrame then model.BackgroundOverlay:SetAlpha(0) end
+local function OnInspectReady()
+	-- anybody inspecting anything lands here, opening the window reads it all again anyway
+	if not isSkinned or not InspectFrame:IsShown() then return end
+	RefreshReadouts()
+	Skin.RefreshTabStrip(InspectFrame)
 end
 
-local function InstallFrame()
+local function InstallWindow()
 	context.Hook('InspectPaperDollItemSlotButton_Update', RefreshSlot)
-	context.Hook('SetPaperDollBackground', ClearModelOverlay)
-	BUI.Events:Register('INSPECT_READY', 'Skin.InspectLevels', function()
-		if not Enabled() or not skinned then return end
-		RefreshReadouts()
-		Skin.RefreshTabStrip(_G.InspectFrame)
+	context.Hook('SetPaperDollBackground', function(model)
+		if model == InspectModelFrame then model.BackgroundOverlay:SetAlpha(0) end
 	end)
+	BUI.Events:Register('INSPECT_READY', 'Skin.InspectLevels', context.Guard(OnInspectReady))
+	InspectFrame:HookScript('OnHide', StopWaitingForItems)
 end
 
-context.Window('InspectFrame', { skin = SkinFrame, show = RefreshFrame, install = InstallFrame, enable = ApplyScale })
+context.Window('InspectFrame', { skin = SkinWindow, show = RefreshWindow, install = InstallWindow, enable = ApplyScale })
 
 context.OnDisable(function()
-	skinned = false
-	ShowSlotLabels(false)
-	if _G.InspectFrame then _G.InspectFrame:SetScale(1) end
+	isSkinned = false
+	StopWaitingForItems()
+	if overlay then overlay:Hide() end
+	if InspectFrame then InspectFrame:SetScale(1) end
 end)
 
 context.info.settings = {
 	{
 		label = 'Scale %', min = 80, max = 150, step = 1,
-		get = function() return BUI.GetDB().skinning[SCALE_SETTING] end,
-		set = function(value)
-			BUI.GetDB().skinning[SCALE_SETTING] = value
-			if _G.InspectFrame then ApplyScale() end
+		get = function() return Settings().inspectScale end,
+		set = function(percent)
+			Settings().inspectScale = percent
+			if InspectFrame then ApplyScale() end
 		end,
 	},
 }

@@ -5,29 +5,9 @@ local ipairs = ipairs
 local BUILib = BluUI.BUILibClient
 local Skin = BUI.Skinning
 
-local KIT_TEXTURE_KEYS = { 'LeftTexture', 'RightTexture', 'BottomTexture' }
-local FEATURE_KEYS = { 'TopLeftFeature', 'BottomLeftFeature' }
-local RECT_MASK_TEXTURE = BUI.C.MEDIA_PATH .. 'solid'
-local CIRCLE_MASK_TEXTURE = BUILib.GetLibMedia('circle_mask')
-local MASK_WRAP = 'CLAMPTOBLACKADDITIVE'
-local CIRCLE_SIZE = 360
-local CIRCLE_OFFSET_X = -4
-local CIRCLE_OFFSET_Y = 8
-local CIRCLE_EDGE = 1
-local PICTURE_SUBLEVEL = -2
-local RING_SUBLEVEL = -3
-local PICTURE_EDGE = 1
-local HEADER_SCALE = 1.6
-local LABEL_SCALE = 1.2
-local FEATURE_TITLE_SCALE = 1.25
-local FEATURE_BODY_SCALE = 1
-local RIGHT_TITLE_SCALE = 2.8
-local RIGHT_BODY_SCALE = 1.1
-local QUEST_BUTTON_SCALE = 1.3
-local SHADOW_OFFSET = 1
-
-local pictures = {}
-local decor = {}
+local SQUARE = BUI.C.MEDIA_PATH .. 'solid'
+local CIRCLE = BUILib.GetLibMedia('circle_mask')
+local CIRCLE_X, CIRCLE_Y = -4, 8
 
 local context = Skin.Define('splash', {
 	name = "What's New",
@@ -35,138 +15,130 @@ local context = Skin.Define('splash', {
 	icon = 'Interface/Icons/INV_Misc_Note_06',
 	newLook = true,
 })
-local FadeRegions, Keep = context.FadeRegions, context.Keep
-local Shell, Button, Close = context.Shell, context.Button, context.Close
+local Keep, Button = context.Keep, context.Button
+
+local pictures = {}
+local edges = {}
 
 local function PictureText(fontString, kind, scale)
 	Skin.TipFont(fontString, kind, scale)
-	BUI.Pixel.ShadowText(fontString, SHADOW_OFFSET, 1)
+	BUI.Pixel.ShadowText(fontString, 1, 1)
 end
 
-local function NewMask(frame, texturePath)
+local function QuestButtonText(button)
+	PictureText(button.Text, 'title', 1.3)
+end
+
+local function Mask(frame, texture)
 	local mask = frame:CreateMaskTexture()
-	mask:SetTexture(texturePath, MASK_WRAP, MASK_WRAP)
+	mask:SetTexture(texture, 'CLAMPTOBLACKADDITIVE', 'CLAMPTOBLACKADDITIVE')
 	return mask
 end
 
+-- any of the three pictures can reach into any card, so every card gets all of them and cuts its own part out
 local function AddPictures(frame, mask)
-	for _, key in ipairs(KIT_TEXTURE_KEYS) do
-		local picture = Keep(frame:CreateTexture(nil, 'ARTWORK', nil, PICTURE_SUBLEVEL))
+	for _, key in ipairs({ 'LeftTexture', 'RightTexture', 'BottomTexture' }) do
+		local picture = Keep(frame:CreateTexture(nil, 'ARTWORK', nil, -2))
 		picture:AddMaskTexture(mask)
 		picture.source = frame[key]
-		pictures[#pictures + 1] = picture
+		table.insert(pictures, picture)
 	end
 end
 
-local function SyncPictures()
+local function FrameFeature(frame, feature)
+	local mask = Mask(frame, SQUARE)
+	mask:SetAllPoints(feature)
+	AddPictures(frame, mask)
+	Skin.TipIconFrame(frame, feature, 1)
+	for _, edge in ipairs(feature._buiIconFrame) do table.insert(edges, edge) end
+end
+
+local function FramePortrait(frame, feature)
+	local mask = Mask(frame, CIRCLE)
+	mask:SetSize(360, 360)
+	AddPictures(frame, mask)
+
+	local ringMask = Mask(frame, CIRCLE)
+	ringMask:SetSize(362, 362)
+	local ring = Keep(frame:CreateTexture(nil, 'ARTWORK', nil, -3))
+	ring:SetTexture(SQUARE)
+	BUI.Painter.Tint(ring, 'skinBorder')
+	ring:SetSize(362, 362)
+	ring:AddMaskTexture(ringMask)
+	table.insert(edges, ring)
+
+	local function Place(x, y)
+		mask:SetPoint('CENTER', feature, x, y)
+		ringMask:SetPoint('CENTER', feature, x, y)
+		ring:SetPoint('CENTER', feature, x, y)
+	end
+	Place(CIRCLE_X, CIRCLE_Y)
+
+	local Widget = BUILib.Widget
+	BUILib.Skin.PixelAlign(frame, feature, function(left, right, top, bottom, pixel)
+		local centerX, centerY = (left + right) / 2, (top + bottom) / 2
+		Place(Widget.SnapX(centerX + CIRCLE_X, pixel) - centerX, Widget.SnapY(centerY + CIRCLE_Y, pixel) - centerY)
+	end)
+end
+
+local function Build(frame)
+	local questButton = frame.RightFeature.StartQuestButton
+	FrameFeature(frame, frame.TopLeftFeature)
+	FrameFeature(frame, frame.BottomLeftFeature)
+	FramePortrait(frame, frame.RightFeature)
+	questButton:HookScript('OnEnter', QuestButtonText)
+	questButton:HookScript('OnLeave', QuestButtonText)
+end
+
+local function RefreshTexts(frame)
+	local right = frame.RightFeature
+	Skin.TipFont(frame.Header, 'title', 1.6)
+	Skin.TipFont(frame.Label, 'body', 1.2)
+	for _, feature in ipairs({ frame.TopLeftFeature, frame.BottomLeftFeature }) do
+		PictureText(feature.Title, 'title', 1.25)
+		PictureText(feature.Description, 'body', 1)
+	end
+	PictureText(right.Title, 'title', 2.8)
+	PictureText(right.Description, 'body', 1.1)
+	QuestButtonText(right.StartQuestButton)
+end
+
+local function RefreshPictures()
 	for _, picture in ipairs(pictures) do
 		local source = picture.source
-		local shown = source:IsShown() and source:GetTexture() ~= nil
-		picture:SetShown(shown)
-		if shown then
+		local isShown = source:IsShown() and source:GetTexture() ~= nil
+		picture:SetShown(isShown)
+		if isShown then
 			picture:SetTexture(source:GetTexture())
 			picture:SetTexCoord(source:GetTexCoord())
-			picture:ClearAllPoints()
 			picture:SetAllPoints(source)
 		end
 	end
 end
 
-local function SetDecorShown(shown)
-	for _, region in ipairs(decor) do region:SetShown(shown) end
-	if shown then return end
-	for _, picture in ipairs(pictures) do picture:Hide() end
-end
-
-local function FrameFeature(frame, feature)
-	local mask = NewMask(frame, RECT_MASK_TEXTURE)
-	mask:SetAllPoints(feature)
-	AddPictures(frame, mask)
-	Skin.TipIconFrame(frame, feature, PICTURE_EDGE)
-	local edges = feature._buiIconFrame
-	for edgeIndex = 1, 4 do decor[#decor + 1] = edges[edgeIndex] end
-end
-
-local function FrameCircle(frame, host)
-	local mask = NewMask(frame, CIRCLE_MASK_TEXTURE)
-	mask:SetSize(CIRCLE_SIZE, CIRCLE_SIZE)
-	mask:SetPoint('CENTER', host, 'CENTER', CIRCLE_OFFSET_X, CIRCLE_OFFSET_Y)
-	AddPictures(frame, mask)
-
-	local ringSize = CIRCLE_SIZE + CIRCLE_EDGE * 2
-	local ringMask = NewMask(frame, CIRCLE_MASK_TEXTURE)
-	ringMask:SetSize(ringSize, ringSize)
-	ringMask:SetPoint('CENTER', host, 'CENTER', CIRCLE_OFFSET_X, CIRCLE_OFFSET_Y)
-	local ring = Keep(frame:CreateTexture(nil, 'ARTWORK', nil, RING_SUBLEVEL))
-	ring:SetTexture(RECT_MASK_TEXTURE)
-	BUI.Painter.Tint(ring, 'skinBorder')
-	ring:SetSize(ringSize, ringSize)
-	ring:SetPoint('CENTER', host, 'CENTER', CIRCLE_OFFSET_X, CIRCLE_OFFSET_Y)
-	ring:AddMaskTexture(ringMask)
-	decor[#decor + 1] = ring
-	BUILib.Skin.PixelAlign(frame, host, function(left, right, top, bottom, pixel)
-		local centerX, centerY = (left + right) / 2, (top + bottom) / 2
-		local offsetX = BUILib.Widget.SnapX(centerX + CIRCLE_OFFSET_X, pixel) - centerX
-		local offsetY = BUILib.Widget.SnapY(centerY + CIRCLE_OFFSET_Y, pixel) - centerY
-		mask:SetPoint('CENTER', host, 'CENTER', offsetX, offsetY)
-		ringMask:SetPoint('CENTER', host, 'CENTER', offsetX, offsetY)
-		ring:SetPoint('CENTER', host, 'CENTER', offsetX, offsetY)
-	end)
-end
-
-local function RefreshQuestButtonText(button)
-	PictureText(button.Text, 'title', QUEST_BUTTON_SCALE)
-end
-
-local function RefreshText(frame)
-	Skin.TipFont(frame.Header, 'title', HEADER_SCALE)
-	Skin.TipFont(frame.Label, 'body', LABEL_SCALE)
-	for _, key in ipairs(FEATURE_KEYS) do
-		local feature = frame[key]
-		PictureText(feature.Title, 'title', FEATURE_TITLE_SCALE)
-		PictureText(feature.Description, 'body', FEATURE_BODY_SCALE)
-	end
-	local right = frame.RightFeature
-	PictureText(right.Title, 'title', RIGHT_TITLE_SCALE)
-	PictureText(right.Description, 'body', RIGHT_BODY_SCALE)
-	RefreshQuestButtonText(right.StartQuestButton)
-end
-
-local function Build(frame)
-	for _, key in ipairs(FEATURE_KEYS) do FrameFeature(frame, frame[key]) end
-	local right = frame.RightFeature
-	FrameCircle(frame, right)
-	local questButton = right.StartQuestButton
-	questButton:HookScript('OnEnter', RefreshQuestButtonText)
-	questButton:HookScript('OnLeave', RefreshQuestButtonText)
-end
-
-local function SkinFrame(frame)
-	FadeRegions(frame)
-	Shell(frame)
-	Close(frame.TopCloseButton)
-	Button(frame.BottomCloseButton)
-	Button(frame.RightFeature.StartQuestButton)
-end
-
-local function SkinSplash(frame)
-	if not frame._buiSplashBuilt then
-		frame._buiSplashBuilt = true
-		Build(frame)
-	end
-	SkinFrame(frame)
-end
-
-local function RefreshSplash(frame)
-	RefreshText(frame)
-	SetDecorShown(true)
-	SyncPictures()
+local function Refresh(frame)
+	RefreshTexts(frame)
+	RefreshPictures()
+	for _, edge in ipairs(edges) do edge:Show() end
 end
 
 context.Window('SplashFrame', {
-	skin = SkinSplash,
-	show = RefreshSplash,
-	install = function(frame) context.Hook(frame, 'SetupFrame', RefreshSplash) end,
+	skin = function(frame)
+		if not frame._buiSplashBuilt then
+			frame._buiSplashBuilt = true
+			Build(frame)
+		end
+		context.FadeRegions(frame)
+		context.Shell(frame)
+		context.Close(frame.TopCloseButton)
+		Button(frame.BottomCloseButton)
+		Button(frame.RightFeature.StartQuestButton)
+	end,
+	show = Refresh,
+	install = function(frame) context.Hook(frame, 'SetupFrame', Refresh) end,
 })
 
-context.OnDisable(function() SetDecorShown(false) end)
+context.OnDisable(function()
+	for _, edge in ipairs(edges) do edge:Hide() end
+	for _, picture in ipairs(pictures) do picture:Hide() end
+end)

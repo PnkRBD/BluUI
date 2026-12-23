@@ -4,10 +4,8 @@ local ipairs = ipairs
 
 local Skin = BUI.Skinning
 
-local PLATE_INSET = { left = 4, right = 4, top = 4, bottom = 3 }
+local PLATE = { left = 4, right = 4, top = 4, bottom = 3 }
 local BUTTON_ART = { 'Background', 'PushedBackground', 'Shadow', 'PushedShadow' }
-local LATENCY = { texture = 'Interface/Buttons/WHITE8X8', side = 2, bottom = 2, height = 2 }
-local BLIZZARD_LATENCY = { texture = 'Interface/MainMenuBar/UI-MainMenuBar-PerformanceBar', width = 19, height = 39, y = -2 }
 
 local context = Skin.Define('microbuttons', {
 	name = 'Micro Menu',
@@ -15,56 +13,48 @@ local context = Skin.Define('microbuttons', {
 	icon = 'Interface/Icons/INV_Misc_Gear_01',
 })
 
-local function MicroButtons()
-	local buttons = {}
-	for index, info in ipairs(MicroMenu:GenerateButtonInfos()) do buttons[index] = info.button end
-	return buttons
+local function EachButton(Act)
+	for _, entry in ipairs(MicroMenu:GenerateButtonInfos()) do Act(entry.button) end
 end
 
-local function SyncActive(button)
+local function MarkOpen(button)
 	Skin.SetActiveEdge(button, button.PushedBackground:IsShown())
 end
 
-local function LatencyBar()
-	return MainMenuMicroButton and MainMenuMicroButton.MainMenuBarPerformanceBar
-end
-
+-- blizzard's latency bar is one tall picture, ours is a thin line inside the plate
 local function PlaceLatency()
-	local bar = LatencyBar()
+	local bar = MainMenuMicroButton.MainMenuBarPerformanceBar
 	if not bar then return end
-	local button = MainMenuMicroButton
-	local y = PLATE_INSET.bottom + LATENCY.bottom
-	bar:SetTexture(LATENCY.texture)
+	bar:SetTexture('Interface/Buttons/WHITE8X8')
 	bar:ClearAllPoints()
-	bar:SetPoint('BOTTOMLEFT', button, 'BOTTOMLEFT', PLATE_INSET.left + LATENCY.side, y)
-	bar:SetPoint('BOTTOMRIGHT', button, 'BOTTOMRIGHT', -(PLATE_INSET.right + LATENCY.side), y)
-	bar:SetHeight(BUI.Pixel.PixelSizeFor(button, LATENCY.height))
+	bar:SetPoint('BOTTOMLEFT', MainMenuMicroButton, 6, 5)
+	bar:SetPoint('BOTTOMRIGHT', MainMenuMicroButton, -6, 5)
+	bar:SetHeight(BUI.Pixel.PixelSizeFor(MainMenuMicroButton, 2))
 end
 
 local function RestoreLatency()
-	local bar = LatencyBar()
+	local bar = MainMenuMicroButton.MainMenuBarPerformanceBar
 	if not bar then return end
-	bar:SetTexture(BLIZZARD_LATENCY.texture)
+	bar:SetTexture('Interface/MainMenuBar/UI-MainMenuBar-PerformanceBar')
 	bar:ClearAllPoints()
-	bar:SetPoint('BOTTOM', MainMenuMicroButton, 'BOTTOM', 0, BLIZZARD_LATENCY.y)
-	bar:SetSize(BLIZZARD_LATENCY.width, BLIZZARD_LATENCY.height)
+	bar:SetPoint('BOTTOM', MainMenuMicroButton, 0, -2)
+	bar:SetSize(19, 39)
 end
 
-local function SkinMicroMenu()
-	for _, button in ipairs(MicroButtons()) do
-		context.FadeKeys(button, BUTTON_ART)
-		context.Card(button, PLATE_INSET)
-		SyncActive(button)
-	end
-	PlaceLatency()
-end
-
-local function InstallMicroMenu()
-	for _, button in ipairs(MicroButtons()) do
-		context.Hook(button, 'SetPushed', SyncActive)
-		context.Hook(button, 'SetNormal', SyncActive)
-	end
-end
-
-context.Window('MicroMenu', { install = InstallMicroMenu, enable = SkinMicroMenu })
+context.Window('MicroMenu', {
+	install = function()
+		EachButton(function(button)
+			context.Hook(button, 'SetPushed', MarkOpen)
+			context.Hook(button, 'SetNormal', MarkOpen)
+		end)
+	end,
+	enable = function()
+		EachButton(function(button)
+			context.FadeKeys(button, BUTTON_ART)
+			context.Card(button, PLATE)
+			MarkOpen(button)
+		end)
+		PlaceLatency()
+	end,
+})
 context.OnDisable(RestoreLatency)

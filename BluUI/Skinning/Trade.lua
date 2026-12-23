@@ -5,27 +5,25 @@ local ipairs = ipairs
 local Skin = BUI.Skinning
 local BUILib = BluUI.BUILibClient
 
-local ITEM_COUNT = 7
-local PLATE_GAP = 4
-local HIGHLIGHT_ALPHA = 0.1
-local HIGHLIGHT_LEVEL_OFFSET = 6
-local ICON_HOVER_ALPHA = 0.2
-local ITEM_PREFIXES = { 'TradePlayerItem', 'TradeRecipientItem' }
-local HIGHLIGHT_PARTS = { 'Top', 'Middle', 'Bottom' }
-local COLUMNS = {
-	{ highlights = { 'TradeHighlightPlayer', 'TradeHighlightPlayerEnchant' }, insets = { 'TradePlayerItemsInset', 'TradePlayerEnchantInset' } },
-	{ highlights = { 'TradeHighlightRecipient', 'TradeHighlightRecipientEnchant' }, insets = { 'TradeRecipientItemsInset', 'TradeRecipientEnchantInset' } },
+local SIDES = {
+	{
+		item = 'TradePlayerItem',
+		highlight = 'TradeHighlightPlayer',
+		insets = { 'TradePlayerItemsInset', 'TradePlayerEnchantInset' },
+		name = 'TradeFramePlayerNameText',
+		enchant = 'TradeFramePlayerEnchantText',
+	},
+	{
+		item = 'TradeRecipientItem',
+		highlight = 'TradeHighlightRecipient',
+		insets = { 'TradeRecipientItemsInset', 'TradeRecipientEnchantInset' },
+		name = 'TradeFrameRecipientNameText',
+		enchant = 'TradeFrameRecipientEnchantText',
+	},
 }
-local RECIPIENT_MONEY_INSETS = { 'TradeRecipientMoneyInset' }
-local COIN_BOXES = { { left = 11, width = 62 }, { left = 83, width = 35 }, { left = 128, width = 35 } }
-local COIN_BOX_TOP, COIN_BOX_HEIGHT, COIN_CAP, COIN_RIM = -61, 20, 5, 3
-local COIN_COVER_LEVEL = 10
-local COIN_GOLD_WIDE = 70
-local COIN_WIDE_COPPER = 1000000 * 10000
-local CLEAR = { 0, 0, 0, 0 }
-local ENCHANT_LABELS = { 'TradeFramePlayerEnchantText', 'TradeFrameRecipientEnchantText' }
-local NAME_HEADERS = { 'TradeFramePlayerNameText', 'TradeFrameRecipientNameText' }
-local ACTION_BUTTONS = { 'TradeFrameTradeButton', 'TradeFrameCancelButton' }
+local COINS = { { x = 6, width = 67 }, { x = 78, width = 40 }, { x = 123, width = 40 } }
+local WIDE_GOLD = 75
+local GOLD_ONLY = 1000000 * 10000
 
 local context = Skin.Define('trade', {
 	name = 'Trade',
@@ -34,140 +32,140 @@ local context = Skin.Define('trade', {
 	newLook = true,
 })
 local Fade, FadeRegions, FadeArt = context.Fade, context.FadeRegions, context.FadeArt
-local Shell, Button, Card = context.Shell, context.Button, context.Card
-local Title, Keep = context.Title, context.Keep
+local Shell, Button = context.Shell, context.Button
 
-local function RefreshItemEdges(button)
+local coinBoxes = {}
+
+local function EachItem(Act)
+	for _, side in ipairs(SIDES) do
+		for index = 1, 7 do Act(side.item .. index) end
+	end
+end
+
+local function RefreshItem(name)
+	local button = _G[name .. 'ItemButton']
 	Skin.SetIconEdgeQuality(button.icon, button.IconBorder)
 end
 
-local function SkinItemButton(button)
+local function Plate(row, button)
+	local plate = CreateFrame('Frame', nil, row)
+	plate:SetFrameLevel(row:GetFrameLevel())
+	plate:SetPoint('TOPLEFT', button, 'TOPRIGHT', 4, 0)
+	plate:SetPoint('BOTTOMRIGHT')
+	return plate
+end
+
+local function SkinItem(name)
+	local row, button = _G[name], _G[name .. 'ItemButton']
+	Fade(row.SlotTexture)
+	Fade(_G[name .. 'NameFrame'])
+	context.Face(_G[name .. 'Name'])
+	row._buiPlate = row._buiPlate or Plate(row, button)
+	context.Card(row._buiPlate)
+
 	Fade(button.NormalTexture)
 	Fade(button.IconBorder)
 	Skin.SquareIcon(button, button.icon)
-	Skin.FlatTexture(button:GetHighlightTexture(), 1, 1, 1, ICON_HOVER_ALPHA)
+	Skin.FlatTexture(button:GetHighlightTexture(), 1, 1, 1, 0.2)
 	Skin.TipCount(button.Count)
-	RefreshItemEdges(button)
+	RefreshItem(name)
 end
 
-local function SkinItemRow(name)
-	local row = _G[name]
-	local button = _G[name .. 'ItemButton']
-	Fade(row.SlotTexture)
-	Fade(_G[name .. 'NameFrame'])
-	Skin.TipFace(_G[name .. 'Name'], 'body')
-	if not row._buiPlate then
-		local plate = CreateFrame('Frame', nil, row)
-		plate:SetFrameLevel(row:GetFrameLevel())
-		plate:SetPoint('TOPLEFT', button, 'TOPRIGHT', PLATE_GAP, 0)
-		plate:SetPoint('BOTTOMRIGHT', row, 'BOTTOMRIGHT', 0, 0)
-		row._buiPlate = plate
-	end
-	Card(row._buiPlate)
-	SkinItemButton(button)
+local function Panel(inset)
+	FadeArt(inset)
+	Shell(inset)
 end
 
-local function ForEachItemButton(callback)
-	for _, prefix in ipairs(ITEM_PREFIXES) do
-		for itemIndex = 1, ITEM_COUNT do callback(prefix .. itemIndex) end
+local function RefreshAccepted(side)
+	local hasAccepted = _G[side.highlight]:IsShown()
+	for _, name in ipairs(side.insets) do
+		Skin.TipShellEdges(_G[name], hasAccepted and Skin.PALETTE.positive)
 	end
 end
 
-local function SkinInsets(names)
-	for _, name in ipairs(names) do
-		local inset = _G[name]
-		FadeArt(inset)
-		Shell(inset)
+local function SkinHighlight(frame, name)
+	local red, green, blue = unpack(Skin.PALETTE.positive)
+	for _, part in ipairs({ 'Top', 'Middle', 'Bottom' }) do
+		_G[name .. part]:SetColorTexture(red, green, blue, 0.1)
 	end
+	_G[name]:SetFrameLevel(frame:GetFrameLevel() + 6)
 end
 
-local function SetColumnAccepted(column)
-	local accepted = _G[column.highlights[1]]:IsShown()
-	for _, name in ipairs(column.insets) do Skin.TipShellEdges(_G[name], accepted and Skin.PALETTE.positive) end
+local function SkinSide(frame, side)
+	context.Title(_G[side.name])
+	Skin.TipFont(_G[side.enchant], 'label')
+	for _, name in ipairs(side.insets) do Panel(_G[name]) end
+	SkinHighlight(frame, side.highlight)
+	SkinHighlight(frame, side.highlight .. 'Enchant')
 end
 
-local function SkinHighlights(frame)
-	local positive = Skin.PALETTE.positive
-	for _, column in ipairs(COLUMNS) do
-		for _, name in ipairs(column.highlights) do
-			for _, part in ipairs(HIGHLIGHT_PARTS) do
-				_G[name .. part]:SetColorTexture(positive[1], positive[2], positive[3], HIGHLIGHT_ALPHA)
-			end
-			_G[name]:SetFrameLevel(frame:GetFrameLevel() + HIGHLIGHT_LEVEL_OFFSET)
-		end
-	end
-end
-
-local function CoverStrip(cover, first, second, width, height)
-	local strip = cover:CreateTexture(nil, 'BACKGROUND')
+local function Strip(box, first, second)
+	local strip = box:CreateTexture(nil, 'BACKGROUND')
 	strip:SetPoint(first)
 	strip:SetPoint(second)
-	if width then strip:SetWidth(width) else strip:SetHeight(height) end
 	BUI.Painter.Fill(strip, 'skinBackground')
+	return strip
 end
 
-local function CoverCoinBox(frame, box)
-	local cover = context.Own(CreateFrame('Frame', nil, frame))
-	cover:SetFrameLevel(frame:GetFrameLevel() + COIN_COVER_LEVEL)
-	cover:SetPoint('TOPLEFT', frame, 'TOPLEFT', box.left - COIN_CAP, COIN_BOX_TOP)
-	cover:SetSize(box.width + COIN_CAP, COIN_BOX_HEIGHT)
-	CoverStrip(cover, 'TOPLEFT', 'TOPRIGHT', nil, COIN_RIM)
-	CoverStrip(cover, 'BOTTOMLEFT', 'BOTTOMRIGHT', nil, COIN_RIM)
-	CoverStrip(cover, 'TOPLEFT', 'BOTTOMLEFT', COIN_CAP)
-	CoverStrip(cover, 'TOPRIGHT', 'BOTTOMRIGHT', COIN_RIM)
-	Shell(cover)
-	BUILib.Skin.SetShellFill(cover, CLEAR)
-	return cover
+-- blizzard's coin boxes stay as they are, this only covers their rim
+local function CoinBox(frame, coin)
+	local box = context.Own(CreateFrame('Frame', nil, frame))
+	box:SetFrameLevel(frame:GetFrameLevel() + 10)
+	box:SetPoint('TOPLEFT', coin.x, -61)
+	box:SetSize(coin.width, 20)
+	Strip(box, 'TOPLEFT', 'TOPRIGHT'):SetHeight(3)
+	Strip(box, 'BOTTOMLEFT', 'BOTTOMRIGHT'):SetHeight(3)
+	Strip(box, 'TOPLEFT', 'BOTTOMLEFT'):SetWidth(5)
+	Strip(box, 'TOPRIGHT', 'BOTTOMRIGHT'):SetWidth(3)
+	Shell(box)
+	BUILib.Skin.SetShellFill(box, { 0, 0, 0, 0 })
+	return box
 end
 
-local coinCovers = {}
-
-local function LayoutCoinCovers()
-	if not coinCovers[1] then return end
-	local wide = GetPlayerTradeMoney() >= COIN_WIDE_COPPER
-	coinCovers[1]:SetWidth((wide and COIN_GOLD_WIDE or COIN_BOXES[1].width) + COIN_CAP)
-	for index = 2, #coinCovers do coinCovers[index]:SetShown(not wide) end
+local function LayoutCoins()
+	local gold, silver, copper = unpack(coinBoxes)
+	if not gold then return end
+	local isGoldOnly = GetPlayerTradeMoney() >= GOLD_ONLY
+	gold:SetWidth(isGoldOnly and WIDE_GOLD or COINS[1].width)
+	silver:SetShown(not isGoldOnly)
+	copper:SetShown(not isGoldOnly)
 end
 
 local function SkinMoney(frame)
-	if not coinCovers[1] then
-		for index, box in ipairs(COIN_BOXES) do coinCovers[index] = CoverCoinBox(frame, box) end
+	for index, coin in ipairs(COINS) do
+		coinBoxes[index] = coinBoxes[index] or CoinBox(frame, coin)
 	end
-	FadeArt(_G.TradePlayerInputMoneyInset)
-	SkinInsets(RECIPIENT_MONEY_INSETS)
-	FadeRegions(_G.TradeRecipientMoneyBg)
-	Skin.TipFaceTree(_G.TradeRecipientMoneyFrame, 2)
+	FadeArt(TradePlayerInputMoneyInset)
+	Panel(TradeRecipientMoneyInset)
+	FadeRegions(TradeRecipientMoneyBg)
+	Skin.TipFaceTree(TradeRecipientMoneyFrame, 2)
 end
 
-local function SkinFrame(frame)
-	context.Chrome(frame)
-	Fade(frame.RecipientOverlay.portrait)
-	Fade(frame.RecipientOverlay.portraitFrame)
-	for _, name in ipairs(NAME_HEADERS) do Title(_G[name]) end
-	for _, name in ipairs(ENCHANT_LABELS) do Skin.TipFont(_G[name], 'label') end
-	for _, column in ipairs(COLUMNS) do SkinInsets(column.insets) end
-	ForEachItemButton(SkinItemRow)
-	SkinMoney(frame)
-	Keep(_G.TradeFrameTradeButton.WarningIcon)
-	for _, name in ipairs(ACTION_BUTTONS) do Button(_G[name]) end
-	SkinHighlights(frame)
-end
-
-local function RefreshFrame()
-	LayoutCoinCovers()
-	for _, column in ipairs(COLUMNS) do SetColumnAccepted(column) end
-	ForEachItemButton(function(name) RefreshItemEdges(_G[name .. 'ItemButton']) end)
-end
-
-local function InstallFrame()
-	BUI.Events:Register('PLAYER_TRADE_MONEY', 'Skin.Trade coin covers', context.Guard(LayoutCoinCovers))
-	context.Hook('TradeFrame_UpdatePlayerItem', function(slotIndex) RefreshItemEdges(_G[ITEM_PREFIXES[1] .. slotIndex .. 'ItemButton']) end)
-	context.Hook('TradeFrame_UpdateTargetItem', function(slotIndex) RefreshItemEdges(_G[ITEM_PREFIXES[2] .. slotIndex .. 'ItemButton']) end)
-	for _, column in ipairs(COLUMNS) do
-		local refresh = context.Guard(function() SetColumnAccepted(column) end)
-		_G[column.highlights[1]]:HookScript('OnShow', refresh)
-		_G[column.highlights[1]]:HookScript('OnHide', refresh)
-	end
-end
-
-context.Window('TradeFrame', { skin = SkinFrame, show = RefreshFrame, install = InstallFrame })
+context.Window('TradeFrame', {
+	skin = function(frame)
+		context.Chrome(frame)
+		Fade(frame.RecipientOverlay.portrait)
+		Fade(frame.RecipientOverlay.portraitFrame)
+		for _, side in ipairs(SIDES) do SkinSide(frame, side) end
+		EachItem(SkinItem)
+		SkinMoney(frame)
+		context.Keep(TradeFrameTradeButton.WarningIcon)
+		Button(TradeFrameTradeButton)
+		Button(TradeFrameCancelButton)
+	end,
+	show = function()
+		LayoutCoins()
+		for _, side in ipairs(SIDES) do RefreshAccepted(side) end
+		EachItem(RefreshItem)
+	end,
+	install = function()
+		BUI.Events:Register('PLAYER_TRADE_MONEY', 'Skin.Trade coin covers', context.Guard(LayoutCoins))
+		context.Hook('TradeFrame_UpdatePlayerItem', function(index) RefreshItem('TradePlayerItem' .. index) end)
+		context.Hook('TradeFrame_UpdateTargetItem', function(index) RefreshItem('TradeRecipientItem' .. index) end)
+		for _, side in ipairs(SIDES) do
+			local Refresh = context.Guard(function() RefreshAccepted(side) end)
+			_G[side.highlight]:HookScript('OnShow', Refresh)
+			_G[side.highlight]:HookScript('OnHide', Refresh)
+		end
+	end,
+})

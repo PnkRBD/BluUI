@@ -1,63 +1,50 @@
 local _, BUI = ...
 
-local ipairs = ipairs
-local pairs = pairs
-
 local Skin = BUI.Skinning
-local SELECTED, MUTED_TEXT, BODY_TEXT = Skin.SELECTED_COLOR, Skin.MUTED_COLOR, Skin.BODY_COLOR
+local SELECTED, MUTED, BODY = Skin.SELECTED_COLOR, Skin.MUTED_COLOR, Skin.BODY_COLOR
+
+local HEADING_SCALE = { small = 1.15, medium = 1.2, large = 1.3 }
+local CARD_INSET = 4
+local SIDE_TAB = { iconKeys = { 'selected', 'unselected' }, iconWidth = 26, iconHeight = 23, width = 34, height = 34 }
 
 local MAIN_ART = { 'Bg', 'TopTileStreaks', 'inset', 'InsetBorderBottomLeft', 'InsetBorderBottomRight', 'InsetBorderBottom', 'InsetBorderLeft', 'InsetBorderRight' }
-local TAB_KEYS = { 'JourneysTab', 'MonthlyActivitiesTab', 'suggestTab', 'dungeonsTab', 'raidsTab', 'LootJournalTab', 'TutorialsTab' }
-local SIDE_TAB_KEYS = { 'overviewTab', 'lootTab', 'bossTab', 'modelTab' }
-local SIDE_TAB_OPTIONS = { iconKeys = { 'selected', 'unselected' }, iconWidth = 26, iconHeight = 23, width = 34, height = 34 }
-local SIDE_TAB_TOP_OFFSET = -6
-local DISABLED_ICON_ALPHA = 0.35
-local INSTANCE_SELECT_ART = { 'bg', 'evergreenBg' }
-local LOOT_ITEM_ART = { 'bossTexture', 'bosslessTexture' }
-local LOOT_ITEM_TEXT_KEYS = { 'armorType', 'slot', 'boss' }
-local LOOT_INSET = 1
-local SEARCH_RESULT_LABEL_KEYS = { 'path', 'resultType' }
-local SUGGESTION_KEYS = { 'Suggestion1', 'Suggestion2', 'Suggestion3' }
-local CARD_INSET = 4
-local CARD_TITLE_SCALE = 1.15
-local CATEGORY_SCALE = 1.3
-local TILE_TITLE_SCALE = 1.2
-local SEARCH_TITLE_SCALE = 1.15
-local LORE_TITLE_SCALE = 1.6
-local ENCOUNTER_TITLE_SCALE = 1.2
-local BOSS_TEXT_SCALE = 1.2
-local BOSS_SELECTED_ALPHA = 0.12
-local BULLET_SIZE = 4
-local ROW_HOVER_ALPHA = 0.07
-local LOOT_FILTER_GAP = 4
-local LORE_COLOR = CreateColor(BODY_TEXT[1], BODY_TEXT[2], BODY_TEXT[3])
 local THRESHOLD_ART = { 'BarBackground', 'BarBackgroundGlow', 'BarBorder', 'BarBorderGlow', 'BarFillGlow' }
-local THRESHOLD_BARS = { 'ThresholdBar', 'BonusThresholdBar' }
 
-local sideTabs
-local bossSelections = {}
+local bossFills = {}
 
 local context = Skin.Define('journeys', {
 	name = 'Journeys',
 	description = 'The Adventure Guide: renown cards, dungeon and raid tiles, boss lists, encounter overviews, abilities, loot tables, search and the suggested content pages.',
 	icon = 'Interface/EncounterJournal/UI-EJ-PortraitIcon',
 })
-local Hook, Guard, Enabled = context.Hook, context.Guard, context.Enabled
-local Fade, FadeRegions, FadeKeys, FadeStates, Keep = context.Fade, context.FadeRegions, context.FadeKeys, context.FadeStates, context.Keep
-local Shell, Button, Close, Dropdown, EditBox = context.Shell, context.Button, context.Close, context.Dropdown, context.EditBox
-local ScrollBar, Body, Title, Line, SideTab = context.ScrollBar, context.Body, context.Title, context.Line, context.SideTab
-local FlatTexture, SelectedTexture = Skin.FlatTexture, Skin.SelectedTexture
+local Hook, Guard, Keep, Once = context.Hook, context.Guard, context.Keep, context.Once
+local Fade, FadeRegions, FadeKeys, FadeStates = context.Fade, context.FadeRegions, context.FadeKeys, context.FadeStates
+local Shell, Button, Close, Dropdown = context.Shell, context.Button, context.Close, context.Dropdown
+local ScrollBar, Face, Body, Title = context.ScrollBar, context.Face, context.Body, context.Title
 
-local function SetColor(fontString, color)
-	fontString:SetTextColor(color[1], color[2], color[3], color[4])
+local function Label(fontString)
+	Skin.TipFont(fontString, 'label')
 end
 
-local function PictureText(fontString, kind, scale)
-	Skin.TipFont(fontString, kind, scale)
+local function Heading(fontString, scale)
+	Skin.TipFont(fontString, 'title', scale)
+end
+
+local function PictureTitle(fontString, scale)
+	Heading(fontString, scale)
 	BUI.Pixel.ShadowText(fontString, 1, 1)
 end
 
-local function SkinPanelFrame(frame)
+local function SetColor(fontString, color)
+	fontString:SetTextColor(unpack(color))
+end
+
+local function List(list, SkinRow)
+	ScrollBar(list.ScrollBar)
+	Skin.SweepScrollBox(list.ScrollBox, Guard(SkinRow))
+end
+
+local function MainFrame(frame)
 	Fade(frame.NineSlice)
 	FadeKeys(frame, MAIN_ART)
 	FadeRegions(frame)
@@ -65,11 +52,10 @@ local function SkinPanelFrame(frame)
 	Shell(frame)
 	Title(frame.TitleContainer.TitleText)
 	Close(frame.CloseButton)
+	Dropdown(frame.LootJournalViewDropdown)
 end
 
-local function SkinNavButton(button)
-	if button._buiNavButton then return end
-	button._buiNavButton = true
+local function NavButtonArt(button)
 	FadeRegions(button)
 	FadeStates(button)
 	Shell(button)
@@ -77,396 +63,381 @@ local function SkinNavButton(button)
 	Skin.TipNavArrow(button.MenuArrowButton)
 end
 
-local function OnNavButtonAdded(navBar)
-	if navBar ~= _G.EncounterJournal.navBar then return end
-	local buttons = navBar.navList
-	SkinNavButton(buttons[#buttons])
+local function NavButton(button)
+	Once(button, NavButtonArt)
 end
 
-local function SkinNavBar(navBar)
+local function OnNavButtonAdded(navBar)
+	if navBar == EncounterJournal.navBar then NavButton(navBar.navList[#navBar.navList]) end
+end
+
+local function NavigationBar(navBar)
 	FadeRegions(navBar)
 	Fade(navBar.overlay)
-	SkinNavButton(navBar.homeButton)
-	for _, button in ipairs(navBar.navList) do SkinNavButton(button) end
+	NavButton(navBar.homeButton)
+	for _, button in ipairs(navBar.navList) do NavButton(button) end
 end
 
-local function SkinSearchResult(row)
-	if row._buiSearchRow then return end
-	row._buiSearchRow = true
+local function SearchResultArt(row)
 	FadeStates(row)
 	Fade(row.iconFrame)
 	Skin.SquareIcon(row, row.icon)
-	Skin.TipFont(row.name, 'title', SEARCH_TITLE_SCALE)
-	for _, key in ipairs(SEARCH_RESULT_LABEL_KEYS) do Skin.TipFont(row[key], 'label') end
+	Heading(row.name, HEADING_SCALE.small)
+	Label(row.path)
+	Label(row.resultType)
 end
 
-local function SkinSearch(frame)
-	EditBox(frame.searchBox)
-	local results = frame.searchResults
-	FadeRegions(results)
-	Shell(results)
-	ScrollBar(results.ScrollBar)
-	Skin.SweepScrollBox(results.ScrollBox, Guard(SkinSearchResult))
+local function SearchResult(row)
+	Once(row, SearchResultArt)
 end
 
-local function SkinInstanceTile(tile)
-	if tile._buiTile then return end
-	tile._buiTile = true
+local function Search(frame)
+	context.EditBox(frame.searchBox)
+	FadeRegions(frame.searchResults)
+	Shell(frame.searchResults)
+	List(frame.searchResults, SearchResult)
+end
+
+local function TileArt(tile)
 	FadeStates(tile)
 	Skin.TipIconFrame(tile, tile.bgImage)
-	PictureText(tile.name, 'title', TILE_TITLE_SCALE)
+	PictureTitle(tile.name, HEADING_SCALE.medium)
 	Body(tile.range)
 end
 
-local function SkinInstanceSelect(select)
-	FadeKeys(select, INSTANCE_SELECT_ART)
-	Skin.TipFont(select.Title, 'title', TILE_TITLE_SCALE)
+local function InstanceTile(tile)
+	Once(tile, TileArt)
+end
+
+local function InstanceSelect(select)
+	FadeKeys(select, { 'bg', 'evergreenBg' })
+	Heading(select.Title, HEADING_SCALE.medium)
 	Dropdown(select.ExpansionDropdown)
-	ScrollBar(select.ScrollBar)
-	Skin.SweepScrollBox(select.ScrollBox, Guard(SkinInstanceTile))
+	List(select, InstanceTile)
 end
 
-local function SideTabs(info)
-	if not sideTabs then
-		sideTabs = {}
-		for index, key in ipairs(SIDE_TAB_KEYS) do sideTabs[index] = info[key] end
-	end
-	return sideTabs
-end
-
-local function RefreshSideTabs(info)
-	local tabs = SideTabs(info)
+local function RefreshSideTabs()
+	local page = EncounterJournal.encounter.info
+	local tabs = { page.overviewTab, page.lootTab, page.bossTab, page.modelTab }
 	for index, tab in ipairs(tabs) do
-		SideTab(tab, SIDE_TAB_OPTIONS)
-		Skin.SetSideTabSelected(tab, info.tab == index)
+		context.SideTab(tab, SIDE_TAB)
+		Skin.SetSideTabSelected(tab, page.tab == index)
 	end
-	Skin.LayoutSideTabs(info, tabs, SIDE_TAB_TOP_OFFSET)
+	Skin.LayoutSideTabs(page, tabs, -6)
 end
 
-local function OnTabSet()
-	RefreshSideTabs(_G.EncounterJournal.encounter.info)
-end
-
-local function OnTabEnabled(tab, enabled)
+local function OnTabEnabled(tab, isEnabled)
 	if not tab._buiSideTab then return end
-	local alpha = enabled and 1 or DISABLED_ICON_ALPHA
-	tab.selected:SetAlpha(alpha)
-	tab.unselected:SetAlpha(alpha)
+	tab.selected:SetAlpha(isEnabled and 1 or 0.35)
+	tab.unselected:SetAlpha(isEnabled and 1 or 0.35)
 end
 
-local function OnBossSelected(button)
-	button._buiBossSelected:Show()
+-- the picked boss is only a locked highlight at Blizzard
+local function BossFill(button)
+	local fill = Keep(button:CreateTexture(nil, 'ARTWORK', nil, -1))
+	fill:SetAllPoints(button)
+	fill:Hide()
+	table.insert(bossFills, fill)
+	Hook(button, 'LockHighlight', function() fill:Show() end)
+	Hook(button, 'UnlockHighlight', function() fill:Hide() end)
+	return fill
 end
 
-local function OnBossUnselected(button)
-	button._buiBossSelected:Hide()
+local function BossArt(button)
+	Button(button, 1.2)
 end
 
-local function SkinBossButton(button)
-	if not button._buiBoss then
-		button._buiBoss = true
-		Skin.TipButton(button, BOSS_TEXT_SCALE)
-		local selected = Keep(button:CreateTexture(nil, 'ARTWORK', nil, -1))
-		selected:SetAllPoints(button)
-		selected:Hide()
-		button._buiBossSelected = selected
-		bossSelections[#bossSelections + 1] = selected
-		Hook(button, 'LockHighlight', OnBossSelected)
-		Hook(button, 'UnlockHighlight', OnBossUnselected)
-	end
-	SelectedTexture(button._buiBossSelected, BOSS_SELECTED_ALPHA)
-	button._buiBossSelected:SetShown(_G.EncounterJournal.encounterID == button.encounterID)
+local function BossButton(button)
+	Once(button, BossArt)
+	button._buiBossFill = button._buiBossFill or BossFill(button)
+	Skin.SelectedTexture(button._buiBossFill, 0.12)
+	button._buiBossFill:SetShown(EncounterJournal.encounterID == button.encounterID)
 end
 
-local function RefreshLootRow(item)
+local function RefreshLootQuality(item)
 	Skin.SetIconEdgeQuality(item.icon, item.IconBorder)
 end
 
-local function SkinLootRow(item)
+local function LootArt(item)
+	Keep(item.icon)
+	FadeKeys(item, { 'bossTexture', 'bosslessTexture' })
+	Fade(item.IconBorder)
+	Skin.SquareIcon(item, item.icon)
+	Skin.TipFace(item.name, 'title')
+	Body(item.armorType)
+	Body(item.slot)
+	Body(item.boss)
+	Shell(item, 1)
+end
+
+local function LootRow(item)
 	if not item.IconBorder then return end
+	Once(item, LootArt)
 	if not item._buiLoot then
 		item._buiLoot = true
-		Keep(item.icon)
-		FadeKeys(item, LOOT_ITEM_ART)
-		Fade(item.IconBorder)
-		Skin.SquareIcon(item, item.icon)
-		Skin.TipFace(item.name, 'title')
-		for _, key in ipairs(LOOT_ITEM_TEXT_KEYS) do Skin.TipFont(item[key], 'body') end
-		Shell(item, LOOT_INSET)
-		Hook(item, 'Init', RefreshLootRow)
+		Hook(item, 'Init', RefreshLootQuality)
 	end
-	RefreshLootRow(item)
+	RefreshLootQuality(item)
 end
 
-local function RefreshHeaderState(button)
-	SetColor(button.title, button:GetParent().expanded and SELECTED or MUTED_TEXT)
-	SetColor(button.expandedIcon, BODY_TEXT)
+local function PaintAbilityHeader(button)
+	SetColor(button.title, button:GetParent().expanded and SELECTED or MUTED)
+	SetColor(button.expandedIcon, BODY)
 end
 
-local function SkinInfoHeader(header)
+local function AbilityArt(header)
 	local button = header.button
+	Keep(button.abilityIcon)
+	Button(button)
+	for _, child in ipairs({ button:GetChildren() }) do
+		Keep(child.icon)
+		FadeRegions(child)
+	end
+	Skin.TipFace(button.expandedIcon, 'title')
+	Skin.TipFace(button.title, 'title')
+	Body(header.description)
+	Fade(header.descriptionBG)
+	Fade(header.descriptionBGBottom)
+	Body(header.overviewDescription.Text)
+end
+
+local function AbilityHeader(header)
+	local button = header.button
+	Once(header, AbilityArt)
 	if not header._buiHeader then
 		header._buiHeader = true
-		Keep(button.abilityIcon)
-		Button(button)
-		for _, child in ipairs({ button:GetChildren() }) do
-			Keep(child.icon)
-			FadeRegions(child)
-		end
-		Skin.TipFace(button.expandedIcon, 'title')
-		Skin.TipFace(button.title, 'title')
-		Skin.TipFont(header.description, 'body')
-		Fade(header.descriptionBG)
-		Fade(header.descriptionBGBottom)
-		Skin.TipFont(header.overviewDescription.Text, 'body')
-		button:HookScript('OnShow', Guard(RefreshHeaderState))
+		button:HookScript('OnShow', Guard(PaintAbilityHeader))
 	end
-	RefreshHeaderState(button)
+	PaintAbilityHeader(button)
 end
 
-local function SweepHeaders()
-	local encounter = _G.EncounterJournal.encounter
-	for _, header in pairs(encounter.usedHeaders) do SkinInfoHeader(header) end
-	for _, header in ipairs(encounter.overviewFrame.overviews) do SkinInfoHeader(header) end
-end
-
-local function SkinBullet(bullet)
-	if bullet._buiBullet then return end
-	bullet._buiBullet = true
-	Skin.TipFont(bullet.Text, 'body')
-	local dot = bullet.Bullet
-	dot:SetSize(BULLET_SIZE, BULLET_SIZE)
-	SelectedTexture(dot, 1)
+local function SweepAbilityHeaders()
+	local encounter = EncounterJournal.encounter
+	for _, header in pairs(encounter.usedHeaders) do AbilityHeader(header) end
+	for _, header in ipairs(encounter.overviewFrame.overviews) do AbilityHeader(header) end
 end
 
 local function OnBullets(object)
-	local bullets = object:GetParent().Bullets
-	if not bullets then return end
-	for _, bullet in ipairs(bullets) do SkinBullet(bullet) end
+	for _, bullet in ipairs(object:GetParent().Bullets or {}) do
+		if not bullet._buiBullet then
+			bullet._buiBullet = true
+			Body(bullet.Text)
+			bullet.Bullet:SetSize(4, 4)
+			Skin.SelectedTexture(bullet.Bullet, 1)
+		end
+	end
 end
 
-local function RecolorLore(instance)
-	instance.LoreScrollingFont:SetTextColor(LORE_COLOR)
+local function PaintLore()
+	EncounterJournal.encounter.instance.LoreScrollingFont:SetTextColor(CreateColor(BODY[1], BODY[2], BODY[3]))
 end
 
 local function OnInstanceDisplayed()
-	local encounter = _G.EncounterJournal.encounter
-	RefreshSideTabs(encounter.info)
-	RecolorLore(encounter.instance)
+	RefreshSideTabs()
+	PaintLore()
 end
 
-local function OnLootFilterUpdated()
-	local loot = _G.EncounterJournal.encounter.info.LootContainer
-	local filterBar = loot.classClearFilter
-	if not filterBar:IsShown() then return end
-	loot.ScrollBox:SetPoint('TOPLEFT', filterBar, 'BOTTOMLEFT', 14, -LOOT_FILTER_GAP)
+local function PlaceFilteredLoot()
+	local loot = EncounterJournal.encounter.info.LootContainer
+	if not loot.classClearFilter:IsShown() then return end
+	loot.ScrollBox:SetPoint('TOPLEFT', loot.classClearFilter, 'BOTTOMLEFT', 14, -4)
 end
 
-local function SkinInstancePage(instance)
+local function InstancePage(instance)
 	Keep(instance.loreBG)
 	FadeRegions(instance)
-	PictureText(instance.title, 'title', LORE_TITLE_SCALE)
-	local mapButton = instance.mapButton
-	Keep(mapButton.texture)
-	FadeRegions(mapButton)
-	Body(_G[mapButton:GetName() .. 'Text'])
+	PictureTitle(instance.title, 1.6)
+	Keep(instance.mapButton.texture)
+	FadeRegions(instance.mapButton)
+	Body(_G[instance.mapButton:GetName() .. 'Text'])
 	ScrollBar(instance.LoreScrollBar)
-	RecolorLore(instance)
+	PaintLore()
 end
 
-local function SkinOverviewPage(scroll)
+local function OverviewPage(scroll)
+	local page = scroll.child
 	ScrollBar(scroll.ScrollBar)
-	local child = scroll.child
-	Skin.TipFont(child.loreDescription, 'body')
-	Fade(child.header)
-	Skin.TipFont(_G[child:GetName() .. 'Title'], 'title')
-	Skin.TipFont(child.overviewDescription.Text, 'body')
+	Body(page.loreDescription)
+	Fade(page.header)
+	Title(_G[page:GetName() .. 'Title'])
+	Body(page.overviewDescription.Text)
 end
 
-local function SkinDetailsPage(scroll)
-	ScrollBar(scroll.ScrollBar)
-	Skin.TipFont(scroll.child.description, 'body')
-end
-
-local function SkinLootPage(loot)
-	ScrollBar(loot.ScrollBar)
+local function LootPage(loot)
+	local clearFilter = loot.classClearFilter
 	Dropdown(loot.filter)
 	Dropdown(loot.slotFilter)
-	local clear = loot.classClearFilter
-	FadeRegions(clear)
-	Shell(clear)
-	Skin.TipFace(clear.text, 'body')
-	Close((clear:GetChildren()))
-	Skin.SweepScrollBox(loot.ScrollBox, Guard(SkinLootRow))
+	FadeRegions(clearFilter)
+	Shell(clearFilter)
+	Face(clearFilter.text)
+	Close((clearFilter:GetChildren()))
+	List(loot, LootRow)
 end
 
-local function SkinModelPage(model)
-	FadeRegions(model)
-	PictureText(model.imageTitle, 'title')
+local function EncounterPage(page)
+	Keep(page.difficultyIcon)
+	FadeRegions(page)
+	Shell(page)
+	Heading(page.encounterTitle, HEADING_SCALE.medium)
+	Heading(page.instanceTitle, HEADING_SCALE.medium)
+	Keep(page.instanceButton.icon)
+	FadeRegions(page.instanceButton)
+	Dropdown(page.difficulty)
+	ScrollBar(page.BossesScrollBar)
+	Skin.SweepScrollBox(page.BossesScrollBox, Guard(BossButton))
+
+	OverviewPage(page.overviewScroll)
+	ScrollBar(page.detailsScroll.ScrollBar)
+	Body(page.detailsScroll.child.description)
+	LootPage(page.LootContainer)
+	FadeRegions(page.model)
+	PictureTitle(page.model.imageTitle)
+	RefreshSideTabs()
 end
 
-local function SkinInfo(info)
-	Keep(info.difficultyIcon)
-	FadeRegions(info)
-	Shell(info)
-	Skin.TipFont(info.encounterTitle, 'title', ENCOUNTER_TITLE_SCALE)
-	Skin.TipFont(info.instanceTitle, 'title', ENCOUNTER_TITLE_SCALE)
-	local instanceButton = info.instanceButton
-	Keep(instanceButton.icon)
-	FadeRegions(instanceButton)
-	Dropdown(info.difficulty)
-	ScrollBar(info.BossesScrollBar)
-	Skin.SweepScrollBox(info.BossesScrollBox, Guard(SkinBossButton))
-	SkinOverviewPage(info.overviewScroll)
-	SkinDetailsPage(info.detailsScroll)
-	SkinLootPage(info.LootContainer)
-	SkinModelPage(info.model)
-	RefreshSideTabs(info)
-end
-
-local function SkinEncounter(encounter)
-	SkinInstancePage(encounter.instance)
-	SkinInfo(encounter.info)
-	SweepHeaders()
-end
-
-local function CardEnter(card)
-	if Enabled() then Skin.TipShellEdges(card, Skin.HoverColor()) end
-end
-
-local function CardLeave(card)
-	if Enabled() then Skin.TipShellEdges(card, false) end
-end
-
-local function SkinJourneyCard(card)
-	if card._buiCard then return end
-	card._buiCard = true
-	card:HookScript('OnEnter', CardEnter)
-	card:HookScript('OnLeave', CardLeave)
+local function CardArt(card)
 	FadeStates(card)
-	Skin.TipShell(card, CARD_INSET)
-	Skin.TipFont(card.RenownCardFactionName or card.JourneyCardName, 'title', CARD_TITLE_SCALE)
+	Shell(card, CARD_INSET)
+	Heading(card.RenownCardFactionName or card.JourneyCardName, HEADING_SCALE.small)
 	Body(card.RenownCardFactionLevel or card.JourneyCardLevel)
 end
 
-local function SkinJourneyEntry(entry)
+local function JourneyCard(card)
+	Once(card, CardArt)
+	if card._buiCard then return end
+	card._buiCard = true
+	card:HookScript('OnEnter', Guard(function() Skin.TipShellEdges(card, Skin.HoverColor()) end))
+	card:HookScript('OnLeave', Guard(function() Skin.TipShellEdges(card, false) end))
+end
+
+local function JourneyDivider(entry)
+	Fade(entry.CategoryDivider)
+	entry._buiDivider = entry._buiDivider or context.Line(entry, entry, false, 14, 31)
+end
+
+local function JourneyEntry(entry)
 	if entry.RenownCardFactionName or entry.JourneyCardName then
-		SkinJourneyCard(entry)
+		JourneyCard(entry)
 	elseif entry.CategoryName then
-		Skin.TipFont(entry.CategoryName, 'title', CATEGORY_SCALE)
-	elseif entry.CategoryDivider and not entry._buiDivider then
-		entry._buiDivider = true
-		Fade(entry.CategoryDivider)
-		Line(entry, entry, false, 14, 31)
+		Heading(entry.CategoryName, HEADING_SCALE.large)
+	elseif entry.CategoryDivider then
+		JourneyDivider(entry)
 	end
 end
 
-local function SkinJourneys(frame)
-	ScrollBar(frame.ScrollBar)
-	Skin.FadeTree(frame.BorderFrame)
-	Skin.SweepScrollBox(frame.JourneysList, Guard(SkinJourneyEntry))
-	Button(frame.JourneyProgress.OverviewBtn)
-	Button(frame.JourneyOverview.OverviewBtn)
+local function Journeys(journeys)
+	ScrollBar(journeys.ScrollBar)
+	Skin.FadeTree(journeys.BorderFrame)
+	Skin.SweepScrollBox(journeys.JourneysList, Guard(JourneyEntry))
+	Button(journeys.JourneyProgress.OverviewBtn)
+	Button(journeys.JourneyOverview.OverviewBtn)
 end
 
-local function OnActivityTextColor(textContainer, data)
-	if data and data.completed then
-		Skin.TipFont(textContainer.NameText, 'label')
-		Skin.TipFont(textContainer.ConditionsText, 'label')
+-- finished ones get our grey, the rest keep Blizzard's color
+local function OnActivityTextColor(texts, activity)
+	if activity and activity.completed then
+		Label(texts.NameText)
+		Label(texts.ConditionsText)
 	else
-		Skin.TipFace(textContainer.NameText, 'title')
-		Skin.TipFace(textContainer.ConditionsText, 'label')
+		Skin.TipFace(texts.NameText, 'title')
+		Face(texts.ConditionsText)
 	end
 end
 
-local function SkinActivityRow(row)
-	if row._buiActivity then return end
-	row._buiActivity = true
+local function ActivityArt(row)
 	Fade(row:GetNormalTexture())
 	Fade(row.Ribbon)
 	Fade(row.RibbonStacked)
-	local highlight = row:GetHighlightTexture()
-	highlight:SetBlendMode('BLEND')
-	FlatTexture(highlight, 1, 1, 1, ROW_HOVER_ALPHA)
+	row:GetHighlightTexture():SetBlendMode('BLEND')
+	row:GetHighlightTexture():SetColorTexture(1, 1, 1, 0.07)
 	Shell(row, CARD_INSET)
-	Skin.TipFont(row.Points, 'title')
-	local textContainer = row.TextContainer
-	Skin.TipFace(textContainer.NameText, 'title')
-	Skin.TipFace(textContainer.ConditionsText, 'label')
-	Hook(textContainer, 'UpdateTextColor', OnActivityTextColor)
+	Title(row.Points)
+	OnActivityTextColor(row.TextContainer)
 end
 
-local function SkinThresholdBar(container)
-	if container._buiThreshold then return end
-	container._buiThreshold = true
-	for _, key in ipairs(THRESHOLD_ART) do Fade(container[key]) end
-	Fade(container.BarEnd.line)
-	Shell(container)
-	for _, key in ipairs(THRESHOLD_BARS) do
-		local bar = container[key]
+local function ActivityRow(row)
+	Once(row, ActivityArt)
+	if row._buiActivity then return end
+	row._buiActivity = true
+	Hook(row.TextContainer, 'UpdateTextColor', OnActivityTextColor)
+end
+
+local function ThresholdArt(threshold)
+	FadeKeys(threshold, THRESHOLD_ART)
+	Fade(threshold.BarEnd.line)
+	Shell(threshold)
+	for _, bar in ipairs({ threshold.ThresholdBar, threshold.BonusThresholdBar }) do
 		bar:SetStatusBarTexture(BUI.GetGlobalTexture())
 		bar:SetStatusBarColor(SELECTED[1], SELECTED[2], SELECTED[3], 1)
 	end
-	local textContainer = container.TextContainer
-	Body(textContainer.Points)
-	Body(textContainer.ProgressText)
+	Body(threshold.TextContainer.Points)
+	Body(threshold.TextContainer.ProgressText)
 end
 
-local function SkinMonthly(frame)
-	ScrollBar(frame.ScrollBar)
-	ScrollBar(frame.FilterList.ScrollBar)
-	FadeRegions(frame.ThemeContainer)
-	local header = frame.HeaderContainer
-	Skin.TipFont(header.Title, 'title', CATEGORY_SCALE)
-	Body(header.Month)
-	Body(header.TimeLeft)
-	SkinThresholdBar(frame.ThresholdContainer)
-	Skin.SweepScrollBox(frame.ScrollBox, Guard(SkinActivityRow))
+local function ThresholdBar(threshold)
+	Once(threshold, ThresholdArt)
 end
 
-local function SkinSuggestions(frame)
-	for _, key in ipairs(SUGGESTION_KEYS) do
-		local suggestion = frame[key]
+local function MonthlyActivities(monthly)
+	ScrollBar(monthly.FilterList.ScrollBar)
+	FadeRegions(monthly.ThemeContainer)
+	Heading(monthly.HeaderContainer.Title, HEADING_SCALE.large)
+	Body(monthly.HeaderContainer.Month)
+	Body(monthly.HeaderContainer.TimeLeft)
+	ThresholdBar(monthly.ThresholdContainer)
+	List(monthly, ActivityRow)
+end
+
+local function Suggestions(suggestions)
+	for index = 1, 3 do
+		local suggestion = suggestions['Suggestion' .. index]
 		Button(suggestion.button)
 		Skin.TipFaceTree(suggestion.title, 1, 'title')
-		Skin.TipFaceTree(suggestion.description, 1, 'body')
+		Skin.TipFaceTree(suggestion.description, 1)
 	end
 end
 
-local function SkinMainFrame(frame)
-	SkinPanelFrame(frame)
-	Dropdown(frame.LootJournalViewDropdown)
-	SkinSearch(frame)
-	SkinNavBar(frame.navBar)
-	local tabs = {}
-	for _, key in ipairs(TAB_KEYS) do tabs[#tabs + 1] = frame[key] end
-	Skin.RegisterTabStrip(frame, tabs, context)
-	SkinInstanceSelect(frame.instanceSelect)
-	SkinEncounter(frame.encounter)
-	SkinJourneys(frame.JourneysFrame)
-	SkinMonthly(frame.MonthlyActivitiesFrame)
-	SkinSuggestions(frame.suggestFrame)
+local function SkinFrame(frame)
+	MainFrame(frame)
+	Search(frame)
+	NavigationBar(frame.navBar)
+	Skin.RegisterTabStrip(frame, {
+		frame.JourneysTab,
+		frame.MonthlyActivitiesTab,
+		frame.suggestTab,
+		frame.dungeonsTab,
+		frame.raidsTab,
+		frame.LootJournalTab,
+		frame.TutorialsTab,
+	}, context)
+	InstanceSelect(frame.instanceSelect)
+	InstancePage(frame.encounter.instance)
+	EncounterPage(frame.encounter.info)
+	SweepAbilityHeaders()
+	Journeys(frame.JourneysFrame)
+	MonthlyActivities(frame.MonthlyActivitiesFrame)
+	Suggestions(frame.suggestFrame)
 end
 
 local function ShowFrame(frame)
 	Skin.RefreshTabStrip(frame)
-	RefreshSideTabs(frame.encounter.info)
-	OnLootFilterUpdated()
+	RefreshSideTabs()
+	PlaceFilteredLoot()
 end
 
-local function HookJournal()
+local function InstallHooks()
 	Hook('NavBar_AddButton', OnNavButtonAdded)
-	Hook('EncounterJournal_SetTab', OnTabSet)
+	Hook('EncounterJournal_SetTab', RefreshSideTabs)
 	Hook('EncounterJournal_SetTabEnabled', OnTabEnabled)
 	Hook('EncounterJournal_DisplayInstance', OnInstanceDisplayed)
-	Hook('EncounterJournal_UpdateFilterString', OnLootFilterUpdated)
-	Hook('EncounterJournal_ToggleHeaders', SweepHeaders)
-	Hook('EncounterJournal_SetUpOverview', SweepHeaders)
+	Hook('EncounterJournal_UpdateFilterString', PlaceFilteredLoot)
+	Hook('EncounterJournal_ToggleHeaders', SweepAbilityHeaders)
+	Hook('EncounterJournal_SetUpOverview', SweepAbilityHeaders)
 	Hook('EncounterJournal_SetBullets', OnBullets)
 end
 
-context.Window('EncounterJournal', { install = HookJournal, skin = SkinMainFrame, show = ShowFrame })
+context.Window('EncounterJournal', { install = InstallHooks, skin = SkinFrame, show = ShowFrame })
 
 context.OnDisable(function()
-	for _, selected in ipairs(bossSelections) do selected:Hide() end
+	for _, fill in ipairs(bossFills) do fill:Hide() end
 end)

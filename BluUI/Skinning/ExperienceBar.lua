@@ -1,298 +1,247 @@
 local _, BUI = ...
 
-local floor, format, max, min = math.floor, string.format, math.max, math.min
-local GetTime = GetTime
-
 local Pixel = BUI.Pixel
 local Skin = BUI.Skinning
 local Dragging = BUI.Dragging
-local BLANK = BUI.C.FALLBACK_TEXTURE
+local PlaceOnPixels = BUI.Anchor.PlaceOnPixels
 
-local STAT_KEYS = { 'timeLevel', 'timeSession', 'levelingIn', 'completed' }
-local XP_EVENTS = { 'PLAYER_LEVEL_UP', 'UPDATE_EXHAUSTION', 'UPDATE_FACTION', 'PLAYER_ENTERING_WORLD', 'TIME_PLAYED_MSG' }
 local BLIZZARD_CONTAINERS = { MainStatusTrackingBarContainer, SecondaryStatusTrackingBarContainer }
-local RENOWN_COLOR = { 0, 0.68, 0.94 }
-local PARAGON_COLOR = { 0, 0.75, 0.44 }
+local EVENT_KEY = 'Skinning.XPBar'
+local BACKGROUND_SHADE = 0.05
+local RENOWN_COLOR = { r = 0, g = 0.68, b = 0.94 }
+local PARAGON_COLOR = { r = 0, g = 0.75, b = 0.44 }
+local EDGE_POINTS = {
+	TOP = { 'TOPLEFT', 'TOPRIGHT' }, BOTTOM = { 'BOTTOMLEFT', 'BOTTOMRIGHT' },
+	LEFT = { 'TOPLEFT', 'BOTTOMLEFT' }, RIGHT = { 'TOPRIGHT', 'BOTTOMRIGHT' },
+}
 
 local context = Skin.Define('experiencebar', {
 	name = 'Experience Bar',
 	description = 'Replaces the Blizzard status tracking bars with a minimal dark bar. Supports edge anchoring and free drag positioning.',
 	icon = 'Interface\\Icons\\Achievement_Level_80',
 })
-local Hook, Enabled = context.Hook, context.Enabled
 
-local barFrame, xpBar, restedBar, reputationBar, xpText, reputationText
-local reputationEdgeTexture, reputationBackground
-local statLabels = {}
-local hoverTicker
+local barFrame, xpBar, restedBar, reputationBar, bars
+local xpText, reputationText, statTicker
+local stats = {}
 
-local sessionOnlineTime = 0
-local sessionLoginTime = 0
-local sessionXPGained = 0
-local lastKnownXP = 0
-local lastKnownMax = 0
-local levelPlayedSeconds = 0
-local levelPlayedBaseTime = 0
-local levelPlayedReceived = false
-local suppressNextPlayed = false
+local session = { online = 0, login = 0, gained = 0 }
+local lastXP, lastMax = 0, 0
+local levelSeconds, levelReadAt
+local isPlayedMuted = false
 
+-- we ask for the played time at login, nobody wants that in chat
 local DisplayTimePlayed = ChatFrameUtil.DisplayTimePlayed
 function ChatFrameUtil.DisplayTimePlayed(...)
-	if suppressNextPlayed then
-		suppressNextPlayed = false
+	if isPlayedMuted then
+		isPlayedMuted = false
 		return
 	end
 	return DisplayTimePlayed(...)
+end
+
+local function Settings()
+	return BUI.GetDB().skinning.experiencebarSettings
 end
 
 local function IsAtMaxLevel()
 	return GameRulesUtil.IsPlayerAtEffectiveMaxLevel()
 end
 
-local function GetSessionTime()
-	if sessionLoginTime == 0 then return 0 end
-	return sessionOnlineTime + (time() - sessionLoginTime)
+local function IsPlacing()
+	local settings = Settings()
+	return settings.position == 'FREE' and not settings.locked
 end
 
-local function GetConfig()
-	return BUI.GetDB().skinning.experiencebarSettings
-end
-
-local function Placing()
-	local config = GetConfig()
-	return config.position == 'FREE' and not config.locked
-end
-
-local function IsVertical(position)
+local function IsVertical()
+	local position = Settings().position
 	return position == 'LEFT' or position == 'RIGHT'
 end
 
-local function ApplyBarPosition()
-	local config = GetConfig()
-	local position = config.position
+local function SetThickness(region, size)
+	if IsVertical() then
+		region:SetWidth(size)
+	else
+		region:SetHeight(size)
+	end
+end
 
+-- a pixel around the outside and one between the bars
+local function FrameThickness(count, size)
+	return count * size + (count + 1) * Pixel.PixelSize(1)
+end
+
+local function PlaceFrame()
+	local settings = Settings()
+	local position = settings.position
 	barFrame:ClearAllPoints()
 
-	if position == 'BOTTOM' then
-		if config.fullWidth then
-			barFrame:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT')
-			barFrame:SetPoint('BOTTOMRIGHT', UIParent, 'BOTTOMRIGHT')
-		else
-			barFrame:SetWidth(config.barWidth)
-			BUI.Anchor.PlaceOnPixels(barFrame, 'BOTTOM', UIParent, 'BOTTOM', 0, 0)
-		end
-	elseif position == 'TOP' then
-		if config.fullWidth then
-			barFrame:SetPoint('TOPLEFT', UIParent, 'TOPLEFT')
-			barFrame:SetPoint('TOPRIGHT', UIParent, 'TOPRIGHT')
-		else
-			barFrame:SetWidth(config.barWidth)
-			BUI.Anchor.PlaceOnPixels(barFrame, 'TOP', UIParent, 'TOP', 0, 0)
-		end
-	elseif position == 'LEFT' then
-		barFrame:SetPoint('TOPLEFT', UIParent, 'TOPLEFT')
-		barFrame:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT')
-	elseif position == 'RIGHT' then
-		barFrame:SetPoint('TOPRIGHT', UIParent, 'TOPRIGHT')
-		barFrame:SetPoint('BOTTOMRIGHT', UIParent, 'BOTTOMRIGHT')
-	elseif position == 'FREE' then
-		barFrame:SetWidth(config.barWidth)
-		BUI.Anchor.PlaceOnPixels(barFrame, 'CENTER', UIParent, 'CENTER', config.posX, config.posY)
+	if position == 'FREE' then
+		barFrame:SetWidth(settings.barWidth)
+		PlaceOnPixels(barFrame, 'CENTER', UIParent, 'CENTER', settings.posX, settings.posY)
+	elseif settings.fullWidth or IsVertical() then
+		for _, point in ipairs(EDGE_POINTS[position]) do barFrame:SetPoint(point, UIParent, point) end
+	else
+		barFrame:SetWidth(settings.barWidth)
+		PlaceOnPixels(barFrame, position, UIParent, position, 0, 0)
 	end
+	Dragging.SetLocked(barFrame, not IsPlacing())
+end
 
-	Dragging.SetLocked(barFrame, position ~= 'FREE' or config.locked)
+local function SessionTime()
+	if session.login == 0 then return 0 end
+	return session.online + time() - session.login
 end
 
 local function SaveSession()
-	local char = BUI.db.char
-	char.xpSessionOnline = GetSessionTime()
-	char.xpSessionGained = sessionXPGained
+	local character = BUI.db.char
+	character.xpSessionOnline = SessionTime()
+	character.xpSessionGained = session.gained
 end
 
-local function InitSession()
-	if sessionLoginTime > 0 then return end
-	sessionLoginTime = time()
-	local char = BUI.db.char
-	if char.xpSessionOnline then
-		sessionOnlineTime = char.xpSessionOnline
-		sessionXPGained = char.xpSessionGained
+local function StartSession()
+	if session.login > 0 then return end
+	session.login = time()
+	local character = BUI.db.char
+	if character.xpSessionOnline then
+		session.online = character.xpSessionOnline
+		session.gained = character.xpSessionGained
 	end
-	lastKnownXP = UnitXP('player')
-	lastKnownMax = UnitXPMax('player')
+	lastXP, lastMax = UnitXP('player'), UnitXPMax('player')
 	SaveSession()
-	suppressNextPlayed = true
+	isPlayedMuted = true
 	RequestTimePlayed()
 end
 
+local function ClearSession()
+	session.online, session.login, session.gained = 0, time(), 0
+	SaveSession()
+end
+
 local function ShortNumber(number)
-	if number >= 1e6 then return format('%.2fM', number / 1e6) end
-	if number >= 1e4 then return format('%.1fK', number / 1e3) end
-	return format('%d', number)
+	if number >= 1e6 then return ('%.2fM'):format(number / 1e6) end
+	if number >= 1e4 then return ('%.1fK'):format(number / 1e3) end
+	return ('%d'):format(number)
 end
 
-local function FormatTime(seconds)
-	if seconds < 60 then return format('%ds', seconds) end
-	local minutes = floor(seconds / 60)
-	if minutes < 60 then return format('%dm', minutes) end
-	local hours = floor(minutes / 60)
+local function ShortTime(seconds)
+	if seconds < 60 then return ('%ds'):format(seconds) end
+	local minutes = math.floor(seconds / 60)
+	if minutes < 60 then return ('%dm'):format(minutes) end
+	local hours = math.floor(minutes / 60)
 	minutes = minutes - hours * 60
-	if minutes > 0 then return format('%dh %dm', hours, minutes) end
-	return format('%dh', hours)
+	if minutes > 0 then return ('%dh %dm'):format(hours, minutes) end
+	return ('%dh'):format(hours)
 end
 
-local function GetXPColor()
-	local config = GetConfig()
-	return config.xpColor[1], config.xpColor[2], config.xpColor[3]
+local function LevelProgress()
+	return UnitXP('player'), math.max(1, UnitXPMax('player')), GetXPExhaustion() or 0
 end
 
-local function HasReputation()
-	return C_Reputation.GetWatchedFactionData() ~= nil
+local function HideStats()
+	for _, label in pairs(stats) do label:Hide() end
 end
 
-local function HideHoverStats()
-	for _, label in pairs(statLabels) do label:Hide() end
-end
-
-local function UpdateHoverStats()
+local function UpdateStats()
 	if IsAtMaxLevel() then
-		HideHoverStats()
+		HideStats()
 		return
 	end
 
-	local currentXP = UnitXP('player')
-	local xpMax = max(1, UnitXPMax('player'))
+	local current, needed, rested = LevelProgress()
+	local levelTime = levelSeconds and ShortTime(levelSeconds + GetTime() - levelReadAt) or '...'
+	stats.timeLevel:SetFormattedText('Time this level: %s', levelTime)
 
-	if levelPlayedReceived then
-		statLabels.timeLevel:SetFormattedText('Time this level: %s', FormatTime(levelPlayedSeconds + GetTime() - levelPlayedBaseTime))
+	local sessionTime = SessionTime()
+	stats.timeSession:SetFormattedText('Time this session: %s', ShortTime(sessionTime))
+
+	local remaining = needed - current
+	if sessionTime > 120 and session.gained > 0 and remaining > 0 then
+		local perHour = session.gained / sessionTime * 3600
+		stats.levelingIn:SetFormattedText('Leveling in: %s (%s remaining | %s XP/Hour)',
+			ShortTime(remaining / perHour * 3600), ShortNumber(remaining), ShortNumber(perHour))
 	else
-		statLabels.timeLevel:SetText('Time this level: ...')
+		stats.levelingIn:SetText('Leveling in: --')
 	end
-	statLabels.timeLevel:Show()
 
-	local sessionTime = GetSessionTime()
-	statLabels.timeSession:SetFormattedText('Time this session: %s', FormatTime(sessionTime))
-	statLabels.timeSession:Show()
-
-	local xpPerHour = (sessionTime > 120 and sessionXPGained > 0) and (sessionXPGained / sessionTime * 3600) or 0
-	local remaining = xpMax - currentXP
-	if xpPerHour > 0 and remaining > 0 then
-		statLabels.levelingIn:SetFormattedText('Leveling in: %s (%s remaining | %s XP/Hour)',
-			FormatTime(remaining / xpPerHour * 3600), ShortNumber(remaining), ShortNumber(xpPerHour))
-	else
-		statLabels.levelingIn:SetText('Leveling in: --')
-	end
-	statLabels.levelingIn:Show()
-
-	local percent = floor(currentXP / xpMax * 100)
-	local rested = GetXPExhaustion() or 0
-	local restedPercent = floor(rested / xpMax * 100)
-	if restedPercent > 0 then
-		statLabels.completed:SetFormattedText('Completed: |cff00ff80%d%%|r - Rested: |cff4488ff%d%%|r', percent, restedPercent)
-	else
-		statLabels.completed:SetFormattedText('Completed: |cff00ff80%d%%|r - Rested: 0%%', percent)
-	end
-	statLabels.completed:Show()
+	local restedPercent = math.floor(rested / needed * 100)
+	local restedText = restedPercent > 0 and ('|cff4488ff%d%%|r'):format(restedPercent) or '0%'
+	stats.completed:SetFormattedText('Completed: |cff00ff80%d%%|r - Rested: %s', math.floor(current / needed * 100), restedText)
+	for _, label in pairs(stats) do label:Show() end
 end
 
 local function UpdateXP()
-	local config = GetConfig()
-	if IsAtMaxLevel() then
-		xpBar:Hide()
+	local isLeveling = not IsAtMaxLevel()
+	xpBar:SetShown(isLeveling)
+	if not isLeveling then
 		restedBar:Hide()
 		xpText:SetText('')
 		return
 	end
 
-	local currentXP = UnitXP('player')
-	local xpMax = max(1, UnitXPMax('player'))
+	local current, needed, rested = LevelProgress()
+	xpBar:SetMinMaxValues(0, needed)
+	xpBar:SetValue(current)
 
-	xpBar:Show()
-	xpBar:SetMinMaxValues(0, xpMax)
-	xpBar:SetValue(currentXP)
-
-	local rested = GetXPExhaustion() or 0
-	if rested > 0 and config.showRestedXP then
-		restedBar:Show()
-		restedBar:SetMinMaxValues(0, xpMax)
-		restedBar:SetValue(min(currentXP + rested, xpMax))
-	else
-		restedBar:Hide()
-	end
-
-	local percent = floor(currentXP / xpMax * 100)
-	local restedString = ''
-	if rested > 0 and config.showRestedXP then
-		restedString = format(' (|cff4488ff%.1f%% rested|r)', floor(rested / xpMax * 1000 + 0.5) / 10)
+	local restedText = ''
+	local showsRested = rested > 0 and Settings().showRestedXP
+	restedBar:SetShown(showsRested)
+	if showsRested then
+		restedBar:SetMinMaxValues(0, needed)
+		restedBar:SetValue(math.min(current + rested, needed))
+		restedText = (' (|cff4488ff%.1f%% rested|r)'):format(math.floor(rested / needed * 1000 + 0.5) / 10)
 	end
 	xpText:SetFormattedText('Lv %d   %s / %s (%s)   %d%%%s',
-		UnitLevel('player'), ShortNumber(currentXP), ShortNumber(xpMax),
-		ShortNumber(xpMax - currentXP), percent, restedString)
+		UnitLevel('player'), ShortNumber(current), ShortNumber(needed),
+		ShortNumber(needed - current), math.floor(current / needed * 100), restedText)
 end
 
 local function ParagonProgress(factionID, name)
 	if not C_Reputation.IsFactionParagonForCurrentPlayer(factionID) then return end
-	local paragonValue, paragonThreshold, _, hasReward = C_Reputation.GetFactionParagonInfo(factionID)
-	if paragonThreshold <= 0 then return end
-	local suffix = hasReward and ' |cff00ff00Reward!|r' or ''
-	return 0, paragonThreshold, paragonValue % paragonThreshold, format('%s  Paragon%s', name, suffix), PARAGON_COLOR[1], PARAGON_COLOR[2], PARAGON_COLOR[3]
+	local value, threshold, _, hasReward = C_Reputation.GetFactionParagonInfo(factionID)
+	if threshold <= 0 then return end
+	local label = name .. '  Paragon' .. (hasReward and ' |cff00ff00Reward!|r' or '')
+	return 0, threshold, value % threshold, label, PARAGON_COLOR
 end
 
-local function GetReputationProgress(data)
+-- low end, high end, where you are, and a label and color when it isn't a plain faction
+local function ReputationProgress(data)
 	local factionID, name = data.factionID, data.name
-
-	if C_Reputation.IsMajorFaction(factionID) then
-		local majorData = C_MajorFactions.GetMajorFactionData(factionID)
-		if majorData then
-			local threshold = majorData.renownLevelThreshold
-			local label = format('%s  Renown %d', name, majorData.renownLevel)
-			if threshold > 0 then
-				return 0, threshold, majorData.renownReputationEarned, label, RENOWN_COLOR[1], RENOWN_COLOR[2], RENOWN_COLOR[3]
-			end
-			local barMin, barMax, barCurrent, paragonLabel, red, green, blue = ParagonProgress(factionID, name)
-			if barMax then return barMin, barMax, barCurrent, paragonLabel, red, green, blue end
-			return 0, 1, 1, label .. '  (Max)', RENOWN_COLOR[1], RENOWN_COLOR[2], RENOWN_COLOR[3]
-		end
+	local renown = C_Reputation.IsMajorFaction(factionID) and C_MajorFactions.GetMajorFactionData(factionID)
+	local renownLabel = renown and ('%s  Renown %d'):format(name, renown.renownLevel)
+	if renown and renown.renownLevelThreshold > 0 then
+		return 0, renown.renownLevelThreshold, renown.renownReputationEarned, renownLabel, RENOWN_COLOR
 	end
+	local low, high, current, label, color = ParagonProgress(factionID, name)
+	if high then return low, high, current, label, color end
+	if renown then return 0, 1, 1, renownLabel .. '  (Max)', RENOWN_COLOR end
 
-	local barMin, barMax, barCurrent, label, red, green, blue = ParagonProgress(factionID, name)
-	if barMax then return barMin, barMax, barCurrent, label, red, green, blue end
-
-	local friendData = C_GossipInfo.GetFriendshipReputation(factionID)
-	if friendData.friendshipFactionID > 0 then
-		local friendMax = friendData.nextThreshold or 0
-		if friendMax > 0 then
-			return friendData.reactionThreshold, friendMax, friendData.standing
-		end
+	local friend = C_GossipInfo.GetFriendshipReputation(factionID)
+	if friend.friendshipFactionID > 0 then
+		if (friend.nextThreshold or 0) > 0 then return friend.reactionThreshold, friend.nextThreshold, friend.standing end
 		return 0, 1, 1, name .. '  (Max)'
 	end
-
 	return data.currentReactionThreshold, data.nextReactionThreshold, data.currentStanding
 end
 
 local function UpdateReputation()
 	local data = C_Reputation.GetWatchedFactionData()
+	reputationBar:SetShown(data ~= nil)
 	if not data then
-		reputationBar:Hide()
 		reputationText:SetText('')
 		return
 	end
 
-	local barMin, barMax, barCurrent, label, red, green, blue = GetReputationProgress(data)
-	local rangeMax = max(1, barMax - barMin)
-	local rangeCurrent = max(0, min(barCurrent - barMin, rangeMax))
+	local low, high, current, label, color = ReputationProgress(data)
+	local range = math.max(1, high - low)
+	local value = math.clamp(current - low, 0, range)
+	reputationBar:SetMinMaxValues(0, range)
+	reputationBar:SetValue(value)
 
-	reputationBar:Show()
-	reputationBar:SetMinMaxValues(0, rangeMax)
-	reputationBar:SetValue(rangeCurrent)
-
-	if not red then
-		local colors = FACTION_BAR_COLORS[data.reaction]
-		red, green, blue = colors.r, colors.g, colors.b
-	end
-	reputationBar:SetStatusBarColor(red, green, blue)
-
+	color = color or FACTION_BAR_COLORS[data.reaction]
+	reputationBar:SetStatusBarColor(color.r, color.g, color.b)
 	reputationText:SetFormattedText('%s  %s / %s  (%d%%)',
-		label or data.name, ShortNumber(rangeCurrent), ShortNumber(rangeMax), floor(rangeCurrent / rangeMax * 100))
+		label or data.name, ShortNumber(value), ShortNumber(range), math.floor(value / range * 100))
 end
 
 local function UpdateAll()
@@ -300,356 +249,232 @@ local function UpdateAll()
 	UpdateReputation()
 end
 
-local function LayoutStatLabels()
-	local position = GetConfig().position
-	local vertical = IsVertical(position)
-	local pad = 6
+local function PlaceStat(label, relativeTo, side, isAbove, x, gap)
+	local near, far = isAbove and 'BOTTOM' or 'TOP', isAbove and 'TOP' or 'BOTTOM'
+	label:SetJustifyH(side)
+	label:SetPoint(near .. side, relativeTo, far .. side, Pixel.Scale(x), Pixel.Scale(isAbove and gap or -gap))
+end
 
-	for _, label in pairs(statLabels) do label:ClearAllPoints() end
+local function PlaceStatsBeside(position)
+	local isLeft = position == 'LEFT'
+	stats.timeLevel:SetJustifyH('LEFT')
+	stats.timeLevel:SetPoint(isLeft and 'TOPLEFT' or 'TOPRIGHT', barFrame, isLeft and 'TOPRIGHT' or 'TOPLEFT', Pixel.Scale(isLeft and 6 or -6), Pixel.Scale(-6))
+	PlaceStat(stats.timeSession, stats.timeLevel, 'LEFT', false, 0, 4)
+	PlaceStat(stats.levelingIn, stats.timeSession, 'LEFT', false, 0, 4)
+	PlaceStat(stats.completed, stats.levelingIn, 'LEFT', false, 0, 4)
+end
 
-	if vertical then
-		for _, label in pairs(statLabels) do label:SetJustifyH('LEFT') end
+local function PlaceStats()
+	for _, label in pairs(stats) do label:ClearAllPoints() end
+	local position = Settings().position
+	if IsVertical() then return PlaceStatsBeside(position) end
 
-		local xDir = (position == 'LEFT') and 1 or -1
-		local anchor = (position == 'LEFT') and 'TOPLEFT' or 'TOPRIGHT'
-		local barAnchor = (position == 'LEFT') and 'TOPRIGHT' or 'TOPLEFT'
-		statLabels.timeLevel  :SetPoint(anchor, barFrame, barAnchor, Pixel.Scale(xDir * pad), Pixel.Scale(-pad))
-		statLabels.timeSession:SetPoint('TOPLEFT', statLabels.timeLevel,   'BOTTOMLEFT', 0, Pixel.Scale(-4))
-		statLabels.levelingIn :SetPoint('TOPLEFT', statLabels.timeSession, 'BOTTOMLEFT', 0, Pixel.Scale(-4))
-		statLabels.completed  :SetPoint('TOPLEFT', statLabels.levelingIn,  'BOTTOMLEFT', 0, Pixel.Scale(-4))
+	local isAbove = position ~= 'TOP'
+	PlaceStat(stats.timeLevel, barFrame, 'LEFT', isAbove, 8, 6)
+	PlaceStat(stats.timeSession, barFrame, 'RIGHT', isAbove, -8, 6)
+	if position == 'FREE' then
+		PlaceStat(stats.levelingIn, barFrame, 'LEFT', false, 8, 6)
+		PlaceStat(stats.completed, barFrame, 'RIGHT', false, -8, 6)
 	else
-		statLabels.timeLevel  :SetJustifyH('LEFT')
-		statLabels.timeSession:SetJustifyH('RIGHT')
-		statLabels.levelingIn :SetJustifyH('LEFT')
-		statLabels.completed  :SetJustifyH('RIGHT')
-
-		if position == 'BOTTOM' then
-			statLabels.timeLevel  :SetPoint('BOTTOMLEFT',  barFrame, 'TOPLEFT',  Pixel.Scale(8), Pixel.Scale(pad))
-			statLabels.timeSession:SetPoint('BOTTOMRIGHT', barFrame, 'TOPRIGHT', Pixel.Scale(-8), Pixel.Scale(pad))
-			statLabels.levelingIn :SetPoint('BOTTOMLEFT',  statLabels.timeLevel,   'TOPLEFT',  0, Pixel.Scale(4))
-			statLabels.completed  :SetPoint('BOTTOMRIGHT', statLabels.timeSession, 'TOPRIGHT', 0, Pixel.Scale(4))
-		elseif position == 'TOP' then
-			statLabels.timeLevel  :SetPoint('TOPLEFT',  barFrame, 'BOTTOMLEFT',  Pixel.Scale(8), Pixel.Scale(-pad))
-			statLabels.timeSession:SetPoint('TOPRIGHT', barFrame, 'BOTTOMRIGHT', Pixel.Scale(-8), Pixel.Scale(-pad))
-			statLabels.levelingIn :SetPoint('TOPLEFT',  statLabels.timeLevel,   'BOTTOMLEFT',  0, Pixel.Scale(-4))
-			statLabels.completed  :SetPoint('TOPRIGHT', statLabels.timeSession, 'BOTTOMRIGHT', 0, Pixel.Scale(-4))
-		else
-			statLabels.timeLevel  :SetPoint('BOTTOMLEFT',  barFrame, 'TOPLEFT',     Pixel.Scale(8), Pixel.Scale(pad))
-			statLabels.timeSession:SetPoint('BOTTOMRIGHT', barFrame, 'TOPRIGHT',    Pixel.Scale(-8), Pixel.Scale(pad))
-			statLabels.levelingIn :SetPoint('TOPLEFT',     barFrame, 'BOTTOMLEFT',  Pixel.Scale(8), Pixel.Scale(-pad))
-			statLabels.completed  :SetPoint('TOPRIGHT',    barFrame, 'BOTTOMRIGHT', Pixel.Scale(-8), Pixel.Scale(-pad))
-		end
+		PlaceStat(stats.levelingIn, stats.timeLevel, 'LEFT', isAbove, 0, 4)
+		PlaceStat(stats.completed, stats.timeSession, 'RIGHT', isAbove, 0, 4)
 	end
 end
 
-local function LayoutBars()
-	local config = GetConfig()
-	local barHeight = config.barHeight
-	local vertical = IsVertical(config.position)
-	local atMax = IsAtMaxLevel()
-	local hasReputation = HasReputation()
-	local scaledEdge = Pixel.PixelSize(1)
-
-	xpBar:ClearAllPoints()
-	restedBar:ClearAllPoints()
-	reputationBar:ClearAllPoints()
-
-	local orientation = vertical and 'VERTICAL' or 'HORIZONTAL'
-	xpBar:SetOrientation(orientation)
-	restedBar:SetOrientation(orientation)
-	reputationBar:SetOrientation(orientation)
-
-	local showDivider = hasReputation and not atMax
-
-	if vertical then
-		local totalWidth = 0
-
-		if not atMax then
-			xpBar:SetPoint('TOPLEFT', barFrame, 'TOPLEFT', scaledEdge, -scaledEdge)
-			xpBar:SetPoint('BOTTOMLEFT', barFrame, 'BOTTOMLEFT', scaledEdge, scaledEdge)
-			xpBar:SetWidth(barHeight)
-			restedBar:SetPoint('TOPLEFT', xpBar)
-			restedBar:SetPoint('BOTTOMLEFT', xpBar)
-			restedBar:SetWidth(barHeight)
-			totalWidth = barHeight
-		end
-
-		if hasReputation then
-			if atMax then
-				reputationBar:SetPoint('TOPLEFT', barFrame, 'TOPLEFT', scaledEdge, -scaledEdge)
-				reputationBar:SetPoint('BOTTOMLEFT', barFrame, 'BOTTOMLEFT', scaledEdge, scaledEdge)
-			else
-				reputationBar:SetPoint('TOPLEFT', xpBar, 'TOPRIGHT', scaledEdge, 0)
-				reputationBar:SetPoint('BOTTOMLEFT', xpBar, 'BOTTOMRIGHT', scaledEdge, 0)
-			end
-			reputationBar:SetWidth(barHeight)
-			totalWidth = totalWidth + barHeight + (atMax and 0 or scaledEdge)
-		end
-
-		if showDivider then
-			reputationEdgeTexture:ClearAllPoints()
-			reputationEdgeTexture:SetPoint('TOPLEFT', reputationBar, 'TOPLEFT')
-			reputationEdgeTexture:SetPoint('BOTTOMLEFT', reputationBar, 'BOTTOMLEFT')
-			reputationEdgeTexture:SetWidth(scaledEdge)
-			reputationEdgeTexture:SetHeight(0)
-			reputationEdgeTexture:Show()
-		else
-			reputationEdgeTexture:Hide()
-		end
-
-		if totalWidth == 0 and not Placing() then
-			barFrame:Hide()
-		else
-			barFrame:SetWidth(max(totalWidth, barHeight) + scaledEdge * 2)
-			barFrame:Show()
-		end
+local function PlaceFirst(bar)
+	local edge = Pixel.PixelSize(1)
+	bar:SetPoint('TOPLEFT', barFrame, 'TOPLEFT', edge, -edge)
+	if IsVertical() then
+		bar:SetPoint('BOTTOMLEFT', barFrame, 'BOTTOMLEFT', edge, edge)
 	else
-		local totalHeight = 0
+		bar:SetPoint('TOPRIGHT', barFrame, 'TOPRIGHT', -edge, -edge)
+	end
+end
 
-		if not atMax then
-			xpBar:SetPoint('TOPLEFT', barFrame, 'TOPLEFT', scaledEdge, -scaledEdge)
-			xpBar:SetPoint('TOPRIGHT', barFrame, 'TOPRIGHT', -scaledEdge, -scaledEdge)
-			xpBar:SetHeight(barHeight)
-			restedBar:SetPoint('TOPLEFT', xpBar)
-			restedBar:SetPoint('TOPRIGHT', xpBar)
-			restedBar:SetHeight(barHeight)
-			totalHeight = barHeight
-		end
+local function PlaceAfter(bar, previous)
+	local edge = Pixel.PixelSize(1)
+	if IsVertical() then
+		bar:SetPoint('TOPLEFT', previous, 'TOPRIGHT', edge, 0)
+		bar:SetPoint('BOTTOMLEFT', previous, 'BOTTOMRIGHT', edge, 0)
+	else
+		bar:SetPoint('TOPLEFT', previous, 'BOTTOMLEFT', 0, -edge)
+		bar:SetPoint('TOPRIGHT', previous, 'BOTTOMRIGHT', 0, -edge)
+	end
+end
 
-		if hasReputation then
-			if atMax then
-				reputationBar:SetPoint('TOPLEFT', barFrame, 'TOPLEFT', scaledEdge, -scaledEdge)
-				reputationBar:SetPoint('TOPRIGHT', barFrame, 'TOPRIGHT', -scaledEdge, -scaledEdge)
-			else
-				reputationBar:SetPoint('TOPLEFT', xpBar, 'BOTTOMLEFT', 0, -scaledEdge)
-				reputationBar:SetPoint('TOPRIGHT', xpBar, 'BOTTOMRIGHT', 0, -scaledEdge)
-			end
-			reputationBar:SetHeight(barHeight)
-			totalHeight = totalHeight + barHeight + (atMax and 0 or scaledEdge)
-		end
+local function PlaceDivider(divider, isShown)
+	divider:SetShown(isShown)
+	if not isShown then return end
+	divider:ClearAllPoints()
+	divider:SetPoint('TOPLEFT', reputationBar, 'TOPLEFT')
+	divider:SetPoint(IsVertical() and 'BOTTOMLEFT' or 'TOPRIGHT', reputationBar)
+	divider:SetSize(0, 0)
+	SetThickness(divider, Pixel.PixelSize(1))
+end
 
-		if showDivider then
-			reputationEdgeTexture:ClearAllPoints()
-			reputationEdgeTexture:SetPoint('TOPLEFT', reputationBar, 'TOPLEFT')
-			reputationEdgeTexture:SetPoint('TOPRIGHT', reputationBar, 'TOPRIGHT')
-			reputationEdgeTexture:SetHeight(scaledEdge)
-			reputationEdgeTexture:SetWidth(0)
-			reputationEdgeTexture:Show()
-		else
-			reputationEdgeTexture:Hide()
-		end
-
-		if totalHeight == 0 and not Placing() then
-			barFrame:Hide()
-		else
-			barFrame:SetHeight(max(totalHeight, barHeight) + scaledEdge * 2)
-			barFrame:Show()
-		end
+local function PlaceBars()
+	local isLeveling = not IsAtMaxLevel()
+	local hasReputation = C_Reputation.GetWatchedFactionData() ~= nil
+	local height = Settings().barHeight
+	for _, bar in ipairs(bars) do
+		bar:ClearAllPoints()
+		bar:SetOrientation(IsVertical() and 'VERTICAL' or 'HORIZONTAL')
+		SetThickness(bar, height)
 	end
 
-	LayoutStatLabels()
+	if isLeveling then
+		PlaceFirst(xpBar)
+		restedBar:SetAllPoints(xpBar)
+	end
+	if hasReputation and isLeveling then
+		PlaceAfter(reputationBar, xpBar)
+	elseif hasReputation then
+		PlaceFirst(reputationBar)
+	end
+	PlaceDivider(reputationBar.divider, hasReputation and isLeveling)
+
+	local hasBars = isLeveling or hasReputation
+	if hasBars or IsPlacing() then SetThickness(barFrame, FrameThickness(isLeveling and hasReputation and 2 or 1, height)) end
+	barFrame:SetShown(hasBars or IsPlacing())
+	PlaceStats()
 end
 
 local function ApplySettings()
-	if not Enabled() then return end
-	local config = GetConfig()
-	local red, green, blue = GetXPColor()
-	xpBar:SetStatusBarColor(red, green, blue, 0.85)
-
-	local restedColor = config.restedColor
+	if not context.Enabled() then return end
+	local settings = Settings()
+	local xpColor, restedColor = settings.xpColor, settings.restedColor
+	xpBar:SetStatusBarColor(xpColor[1], xpColor[2], xpColor[3], 0.85)
 	restedBar:SetStatusBarColor(restedColor[1], restedColor[2], restedColor[3], 0.5)
-
-	local backgroundAlpha = config.bgOpacity / 100
-	BUI.Tools.SetColorTex(barFrame.FrameBG, 0.05, 0.05, 0.05, backgroundAlpha)
-	reputationBackground:SetColorTexture(0.05, 0.05, 0.05, backgroundAlpha)
-
-	local font = BUI.GetGlobalFont()
-	Pixel.ApplyFont(xpText, config.fontSize, font, 'OUTLINE')
-	Pixel.ApplyFont(reputationText, config.fontSize, font, 'OUTLINE')
-
-	local statSize = max(config.fontSize, 10)
-	for _, label in pairs(statLabels) do
-		Pixel.ApplyFont(label, statSize, font, 'OUTLINE')
+	for _, background in ipairs({ barFrame.background, reputationBar.background }) do
+		background:SetColorTexture(BACKGROUND_SHADE, BACKGROUND_SHADE, BACKGROUND_SHADE, settings.bgOpacity / 100)
 	end
 
-	ApplyBarPosition()
-	LayoutBars()
+	Pixel.ApplyFont(xpText, settings.fontSize, nil, 'OUTLINE')
+	Pixel.ApplyFont(reputationText, settings.fontSize, nil, 'OUTLINE')
+	for _, label in pairs(stats) do Pixel.ApplyFont(label, math.max(settings.fontSize, 10), nil, 'OUTLINE') end
+
+	PlaceFrame()
+	PlaceBars()
 	UpdateAll()
 end
 
-local function HoldAlpha(frame, alpha)
-	if alpha == 0 or frame._buiReasserting then return end
-	frame._buiReasserting = true
-	frame:SetAlpha(0)
-	frame._buiReasserting = nil
+local function OnEnter()
+	local settings = Settings()
+	for _, bar in ipairs(bars) do SetThickness(bar, settings.hoverHeight) end
+	if not IsVertical() then
+		xpText:Show()
+		reputationText:Show()
+	end
+
+	local count = (xpBar:IsShown() and 1 or 0) + (reputationBar:IsShown() and 1 or 0)
+	if count > 0 then
+		local thickness = FrameThickness(count, settings.hoverHeight)
+		local grown = thickness - barFrame:GetHeight()
+		SetThickness(barFrame, thickness)
+		-- the top edge stays put, it grows downwards
+		if settings.position == 'FREE' then
+			barFrame:ClearAllPoints()
+			PlaceOnPixels(barFrame, 'CENTER', UIParent, 'CENTER', settings.posX, settings.posY - grown / 2)
+		end
+	end
+	UpdateStats()
+	statTicker:Show()
 end
 
-local function InstallBar(frame)
-	Hook(frame, 'SetAlpha', HoldAlpha)
+local function HideHover()
+	xpText:Hide()
+	reputationText:Hide()
+	HideStats()
+	statTicker:Hide()
 end
 
-local function RestoreBlizzard()
-	Skin.RestoreBlizzardFrame(StatusTrackingBarManager)
-	StatusTrackingBarManager:UpdateBarsShown()
-	for _, frame in ipairs(BLIZZARD_CONTAINERS) do
-		Skin.RestoreBlizzardFrame(frame)
-		frame:ApplySystemAnchor()
+local function OnLeave()
+	HideHover()
+	PlaceBars()
+	PlaceFrame()
+end
+
+local function OnRightClick()
+	if IsPlacing() then
+		Settings().locked = true
+		ApplySettings()
+	elseif CharacterFrame:IsShown() then
+		ToggleCharacter('ReputationFrame', true)
 	end
 end
 
-local RefreshFaction = BUI.Dispatcher.New(function()
-	if not Enabled() then return end
-	LayoutBars()
-	ApplyBarPosition()
-	UpdateAll()
-end)
+local function OnDragged(x, y)
+	local settings = Settings()
+	if not settings.centerH then settings.posX = x end
+	settings.posY = y
+end
 
-local function CreateBars()
-	if barFrame then return end
-	local config = GetConfig()
+local function NewBar(level)
+	local bar = CreateFrame('StatusBar', nil, barFrame)
+	bar:SetStatusBarTexture(BUI.C.FALLBACK_TEXTURE)
+	bar:SetFrameLevel(barFrame:GetFrameLevel() + level)
+	bar:Hide()
+	return bar
+end
 
-	barFrame = CreateFrame('Frame', 'BUI_ExperienceBar', UIParent)
+local function BarText(bar)
+	local text = bar:CreateFontString(nil, 'OVERLAY')
+	text:SetPoint('CENTER')
+	text:SetTextColor(1, 1, 1, 1)
+	text:Hide()
+	return text
+end
+
+local function BuildBars()
+	restedBar, xpBar, reputationBar = NewBar(1), NewBar(2), NewBar(2)
+	bars = { restedBar, xpBar, reputationBar }
+	reputationBar.background = reputationBar:CreateTexture(nil, 'BACKGROUND')
+	reputationBar.background:SetAllPoints()
+	reputationBar.divider = reputationBar:CreateTexture(nil, 'OVERLAY')
+	reputationBar.divider:SetColorTexture(0, 0, 0, 1)
+	xpText, reputationText = BarText(xpBar), BarText(reputationBar)
+end
+
+local function BuildStats()
+	for _, key in ipairs({ 'timeLevel', 'timeSession', 'levelingIn', 'completed' }) do
+		stats[key] = barFrame:CreateFontString(nil, 'OVERLAY')
+		stats[key]:SetTextColor(1, 1, 1, 0.9)
+		stats[key]:Hide()
+	end
+
+	local sinceTick = 0
+	statTicker = CreateFrame('Frame')
+	statTicker:Hide()
+	statTicker:SetScript('OnUpdate', function(_, elapsed)
+		sinceTick = sinceTick + elapsed
+		if sinceTick < 0.5 then return end
+		sinceTick = 0
+		UpdateStats()
+	end)
+end
+
+local function BuildFrame()
 	local edge = Pixel.PixelSize(1)
-	barFrame:SetHeight(config.barHeight + edge * 2)
+	barFrame = CreateFrame('Frame', 'BUI_ExperienceBar', UIParent)
+	barFrame:SetHeight(FrameThickness(1, Settings().barHeight))
 	barFrame:SetFrameStrata('MEDIUM')
 	barFrame:SetFrameLevel(5)
-
-	local background = barFrame:CreateTexture(nil, 'BACKGROUND')
-	background:SetPoint('TOPLEFT', edge, -edge)
-	background:SetPoint('BOTTOMRIGHT', -edge, edge)
-	BUI.Tools.SetColorTex(background, 0.05, 0.05, 0.05, config.bgOpacity / 100)
-	barFrame.FrameBG = background
-
+	barFrame.background = barFrame:CreateTexture(nil, 'BACKGROUND')
+	barFrame.background:SetPoint('TOPLEFT', edge, -edge)
+	barFrame.background:SetPoint('BOTTOMRIGHT', -edge, edge)
 	Pixel.ApplyBorder(barFrame, 1, 0, 0, 0, 1)
-
-	restedBar = CreateFrame('StatusBar', nil, barFrame)
-	restedBar:SetStatusBarTexture(BLANK)
-	restedBar:SetFrameLevel(barFrame:GetFrameLevel() + 1)
-	restedBar:Hide()
-
-	xpBar = CreateFrame('StatusBar', nil, barFrame)
-	xpBar:SetStatusBarTexture(BLANK)
-	xpBar:SetFrameLevel(barFrame:GetFrameLevel() + 2)
-
-	reputationBar = CreateFrame('StatusBar', nil, barFrame)
-	reputationBar:SetStatusBarTexture(BLANK)
-	reputationBar:SetStatusBarColor(0.6, 0.6, 0.6)
-	reputationBar:SetFrameLevel(barFrame:GetFrameLevel() + 2)
-	reputationBar:Hide()
-
-	reputationBackground = reputationBar:CreateTexture(nil, 'BACKGROUND')
-	reputationBackground:SetAllPoints()
-	reputationBackground:SetColorTexture(0.05, 0.05, 0.05, config.bgOpacity / 100)
-
-	reputationEdgeTexture = reputationBar:CreateTexture(nil, 'OVERLAY')
-	reputationEdgeTexture:SetHeight(Pixel.PixelSize(1))
-	reputationEdgeTexture:SetPoint('TOPLEFT')
-	reputationEdgeTexture:SetPoint('TOPRIGHT')
-	reputationEdgeTexture:SetColorTexture(0, 0, 0, 1)
-
-	xpText = xpBar:CreateFontString(nil, 'OVERLAY')
-	xpText:SetPoint('CENTER')
-	xpText:SetTextColor(1, 1, 1, 1)
-	xpText:Hide()
-
-	reputationText = reputationBar:CreateFontString(nil, 'OVERLAY')
-	reputationText:SetPoint('CENTER')
-	reputationText:SetTextColor(1, 1, 1, 1)
-	reputationText:Hide()
-
-	local font = BUI.GetGlobalFont()
-	local statSize = max(config.fontSize, 10)
-	for _, key in ipairs(STAT_KEYS) do
-		local label = barFrame:CreateFontString(nil, 'OVERLAY')
-		Pixel.ApplyFont(label, statSize, font, 'OUTLINE')
-		label:SetTextColor(1, 1, 1, 0.9)
-		statLabels[key] = label
-	end
-	HideHoverStats()
-
-	hoverTicker = CreateFrame('Frame')
-	hoverTicker:Hide()
-	local tickElapsed = 0
-	hoverTicker:SetScript('OnUpdate', function(_, elapsed)
-		tickElapsed = tickElapsed + elapsed
-		if tickElapsed < 0.5 then return end
-		tickElapsed = 0
-		UpdateHoverStats()
-	end)
+	BuildBars()
+	BuildStats()
 
 	barFrame:EnableMouse(true)
-	barFrame:SetScript('OnEnter', function(self)
-		local config = GetConfig()
-		local hover = config.hoverHeight
-		local position = config.position
-		local vertical = IsVertical(position)
-		local scaledEdge = Pixel.PixelSize(1)
-
-		if vertical then
-			xpBar:SetWidth(hover)
-			restedBar:SetWidth(hover)
-			reputationBar:SetWidth(hover)
-
-			local total = 0
-			if xpBar:IsShown() then total = total + hover end
-			if reputationBar:IsShown() then total = total + hover + (xpBar:IsShown() and scaledEdge or 0) end
-			if total > 0 then self:SetWidth(total + scaledEdge * 2) end
-		else
-			local oldHeight = self:GetHeight()
-			xpBar:SetHeight(hover)
-			restedBar:SetHeight(hover)
-			reputationBar:SetHeight(hover)
-			xpText:Show()
-			reputationText:Show()
-
-			local total = 0
-			if xpBar:IsShown() then total = total + hover end
-			if reputationBar:IsShown() then total = total + hover + (xpBar:IsShown() and scaledEdge or 0) end
-			if total > 0 then
-				self:SetHeight(total + scaledEdge * 2)
-
-				if position == 'FREE' then
-					local delta = (total + scaledEdge * 2 - oldHeight) / 2
-					self:ClearAllPoints()
-					BUI.Anchor.PlaceOnPixels(self, 'CENTER', UIParent, 'CENTER', config.posX, config.posY - delta)
-				end
-			end
-		end
-
-		UpdateHoverStats()
-		hoverTicker:Show()
-	end)
-
-	barFrame:SetScript('OnLeave', function()
-		xpText:Hide()
-		reputationText:Hide()
-		HideHoverStats()
-		hoverTicker:Hide()
-		LayoutBars()
-		ApplyBarPosition()
-	end)
-
+	barFrame:SetScript('OnEnter', OnEnter)
+	barFrame:SetScript('OnLeave', OnLeave)
 	Dragging.MakeDraggable(barFrame, {
-		isLocked = function()
-			local config = GetConfig()
-			return config.position ~= 'FREE' or config.locked
-		end,
-		onPositionChanged = function(x, y)
-			local config = GetConfig()
-			if not config.centerH then config.posX = x end
-			config.posY = y
-		end,
-		lockHorizontal = function() return GetConfig().centerH end,
+		isLocked = function() return not IsPlacing() end,
+		onPositionChanged = OnDragged,
+		lockHorizontal = function() return Settings().centerH end,
 		getLockedX = function() return 0 end,
-		onRightClick = function()
-			local config = GetConfig()
-			if config.position == 'FREE' and not config.locked then
-				config.locked = true
-				ApplySettings()
-			elseif CharacterFrame:IsShown() then
-				ToggleCharacter('ReputationFrame', true)
-			end
-		end,
+		onRightClick = OnRightClick,
 		showHint = true,
 		showUnlockedBg = true,
 		hintText = 'Drag to Reposition | Right-Click to Lock',
@@ -659,82 +484,103 @@ local function CreateBars()
 		button = 'RightButton',
 		forward = 'OnMouseUp',
 		action = function()
-			local config = GetConfig()
-			if config.position == 'FREE' and not config.locked then return nil end
-			return 'click', CharacterMicroButton
+			if not IsPlacing() then return 'click', CharacterMicroButton end
 		end,
 	})
-
-	local function OnXPBarEvent(event, _, levelPlayedTime)
-		if not Enabled() then return end
-		if event == 'PLAYER_ENTERING_WORLD' then
-			InitSession()
-			LayoutBars()
-		elseif event == 'PLAYER_XP_UPDATE' then
-			local xp = UnitXP('player')
-			local difference = xp - lastKnownXP
-			if difference < 0 then difference = lastKnownMax - lastKnownXP + xp end
-			if difference > 0 then
-				sessionXPGained = sessionXPGained + difference
-				SaveSession()
-			end
-			lastKnownXP = xp
-			lastKnownMax = UnitXPMax('player')
-		elseif event == 'PLAYER_LEVEL_UP' then
-			levelPlayedSeconds = 0
-			levelPlayedBaseTime = GetTime()
-			levelPlayedReceived = true
-			lastKnownMax = UnitXPMax('player')
-		elseif event == 'UPDATE_FACTION' then
-			RefreshFaction()
-			return
-		elseif event == 'TIME_PLAYED_MSG' then
-			levelPlayedSeconds = levelPlayedTime
-			levelPlayedBaseTime = GetTime()
-			levelPlayedReceived = true
-		end
-		UpdateAll()
-	end
-	for _, event in ipairs(XP_EVENTS) do
-		BUI.Events:Register(event, 'Skinning.XPBar', OnXPBarEvent)
-	end
-	BUI.Events:RegisterUnit('PLAYER_XP_UPDATE', 'player', 'Skinning.XPBar', OnXPBarEvent)
-
 	barFrame:Hide()
 end
 
+local function CountXP()
+	local xp = UnitXP('player')
+	local gained = xp - lastXP
+	-- it starts over at 0 after a level
+	if gained < 0 then gained = gained + lastMax end
+	if gained > 0 then
+		session.gained = session.gained + gained
+		SaveSession()
+	end
+	lastXP, lastMax = xp, UnitXPMax('player')
+end
+
+local function SetLevelTime(seconds)
+	levelSeconds, levelReadAt = seconds, GetTime()
+end
+
+local RefreshFaction = BUI.Dispatcher.New(function()
+	if not context.Enabled() then return end
+	PlaceBars()
+	PlaceFrame()
+	UpdateAll()
+end)
+
+local EVENTS = {
+	UPDATE_EXHAUSTION = nop,
+	-- only a reload carries the session on
+	PLAYER_ENTERING_WORLD = function(isInitialLogin)
+		StartSession()
+		if isInitialLogin then ClearSession() end
+		PlaceBars()
+	end,
+	PLAYER_LEVEL_UP = function()
+		SetLevelTime(0)
+		lastMax = UnitXPMax('player')
+	end,
+	PLAYER_LOGOUT = SaveSession,
+	TIME_PLAYED_MSG = function(_, levelTime) SetLevelTime(levelTime) end,
+}
+
+local function ThenUpdate(run)
+	return context.Guard(function(_, ...)
+		run(...)
+		UpdateAll()
+	end)
+end
+
 local function Enable()
-	CreateBars()
-	InitSession()
+	if not barFrame then
+		BuildFrame()
+		for event, run in pairs(EVENTS) do BUI.Events:Register(event, EVENT_KEY, ThenUpdate(run)) end
+		BUI.Events:Register('UPDATE_FACTION', EVENT_KEY, RefreshFaction)
+		BUI.Events:RegisterUnit('PLAYER_XP_UPDATE', 'player', EVENT_KEY, ThenUpdate(CountXP))
+	end
+	StartSession()
 	ApplySettings()
 end
 
-context.Window('StatusTrackingBarManager', { install = InstallBar, enable = Enable, show = Skin.SuppressBlizzardFrame })
-context.Window('MainStatusTrackingBarContainer', { install = InstallBar, show = Skin.SuppressBlizzardFrame })
-context.Window('SecondaryStatusTrackingBarContainer', { install = InstallBar, show = Skin.SuppressBlizzardFrame })
+-- our own SetAlpha lands here too
+local function HoldAlpha(frame, alpha)
+	if alpha == 0 or frame._buiReasserting then return end
+	frame._buiReasserting = true
+	frame:SetAlpha(0)
+	frame._buiReasserting = nil
+end
+
+local function WatchAlpha(frame)
+	context.Hook(frame, 'SetAlpha', HoldAlpha)
+end
+
+context.Window('StatusTrackingBarManager', { install = WatchAlpha, enable = Enable, show = Skin.SuppressBlizzardFrame })
+context.Window('MainStatusTrackingBarContainer', { install = WatchAlpha, show = Skin.SuppressBlizzardFrame })
+context.Window('SecondaryStatusTrackingBarContainer', { install = WatchAlpha, show = Skin.SuppressBlizzardFrame })
 
 context.OnDisable(function()
 	if not barFrame then return end
 	barFrame:Hide()
-	hoverTicker:Hide()
-	HideHoverStats()
-	RestoreBlizzard()
+	HideHover()
+	Skin.RestoreBlizzardFrame(StatusTrackingBarManager)
+	StatusTrackingBarManager:UpdateBarsShown()
+	for _, frame in ipairs(BLIZZARD_CONTAINERS) do
+		Skin.RestoreBlizzardFrame(frame)
+		frame:ApplySystemAnchor()
+	end
 end)
-
-local POSITION_OPTIONS = {
-	{ value = 'BOTTOM', text = 'Bottom Edge' },
-	{ value = 'TOP',    text = 'Top Edge' },
-	{ value = 'LEFT',   text = 'Left Edge' },
-	{ value = 'RIGHT',  text = 'Right Edge' },
-	{ value = 'FREE',   text = 'Free Position' },
-}
 
 local function Setting(label, key, apply, extra)
 	local option = extra or {}
 	option.label = label
-	option.get = function() return GetConfig()[key] end
+	option.get = function() return Settings()[key] end
 	option.set = function(value)
-		GetConfig()[key] = value
+		Settings()[key] = value
 		if apply then apply(value) end
 	end
 	return option
@@ -744,24 +590,30 @@ local function ColorSetting(label, key)
 	return {
 		kind = 'swatch', label = label,
 		get = function()
-			local color = GetConfig()[key]
+			local color = Settings()[key]
 			return color[1], color[2], color[3], 1
 		end,
 		set = function(red, green, blue)
-			GetConfig()[key] = { red, green, blue }
+			Settings()[key] = { red, green, blue }
 			ApplySettings()
 		end,
 	}
 end
 
 local function CenterHorizontally(value)
-	if value then GetConfig().posX = 0 end
+	if value then Settings().posX = 0 end
 	if barFrame then barFrame:RefreshDragState() end
 	ApplySettings()
 end
 
 context.info.settings = {
-	Setting('Position', 'position', ApplySettings, { entries = POSITION_OPTIONS }),
+	Setting('Position', 'position', ApplySettings, { entries = {
+		{ value = 'BOTTOM', text = 'Bottom Edge' },
+		{ value = 'TOP', text = 'Top Edge' },
+		{ value = 'LEFT', text = 'Left Edge' },
+		{ value = 'RIGHT', text = 'Right Edge' },
+		{ value = 'FREE', text = 'Free Position' },
+	} }),
 	Setting('Full width on the top or bottom edge', 'fullWidth', ApplySettings),
 	Setting('Center horizontally when free', 'centerH', CenterHorizontally),
 	Setting('Locked when free', 'locked', ApplySettings),

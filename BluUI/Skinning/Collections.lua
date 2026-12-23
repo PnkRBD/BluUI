@@ -3,155 +3,143 @@ local _, BUI = ...
 local ipairs = ipairs
 
 local Skin = BUI.Skinning
-local SELECTED, LABEL_TEXT, BODY_TEXT = Skin.SELECTED_COLOR, Skin.MUTED_COLOR, Skin.BODY_COLOR
 
-local MOUNT_INSET_KEYS = { 'LeftInset', 'BottomLeftInset', 'RightInset', 'MountCount' }
-local MOUNT_DISPLAY_ART = { 'YesMountsTex', 'NoMountsTex' }
-local PET_INSET_KEYS = { 'LeftInset', 'PetCardInset', 'RightInset', 'PetCount', 'loadoutBorder' }
-local SPELL_SLOT_ART = { 'slotFrameCollected', 'slotFrameUncollected', 'slotFrameUncollectedInnerGlow' }
-local TOY_BUTTON_COUNT = 18
-local WARDROBE_TAB_KEYS = { 'ItemsTab', 'SetsTab' }
-local ROW_SELECTED_ALPHA = 0.12
-local ROW_HOVER_ALPHA = 0.06
-local UNUSABLE_ROW_ALPHA = 0.12
-local MUTED_TEXT_THRESHOLD = 0.6
+local SPELL_ART = { 'slotFrameCollected', 'slotFrameUncollected', 'slotFrameUncollectedInnerGlow' }
+local TOY_COUNT = 18
 
 local context = Skin.Define('collections', {
 	name = 'Collections',
 	description = 'Mounts, pets, toys, heirlooms, appearances and campsites: dark panels, clean lists, flat progress bars and library style search and filters.',
 	icon = 'Interface/Icons/MountJournalPortrait',
 })
+local Hook, Once = context.Hook, context.Once
 local Fade, FadeRegions, FadeKeys = context.Fade, context.FadeRegions, context.FadeKeys
-local Shell, Button, Dropdown, EditBox, CheckBox = context.Shell, context.Button, context.Dropdown, context.EditBox, context.CheckBox
-local ScrollBar, Tab, Body, Title, Paging = context.ScrollBar, context.Tab, context.Body, context.Title, context.Paging
-local FlatTexture, SelectedTexture, CropIcon = Skin.FlatTexture, Skin.SelectedTexture, Skin.CropIcon
+local Shell, Button, Dropdown, EditBox = context.Shell, context.Button, context.Dropdown, context.EditBox
+local ScrollBar, Face, Paging = context.ScrollBar, context.Face, context.Paging
 
-local function SetColor(fontString, color)
-	fontString:SetTextColor(color[1], color[2], color[3], color[4])
-end
-
-local function IsMutedText(fontString)
-	local red, green = fontString:GetTextColor()
-	return red < MUTED_TEXT_THRESHOLD or green < MUTED_TEXT_THRESHOLD
-end
-
-local function SkinBackgroundFrame(frame)
+local function Panel(frame)
 	FadeRegions(frame)
 	Fade(frame.NineSlice)
 	Shell(frame)
 end
 
-local function SkinCountInset(inset)
-	Body(inset.Count)
+local function Count(inset)
+	context.Body(inset.Count)
 	Skin.TipFont(inset.Label, 'label')
 end
 
-local function SkinProgressBar(bar)
-	if bar._buiProgress then return end
-	bar._buiProgress = true
+local function BarArt(bar)
 	Fade(bar.border)
 	bar:SetStatusBarTexture(BUI.GetGlobalTexture())
-	bar:SetStatusBarColor(SELECTED[1], SELECTED[2], SELECTED[3], 1)
+	bar:SetStatusBarColor(Skin.SELECTED_COLOR[1], Skin.SELECTED_COLOR[2], Skin.SELECTED_COLOR[3], 1)
 	Shell(bar)
-	Skin.TipFace(bar.text, 'body')
+	Face(bar.text)
 end
 
-local function RefreshPaging(paging)
-	Skin.RefreshPageButtons(paging.PrevPageButton, paging.NextPageButton)
+local function ProgressBar(bar)
+	Once(bar, BarArt)
 end
 
-local function SkinRowTextures(row, selected, highlight)
-	selected:SetBlendMode('BLEND')
-	SelectedTexture(selected, ROW_SELECTED_ALPHA)
-	highlight:SetBlendMode('BLEND')
-	FlatTexture(highlight, 1, 1, 1, ROW_HOVER_ALPHA)
+local function RefreshPaging(frame)
+	Skin.RefreshPageButtons(frame.PagingFrame.PrevPageButton, frame.PagingFrame.NextPageButton)
 end
 
+-- blizzard greys the name when you don't have the thing, we only swap the shade
 local function RecolorName(name)
-	SetColor(name, IsMutedText(name) and LABEL_TEXT or BODY_TEXT)
+	local red, green = name:GetTextColor()
+	local isMuted = red < 0.6 or green < 0.6
+	name:SetTextColor(unpack(isMuted and Skin.MUTED_COLOR or Skin.BODY_COLOR, 1, 4))
 end
 
-local function SkinListRow(row, icon)
-	if row._buiRow then return end
-	row._buiRow = true
-	Fade(row.background)
-	SkinRowTextures(row, row.selectedTexture, row:GetHighlightTexture())
-	Skin.SquareIcon(row, icon)
-	Skin.TipFace(row.name, 'body')
+local function RowArt(background, selected, highlight)
+	Fade(background)
+	selected:SetBlendMode('BLEND')
+	Skin.SelectedTexture(selected, 0.12)
+	highlight:SetBlendMode('BLEND')
+	Skin.FlatTexture(highlight, 1, 1, 1, 0.06)
 end
 
-local function OnMountRow(button)
-	SkinListRow(button, button.icon)
-	if not button._buiFill then
-		local fill = context.Own(button:CreateTexture(nil, 'BACKGROUND'))
-		fill:SetAllPoints(button)
-		button._buiFill = fill
+local function JournalRow(row)
+	RowArt(row.background, row.selectedTexture, row:GetHighlightTexture())
+	Skin.SquareIcon(row, row.icon)
+end
+
+local function SkinJournalRow(row)
+	Once(row, JournalRow)
+	Face(row.name)
+	RecolorName(row.name)
+end
+
+local function SkinMount(row)
+	SkinJournalRow(row)
+	if not row._buiFill then
+		row._buiFill = context.Own(row:CreateTexture(nil, 'BACKGROUND'))
+		row._buiFill:SetAllPoints(row)
 	end
-	local _, green = button.background:GetVertexColor()
-	FlatTexture(button._buiFill, 1, 0, 0, green < MUTED_TEXT_THRESHOLD and UNUSABLE_ROW_ALPHA or 0)
-	Skin.TipFace(button.name, 'body')
-	RecolorName(button.name)
-	Skin.TipFont(button.SteadyFlightLabel, 'label')
+	local _, green = row.background:GetVertexColor()
+	Skin.FlatTexture(row._buiFill, 1, 0, 0, green < 0.6 and 0.12 or 0)
+	Skin.TipFont(row.SteadyFlightLabel, 'label')
 end
 
-local function OnPetRow(pet)
-	SkinListRow(pet, pet.icon)
-	Skin.TipFace(pet.name, 'body')
-	RecolorName(pet.name)
-	Skin.TipFont(pet.subName, 'label')
+local function SkinPet(row)
+	SkinJournalRow(row)
+	Skin.TipFont(row.subName, 'label')
 end
 
-local function OnSetsRow(row)
-	if row._buiRow then return end
-	row._buiRow = true
-	Fade(row.Background)
-	SkinRowTextures(row, row.SelectedTexture, row.HighlightTexture)
+local function SetArt(row)
+	RowArt(row.Background, row.SelectedTexture, row.HighlightTexture)
 	Skin.SquareIcon(row.IconFrame, row.IconFrame.Icon)
-	Skin.TipFace(row.Name, 'body')
-	Skin.TipFace(row.Label, 'body')
+	Face(row.Name)
+	Face(row.Label)
 end
 
-local function SkinSpellButton(button)
-	if button._buiSpell then return end
-	button._buiSpell = true
-	FadeKeys(button, SPELL_SLOT_ART)
-	CropIcon(button.iconTextureUncollected)
+local function SkinSet(row)
+	Once(row, SetArt)
+end
+
+local function SpellArt(button)
+	FadeKeys(button, SPELL_ART)
+	Skin.CropIcon(button.iconTextureUncollected)
 	Skin.SquareIcon(button, button.iconTexture)
-	Skin.TipFace(button.name, 'body')
+	Face(button.name)
 end
 
-local function OnToyButton(button)
-	SkinSpellButton(button)
-	RecolorName(button.name)
-	RefreshPaging(_G.ToyBox.PagingFrame)
+local function SkinSpell(button)
+	Once(button, SpellArt)
 end
 
-local function OnToyEvent(button)
+local function SkinToy(button)
+	SkinSpell(button)
 	RecolorName(button.name)
+	RefreshPaging(ToyBox)
 end
 
-local function OnHeirloomButton(journal, button)
-	SkinSpellButton(button)
+local function SkinHeirloom(journal, button)
+	SkinSpell(button)
 	RecolorName(button.name)
-	RefreshPaging(journal.PagingFrame)
+	RefreshPaging(journal)
+end
+
+local function EachToy(Act)
+	for index = 1, TOY_COUNT do Act(ToyBox.iconsFrame['spellButton' .. index]) end
 end
 
 local function SkinMounts(journal)
-	FadeKeys(journal, MOUNT_INSET_KEYS)
-	SkinCountInset(journal.MountCount)
+	local display = journal.MountDisplay
+	FadeKeys(journal, { 'LeftInset', 'BottomLeftInset', 'RightInset', 'MountCount' })
+	Count(journal.MountCount)
 	EditBox(journal.searchBox)
 	Dropdown(journal.FilterDropdown)
 	ScrollBar(journal.ScrollBar)
 	Button(journal.MountButton)
-	local display = journal.MountDisplay
-	FadeKeys(display, MOUNT_DISPLAY_ART)
+	FadeKeys(display, { 'YesMountsTex', 'NoMountsTex' })
 	Shell(display)
-	Title(display.NoMounts)
+	context.Title(display.NoMounts)
 end
 
 local function SkinPets(journal)
-	FadeKeys(journal, PET_INSET_KEYS)
-	SkinCountInset(journal.PetCount)
+	FadeKeys(journal, { 'LeftInset', 'PetCardInset', 'RightInset', 'PetCount', 'loadoutBorder' })
+	Count(journal.PetCount)
 	EditBox(journal.searchBox)
 	Dropdown(journal.FilterDropdown)
 	ScrollBar(journal.ScrollBar)
@@ -160,88 +148,82 @@ local function SkinPets(journal)
 end
 
 local function SkinToys(toyBox)
-	SkinProgressBar(toyBox.ProgressTracker)
+	ProgressBar(toyBox.ProgressTracker)
 	EditBox(toyBox.searchBox)
 	Dropdown(toyBox.FilterDropdown)
-	SkinBackgroundFrame(toyBox.iconsFrame)
+	Panel(toyBox.iconsFrame)
 	Paging(toyBox.PagingFrame)
-	for buttonIndex = 1, TOY_BUTTON_COUNT do SkinSpellButton(toyBox.iconsFrame['spellButton' .. buttonIndex]) end
+	EachToy(SkinSpell)
 end
 
 local function SkinHeirlooms(journal)
-	SkinProgressBar(journal.progressBar)
+	ProgressBar(journal.progressBar)
 	EditBox(journal.SearchBox)
 	Dropdown(journal.FilterDropdown)
 	Dropdown(journal.ClassDropdown)
-	SkinBackgroundFrame(journal.iconsFrame)
+	Panel(journal.iconsFrame)
 	Paging(journal.PagingFrame)
 end
 
-local function RefreshWardrobeTabs(frame)
-	for _, key in ipairs(WARDROBE_TAB_KEYS) do
-		local tab = frame[key]
-		Skin.TipTabSelected(tab, tab:GetID() == frame.selectedTab)
-	end
-end
+local function SkinWardrobe(wardrobe)
+	local items, sets = wardrobe.ItemsCollectionFrame, wardrobe.SetsCollectionFrame
+	context.Tab(wardrobe.ItemsTab)
+	context.Tab(wardrobe.SetsTab)
+	EditBox(wardrobe.SearchBox)
+	ProgressBar(wardrobe.progressBar)
+	Dropdown(wardrobe.FilterButton)
+	Dropdown(wardrobe.ClassDropdown)
 
-local function SkinWardrobe(frame)
-	for _, key in ipairs(WARDROBE_TAB_KEYS) do Tab(frame[key]) end
-	EditBox(frame.SearchBox)
-	SkinProgressBar(frame.progressBar)
-	Dropdown(frame.FilterButton)
-	Dropdown(frame.ClassDropdown)
-	local items = frame.ItemsCollectionFrame
-	SkinBackgroundFrame(items)
+	Panel(items)
 	Paging(items.PagingFrame)
 	Dropdown(items.WeaponDropdown)
-	local sets = frame.SetsCollectionFrame
+
 	Fade(sets.LeftInset.NineSlice)
 	FadeRegions(sets.LeftInset)
-	SkinBackgroundFrame(sets.RightInset)
+	Panel(sets.RightInset)
 	ScrollBar(sets.ListContainer.ScrollBar)
 	Dropdown(sets.DetailsFrame.VariantSetsDropdown)
 end
 
-local function SkinWarbandScenes(journal)
-	SkinBackgroundFrame(journal.IconsFrame)
-	CheckBox(journal.IconsFrame.Icons.Controls.ShowOwned.Checkbox)
+local function SkinCampsites(journal)
+	Panel(journal.IconsFrame)
+	context.CheckBox(journal.IconsFrame.Icons.Controls.ShowOwned.Checkbox)
 end
 
-local function SkinMainFrame(frame)
-	context.Chrome(frame)
-	local tabs = frame.TabContainer
-	Skin.RegisterTabStrip(tabs, tabs.Tabs, context, frame)
-	SkinMounts(_G.MountJournal)
-	SkinPets(_G.PetJournal)
-	SkinToys(_G.ToyBox)
-	SkinHeirlooms(_G.HeirloomsJournal)
-	SkinWardrobe(_G.WardrobeCollectionFrame)
-	SkinWarbandScenes(_G.WarbandSceneJournal)
+local function RefreshWardrobeTabs()
+	local wardrobe = WardrobeCollectionFrame
+	for _, tab in ipairs({ wardrobe.ItemsTab, wardrobe.SetsTab }) do
+		Skin.TipTabSelected(tab, tab:GetID() == wardrobe.selectedTab)
+	end
 end
 
-local function OnTabsUpdated(frame)
-	if frame == _G.WardrobeCollectionFrame and _G.CollectionsJournal:IsShown() then RefreshWardrobeTabs(frame) end
-end
+context.Window('CollectionsJournal', {
+	skin = function(frame)
+		context.Chrome(frame)
+		Skin.RegisterTabStrip(frame.TabContainer, frame.TabContainer.Tabs, context, frame)
+		SkinMounts(MountJournal)
+		SkinPets(PetJournal)
+		SkinToys(ToyBox)
+		SkinHeirlooms(HeirloomsJournal)
+		SkinWardrobe(WardrobeCollectionFrame)
+		SkinCampsites(WarbandSceneJournal)
+	end,
+	show = function(frame)
+		Skin.RefreshTabStrip(frame.TabContainer)
+		RefreshWardrobeTabs()
+	end,
+	install = function(journal)
+		Hook('MountJournal_InitMountButton', SkinMount)
+		Hook('PetJournal_InitPetButton', SkinPet)
+		Hook('ToySpellButton_UpdateButton', SkinToy)
+		Hook(HeirloomsJournal, 'UpdateButton', SkinHeirloom)
+		Hook(WardrobeCollectionFrame.ItemsCollectionFrame, 'UpdateItems', RefreshPaging)
+		Hook(WardrobeSetsScrollFrameButtonMixin, 'Init', SkinSet)
+		Hook('PanelTemplates_UpdateTabs', function(frame)
+			if frame == WardrobeCollectionFrame and journal:IsShown() then RefreshWardrobeTabs() end
+		end)
 
-local function OnWardrobeItems(collection)
-	RefreshPaging(collection.PagingFrame)
-end
-
-local function ShowJournal(frame)
-	Skin.RefreshTabStrip(frame.TabContainer)
-	RefreshWardrobeTabs(_G.WardrobeCollectionFrame)
-end
-
-local function InstallJournal()
-	context.Hook('MountJournal_InitMountButton', OnMountRow)
-	context.Hook('PetJournal_InitPetButton', OnPetRow)
-	context.Hook('ToySpellButton_UpdateButton', OnToyButton)
-	local toyEvent = context.Guard(OnToyEvent)
-	for buttonIndex = 1, TOY_BUTTON_COUNT do _G.ToyBox.iconsFrame['spellButton' .. buttonIndex]:HookScript('OnEvent', toyEvent) end
-	context.Hook(_G.HeirloomsJournal, 'UpdateButton', OnHeirloomButton)
-	context.Hook(_G.WardrobeCollectionFrame.ItemsCollectionFrame, 'UpdateItems', OnWardrobeItems)
-	context.Hook(_G.WardrobeSetsScrollFrameButtonMixin, 'Init', OnSetsRow)
-	context.Hook('PanelTemplates_UpdateTabs', OnTabsUpdated)
-end
-
-context.Window('CollectionsJournal', { install = InstallJournal, skin = SkinMainFrame, show = ShowJournal })
+		local RecolorToy = context.Guard(function(button) RecolorName(button.name) end)
+		EachToy(function(button) button:HookScript('OnEvent', RecolorToy) end)
+	end,
+})

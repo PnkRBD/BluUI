@@ -5,26 +5,18 @@ local Skin = BUI.Skinning
 local Painter = BUI.Painter
 local Pixel = BUI.Pixel
 
-local FRAME_WIDTH = 480
-local FRAME_HEIGHT = 560
+local WIDTH = 480
 local ROW_HEIGHT = 40
-local ROW_PAD = 4
-local ICON_SIZE = 32
-local SCROLL_PAD = 8
-local BUY_DELAY = 0.3
-local TRAIN_ALL_W, BUTTON_H = 90, 26
-local DIMMED_ALPHA = 0.45
-local PANEL_SLOT_X = 16
-local PANEL_SLOT_Y = -116
+local DIMMED = 0.45
 
-local FILTER_ALL         = 1
-local FILTER_AVAILABLE   = 2
-local FILTER_UNAVAILABLE = 3
-local FILTER_KNOWN       = 4
-local FILTER_CATEGORY = { [FILTER_AVAILABLE] = 'available', [FILTER_UNAVAILABLE] = 'unavailable', [FILTER_KNOWN] = 'used' }
-local CATEGORY_LABELS = { unavailable = 'Unavailable', used = 'Already Known' }
-local VALID_CATEGORIES = { available = true, unavailable = true, used = true }
-local LIVE_EVENTS = { 'PLAYER_MONEY', 'TRAINER_UPDATE', 'TRAINER_SERVICE_INFO_NAME_UPDATE', 'TRAINER_DESCRIPTION_UPDATE' }
+local STATUS_TEXT = { available = '', unavailable = 'Unavailable', used = 'Already Known' }
+local FILTERS = {
+	{ label = 'Available', status = 'available' },
+	{ label = 'All' },
+	{ label = 'Unavailable', status = 'unavailable' },
+	{ label = 'Already Known', status = 'used' },
+}
+local EVENTS = { 'PLAYER_MONEY', 'TRAINER_UPDATE', 'TRAINER_SERVICE_INFO_NAME_UPDATE', 'TRAINER_DESCRIPTION_UPDATE' }
 
 local context = Skin.Define('trainer', {
 	name = 'Trainer',
@@ -33,238 +25,231 @@ local context = Skin.Define('trainer', {
 	newLook = true,
 })
 
-local activeFilter = FILTER_AVAILABLE
+local window
+local wantedStatus = 'available'
 local searchText = ''
-local trainerFrame
 local services = {}
 local rows = {}
-local RefreshContent
 
-local function ScanServices()
+local function Text(parent, size, role)
+	local text = parent:CreateFontString(nil, 'OVERLAY')
+	Pixel.ApplyFont(text, size, BUILib.Font, '')
+	Painter.Text(text, role)
+	return text
+end
+
+local function ReadServices()
 	wipe(services)
-	for serviceIndex = 1, GetNumTrainerServices() do
-		local name, category, icon = GetTrainerServiceInfo(serviceIndex)
+	for index = 1, GetNumTrainerServices() do
+		local name, status, icon = GetTrainerServiceInfo(index)
 		if name then
-			services[#services + 1] = {
-				index = serviceIndex, name = name, icon = icon,
-				category = VALID_CATEGORIES[category] and category or 'unavailable',
-				cost = GetTrainerServiceCost(serviceIndex) or 0,
-			}
+			table.insert(services, {
+				index = index,
+				name = name,
+				icon = icon,
+				status = STATUS_TEXT[status] and status or 'unavailable',
+				cost = GetTrainerServiceCost(index) or 0,
+			})
 		end
 	end
 end
 
-local function ShowEveryService()
-	SetTrainerServiceTypeFilter('available', true)
-	SetTrainerServiceTypeFilter('unavailable', true)
-	SetTrainerServiceTypeFilter('used', true)
+local function IsWanted(service)
+	if wantedStatus and service.status ~= wantedStatus then return false end
+	return service.name:lower():find(searchText, 1, true) ~= nil
 end
 
-local function PassesFilter(service)
-	local category = FILTER_CATEGORY[activeFilter]
-	if category and service.category ~= category then return false end
-	return searchText == '' or service.name:lower():find(searchText, 1, true) ~= nil
-end
-
-local function CreateRow(parent)
-	local row = Skin.CreateListRow(parent, ROW_HEIGHT, ICON_SIZE)
+local function Row(parent)
+	local row = Skin.CreateListRow(parent, ROW_HEIGHT, 32)
 	Pixel.ApplyFont(row.priceText, 11, BUILib.Font, '')
 	Painter.Text(row.nameText, 'skinText')
 
-	row.statusText = row:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(row.statusText, 9, BUILib.Font, '')
+	row.statusText = Text(row, 9, 'skinLabel')
 	row.statusText:SetPoint('LEFT', row.iconBorder, 'RIGHT', Pixel.Scale(8), Pixel.Scale(-8))
-	Painter.Text(row.statusText, 'skinLabel')
 
-	row.trainBtn = Skin.SmallButton(row, 50, ROW_HEIGHT - 6, 'Train')
-	row.trainBtn:SetPoint('RIGHT', Pixel.Scale(-4), 0)
-	row.trainBtn:SetFrameLevel(row:GetFrameLevel() + 5)
-	row.trainBtn:SetScript('OnClick', function(self)
-		BuyTrainerService(self:GetParent().serviceIndex)
-	end)
+	row.trainButton = Skin.SmallButton(row, 50, 34, 'Train')
+	row.trainButton:SetPoint('RIGHT', Pixel.Scale(-4), 0)
+	row.trainButton:SetFrameLevel(row:GetFrameLevel() + 5)
+	row.trainButton:SetScript('OnClick', function() BuyTrainerService(row.serviceIndex) end)
 
-	row:HookScript('OnEnter', function(self)
+	row:HookScript('OnEnter', function()
 		GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
-		GameTooltip:SetTrainerService(self.serviceIndex)
+		GameTooltip:SetTrainerService(row.serviceIndex)
 		GameTooltip:Show()
 	end)
 	return row
 end
 
-local function FillRow(row, service, money)
-	row.icon:SetTexture(service.icon)
-	row.nameText:SetText(service.name)
-
-	local isAvailable = service.category == 'available'
-	local canAfford = isAvailable and money >= service.cost
-	row:SetAlpha((isAvailable and canAfford) and 1 or DIMMED_ALPHA)
-	row.trainBtn:SetShown(isAvailable)
-	row.trainBtn:EnableMouse(canAfford)
-
-	row.priceText:ClearAllPoints()
-	if isAvailable then
-		row.priceText:SetPoint('RIGHT', row.trainBtn, 'LEFT', Pixel.Scale(-6), 0)
-	else
-		row.priceText:SetPoint('RIGHT', Pixel.Scale(-8), 0)
-	end
-	row.priceText:SetShown(service.cost > 0)
-	row.priceText:SetText(C_CurrencyInfo.GetCoinTextureString(service.cost))
-
-	row.nameText:ClearAllPoints()
-	row.nameText:SetPoint('LEFT', row.iconBorder, 'RIGHT', Pixel.Scale(8), Pixel.Scale(6))
-	row.nameText:SetPoint('RIGHT', row.priceText, 'LEFT', Pixel.Scale(-8), 0)
-	row.statusText:SetText(CATEGORY_LABELS[service.category] or '')
+local function FillRow(row, service)
+	local name, price, button = row.nameText, row.priceText, row.trainButton
+	local isAvailable = service.status == 'available'
+	local canTrain = isAvailable and GetMoney() >= service.cost
 	row.serviceIndex = service.index
+	row:SetAlpha(canTrain and 1 or DIMMED)
+	row.icon:SetTexture(service.icon)
+	row.statusText:SetText(STATUS_TEXT[service.status])
+	button:SetShown(isAvailable)
+	button:EnableMouse(canTrain)
+
+	price:ClearAllPoints()
+	if isAvailable then
+		price:SetPoint('RIGHT', button, 'LEFT', Pixel.Scale(-6), 0)
+	else
+		price:SetPoint('RIGHT', Pixel.Scale(-8), 0)
+	end
+	price:SetShown(service.cost > 0)
+	price:SetText(C_CurrencyInfo.GetCoinTextureString(service.cost))
+
+	name:ClearAllPoints()
+	name:SetPoint('LEFT', row.iconBorder, 'RIGHT', Pixel.Scale(8), Pixel.Scale(6))
+	name:SetPoint('RIGHT', price, 'LEFT', Pixel.Scale(-8), 0)
+	name:SetText(service.name)
 end
 
-local function PopulateRows(parent)
-	local offsetY, shown, money = 0, 0, GetMoney()
+local function FillList(list)
+	local shown, height = 0, 0
 	for _, service in ipairs(services) do
-		if PassesFilter(service) then
+		if IsWanted(service) then
 			shown = shown + 1
-			local row = rows[shown] or CreateRow(parent)
-			rows[shown] = row
+			rows[shown] = rows[shown] or Row(list)
+			local row = rows[shown]
 			row:ClearAllPoints()
-			row:SetPoint('TOPLEFT', 0, Pixel.Scale(-offsetY))
+			row:SetPoint('TOPLEFT', 0, Pixel.Scale(-height))
 			row:SetPoint('RIGHT')
-			FillRow(row, service, money)
+			FillRow(row, service)
 			row:Show()
-			offsetY = offsetY + ROW_HEIGHT + ROW_PAD
+			height = height + ROW_HEIGHT + 4
 		end
 	end
-	for rowIndex = shown + 1, #rows do rows[rowIndex]:Hide() end
-	parent:SetHeight(math.max(1, offsetY))
+	for index = shown + 1, #rows do rows[index]:Hide() end
+	list:SetHeight(math.max(1, height))
 	return shown
 end
 
-local function AvailableServices()
-	local queue, totalCost = {}, 0
+local function Trainable()
+	local queue, cost = {}, 0
 	for _, service in ipairs(services) do
-		if service.category == 'available' then
-			queue[#queue + 1] = service.index
-			totalCost = totalCost + service.cost
+		if service.status == 'available' then
+			table.insert(queue, service.index)
+			cost = cost + service.cost
 		end
 	end
-	return queue, totalCost
+	return queue, cost
 end
 
+-- one at a time, with a breather in between
 local function TrainAll()
-	local queue = AvailableServices()
-	local queueIndex = 0
-	local function BuyNext()
-		queueIndex = queueIndex + 1
-		if not queue[queueIndex] then return end
-		BuyTrainerService(queue[queueIndex])
-		C_Timer.After(BUY_DELAY, BuyNext)
+	local queue = Trainable()
+	local function TrainNext()
+		local index = table.remove(queue, 1)
+		if not index then return end
+		BuyTrainerService(index)
+		C_Timer.After(0.3, TrainNext)
 	end
-	BuyNext()
+	TrainNext()
 end
 
-local function BuildFrame()
-	if trainerFrame then return end
-	local frame = Skin.CreatePanelWindow('Trainer', CloseTrainer)
-	frame:SetSize(FRAME_WIDTH, FRAME_HEIGHT)
-	frame:SetFrameStrata('HIGH')
-	trainerFrame = frame
-	Skin.MakeDraggable(frame, 'trainer', 'TOPLEFT', Pixel.Scale(PANEL_SLOT_X), Pixel.Scale(PANEL_SLOT_Y), 'ClassTrainerFrame')
+local function CountText(shown)
+	local count = shown .. '/' .. #services
+	if not IsTradeskillTrainer() then return count end
 
-	frame.filterDD = Skin.CreateDropdown(frame, {
-		{ label = 'Available',     filter = FILTER_AVAILABLE },
-		{ label = 'All',           filter = FILTER_ALL },
-		{ label = 'Unavailable',   filter = FILTER_UNAVAILABLE },
-		{ label = 'Already Known', filter = FILTER_KNOWN },
-	}, function(item)
-		activeFilter = item.filter
-		RefreshContent()
-		frame.scroll:SetVerticalScroll(0)
-	end, 120)
-	frame.filterDD:SetPoint('TOPRIGHT', Pixel.Scale(-12), Pixel.Scale(-40))
-
-	frame.searchBox = Skin.CreateSearchBox(frame, 160, function(text)
-		searchText = text
-		RefreshContent()
-		frame.scroll:SetVerticalScroll(0)
-	end)
-	frame.searchBox:SetPoint('RIGHT', frame.filterDD, 'LEFT', Pixel.Scale(-8), 0)
-
-	frame.countText = frame:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(frame.countText, 10, BUILib.Font, '')
-	frame.countText:SetPoint('TOPLEFT', Pixel.Scale(14), Pixel.Scale(-48))
-	Painter.Text(frame.countText, 'skinLabel')
-
-	local contentArea = CreateFrame('Frame', nil, frame)
-	contentArea:SetPoint('TOPLEFT', 0, Pixel.Scale(-68))
-	contentArea:SetPoint('BOTTOMRIGHT', 0, Pixel.Scale(56))
-	frame.scroll, frame.child = Skin.CreateScrollArea(contentArea, ROW_HEIGHT, SCROLL_PAD)
-	frame.emptyText = Skin.CreateEmptyText(frame, contentArea)
-
-	frame.moneyText = frame:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(frame.moneyText, 11, BUILib.Font, '')
-	frame.moneyText:SetPoint('BOTTOMLEFT', Pixel.Scale(16), Pixel.Scale(20))
-	Painter.Text(frame.moneyText, 'skinText')
-
-	frame.trainAllBtn = Skin.SmallButton(frame, TRAIN_ALL_W, BUTTON_H, 'Train All')
-	frame.trainAllBtn:SetScript('OnClick', TrainAll)
-	frame.trainAllBtn:SetPoint('BOTTOMRIGHT', Pixel.Scale(-12), Pixel.Scale(14))
-	frame.trainAllBtn:SetFrameLevel(frame:GetFrameLevel() + 10)
+	local rank, maxRank = GetTrainerTradeskillRankValues()
+	if maxRank <= 0 then return count end
+	return count .. '  ·  ' .. TRAINER_REQ_SKILL_RANK:format(rank, maxRank)
 end
 
-local function EmptyMessage()
+local function EmptyText()
 	if searchText ~= '' then return 'No matching services.' end
-	if activeFilter == FILTER_AVAILABLE then return 'Nothing available to learn.' end
+	if wantedStatus == 'available' then return 'Nothing available to learn.' end
 	return 'No services found.'
 end
 
-RefreshContent = function()
-	if not trainerFrame or not trainerFrame:IsShown() then return end
-	trainerFrame.titleText:SetText(UnitName('npc') or 'Trainer')
-	trainerFrame.moneyText:SetText(C_CurrencyInfo.GetCoinTextureString(GetMoney()))
+local function Refresh()
+	if not window:IsShown() then return end
 
-	ScanServices()
-	local shown = PopulateRows(trainerFrame.child)
-	local count = shown .. '/' .. #services
-	if IsTradeskillTrainer() then
-		local rank, maxRank = GetTrainerTradeskillRankValues()
-		if maxRank > 0 then count = count .. '  ·  ' .. TRAINER_REQ_SKILL_RANK:format(rank, maxRank) end
-	end
-	trainerFrame.countText:SetText(count)
-	trainerFrame.emptyText:SetShown(shown == 0)
-	trainerFrame.emptyText:SetText(EmptyMessage())
+	window.titleText:SetText(UnitName('npc') or 'Trainer')
+	window.moneyText:SetText(C_CurrencyInfo.GetCoinTextureString(GetMoney()))
 
-	local queue, totalCost = AvailableServices()
-	local canAfford = GetMoney() >= totalCost
-	trainerFrame.trainAllBtn:SetShown(#queue > 0)
-	trainerFrame.trainAllBtn:SetAlpha(canAfford and 1 or DIMMED_ALPHA)
-	trainerFrame.trainAllBtn:EnableMouse(canAfford)
+	ReadServices()
+	local shown = FillList(window.child)
+	window.countText:SetText(CountText(shown))
+	window.emptyText:SetShown(shown == 0)
+	window.emptyText:SetText(EmptyText())
+
+	local queue, cost = Trainable()
+	local canAfford = GetMoney() >= cost
+	window.trainAllButton:SetShown(#queue > 0)
+	window.trainAllButton:SetAlpha(canAfford and 1 or DIMMED)
+	window.trainAllButton:EnableMouse(canAfford)
 end
 
-local function OnLiveEvent()
-	if trainerFrame and trainerFrame:IsShown() then
-		Skin.SuppressBlizzardFrame(ClassTrainerFrame)
-		RefreshContent()
-	end
+local function RefreshFromTop()
+	Refresh()
+	window.scroll:SetVerticalScroll(0)
+end
+
+local function TrainerWindow()
+	local frame = Skin.CreatePanelWindow('Trainer', CloseTrainer)
+	frame:SetSize(WIDTH, 560)
+	frame:SetFrameStrata('HIGH')
+	Skin.MakeDraggable(frame, 'trainer', 'TOPLEFT', Pixel.Scale(16), Pixel.Scale(-116), 'ClassTrainerFrame')
+
+	frame.filter = Skin.CreateDropdown(frame, FILTERS, function(filter)
+		wantedStatus = filter.status
+		RefreshFromTop()
+	end, 120)
+	frame.filter:SetPoint('TOPRIGHT', Pixel.Scale(-12), Pixel.Scale(-40))
+
+	frame.search = Skin.CreateSearchBox(frame, 160, function(text)
+		searchText = text
+		RefreshFromTop()
+	end)
+	frame.search:SetPoint('RIGHT', frame.filter, 'LEFT', Pixel.Scale(-8), 0)
+
+	frame.countText = Text(frame, 10, 'skinLabel')
+	frame.countText:SetPoint('TOPLEFT', Pixel.Scale(14), Pixel.Scale(-48))
+
+	local listArea = CreateFrame('Frame', nil, frame)
+	listArea:SetPoint('TOPLEFT', 0, Pixel.Scale(-68))
+	listArea:SetPoint('BOTTOMRIGHT', 0, Pixel.Scale(56))
+	frame.scroll, frame.child = Skin.CreateScrollArea(listArea, ROW_HEIGHT, 8)
+	frame.emptyText = Skin.CreateEmptyText(frame, listArea)
+
+	frame.moneyText = Text(frame, 11, 'skinText')
+	frame.moneyText:SetPoint('BOTTOMLEFT', Pixel.Scale(16), Pixel.Scale(20))
+
+	frame.trainAllButton = Skin.SmallButton(frame, 90, 26, 'Train All')
+	frame.trainAllButton:SetPoint('BOTTOMRIGHT', Pixel.Scale(-12), Pixel.Scale(14))
+	frame.trainAllButton:SetFrameLevel(frame:GetFrameLevel() + 10)
+	frame.trainAllButton:SetScript('OnClick', TrainAll)
+	return frame
+end
+
+local function OnTrainerEvent()
+	if not window:IsShown() then return end
+	Skin.SuppressBlizzardFrame(ClassTrainerFrame)
+	Refresh()
 end
 
 local function OpenTrainer(blizzard)
-	BuildFrame()
-	ShowEveryService()
-	activeFilter = FILTER_AVAILABLE
-	trainerFrame.filterDD.label:SetText('Available')
+	window = window or TrainerWindow()
+	for status in pairs(STATUS_TEXT) do SetTrainerServiceTypeFilter(status, true) end
+
+	wantedStatus = 'available'
 	searchText = ''
-	trainerFrame.searchBox.editBox:SetText('')
-	trainerFrame.searchBox.hint:Show()
-	trainerFrame:Show()
+	window.filter.label:SetText('Available')
+	window.search.editBox:SetText('')
+	window.search.hint:Show()
+	window:Show()
 	Skin.SuppressBlizzardFrame(blizzard)
-	for _, event in ipairs(LIVE_EVENTS) do BUI.Events:Register(event, 'Skinning.Trainer', OnLiveEvent) end
-	C_Timer.After(0, function()
-		RefreshContent()
-		trainerFrame.scroll:SetVerticalScroll(0)
-	end)
+
+	for _, event in ipairs(EVENTS) do BUI.Events:Register(event, 'Skinning.Trainer', OnTrainerEvent) end
+	C_Timer.After(0, RefreshFromTop)
 end
 
-local function CloseTrainerSkin()
-	for _, event in ipairs(LIVE_EVENTS) do BUI.Events:Unregister(event, 'Skinning.Trainer') end
-	if trainerFrame then trainerFrame:Hide() end
+local function CloseWindow()
+	for _, event in ipairs(EVENTS) do BUI.Events:Unregister(event, 'Skinning.Trainer') end
+	if window then window:Hide() end
 	SetTrainerServiceTypeFilter('used', false)
 	Skin.RestoreBlizzardFrame(ClassTrainerFrame)
 	wipe(services)
@@ -272,15 +257,11 @@ end
 
 context.Window('ClassTrainerFrame', {
 	show = OpenTrainer,
-	install = function(blizzard)
-		blizzard:HookScript('OnHide', context.Guard(CloseTrainerSkin))
-	end,
-	enable = function(blizzard)
-		Skin.ReserveWidth(blizzard, FRAME_WIDTH, UIParent)
-	end,
+	install = function(blizzard) blizzard:HookScript('OnHide', context.Guard(CloseWindow)) end,
+	enable = function(blizzard) Skin.ReserveWidth(blizzard, WIDTH, UIParent) end,
 })
 
 context.OnDisable(function()
-	if trainerFrame and trainerFrame:IsShown() then CloseTrainerSkin() end
+	if window and window:IsShown() then CloseWindow() end
 	Skin.ReleaseWidth(ClassTrainerFrame)
 end)

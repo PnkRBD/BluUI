@@ -1,25 +1,13 @@
 local _, BUI = ...
 
 local ipairs = ipairs
-local ceil = math.ceil
 
 local Skin = BUI.Skinning
 local Pixel = BUI.Pixel
 local Painter = BUI.Painter
 
-local HOVER_ALPHA = 0.15
-local PRESS_ALPHA = 0.25
-local SELECTED_ALPHA = 0.2
-local TIMER_Y = -12
-local BLIZZARD_BAR_WIDTH = 337
-local TIMER_LINE_INSET, TIMER_LINE_HEIGHT = 1, 3
-local XP_EDGE = -1
-local INSTRUCTION_SCALE = 4 / 3
-local PET_CARD_INSET = { left = 13, right = 10, top = 152, bottom = 6 }
-local BAR_FRAME_KEYS = { 'FlowFrame', 'Delimiter', 'MicroButtonFrame' }
-local TIMER_ART = { 'TimerBG', 'ArtFrame', 'ArtFrame2' }
-local PET_CARD_ART = { 'Framing', 'SelectedTexture', 'MouseoverHighlight' }
-local FIXED_BUTTON_KEYS = { 'SwitchPetButton', 'CatchButton', 'ForfeitButton' }
+-- the button is a lot taller than the card you see in it
+local CARD = { left = 13, right = 10, top = 152, bottom = 6 }
 
 local context = Skin.Define('petBattle', {
 	name = 'Pet Battle',
@@ -27,13 +15,14 @@ local context = Skin.Define('petBattle', {
 	icon = 'Interface/Icons/INV_Pet_BattlePetTraining',
 	newLook = true,
 })
-local Fade, FadeKeys, FadeRegions, Keep = context.Fade, context.FadeKeys, context.FadeRegions, context.Keep
-local Shell, Title, Body = context.Shell, context.Title, context.Body
+local Hook = context.Hook
+local Fade, FadeKeys, FadeRegions = context.Fade, context.FadeKeys, context.FadeRegions
+local Shell = context.Shell
 
 local timerBox
 
 local function EvenWidth(frame)
-	frame:SetWidth(ceil(frame:GetWidth() / 2) * 2)
+	frame:SetWidth(math.ceil(frame:GetWidth() / 2) * 2)
 end
 
 local function Overlay(texture, button)
@@ -43,119 +32,119 @@ local function Overlay(texture, button)
 	return texture
 end
 
-local function SkinActionButton(button)
+local function SkinButton(button)
 	if not button._buiPetButton then
 		button._buiPetButton = true
 		Skin.CropIcon(button.Icon)
-		Skin.FlatTexture(Overlay(button:GetHighlightTexture(), button), 1, 1, 1, HOVER_ALPHA)
-		Skin.FlatTexture(Overlay(button:GetPushedTexture(), button), 1, 1, 1, PRESS_ALPHA)
-		Skin.SelectedTexture(Overlay(button.SelectedHighlight, button), SELECTED_ALPHA)
+		Skin.FlatTexture(Overlay(button:GetHighlightTexture(), button), 1, 1, 1, 0.15)
+		Skin.FlatTexture(Overlay(button:GetPushedTexture(), button), 1, 1, 1, 0.25)
+		Skin.SelectedTexture(Overlay(button.SelectedHighlight, button), 0.2)
 	end
 	Fade(button.NormalTexture)
 	Fade(button.CooldownShadow)
 	local settings = BUI.ActionBars.GetSettings()
-	local color = settings.borderColor
-	Pixel.ApplyBorder(button, settings.borderSize, color[1], color[2], color[3], color[4])
+	Pixel.ApplyBorder(button, settings.borderSize, unpack(settings.borderColor, 1, 4))
 end
 
-local function ForEachActionButton(bottom, callback)
-	for _, button in ipairs(bottom.abilityButtons) do callback(button) end
-	for _, key in ipairs(FIXED_BUTTON_KEYS) do callback(bottom[key]) end
+local function EachButton(bar, Act)
+	for _, button in ipairs(bar.abilityButtons) do Act(button) end
+	Act(bar.SwitchPetButton)
+	Act(bar.CatchButton)
+	Act(bar.ForfeitButton)
 end
 
-local function SkinBar(bottom)
-	local switch = bottom.SwitchPetButton
-	FadeRegions(bottom)
-	for _, key in ipairs(BAR_FRAME_KEYS) do FadeRegions(bottom[key]) end
-	Skin.SelectedTexture(Overlay(switch:GetCheckedTexture(), switch), SELECTED_ALPHA)
-	ForEachActionButton(bottom, SkinActionButton)
-	Skin.TipFont(bottom.FlowFrame.SelectPetInstruction, 'title', INSTRUCTION_SCALE)
-end
-
-local function SkinTimer(timer)
-	local bar, text = timer.Bar, timer.TimerText
-	FadeKeys(timer, TIMER_ART)
-	timer:SetPoint('CENTER', timer:GetParent(), 'TOP', 0, TIMER_Y)
-	EvenWidth(timer)
-	context.Button(timer.SkipButton)
-	Shell(timerBox)
-	bar:ClearAllPoints()
-	bar:SetPoint('BOTTOMLEFT', timerBox, 'BOTTOMLEFT', TIMER_LINE_INSET, TIMER_LINE_INSET)
-	bar:SetHeight(TIMER_LINE_HEIGHT)
-	Painter.Fill(bar, 'skinTitle')
-	text:ClearAllPoints()
-	text:SetPoint('CENTER', timerBox)
-	Body(text)
-end
-
-local function SkinXPBar(bar)
-	bar:SetStatusBarTexture(BUI.GetGlobalTexture())
-	Keep(bar:GetStatusBarTexture())
+local function SkinBar(bar)
+	local switch = bar.SwitchPetButton
 	FadeRegions(bar)
-	Shell(bar, XP_EDGE)
-	Skin.TipCount(bar.TextString)
+	FadeRegions(bar.FlowFrame)
+	FadeRegions(bar.Delimiter)
+	FadeRegions(bar.MicroButtonFrame)
+	Skin.SelectedTexture(Overlay(switch:GetCheckedTexture(), switch), 0.2)
+	EachButton(bar, SkinButton)
+	Skin.TipFont(bar.FlowFrame.SelectPetInstruction, 'title', 4 / 3)
 end
 
-local function SyncPetCard(unit)
-	if unit._buiPetCard then Skin.SetActiveEdge(unit, unit.SelectedTexture:IsShown()) end
-end
-
-local function SkinPetCard(button)
-	local dead = button.DeadOverlay
-	button._buiPetCard = true
-	FadeKeys(button, PET_CARD_ART)
-	context.Card(button, PET_CARD_INSET)
-	dead:ClearAllPoints()
-	dead:SetPoint('TOPLEFT', PET_CARD_INSET.left, -PET_CARD_INSET.top)
-	dead:SetPoint('BOTTOMRIGHT', -PET_CARD_INSET.right, PET_CARD_INSET.bottom)
-	Title(button.Name)
-	Skin.TipCount(button.Level)
-	Skin.TipCount(button.HealthText)
-	SyncPetCard(button)
-end
-
-local function SkinFrame(frame)
-	local bottom = frame.BottomFrame
-	SkinBar(bottom)
-	SkinTimer(bottom.TurnTimer)
-	SkinXPBar(bottom.xpBar)
-	local selection = bottom.PetSelectionFrame
-	for index = 1, NUM_BATTLE_PETS_IN_BATTLE do SkinPetCard(selection['Pet' .. index]) end
-end
-
-local function SyncTimer(frame)
-	timerBox:SetShown(frame.BottomFrame.TurnTimer.TimerBG:IsShown())
-end
-
-local function OnActionBarLayout(frame)
-	local bottom = frame.BottomFrame
-	EvenWidth(bottom)
-	ForEachActionButton(bottom, SkinActionButton)
-end
-
-local function BuildTimerBox(timer)
+local function TimerBox(timer)
 	local skip = timer.SkipButton
 	local box = context.Own(CreateFrame('Frame', nil, timer:GetParent()))
 	box:SetPoint('TOPLEFT', skip, 'TOPRIGHT', Skin.CONTROL_GAP, 0)
 	box:SetPoint('BOTTOMLEFT', skip, 'BOTTOMRIGHT', Skin.CONTROL_GAP, 0)
-	box:SetWidth(BLIZZARD_BAR_WIDTH + TIMER_LINE_INSET * 2)
+	box:SetWidth(339)
+
 	local track = box:CreateTexture(nil, 'ARTWORK')
-	track:SetPoint('BOTTOMLEFT', TIMER_LINE_INSET, TIMER_LINE_INSET)
-	track:SetPoint('BOTTOMRIGHT', -TIMER_LINE_INSET, TIMER_LINE_INSET)
-	track:SetHeight(TIMER_LINE_HEIGHT)
+	track:SetPoint('BOTTOMLEFT', 1, 1)
+	track:SetPoint('BOTTOMRIGHT', -1, 1)
+	track:SetHeight(3)
 	Painter.Fill(track, 'skinLine')
 	return box
 end
 
-local function InstallFrame(frame)
-	timerBox = BuildTimerBox(frame.BottomFrame.TurnTimer)
-	context.Hook('PetBattleFrame_UpdateActionBarLayout', OnActionBarLayout)
-	context.Hook('PetBattleFrame_UpdatePassButtonAndTimer', SyncTimer)
-	context.Hook('PetBattleUnitFrame_UpdateDisplay', SyncPetCard)
+local function SkinTimer(timer)
+	FadeKeys(timer, { 'TimerBG', 'ArtFrame', 'ArtFrame2' })
+	timer:SetPoint('CENTER', timer:GetParent(), 'TOP', 0, -12)
+	EvenWidth(timer)
+	context.Button(timer.SkipButton)
+	Shell(timerBox)
+
+	timer.Bar:ClearAllPoints()
+	timer.Bar:SetPoint('BOTTOMLEFT', timerBox, 1, 1)
+	timer.Bar:SetHeight(3)
+	Painter.Fill(timer.Bar, 'skinTitle')
+
+	timer.TimerText:ClearAllPoints()
+	timer.TimerText:SetPoint('CENTER', timerBox)
+	context.Body(timer.TimerText)
 end
 
-context.Window('PetBattleFrame', { skin = SkinFrame, show = SyncTimer, install = InstallFrame })
+local function SkinXPBar(bar)
+	bar:SetStatusBarTexture(BUI.GetGlobalTexture())
+	context.Keep(bar:GetStatusBarTexture())
+	FadeRegions(bar)
+	Shell(bar, -1)
+	Skin.TipCount(bar.TextString)
+end
+
+local function MarkCard(pet)
+	if pet._buiPetCard then Skin.SetActiveEdge(pet, pet.SelectedTexture:IsShown()) end
+end
+
+local function SkinCard(pet)
+	pet._buiPetCard = true
+	FadeKeys(pet, { 'Framing', 'SelectedTexture', 'MouseoverHighlight' })
+	context.Card(pet, CARD)
+	pet.DeadOverlay:ClearAllPoints()
+	pet.DeadOverlay:SetPoint('TOPLEFT', CARD.left, -CARD.top)
+	pet.DeadOverlay:SetPoint('BOTTOMRIGHT', -CARD.right, CARD.bottom)
+	context.Title(pet.Name)
+	Skin.TipCount(pet.Level)
+	Skin.TipCount(pet.HealthText)
+	MarkCard(pet)
+end
+
+local function RefreshTimerBox(frame)
+	timerBox:SetShown(frame.BottomFrame.TurnTimer.TimerBG:IsShown())
+end
+
+context.Window('PetBattleFrame', {
+	skin = function(frame)
+		local bar = frame.BottomFrame
+		SkinBar(bar)
+		SkinTimer(bar.TurnTimer)
+		SkinXPBar(bar.xpBar)
+		for index = 1, NUM_BATTLE_PETS_IN_BATTLE do SkinCard(bar.PetSelectionFrame['Pet' .. index]) end
+	end,
+	show = RefreshTimerBox,
+	install = function(frame)
+		timerBox = TimerBox(frame.BottomFrame.TurnTimer)
+		Hook('PetBattleFrame_UpdateActionBarLayout', function()
+			EvenWidth(frame.BottomFrame)
+			EachButton(frame.BottomFrame, SkinButton)
+		end)
+		Hook('PetBattleFrame_UpdatePassButtonAndTimer', RefreshTimerBox)
+		Hook('PetBattleUnitFrame_UpdateDisplay', MarkCard)
+	end,
+})
 
 context.OnDisable(function()
-	if timerBox then ForEachActionButton(_G.PetBattleFrame.BottomFrame, Pixel.HideBorder) end
+	if timerBox then EachButton(PetBattleFrame.BottomFrame, Pixel.HideBorder) end
 end)

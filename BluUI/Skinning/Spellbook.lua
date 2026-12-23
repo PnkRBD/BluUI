@@ -4,22 +4,8 @@ local ipairs = ipairs
 
 local Skin = BUI.Skinning
 
-local BOOK_ART = { 'TopBar', 'BookBGHalved', 'BookBGLeft', 'BookBGRight', 'BookCornerFlipbook', 'Bookmark' }
-local ITEM_ART = { 'Border', 'BorderSheen', 'IconHighlight' }
-local TALENT_CHROME = { 'BlackBG', 'BottomBar' }
-local PVP_LIST_ART = { 'Top', 'Middle', 'Bottom' }
+local SPELL_ART = { 'Border', 'BorderSheen', 'IconHighlight' }
 local PVP_ROW_ART = { 'Border', 'Selected' }
-local SPEC_ART = { 'BlackBG', 'Background' }
-local DIALOG_BUTTON_KEYS = { 'AcceptButton', 'CancelButton', 'DeleteButton' }
-local LOADOUT_DIALOG_NAMES = { 'ClassTalentLoadoutImportDialog', 'ClassTalentLoadoutCreateDialog', 'ClassTalentLoadoutEditDialog' }
-local DIVIDER_INSET = 20
-local TREE_ART_ALPHA = 0.7
-local RESULT_ROW_HIGHLIGHT_ALPHA = 0.08
-local SCALE = {
-	name = 1.15, header = 1.4, currencyLabel = 1.3, currencyAmount = 2,
-	heroLabel = 1.3, heroChoose = { 1.2, 1.6 }, heroLocked = { 1.3, 1.1 }, heroPoints = 1.8, heroSpecName = 1.8,
-	specName = 2.2, specText = 1.2, specActive = 1.3,
-}
 
 local context = Skin.Define('spellbook', {
 	name = 'Spellbook',
@@ -28,156 +14,145 @@ local context = Skin.Define('spellbook', {
 	newLook = true,
 })
 local Hook = context.Hook
-local Fade, FadeRegions, FadeKeys, FadeArt = context.Fade, context.FadeRegions, context.FadeKeys, context.FadeArt
-local Shell, Button, Card, Dropdown, EditBox, CheckBox, TextBox = context.Shell, context.Button, context.Card, context.Dropdown, context.EditBox, context.CheckBox, context.TextBox
-local ScrollBar, Face, Title, Line, Paging = context.ScrollBar, context.Face, context.Title, context.Line, context.Paging
-local CropIcon = Skin.CropIcon
+local Fade, Refade, FadeRegions = context.Fade, context.Refade, context.FadeRegions
+local FadeKeys, FadeArt = context.FadeKeys, context.FadeArt
+local Shell, Button, EditBox, Title = context.Shell, context.Button, context.EditBox, context.Title
+local TipFont, TipFace = Skin.TipFont, Skin.TipFace
 
-local dimmed = {}
+local treeArt
 
-local function Refade(texture)
-	Fade(texture)
-	texture:SetAlpha(0)
-end
+local function SkinSpell(spell)
+	if spell:IsForbidden() then return end
+	local button = spell.Button
+	Fade(spell.Backplate)
+	FadeKeys(button, SPELL_ART)
+	if spell._buiSpell then return end
 
-local function HoverIconEdge(icon, hovered)
-	if hovered then
-		Skin.SetIconEdgeColor(icon, unpack(Skin.HoverColor()))
-	else
-		Skin.SetIconEdgeColor(icon)
-	end
-end
-
-local function StyleSpellItem(item)
-	if item:IsForbidden() then return end
-	local button = item.Button
-	Fade(item.Backplate)
-	FadeKeys(button, ITEM_ART)
-	if item._buiSpell then return end
-	item._buiSpell = true
+	spell._buiSpell = true
 	Skin.SquareIcon(button, button.Icon)
-	Skin.TipFont(item.Name, 'title', SCALE.name)
-	Skin.TipFont(item.SubName, 'label')
-	Skin.TipFont(item.RequiredLevel, 'label')
+	TipFont(spell.Name, 'title', 1.15)
+	TipFont(spell.SubName, 'label')
+	TipFont(spell.RequiredLevel, 'label')
 end
 
-local function OnSpellEnter(item)
-	Refade(item.Backplate)
-	HoverIconEdge(item.Button.Icon, true)
+-- blizzard lights both of these up again on every hover, and the second one on a click
+local function OnSpellEnter(spell)
+	Refade(spell.Backplate)
+	Skin.SetIconEdgeColor(spell.Button.Icon, unpack(Skin.HoverColor()))
 end
 
-local function OnSpellLeave(item)
-	Refade(item.Backplate)
-	Refade(item.Button.IconHighlight)
-	HoverIconEdge(item.Button.Icon, false)
+local function OnSpellLeave(spell)
+	Refade(spell.Backplate)
+	Refade(spell.Button.IconHighlight)
+	Skin.SetIconEdgeColor(spell.Button.Icon)
 end
 
-local function StyleHeader(header)
+local function OnSpellPressed(spell)
+	Refade(spell.Button.IconHighlight)
+end
+
+local function SkinHeader(header)
 	if header:IsForbidden() then return end
 	Fade(header.Backplate)
 	Fade(header.Border)
-	Skin.TipFont(header.Text, 'title', SCALE.header)
-	if header._buiDivider then return end
-	header._buiDivider = Line(header, header.Border, false, DIVIDER_INSET, 0, 'OVERLAY')
+	TipFont(header.Text, 'title', 1.4)
+	header._buiDivider = header._buiDivider or context.Line(header, header.Border, false, 20, 0, 'OVERLAY')
 end
 
-local function StylePages(book)
+local function SkinPages(book)
 	for _, element in book.PagedSpellsFrame:EnumerateFrames() do
 		if element.Button then
-			StyleSpellItem(element)
+			SkinSpell(element)
 		elseif element.Border then
-			StyleHeader(element)
+			SkinHeader(element)
 		end
 	end
 end
 
-local function StyleSearchPreview(container)
-	for _, child in ipairs({ container:GetChildren() }) do
-		if child:IsObjectType('Button') then
-			if not child._buiPreviewRow then
-				child._buiPreviewRow = true
-				child.HighlightTexture:SetColorTexture(1, 1, 1, RESULT_ROW_HIGHLIGHT_ALPHA)
-				child.HighlightTexture:SetBlendMode('BLEND')
-				CropIcon(child.Icon)
+local function SkinPreviewRows(preview)
+	for _, row in ipairs({ preview:GetChildren() }) do
+		if row:IsObjectType('Button') then
+			if not row._buiPreviewRow then
+				row._buiPreviewRow = true
+				row.HighlightTexture:SetColorTexture(1, 1, 1, 0.08)
+				row.HighlightTexture:SetBlendMode('BLEND')
+				Skin.CropIcon(row.Icon)
 			end
-			Skin.TipFaceTree(child, 1, 'body')
+			Skin.TipFaceTree(row, 1, 'body')
 		end
 	end
 end
 
-local function SkinSearchPreview(container)
-	FadeArt(container)
-	Shell(container)
-	StyleSearchPreview(container)
+local function SkinSearch(page)
+	EditBox(page.SearchBox)
+	FadeArt(page.SearchPreviewContainer)
+	Shell(page.SearchPreviewContainer)
+	SkinPreviewRows(page.SearchPreviewContainer)
 end
 
 local function SkinSpellBook(book)
 	FadeRegions(book)
-	FadeKeys(book, BOOK_ART)
+	FadeKeys(book, { 'TopBar', 'BookBGHalved', 'BookBGLeft', 'BookBGRight', 'BookCornerFlipbook', 'Bookmark' })
 	context.SegmentTabs(book.CategoryTabSystem)
-	EditBox(book.SearchBox)
-	SkinSearchPreview(book.SearchPreviewContainer)
-	Paging(book.PagedSpellsFrame.PagingControls)
-	StylePages(book)
+	SkinSearch(book)
+	context.Paging(book.PagedSpellsFrame.PagingControls)
+	SkinPages(book)
 end
 
-local function SkinCurrencyDisplay(display)
-	Skin.TipFont(display.CurrencyLabel, 'title', SCALE.currencyLabel)
-	Skin.TipFace(display.CurrentAmountContainer.CurrencyAmount, 'title', SCALE.currencyAmount)
+local function SkinPoints(display)
+	TipFont(display.CurrencyLabel, 'title', 1.3)
+	TipFace(display.CurrentAmountContainer.CurrencyAmount, 'title', 2)
 end
 
-local function StylePvpTalentRow(row)
+local function SkinPvpTalent(row)
 	if row:IsForbidden() then return end
 	FadeKeys(row, PVP_ROW_ART)
 	Fade(row:GetHighlightTexture())
-	Card(row)
+	context.Card(row)
 	if not row._buiPvpRow then
 		row._buiPvpRow = true
 		Skin.SquareIcon(row, row.Icon)
-		Face(row.Name)
+		context.Face(row.Name)
 	end
 	Skin.SetActiveEdge(row, row.selectedHere == true)
 end
 
-local function SkinPvpTalentList(list)
-	FadeKeys(list, PVP_LIST_ART)
+local function SkinPvpTalents(list, tray)
+	FadeKeys(list, { 'Top', 'Middle', 'Bottom' })
 	Shell(list)
-	ScrollBar(list.ScrollBar)
-	Skin.ForEachScrollFrame(list.ScrollBox, StylePvpTalentRow)
-end
+	context.ScrollBar(list.ScrollBar)
+	Skin.ForEachScrollFrame(list.ScrollBox, SkinPvpTalent)
 
-local function SkinPvpSlotTray(tray)
-	Skin.TipFont(tray.Label, 'title')
+	TipFont(tray.Label, 'title')
 	for _, slot in ipairs(tray.Slots) do Fade(slot.Shadow) end
 end
 
-local function SkinHeroContainer(container)
-	Skin.TipFont(container.HeroSpecLabel, 'title', SCALE.heroLabel)
-	for labelIndex = 1, 2 do
-		Skin.TipFace(container['ChooseSpecLabel' .. labelIndex], 'title', SCALE.heroChoose[labelIndex])
-		Skin.TipFace(container['LockedLabel' .. labelIndex], 'title', SCALE.heroLocked[labelIndex])
-	end
-	Skin.TipFace(container.CurrencyFrame.Text, 'title', SCALE.heroPoints)
+local function SkinHeroTree(tree)
+	TipFont(tree.HeroSpecLabel, 'title', 1.3)
+	TipFace(tree.ChooseSpecLabel1, 'title', 1.2)
+	TipFace(tree.ChooseSpecLabel2, 'title', 1.6)
+	TipFace(tree.LockedLabel1, 'title', 1.3)
+	TipFace(tree.LockedLabel2, 'title', 1.1)
+	TipFace(tree.CurrencyFrame.Text, 'title', 1.8)
 end
 
 local function SkinTalents(talents)
-	FadeKeys(talents, TALENT_CHROME)
-	dimmed[talents.Background] = true
-	talents.Background:SetAlpha(TREE_ART_ALPHA)
+	FadeKeys(talents, { 'BlackBG', 'BottomBar' })
+	treeArt = talents.Background
+	treeArt:SetAlpha(0.7)
+
 	Button(talents.ApplyButton)
 	Button(talents.InspectCopyButton)
-	Dropdown(talents.LoadSystem:GetDropdown())
-	EditBox(talents.SearchBox)
-	SkinSearchPreview(talents.SearchPreviewContainer)
-	SkinCurrencyDisplay(talents.ClassCurrencyDisplay)
-	SkinCurrencyDisplay(talents.SpecCurrencyDisplay)
-	SkinPvpTalentList(talents.PvPTalentList)
-	SkinPvpSlotTray(talents.PvPTalentSlotTray)
+	context.Dropdown(talents.LoadSystem:GetDropdown())
+	SkinSearch(talents)
+	SkinPoints(talents.ClassCurrencyDisplay)
+	SkinPoints(talents.SpecCurrencyDisplay)
+	SkinPvpTalents(talents.PvPTalentList, talents.PvPTalentSlotTray)
 	Fade(talents.WarmodeButton.Indent)
-	SkinHeroContainer(talents.HeroTalentsContainer)
+	SkinHeroTree(talents.HeroTalentsContainer)
 end
 
-local function StyleSpecSpell(spell)
+local function SkinSpecSpell(spell)
 	Fade(spell.Ring)
 	if spell._buiSpecSpell then return end
 	spell._buiSpecSpell = true
@@ -185,22 +160,49 @@ local function StyleSpecSpell(spell)
 	Skin.SquareIcon(spell, spell.Icon)
 end
 
-local function StyleSpecContent(content)
-	if content:IsForbidden() then return end
-	if not content._buiSpecContent then
-		content._buiSpecContent = true
-		Skin.TipFont(content.SpecName, 'title', SCALE.specName)
-		Skin.TipFont(content.Description, 'body', SCALE.specText)
-		Skin.TipFont(content.RoleName, 'body', SCALE.specText)
-		Skin.TipFont(content.SampleAbilityText, 'label', SCALE.specText)
-		Skin.TipFace(content.ActivatedText, 'title', SCALE.specActive)
+local function SkinSpec(spec)
+	if spec:IsForbidden() then return end
+	if not spec._buiSpecContent then
+		spec._buiSpecContent = true
+		TipFont(spec.SpecName, 'title', 2.2)
+		TipFont(spec.Description, 'body', 1.2)
+		TipFont(spec.RoleName, 'body', 1.2)
+		TipFont(spec.SampleAbilityText, 'label', 1.2)
+		TipFace(spec.ActivatedText, 'title', 1.3)
 	end
-	Button(content.ActivateButton)
-	for spell in content.SpellButtonPool:EnumerateActive() do StyleSpecSpell(spell) end
+	Button(spec.ActivateButton)
+	for spell in spec.SpellButtonPool:EnumerateActive() do SkinSpecSpell(spell) end
 end
 
-local function StyleSpecContents(specFrame)
-	for content in specFrame.SpecContentFramePool:EnumerateActive() do StyleSpecContent(content) end
+local function SkinSpecs(page)
+	for spec in page.SpecContentFramePool:EnumerateActive() do SkinSpec(spec) end
+end
+
+local function SkinHeroSpec(spec)
+	if spec:IsForbidden() then return end
+	Button(spec.ActivateButton)
+	Button(spec.ApplyChangesButton)
+	if spec._buiHeroSpec then return end
+
+	spec._buiHeroSpec = true
+	TipFont(spec.SpecName, 'title', 1.8)
+	TipFont(spec.Description, 'body', 1.2)
+	TipFace(spec.ActivatedText, 'title', 1.3)
+	TipFace(spec.CurrencyFrame.LabelText, 'body')
+	TipFace(spec.CurrencyFrame.AmountText, 'title', 2)
+end
+
+local function SkinHeroSpecs(dialog)
+	for spec in dialog.SpecContentFramePool:EnumerateActive() do SkinHeroSpec(spec) end
+end
+
+local function SkinHeroDialog(dialog)
+	FadeArt(dialog)
+	Fade(dialog.Background)
+	Shell(dialog)
+	Title(dialog.TitleContainer.TitleText)
+	context.Close(dialog.CloseButton)
+	SkinHeroSpecs(dialog)
 end
 
 local function SkinLoadoutDialog(dialog)
@@ -209,77 +211,59 @@ local function SkinLoadoutDialog(dialog)
 	FadeRegions(dialog)
 	Shell(dialog)
 	Title(dialog.Title)
-	for _, key in ipairs(DIALOG_BUTTON_KEYS) do Button(dialog[key]) end
-	local nameControl = dialog.NameControl
-	Skin.TipFont(nameControl.Label, 'label')
-	EditBox(nameControl.EditBox)
-	local importControl = dialog.ImportControl
-	if importControl then
-		Skin.TipFont(importControl.Label, 'label')
-		TextBox(importControl.InputContainer)
+	Button(dialog.AcceptButton)
+	Button(dialog.CancelButton)
+	Button(dialog.DeleteButton)
+	TipFont(dialog.NameControl.Label, 'label')
+	EditBox(dialog.NameControl.EditBox)
+
+	local import = dialog.ImportControl
+	if import then
+		TipFont(import.Label, 'label')
+		context.TextBox(import.InputContainer)
 	end
+
 	local shared = dialog.UsesSharedActionBars
 	if shared then
-		CheckBox(shared.CheckButton)
-		Skin.TipFace(shared.Label, 'body')
+		context.CheckBox(shared.CheckButton)
+		TipFace(shared.Label, 'body')
 	end
 end
 
-local function StyleHeroSpecContent(content)
-	if content:IsForbidden() then return end
-	Button(content.ActivateButton)
-	Button(content.ApplyChangesButton)
-	if content._buiHeroSpec then return end
-	content._buiHeroSpec = true
-	Skin.TipFont(content.SpecName, 'title', SCALE.heroSpecName)
-	Skin.TipFont(content.Description, 'body', SCALE.specText)
-	Skin.TipFace(content.ActivatedText, 'title', SCALE.specActive)
-	Skin.TipFace(content.CurrencyFrame.LabelText, 'body')
-	Skin.TipFace(content.CurrencyFrame.AmountText, 'title', SCALE.currencyAmount)
-end
-
-local function StyleHeroSpecContents(dialog)
-	for content in dialog.SpecContentFramePool:EnumerateActive() do StyleHeroSpecContent(content) end
-end
-
-local function SkinFrame(frame)
-	context.Chrome(frame)
-	Skin.RegisterTabSystem(frame.TabSystem, context, frame)
-	SkinSpellBook(frame.SpellBookFrame)
-	SkinTalents(frame.TalentsFrame)
-	FadeKeys(frame.SpecFrame, SPEC_ART)
-	StyleSpecContents(frame.SpecFrame)
-	for _, dialogName in ipairs(LOADOUT_DIALOG_NAMES) do SkinLoadoutDialog(_G[dialogName]) end
-	local hero = _G.HeroTalentsSelectionDialog
-	FadeArt(hero)
-	Fade(hero.Background)
-	Shell(hero)
-	Title(hero.TitleContainer.TitleText)
-	context.Close(hero.CloseButton)
-	StyleHeroSpecContents(hero)
-end
-
-local function RefreshFrame(frame)
-	Skin.RefreshTabSystem(frame.TabSystem)
-	StylePages(frame.SpellBookFrame)
-end
-
-local function InstallFrame(frame)
-	Hook(SpellBookItemMixin, 'UpdateVisuals', StyleSpellItem)
-	Hook(SpellBookItemMixin, 'OnIconEnter', OnSpellEnter)
-	Hook(SpellBookItemMixin, 'OnIconLeave', OnSpellLeave)
-	Hook(SpellBookHeaderMixin, 'Init', StyleHeader)
-	Hook(PvPTalentListButtonMixin, 'Update', StylePvpTalentRow)
-	Hook(frame.SpecFrame, 'UpdateSpecFrame', StyleSpecContents)
-	Hook(_G.HeroTalentsSelectionDialog, 'ShowDialog', StyleHeroSpecContents)
-	for _, container in ipairs({ frame.SpellBookFrame.SearchPreviewContainer, frame.TalentsFrame.SearchPreviewContainer }) do
-		container:HookScript('OnShow', context.Guard(StyleSearchPreview))
-	end
-end
-
-context.Window('PlayerSpellsFrame', { skin = SkinFrame, show = RefreshFrame, install = InstallFrame })
+context.Window('PlayerSpellsFrame', {
+	skin = function(frame)
+		context.Chrome(frame)
+		Skin.RegisterTabSystem(frame.TabSystem, context, frame)
+		SkinSpellBook(frame.SpellBookFrame)
+		SkinTalents(frame.TalentsFrame)
+		FadeKeys(frame.SpecFrame, { 'BlackBG', 'Background' })
+		SkinSpecs(frame.SpecFrame)
+		SkinLoadoutDialog(ClassTalentLoadoutImportDialog)
+		SkinLoadoutDialog(ClassTalentLoadoutCreateDialog)
+		SkinLoadoutDialog(ClassTalentLoadoutEditDialog)
+		SkinHeroDialog(HeroTalentsSelectionDialog)
+	end,
+	show = function(frame)
+		Skin.RefreshTabSystem(frame.TabSystem)
+		SkinPages(frame.SpellBookFrame)
+	end,
+	install = function(frame)
+		Hook(SpellBookItemMixin, 'UpdateVisuals', SkinSpell)
+		Hook(SpellBookItemMixin, 'OnIconEnter', OnSpellEnter)
+		Hook(SpellBookItemMixin, 'OnIconLeave', OnSpellLeave)
+		Hook(SpellBookItemMixin, 'OnIconMouseDown', OnSpellPressed)
+		Hook(SpellBookItemMixin, 'OnIconMouseUp', OnSpellPressed)
+		Hook(SpellBookHeaderMixin, 'Init', SkinHeader)
+		Hook(PvPTalentListButtonMixin, 'Update', SkinPvpTalent)
+		Hook(frame.SpecFrame, 'UpdateSpecFrame', SkinSpecs)
+		Hook(HeroTalentsSelectionDialog, 'ShowDialog', SkinHeroSpecs)
+		for _, page in ipairs({ frame.SpellBookFrame, frame.TalentsFrame }) do
+			page.SearchPreviewContainer:HookScript('OnShow', context.Guard(SkinPreviewRows))
+		end
+	end,
+})
 
 context.OnDisable(function()
-	for texture in pairs(dimmed) do texture:SetAlpha(1) end
-	wipe(dimmed)
+	if treeArt then treeArt:SetAlpha(1) end
+	treeArt = nil
 end)
