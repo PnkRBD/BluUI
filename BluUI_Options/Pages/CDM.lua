@@ -1321,7 +1321,6 @@ BUI.PageEngine.RegisterPage('cdm', {
 		if CustomBarsPage.Owns(selected) then selected = CustomBarsPage.ActiveID() end
 		local rail
 		rail = Layout.RailPage(tab, { window = Window() }, {
-			icon = 'wheel',
 			title = 'Cooldown Manager',
 			placeholder = 'Search cooldown manager...',
 			tabs = TABS,

@@ -114,7 +114,6 @@ BUI.PageEngine.RegisterPage('secondaryStats', {
 	OnBuild = function(pageFrame)
 		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		Layout.TablePage(page:GetTab(1), { window = Window() }, {
-			icon = 'glow',
 			title = 'Secondary Stats',
 			placeholder = 'Search stats...',
 			disabled = function() return Config().enabled ~= true end,

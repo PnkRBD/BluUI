@@ -658,7 +658,7 @@ function Layout.TableKit(window)
 		return SEARCH_HEIGHT
 	end
 
-	function kit.Header(parent, icon, title, placeholder, onSearch, tools, back)
+	function kit.Header(parent, title, placeholder, onSearch, tools, back)
 		local badge
 		if back then
 			badge = CreateFrame('Button', nil, parent)
@@ -677,9 +677,6 @@ function Layout.TableKit(window)
 				Widget.HideTip()
 			end)
 			badge:SetScript('OnClick', back.onClick)
-		elseif icon then
-			badge = kit.Disc(parent, 30, 'text')
-			kit.Glyph(parent, icon, 14, 'page', 'OVERLAY'):SetPoint('CENTER', badge)
 		end
 		local heading = kit.Text(parent, title, 22, 'text')
 		if badge then
@@ -919,7 +916,7 @@ function Layout.PinnedHead(tab, kit, spec, block, onSearch, inset)
 	local head = CreateFrame('Frame', nil, tab.pinned)
 	head:SetPoint('TOPLEFT')
 	head:SetSize(tab.width, 1)
-	local top = kit.Header(head, spec.icon, spec.title, spec.placeholder, onSearch, spec.tools, spec.back) + HEADER_GAP
+	local top = kit.Header(head, spec.title, spec.placeholder, onSearch, spec.tools, spec.back) + HEADER_GAP
 	local rule = kit.DottedRule(head)
 	rule:SetPoint('TOPLEFT', inset, -top)
 	rule:SetPoint('TOPRIGHT', 0, -top)

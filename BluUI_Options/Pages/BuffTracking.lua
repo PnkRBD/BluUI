@@ -464,7 +464,6 @@ BUI.PageEngine.RegisterPage('classAlert', {
 		if current.eye then tools[#tools + 1] = current.eye(db, Refresh, current) end
 		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		Layout.TablePage(page:GetTab(1), { window = Window() }, {
-			icon = 'glow',
 			title = current.title,
 			placeholder = 'Search ' .. current.title .. '...',
 			disabled = function() return db[current.flag] ~= true end,

@@ -756,7 +756,6 @@ BUI.PageEngine.RegisterPage('qol', {
 	OnBuild = function(pageFrame)
 		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		local rail = Layout.RailPage(page:GetTab(1), { window = Window() }, {
-			icon = 'plus',
 			title = 'Quality of life',
 			placeholder = 'Search quality of life settings...',
 			tabs = TAB_IDS,

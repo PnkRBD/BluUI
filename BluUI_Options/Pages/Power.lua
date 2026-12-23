@@ -1311,7 +1311,6 @@ BUI.PageEngine.RegisterPage('power', {
 		local enabled = BUI.IsModuleEnabled('power')
 		local rail
 		rail = Layout.RailPage(tab, { window = Window() }, {
-			icon = 'power',
 			title = 'Power',
 			placeholder = 'Search power settings...',
 			tabs = TAB_IDS,

@@ -603,7 +603,6 @@ BUI.PageEngine.RegisterPage('cdAnnouncer', {
 		local tab = page:GetTab(1)
 		local rail
 		rail = Layout.RailPage(tab, { window = Window() }, {
-			icon = 'clock',
 			title = 'CD Announcer',
 			placeholder = 'Search announcer settings...',
 			tabs = { 'announcer' },

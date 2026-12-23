@@ -121,7 +121,6 @@ BUI.PageEngine.RegisterPage('cooldownFlash', {
 		sounds = BUI.BuildSoundDropdownItems()
 		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		Layout.TablePage(page:GetTab(1), { window = Window() }, {
-			icon = 'glow',
 			title = 'Cooldown Flash',
 			placeholder = 'Search cooldown flash...',
 			back = { label = 'Weaker Auras', onClick = function() BUI.PageEngine.NavigateToID('auras') end },

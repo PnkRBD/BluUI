@@ -64,7 +64,6 @@ BUI.PageEngine.RegisterPage("settings", {
 	OnBuild = function(pageFrame)
 		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		local rail = Layout.RailPage(page:GetTab(1), { window = BUI.PageEngine.window }, {
-			icon = 'cog',
 			title = 'Settings',
 			placeholder = 'Search settings...',
 			tabs = TAB_IDS,

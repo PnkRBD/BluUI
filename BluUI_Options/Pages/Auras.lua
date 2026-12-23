@@ -600,7 +600,6 @@ BUI.PageEngine.RegisterPage('auras', {
 		local page = Layout.Page(pageFrame, PAGE_WIDTH)
 		local enabled = BUI.IsModuleEnabled('auras')
 		local handle = Layout.TablePage(page:GetTab(1), { window = Window() }, {
-			icon = 'glow',
 			title = '|cffFF0000Weaker|r Auras',
 			placeholder = 'Search auras...',
 			disabled = function() return not enabled end,
