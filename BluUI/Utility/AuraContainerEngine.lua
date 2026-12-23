@@ -170,7 +170,7 @@ local function HideAura(button)
 	local container = parts.container
 	if not container._buiUnit or InCombatLockdown() or Restricted() then return end
 	local texture = parts.icon:GetTexture()
-	if type(texture) ~= 'number' then return end
+	if not canaccessvalue(texture) or type(texture) ~= 'number' then return end
 
 	local harmful = parts.group.harmful
 	local filter = harmful and 'HARMFUL|INCLUDE_NAME_PLATE_ONLY' or 'HELPFUL'
@@ -194,30 +194,32 @@ local function OnMouseDown(button, mouseButton)
 end
 
 -- an icon only takes clicks while shift is down, the rest of the time they go through it
-local clickable
+local clickable = {}
 local letGoLater = false
 
 local function StopClicks()
-	if not clickable then return end
+	if not clickable[1] then return end
 	letGoLater = AurasSecret()
 	if letGoLater then return end
-	clickable:SetMouseClickEnabled(false)
-	clickable = nil
+	for _, button in ipairs(clickable) do button:SetMouseClickEnabled(false) end
+	wipe(clickable)
 end
 
-local function ButtonUnderMouse()
-	for button, parts in pairs(buttons) do
-		if parts.finished and button:IsVisible() and button:IsMouseOver() then return button end
-	end
+local function IsUnderMouse(button)
+	local isOver = button:IsMouseOver()
+	return canaccessvalue(isOver) and isOver
 end
 
 local function TakeClicks()
 	if InCombatLockdown() or AurasSecret() then return end
-	local button = ButtonUnderMouse()
-	if button == clickable then return end
 	StopClicks()
-	clickable = button
-	if button then button:SetMouseClickEnabled(true) end
+	-- the game won't say which ones are showing, but a hidden one can't be clicked anyway
+	for button, parts in pairs(buttons) do
+		if parts.finished and IsUnderMouse(button) then
+			table.insert(clickable, button)
+			button:SetMouseClickEnabled(true)
+		end
+	end
 end
 
 local function OnModifier(_, key, down)
