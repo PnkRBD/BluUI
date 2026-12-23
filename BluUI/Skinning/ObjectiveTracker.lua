@@ -1,151 +1,122 @@
 local _, BUI = ...
-local IsSecret = BUI.Tools.IsSecretValue
 
-local pairs = pairs
-local ipairs = ipairs
-
-local BUILib = BluUI.BUILibClient or LibStub('BUILib')
-local LibSkin = BUILib.Skin
-local LibWidget = BUILib.Widget
+local BUILib = BluUI.BUILibClient
+local Widget = BUILib.Widget
 local Skin = BUI.Skinning
 local Pixel = BUI.Pixel
 local Painter = BUI.Painter
+local IsSecret = BUI.Tools.IsSecretValue
 local sharedMedia = LibStub('LibSharedMedia-3.0')
 
-local LIBRARY_FONT_OPTION = 'LIBRARY'
-local FLAT_TEXTURE_OPTION = 'FLAT'
-local ROLE_SIZE_DELTA     = { caption = -1, line = 0, title = 1, header = 2, timer = 8 }
-local TRACKER_STASH_SCALE = 0.01
-local TIP_TEXT_MAX_LENGTH = 46
-local CARD_TEXTURE_TINT   = { 0.18, 0.19, 0.21 }
-local READY_COUNT_HEX     = 'ffd140'
-local FLASH_SECONDS       = 0.7
+local WINDOW_FONT = 'LIBRARY'
+local FLAT_CARD = 'FLAT'
+local FLAT_TEXTURE = 'Interface\\Buttons\\WHITE8X8'
+local CHECK_ATLAS = 'ui-questtracker-tracker-check'
+local WOWHEAD_URL = 'https://www.wowhead.com/%s=%d'
+local BAR_LABEL_SIZE = 11
+local BACKDROP_INSET = 1
+local FONT_STEPS = { caption = -1, line = 0, title = 1, header = 2, timer = 8 }
 
-local GLYPH_SIZE          = 10
-local BAR_LABEL_SIZE      = 11
-local HEADER_TEXT_INSET   = 11
-local MINIMIZE_SIZE       = 15
-local KEY_TOOL_WIDTH      = 120
-local MODIFIER_KEYS       = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true, LMETA = true, RMETA = true }
-local BAR_ICON_SIZE       = 20
-local CARD_PAD_LEFT       = 22
-local CARD_PAD_RIGHT      = 10
-local CARD_PAD_Y          = 6
-local QUEST_ICON_SIZE     = 22
-local POI_ART_SIZE        = 32
-local POI_ANCHOR_OFFSET_X = -10
-local FLAT_TEXTURE        = 'Interface\\Buttons\\WHITE8X8'
-local CHECK_ATLAS         = 'ui-questtracker-tracker-check'
+local CARD = { left = 22, right = 10, top = 6, tint = { 0.18, 0.19, 0.21 } }
+local HEADER = { title = 'Objectives', textInset = 11, buttonSize = 15, chevronSize = 10, countGap = 6, countAlpha = 0.7 }
+local GLYPH = { size = 12, gap = 7 }
+local QUEST_ICON = { size = 22, artSize = 32, offset = -10 }
+local BAR = { height = 4, labelGap = 3, iconSize = 20, iconGap = 6 }
 
-local HEADER_TITLE = 'Objectives'
-local COUNT_GAP = 6
-local SECTION_COUNT_ALPHA = 0.7
-local GLYPH_ICON_SIZE = 12
-local GLYPH_TEXT_GAP = 7
-local PROGRESS_BAR_HEIGHT = 4
-local PROGRESS_LABEL_GAP = 3
+local MEDIA = BUI.C.MEDIA_PATH
+local GLYPHS = {
+	campaign = { texture = MEDIA .. 'tracker_campaign', color = { 0.96, 0.65, 0.14 } },
+	recipe = { texture = MEDIA .. 'tracker_recipe', color = { 0.71, 0.55, 1 } },
+}
+local GLYPH_BY_TRACKER = { CampaignQuestObjectiveTracker = 'campaign', ProfessionsRecipeTracker = 'recipe' }
 
-local QUEST_GLYPHS = {
-	campaign = { texture = BUI.C.MEDIA_PATH .. 'tracker_campaign', color = { 0.96, 0.65, 0.14 } },
-	recipe = { texture = BUI.C.MEDIA_PATH .. 'tracker_recipe', color = { 0.71, 0.55, 1 } },
+local QuestClass = Enum.QuestClassification
+local CLASS_LABELS = {
+	[QuestClass.Normal] = '|cffe8e8f0Standard|r',
+	[QuestClass.Questline] = '|cff4fd0c0Questline|r',
+	[QuestClass.Campaign] = '|cffffd140Campaign|r',
+	[QuestClass.Calling] = '|cffffd140Calling|r',
+	[QuestClass.Important] = '|cffff6060Important|r',
+	[QuestClass.Legendary] = '|cffff9b33Legendary|r',
+	[QuestClass.Meta] = '|cffc07fffMeta|r',
+	[QuestClass.Recurring] = '|cff5fb0ffRecurring|r',
+	[QuestClass.WorldQuest] = '|cff5fb0ffWorld Quest|r',
+	[QuestClass.BonusObjective] = '|cff5fb0ffBonus Objective|r',
+	[QuestClass.Threat] = '|cffff6060Threat|r',
+}
+local FREQUENCY_LABELS = {
+	[Enum.QuestFrequency.Daily] = '|cff5fb0ffDaily|r',
+	[Enum.QuestFrequency.Weekly] = '|cff5fb0ffWeekly|r',
 }
 
-local GLYPH_KIND_BY_TRACKER = {
-	CampaignQuestObjectiveTracker = 'campaign',
-	ProfessionsRecipeTracker = 'recipe',
+local NORMAL_ICON = { shape = 'UI-QuestPoi-QuestNumber', turnIn = 'UI-QuestIcon-TurnIn-Normal' }
+local CLASS_ICONS = {
+	[QuestClass.Recurring] = { shape = 'UI-QuestPoiRecurring-QuestNumber', turnIn = 'UI-QuestPoiRecurring-QuestBangTurnIn' },
+	[QuestClass.Important] = { shape = 'UI-QuestPoiImportant-QuestNumber', turnIn = 'UI-QuestPoiImportant-QuestBangTurnIn' },
+	[QuestClass.Meta] = { shape = 'UI-QuestPoiWrapper-QuestNumber', turnIn = 'UI-QuestPoiWrapper-QuestBangTurnIn' },
+	[QuestClass.Legendary] = { shape = 'UI-QuestPoiLegendary-QuestNumber', turnIn = 'UI-QuestPoiLegendary-QuestBangTurnIn' },
 }
 
-local QUEST_ICONS = {
-	shapes = {
-		Recurring = 'UI-QuestPoiRecurring-QuestNumber',
-		Important = 'UI-QuestPoiImportant-QuestNumber',
-		Meta = 'UI-QuestPoiWrapper-QuestNumber',
-		Legendary = 'UI-QuestPoiLegendary-QuestNumber',
-	},
-	turnIn = {
-		Recurring = 'UI-QuestPoiRecurring-QuestBangTurnIn',
-		Important = 'UI-QuestPoiImportant-QuestBangTurnIn',
-		Meta = 'UI-QuestPoiWrapper-QuestBangTurnIn',
-		Legendary = 'UI-QuestPoiLegendary-QuestBangTurnIn',
-	},
-	normalShape = 'UI-QuestPoi-QuestNumber',
-	normalTurnIn = 'UI-QuestIcon-TurnIn-Normal',
-	inProgress = 'Quest-In-Progress-Icon-yellow',
-	inProgressFollowed = 'Quest-In-Progress-Icon-Brown',
-	bonusShape = 'worldquest-questmarker-epic',
-	bonusFollowedShape = 'worldquest-questmarker-epic-supertracked',
-	bonusMark = 'Bonus-Objective-Star',
-	followedSuffix = '-SuperTracked',
-	names = {},
+-- true when our list takes over what is in it
+local TRACKERS = {
+	ScenarioObjectiveTracker = false,
+	UIWidgetObjectiveTracker = false,
+	CampaignQuestObjectiveTracker = true,
+	QuestObjectiveTracker = true,
+	AdventureObjectiveTracker = true,
+	AchievementObjectiveTracker = true,
+	MonthlyActivitiesObjectiveTracker = true,
+	ProfessionsRecipeTracker = true,
+	BonusObjectiveTracker = true,
+	WorldQuestObjectiveTracker = true,
+	InitiativeTasksObjectiveTracker = true,
 }
 
-local UNCOUNTED_TRACKERS = {
-	ScenarioObjectiveTracker = true,
-	UIWidgetObjectiveTracker = true,
-}
-
-local TRACKER_NAMES = {
-	'ScenarioObjectiveTracker',
-	'UIWidgetObjectiveTracker',
-	'CampaignQuestObjectiveTracker',
-	'QuestObjectiveTracker',
-	'AdventureObjectiveTracker',
-	'AchievementObjectiveTracker',
-	'MonthlyActivitiesObjectiveTracker',
-	'ProfessionsRecipeTracker',
-	'BonusObjectiveTracker',
-	'WorldQuestObjectiveTracker',
-	'InitiativeTasksObjectiveTracker',
-}
-
-local QUEST_CACHE_EVENTS = {
+local QUEST_EVENTS = {
 	'QUEST_LOG_UPDATE', 'QUEST_WATCH_LIST_CHANGED', 'QUEST_ACCEPTED', 'QUEST_REMOVED', 'QUEST_TURNED_IN', 'PLAYER_ENTERING_WORLD',
 }
 
-local addedElements = {}
-local restoreHeaders = {}
-local moduleHeaders = {}
-local headerRoles = {}
-local chevrons = {}
-local rules = {}
-local skinnedBars = {}
-local hiddenTextures = {}
-local restoreFonts = {}
-local hiddenPoiButtons = {}
-local dashFontStrings = {}
-local checkIcons = {}
-local wrapAdjustedText = { titles = {}, objectives = {} }
-local readyQuestIDs = {}
-local readyByQuest, nextReadyByQuest = {}, {}
-local trackerCard, topStrip, trackerCog
-local trackerSkinned = false
-local trackerStashScale, trackerFadedOut, writingTrackerAlpha
-local ReskinSkippedBlocks
-
-local function TrackerOffScreen()
-	return trackerStashScale ~= nil or trackerFadedOut == true
-end
-local fontGeneration = 1
-local pendingMenuQuestID
-local questClassificationLabels
-local styleColorKeys
-local Scenario = {}
-local QuestItem = { POSITION_KEY = 'trackerquestitem', SIZE = 40 }
-local QuestInfo = { WOWHEAD_URL = 'https://www.wowhead.com/%s=%d', previousObjectives = {}, TIP_GAP = 8 }
-local NO_OBJECTIVES = {}
-local LineCounts = { lines = {}, aligned = {} }
-local QuestGlyphs = { glyphs = {} }
-local Sections = { counts = {}, thinBars = {} }
-local Placement = { home = {} }
-local Dock = {
-	blockerLevel = 50,
-	listLevel = 60,
-	hidden = {
-		'CampaignQuestObjectiveTracker', 'QuestObjectiveTracker', 'AdventureObjectiveTracker', 'AchievementObjectiveTracker',
-		'MonthlyActivitiesObjectiveTracker', 'InitiativeTasksObjectiveTracker', 'ProfessionsRecipeTracker', 'BonusObjectiveTracker',
-		'WorldQuestObjectiveTracker',
-	},
+local MODIFIER_KEYS = {
+	LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true, LMETA = true, RMETA = true,
 }
+
+-- the compact list. QuestList.lua fills it in
+local List = {}
+Skin.TrackerList = List
+
+local Tracker = { Glyphs = GLYPHS, QuestIconScale = QUEST_ICON.size / QUEST_ICON.artSize, DOCK_LIST_LEVEL = 60 }
+Skin.Tracker = Tracker
+
+local Dock = { blockerLevel = 50 }
+local Placement = {}
+local LineCounts = { lines = {}, aligned = {} }
+local QuestItem = { positionKey = 'trackerquestitem', size = 40 }
+local QuestInfo = {}
+local Scenario = { headers = {} }
+
+local fontStrings = {}
+local fontGeneration = 1
+local titleWraps, objectiveWraps = {}, {}
+local dashes = {}
+local checkIcons = {}
+local hiddenTextures = {}
+local ownParts = {}
+local headerColors, headerRoles = {}, {}
+local sectionCounts, sectionRules = {}, {}
+local chevrons = {}
+local blockGlyphs = {}
+local questButtons = {}
+local barBackdrops = {}
+local thinBarHeights = {}
+local styleKeys = {}
+local readyByQuest = {}
+local finishedByQuest = {}
+
+local card, topStrip, cog
+local isSkinned = false
+local stashScale
+local isFadedOut, isWritingAlpha = false, false
+local menuQuestID, flashQuestID
 
 local context = Skin.Define('objectivetracker', {
 	name = 'Objective Tracker',
@@ -155,38 +126,67 @@ local context = Skin.Define('objectivetracker', {
 	newLook = true,
 })
 local Enabled, Hook, Guard = context.Enabled, context.Hook, context.Guard
+Tracker.Enabled = Enabled
 
-local function GetSettings()
+local function Settings()
 	return BUI.GetDB().skinning.objectivetrackerSettings
 end
+Tracker.Settings = Settings
 
-local function GetSkinFont()
-	local fontName = GetSettings().font
-	if fontName == BUI.C.GLOBAL_OPTION then return BUI.GetGlobalFont() or BUILib.Font end
-	if fontName ~= LIBRARY_FONT_OPTION then
-		return sharedMedia:Fetch('font', fontName, true) or BUILib.Font
-	end
-	return BUI.WindowFont() or BUILib.Font
+local function IsOffScreen()
+	return stashScale ~= nil or isFadedOut
 end
 
-local function ApplySkinFont(fontString, role)
-	local entry = restoreFonts[fontString]
+local function IsFiniteNumber(value)
+	return type(value) == 'number' and not IsSecret(value) and value == value and math.abs(value) ~= math.huge
+end
+
+local function EachTracker(callback)
+	for name in pairs(TRACKERS) do callback(_G[name]) end
+end
+
+local function EachBlock(callback)
+	EachTracker(function(tracker)
+		for _, blocks in pairs(tracker.usedBlocks) do
+			for _, block in pairs(blocks) do callback(block) end
+		end
+	end)
+end
+
+function Tracker.FontPath()
+	local font = Settings().font
+	if font == BUI.C.GLOBAL_OPTION then return BUI.GetGlobalFont() end
+	if font == WINDOW_FONT then return BUI.WindowFont() or BUILib.Font end
+	return BUI.FetchFont(font) or BUILib.Font
+end
+
+function Tracker.FontSize(role)
+	return Settings().fontSize + FONT_STEPS[role]
+end
+
+function Tracker.FontFlags()
+	return Settings().fontOutline and 'OUTLINE' or ''
+end
+
+local function ApplyFont(fontString, role)
+	local entry = fontStrings[fontString]
 	if not entry then
 		local font, size, flags = fontString:GetFont()
 		local shadowX, shadowY = fontString:GetShadowOffset()
 		entry = { font = font, size = size, flags = flags, shadowX = shadowX, shadowY = shadowY }
-		restoreFonts[fontString] = entry
+		fontStrings[fontString] = entry
 	elseif entry.role == role and entry.generation == fontGeneration then
 		return
 	end
+
 	entry.role, entry.generation = role, fontGeneration
-	local settings = GetSettings()
-	Pixel.ApplyFont(fontString, settings.fontSize + ROLE_SIZE_DELTA[role], GetSkinFont(), settings.fontOutline and 'OUTLINE' or '')
+	Pixel.ApplyFont(fontString, Tracker.FontSize(role), Tracker.FontPath(), Tracker.FontFlags())
 	fontString:SetShadowOffset(0, 0)
 end
 
-local function SetRawText(fontString, value)
-	getmetatable(fontString).__index.SetText(fontString, value)
+-- straight to the widget's own SetText, past whatever sits on top of it
+local function SetRawText(fontString, text)
+	getmetatable(fontString).__index.SetText(fontString, text)
 end
 
 local function RoleColor(role)
@@ -194,239 +194,226 @@ local function RoleColor(role)
 	return { red, green, blue }
 end
 
-local function PanelColor(key, role)
-	local color = GetSettings()[key]
+local function PickedColor(color, role)
 	if color then return color[1], color[2], color[3], color[4] or 1 end
 	return Painter.Color(role)
 end
 
-local function CardTint(settings, flat)
+function Tracker.PanelColor(key, role)
+	return PickedColor(Settings()[key], role)
+end
+
+local function CardTint(settings, isFlat)
 	local tint = settings.cardTextureColor
-	if tint then return tint[1], tint[2], tint[3] end
-	if flat then
+	if not tint and isFlat then
 		local red, green, blue = BUI.Premade.Look.DefaultBackground()
 		return red, green, blue
 	end
-	return CARD_TEXTURE_TINT[1], CARD_TEXTURE_TINT[2], CARD_TEXTURE_TINT[3]
+	tint = tint or CARD.tint
+	return tint[1], tint[2], tint[3]
 end
 
-local function ApplyPanelStyle(panel)
-	local settings = GetSettings()
+local function CardTexture(panel)
+	if panel.cardTexture then return panel.cardTexture end
+
+	local inset = Pixel.PixelSize(1)
+	local texture = panel:CreateTexture(nil, 'BACKGROUND', nil, 1)
+	texture:SetPoint('TOPLEFT', panel, 'TOPLEFT', inset, -inset)
+	texture:SetPoint('BOTTOMRIGHT', panel, 'BOTTOMRIGHT', -inset, inset)
+	panel.cardTexture = texture
+	return texture
+end
+
+function Tracker.ApplyPanelStyle(panel)
+	local settings = Settings()
 	local opacity = settings.cardOpacity / 100
-	local borderRed, borderGreen, borderBlue, borderAlpha = PanelColor('cardBorderColor', 'skinBorder')
-	if settings.cardBorder == false then borderAlpha = 0 end
-	local texturePath = settings.cardTexture ~= FLAT_TEXTURE_OPTION and sharedMedia:Fetch('statusbar', settings.cardTexture, true)
-	local overlay = panel.__buiCardTexture
-	if texturePath then
-		if not overlay then
-			overlay = panel:CreateTexture(nil, 'BACKGROUND', nil, 1)
-			local inset = Pixel.PixelSize(1)
-			overlay:SetPoint('TOPLEFT', panel, 'TOPLEFT', inset, -inset)
-			overlay:SetPoint('BOTTOMRIGHT', panel, 'BOTTOMRIGHT', -inset, inset)
-			panel.__buiCardTexture = overlay
-		end
+	local path = settings.cardTexture ~= FLAT_CARD and sharedMedia:Fetch('statusbar', settings.cardTexture, true)
+	if path then
+		local texture = CardTexture(panel)
 		local red, green, blue = CardTint(settings, false)
-		overlay:SetTexture(texturePath)
-		overlay:SetVertexColor(red, green, blue, opacity)
-		overlay:Show()
+		texture:SetTexture(path)
+		texture:SetVertexColor(red, green, blue, opacity)
+		texture:Show()
 		opacity = 0
-	elseif overlay then
-		overlay:Hide()
+	elseif panel.cardTexture then
+		panel.cardTexture:Hide()
 	end
+
 	local red, green, blue = CardTint(settings, true)
 	panel:SetBackdropColor(red, green, blue, opacity)
+
+	local borderRed, borderGreen, borderBlue, borderAlpha = Tracker.PanelColor('cardBorderColor', 'skinBorder')
+	if settings.cardBorder == false then borderAlpha = 0 end
 	panel:SetBackdropBorderColor(borderRed, borderGreen, borderBlue, borderAlpha)
 end
 
-local function ListPanel()
-	local list = Skin.TrackerList
-	if list and list.Active() then return list.panel end
-	return nil
-end
-
-local function ListChosen()
-	return Enabled() and GetSettings().questList ~= false
-end
-
-local function SyncQuestList()
-	if Skin.TrackerList then Skin.TrackerList.Sync() end
-end
-
-local function RefreshQuestList()
-	if Skin.TrackerList then Skin.TrackerList.Refresh() end
-end
-
-local function RepaintQuestList()
-	if Skin.TrackerList then Skin.TrackerList.Repaint() end
-end
-
 local function ApplyCardStyle()
-	if trackerCard then ApplyPanelStyle(trackerCard) end
-	RepaintQuestList()
-end
-
-local function PaintRule(rule)
-	rule:SetColorTexture(PanelColor('separatorColor', 'skinLine'))
+	if card then Tracker.ApplyPanelStyle(card) end
+	List.Repaint()
 end
 
 local function PaintRules()
-	for rule in pairs(rules) do PaintRule(rule) end
+	for _, rule in pairs(sectionRules) do rule:SetColorTexture(Tracker.PanelColor('separatorColor', 'skinLine')) end
 end
 
-local function PaintGlyph(glyph, bright)
-	glyph:SetVertexColor(Painter.Color(bright and 'skinText' or 'skinLabel'))
+local function IsListChosen()
+	return Enabled() and Settings().questList ~= false
 end
 
-local function IsFiniteNumber(value)
-	if type(value) ~= 'number' or IsSecret(value) then return false end
-	return value == value and value ~= math.huge and value ~= -math.huge
+function Tracker.Docked()
+	return Dock.isActive == true
+end
+
+function Tracker.Card()
+	return card
+end
+
+function Tracker.CardBounds()
+	if not card or not card:IsShown() then return nil end
+	return card:GetRight(), card:GetTop(), card:GetWidth()
 end
 
 function Dock.Hides(module)
-	if not Dock.active then return false end
-	for _, name in ipairs(Dock.hidden) do
-		if _G[name] == module then return true end
-	end
-	return false
+	return Dock.isActive and TRACKERS[module:GetName()]
 end
 
 function Dock.HiddenHeight(trackerFrame)
 	local total = 0
 	for _, module in ipairs(trackerFrame.modules) do
-		local contentsHeight = module:GetContentsHeight()
-		if contentsHeight > 0 and Dock.Hides(module) then
-			total = total + contentsHeight + module.bottomSpacing + trackerFrame.moduleSpacing
+		local height = module:GetContentsHeight()
+		if height > 0 and Dock.Hides(module) then
+			total = total + height + module.bottomSpacing + trackerFrame.moduleSpacing
 		end
 	end
 	return total
 end
 
-local function GetLaidOutTrackerHeight(trackerFrame)
-	local total, shownModules = 0, 0
+function Dock.ShownHeight(trackerFrame)
+	local total, shownCount = 0, 0
 	for _, module in ipairs(trackerFrame.modules) do
-		local contentsHeight = module:GetContentsHeight()
-		if contentsHeight > 0 and not Dock.Hides(module) then
-			if shownModules > 0 then total = total + trackerFrame.moduleSpacing end
-			total = total + contentsHeight + module.bottomSpacing
-			shownModules = shownModules + 1
+		local height = module:GetContentsHeight()
+		if height > 0 and not Dock.Hides(module) then
+			if shownCount > 0 then total = total + trackerFrame.moduleSpacing end
+			total = total + height + module.bottomSpacing
+			shownCount = shownCount + 1
 		end
 	end
-	if shownModules == 0 then return Dock.active and trackerFrame.topModulePadding or 0 end
+	if shownCount == 0 then return Dock.isActive and trackerFrame.topModulePadding or 0 end
 	return trackerFrame.topModulePadding + total + trackerFrame.bottomModulePadding
 end
 
-local function UpdateCardAnchors()
-	if not trackerCard then return end
-	local trackerFrame = ObjectiveTrackerFrame
-	local padLeft = Pixel.PixelSize(CARD_PAD_LEFT)
-	local padRight = Pixel.PixelSize(CARD_PAD_RIGHT)
-	local padY = Pixel.PixelSize(CARD_PAD_Y)
-	trackerCard:ClearAllPoints()
-	trackerCard:SetPoint('TOPLEFT', trackerFrame, 'TOPLEFT', -padLeft, padY)
-	trackerCard:SetPoint('TOPRIGHT', trackerFrame, 'TOPRIGHT', padRight, padY)
-	if trackerFrame:IsCollapsed() then
-		trackerCard:SetPoint('BOTTOM', trackerFrame.Header, 'BOTTOM', 0, -padY)
-	else
-		trackerCard:SetHeight(GetLaidOutTrackerHeight(trackerFrame) + padY * 2)
-	end
-	Dock.Fit()
-end
-
 function Dock.Blocker()
-	if Dock.blocker then return Dock.blocker end
-	local blocker = CreateFrame('Frame', nil, UIParent)
-	blocker:EnableMouse(true)
-	blocker:Hide()
-	Dock.blocker = blocker
-	return blocker
+	if not Dock.blocker then
+		Dock.blocker = CreateFrame('Frame', nil, UIParent)
+		Dock.blocker:EnableMouse(true)
+		Dock.blocker:Hide()
+	end
+	return Dock.blocker
 end
 
+-- the trackers we hide still take clicks, so something has to sit on top of them
 function Dock.Fit()
-	if not trackerCard then return end
+	if not card then return end
+	if Dock.isActive then List.RefreshSoon() end
+
 	local trackerFrame = ObjectiveTrackerFrame
-	local list = Skin.TrackerList
-	if Dock.active and list then list.RefreshSoon() end
 	local height = 0
-	if Dock.active and trackerCard:IsShown() and not trackerFrame:IsCollapsed() then height = Dock.HiddenHeight(trackerFrame) end
+	if Dock.isActive and card:IsShown() and not trackerFrame:IsCollapsed() then height = Dock.HiddenHeight(trackerFrame) end
 	if height <= 0 then
 		if Dock.blocker then Dock.blocker:Hide() end
 		return
 	end
+
 	local blocker = Dock.Blocker()
 	blocker:SetFrameStrata(trackerFrame:GetFrameStrata())
 	blocker:SetFrameLevel(trackerFrame:GetFrameLevel() + Dock.blockerLevel)
 	blocker:ClearAllPoints()
-	blocker:SetPoint('TOPLEFT', trackerCard, 'BOTTOMLEFT')
-	blocker:SetPoint('TOPRIGHT', trackerCard, 'BOTTOMRIGHT')
+	blocker:SetPoint('TOPLEFT', card, 'BOTTOMLEFT')
+	blocker:SetPoint('TOPRIGHT', card, 'BOTTOMRIGHT')
 	blocker:SetHeight(height)
 	blocker:Show()
 end
 
-function Dock.Set(docked)
-	docked = docked == true
-	if docked == (Dock.active == true) then return Dock.Fit() end
-	Dock.active = docked
-	for _, name in ipairs(Dock.hidden) do
-		local module = _G[name]
-		if module then module:SetAlpha(docked and 0 or 1) end
+local function PlaceCard()
+	if not card then return end
+
+	local trackerFrame = ObjectiveTrackerFrame
+	local top = Pixel.PixelSize(CARD.top)
+	card:ClearAllPoints()
+	card:SetPoint('TOPLEFT', trackerFrame, 'TOPLEFT', -Pixel.PixelSize(CARD.left), top)
+	card:SetPoint('TOPRIGHT', trackerFrame, 'TOPRIGHT', Pixel.PixelSize(CARD.right), top)
+	if trackerFrame:IsCollapsed() then
+		card:SetPoint('BOTTOM', trackerFrame.Header, 'BOTTOM', 0, -top)
+	else
+		card:SetHeight(Dock.ShownHeight(trackerFrame) + top * 2)
 	end
-	UpdateCardAnchors()
-	local list = Skin.TrackerList
-	if list then list.Dock() end
+	Dock.Fit()
 end
 
-local function PlaceTopStrip()
-	if trackerCog then trackerCog:SetShown(Enabled()) end
+function Dock.Set(isActive)
+	if isActive == Tracker.Docked() then return Dock.Fit() end
+
+	Dock.isActive = isActive
+	for name, isListed in pairs(TRACKERS) do
+		if isListed then _G[name]:SetAlpha(isActive and 0 or 1) end
+	end
+	PlaceCard()
+	List.Dock()
+end
+
+function Skin.PlaceTrackerStrip()
+	if cog then cog:SetShown(Enabled()) end
 	if not topStrip then return end
-	local shown = Skin.IsSkinEnabled('questoverlay') and not Enabled()
-	topStrip:SetShown(shown)
-	if not shown then return end
-	local trackerFrame = ObjectiveTrackerFrame
-	local offsetY = Pixel.PixelSize(CARD_PAD_Y) + Pixel.PixelSize(1)
+
+	local isShown = Skin.IsSkinEnabled('questoverlay') and not Enabled()
+	topStrip:SetShown(isShown)
+	if not isShown then return end
+
+	local offset = Pixel.PixelSize(CARD.top) + Pixel.PixelSize(1)
 	topStrip:ClearAllPoints()
-	topStrip:SetPoint('BOTTOMLEFT', trackerFrame, 'TOPLEFT', -Pixel.PixelSize(CARD_PAD_LEFT), offsetY)
-	topStrip:SetPoint('BOTTOMRIGHT', trackerFrame, 'TOPRIGHT', Pixel.PixelSize(CARD_PAD_RIGHT), offsetY)
-	ApplyPanelStyle(topStrip)
+	topStrip:SetPoint('BOTTOMLEFT', ObjectiveTrackerFrame, 'TOPLEFT', -Pixel.PixelSize(CARD.left), offset)
+	topStrip:SetPoint('BOTTOMRIGHT', ObjectiveTrackerFrame, 'TOPRIGHT', Pixel.PixelSize(CARD.right), offset)
+	Tracker.ApplyPanelStyle(topStrip)
 end
 
-local function SyncTrackerCardShown()
-	if not trackerCard then return end
-	local trackerFrame = ObjectiveTrackerFrame
-	local shown = Enabled() and not trackerStashScale and not trackerFadedOut and trackerFrame:IsVisible()
-	trackerCard:SetShown(shown and true or false)
+function Skin.AttachTrackerStrip(frame)
+	topStrip = frame
+	Pixel.SetTemplate(frame, 0, 0, 0, 0, 0, 0, 0, 0, 1)
+	Skin.PlaceTrackerStrip()
+	return Pixel.PixelSize(CARD.left) - Pixel.Scale(HEADER.textInset) - Pixel.PixelSize(1)
 end
 
-local function TrackerClamp()
-	if not trackerCard or not Enabled() or trackerStashScale then return end
-	if InCombatLockdown() then
-		BUI.Events:AfterCombat(TrackerClamp, 'Skinning.TrackerClamp')
-		return
-	end
+local function SyncCard()
+	if card then card:SetShown(Enabled() and not IsOffScreen() and ObjectiveTrackerFrame:IsVisible()) end
+end
+
+local function ClampToCard()
+	if not card or not Enabled() or stashScale then return end
+	if InCombatLockdown() then return BUI.Events:AfterCombat(ClampToCard, 'Skinning.TrackerClamp') end
+
 	local trackerFrame = ObjectiveTrackerFrame
-	local left, right, top, bottom = trackerCard:GetLeft(), trackerCard:GetRight(), trackerCard:GetTop(), trackerCard:GetBottom()
-	local frameLeft, frameRight, frameTop, frameBottom = trackerFrame:GetLeft(), trackerFrame:GetRight(), trackerFrame:GetTop(), trackerFrame:GetBottom()
+	local left, bottom = card:GetLeft(), card:GetBottom()
+	local frameLeft, frameBottom = trackerFrame:GetLeft(), trackerFrame:GetBottom()
 	if not IsFiniteNumber(left) or not IsFiniteNumber(bottom) or not IsFiniteNumber(frameLeft) or not IsFiniteNumber(frameBottom) then return end
-	local ratio = trackerCard:GetEffectiveScale() / trackerFrame:GetEffectiveScale()
-	local insetLeft, insetRight = left * ratio - frameLeft, right * ratio - frameRight
-	local insetTop, insetBottom = top * ratio - frameTop, bottom * ratio - frameBottom
-	local applied = trackerCard._buiClamp
-	if applied and applied[1] == insetLeft and applied[2] == insetRight and applied[3] == insetTop and applied[4] == insetBottom then return end
-	trackerCard._buiClamp = { insetLeft, insetRight, insetTop, insetBottom }
-	trackerFrame:SetClampRectInsets(insetLeft, insetRight, insetTop, insetBottom)
+
+	local ratio = card:GetEffectiveScale() / trackerFrame:GetEffectiveScale()
+	local insets = {
+		left * ratio - frameLeft,
+		card:GetRight() * ratio - trackerFrame:GetRight(),
+		card:GetTop() * ratio - trackerFrame:GetTop(),
+		bottom * ratio - frameBottom,
+	}
+	if card.insets and tCompare(card.insets, insets) then return end
+	card.insets = insets
+	trackerFrame:SetClampRectInsets(unpack(insets))
 end
 
-local function SetOwnTrackerAlpha(alpha)
-	writingTrackerAlpha = true
-	ObjectiveTrackerFrame:SetAlpha(alpha)
-	writingTrackerAlpha = nil
-end
-
+-- the tracker and our list sit in the same saved spot
 function Placement.Position()
 	if not Enabled() then return nil end
-	local settings = GetSettings()
-	if ListChosen() then settings.sharedSpot = true end
-	if not settings.sharedSpot then return nil end
-	return settings.listPosition
+	local settings = Settings()
+	if IsListChosen() then settings.sharedSpot = true end
+	return settings.sharedSpot and settings.listPosition or nil
 end
 
 function Placement.MoveTo(position)
@@ -434,36 +421,36 @@ function Placement.MoveTo(position)
 	local parent = trackerFrame:GetParent()
 	local parentRight, parentTop = parent:GetRight(), parent:GetTop()
 	if not IsFiniteNumber(parentRight) or not IsFiniteNumber(parentTop) then return end
+
 	local screenScale = UIParent:GetEffectiveScale()
 	local parentScale = parent:GetEffectiveScale()
 	local trackerScale = trackerFrame:GetEffectiveScale()
-	local right = (UIParent:GetRight() + position.x - Pixel.PixelSize(CARD_PAD_RIGHT)) * screenScale
-	local top = (UIParent:GetTop() + position.y - Pixel.PixelSize(CARD_PAD_Y)) * screenScale
-	local offsetX = (right - parentRight * parentScale) / trackerScale
-	local offsetY = (top - parentTop * parentScale) / trackerScale
+	local right = (UIParent:GetRight() + position.x - Pixel.PixelSize(CARD.right)) * screenScale
+	local top = (UIParent:GetTop() + position.y - Pixel.PixelSize(CARD.top)) * screenScale
 	trackerFrame:ClearAllPointsBase()
-	trackerFrame:SetPointBase('TOPRIGHT', parent, 'TOPRIGHT', offsetX, offsetY)
-	Placement.moved = true
+	trackerFrame:SetPointBase('TOPRIGHT', parent, 'TOPRIGHT', (right - parentRight * parentScale) / trackerScale, (top - parentTop * parentScale) / trackerScale)
+	Placement.isMoved = true
 end
 
 function Placement.Restore()
 	local home = Placement.home
-	if not home.point then return end
+	if not home then return end
+
 	local trackerFrame = ObjectiveTrackerFrame
 	local scale = trackerFrame:GetScale()
 	trackerFrame:ClearAllPointsBase()
 	trackerFrame:SetPointBase(home.point, home.relativeTo, home.relativePoint, home.x / scale, home.y / scale)
-	Placement.moved = nil
+	Placement.isMoved = false
 end
 
 function Placement.Apply()
 	local position = Placement.Position()
-	if trackerStashScale or Placement.editing then return end
-	if not position and not Placement.moved then return end
+	if stashScale or Placement.isEditing then return end
+	if not position and not Placement.isMoved then return end
 	if not ObjectiveTrackerFrame:CanChangeProtectedState() then
-		BUI.Events:AfterCombat(Placement.Apply, 'Skinning.TrackerPlacement')
-		return
+		return BUI.Events:AfterCombat(Placement.Apply, 'Skinning.TrackerPlacement')
 	end
+
 	if position then
 		Placement.MoveTo(position)
 	else
@@ -471,24 +458,12 @@ function Placement.Apply()
 	end
 end
 
-function Placement.DragStep(handle)
-	local position = Placement.Position()
-	if not position or not ObjectiveTrackerFrame:CanChangeProtectedState() then
-		Placement.StopDrag(handle)
-		return
-	end
-	local scale = UIParent:GetEffectiveScale()
-	local cursorX, cursorY = GetCursorPosition()
-	position.x = handle.startX + (cursorX - handle.cursorX) / scale
-	position.y = handle.startY + (cursorY - handle.cursorY) / scale
-	Placement.MoveTo(position)
-end
-
 function Placement.SaveSpot()
-	if not Enabled() or trackerStashScale then return nil end
-	local right, top, width = Skin.Tracker.CardBounds()
+	if not Enabled() or stashScale then return nil end
+	local right, top, width = Tracker.CardBounds()
 	if not right then return nil end
-	local settings = GetSettings()
+
+	local settings = Settings()
 	local position = settings.listPosition or { width = width }
 	position.x, position.y = right - UIParent:GetRight(), top - UIParent:GetTop()
 	settings.listPosition = position
@@ -496,40 +471,33 @@ function Placement.SaveSpot()
 	return position
 end
 
+function Placement.StopDrag(handle)
+	handle:SetScript('OnUpdate', nil)
+	if IsListChosen() and List.panel then List.Place() end
+end
+
+function Placement.DragStep(handle)
+	local position = Placement.Position()
+	if not position or not ObjectiveTrackerFrame:CanChangeProtectedState() then return Placement.StopDrag(handle) end
+
+	local scale = UIParent:GetEffectiveScale()
+	local cursorX, cursorY = GetCursorPosition()
+	position.x = handle.startX + (cursorX - handle.cursorX) / scale
+	position.y = handle.startY + (cursorY - handle.cursorY) / scale
+	Placement.MoveTo(position)
+end
+
 function Placement.StartDrag(handle)
 	if InCombatLockdown() then return end
 	local position = Placement.Position() or Placement.SaveSpot()
 	if not position then return end
+
 	handle.cursorX, handle.cursorY = GetCursorPosition()
 	handle.startX, handle.startY = position.x, position.y
 	handle:SetScript('OnUpdate', Placement.DragStep)
 end
 
-function Placement.StopDrag(handle)
-	handle:SetScript('OnUpdate', nil)
-	local list = Skin.TrackerList
-	if ListChosen() and list and list.panel then list.Place() end
-end
-
-function Placement.OnEditModeDrag(trackerFrame)
-	if trackerStashScale or not trackerFrame.isDragging then return end
-	Placement.editing = true
-end
-
-function Placement.OnEditModeDrop()
-	if not Placement.editing then return end
-	Placement.editing = nil
-	Placement.SaveSpot()
-	Placement.Apply()
-end
-
-function Placement.OnEditModeReset()
-	if trackerStashScale then return end
-	GetSettings().listPosition = nil
-	Placement.Apply()
-end
-
-function Placement.DragHandle(header)
+function Placement.NewHandle(header)
 	local handle = CreateFrame('Frame', nil, header)
 	handle:SetAllPoints()
 	handle:SetFrameLevel(header:GetFrameLevel())
@@ -539,231 +507,239 @@ function Placement.DragHandle(header)
 	handle:SetScript('OnDragStop', Placement.StopDrag)
 end
 
-function Placement.OnBlizzardPoint(trackerFrame)
-	local point, relativeTo, relativePoint, offsetX, offsetY = trackerFrame:GetPoint(1)
-	if not IsFiniteNumber(offsetX) or not IsFiniteNumber(offsetY) then return end
-	local scale = trackerFrame:GetScale()
-	local home = Placement.home
-	home.point, home.relativeTo, home.relativePoint = point, relativeTo, relativePoint
-	home.x, home.y = offsetX * scale, offsetY * scale
-	Placement.moved = nil
+function Placement.OnEditModeDrag(trackerFrame)
+	if not stashScale and trackerFrame.isDragging then Placement.isEditing = true end
+end
+
+function Placement.OnEditModeDrop()
+	if not Placement.isEditing then return end
+	Placement.isEditing = false
+	Placement.SaveSpot()
 	Placement.Apply()
 end
 
+function Placement.OnEditModeReset()
+	if stashScale then return end
+	Settings().listPosition = nil
+	Placement.Apply()
+end
+
+function Placement.OnBlizzardPoint(trackerFrame)
+	local point, relativeTo, relativePoint, offsetX, offsetY = trackerFrame:GetPoint(1)
+	if not IsFiniteNumber(offsetX) or not IsFiniteNumber(offsetY) then return end
+
+	local scale = trackerFrame:GetScale()
+	Placement.home = { point = point, relativeTo = relativeTo, relativePoint = relativePoint, x = offsetX * scale, y = offsetY * scale }
+	Placement.isMoved = false
+	Placement.Apply()
+end
+
+-- folding a quest header makes Blizzard lay the tracker out again without us touching the tracker
 local RequestLayout = BUI.Dispatcher.New(function()
-	for questLogIndex = 1, C_QuestLog.GetNumQuestLogEntries() do
-		local info = C_QuestLog.GetInfo(questLogIndex)
+	for index = 1, C_QuestLog.GetNumQuestLogEntries() do
+		local info = C_QuestLog.GetInfo(index)
 		if info and info.isHeader and not info.isHidden then
 			if info.isCollapsed then
-				ExpandQuestHeader(questLogIndex)
-				CollapseQuestHeader(questLogIndex)
+				ExpandQuestHeader(index)
+				CollapseQuestHeader(index)
 			else
-				CollapseQuestHeader(questLogIndex)
-				ExpandQuestHeader(questLogIndex)
+				CollapseQuestHeader(index)
+				ExpandQuestHeader(index)
 			end
 			return
 		end
 	end
 end)
 
-function Placement.FullSizeForLayout()
-	if not trackerStashScale or not ObjectiveTrackerFrame:CanChangeProtectedState() then return end
-	Placement.measuring = true
-	ObjectiveTrackerFrame:SetScaleBase(trackerStashScale)
+local function SetTrackerAlpha(alpha)
+	isWritingAlpha = true
+	ObjectiveTrackerFrame:SetAlpha(alpha)
+	isWritingAlpha = false
 end
 
-function Placement.ShrinkAfterLayout()
-	if not Placement.measuring then return end
-	Placement.measuring = nil
-	ObjectiveTrackerFrame:SetScaleBase(TRACKER_STASH_SCALE)
+-- the tracker shrinks to nothing instead of hiding. text measured that small comes out wrong, so it grows back for each layout
+local Stash = { scale = 0.01, isMeasuring = false }
+
+function Stash.GrowForLayout()
+	if not stashScale or not ObjectiveTrackerFrame:CanChangeProtectedState() then return end
+	Stash.isMeasuring = true
+	ObjectiveTrackerFrame:SetScaleBase(stashScale)
 end
 
-local function StashTracker(stashed)
-	if stashed == (trackerStashScale ~= nil) then return end
-	local trackerFrame = ObjectiveTrackerFrame
-	if stashed then
-		trackerStashScale = trackerFrame:GetScale()
-		trackerFrame:SetScaleBase(TRACKER_STASH_SCALE)
-		SetOwnTrackerAlpha(0)
+function Stash.ShrinkAfterLayout()
+	if not Stash.isMeasuring then return end
+	Stash.isMeasuring = false
+	ObjectiveTrackerFrame:SetScaleBase(Stash.scale)
+end
+
+function Stash.Away()
+	stashScale = ObjectiveTrackerFrame:GetScale()
+	ObjectiveTrackerFrame:SetScaleBase(Stash.scale)
+	SetTrackerAlpha(0)
+end
+
+function Stash.Back()
+	ObjectiveTrackerFrame:SetScaleBase(stashScale)
+	Placement.isMoved = true
+	SetTrackerAlpha((isFadedOut or BUI.Visibility.InPetBattle()) and 0 or 1)
+	stashScale = nil
+	Widget.RefreshHairlines()
+	Tracker.SkinSkippedBlocks()
+	Scenario.FitStageText(ScenarioObjectiveTracker.StageBlock.Stage)
+	RequestLayout()
+end
+
+function Stash.Set(isStashed)
+	if isStashed == (stashScale ~= nil) then return end
+	if isStashed then
+		Stash.Away()
 	else
-		trackerFrame:SetScaleBase(trackerStashScale)
-		Placement.moved = true
-		SetOwnTrackerAlpha((trackerFadedOut or BUI.Visibility.InPetBattle()) and 0 or 1)
-		trackerStashScale = nil
-		LibWidget.RefreshHairlines()
-		ReskinSkippedBlocks()
-		Scenario.FitStageText(ScenarioObjectiveTracker.StageBlock.Stage)
-		RequestLayout()
+		Stash.Back()
 	end
-	SyncTrackerCardShown()
-	TrackerClamp()
+	SyncCard()
+	ClampToCard()
 end
 
-local function ApplyTrackerHidden()
+function Tracker.Sync()
 	if InCombatLockdown() then
-		PlaceTopStrip()
-		BUI.Events:AfterCombat(ApplyTrackerHidden, 'Skinning.TrackerHidden')
-		return
+		Skin.PlaceTrackerStrip()
+		return BUI.Events:AfterCombat(Tracker.Sync, 'Skinning.TrackerHidden')
 	end
-	local hidden = GetSettings().trackerHidden == true
-	local listUp = ListPanel() ~= nil
-	local docked = trackerCard ~= nil and Enabled() and listUp and not hidden and C_Scenario.IsInScenario()
-	StashTracker(Enabled() and (hidden or (listUp and not docked)))
-	Dock.Set(docked)
+
+	local isHidden = Settings().trackerHidden == true
+	local isListUp = List.enabled and List.panel ~= nil
+	local isDocked = card ~= nil and Enabled() and isListUp and not isHidden and C_Scenario.IsInScenario()
+	Stash.Set(Enabled() and (isHidden or (isListUp and not isDocked)))
+	Dock.Set(isDocked)
 	Placement.Apply()
-	PlaceTopStrip()
+	Skin.PlaceTrackerStrip()
 end
-
-local function FadeTrackerForPetBattle(active)
-	if trackerStashScale or not Enabled() then return end
-	ObjectiveTrackerFrame:SetAlpha(active and 0 or 1)
-end
-
-BUI.Visibility.OnPetBattle('ObjectiveTracker', FadeTrackerForPetBattle)
 
 local function OnTrackerAlpha(_, alpha)
-	if writingTrackerAlpha or IsSecret(alpha) then return end
-	local fadedOut = alpha == 0
-	if trackerStashScale and not fadedOut then SetOwnTrackerAlpha(0) end
-	if fadedOut == (trackerFadedOut or false) then return end
-	trackerFadedOut = fadedOut or nil
-	SyncTrackerCardShown()
-	if not fadedOut and not trackerStashScale then ReskinSkippedBlocks() end
-	if Skin.TrackerList then Skin.TrackerList.SetFaded(fadedOut) end
+	if isWritingAlpha or IsSecret(alpha) then return end
+
+	local isOut = alpha == 0
+	if stashScale and not isOut then SetTrackerAlpha(0) end
+	if isOut == isFadedOut then return end
+
+	isFadedOut = isOut
+	SyncCard()
+	if not IsOffScreen() then Tracker.SkinSkippedBlocks() end
+	List.SetFaded(isOut)
 end
 
-local function CreateTrackerCard(trackerFrame)
-	trackerCard = CreateFrame('Frame', 'BUI_TrackerPanel', UIParent, 'BackdropTemplate')
-	trackerCard:SetFrameStrata('LOW')
-	trackerCard:SetFrameLevel(0)
-	Pixel.SetTemplate(trackerCard, 0, 0, 0, 0, 0, 0, 0, 0, 1)
-	trackerCard:Hide()
-	trackerCard:HookScript('OnSizeChanged', TrackerClamp)
+local function CreateCard(trackerFrame)
+	card = CreateFrame('Frame', 'BUI_TrackerPanel', UIParent, 'BackdropTemplate')
+	card:SetFrameStrata('LOW')
+	card:SetFrameLevel(0)
+	Pixel.SetTemplate(card, 0, 0, 0, 0, 0, 0, 0, 0, 1)
+	card:Hide()
+	card:HookScript('OnSizeChanged', ClampToCard)
 
-	local nineSlice = trackerFrame.NineSlice
-	Hook(trackerFrame, 'SetCollapsed', UpdateCardAnchors)
+	Hook(trackerFrame, 'SetCollapsed', PlaceCard)
 	Hook(trackerFrame, 'SetAlpha', OnTrackerAlpha)
 	Hook(trackerFrame, 'SetPoint', Placement.OnBlizzardPoint)
 	Hook(trackerFrame, 'OnDragStart', Placement.OnEditModeDrag)
 	Hook(trackerFrame, 'OnDragStop', Placement.OnEditModeDrop)
 	Hook(trackerFrame, 'ResetToDefaultPosition', Placement.OnEditModeReset)
-	Hook(nineSlice, 'SetPoint', UpdateCardAnchors)
-	Hook(nineSlice, 'SetAlpha', function(self, alpha)
-		if alpha ~= 0 then self:SetAlpha(0) end
+	Hook(trackerFrame.NineSlice, 'SetPoint', PlaceCard)
+	Hook(trackerFrame.NineSlice, 'SetAlpha', function(border, alpha)
+		if alpha ~= 0 then border:SetAlpha(0) end
 	end)
-	trackerFrame:HookScript('OnShow', SyncTrackerCardShown)
-	trackerFrame:HookScript('OnHide', SyncTrackerCardShown)
+	trackerFrame:HookScript('OnShow', SyncCard)
+	trackerFrame:HookScript('OnHide', SyncCard)
 	trackerFrame.Header:HookScript('OnShow', Guard(function(header)
-		if GetSettings().showHeaderRow == false then header:Hide() end
+		if Settings().showHeaderRow == false then header:Hide() end
 	end))
 end
 
-Skin.PlaceTrackerStrip = PlaceTopStrip
-
-function Skin.AttachTrackerStrip(frame)
-	topStrip = frame
-	Pixel.SetTemplate(frame, 0, 0, 0, 0, 0, 0, 0, 0, 1)
-	PlaceTopStrip()
-	return Pixel.PixelSize(CARD_PAD_LEFT) - Pixel.Scale(HEADER_TEXT_INSET) - Pixel.PixelSize(1)
-end
-
-local function TrackerColorRGB(key)
-	local color = GetSettings().colors[key]
+local function Color(key)
+	local color = Settings().colors[key]
 	return color[1], color[2], color[3], 1
 end
 
-local STYLE_COLOR_KEYS = {
-	Header            = 'title',
-	HeaderHighlight   = 'hover',
-	Normal            = 'objective',
-	NormalHighlight   = 'hover',
-	Complete          = 'completed',
-	CompleteHighlight = 'completed',
-	TimeLeft          = 'timeLeft',
-	TimeLeftHighlight = 'hover',
-}
+local BLIZZARD_STYLES = { title = 'Header', hover = 'HeaderHighlight', objective = 'Normal', completed = 'Complete', ready = 'Complete', timeLeft = 'TimeLeft' }
 
-local function StyleColorKey(style)
-	if not styleColorKeys then
-		styleColorKeys = {}
-		for name, key in pairs(STYLE_COLOR_KEYS) do
-			local blizzardStyle = OBJECTIVE_TRACKER_COLOR[name]
-			if blizzardStyle then styleColorKeys[blizzardStyle] = key end
-		end
-	end
-	return styleColorKeys[style]
+function Tracker.TextColor(key)
+	if Settings().customColors ~= false then return Color(key) end
+	local style = OBJECTIVE_TRACKER_COLOR[BLIZZARD_STYLES[key]]
+	return style.r, style.g, style.b, 1
+end
+
+local function MapBlizzardStyles()
+	local colors = OBJECTIVE_TRACKER_COLOR
+	styleKeys[colors.Header] = 'title'
+	styleKeys[colors.HeaderHighlight] = 'hover'
+	styleKeys[colors.Normal] = 'objective'
+	styleKeys[colors.NormalHighlight] = 'hover'
+	styleKeys[colors.Complete] = 'completed'
+	styleKeys[colors.TimeLeft] = 'timeLeft'
+	styleKeys[colors.TimeLeftHighlight] = 'hover'
 end
 
 local function PaintFromStyle(fontString, style)
-	local key = style and StyleColorKey(style)
-	if key then fontString:SetTextColor(TrackerColorRGB(key)) end
+	local key = style and styleKeys[style]
+	if key then fontString:SetTextColor(Color(key)) end
 end
 
-local function IsReadyBlock(block)
-	local questID = block.poiQuestID
-	return questID and readyQuestIDs[questID] == true
+local function IsReady(block)
+	return block.poiQuestID and readyByQuest[block.poiQuestID] == true
 end
 
-function LineCounts.Split(text)
+function Tracker.SplitCount(text)
 	if type(text) ~= 'string' or IsSecret(text) then return nil end
 	local count, rest = text:match('^(%d+/%d+)%s+(.+)$')
 	if count then return count, rest end
 	return text:match('^(%d+%%)%s+(.+)$')
 end
 
-function LineCounts.Paint(count, colorStyle)
-	local key = colorStyle and StyleColorKey(colorStyle)
-	if key ~= 'completed' then
+function LineCounts.Paint(count, style)
+	if not style or styleKeys[style] ~= 'completed' then
 		count:SetTextColor(Painter.Color('skinLabel'))
-	elseif GetSettings().customColors == false then
-		count:SetTextColor(colorStyle.r, colorStyle.g, colorStyle.b)
+	elseif Settings().customColors == false then
+		count:SetTextColor(style.r, style.g, style.b)
 	else
-		count:SetTextColor(TrackerColorRGB('completed'))
+		count:SetTextColor(Color('completed'))
 	end
 end
 
 function LineCounts.Ensure(line)
-	local count = line.__buiCount
-	if count then return count end
-	count = line:CreateFontString(nil, 'ARTWORK')
-	count:SetJustifyH('RIGHT')
-	count:SetPoint('TOPRIGHT', line, 'TOPRIGHT', 0, 0)
-	ApplySkinFont(count, 'line')
-	line.__buiCount = count
-	return count
+	if not line.__buiCount then
+		local count = line:CreateFontString(nil, 'ARTWORK')
+		count:SetJustifyH('RIGHT')
+		count:SetPoint('TOPRIGHT', line, 'TOPRIGHT', 0, 0)
+		ApplyFont(count, 'line')
+		line.__buiCount = count
+	end
+	return line.__buiCount
 end
 
 function LineCounts.Clear(line)
 	line.__buiCountRest = nil
-	local count = line.__buiCount
-	if not count then return end
-	count:Hide()
+	if not line.__buiCount then return end
+	line.__buiCount:Hide()
 	line.Text:SetPoint('RIGHT', line, 'RIGHT', 0, 0)
 	LineCounts.lines[line] = nil
 end
 
-function LineCounts.Apply(line, text, colorStyle)
-	local countText, rest = LineCounts.Split(text)
-	if not countText then
-		LineCounts.Clear(line)
-		return
-	end
+function LineCounts.Apply(line, text, style)
+	local countText, rest = Tracker.SplitCount(text)
+	if not countText then return LineCounts.Clear(line) end
 
 	local fontString = line.Text
-	local heightBefore = fontString:GetHeight()
+	local oldHeight = fontString:GetHeight()
 	local count = LineCounts.Ensure(line)
 	count:SetText(countText)
-	LineCounts.Paint(count, colorStyle)
+	LineCounts.Paint(count, style)
 	count:Show()
-	fontString:SetPoint('RIGHT', count, 'LEFT', -Pixel.Scale(COUNT_GAP), 0)
+	fontString:SetPoint('RIGHT', count, 'LEFT', -Pixel.Scale(HEADER.countGap), 0)
 	SetRawText(fontString, rest)
 
-	if fontString:GetHeight() > heightBefore + 0.5 then
+	-- Blizzard already gave the line its height, so an extra row would run into the next one
+	if fontString:GetHeight() > oldHeight + 0.5 then
 		SetRawText(fontString, text)
-		LineCounts.Clear(line)
-		return
+		return LineCounts.Clear(line)
 	end
-
 	LineCounts.lines[line] = text
 	line.__buiCountRest = rest
 end
@@ -780,88 +756,56 @@ function LineCounts.AlignUnderTitle(line)
 	line.Text:SetPoint('LEFT', line, 'LEFT', 0, 0)
 end
 
-function LineCounts.RestoreAll()
-	for line, fullText in pairs(LineCounts.lines) do
-		SetRawText(line.Text, fullText)
+function LineCounts.Restore()
+	for line, text in pairs(LineCounts.lines) do
+		SetRawText(line.Text, text)
 		LineCounts.Clear(line)
 	end
-	for line in pairs(LineCounts.aligned) do
-		line.Text:SetPoint('LEFT', line.Dash, 'RIGHT', 0, 0)
-		LineCounts.aligned[line] = nil
-	end
+	for line in pairs(LineCounts.aligned) do line.Text:SetPoint('LEFT', line.Dash, 'RIGHT', 0, 0) end
+	wipe(LineCounts.aligned)
 end
 
-local function OnSetStringText(block, fontString, text, _, colorStyle, useHighlight)
-	if TrackerOffScreen() then return end
-	if fontString ~= block.HeaderText then
+local function OnSetStringText(block, fontString, text, _, style, isHighlighted)
+	if IsOffScreen() then return end
+
+	local isTitle = fontString == block.HeaderText
+	if not isTitle then
 		local line = fontString:GetParent()
-		if line and line.Text == fontString then LineCounts.Apply(line, text, colorStyle) end
+		if line and line.Text == fontString then LineCounts.Apply(line, text, style) end
 	end
-	if GetSettings().customColors == false then return end
-	if fontString == block.HeaderText and IsReadyBlock(block) then
-		fontString:SetTextColor(TrackerColorRGB(useHighlight and 'hover' or 'ready'))
-		return
+	if Settings().customColors == false then return end
+
+	if isTitle and IsReady(block) then return fontString:SetTextColor(Color(isHighlighted and 'hover' or 'ready')) end
+	style = style or OBJECTIVE_TRACKER_COLOR.Normal
+	PaintFromStyle(fontString, isHighlighted and style.reverse or style)
+end
+
+local function PaintBlock(block)
+	if IsOffScreen() or Settings().customColors == false then return end
+
+	local title = block.HeaderText
+	if title then
+		local key = IsReady(block) and 'ready' or 'title'
+		title:SetTextColor(Color(block.isHighlighted and 'hover' or key))
 	end
-	local effective = colorStyle or OBJECTIVE_TRACKER_COLOR.Normal
-	if useHighlight and effective.reverse then effective = effective.reverse end
-	PaintFromStyle(fontString, effective)
+	if not block.usedLines then return end
+	for _, line in pairs(block.usedLines) do PaintFromStyle(line.Text, line.Text.colorStyle) end
 end
 
-local function OnUpdateHighlight(block)
-	if TrackerOffScreen() then return end
-	if GetSettings().customColors == false then return end
-	local headerText = block.HeaderText
-	if headerText then
-		local key = IsReadyBlock(block) and 'ready' or 'title'
-		headerText:SetTextColor(TrackerColorRGB(block.isHighlighted and 'hover' or key))
-	end
-	if block.usedLines then
-		for _, line in pairs(block.usedLines) do PaintFromStyle(line.Text, line.Text.colorStyle) end
-	end
+local function RestoreTextColor(fontString)
+	local style = fontString.colorStyle
+	if style then fontString:SetTextColor(style.r, style.g, style.b) end
 end
 
-local function EachTracker(callback)
-	for _, trackerName in ipairs(TRACKER_NAMES) do callback(_G[trackerName]) end
+local function RestoreBlockColors(block)
+	if block.HeaderText then RestoreTextColor(block.HeaderText) end
+	if not block.usedLines then return end
+	for _, line in pairs(block.usedLines) do RestoreTextColor(line.Text) end
 end
 
-local function ForEachTrackedBlock(callback)
-	EachTracker(function(tracker)
-		for _, blocks in pairs(tracker.usedBlocks) do
-			for _, block in pairs(blocks) do callback(block) end
-		end
-	end)
-end
-
-local function RepaintSkinColors()
-	ForEachTrackedBlock(OnUpdateHighlight)
-end
-
-local function RepaintBlizzardColors()
-	ForEachTrackedBlock(function(block)
-		local headerText = block.HeaderText
-		local headerStyle = headerText and headerText.colorStyle
-		if headerStyle then headerText:SetTextColor(headerStyle.r, headerStyle.g, headerStyle.b) end
-		if block.usedLines then
-			for _, line in pairs(block.usedLines) do
-				local style = line.Text.colorStyle
-				if style then line.Text:SetTextColor(style.r, style.g, style.b) end
-			end
-		end
-	end)
-end
-
-local function ApplyTrackerColors()
-	if GetSettings().customColors == false then
-		RepaintBlizzardColors()
-	else
-		RepaintSkinColors()
-	end
-	RepaintQuestList()
-end
-
-local function CropIcon(icon)
-	if icon:GetAtlas() then return end
-	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+local function ApplyColors()
+	EachBlock(Settings().customColors == false and RestoreBlockColors or PaintBlock)
+	List.Repaint()
 end
 
 local function PaintItemBorder(button)
@@ -870,38 +814,44 @@ local function PaintItemBorder(button)
 end
 
 local function SquareItemButton(button, icon, highlight)
-	CropIcon(icon)
+	if not icon:GetAtlas() then Skin.CropIcon(icon) end
 	highlight:SetColorTexture(1, 1, 1, 0.22)
 	Painter.Custom(button, PaintItemBorder)
 end
 
 function QuestItem.UpdateCooldown()
 	local button = QuestItem.button
-	if not button or not button.questLogIndex or not button:IsShown() then return end
-	local start, duration, enable = GetQuestLogSpecialItemCooldown(button.questLogIndex)
+	if not button or not button.logIndex or not button:IsShown() then return end
+	local start, duration, enable = GetQuestLogSpecialItemCooldown(button.logIndex)
 	if start then CooldownFrame_Set(button.cooldown, start, duration, enable) end
 end
 
-function QuestItem.OnEnter(self)
-	if not self.questLogIndex then return end
-	GameTooltip:SetOwner(self, 'ANCHOR_LEFT')
-	GameTooltip:SetQuestLogSpecialItem(self.questLogIndex)
+function QuestItem.ShowTip(button)
+	if not button.logIndex then return end
+	GameTooltip:SetOwner(button, 'ANCHOR_LEFT')
+	GameTooltip:SetQuestLogSpecialItem(button.logIndex)
 	local red, green, blue = Painter.Color('skinLabel')
 	GameTooltip:AddLine('Ctrl+drag to move', red, green, blue)
 	GameTooltip:Show()
 end
 
-function QuestItem.OnDragStart(self)
-	if IsControlKeyDown() and not InCombatLockdown() then self:StartMoving() end
+function QuestItem.StartDrag(button)
+	if IsControlKeyDown() and not InCombatLockdown() then button:StartMoving() end
 end
 
-function QuestItem.OnDragStop(self)
-	self:StopMovingOrSizing()
-	Skin.SavePosition(self, QuestItem.POSITION_KEY)
+function QuestItem.StopDrag(button)
+	button:StopMovingOrSizing()
+	Skin.SavePosition(button, QuestItem.positionKey)
 end
 
-function QuestItem.Ensure()
-	if QuestItem.button then return end
+function QuestItem.NewText(button, point, offsetY)
+	local text = button:CreateFontString(nil, 'OVERLAY')
+	Pixel.ApplyFont(text, BAR_LABEL_SIZE, BUILib.Font, 'OUTLINE')
+	text:SetPoint(point, button, point, -Pixel.Scale(2), Pixel.Scale(offsetY))
+	return text
+end
+
+function QuestItem.Create()
 	local button = CreateFrame('Button', 'BUI_TrackerQuestItemButton', UIParent, 'SecureActionButtonTemplate')
 	button:SetAttribute('type', 'item')
 	button:RegisterForClicks('AnyUp', 'AnyDown')
@@ -909,53 +859,39 @@ function QuestItem.Ensure()
 	button:SetMovable(true)
 	button:SetClampedToScreen(true)
 
-	local icon = button:CreateTexture(nil, 'ARTWORK')
-	icon:SetAllPoints(button)
-	button.icon = icon
-
-	local cooldown = CreateFrame('Cooldown', nil, button, 'CooldownFrameTemplate')
-	cooldown:SetAllPoints(button)
-	button.cooldown = cooldown
-
-	local hotkey = button:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(hotkey, BAR_LABEL_SIZE, BUILib.Font, 'OUTLINE')
-	hotkey:SetPoint('TOPRIGHT', button, 'TOPRIGHT', -Pixel.Scale(2), -Pixel.Scale(3))
-	button.hotkey = hotkey
-
-	local count = button:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(count, BAR_LABEL_SIZE, BUILib.Font, 'OUTLINE')
-	count:SetPoint('BOTTOMRIGHT', button, 'BOTTOMRIGHT', -Pixel.Scale(2), Pixel.Scale(3))
-	button.count = count
+	button.icon = button:CreateTexture(nil, 'ARTWORK')
+	button.icon:SetAllPoints(button)
+	button.cooldown = CreateFrame('Cooldown', nil, button, 'CooldownFrameTemplate')
+	button.cooldown:SetAllPoints(button)
+	button.hotkey = QuestItem.NewText(button, 'TOPRIGHT', -3)
+	button.count = QuestItem.NewText(button, 'BOTTOMRIGHT', 3)
 
 	local highlight = button:CreateTexture(nil, 'HIGHLIGHT')
 	highlight:SetAllPoints(button)
-	SquareItemButton(button, icon, highlight)
+	SquareItemButton(button, button.icon, highlight)
 
-	button:SetScript('OnEnter', QuestItem.OnEnter)
+	button:SetScript('OnEnter', QuestItem.ShowTip)
 	button:SetScript('OnLeave', GameTooltip_Hide)
-	button:SetScript('OnDragStart', QuestItem.OnDragStart)
-	button:SetScript('OnDragStop', QuestItem.OnDragStop)
-	QuestItem.button = button
+	button:SetScript('OnDragStart', QuestItem.StartDrag)
+	button:SetScript('OnDragStop', QuestItem.StopDrag)
+	return button
 end
 
-function QuestItem.Place(visible)
-	local button = QuestItem.button
-	if button.placedVisible == visible then return end
-	button.placedVisible = visible
+-- a key alone still needs a button to press, so that one waits off screen
+function QuestItem.Place(button, isVisible)
+	if button.isPlacedVisible == isVisible then return end
+	button.isPlacedVisible = isVisible
 	button:ClearAllPoints()
-	if not visible then
+	button:SetAlpha(isVisible and 1 or 0)
+	button:EnableMouse(isVisible)
+	if not isVisible then
 		button:SetSize(1, 1)
 		button:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', -50, -50)
-		button:SetAlpha(0)
-		button:EnableMouse(false)
 		return
 	end
-	button:SetSize(Pixel.Scale(QuestItem.SIZE), Pixel.Scale(QuestItem.SIZE))
-	if not Skin.RestorePosition(button, QuestItem.POSITION_KEY) then
-		button:SetPoint('CENTER', UIParent, 'CENTER', 0, -200)
-	end
-	button:SetAlpha(1)
-	button:EnableMouse(true)
+
+	button:SetSize(Pixel.Scale(QuestItem.size), Pixel.Scale(QuestItem.size))
+	if not Skin.RestorePosition(button, QuestItem.positionKey) then button:SetPoint('CENTER', UIParent, 'CENTER', 0, -200) end
 end
 
 function QuestItem.FindClosest()
@@ -966,14 +902,9 @@ function QuestItem.FindClosest()
 		local logIndex = questID and C_QuestLog.GetLogIndexForQuestID(questID)
 		if logIndex then
 			local link, _, _, showWhenComplete = GetQuestLogSpecialItemInfo(logIndex)
-			if link and (showWhenComplete or not C_QuestLog.IsComplete(questID)) then
-				local distanceSq = C_QuestLog.GetDistanceSqToQuest(questID)
-				if type(distanceSq) ~= 'number' then distanceSq = math.huge - 1 end
-				if distanceSq < bestDistance then
-					bestDistance = distanceSq
-					bestLink = link
-					bestLogIndex = logIndex
-				end
+			local distance = link and (showWhenComplete or not C_QuestLog.IsComplete(questID)) and C_QuestLog.GetDistanceSqToQuest(questID)
+			if distance and distance < bestDistance then
+				bestDistance, bestLink, bestLogIndex = distance, link, logIndex
 			end
 		end
 	end
@@ -981,180 +912,164 @@ function QuestItem.FindClosest()
 end
 
 function QuestItem.Update()
-	local settings = GetSettings()
+	local settings = Settings()
 	local key = settings.questItemKey
-	local wantBinding = Enabled() and key and key ~= 'NONE'
-	local wantButton = Enabled() and settings.showQuestItemButton == true
-	if not QuestItem.button and not wantBinding and not wantButton then return end
-	if InCombatLockdown() then
-		BUI.Events:AfterCombat(QuestItem.Update, 'Skinning.TrackerItemKey')
-		return
-	end
-	QuestItem.Ensure()
+	local wantsKey = Enabled() and key and key ~= 'NONE'
+	local wantsButton = Enabled() and settings.showQuestItemButton == true
+	if not QuestItem.button and not wantsKey and not wantsButton then return end
+	if InCombatLockdown() then return BUI.Events:AfterCombat(QuestItem.Update, 'Skinning.TrackerItemKey') end
+
+	QuestItem.button = QuestItem.button or QuestItem.Create()
 	local button = QuestItem.button
 	ClearOverrideBindings(button)
+
 	local link, logIndex
-	if wantBinding or wantButton then link, logIndex = QuestItem.FindClosest() end
+	if wantsKey or wantsButton then link, logIndex = QuestItem.FindClosest() end
 	button:SetAttribute('item', link)
-	button.questLogIndex = logIndex
-	QuestItem.Place(wantButton)
-	button:SetShown(not wantButton or link ~= nil)
-	if link and wantBinding then
-		SetOverrideBindingClick(button, true, key, 'BUI_TrackerQuestItemButton')
-	end
+	button.logIndex = logIndex
+	QuestItem.Place(button, wantsButton)
+	button:SetShown(not wantsButton or link ~= nil)
 	if not link then return end
+
+	if wantsKey then SetOverrideBindingClick(button, true, key, 'BUI_TrackerQuestItemButton') end
 	local _, texture, charges = GetQuestLogSpecialItemInfo(logIndex)
 	button.icon:SetTexture(texture)
 	button.count:SetText(charges and charges > 1 and charges or '')
-	button.hotkey:SetText(wantBinding and BUI.Keybinds.Format(key) or '')
+	button.hotkey:SetText(wantsKey and BUI.Keybinds.Format(key) or '')
 	QuestItem.UpdateCooldown()
 end
 
-local function PressedKey(key)
+function QuestItem.Reset()
+	BUI.GetDB().framePositions[QuestItem.positionKey] = nil
+	if QuestItem.button then QuestItem.button.isPlacedVisible = nil end
+	QuestItem.Update()
+end
+
+local function WithModifiers(key)
 	return (IsAltKeyDown() and 'ALT-' or '') .. (IsControlKeyDown() and 'CTRL-' or '') .. (IsShiftKeyDown() and 'SHIFT-' or '') .. key
 end
 
-function QuestItem.KeyTool(ui)
-	return { kind = 'custom', build = function(row)
-		local settings = GetSettings()
-		local holder = CreateFrame('Frame', nil, row)
-		local listening = false
-		local button
-		local function Label()
-			if listening then return 'Press a key' end
-			local key = settings.questItemKey
-			if not key or key == 'NONE' then return 'Set key' end
-			return BUI.Keybinds.Format(key)
-		end
-		local function Listen(on)
-			listening = on
-			holder:EnableKeyboard(on)
-			button:SetText(Label())
-		end
-		button = ui.Button(holder, Label(), 'secondary', function()
-			if InCombatLockdown() then return end
-			Listen(not listening)
-		end)
-		button:SetPoint('RIGHT')
-		button:HookScript('OnEnter', function(self) LibWidget.ShowTip(self, 'Click, then press a key. Escape clears it.') end)
-		button:HookScript('OnLeave', LibWidget.HideTip)
-		holder:SetSize(KEY_TOOL_WIDTH, button:GetHeight())
-		holder:SetScript('OnKeyDown', function(_, key)
-			if MODIFIER_KEYS[key] then return end
-			settings.questItemKey = key == 'ESCAPE' and 'NONE' or PressedKey(key)
-			Listen(false)
-			QuestItem.Update()
-		end)
-		holder:SetScript('OnHide', function()
-			if listening then Listen(false) end
-		end)
-		return holder
-	end }
+function QuestItem.BuildKeyPicker(ui, row)
+	local settings = Settings()
+	local holder = CreateFrame('Frame', nil, row)
+	local isListening = false
+	local button
+
+	local function Label()
+		if isListening then return 'Press a key' end
+		local key = settings.questItemKey
+		if not key or key == 'NONE' then return 'Set key' end
+		return BUI.Keybinds.Format(key)
+	end
+
+	local function Listen(on)
+		isListening = on
+		holder:EnableKeyboard(on)
+		button:SetText(Label())
+	end
+
+	button = ui.Button(holder, Label(), 'secondary', function()
+		if not InCombatLockdown() then Listen(not isListening) end
+	end)
+	button:SetPoint('RIGHT')
+	button:HookScript('OnEnter', function() Widget.ShowTip(button, 'Click, then press a key. Escape clears it.') end)
+	button:HookScript('OnLeave', Widget.HideTip)
+
+	holder:SetSize(120, button:GetHeight())
+	holder:SetScript('OnKeyDown', function(_, key)
+		if MODIFIER_KEYS[key] then return end
+		settings.questItemKey = key == 'ESCAPE' and 'NONE' or WithModifiers(key)
+		Listen(false)
+		QuestItem.Update()
+	end)
+	holder:SetScript('OnHide', function()
+		if isListening then Listen(false) end
+	end)
+	return holder
 end
 
-function QuestInfo.AddWowheadButton(rootDescription, kind, id)
+local function AddWowheadButton(menu, kind, id)
 	if not id then return end
-	rootDescription:CreateButton('Copy Wowhead Link', function()
+	menu:CreateButton('Copy Wowhead Link', function()
 		BUI.Modals.Input({
 			title = 'Wowhead Link',
 			message = 'Press Ctrl+C to copy.',
-			defaultText = QuestInfo.WOWHEAD_URL:format(kind, id),
+			defaultText = WOWHEAD_URL:format(kind, id),
 			confirmText = 'Done',
 		})
 	end)
 end
 
-function QuestInfo.FindWaypoint(questID)
-	local mapID, waypointX, waypointY = C_QuestLog.GetNextWaypoint(questID)
-	if mapID then return mapID, waypointX, waypointY end
-	local uiMapID = GetQuestUiMapID(questID)
-	if not uiMapID or uiMapID == 0 then uiMapID = C_Map.GetBestMapForUnit('player') end
-	if not uiMapID or uiMapID == 0 then return end
-	waypointX, waypointY = C_QuestLog.GetNextWaypointForMap(questID, uiMapID)
-	if waypointX then return uiMapID, waypointX, waypointY end
-	for _, questPOI in ipairs(C_QuestLog.GetQuestsOnMap(uiMapID) or {}) do
-		if questPOI.questID == questID and questPOI.x and questPOI.y then return uiMapID, questPOI.x, questPOI.y end
-	end
-	local taskX, taskY = C_TaskQuest.GetQuestLocation(questID, uiMapID)
-	if taskX and taskY then return uiMapID, taskX, taskY end
+local function QuestMap(questID)
+	local mapID = GetQuestUiMapID(questID)
+	if not mapID or mapID == 0 then mapID = C_Map.GetBestMapForUnit('player') end
+	return mapID ~= 0 and mapID or nil
 end
 
-function QuestInfo.AddTomTomButton(rootDescription)
+local function FindWaypoint(questID)
+	local nextMapID, nextX, nextY = C_QuestLog.GetNextWaypoint(questID)
+	if nextMapID then return nextMapID, nextX, nextY end
+
+	local mapID = QuestMap(questID)
+	if not mapID then return nil end
+	local x, y = C_QuestLog.GetNextWaypointForMap(questID, mapID)
+	if x then return mapID, x, y end
+
+	for _, quest in ipairs(C_QuestLog.GetQuestsOnMap(mapID) or {}) do
+		if quest.questID == questID and quest.x and quest.y then return mapID, quest.x, quest.y end
+	end
+
+	x, y = C_TaskQuest.GetQuestLocation(questID, mapID)
+	if x and y then return mapID, x, y end
+end
+
+local function AddTomTomButton(menu)
 	local TomTom = _G.TomTom
-	local questID = pendingMenuQuestID
+	local questID = menuQuestID
 	if not TomTom or not TomTom.AddWaypoint or not questID then return end
-	rootDescription:CreateButton('TomTom Waypoint', function()
-		local mapID, waypointX, waypointY = QuestInfo.FindWaypoint(questID)
-		if not mapID then
-			BUI.Print('No map location available for that quest.')
-			return
-		end
+
+	menu:CreateButton('TomTom Waypoint', function()
+		local mapID, x, y = FindWaypoint(questID)
+		if not mapID then return BUI.Print('No map location available for that quest.') end
 		local title = C_QuestLog.GetTitleForQuestID(questID) or ('Quest ' .. questID)
-		TomTom:AddWaypoint(mapID, waypointX, waypointY, { title = title, persistent = false, minimap = true, world = true })
+		TomTom:AddWaypoint(mapID, x, y, { title = title, persistent = false, minimap = true, world = true })
 	end)
 end
 
-local function InstallMenuHook()
-	Menu.ModifyMenu('MENU_QUEST_OBJECTIVE_TRACKER', Guard(function(_, rootDescription)
-		QuestInfo.AddTomTomButton(rootDescription)
-		QuestInfo.AddWowheadButton(rootDescription, 'quest', pendingMenuQuestID)
+-- the quest menu doesn't say which quest it is for, hence menuQuestID
+local function AddMenuButtons()
+	Menu.ModifyMenu('MENU_QUEST_OBJECTIVE_TRACKER', Guard(function(_, menu)
+		AddTomTomButton(menu)
+		AddWowheadButton(menu, 'quest', menuQuestID)
 	end))
-	Menu.ModifyMenu('MENU_BONUS_OBJECTIVE_TRACKER', Guard(function(_, rootDescription, block)
-		QuestInfo.AddWowheadButton(rootDescription, 'quest', block and block.id)
+	Menu.ModifyMenu('MENU_BONUS_OBJECTIVE_TRACKER', Guard(function(_, menu, block)
+		AddWowheadButton(menu, 'quest', block and block.id)
 	end))
-	Menu.ModifyMenu('MENU_ACHIEVEMENT_TRACKER', Guard(function(_, rootDescription, block)
-		QuestInfo.AddWowheadButton(rootDescription, 'achievement', block and block.id)
+	Menu.ModifyMenu('MENU_ACHIEVEMENT_TRACKER', Guard(function(_, menu, block)
+		AddWowheadButton(menu, 'achievement', block and block.id)
 	end))
 end
 
-local function SingleLineTitlesEnabled()
-	return GetSettings().singleLineTitles == true
+local function WrapsTitles()
+	return Settings().singleLineTitles ~= true
 end
 
-local function ApplyWrap(fontStrings, wrap)
-	for fontString in pairs(fontStrings) do
-		fontString.__buiWordWrap = wrap
-		fontString:SetWordWrap(wrap)
+local function WrapsObjectives()
+	return Settings().singleLineObjectives ~= true
+end
+
+local function ApplyWrap(wraps, isWrapped)
+	for fontString in pairs(wraps) do
+		wraps[fontString] = isWrapped
+		fontString:SetWordWrap(isWrapped)
 	end
 end
 
-local function ApplyTitleWrap()
-	ApplyWrap(wrapAdjustedText.titles, not (Enabled() and SingleLineTitlesEnabled()))
-	ApplyWrap(wrapAdjustedText.objectives, not (Enabled() and GetSettings().singleLineObjectives == true))
+local function ApplyWraps()
+	ApplyWrap(titleWraps, not Enabled() or WrapsTitles())
+	ApplyWrap(objectiveWraps, not Enabled() or WrapsObjectives())
 	RequestLayout()
-	RefreshQuestList()
-end
-
-local function TruncateTipText(text)
-	if #text > TIP_TEXT_MAX_LENGTH then return text:sub(1, TIP_TEXT_MAX_LENGTH) .. '...' end
-	return text
-end
-
-local function GetQuestClassificationLabel(questID)
-	if not questClassificationLabels then
-		local labelByMemberName = {
-			Normal = { 'Standard', 'e8e8f0' },
-			Questline = { 'Questline', '4fd0c0' },
-			Campaign = { 'Campaign', 'ffd140' },
-			Calling = { 'Calling', 'ffd140' },
-			Important = { 'Important', 'ff6060' },
-			Legendary = { 'Legendary', 'ff9b33' },
-			Meta = { 'Meta', 'c07fff' },
-			Recurring = { 'Recurring', '5fb0ff' },
-			WorldQuest = { 'World Quest', '5fb0ff' },
-			BonusObjective = { 'Bonus Objective', '5fb0ff' },
-			Threat = { 'Threat', 'ff6060' },
-		}
-		questClassificationLabels = {}
-		for memberName, entry in pairs(labelByMemberName) do
-			local value = Enum.QuestClassification[memberName]
-			if value then questClassificationLabels[value] = entry end
-		end
-	end
-	local classification = C_QuestInfoSystem.GetQuestClassification(questID)
-	local entry = classification and questClassificationLabels[classification]
-	if not entry then return nil end
-	return entry[1], entry[2]
+	List.Refresh()
 end
 
 function QuestInfo.RewardRow(texture, name, amount, quality)
@@ -1166,165 +1081,169 @@ function QuestInfo.RewardRow(texture, name, amount, quality)
 	}
 end
 
-function QuestInfo.AddRewardRows(rows, questID)
-	local rewardRows = {}
+function QuestInfo.AddItems(rows, count, GetReward, questID)
+	for index = 1, count do
+		local name, texture, amount, quality = GetReward(index, questID)
+		if name then table.insert(rows, QuestInfo.RewardRow(texture, name, amount, quality)) end
+	end
+end
+
+function QuestInfo.RewardRows(questID)
+	local rows = {}
 	local _, baseXP = GetQuestLogRewardXP(questID)
-	if baseXP and baseXP > 0 then
-		rewardRows[#rewardRows + 1] = { left = BreakUpLargeNumbers(baseXP) .. ' XP' }
-	end
+	if baseXP and baseXP > 0 then table.insert(rows, { left = BreakUpLargeNumbers(baseXP) .. ' XP' }) end
+
 	local money = GetQuestLogRewardMoney(questID)
-	if money and money > 0 then
-		rewardRows[#rewardRows + 1] = { left = GetMoneyString(money, true) }
-	end
-	for rewardIndex = 1, GetNumQuestLogRewards(questID) do
-		local name, texture, amount, quality = GetQuestLogRewardInfo(rewardIndex, questID)
-		if name then rewardRows[#rewardRows + 1] = QuestInfo.RewardRow(texture, name, amount, quality) end
-	end
+	if money and money > 0 then table.insert(rows, { left = GetMoneyString(money, true) }) end
+
+	QuestInfo.AddItems(rows, GetNumQuestLogRewards(questID), GetQuestLogRewardInfo, questID)
 	for _, currency in ipairs(C_QuestLog.GetQuestRewardCurrencies(questID)) do
-		local currencyInfo = C_CurrencyInfo.GetCurrencyInfo(currency.currencyID)
-		rewardRows[#rewardRows + 1] = QuestInfo.RewardRow(currency.texture, currency.name, currency.totalRewardAmount, currencyInfo and currencyInfo.quality)
+		local info = C_CurrencyInfo.GetCurrencyInfo(currency.currencyID)
+		table.insert(rows, QuestInfo.RewardRow(currency.texture, currency.name, currency.totalRewardAmount, info and info.quality))
 	end
+
 	local choiceCount = GetNumQuestLogChoices(questID)
 	if choiceCount > 0 then
-		rewardRows[#rewardRows + 1] = { left = 'Choose one:', leftColor = RoleColor('skinLabel') }
-		for choiceIndex = 1, choiceCount do
-			local name, texture, amount, quality = GetQuestLogChoiceInfo(choiceIndex, questID)
-			if name then rewardRows[#rewardRows + 1] = QuestInfo.RewardRow(texture, name, amount, quality) end
-		end
+		table.insert(rows, { left = 'Choose one:', leftColor = RoleColor('skinLabel') })
+		QuestInfo.AddItems(rows, choiceCount, GetQuestLogChoiceInfo, questID)
 	end
-	if #rewardRows == 0 then return end
-	rows[#rows + 1] = { space = true }
-	rows[#rows + 1] = { left = 'Rewards', leftColor = RoleColor('skinLabel') }
-	for _, row in ipairs(rewardRows) do rows[#rows + 1] = row end
+	return rows
 end
 
 function QuestInfo.MetaLine(questID)
 	local parts = {}
 	local logIndex = C_QuestLog.GetLogIndexForQuestID(questID)
 	local info = logIndex and C_QuestLog.GetInfo(logIndex)
-	if info and info.level then parts[#parts + 1] = '|cffe8e8f0' .. info.level .. '|r' end
-	local typeLabel, typeHex = GetQuestClassificationLabel(questID)
-	if typeLabel then parts[#parts + 1] = '|cff' .. typeHex .. typeLabel .. '|r' end
+	if info and info.level then table.insert(parts, '|cffe8e8f0' .. info.level .. '|r') end
+	table.insert(parts, CLASS_LABELS[C_QuestInfoSystem.GetQuestClassification(questID)])
 	if info then
-		if info.frequency == Enum.QuestFrequency.Daily then
-			parts[#parts + 1] = '|cff5fb0ffDaily|r'
-		elseif info.frequency == Enum.QuestFrequency.Weekly then
-			parts[#parts + 1] = '|cff5fb0ffWeekly|r'
-		end
-		if info.suggestedGroup and info.suggestedGroup > 0 then parts[#parts + 1] = ('Group %d'):format(info.suggestedGroup) end
+		table.insert(parts, FREQUENCY_LABELS[info.frequency])
+		if info.suggestedGroup and info.suggestedGroup > 0 then table.insert(parts, ('Group %d'):format(info.suggestedGroup)) end
 	end
-	local uiMapID = GetQuestUiMapID(questID)
-	local mapInfo = uiMapID and uiMapID ~= 0 and C_Map.GetMapInfo(uiMapID)
-	if mapInfo and mapInfo.name then parts[#parts + 1] = '|cff7fb0ff' .. mapInfo.name .. '|r' end
+
+	local mapID = GetQuestUiMapID(questID)
+	local map = mapID and mapID ~= 0 and C_Map.GetMapInfo(mapID)
+	if map and map.name then table.insert(parts, '|cff7fb0ff' .. map.name .. '|r') end
 	if #parts == 0 then return nil end
 	return table.concat(parts, ' \194\183 ')
 end
 
-local function OnQuestBlockHeaderEnter(_, block, questID, isInGroup, edgeInset)
-	if GetSettings().questTooltip == false or isInGroup or not block or not questID then return end
-	local title = C_QuestLog.GetTitleForQuestID(questID)
-	if not title then return end
+function QuestInfo.ObjectiveRow(objective)
+	local colors = Settings().colors
+	local text = objective.text
+	if #text > 46 then text = text:sub(1, 46) .. '...' end
+	if objective.finished then return { left = text, leftColor = colors.completed } end
+	return { left = text:gsub('^(%d+/%d+)', '|cffffd140%1|r'), leftColor = colors.objective }
+end
 
+function QuestInfo.Rows(questID)
 	local rows = {}
 	local meta = QuestInfo.MetaLine(questID)
 	if meta then
-		rows[#rows + 1] = { left = meta, right = tostring(questID), rightColor = RoleColor('skinLabel') }
-		rows[#rows + 1] = { space = true }
+		table.insert(rows, { left = meta, right = tostring(questID), rightColor = RoleColor('skinLabel') })
+		table.insert(rows, { space = true })
 	end
-	local colors = GetSettings().colors
 	for _, objective in ipairs(C_QuestLog.GetQuestObjectives(questID) or {}) do
-		if objective.text and objective.text ~= '' then
-			local objectiveText = TruncateTipText(objective.text)
-			if not objective.finished then
-				objectiveText = objectiveText:gsub('^(%d+/%d+)', '|cff' .. READY_COUNT_HEX .. '%1|r')
-			end
-			rows[#rows + 1] = { left = objectiveText, leftColor = objective.finished and colors.completed or colors.objective }
-		end
+		if objective.text and objective.text ~= '' then table.insert(rows, QuestInfo.ObjectiveRow(objective)) end
 	end
-	if readyQuestIDs[questID] then
-		rows[#rows + 1] = { left = '|A:UI-QuestIcon-TurnIn-Normal:14:14|a Ready to turn in', leftColor = colors.ready }
+	if readyByQuest[questID] then
+		table.insert(rows, { left = '|A:UI-QuestIcon-TurnIn-Normal:14:14|a Ready to turn in', leftColor = Settings().colors.ready })
 	end
-	QuestInfo.AddRewardRows(rows, questID)
+
+	local rewards = QuestInfo.RewardRows(questID)
+	if #rewards > 0 then
+		table.insert(rows, { space = true })
+		table.insert(rows, { left = 'Rewards', leftColor = RoleColor('skinLabel') })
+		tAppendAll(rows, rewards)
+	end
+	return rows
+end
+
+function Tracker.ShowQuestTip(owner, questID, inset)
+	if Settings().questTooltip == false then return end
+	local title = C_QuestLog.GetTitleForQuestID(questID)
+	if not title then return end
+	local rows = QuestInfo.Rows(questID)
 	if #rows == 0 then return end
 
-	local anchorSide = block:GetCenter() < UIParent:GetWidth() / 2 and 'RIGHT' or 'LEFT'
-	local cardPad = anchorSide == 'LEFT' and CARD_PAD_LEFT or CARD_PAD_RIGHT
-	local inset = edgeInset or Pixel.PixelSize(cardPad)
-	LibWidget.ShowTipRows(block, title, rows, { anchor = anchorSide, gap = inset + QuestInfo.TIP_GAP })
+	local side = owner:GetCenter() < UIParent:GetWidth() / 2 and 'RIGHT' or 'LEFT'
+	inset = inset or Pixel.PixelSize(side == 'LEFT' and CARD.left or CARD.right)
+	Widget.ShowTipRows(owner, title, rows, { anchor = side, gap = inset + 8 })
 end
 
-local function HideQuestTip()
-	LibWidget.HideTip()
+function Tracker.HideTip()
+	Widget.HideTip()
 end
 
-function QuestInfo.AnnounceObjectives(questID, previousFinished)
+local function OnQuestTitleEnter(_, block, questID, isInGroup)
+	if not isInGroup and block and questID then Tracker.ShowQuestTip(block, questID) end
+end
+
+local function AnnounceObjectives(questID)
+	local before = finishedByQuest[questID]
 	local finished = {}
-	for objectiveIndex, objective in ipairs(C_QuestLog.GetQuestObjectives(questID) or {}) do
-		finished[objectiveIndex] = objective.finished
-		if objective.finished and previousFinished and previousFinished[objectiveIndex] == false and objective.text and objective.text ~= '' then
-			UIErrorsFrame:AddMessage('Objective complete: ' .. objective.text, TrackerColorRGB('completed'))
+	for index, objective in ipairs(C_QuestLog.GetQuestObjectives(questID) or {}) do
+		finished[index] = objective.finished
+		if objective.finished and before and before[index] == false and objective.text and objective.text ~= '' then
+			UIErrorsFrame:AddMessage('Objective complete: ' .. objective.text, Color('completed'))
 		end
 	end
 	return finished
 end
 
-function QuestInfo.AnnounceReady(questID)
+local function AnnounceReady(questID)
 	local title = C_QuestLog.GetTitleForQuestID(questID)
-	if title then UIErrorsFrame:AddMessage(title .. ' complete', TrackerColorRGB('ready')) end
+	if title then UIErrorsFrame:AddMessage(title .. ' complete', Color('ready')) end
 end
 
-local function RefreshQuestCache()
+local function RefreshQuests()
 	if not Enabled() then return end
-	local announce = GetSettings().completionMessage == true
-	local objectivesByQuest = announce and {} or nil
-	local chime, readyChanged = false, false
-	wipe(readyQuestIDs)
-	wipe(nextReadyByQuest)
+
+	local announces = Settings().completionMessage == true
+	local ready, finished = {}, {}
+	local isAnyReadyNow, hasChanged = false, false
 	for watchIndex = 1, C_QuestLog.GetNumQuestWatches() do
 		local questID = C_QuestLog.GetQuestIDForQuestWatchIndex(watchIndex)
 		if questID then
-			local ready = C_QuestLog.IsComplete(questID)
-			if ready then
-				readyQuestIDs[questID] = true
-				if readyByQuest[questID] == false then
-					chime = true
-					if announce then QuestInfo.AnnounceReady(questID) end
-				end
-			elseif announce then
-				objectivesByQuest[questID] = QuestInfo.AnnounceObjectives(questID, QuestInfo.previousObjectives[questID])
+			local isReady = C_QuestLog.IsComplete(questID)
+			if isReady and readyByQuest[questID] == false then
+				isAnyReadyNow = true
+				if announces then AnnounceReady(questID) end
+			elseif announces and not isReady then
+				finished[questID] = AnnounceObjectives(questID)
 			end
-			if readyByQuest[questID] ~= ready then readyChanged = true end
-			nextReadyByQuest[questID] = ready
+			if readyByQuest[questID] ~= isReady then hasChanged = true end
+			ready[questID] = isReady
 		end
 	end
-	readyByQuest, nextReadyByQuest = nextReadyByQuest, readyByQuest
-	QuestInfo.previousObjectives = objectivesByQuest or NO_OBJECTIVES
-	if readyChanged then RepaintSkinColors() end
+
+	readyByQuest, finishedByQuest = ready, finished
+	if hasChanged then EachBlock(PaintBlock) end
 	QuestItem.Update()
-	if chime then BUI.PlaySoundByName(GetSettings().completionSound) end
+	if isAnyReadyNow then BUI.PlaySoundByName(Settings().completionSound) end
 end
 
-local RefreshQuestCacheSoon = BUI.Dispatcher.New(RefreshQuestCache)
+local RefreshQuestsSoon = BUI.Dispatcher.New(RefreshQuests)
 
-local flashQuestID
-
-local function FlashProgressBlock()
+local function FlashProgress()
 	local questID = flashQuestID
 	flashQuestID = nil
 	if not questID or not Enabled() then return end
-	local targetBlock
-	ForEachTrackedBlock(function(block)
-		if block.poiQuestID == questID then targetBlock = block end
+
+	local flashed
+	EachBlock(function(block)
+		if block.poiQuestID == questID then flashed = block end
 	end)
-	if not targetBlock or not targetBlock.usedLines then return end
+	if not flashed or not flashed.usedLines then return end
+
 	local red, green, blue = Painter.Color('skinTitle')
-	for _, line in pairs(targetBlock.usedLines) do line.Text:SetTextColor(red, green, blue, 1) end
-	C_Timer.After(FLASH_SECONDS, function()
-		if Enabled() then ApplyTrackerColors() end
+	for _, line in pairs(flashed.usedLines) do line.Text:SetTextColor(red, green, blue, 1) end
+	C_Timer.After(0.7, function()
+		if Enabled() then ApplyColors() end
 	end)
 end
 
-local FlashProgressSoon = BUI.Dispatcher.NewDelayed(FlashProgressBlock, 0.15)
+local FlashProgressSoon = BUI.Dispatcher.NewDelayed(FlashProgress, 0.15)
 
 local function OnQuestProgress(_, questID)
 	if not questID then return end
@@ -1332,98 +1251,76 @@ local function OnQuestProgress(_, questID)
 	FlashProgressSoon()
 end
 
-local function DashesVisible()
-	return not Enabled()
+local function ShowsQuestIcons()
+	return Enabled() and Settings().showQuestIcons ~= false
 end
 
-local function QuestGlyphsWanted()
-	return Enabled() and GetSettings().showQuestIcons ~= false
-end
-
-function QuestGlyphs.ClassificationName(questID)
-	local names = QUEST_ICONS.names
-	if not next(names) then
-		for name in pairs(QUEST_ICONS.shapes) do
-			local value = Enum.QuestClassification[name]
-			if value then names[value] = name end
-		end
-	end
-	return names[C_QuestInfoSystem.GetQuestClassification(questID)]
-end
-
-function QuestGlyphs.IconAtlases(questID, isComplete, followed)
+function Tracker.QuestIconAtlases(questID, isComplete, isFollowed)
 	if C_QuestLog.IsWorldQuest(questID) then
 		local tagInfo = C_QuestLog.GetQuestTagInfo(questID)
 		if tagInfo then return nil, QuestUtil.GetWorldQuestAtlasInfo(questID, tagInfo, false) end
 	end
 	if C_QuestLog.IsQuestTask(questID) then
-		return followed and QUEST_ICONS.bonusFollowedShape or QUEST_ICONS.bonusShape, QUEST_ICONS.bonusMark
+		return isFollowed and 'worldquest-questmarker-epic-supertracked' or 'worldquest-questmarker-epic', 'Bonus-Objective-Star'
 	end
 
-	local name = QuestGlyphs.ClassificationName(questID)
-	local shape = name and QUEST_ICONS.shapes[name] or QUEST_ICONS.normalShape
-	if followed then shape = shape .. QUEST_ICONS.followedSuffix end
+	local icon = CLASS_ICONS[C_QuestInfoSystem.GetQuestClassification(questID)] or NORMAL_ICON
+	local shape = isFollowed and icon.shape .. '-SuperTracked' or icon.shape
+	if isComplete then return shape, icon.turnIn end
+	return shape, isFollowed and 'Quest-In-Progress-Icon-Brown' or 'Quest-In-Progress-Icon-yellow'
+end
 
-	if isComplete then
-		return shape, name and QUEST_ICONS.turnIn[name] or QUEST_ICONS.normalTurnIn
+local function QuestButtonScale(button)
+	local width = button.NormalTexture:GetWidth()
+	if width <= 0 then width = QUEST_ICON.artSize end
+	return Pixel.Scale(QUEST_ICON.size) / width
+end
+
+local function ApplyQuestButton(button)
+	button:SetAlpha(Enabled() and 0 or 1)
+	button:EnableMouse(not Enabled() or ShowsQuestIcons())
+end
+
+local function BlockGlyph(block)
+	if not block.__buiGlyph then
+		local glyph = block:CreateTexture(nil, 'ARTWORK')
+		glyph:SetSize(Pixel.Scale(GLYPH.size), Pixel.Scale(GLYPH.size))
+		glyph:SetPoint('TOPRIGHT', block.HeaderText, 'TOPLEFT', -Pixel.Scale(GLYPH.gap), 0)
+		block.__buiGlyph = glyph
+		table.insert(blockGlyphs, glyph)
 	end
-	return shape, followed and QUEST_ICONS.inProgressFollowed or QUEST_ICONS.inProgress
+	return block.__buiGlyph
 end
 
-function QuestGlyphs.ButtonScale(button)
-	local artWidth = button.NormalTexture:GetWidth()
-	if artWidth <= 0 then artWidth = POI_ART_SIZE end
-	return Pixel.Scale(QUEST_ICON_SIZE) / artWidth
-end
-
-function QuestGlyphs.Kind(block)
-	local tracker = block.parentModule
-	local trackerName = tracker and tracker:GetName()
-	if not trackerName then return nil end
-	return GLYPH_KIND_BY_TRACKER[trackerName]
-end
-
-function QuestGlyphs.Ensure(block)
-	local glyph = block.__buiGlyph
-	if glyph then return glyph end
-	local size = Pixel.Scale(GLYPH_ICON_SIZE)
-	glyph = block:CreateTexture(nil, 'ARTWORK')
-	glyph:SetSize(size, size)
-	glyph:SetPoint('TOPRIGHT', block.HeaderText, 'TOPLEFT', -Pixel.Scale(GLYPH_TEXT_GAP), 0)
-	block.__buiGlyph = glyph
-	QuestGlyphs.glyphs[glyph] = true
-	return glyph
-end
-
-function QuestGlyphs.Apply(block)
+local function ApplyGlyph(block)
 	if not block.HeaderText then return end
-	local wanted = QuestGlyphsWanted()
-	local kind = wanted and QuestGlyphs.Kind(block)
-	local poiButton = block.poiButton
-	if poiButton and hiddenPoiButtons[poiButton] and Enabled() then
-		poiButton:SetAlpha(wanted and not kind and 1 or 0)
-	end
-	if not kind then
+
+	local isShown = ShowsQuestIcons()
+	local look = isShown and block.parentModule and GLYPHS[GLYPH_BY_TRACKER[block.parentModule:GetName()]]
+	local questButton = block.poiButton
+	if questButton and questButtons[questButton] and Enabled() then questButton:SetAlpha(isShown and not look and 1 or 0) end
+	if not look then
 		if block.__buiGlyph then block.__buiGlyph:Hide() end
 		return
 	end
 
-	local look = QUEST_GLYPHS[kind]
-	local glyph = QuestGlyphs.Ensure(block)
+	local glyph = BlockGlyph(block)
 	glyph:SetTexture(look.texture)
-	glyph:SetVertexColor(look.color[1], look.color[2], look.color[3])
+	glyph:SetVertexColor(unpack(look.color))
 	glyph:Show()
 end
 
-function QuestGlyphs.Refresh()
-	if not Enabled() then
-		for glyph in pairs(QuestGlyphs.glyphs) do glyph:Hide() end
-		return
+local function ApplyQuestIcons()
+	for button in pairs(questButtons) do ApplyQuestButton(button) end
+	if Enabled() then
+		EachBlock(ApplyGlyph)
+	else
+		for _, glyph in ipairs(blockGlyphs) do glyph:Hide() end
 	end
-	ForEachTrackedBlock(QuestGlyphs.Apply)
+	List.Refresh()
 end
 
-function Sections.CountBlocks(tracker)
+local function CountBlocks(tracker)
 	local count = 0
 	for _, blocks in pairs(tracker.usedBlocks) do
 		for _ in pairs(blocks) do count = count + 1 end
@@ -1431,74 +1328,50 @@ function Sections.CountBlocks(tracker)
 	return count
 end
 
-function Sections.PlaceCount(header)
-	local count = Sections.counts[header]
+local function PlaceSectionCount(header)
+	local count = sectionCounts[header]
 	if not count then return end
-	local text = header.Text
 	count:ClearAllPoints()
-	count:SetPoint('LEFT', text, 'LEFT', text:GetUnboundedStringWidth() + Pixel.Scale(COUNT_GAP), 0)
+	count:SetPoint('LEFT', header.Text, 'LEFT', header.Text:GetUnboundedStringWidth() + Pixel.Scale(HEADER.countGap), 0)
 end
 
-function Sections.PaintCount(count)
+local function PaintSectionCount(count)
 	local red, green, blue = Painter.Color('skinLabel')
-	count:SetTextColor(red, green, blue, SECTION_COUNT_ALPHA)
+	count:SetTextColor(red, green, blue, HEADER.countAlpha)
 end
 
-function Sections.Update()
-	if TrackerOffScreen() then return end
-	local firstShown = true
+local function UpdateSections()
+	if IsOffScreen() then return end
+
+	local isFirst = true
 	for _, tracker in ipairs(ObjectiveTrackerFrame.modules) do
 		local header = tracker.Header
-		local shown = tracker:GetContentsHeight() > 0
-		local rule = header and header.__buiRule
-		if rule then rule:SetShown(shown and not firstShown) end
-
-		local count = header and Sections.counts[header]
-		if count then
-			local counted = not UNCOUNTED_TRACKERS[tracker:GetName()]
-			local blockCount = counted and Sections.CountBlocks(tracker) or 0
-			count:SetText(blockCount > 0 and blockCount or '')
-			Sections.PlaceCount(header)
+		local isShown = tracker:GetContentsHeight() > 0
+		if header and sectionCounts[header] then
+			local blockCount = TRACKERS[tracker:GetName()] and CountBlocks(tracker) or 0
+			sectionRules[header]:SetShown(isShown and not isFirst)
+			sectionCounts[header]:SetText(blockCount > 0 and blockCount or '')
+			PlaceSectionCount(header)
 		end
-
-		if shown then firstShown = false end
+		if isShown then isFirst = false end
 	end
 end
 
-local function ApplyDashAlpha()
-	local alpha = DashesVisible() and 1 or 0
-	for dash in pairs(dashFontStrings) do dash:SetAlpha(alpha) end
+local function ApplyDashes()
+	for dash in pairs(dashes) do dash:SetAlpha(Enabled() and 0 or 1) end
 end
 
-local function ApplyPoiButton(button)
-	local skinned = Enabled()
-	button:SetAlpha(skinned and 0 or 1)
-	button:EnableMouse(not skinned or QuestGlyphsWanted())
+local function WriteTitle(trackerFrame)
+	SetRawText(trackerFrame.Header.Text, Enabled() and HEADER.title or trackerFrame.headerText)
 end
 
-local function ApplyPoiVisibility()
-	for button in pairs(hiddenPoiButtons) do ApplyPoiButton(button) end
-	QuestGlyphs.Refresh()
-	RefreshQuestList()
+local function ApplyHeaderRow()
+	ObjectiveTrackerFrame.Header:SetShown(not Enabled() or Settings().showHeaderRow ~= false)
+	WriteTitle(ObjectiveTrackerFrame)
+	List.Refresh()
 end
 
-local function DecorateHeader(trackerFrame)
-	SetRawText(trackerFrame.Header.Text, Enabled() and HEADER_TITLE or trackerFrame.headerText)
-end
-
-local function ApplyHeaderRowVisibility()
-	local trackerFrame = ObjectiveTrackerFrame
-	trackerFrame.Header:SetShown(not Enabled() or GetSettings().showHeaderRow ~= false)
-	DecorateHeader(trackerFrame)
-	RefreshQuestList()
-end
-
-local function Track(element)
-	addedElements[#addedElements + 1] = element
-	return element
-end
-
-local function ReassertHidden(texture)
+local function KeepHidden(texture)
 	if texture.__buiReasserting or not texture.__buiHidden then return end
 	texture.__buiReasserting = true
 	texture:SetTexture(nil)
@@ -1506,248 +1379,221 @@ local function ReassertHidden(texture)
 	texture.__buiReasserting = nil
 end
 
-local function HideBlizzardTexture(texture)
+local function HideTexture(texture)
 	if not texture or texture.__buiHidden then return end
 	texture.__buiHidden = true
 	texture.__buiOldAlpha = texture:GetAlpha()
 	texture.__buiOldAtlas = texture:GetAtlas()
 	if not texture.__buiOldAtlas then texture.__buiOldTexture = texture:GetTexture() end
-	hiddenTextures[#hiddenTextures + 1] = texture
-	ReassertHidden(texture)
-	Hook(texture, 'SetAtlas', ReassertHidden)
-	Hook(texture, 'SetTexture', ReassertHidden)
+	table.insert(hiddenTextures, texture)
+	KeepHidden(texture)
+	Hook(texture, 'SetAtlas', KeepHidden)
+	Hook(texture, 'SetTexture', KeepHidden)
 end
 
-local function HideFrameTextures(frame)
+local function RestoreTexture(texture)
+	if texture.__buiOldAtlas then
+		texture:SetAtlas(texture.__buiOldAtlas)
+	elseif texture.__buiOldTexture then
+		texture:SetTexture(texture.__buiOldTexture)
+	end
+	texture:SetAlpha(texture.__buiOldAlpha)
+end
+
+local function HideTextures(frame)
 	for _, region in ipairs({ frame:GetRegions() }) do
-		if region:IsObjectType('Texture') then HideBlizzardTexture(region) end
+		if region:IsObjectType('Texture') then HideTexture(region) end
 	end
 end
 
-local function SetCollapsedGlyph(header, collapsed)
-	header.MinimizeButton.__buiChevron:SetRotation(collapsed and 0 or math.pi)
+local function PaintChevron(chevron, isBright)
+	chevron:SetVertexColor(Painter.Color(isBright and 'skinText' or 'skinLabel'))
+end
+
+local function TurnChevron(header, isCollapsed)
+	header.MinimizeButton.__buiChevron:SetRotation(isCollapsed and 0 or math.pi)
 end
 
 local function SkinMinimizeButton(header)
 	local button = header.MinimizeButton
-	HideBlizzardTexture(button:GetNormalTexture())
-	HideBlizzardTexture(button:GetPushedTexture())
-	HideBlizzardTexture(button:GetDisabledTexture())
-	HideBlizzardTexture(button:GetHighlightTexture())
-	HideFrameTextures(button)
-	button:SetSize(Pixel.PixelSize(MINIMIZE_SIZE), Pixel.PixelSize(MINIMIZE_SIZE))
+	HideTexture(button:GetNormalTexture())
+	HideTexture(button:GetPushedTexture())
+	HideTexture(button:GetHighlightTexture())
+	button:SetSize(Pixel.PixelSize(HEADER.buttonSize), Pixel.PixelSize(HEADER.buttonSize))
 
-	local chevron = Track(button:CreateTexture(nil, 'OVERLAY'))
+	local chevron = button:CreateTexture(nil, 'OVERLAY')
 	chevron:SetTexture(BUILib.GetLibMedia('dropdown'))
 	chevron:SetPoint('CENTER', 0, 0)
-	chevron:SetSize(Pixel.Scale(GLYPH_SIZE), Pixel.Scale(GLYPH_SIZE))
+	chevron:SetSize(Pixel.Scale(HEADER.chevronSize), Pixel.Scale(HEADER.chevronSize))
+	PaintChevron(chevron, false)
 	button.__buiChevron = chevron
-	chevrons[chevron] = true
-	PaintGlyph(chevron, false)
+	table.insert(ownParts, chevron)
+	table.insert(chevrons, chevron)
 
 	button:HookScript('OnEnter', function()
-		if Enabled() then PaintGlyph(chevron, true) end
+		if Enabled() then PaintChevron(chevron, true) end
 	end)
-	button:HookScript('OnLeave', function()
-		PaintGlyph(chevron, false)
-	end)
-
-	SetCollapsedGlyph(header, header.isCollapsed)
-	Hook(header, 'SetCollapsed', SetCollapsedGlyph)
-end
-
-local function OnSetHeader(module)
-	local header = module.Header
-	if header and header.__buiSkinned then Sections.PlaceCount(header) end
+	button:HookScript('OnLeave', function() PaintChevron(chevron, false) end)
+	TurnChevron(header, header.isCollapsed)
+	Hook(header, 'SetCollapsed', TurnChevron)
 end
 
 local function AddSectionParts(header, inset)
-	local rule = Track(header:CreateTexture(nil, 'ARTWORK'))
+	local rule = header:CreateTexture(nil, 'ARTWORK')
 	rule:SetHeight(Pixel.PixelSize(1))
 	rule:SetPoint('TOPLEFT', header, 'TOPLEFT', inset, 0)
 	rule:SetPoint('TOPRIGHT', header, 'TOPRIGHT', 0, 0)
-	header.__buiRule = rule
-	rules[rule] = true
-	PaintRule(rule)
+	sectionRules[header] = rule
+	table.insert(ownParts, rule)
 
-	local count = Track(header:CreateFontString(nil, 'ARTWORK'))
-	ApplySkinFont(count, 'line')
+	local count = header:CreateFontString(nil, 'ARTWORK')
+	ApplyFont(count, 'line')
 	count:SetJustifyH('LEFT')
-	Sections.PaintCount(count)
-	Sections.counts[header] = count
+	PaintSectionCount(count)
+	sectionCounts[header] = count
+	table.insert(ownParts, count)
+	PlaceSectionCount(header)
 end
 
-local function SkinHeader(header, isContainer)
+local function SkinHeader(header, isMain)
 	if header.__buiSkinned then return end
 	header.__buiSkinned = true
 
 	local text = header.Text
-	restoreHeaders[header] = { text:GetTextColor() }
-	HideFrameTextures(header)
-	HideBlizzardTexture(header.Background)
-
-	local inset = -Pixel.Scale(HEADER_TEXT_INSET)
+	local inset = -Pixel.Scale(HEADER.textInset)
+	headerColors[text] = { text:GetTextColor() }
+	headerRoles[text] = isMain and 'skinTitle' or 'skinLabel'
+	HideTextures(header)
 	text:ClearAllPoints()
 	text:SetPoint('LEFT', header, 'LEFT', inset, 0)
-
-	if isContainer then
-		headerRoles[text] = 'skinTitle'
-		ApplySkinFont(text, 'header')
-		if Skin.TrackerList then
-			text:SetWidth(0)
-			trackerCog = Skin.TrackerList.NewCog(header, text)
-			PlaceTopStrip()
-		end
-		Placement.DragHandle(header)
-	else
-		AddSectionParts(header, inset)
-		headerRoles[text] = 'skinLabel'
-		moduleHeaders[header] = true
-		ApplySkinFont(text, 'line')
-		Sections.PlaceCount(header)
-	end
 	text:SetTextColor(Painter.Color(headerRoles[text]))
 	SkinMinimizeButton(header)
+
+	if isMain then
+		ApplyFont(text, 'header')
+		text:SetWidth(0)
+		cog = List.NewCog(header, text)
+		Skin.PlaceTrackerStrip()
+		Placement.NewHandle(header)
+	else
+		ApplyFont(text, 'line')
+		AddSectionParts(header, inset)
+	end
 end
 
-local function CardBackdrop(frame)
-	return LibSkin.ChildBackdrop(frame, { bg = Skin.PALETTE.card, border = Skin.PALETTE.edge })
+local function PaintHeaders()
+	for text, role in pairs(headerRoles) do text:SetTextColor(Painter.Color(role)) end
+	for _, chevron in ipairs(chevrons) do PaintChevron(chevron, false) end
+	for _, count in pairs(sectionCounts) do PaintSectionCount(count) end
 end
 
-local function PaintBar(bar)
-	bar:SetStatusBarColor(Painter.Color('skinLabel'))
+local function NewBackdrop(frame)
+	local backdrop = BUILib.Skin.ChildBackdrop(frame, { bg = Skin.PALETTE.card, border = Skin.PALETTE.edge })
+	barBackdrops[frame] = backdrop
+	return backdrop
+end
+
+local function NewBarTrack(bar)
+	local track = bar:CreateTexture(nil, 'BACKGROUND', nil, -8)
+	track:SetAllPoints(bar)
+	Painter.Fill(track, 'skinBorder')
+	barBackdrops[bar] = track
+	return track
 end
 
 local function PaintProgressBar(bar)
 	bar:SetStatusBarColor(Painter.Color('accent'))
 end
 
-local function ProgressTrack(bar)
-	local track = bar:CreateTexture(nil, 'BACKGROUND', nil, -8)
-	track:SetAllPoints(bar)
-	Painter.Fill(track, 'skinBorder')
-	return track
+local function PaintTimerBar(bar)
+	bar:SetStatusBarColor(Painter.Color('skinLabel'))
 end
 
-function Sections.ThinBar(bar)
-	if not Sections.thinBars[bar] then Sections.thinBars[bar] = bar:GetHeight() end
-	bar:SetHeight(Pixel.Scale(PROGRESS_BAR_HEIGHT))
+local function ThinBar(bar)
+	thinBarHeights[bar] = thinBarHeights[bar] or bar:GetHeight()
+	bar:SetHeight(Pixel.Scale(BAR.height))
 
 	local label = bar.Label
 	if not label then return end
-	ApplySkinFont(label, 'line')
+	ApplyFont(label, 'line')
 	label:ClearAllPoints()
-	label:SetPoint('BOTTOMRIGHT', bar, 'TOPRIGHT', 0, Pixel.Scale(PROGRESS_LABEL_GAP))
+	label:SetPoint('BOTTOMRIGHT', bar, 'TOPRIGHT', 0, Pixel.Scale(BAR.labelGap))
 	label:SetJustifyH('RIGHT')
 	label:SetTextColor(Painter.Color('skinLabel'))
 end
 
-function Sections.RestoreBars()
-	for bar, height in pairs(Sections.thinBars) do
-		bar:SetHeight(height)
-		local label = bar.Label
-		if label then
-			label:ClearAllPoints()
-			label:SetPoint('CENTER', bar, 'CENTER', 0, -1)
-			label:SetJustifyH('LEFT')
-			label:SetTextColor(1, 1, 1)
-		end
-	end
+local function RestoreThinBar(bar, height)
+	bar:SetHeight(height)
+	local label = bar.Label
+	if not label then return end
+	label:ClearAllPoints()
+	label:SetPoint('CENTER', bar, 'CENTER', 0, -1)
+	label:SetJustifyH('LEFT')
+	label:SetTextColor(1, 1, 1)
 end
 
-local function SkinBar(bar, thin)
-	if not bar or bar.__buiSkinned then return end
+local function CenterBarLabel(bar)
+	local label = bar.Label
+	if not label then return end
+	Pixel.ApplyFont(label, BAR_LABEL_SIZE, BUILib.Font, 'OUTLINE')
+	label:ClearAllPoints()
+	label:SetPoint('CENTER', bar, 'CENTER', 0, 0)
+end
+
+local function SquareBarIcon(bar)
+	local icon = bar.Icon
+	if not icon then return end
+	icon:SetMask('')
+	if not icon:GetAtlas() then Skin.CropIcon(icon) end
+	icon:SetSize(Pixel.Scale(BAR.iconSize), Pixel.Scale(BAR.iconSize))
+	icon:ClearAllPoints()
+	icon:SetPoint('LEFT', bar, 'RIGHT', Pixel.Scale(BAR.iconGap), 0)
+end
+
+local function SkinBar(bar, isProgress)
+	if bar.__buiSkinned then return end
 	bar.__buiSkinned = true
 
-	LibSkin.StripTextures(bar)
+	BUILib.Skin.StripTextures(bar)
 	bar:SetStatusBarTexture(FLAT_TEXTURE)
-	Painter.Custom(bar, thin and PaintProgressBar or PaintBar)
-	local backdrop = thin and ProgressTrack(bar) or CardBackdrop(bar)
-	skinnedBars[bar] = backdrop
-	bar:HookScript('OnShow', function(self)
-		backdrop:SetShown(Enabled() and self:IsShown())
-	end)
+	Painter.Custom(bar, isProgress and PaintProgressBar or PaintTimerBar)
+	local backdrop = isProgress and NewBarTrack(bar) or NewBackdrop(bar)
+	bar:HookScript('OnShow', function() backdrop:SetShown(Enabled()) end)
 	backdrop:SetShown(Enabled() and bar:IsShown())
-
-	local label = bar.Label
-	if thin then
-		Sections.ThinBar(bar)
-	elseif label then
-		Pixel.ApplyFont(label, BAR_LABEL_SIZE, BUILib.Font, 'OUTLINE')
-		label:ClearAllPoints()
-		label:SetPoint('CENTER', bar, 'CENTER', 0, 0)
+	if isProgress then
+		ThinBar(bar)
+	else
+		CenterBarLabel(bar)
 	end
-
-	local icon = bar.Icon
-	if icon then
-		icon:SetMask('')
-		CropIcon(icon)
-		icon:SetSize(Pixel.Scale(BAR_ICON_SIZE), Pixel.Scale(BAR_ICON_SIZE))
-		icon:ClearAllPoints()
-		icon:SetPoint('LEFT', bar, 'RIGHT', Pixel.Scale(6), 0)
-	end
-end
-
-local function SkinStageBlock()
-	local stageBlock = ScenarioObjectiveTracker.StageBlock
-	if stageBlock.__buiSkinned then return end
-	stageBlock.__buiSkinned = true
-
-	HideBlizzardTexture(stageBlock.NormalBG)
-	HideBlizzardTexture(stageBlock.ThemeOverlay)
-	HideBlizzardTexture(stageBlock.FinalBG)
-	HideBlizzardTexture(stageBlock.GlowTexture)
-
-	skinnedBars[stageBlock] = CardBackdrop(stageBlock)
-	stageBlock:HookScript('OnShow', Scenario.SyncStageBackdrop)
-	stageBlock:HookScript('OnHide', Scenario.SyncStageBackdrop)
-	Hook(stageBlock, 'UpdateWidgetRegistration', Scenario.SyncStageBackdrop)
-	Hook(stageBlock, 'SetupStageTransition', Scenario.SyncStageBackdrop)
-	Scenario.SyncStageBackdrop(stageBlock)
-
-	ApplySkinFont(stageBlock.Stage, 'header')
-	ApplySkinFont(stageBlock.Name, 'title')
-	ApplySkinFont(stageBlock.CompleteLabel, 'header')
-	stageBlock.Stage:SetTextColor(TrackerColorRGB('title'))
-	stageBlock.Name:SetTextColor(TrackerColorRGB('title'))
-	Hook(stageBlock.Stage, 'ScaleTextToFit', Scenario.FitStageText)
-	Scenario.FitStageText(stageBlock.Stage)
-end
-
-local function IsItemButton(region)
-	return region.SetUp == QuestObjectiveItemButtonMixin.SetUp
+	SquareBarIcon(bar)
 end
 
 local function SkinItemButton(button)
 	if button.__buiSkinned then return end
 	button.__buiSkinned = true
 
-	HideBlizzardTexture(button:GetNormalTexture())
-	HideBlizzardTexture(button:GetPushedTexture())
+	HideTexture(button:GetNormalTexture())
+	HideTexture(button:GetPushedTexture())
+	button.icon:ClearAllPoints()
+	button.icon:SetAllPoints(button)
+	SquareItemButton(button, button.icon, button:GetHighlightTexture())
 
-	local icon = button.icon
-	icon:ClearAllPoints()
-	icon:SetAllPoints(button)
-	SquareItemButton(button, icon, button:GetHighlightTexture())
-
-	local glow = button.Glow
 	local outset = Pixel.PixelSize(2)
-	Painter.Fill(glow, 'skinTitle')
-	glow:ClearAllPoints()
-	glow:SetPoint('TOPLEFT', button, 'TOPLEFT', -outset, outset)
-	glow:SetPoint('BOTTOMRIGHT', button, 'BOTTOMRIGHT', outset, -outset)
-
+	Painter.Fill(button.Glow, 'skinTitle')
+	button.Glow:ClearAllPoints()
+	button.Glow:SetPoint('TOPLEFT', button, 'TOPLEFT', -outset, outset)
+	button.Glow:SetPoint('BOTTOMRIGHT', button, 'BOTTOMRIGHT', outset, -outset)
 	Pixel.ApplyFont(button.Count, BAR_LABEL_SIZE, BUILib.Font, 'OUTLINE')
 end
 
 local function PaintCheck(icon)
-	if icon.__buiCheck then icon:SetVertexColor(TrackerColorRGB('completed')) end
+	if icon.__buiCheck then icon:SetVertexColor(Color('completed')) end
 end
 
 local function ShowCheck(icon, atlas)
 	icon.__buiCheck = atlas ~= nil and atlas:lower() == CHECK_ATLAS
 	if icon.__buiCheck then
-		LibWidget.SetGlyph(icon, BUILib.GetLibMedia('check'))
+		Widget.SetGlyph(icon, BUILib.GetLibMedia('check'))
 		PaintCheck(icon)
 	else
 		icon:SetVertexColor(1, 1, 1)
@@ -1765,553 +1611,513 @@ local function SkinCheck(line)
 	local icon = line.Icon
 	if not icon or checkIcons[icon] then return end
 	checkIcons[icon] = true
-	HideBlizzardTexture(line.CheckGlow)
+	HideTexture(line.CheckGlow)
 	ShowCheck(icon, icon:GetAtlas())
 	Painter.Custom(icon, PaintCheck)
 	Hook(icon, 'SetAtlas', ShowCheck)
 end
 
-local function SkinBlockText(fontString, role, wrapSet, wantWrap)
-	ApplySkinFont(fontString, role)
-	if not wrapSet[fontString] then
-		wrapSet[fontString] = true
-		RequestLayout()
-	end
-	if fontString.__buiWordWrap ~= wantWrap then
-		fontString.__buiWordWrap = wantWrap
-		fontString:SetWordWrap(wantWrap)
-	end
+local function SkinText(fontString, role, wraps, isWrapped)
+	ApplyFont(fontString, role)
+	if wraps[fontString] == nil then RequestLayout() end
+	if wraps[fontString] == isWrapped then return end
+	wraps[fontString] = isWrapped
+	fontString:SetWordWrap(isWrapped)
 end
 
-local function SkinLine(line, wantWrap)
+local function SkinTitle(block)
+	if block.HeaderText then SkinText(block.HeaderText, 'title', titleWraps, WrapsTitles()) end
+end
+
+local function SkinDash(dash)
+	if not dash or dashes[dash] then return end
+	dashes[dash] = true
+	dash:SetAlpha(Enabled() and 0 or 1)
+end
+
+local function SkinLine(line, isWrapped)
 	SkinCheck(line)
-	SkinBlockText(line.Text, 'line', wrapAdjustedText.objectives, wantWrap)
+	SkinText(line.Text, 'line', objectiveWraps, isWrapped)
 	LineCounts.AlignUnderTitle(line)
 	LineCounts.Sync(line)
-	local dash = line.Dash
-	if dash and not dashFontStrings[dash] then
-		dashFontStrings[dash] = true
-		dash:SetAlpha(DashesVisible() and 1 or 0)
-	end
+	SkinDash(line.Dash)
 end
 
-local function OnAddPOIButton(block)
+local function PlaceQuestButton(block)
 	local button = block.poiButton
-	if button and block.HeaderText then
-		button:ClearAllPoints()
-		button:SetPoint('RIGHT', block.HeaderText, 'LEFT', POI_ANCHOR_OFFSET_X, 0)
-	end
+	if not button or not block.HeaderText then return end
+	button:ClearAllPoints()
+	button:SetPoint('RIGHT', block.HeaderText, 'LEFT', QUEST_ICON.offset, 0)
 end
 
-local OnBlockMouseDown = function(block)
-	pendingMenuQuestID = block.poiQuestID or block.id
+local function SkinQuestButton(button)
+	if not button or questButtons[button] then return end
+	questButtons[button] = true
+	button:SetScale(QuestButtonScale(button))
+	ApplyQuestButton(button)
+end
+
+-- frame levels wait until we're out of combat
+local function SkinBlockRegions(block)
+	if not block.addedRegions then return end
+	local canRaise = not InCombatLockdown()
+	local level = block:GetFrameLevel() + 5
+	for region in pairs(block.addedRegions) do
+		if region.SetUp == QuestObjectiveItemButtonMixin.SetUp then SkinItemButton(region) end
+		if canRaise and region.SetFrameLevel and region:GetFrameLevel() ~= level then region:SetFrameLevel(level) end
+	end
 end
 
 local function HookBlock(block)
+	if block.__buiHooked then return end
 	block.__buiHooked = true
-	if block.AddPOIButton then Hook(block, 'AddPOIButton', OnAddPOIButton) end
+	if block.AddPOIButton then Hook(block, 'AddPOIButton', PlaceQuestButton) end
 	if block.SetStringText then Hook(block, 'SetStringText', OnSetStringText) end
-	if block.UpdateHighlight then Hook(block, 'UpdateHighlight', OnUpdateHighlight) end
-	block:HookScript('OnMouseDown', OnBlockMouseDown)
-	OnUpdateHighlight(block)
+	if block.UpdateHighlight then Hook(block, 'UpdateHighlight', PaintBlock) end
+	block:HookScript('OnMouseDown', function() menuQuestID = block.poiQuestID or block.id end)
+	PaintBlock(block)
 end
 
+-- fonts change the size of a block, so those go on even while the tracker is out of sight
 local function SkinBlockFonts(block)
-	if block.HeaderText then SkinBlockText(block.HeaderText, 'title', wrapAdjustedText.titles, not SingleLineTitlesEnabled()) end
+	SkinTitle(block)
 	if not block.usedLines then return end
-	local objectiveWrap = GetSettings().singleLineObjectives ~= true
-	for _, line in pairs(block.usedLines) do SkinBlockText(line.Text, 'line', wrapAdjustedText.objectives, objectiveWrap) end
+	for _, line in pairs(block.usedLines) do SkinText(line.Text, 'line', objectiveWraps, WrapsObjectives()) end
 end
 
-local function OnAddBlock(_, block)
-	if TrackerOffScreen() then
-		SkinBlockFonts(block)
-		return
-	end
-	if block.addedRegions then
-		local raise = not InCombatLockdown()
-		local raisedLevel = block:GetFrameLevel() + 5
-		for region in pairs(block.addedRegions) do
-			if IsItemButton(region) then SkinItemButton(region) end
-			if raise and region.SetFrameLevel and region:GetFrameLevel() ~= raisedLevel then region:SetFrameLevel(raisedLevel) end
-		end
-	end
-	HideBlizzardTexture(block.HeaderGlow)
-	if block.HeaderText then SkinBlockText(block.HeaderText, 'title', wrapAdjustedText.titles, not SingleLineTitlesEnabled()) end
+local function SkinBlock(block)
+	if IsOffScreen() then return SkinBlockFonts(block) end
+
+	SkinBlockRegions(block)
+	HideTexture(block.HeaderGlow)
+	SkinTitle(block)
 	if block.usedLines then
-		local objectiveWrap = GetSettings().singleLineObjectives ~= true
-		for _, line in pairs(block.usedLines) do SkinLine(line, objectiveWrap) end
+		for _, line in pairs(block.usedLines) do SkinLine(line, WrapsObjectives()) end
 	end
-	local poiButton = block.poiButton
-	if poiButton and not hiddenPoiButtons[poiButton] then
-		hiddenPoiButtons[poiButton] = true
-		poiButton:SetScale(QuestGlyphs.ButtonScale(poiButton))
-		ApplyPoiButton(poiButton)
-	end
-	QuestGlyphs.Apply(block)
-	if not block.__buiHooked then HookBlock(block) end
+	SkinQuestButton(block.poiButton)
+	ApplyGlyph(block)
+	HookBlock(block)
 end
 
-function ReskinSkippedBlocks()
+function Tracker.SkinSkippedBlocks()
 	if not Enabled() then return end
-	ForEachTrackedBlock(function(block) OnAddBlock(nil, block) end)
-	RepaintSkinColors()
-	Sections.Update()
+	EachBlock(SkinBlock)
+	EachBlock(PaintBlock)
+	UpdateSections()
 end
 
-local function OnGetProgressBar(tracker, key)
-	local progressBar = tracker.usedProgressBars[key]
-	if progressBar then SkinBar(progressBar.Bar, true) end
-end
-
-local function OnGetTimerBar(tracker, key)
-	local timerBar = tracker.usedTimerBars[key]
-	if timerBar then SkinBar(timerBar.Bar) end
-end
-
-Scenario.headers = {}
-Scenario.headerMixins = { 'UIWidgetTemplateScenarioHeaderDelvesMixin', 'UIWidgetTemplateScenarioHeaderTimerMixin', 'UIWidgetTemplateScenarioHeaderCurrenciesAndBackgroundMixin' }
-Scenario.headerOverhangKeys = { 'SpellContainer', 'CurrencyContainer', 'RewardFrame' }
-Scenario.stageTextKeys = { 'Stage', 'Name', 'CompleteLabel' }
-Scenario.backdropInset = 1
-Scenario.headerBackdropPad = 4
-Scenario.stageBackdropPad = 8
-Scenario.stageTextFloor = 70
-Scenario.stageTextStep = 5
-
+-- text too long for the stage shrinks in small steps until it fits
 function Scenario.FitStageText(stage)
-	if trackerStashScale then return end
+	if stashScale then return end
 	local percent = 100
-	stage:SetTextScale(percent / 100)
-	while stage:IsTruncated() and percent > Scenario.stageTextFloor do
-		percent = percent - Scenario.stageTextStep
+	stage:SetTextScale(1)
+	while stage:IsTruncated() and percent > 70 do
+		percent = percent - 5
 		stage:SetTextScale(percent / 100)
 	end
 end
 
-function Scenario.FitHeaderBackdrop(widget, backdrop)
+function Scenario.HeaderOverhang(widget, bottom)
+	local lowest = bottom
+	for _, key in ipairs({ 'SpellContainer', 'CurrencyContainer', 'RewardFrame' }) do
+		local child = widget[key]
+		if child and child:IsShown() then lowest = math.min(lowest, child:GetBottom() or lowest) end
+	end
+	return lowest < bottom and bottom - lowest + 4 or 0
+end
+
+function Scenario.FitHeaderBackdrop(widget)
 	local bottom = widget:GetBottom()
 	if not bottom then return false end
-	local lowest = bottom
-	for _, key in ipairs(Scenario.headerOverhangKeys) do
-		local child = widget[key]
-		if child and child:IsShown() then
-			local childBottom = child:GetBottom()
-			if childBottom and childBottom < lowest then lowest = childBottom end
-		end
-	end
-	local inset = Scenario.backdropInset
-	local drop = bottom - lowest
-	if drop > 0 then drop = drop + Scenario.headerBackdropPad end
-	if backdrop._buiHeaderDrop == drop then return true end
-	backdrop._buiHeaderDrop = drop
+
+	local backdrop = barBackdrops[widget]
+	local overhang = Scenario.HeaderOverhang(widget, bottom)
+	if backdrop.overhang == overhang then return true end
+	backdrop.overhang = overhang
 	backdrop:ClearAllPoints()
-	backdrop:SetPoint('TOPLEFT', widget, 'TOPLEFT', inset, -inset)
-	backdrop:SetPoint('BOTTOMRIGHT', widget, 'BOTTOMRIGHT', -inset, inset - drop)
+	backdrop:SetPoint('TOPLEFT', widget, 'TOPLEFT', BACKDROP_INSET, -BACKDROP_INSET)
+	backdrop:SetPoint('BOTTOMRIGHT', widget, 'BOTTOMRIGHT', -BACKDROP_INSET, BACKDROP_INSET - overhang)
 	return true
+end
+
+function Scenario.SkinHeader(widget)
+	if not barBackdrops[widget] then NewBackdrop(widget) end
+	if not Scenario.FitHeaderBackdrop(widget) then
+		C_Timer.After(0, function() Scenario.FitHeaderBackdrop(widget) end)
+	end
+	ApplyFont(widget.HeaderText, 'title')
+	widget.HeaderText:SetTextColor(Color('title'))
+
+	local timerBar = widget.TimerBar
+	if not timerBar then return end
+	SkinBar(timerBar)
+	timerBar:SetStatusBarTexture(FLAT_TEXTURE)
+	PaintTimerBar(timerBar)
+	ApplyFont(widget.Timer.Text, 'timer')
 end
 
 function Scenario.ApplyHeader(widget)
 	Scenario.headers[widget] = true
-	local enabled = Enabled()
-	local alpha = enabled and 0 or 1
+	local alpha = Enabled() and 0 or 1
 	widget.Frame:SetAlpha(alpha)
 	widget.ThemeOverlay:SetAlpha(alpha)
 	widget.DecorationBottomLeft:SetAlpha(alpha)
-	local backdrop = skinnedBars[widget]
-	if enabled then
-		if not backdrop then
-			backdrop = CardBackdrop(widget)
-			skinnedBars[widget] = backdrop
-		end
-		if not Scenario.FitHeaderBackdrop(widget, backdrop) then
-			C_Timer.After(0, function() Scenario.FitHeaderBackdrop(widget, backdrop) end)
-		end
-		ApplySkinFont(widget.HeaderText, 'title')
-		widget.HeaderText:SetTextColor(TrackerColorRGB('title'))
-		local timerBar = widget.TimerBar
-		if timerBar then
-			SkinBar(timerBar)
-			timerBar:SetStatusBarTexture(FLAT_TEXTURE)
-			PaintBar(timerBar)
-			ApplySkinFont(widget.Timer.Text, 'timer')
-		end
-	end
-	if backdrop then backdrop:SetShown(enabled and widget:IsShown()) end
+	if Enabled() then Scenario.SkinHeader(widget) end
+	if barBackdrops[widget] then barBackdrops[widget]:SetShown(Enabled() and widget:IsShown()) end
 end
 
-function Scenario.ScanHeaders()
-	local frames = ScenarioObjectiveTracker.StageBlock.WidgetContainer.widgetFrames
-	if not frames then return end
-	for _, widget in pairs(frames) do
-		if not Scenario.headers[widget] and widget.Frame and widget.HeaderText then
-			Hook(widget, 'Setup', Scenario.ApplyHeader)
-			Scenario.headers[widget] = true
-		end
-	end
+function Scenario.ApplyHeaders()
 	for widget in pairs(Scenario.headers) do Scenario.ApplyHeader(widget) end
 end
 
-function Scenario.InstallHeaderHooks()
-	for _, mixinName in ipairs(Scenario.headerMixins) do Hook(_G[mixinName], 'Setup', Scenario.ApplyHeader) end
+function Scenario.FindHeaders()
+	local widgets = ScenarioObjectiveTracker.StageBlock.WidgetContainer.widgetFrames
+	if not widgets then return end
+	for _, widget in pairs(widgets) do
+		if not Scenario.headers[widget] and widget.Frame and widget.HeaderText then
+			Scenario.headers[widget] = true
+			Hook(widget, 'Setup', Scenario.ApplyHeader)
+		end
+	end
+	Scenario.ApplyHeaders()
 end
 
-function Scenario.FitStageBackdrop(stageBlock, backdrop)
-	local top = stageBlock:GetTop()
-	if not top then return false end
+function Scenario.StageTextBottom(stageBlock)
 	local lowest
-	for _, key in ipairs(Scenario.stageTextKeys) do
-		local text = stageBlock[key]
-		if text and text:IsShown() and (text:GetText() or '') ~= '' then
+	for _, text in ipairs({ stageBlock.Stage, stageBlock.Name, stageBlock.CompleteLabel }) do
+		if text:IsShown() and (text:GetText() or '') ~= '' then
 			local bottom = text:GetBottom()
 			if bottom and (not lowest or bottom < lowest) then lowest = bottom end
 		end
 	end
+	return lowest
+end
+
+function Scenario.FitStageBackdrop(stageBlock)
+	local top = stageBlock:GetTop()
+	if not top then return false end
+
 	local height = stageBlock:GetHeight()
-	if lowest then height = math.min(height, top - lowest + Scenario.stageBackdropPad) end
+	local textBottom = Scenario.StageTextBottom(stageBlock)
+	if textBottom then height = math.min(height, top - textBottom + 8) end
 	height = math.floor(height + 0.5)
-	if backdrop._buiStageHeight == height then return true end
-	backdrop._buiStageHeight = height
-	local inset = Scenario.backdropInset
+
+	local backdrop = barBackdrops[stageBlock]
+	if backdrop.fittedHeight == height then return true end
+	backdrop.fittedHeight = height
 	backdrop:ClearAllPoints()
-	backdrop:SetPoint('TOPLEFT', stageBlock, 'TOPLEFT', inset, -inset)
-	backdrop:SetPoint('TOPRIGHT', stageBlock, 'TOPRIGHT', -inset, -inset)
-	backdrop:SetHeight(math.max(1, height - inset * 2))
+	backdrop:SetPoint('TOPLEFT', stageBlock, 'TOPLEFT', BACKDROP_INSET, -BACKDROP_INSET)
+	backdrop:SetPoint('TOPRIGHT', stageBlock, 'TOPRIGHT', -BACKDROP_INSET, -BACKDROP_INSET)
+	backdrop:SetHeight(math.max(1, height - BACKDROP_INSET * 2))
 	return true
 end
 
-function Scenario.SyncStageBackdrop(stageBlock)
-	local backdrop = skinnedBars[stageBlock]
-	if not backdrop then return end
-	local blockParent = stageBlock:GetParent()
-	if backdrop:GetParent() ~= blockParent then
-		backdrop:SetParent(blockParent)
+function Scenario.SyncStage(stageBlock)
+	local backdrop = barBackdrops[stageBlock]
+	local parent = stageBlock:GetParent()
+	if backdrop:GetParent() ~= parent then
+		backdrop:SetParent(parent)
 		backdrop:SetFrameLevel(math.max(0, stageBlock:GetFrameLevel() - 1))
 	end
-	local shown = Enabled() and stageBlock:IsShown() and not stageBlock.widgetSetID
-	backdrop:SetShown(shown)
-	if shown and not Scenario.FitStageBackdrop(stageBlock, backdrop) then
-		C_Timer.After(0, function()
-			if backdrop:IsShown() then Scenario.FitStageBackdrop(stageBlock, backdrop) end
-		end)
-	end
+
+	local isShown = Enabled() and stageBlock:IsShown() and not stageBlock.widgetSetID
+	backdrop:SetShown(isShown)
+	if not isShown or Scenario.FitStageBackdrop(stageBlock) then return end
+	C_Timer.After(0, function()
+		if backdrop:IsShown() then Scenario.FitStageBackdrop(stageBlock) end
+	end)
 end
 
-local function PaintHeaders()
-	for text, role in pairs(headerRoles) do text:SetTextColor(Painter.Color(role)) end
-	for chevron in pairs(chevrons) do PaintGlyph(chevron, false) end
-	for _, count in pairs(Sections.counts) do Sections.PaintCount(count) end
+function Scenario.SkinStage()
+	local stageBlock = ScenarioObjectiveTracker.StageBlock
+	if stageBlock.__buiSkinned then return end
+	stageBlock.__buiSkinned = true
+
+	HideTexture(stageBlock.NormalBG)
+	HideTexture(stageBlock.ThemeOverlay)
+	HideTexture(stageBlock.FinalBG)
+	HideTexture(stageBlock.GlowTexture)
+
+	NewBackdrop(stageBlock)
+	stageBlock:HookScript('OnShow', Scenario.SyncStage)
+	stageBlock:HookScript('OnHide', Scenario.SyncStage)
+	Hook(stageBlock, 'UpdateWidgetRegistration', Scenario.SyncStage)
+	Hook(stageBlock, 'SetupStageTransition', Scenario.SyncStage)
+	Scenario.SyncStage(stageBlock)
+
+	ApplyFont(stageBlock.Stage, 'header')
+	ApplyFont(stageBlock.Name, 'title')
+	ApplyFont(stageBlock.CompleteLabel, 'header')
+	stageBlock.Stage:SetTextColor(Color('title'))
+	stageBlock.Name:SetTextColor(Color('title'))
+	Hook(stageBlock.Stage, 'ScaleTextToFit', Scenario.FitStageText)
+	Scenario.FitStageText(stageBlock.Stage)
 end
 
-local function ApplyTextSettings()
+local function ApplyFonts()
 	fontGeneration = fontGeneration + 1
-	for fontString, entry in pairs(restoreFonts) do ApplySkinFont(fontString, entry.role) end
+	for fontString, entry in pairs(fontStrings) do ApplyFont(fontString, entry.role) end
 	RequestLayout()
-	for header in pairs(moduleHeaders) do Sections.PlaceCount(header) end
+	for header in pairs(sectionCounts) do PlaceSectionCount(header) end
 	ApplyCardStyle()
-	RefreshQuestList()
+	List.Refresh()
+end
+
+local function RestoreFont(fontString, entry)
+	if entry.font then Pixel.SetPlainFont(fontString, entry.font, entry.size, entry.flags) end
+	fontString:SetShadowOffset(entry.shadowX, entry.shadowY)
+	entry.generation = nil
 end
 
 local function HookTracker(tracker)
-	Hook(tracker, 'BeginLayout', Placement.FullSizeForLayout)
-	Hook(tracker, 'EndLayout', Placement.ShrinkAfterLayout)
-	Hook(tracker, 'AddBlock', OnAddBlock)
-	Hook(tracker, 'GetProgressBar', OnGetProgressBar)
-	Hook(tracker, 'GetTimerBar', OnGetTimerBar)
-	Hook(tracker, 'OnBlockHeaderLeave', HideQuestTip)
-	Hook(tracker, 'SetHeader', OnSetHeader)
+	Hook(tracker, 'BeginLayout', Stash.GrowForLayout)
+	Hook(tracker, 'EndLayout', Stash.ShrinkAfterLayout)
+	Hook(tracker, 'AddBlock', function(_, block) SkinBlock(block) end)
+	Hook(tracker, 'GetProgressBar', function(_, key) SkinBar(tracker.usedProgressBars[key].Bar, true) end)
+	Hook(tracker, 'GetTimerBar', function(_, key) SkinBar(tracker.usedTimerBars[key].Bar) end)
+	Hook(tracker, 'OnBlockHeaderLeave', Tracker.HideTip)
+	Hook(tracker, 'SetHeader', function() PlaceSectionCount(tracker.Header) end)
 end
 
-local function SkinModuleHeader(tracker)
-	SkinHeader(tracker.Header, false)
+local function Repaint()
+	ApplyCardStyle()
+	PaintRules()
+	PaintHeaders()
+	List.Refresh()
 end
 
-local function InstallTracker(trackerFrame)
-	Scenario.InstallHeaderHooks()
-	InstallMenuHook()
-	EventRegistry:RegisterCallback('OnQuestBlockHeader.OnEnter', Guard(OnQuestBlockHeaderEnter), context)
-	Hook(trackerFrame, 'UpdateClampOffsets', TrackerClamp)
-	Hook(trackerFrame, 'Init', DecorateHeader)
-	Hook(trackerFrame, 'Update', Sections.Update)
-	CreateTrackerCard(trackerFrame)
+local function Install(trackerFrame)
+	MapBlizzardStyles()
+	Hook(UIWidgetTemplateScenarioHeaderDelvesMixin, 'Setup', Scenario.ApplyHeader)
+	Hook(UIWidgetTemplateScenarioHeaderTimerMixin, 'Setup', Scenario.ApplyHeader)
+	Hook(UIWidgetTemplateScenarioHeaderCurrenciesAndBackgroundMixin, 'Setup', Scenario.ApplyHeader)
+	AddMenuButtons()
+	EventRegistry:RegisterCallback('OnQuestBlockHeader.OnEnter', Guard(OnQuestTitleEnter), context)
+
+	Hook(trackerFrame, 'UpdateClampOffsets', ClampToCard)
+	Hook(trackerFrame, 'Init', WriteTitle)
+	Hook(trackerFrame, 'Update', UpdateSections)
+	CreateCard(trackerFrame)
 	EachTracker(HookTracker)
 
-	local refresh = Guard(RefreshQuestCacheSoon)
-	for _, event in ipairs(QUEST_CACHE_EVENTS) do BUI.Events:Register(event, 'Skinning.TrackerQuestCache', refresh) end
+	for _, event in ipairs(QUEST_EVENTS) do BUI.Events:Register(event, 'Skinning.TrackerQuestCache', Guard(RefreshQuestsSoon)) end
 	BUI.Events:Register('QUEST_WATCH_UPDATE', 'Skinning.TrackerProgress', Guard(OnQuestProgress))
 	BUI.Events:Register('ZONE_CHANGED_NEW_AREA', 'Skinning.TrackerItemKey', Guard(QuestItem.Update))
 	BUI.Events:Register('BAG_UPDATE_COOLDOWN', 'Skinning.TrackerItemCooldown', Guard(QuestItem.UpdateCooldown))
-	Painter.OnRepaint('Skin.ObjectiveTracker', Guard(function()
-		ApplyCardStyle()
-		PaintRules()
-		PaintHeaders()
-		RefreshQuestList()
-	end))
+	Painter.OnRepaint('Skin.ObjectiveTracker', Guard(Repaint))
 end
 
 local function SkinTracker(trackerFrame)
-	trackerSkinned = true
-	Scenario.ScanHeaders()
-	SkinStageBlock()
+	isSkinned = true
+	Scenario.FindHeaders()
+	Scenario.SkinStage()
 	SkinHeader(trackerFrame.Header, true)
-	EachTracker(SkinModuleHeader)
+	EachTracker(function(tracker) SkinHeader(tracker.Header) end)
 	trackerFrame.NineSlice:SetAlpha(0)
-	HideFrameTextures(trackerFrame.NineSlice)
+	HideTextures(trackerFrame.NineSlice)
 
-	for _, element in ipairs(addedElements) do element:Show() end
-	for bar, backdrop in pairs(skinnedBars) do backdrop:SetShown(bar:IsShown()) end
-	for button in pairs(hiddenPoiButtons) do button:SetScale(QuestGlyphs.ButtonScale(button)) end
-	for _, texture in ipairs(hiddenTextures) do ReassertHidden(texture) end
+	for _, part in ipairs(ownParts) do part:Show() end
+	for bar, backdrop in pairs(barBackdrops) do backdrop:SetShown(bar:IsShown()) end
+	for button in pairs(questButtons) do button:SetScale(QuestButtonScale(button)) end
+	for _, texture in ipairs(hiddenTextures) do KeepHidden(texture) end
 	for icon in pairs(checkIcons) do ShowCheck(icon, icon:GetAtlas()) end
-	for bar in pairs(Sections.thinBars) do Sections.ThinBar(bar) end
-	Scenario.SyncStageBackdrop(ScenarioObjectiveTracker.StageBlock)
+	for bar in pairs(thinBarHeights) do ThinBar(bar) end
+	Scenario.SyncStage(ScenarioObjectiveTracker.StageBlock)
 
-	ApplyPoiVisibility()
-	ApplyDashAlpha()
-	ApplyTitleWrap()
-	ApplyTextSettings()
-	Sections.Update()
+	ApplyQuestIcons()
+	ApplyDashes()
+	ApplyWraps()
+	ApplyFonts()
+	UpdateSections()
 	PaintRules()
 	PaintHeaders()
-	ApplyTrackerColors()
-	UpdateCardAnchors()
-	SyncTrackerCardShown()
-	ApplyHeaderRowVisibility()
-	ApplyTrackerHidden()
-	RefreshQuestCacheSoon()
-	SyncQuestList()
+	ApplyColors()
+	PlaceCard()
+	SyncCard()
+	ApplyHeaderRow()
+	Tracker.Sync()
+	RefreshQuestsSoon()
+	List.Sync()
 end
 
 local function RestoreTracker()
-	if not trackerSkinned then return end
-	trackerSkinned = false
-	local trackerFrame = ObjectiveTrackerFrame
+	if not isSkinned then return end
+	isSkinned = false
 
-	for _, element in ipairs(addedElements) do element:Hide() end
-	for _, backdrop in pairs(skinnedBars) do backdrop:Hide() end
-	trackerCard:Hide()
-	trackerCard._buiClamp = nil
-	for button in pairs(hiddenPoiButtons) do
+	for _, part in ipairs(ownParts) do part:Hide() end
+	for _, backdrop in pairs(barBackdrops) do backdrop:Hide() end
+	card:Hide()
+	card.insets = nil
+	for button in pairs(questButtons) do
 		button:SetScale(1)
 		button:ClearAllPoints()
 	end
-	for _, texture in ipairs(hiddenTextures) do
-		if texture.__buiOldAtlas then
-			texture:SetAtlas(texture.__buiOldAtlas)
-		elseif texture.__buiOldTexture then
-			texture:SetTexture(texture.__buiOldTexture)
-		end
-		texture:SetAlpha(texture.__buiOldAlpha)
-	end
+	for _, texture in ipairs(hiddenTextures) do RestoreTexture(texture) end
 	for icon in pairs(checkIcons) do RestoreCheck(icon) end
-	for fontString, entry in pairs(restoreFonts) do
-		if entry.font then Pixel.SetPlainFont(fontString, entry.font, entry.size, entry.flags) end
-		if entry.shadowX then fontString:SetShadowOffset(entry.shadowX, entry.shadowY) end
-		entry.generation = nil
-	end
-	for header, color in pairs(restoreHeaders) do
-		header.Text:SetTextColor(color[1], color[2], color[3], color[4])
-	end
-	LineCounts.RestoreAll()
-	Sections.RestoreBars()
+	for fontString, entry in pairs(fontStrings) do RestoreFont(fontString, entry) end
+	for text, color in pairs(headerColors) do text:SetTextColor(unpack(color)) end
+	LineCounts.Restore()
+	for bar, height in pairs(thinBarHeights) do RestoreThinBar(bar, height) end
 
-	trackerFrame.NineSlice:SetAlpha(ObjectiveTrackerManager.backgroundAlpha)
-	trackerFrame:UpdateClampOffsets()
-	ApplyTitleWrap()
-	ApplyHeaderRowVisibility()
-	HideQuestTip()
-	for widget in pairs(Scenario.headers) do Scenario.ApplyHeader(widget) end
-	ApplyPoiVisibility()
-	ApplyDashAlpha()
-	ApplyTrackerHidden()
-	RepaintBlizzardColors()
+	ObjectiveTrackerFrame.NineSlice:SetAlpha(ObjectiveTrackerManager.backgroundAlpha)
+	ObjectiveTrackerFrame:UpdateClampOffsets()
+	ApplyWraps()
+	ApplyHeaderRow()
+	Tracker.HideTip()
+	Scenario.ApplyHeaders()
+	ApplyQuestIcons()
+	ApplyDashes()
+	Tracker.Sync()
+	EachBlock(RestoreBlockColors)
 	QuestItem.Update()
-	SyncQuestList()
+	List.Sync()
 end
 
-Skin.Tracker = {
-	Settings = GetSettings,
-	Enabled = Enabled,
-	FontPath = GetSkinFont,
-	Glyphs = QUEST_GLYPHS,
-	QuestIconAtlases = QuestGlyphs.IconAtlases,
-	QuestIconScale = QUEST_ICON_SIZE / POI_ART_SIZE,
-	SplitCount = LineCounts.Split,
-	Color = TrackerColorRGB,
-	HideTip = HideQuestTip,
-	ApplyPanelStyle = ApplyPanelStyle,
-	PanelColor = PanelColor,
-	Sync = ApplyTrackerHidden,
-	Docked = function() return Dock.active == true end,
-	Card = function() return trackerCard end,
-	DOCK_LIST_LEVEL = Dock.listLevel,
-}
-
-local BLIZZARD_TEXT_STYLES = { title = 'Header', hover = 'HeaderHighlight', objective = 'Normal', completed = 'Complete', ready = 'Complete', timeLeft = 'TimeLeft' }
-
-function Skin.Tracker.TextColor(key)
-	if GetSettings().customColors ~= false then return TrackerColorRGB(key) end
-	local style = OBJECTIVE_TRACKER_COLOR[BLIZZARD_TEXT_STYLES[key]]
-	return style.r, style.g, style.b, 1
-end
-
-function Skin.Tracker.FontSize(role)
-	return GetSettings().fontSize + ROLE_SIZE_DELTA[role]
-end
-
-function Skin.Tracker.FontFlags()
-	return GetSettings().fontOutline and 'OUTLINE' or ''
-end
-
-function Skin.Tracker.ShowQuestTip(owner, questID, edgeInset)
-	OnQuestBlockHeaderEnter(nil, owner, questID, false, edgeInset)
-end
-
-function Skin.Tracker.CardBounds()
-	if not trackerCard or not trackerCard:IsShown() then return nil end
-	return trackerCard:GetRight(), trackerCard:GetTop(), trackerCard:GetWidth()
-end
-
-context.Window('ObjectiveTrackerFrame', { install = InstallTracker, skin = SkinTracker })
+context.Window('ObjectiveTrackerFrame', { install = Install, skin = SkinTracker })
 context.OnDisable(RestoreTracker)
 
-local function BuildBoards(ui, parent, width)
-	local settings = GetSettings()
+BUI.Visibility.OnPetBattle('ObjectiveTracker', function(isActive)
+	if not stashScale and Enabled() then ObjectiveTrackerFrame:SetAlpha(isActive and 0 or 1) end
+end)
 
-	local function OnByDefault(key)
-		return function() return settings[key] ~= false end
-	end
-	local function OffByDefault(key)
-		return function() return settings[key] == true end
-	end
+local function Value(from, key)
+	return function() return from[key] end
+end
+
+local function OnUnlessOff(from, key)
+	return function() return from[key] ~= false end
+end
+
+local function OffUnlessOn(from, key)
+	return function() return from[key] == true end
+end
+
+local function BuildBoards(ui, parent, width)
+	local settings = Settings()
+	local factory = BUI.FactoryOf(settings)
+
 	local function Store(key, apply)
 		return function(value)
 			settings[key] = value
 			if apply then apply() end
 		end
 	end
-	local factory = BUI.FactoryOf(settings)
-	local function Shipped(read)
-		if factory then return read end
+
+	local function Switch(label, key, apply)
+		return { label = label, get = OffUnlessOn(settings, key), set = Store(key, apply), default = OffUnlessOn(factory, key) }
 	end
-	local function ShippedValue(key, fallback)
-		return Shipped(function()
-			local value = factory[key]
-			if value == nil then return fallback end
-			return value
-		end)
-	end
-	local function ShippedOn(key)
-		return Shipped(function() return factory[key] ~= false end)
-	end
-	local function ShippedOff(key)
-		return Shipped(function() return factory[key] == true end)
-	end
-	local function ShippedPanelColor(key, role)
-		return Shipped(function()
-			local color = factory[key]
-			if color then return color[1], color[2], color[3], color[4] or 1 end
-			return Painter.Color(role)
-		end)
-	end
-	local function TrackerSwatch(label, key)
-		return { kind = 'swatch', label = label, get = function() return TrackerColorRGB(key) end, set = function(red, green, blue)
+
+	local function TextColor(label, key)
+		local function Read(from)
+			return function()
+				local color = from.colors[key]
+				return color[1], color[2], color[3], 1
+			end
+		end
+		return { kind = 'swatch', label = label, get = Read(settings), default = Read(factory), set = function(red, green, blue)
 			settings.colors[key] = { red, green, blue }
-		end, default = Shipped(function()
-			local color = factory.colors[key]
-			return color[1], color[2], color[3], 1
-		end) }
-	end
-	local function TextureTint()
-		local red, green, blue = CardTint(settings, settings.cardTexture == FLAT_TEXTURE_OPTION)
-		return red, green, blue, 1
-	end
-	local function ApplyLines()
-		ApplyCardStyle()
-		PaintRules()
-	end
-	local function ResetItemButton()
-		local positions = BUI.GetDB().framePositions
-		if positions then positions[QuestItem.POSITION_KEY] = nil end
-		if QuestItem.button then QuestItem.button.placedVisible = nil end
-		QuestItem.Update()
+		end }
 	end
 
-	local fontItems = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
-	table.insert(fontItems, 1, { value = LIBRARY_FONT_OPTION, text = 'Window font' })
-	local textureItems = BUI.BuildTextureDropdownItems()
-	table.insert(textureItems, 1, { value = FLAT_TEXTURE_OPTION, text = 'Flat' })
+	local function LineColor(tooltip, key, role)
+		return {
+			kind = 'swatch',
+			tooltip = tooltip,
+			opacity = true,
+			get = function() return PickedColor(settings[key], role) end,
+			set = function(red, green, blue, alpha) settings[key] = { red, green, blue, alpha } end,
+			default = function() return PickedColor(factory[key], role) end,
+		}
+	end
 
-	local text = BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, title = 'Text', description = 'The font on quest titles and objectives, and the colors they use.' }), 'Reset all')
+	local function CardColor(from)
+		return function()
+			local red, green, blue = CardTint(from, settings.cardTexture == FLAT_CARD)
+			return red, green, blue, 1
+		end
+	end
+
+	local function SoundName(from)
+		return function() return from.completionSound or 'None' end
+	end
+
+	local function NewBoard(title, description)
+		return BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, title = title, description = description }), 'Reset all')
+	end
+
+	local fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
+	table.insert(fonts, 1, { value = WINDOW_FONT, text = 'Window font' })
+	local textures = BUI.BuildTextureDropdownItems()
+	table.insert(textures, 1, { value = FLAT_CARD, text = 'Flat' })
+
+	local wrapTitles = Switch('Single-line titles', 'singleLineTitles', ApplyWraps)
+	wrapTitles.separator = true
+
+	local text = NewBoard('Text', 'The font on quest titles and objectives, and the colors they use.')
 	text:AddTools('Font', 'Typeface, size, outline and line wrapping', {
 		{ icon = 'text', tooltip = 'Font, size, outline and wrapping', title = 'Font', options = {
-			{ label = 'Font', entries = fontItems, get = function() return settings.font end, set = Store('font'), default = ShippedValue('font') },
-			{ label = 'Size', min = 8, max = 16, step = 1, get = function() return settings.fontSize end, set = Store('fontSize'), default = ShippedValue('fontSize') },
-			{ label = 'Outlined text', get = OffByDefault('fontOutline'), set = Store('fontOutline'), default = ShippedOff('fontOutline') },
-			{ label = 'Single-line titles', separator = true, get = OffByDefault('singleLineTitles'), set = Store('singleLineTitles', ApplyTitleWrap), default = ShippedOff('singleLineTitles') },
-			{ label = 'Single-line objectives', get = OffByDefault('singleLineObjectives'), set = Store('singleLineObjectives', ApplyTitleWrap), default = ShippedOff('singleLineObjectives') },
+			{ label = 'Font', entries = fonts, get = Value(settings, 'font'), set = Store('font'), default = Value(factory, 'font') },
+			{ label = 'Size', min = 8, max = 16, step = 1, get = Value(settings, 'fontSize'), set = Store('fontSize'), default = Value(factory, 'fontSize') },
+			Switch('Outlined text', 'fontOutline'),
+			wrapTitles,
+			Switch('Single-line objectives', 'singleLineObjectives', ApplyWraps),
 		} },
-	}, Guard(ApplyTextSettings))
+	}, Guard(ApplyFonts))
 	text:AddTools('Colors', "Your own colors for quests and objectives, off keeps Blizzard's", {
 		{ icon = 'palette', tooltip = 'Pick the colors', title = 'Colors', options = {
-			TrackerSwatch('Quest title', 'title'),
-			TrackerSwatch('Title on hover', 'hover'),
-			TrackerSwatch('Objective', 'objective'),
-			TrackerSwatch('Completed objective', 'completed'),
-			TrackerSwatch('Ready to turn in', 'ready'),
-			TrackerSwatch('Time left', 'timeLeft'),
+			TextColor('Quest title', 'title'),
+			TextColor('Title on hover', 'hover'),
+			TextColor('Objective', 'objective'),
+			TextColor('Completed objective', 'completed'),
+			TextColor('Ready to turn in', 'ready'),
+			TextColor('Time left', 'timeLeft'),
 		} },
-		{ get = OnByDefault('customColors'), set = Store('customColors'), default = ShippedOn('customColors') },
-	}, Guard(ApplyTrackerColors))
+		{ get = OnUnlessOff(settings, 'customColors'), set = Store('customColors'), default = OnUnlessOff(factory, 'customColors') },
+	}, Guard(ApplyColors))
 
-	local panel = BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, title = 'Panel', description = 'The dark card behind the tracker and the lines inside it.' }), 'Reset all')
+	local panel = NewBoard('Panel', 'The dark card behind the tracker and the lines inside it.')
 	panel:AddTools('Background', 'Texture, tint and opacity', {
-		{ kind = 'swatch', tooltip = 'Background color', get = TextureTint, set = function(red, green, blue)
+		{ kind = 'swatch', tooltip = 'Background color', get = CardColor(settings), default = CardColor(factory), set = function(red, green, blue)
 			settings.cardTextureColor = { red, green, blue }
-		end, default = Shipped(function()
-			local red, green, blue = CardTint(factory, settings.cardTexture == FLAT_TEXTURE_OPTION)
-			return red, green, blue, 1
-		end) },
-		{ entries = textureItems, get = function() return settings.cardTexture end, set = Store('cardTexture'), default = ShippedValue('cardTexture') },
+		end },
+		{ entries = textures, get = Value(settings, 'cardTexture'), set = Store('cardTexture'), default = Value(factory, 'cardTexture') },
 		{ tooltip = 'Opacity', title = 'Background', options = {
-			{ label = 'Opacity', min = 0, max = 100, step = 1, get = function() return settings.cardOpacity end, set = Store('cardOpacity'), default = ShippedValue('cardOpacity') },
+			{ label = 'Opacity', min = 0, max = 100, step = 1, get = Value(settings, 'cardOpacity'), set = Store('cardOpacity'), default = Value(factory, 'cardOpacity') },
 		} },
 	}, ApplyCardStyle)
 	panel:AddTools('Lines', 'Border and separator colors, the switch shows the border', {
-		{ kind = 'swatch', tooltip = 'Border color', opacity = true, get = function() return PanelColor('cardBorderColor', 'skinBorder') end, set = function(red, green, blue, alpha)
-			settings.cardBorderColor = { red, green, blue, alpha }
-		end, default = ShippedPanelColor('cardBorderColor', 'skinBorder') },
-		{ kind = 'swatch', tooltip = 'Separator color', opacity = true, get = function() return PanelColor('separatorColor', 'skinLine') end, set = function(red, green, blue, alpha)
-			settings.separatorColor = { red, green, blue, alpha }
-		end, default = ShippedPanelColor('separatorColor', 'skinLine') },
-		{ get = OnByDefault('cardBorder'), set = Store('cardBorder'), default = ShippedOn('cardBorder') },
-	}, ApplyLines)
+		LineColor('Border color', 'cardBorderColor', 'skinBorder'),
+		LineColor('Separator color', 'separatorColor', 'skinLine'),
+		{ get = OnUnlessOff(settings, 'cardBorder'), set = Store('cardBorder'), default = OnUnlessOff(factory, 'cardBorder') },
+	}, function()
+		ApplyCardStyle()
+		PaintRules()
+	end)
 
-	local quests = BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, title = 'Quests', description = 'What the tracker shows and how it tells you about progress.' }), 'Reset all')
-	quests:AddSwitch('Objectives header', OnByDefault('showHeaderRow'), Store('showHeaderRow', ApplyHeaderRowVisibility), 'The Objectives title row above the list')
-	quests:AddSwitch('Compact list', OnByDefault('questList'), Store('questList', function()
-		SyncQuestList()
-		ApplyTrackerHidden()
+	local quests = NewBoard('Quests', 'What the tracker shows and how it tells you about progress.')
+	quests:AddSwitch('Objectives header', OnUnlessOff(settings, 'showHeaderRow'), Store('showHeaderRow', ApplyHeaderRow), 'The Objectives title row above the list')
+	quests:AddSwitch('Compact list', OnUnlessOff(settings, 'questList'), Store('questList', function()
+		List.Sync()
+		Tracker.Sync()
 	end), 'One line per quest, the quest you follow on top')
-	quests:AddSwitch('Quest type icons', OnByDefault('showQuestIcons'), Store('showQuestIcons', ApplyPoiVisibility), 'A small mark for campaign, repeating and crafting')
-	quests:AddSwitch('Quest tooltips', OnByDefault('questTooltip'), Store('questTooltip'), 'Quest details when you hover a quest')
-	quests:AddSwitch('Completion messages', OffByDefault('completionMessage'), Store('completionMessage'), 'Say on screen when an objective or quest is done')
-	quests:AddSwitch('Hide the tracker', OffByDefault('trackerHidden'), Store('trackerHidden', function()
-		ApplyTrackerHidden()
-		SyncQuestList()
+	quests:AddSwitch('Quest type icons', OnUnlessOff(settings, 'showQuestIcons'), Store('showQuestIcons', ApplyQuestIcons), 'A small mark for campaign, repeating and crafting')
+	quests:AddSwitch('Quest tooltips', OnUnlessOff(settings, 'questTooltip'), Store('questTooltip'), 'Quest details when you hover a quest')
+	quests:AddSwitch('Completion messages', OffUnlessOn(settings, 'completionMessage'), Store('completionMessage'), 'Say on screen when an objective or quest is done')
+	quests:AddSwitch('Hide the tracker', OffUnlessOn(settings, 'trackerHidden'), Store('trackerHidden', function()
+		Tracker.Sync()
+		List.Sync()
 	end), 'Hide the objective tracker completely')
 	quests:AddTools('Completion sound', 'Plays when a quest is ready to turn in', {
-		{ entries = BUI.BuildSoundDropdownItems(), get = function() return settings.completionSound or 'None' end, set = Store('completionSound'), default = ShippedValue('completionSound', 'None') },
+		{ entries = BUI.BuildSoundDropdownItems(), get = SoundName(settings), set = Store('completionSound'), default = SoundName(factory) },
 		{ icon = 'play', tooltip = 'Hear it', onClick = function() BUI.PlaySoundByName(settings.completionSound) end },
 	})
 	quests:AddTools('Quest item', "A key for your closest quest's item, the switch adds a button you can drag", {
-		QuestItem.KeyTool(ui),
-		{ icon = 'reset', tooltip = 'Put the button back where it started', onClick = ResetItemButton },
-		{ get = OffByDefault('showQuestItemButton'), set = Store('showQuestItemButton') },
+		{ kind = 'custom', build = function(row) return QuestItem.BuildKeyPicker(ui, row) end },
+		{ icon = 'reset', tooltip = 'Put the button back where it started', onClick = QuestItem.Reset },
+		{ get = OffUnlessOn(settings, 'showQuestItemButton'), set = Store('showQuestItemButton') },
 	}, QuestItem.Update)
 
 	return { text, panel, quests }
 end
 
 context.info.buildBoards = BuildBoards
-
