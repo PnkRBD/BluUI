@@ -54,8 +54,7 @@ end
 
 local function PictureText(fontString, kind, scale)
 	Skin.TipFont(fontString, kind, scale)
-	fontString:SetShadowColor(0, 0, 0, 1)
-	fontString:SetShadowOffset(1, -1)
+	BUI.Pixel.ShadowText(fontString, 1, 1)
 end
 
 local function SkinPanelFrame(frame)

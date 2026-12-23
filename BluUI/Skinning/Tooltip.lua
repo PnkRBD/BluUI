@@ -854,15 +854,16 @@ end
 function Tooltip.DressFonts()
 	local settings = Settings()
 	local path = Tooltip.FontPath()
-	local flags = settings.fontOutline and 'OUTLINE' or ''
+	-- small plain text goes blurry with slug
+	local Write = settings.fontOutline and Pixel.SetFont or Pixel.SetPlainFont
 	for name, delta in pairs(FONT_SIZE_DELTA) do
 		local font = _G[name]
 		if not Tooltip.fonts[name] then
 			local file, size, oldFlags = font:GetFont()
 			Tooltip.fonts[name] = { file = file, size = size, flags = oldFlags, shadow = { font:GetShadowColor() } }
 		end
-		font:SetFont(path, settings.fontSize + delta, flags)
 		font:SetShadowColor(0, 0, 0, 0)
+		Write(font, path, settings.fontSize + delta, settings.fontOutline and 'OUTLINE' or '')
 	end
 end
 
@@ -870,7 +871,7 @@ function Tooltip.RestoreFonts()
 	for name, saved in pairs(Tooltip.fonts) do
 		local font = _G[name]
 		local shadow = saved.shadow
-		font:SetFont(saved.file, saved.size, saved.flags)
+		Pixel.SetPlainFont(font, saved.file, saved.size, saved.flags)
 		font:SetShadowColor(shadow[1], shadow[2], shadow[3], shadow[4])
 	end
 end
@@ -891,6 +892,19 @@ function Tooltip.RestoreScale()
 	wipe(Tooltip.scales)
 end
 
+-- buffs outside the default frames have their own locked tooltip, the game only takes a backdrop for it
+function Tooltip.DressAuras()
+	_G.AuraContainerInbound.SetTooltipBackdrop({
+		backdropInfo = {
+			bgFile = BUI.C.FALLBACK_TEXTURE,
+			edgeFile = BUI.C.FALLBACK_TEXTURE,
+			edgeSize = Pixel.PixelSizeFor(UIParent, 1),
+		},
+		centerColor = CreateColor(Tooltip.FillColor()),
+		borderColor = CreateColor(Tooltip.EdgeColor()),
+	})
+end
+
 function Tooltip.Enable()
 	Place.CarryOldCursorSetting()
 	for _, name in ipairs(TOOLTIP_NAMES) do
@@ -900,6 +914,7 @@ function Tooltip.Enable()
 	Tooltip.HideBar()
 	Tooltip.ApplyScale()
 	Tooltip.DressFonts()
+	Tooltip.DressAuras()
 end
 
 function Tooltip.Disable()
@@ -911,6 +926,7 @@ function Tooltip.Disable()
 	Tooltip.ShowBar()
 	Tooltip.RestoreScale()
 	Tooltip.RestoreFonts()
+	_G.AuraContainerInbound.ResetTooltipStyle()
 end
 
 function Tooltip.Repaint()
@@ -918,6 +934,7 @@ function Tooltip.Repaint()
 	Tooltip.ApplyScale()
 	for frame, shell in pairs(Tooltip.shells) do Tooltip.PaintShell(frame, shell) end
 	Tooltip.DressFonts()
+	Tooltip.DressAuras()
 end
 
 function Tooltip.OnToggle(enabled)

@@ -14,6 +14,7 @@ local function CreateButton(bar, buttonIndex)
 	button:SetState(0, 'action', (page - 1) * ActionBars.BUTTONS_PER_PAGE + buttonIndex)
 	ActionBars.SetPagingStates(button, buttonIndex)
 	button._buiBar = bar.key
+	ActionBars.StyleTexts(button)
 	ActionBars.ApplyButtonLock(button)
 	ActionBars.SkinButton(button)
 	ActionBars.ApplyHotkeyText(button)

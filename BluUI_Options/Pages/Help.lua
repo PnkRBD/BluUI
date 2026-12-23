@@ -123,7 +123,7 @@ local function GatherDiagnostics()
 
 	Section('Settings')
 	Row('Global font', db.general.font)
-	Row('Slug outline', db.general.fontSlug)
+	Row('Slug rendering', db.general.fontSlug)
 	Row('Texture', db.general.texture)
 	Row('Class color theme', db.general.useClassColorTheme)
 	local themeColor = db.general.themeColor

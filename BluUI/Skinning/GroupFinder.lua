@@ -66,8 +66,8 @@ local SelectedTexture, RowHighlight, CropIcon, FlatTexture = Skin.SelectedTextur
 
 local function FaceSize(fontString, size)
 	if not fontString then return end
-	BUI.SetFont(fontString, BUILib.Font, size, '')
 	fontString:SetShadowColor(0, 0, 0, 0)
+	BUI.SetFont(fontString, BUILib.Font, size, '')
 end
 
 local function InsetTexture(texture, red, green, blue, alpha)

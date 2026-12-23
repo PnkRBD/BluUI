@@ -279,7 +279,7 @@ BUI.Defaults = {
 			minimapButton = { hide = false },
 			lootButton = { hide = false },
 			font = BUI.C.DEFAULT_FONT,
-			fontSlug = false,
+			fontSlug = true,
 			texture = BUI.C.DEFAULT_TEXTURE,
 			smoothBars = true,
 			showDecimalAbbreviations = false,

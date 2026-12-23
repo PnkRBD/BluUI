@@ -882,9 +882,9 @@ local function PositionEditBox(chat)
 end
 
 local function StyleEditBox(editBox)
+	ApplyShadow(editBox)
 	BUI.SetFont(editBox, ResolveFont(), Config.editFontSize, '')
 	editBox:SetTextColor(1, 1, 1)
-	ApplyShadow(editBox)
 	editBox:SetBackdropColor(EditBoxBGColor())
 	editBox:SetBackdropBorderColor(BorderColor())
 end

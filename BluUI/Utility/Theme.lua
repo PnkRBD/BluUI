@@ -56,12 +56,12 @@ function BUI.GetTrackingFont() return BUI.GetFontByName(General().trackingFont) 
 function BUI.GetPowerFont() return BUI.GetFontByName(General().powerFont) end
 function BUI.GetSecondaryPowerFont() return BUI.GetFontByName(General().secondaryPowerFont) end
 
--- thick outlines, shadows and plain text stay as they are
-function BUI.ApplySlug(flags, hasShadow)
-	flags = (flags or ''):gsub('|?SLUG', '')
-	if hasShadow or not General().fontSlug or not flags:find('OUTLINE') then return flags end
-	if flags:find('THICKOUTLINE') or flags:find('MONOCHROME') then return flags end
-	return flags .. '|SLUG'
+-- shadows, thick and mono outlines look wrong with it
+function BUI.ApplySlug(flags, skip)
+	flags = (flags or ''):gsub('[|, ]*SLUG', '')
+	if skip or not General().fontSlug then return flags end
+	if flags:find('THICK') or flags:find('MONOCHROME') then return flags end
+	return flags == '' and 'SLUG' or flags .. '|SLUG'
 end
 
 function BUI.SmoothSlug(region, flags)

@@ -241,7 +241,7 @@ local function AddTextGroup(board)
 		resetTip = 'Back to the BluUI font',
 		reset = function() SetFont(BUI.C.DEFAULT_FONT) end,
 	})
-	board:AddSwitchRow('Slug rendering', 'Sharper outlined text', function() return General().fontSlug end, function(value)
+	board:AddSwitchRow('Slug rendering', 'Sharper text, except with a shadow or thick outline', function() return General().fontSlug end, function(value)
 		General().fontSlug = value
 		RefreshAllVisuals()
 	end)
