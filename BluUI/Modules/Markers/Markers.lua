@@ -234,12 +234,12 @@ local function PaintTimer()
 end
 
 local function UpdateTimerTip()
-	local settings = Settings()
-	controls.timer.lines = {
-		('Click: %ds countdown'):format(settings.countdownTime),
-		('Right-Click: %ds countdown'):format(settings.countdownTime2),
-		'Shift-Click: cancel countdown',
-	}
+	local settings, lines = Settings(), {}
+	-- zero means that button does nothing
+	if settings.countdownTime > 0 then table.insert(lines, ('Click: %ds countdown'):format(settings.countdownTime)) end
+	if settings.countdownTime2 > 0 then table.insert(lines, ('Right-Click: %ds countdown'):format(settings.countdownTime2)) end
+	table.insert(lines, 'Shift-Click: cancel countdown')
+	controls.timer.lines = lines
 end
 
 local function ShownTiles()

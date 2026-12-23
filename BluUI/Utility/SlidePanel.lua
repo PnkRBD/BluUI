@@ -17,6 +17,7 @@ function SlidePanel.New(options)
 	local slide = {}
 	local isOpen = false
 	local clip
+	local combatKey = 'SlidePanel.' .. options.skin
 	table.insert(slides, slide)
 
 	-- the clip starts at the edge of the sheet, that's what hides the panel behind it
@@ -48,16 +49,26 @@ function SlidePanel.New(options)
 		panel:SetSize(width, sheet:GetHeight() * sheet:GetEffectiveScale() / panel:GetEffectiveScale())
 	end
 
+	local function StopSlide(panel)
+		panel:SetScript('OnUpdate', nil)
+		BUI.Events:Unregister('PLAYER_REGEN_DISABLED', combatKey)
+	end
+
 	local function SlideTo(panel, targetX, OnDone)
 		local _, _, _, startX = panel:GetPoint(1)
 		local elapsed = 0
+		local function Finish()
+			StopSlide(panel)
+			MoveTo(panel, targetX)
+			if OnDone then OnDone() end
+		end
+		-- secure buttons can't move once the fight is on, so get there now
+		BUI.Events:Register('PLAYER_REGEN_DISABLED', combatKey, Finish)
 		panel:SetScript('OnUpdate', function(_, seconds)
 			elapsed = elapsed + seconds
 			local progress = math.min(1, elapsed / SLIDE_SECONDS)
+			if progress == 1 then return Finish() end
 			MoveTo(panel, startX + (targetX - startX) * (1 - (1 - progress) ^ 3))
-			if progress < 1 then return end
-			panel:SetScript('OnUpdate', nil)
-			if OnDone then OnDone() end
 		end)
 	end
 
@@ -90,7 +101,7 @@ function SlidePanel.New(options)
 		local panel = options.panel()
 		if not panel or not panel:IsShown() then return end
 		if immediate then
-			panel:SetScript('OnUpdate', nil)
+			StopSlide(panel)
 			panel:Hide()
 			return
 		end

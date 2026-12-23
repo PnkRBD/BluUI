@@ -44,8 +44,11 @@ local function Whisper(member)
 	if member.isBNet then ChatFrameUtil.SendBNetTell(member.bnetName) else ChatFrameUtil.SendTell(member.name) end
 end
 
+-- a battle.net friend's character name comes without the realm, so go by their account.
+-- no character means they're not in the game
 local function Invite(member)
-	if member.name then C_PartyInfo.InviteUnit(member.name) else C_BattleNet.InviteFriend(member.gameAccountID) end
+	if not member.name then return end
+	if member.isBNet then C_BattleNet.InviteFriend(member.gameAccountID) else C_PartyInfo.InviteUnit(member.name) end
 end
 
 local function Who(member)
@@ -76,8 +79,10 @@ local function ShowMemberTooltip(row, member)
 	end
 	if member.bestKey then GameTooltip:AddDoubleLine(RoleTint('skinLabel', 'Key'), RoleTint('skinText', member.bestKey)) end
 	AddTooltipHint('Left-Click', 'Whisper')
-	if member.name then AddTooltipHint('Shift-Click', 'Who') end
-	AddTooltipHint('Right-Click', 'Invite')
+	if member.name then
+		AddTooltipHint('Shift-Click', 'Who')
+		AddTooltipHint('Right-Click', 'Invite')
+	end
 	GameTooltip:Show()
 end
 

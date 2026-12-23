@@ -128,6 +128,8 @@ local function AcceptInvite(_, _, _, _, _, _, _, _, guid)
 	if InQueue() then return end
 	if not IsBattleNetFriend(guid) and not (BUI.GetDB().social.includeGuild and IsGuildMember(guid)) then return end
 	AcceptGroup()
+	-- the one that asks for your role
+	StaticPopupSpecial_Hide(LFGInvitePopup)
 	local popup = StaticPopup_FindVisible('PARTY_INVITE')
 	if not popup then return end
 	-- hiding it counts as declining otherwise
