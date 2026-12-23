@@ -308,7 +308,7 @@ function Card.PaintKey(info)
 	PaintPicture(info.mapID)
 	SetDungeon(card.hero, info.dungeon, info.mapID)
 	card.name:SetText(info.name)
-	card.owner:SetText(info.owner and ("%s's key"):format(info.owner) or Card.RoleLabel(PlayerRole()) or '')
+	card.owner:SetText(info.owner and info.owner .. ' key' or Card.RoleLabel(PlayerRole()) or '')
 	card.level:SetText(info.level and '+' .. info.level or '')
 end
 
@@ -324,7 +324,7 @@ local function PaintRow(row, member)
 	local dungeon = Card.DungeonName(member.mapID)
 	SetDungeon(row, dungeon, dungeon and member.mapID)
 	row.dungeon:SetText(dungeon or 'No key')
-	row.dungeon:SetTextColor(Color('skinLabel'))
+	row.dungeon:SetTextColor(Color('skinTitle'))
 	row.level:SetText(dungeon and '+' .. member.level or '')
 	row.level:SetTextColor(Color('skinTitle'))
 
