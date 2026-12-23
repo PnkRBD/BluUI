@@ -64,6 +64,18 @@ function ActionBars.ApplyBorder(button)
 	Pixel.ApplyBorder(button, settings.borderSize, color[1], color[2], color[3], color[4])
 end
 
+-- for the ones the button library doesn't run: extra, pet and stance
+function ActionBars.StyleText(button, text, name)
+	local settings = ActionBars.GetSettings()
+	local color, anchor = settings[name .. 'Color'], settings[name .. 'Anchor']
+	Pixel.ApplyFont(text, settings[name .. 'FontSize'], BUI.GetAddonFont(), 'OUTLINE')
+	text:SetTextColor(color[1], color[2], color[3], color[4])
+	text:SetSize(0, 0)
+	text:ClearAllPoints()
+	text:SetPoint(anchor, button, anchor, settings[name .. 'OffsetX'], settings[name .. 'OffsetY'])
+	text:SetJustifyH(ActionBars.JustifyForAnchor(anchor))
+end
+
 -- the button library writes plain fonts, ours go over them
 function ActionBars.StyleTexts(button)
 	local texts = button.config.text
@@ -308,6 +320,7 @@ function ActionBars.StyleTemplateButtons(bar)
 	for _, button in ipairs(bar.buttons) do
 		button:RegisterForClicks(clicks)
 		ActionBars.SkinButton(button)
+		ActionBars.StyleText(button, button.HotKey, 'hotkey')
 		button.HotKey:SetShown(showHotkey)
 		ActionBars.ApplyHotkeyText(button)
 	end

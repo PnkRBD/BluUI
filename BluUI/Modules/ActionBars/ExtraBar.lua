@@ -25,19 +25,8 @@ local function MouseFrames()
 	return frames
 end
 
-local function StyleText(button, text, name)
-	local settings = ActionBars.GetSettings()
-	local color, anchor = settings[name .. 'Color'], settings[name .. 'Anchor']
-	Pixel.ApplyFont(text, settings[name .. 'FontSize'], BUI.GetAddonFont(), 'OUTLINE')
-	text:SetTextColor(color[1], color[2], color[3], color[4])
-	text:SetSize(0, 0)
-	text:ClearAllPoints()
-	text:SetPoint(anchor, button, anchor, settings[name .. 'OffsetX'], settings[name .. 'OffsetY'])
-	text:SetJustifyH(ActionBars.JustifyForAnchor(anchor))
-end
-
 local function StyleHotkey(button)
-	StyleText(button, button.HotKey, 'hotkey')
+	ActionBars.StyleText(button, button.HotKey, 'hotkey')
 	local key = BUI.Keybinds.Format(GetBindingKey(button.commandName)) or ''
 	button.HotKey:SetText(key)
 	button.HotKey:SetShown(key ~= '' and extraBar:Settings().showHotkey)
@@ -59,7 +48,7 @@ local function StyleExtraButton(button)
 	button._buiBar = 'extra'
 	ActionBars.SkinButtonArt(button)
 	FillButton(button, { button.lossOfControlCooldown, button.chargeCooldown, button.QuickKeybindHighlightTexture })
-	StyleText(button, button.Count, 'count')
+	ActionBars.StyleText(button, button.Count, 'count')
 	StyleHotkey(button)
 	ShowBorder(button)
 end
@@ -72,7 +61,7 @@ local function StyleZoneButton(button)
 	ActionBars.FlattenStateTexture(button:GetHighlightTexture(), 1, 1, 1, 0.15)
 	FillButton(button, { button.Cooldown, button.ChargeCooldown })
 	ActionBars.StyleCooldown(button.Cooldown)
-	StyleText(button, button.Count, 'count')
+	ActionBars.StyleText(button, button.Count, 'count')
 	ActionBars.ApplyBorder(button)
 	ShowBorder(button)
 end
