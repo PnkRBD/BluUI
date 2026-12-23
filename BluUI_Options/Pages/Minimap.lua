@@ -557,9 +557,9 @@ local function BuildPreview(band, kit)
 	bannerBorder:SetPoint('CENTER')
 	local bannerMark = banner:CreateTexture(nil, 'ARTWORK', nil, 1)
 
-	local function CopyAtlas(texture, source)
+	local function CopyAtlas(texture, source, iconScale)
 		texture:SetAtlas(source:GetAtlas(), true)
-		texture:SetSize(texture:GetWidth() * scale, texture:GetHeight() * scale)
+		texture:SetSize(texture:GetWidth() * iconScale, texture:GetHeight() * iconScale)
 	end
 
 	local function PlaceBanner(shown)
@@ -568,16 +568,17 @@ local function BuildPreview(band, kit)
 
 		local live = _G.MinimapCluster.InstanceDifficulty
 		local art = live.Default
-		CopyAtlas(bannerBackground, art.Background)
-		CopyAtlas(bannerBorder, art.Border)
-		CopyAtlas(bannerMark, art.MythicTexture)
+		local iconScale = scale * interfaceDB.minimapDifficultyIconScale / 100
+		CopyAtlas(bannerBackground, art.Background, iconScale)
+		CopyAtlas(bannerBorder, art.Border, iconScale)
+		CopyAtlas(bannerMark, art.MythicTexture, iconScale)
 		bannerMark:ClearAllPoints()
-		bannerMark:SetPoint('TOP', -art.rightPadding / 2 * scale, -art.topPadding * scale)
-		banner:SetSize(live:GetWidth() * scale, live:GetHeight() * scale)
+		bannerMark:SetPoint('TOP', -art.rightPadding / 2 * iconScale, -art.topPadding * iconScale)
+		banner:SetSize(live:GetWidth() * iconScale, live:GetHeight() * iconScale)
 		banner:ClearAllPoints()
-		local anchor = interfaceDB.minimapDifficultyAnchor
+		local anchor = interfaceDB.minimapDifficultyIconAnchor
 		local _, insetX, insetY = MinimapModule.TextSpot(anchor)
-		banner:SetPoint(anchor, mapFrame, anchor, (interfaceDB.minimapDifficultyX + insetX) * scale, (interfaceDB.minimapDifficultyY + insetY) * scale)
+		banner:SetPoint(anchor, mapFrame, anchor, (interfaceDB.minimapDifficultyIconX + insetX) * scale, (interfaceDB.minimapDifficultyIconY + insetY) * scale)
 	end
 
 	local textDraggers = {}
@@ -1176,6 +1177,31 @@ local function TextPlace(key, Refresh)
 	})
 end
 
+-- letters and icon each keep their own size and spot
+local function DifficultyLook()
+	if Interface().minimapDifficultyStyle == 'icon' then
+		return { icon = 'resize', title = 'Difficulty', options = {
+			{ label = 'Size %', min = 50, max = 200, step = 5,
+				get = function() return Interface().minimapDifficultyIconScale end,
+				set = function(value) Interface().minimapDifficultyIconScale = value MinimapModule.RefreshDifficulty() end },
+		} }, TextPlace('minimapDifficultyIcon', MinimapModule.RefreshDifficulty)
+	end
+	return { icon = 'text', title = 'Difficulty', options = {
+		{ label = 'Font', entries = fonts, width = MENU_WIDTH,
+			get = function() return Interface().minimapDifficultyFont end,
+			set = function(value) Interface().minimapDifficultyFont = value MinimapModule.RefreshDifficulty() end },
+		{ label = 'Size', min = 8, max = 24, step = 1,
+			get = function() return Interface().minimapDifficultySize end,
+			set = function(value) Interface().minimapDifficultySize = value MinimapModule.RefreshDifficulty() end },
+	} }, TextPlace('minimapDifficulty', MinimapModule.RefreshDifficulty)
+end
+
+local function SetDifficultyStyle(value)
+	Interface().minimapDifficultyStyle = value
+	MinimapModule.RefreshDifficulty()
+	railPage:Rebuild('text')
+end
+
 local function TextBoard(ui, parent, width)
 	local board = BUI.FullResetBoard(ui, ui.Board(parent, width, {
 		stacked = true,
@@ -1219,16 +1245,12 @@ local function TextBoard(ui, parent, width)
 		} },
 		{ get = function() return Interface().minimapZone == true end, set = function(value) Interface().minimapZone = value MinimapModule.RefreshZoneText() end },
 	}, RefreshPreview)
+	local look, place = DifficultyLook()
 	board:AddTools('Difficulty', 'Letters like M+10 or H25, or the instance banner', {
-		{ icon = 'text', title = 'Difficulty', options = {
-			{ label = 'Font', entries = fonts, width = MENU_WIDTH,
-				get = function() return Interface().minimapDifficultyFont end,
-				set = function(value) Interface().minimapDifficultyFont = value MinimapModule.RefreshDifficulty() end },
-			{ label = 'Size', min = 8, max = 24, step = 1, get = function() return Interface().minimapDifficultySize end, set = function(value) Interface().minimapDifficultySize = value MinimapModule.RefreshDifficulty() end },
-		} },
-		TextPlace('minimapDifficulty', MinimapModule.RefreshDifficulty),
+		look,
+		place,
 		{ title = 'Difficulty', options = {
-			{ label = 'Show as', entries = DIFFICULTY_STYLES, get = function() return Interface().minimapDifficultyStyle end, set = function(value) Interface().minimapDifficultyStyle = value MinimapModule.RefreshDifficulty() end },
+			{ label = 'Show as', entries = DIFFICULTY_STYLES, get = function() return Interface().minimapDifficultyStyle end, set = SetDifficultyStyle },
 		} },
 		{ get = function() return not Interface().minimapHideDifficulty end, set = function(value) Interface().minimapHideDifficulty = not value MinimapModule.RefreshDifficulty() end },
 	}, RefreshPreview)

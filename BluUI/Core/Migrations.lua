@@ -1,6 +1,6 @@
 local _, BUI = ...
 
-local PROFILE_MIGRATION_VERSION = 43
+local PROFILE_MIGRATION_VERSION = 44
 
 local SECTIONS = { 'party', 'raid' }
 local UNITS = { 'player', 'target', 'targettarget', 'focus', 'focustarget', 'pet', 'boss', 'arena', 'party' }
@@ -751,6 +751,15 @@ Step('_lootIconsOnBar', function(profile)
 	end
 	for _, name in ipairs({ 'LibDBIcon10_BluUI', 'LibDBIcon10_BluUILoot' }) do
 		if not placed[name] then first.items[#first.items + 1] = name end
+	end
+end)
+
+-- the icon used to share its spot with the letters
+Step('_difficultyIconSpot', function(profile)
+	local interface = profile.interface
+	if not interface or interface.minimapDifficultyStyle ~= 'icon' then return end
+	for _, part in ipairs({ 'Anchor', 'X', 'Y' }) do
+		interface['minimapDifficultyIcon' .. part] = interface['minimapDifficulty' .. part]
 	end
 end)
 
