@@ -13,7 +13,8 @@ local AVATAR_X = 19
 local NAME_X = 63
 local SECTION_PAD = 32
 local STACK_PAD = 24
-local CAPTION_SIZE = 10
+local CAPTION_SIZE = 11
+local CAPTION_LINE_GAP = 12
 local ROW_GAP = 1
 Layout.ROW_GAP = ROW_GAP
 local TITLE_DROP = 2
@@ -125,7 +126,7 @@ function Section:Place(y, panelHeight)
 end
 
 function Layout.TableKit(window)
-	local kit = { ROW_INSET = ROW_INSET, AVATAR_X = AVATAR_X, NAME_X = NAME_X, STACK_TITLE_TOP = STACK_PAD + TITLE_DROP }
+	local kit = { ROW_INSET = ROW_INSET, AVATAR_X = AVATAR_X, NAME_X = NAME_X }
 
 	function kit.Bind(region, update) return window:Bind(region, update) end
 
@@ -141,6 +142,14 @@ function Layout.TableKit(window)
 
 	function kit.Height(label)
 		return math.ceil(label:GetStringHeight())
+	end
+
+	-- runs on from a title, whoever asks for it says where it stops
+	function kit.CaptionLine(parent, label)
+		local line = window:Fill(parent, 'captionLine', 'ARTWORK')
+		line:SetPoint('LEFT', label, 'RIGHT', CAPTION_LINE_GAP, 0)
+		Widget.HairlineHeight(line)
+		return line
 	end
 
 	function kit.Glyph(parent, name, size, role, layer)
@@ -777,8 +786,37 @@ function Layout.TableKit(window)
 		local section = setmetatable({ window = window, frame = frame, rows = {}, buttons = {}, panelWidth = width - panelX, pad = pad, headHeight = spec.columns and TABLE_HEAD or nil }, Section)
 
 		local caption = spec.title and (spec.title:find('|', 1, true) and spec.title or spec.title:upper())
-		local title = kit.Text(frame, caption, CAPTION_SIZE, 'muted', nil, 'title')
+		local title = kit.Text(frame, caption, CAPTION_SIZE, 'text', nil, 'title')
 		title:SetPoint('TOPLEFT', 0, -(pad + TITLE_DROP))
+
+		-- as tall as the title, or the line hangs crooked
+		local strip = CreateFrame('Frame', nil, frame)
+		strip:SetPoint('TOPLEFT', title)
+		strip:SetPoint('BOTTOMLEFT', title)
+		strip:SetWidth(width)
+		local line = stacked and spec.title and kit.CaptionLine(strip, title)
+
+		-- stops before the buttons and the reset link
+		function section:EndTitleLine()
+			if not line then return end
+			local room = 0
+			for _, button in ipairs(self.buttons) do room = room + button:GetWidth() + BUTTON_GAP end
+			if self.titleLink and self.titleLink:IsShown() then room = room + self.titleLink:GetWidth() + BUTTON_GAP end
+			if room > 0 then room = room - BUTTON_GAP + CAPTION_LINE_GAP end
+			line:SetPoint('RIGHT', strip, 'RIGHT', -room, 0)
+		end
+
+		function section:AddTitleLink(link)
+			self.titleLink = link
+			if self.buttons[1] then
+				link:SetPoint('RIGHT', self.buttons[1], 'LEFT', -BUTTON_GAP, 0)
+			else
+				link:SetPoint('TOPRIGHT', 0, -(pad + TITLE_DROP))
+			end
+			link:HookScript('OnShow', function() self:EndTitleLine() end)
+			link:HookScript('OnHide', function() self:EndTitleLine() end)
+			self:EndTitleLine()
+		end
 
 		for _, buttonSpec in ipairs(spec.buttons or {}) do
 			section.buttons[#section.buttons + 1] = kit.Button(frame, buttonSpec.text, buttonSpec.style, buttonSpec.onClick, buttonSpec.icon, buttonSpec.active)
@@ -831,6 +869,7 @@ function Layout.TableKit(window)
 			self.panelTop = stacked and (pad + leftHeight + (leftHeight > 0 and STACK_GAP or 0)) or pad
 			panel:ClearAllPoints()
 			panel:SetPoint('TOPLEFT', panelX, -self.panelTop)
+			self:EndTitleLine()
 		end
 		section:Measure()
 		if spec.columns then

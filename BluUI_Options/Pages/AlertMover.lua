@@ -221,7 +221,7 @@ local function ResetLinkBoard(ui, board, allText, readShipped)
 		rows[#rows + 1] = { entries = entries, after = after, link = ResetLink(ui, label:GetParent(), 'Reset', Reset, IsChanged, BesideLabel) }
 		if #rows == 2 and CanResetAll() then
 			allLink = ResetLink(ui, board.frame, allText, ResetAll, AnyChanged)
-			allLink:SetPoint('TOPRIGHT', board.frame, 'TOPRIGHT', 0, -ui.STACK_TITLE_TOP)
+			board:AddTitleLink(allLink)
 		end
 	end
 
