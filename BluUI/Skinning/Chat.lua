@@ -1,83 +1,100 @@
 local _, BUI = ...
+
 local IsSecret = BUI.Tools.IsSecretValue
-
-local tconcat = table.concat
-local find = string.find
-
-local BUILib = BluUI.BUILibClient
-local Skin3 = BUILib.Skin
+local BUILib = BUI.BUILibClient
 local Skin = BUI.Skinning
-local SELECTED, MUTED, HoverColor = Skin.SELECTED_COLOR, Skin.MUTED_COLOR, Skin.HoverColor
-local sharedMedia = LibStub('LibSharedMedia-3.0')
+local SharedMedia = LibStub('LibSharedMedia-3.0')
 local GLOBAL_OPTION = BUI.C.GLOBAL_OPTION
+local SELECTED, MUTED, IDLE = Skin.SELECTED_COLOR, Skin.MUTED_COLOR, Skin.GLYPH_IDLE
 
-local SIZER_IDLE_ALPHA = 0.55
-local HISTORY_CAP = 64
-local EDGES = { 'top', 'bottom', 'left', 'right' }
+local BUTTON = { size = 22, icon = 12, hover = { 1, 1, 1, 0.12 } }
+local TABS = { strata = 'MEDIUM', lift = 10, textPad = 4, lineHeight = 2, linePad = 3 }
+local GUTTER, SIZER = 10, 16
+local MAX_HISTORY = 64
 
-local FLAG_OPTIONS = {
+local OUTLINES = {
 	{ value = '', text = 'None' },
 	{ value = 'OUTLINE', text = 'Outline' },
 	{ value = 'THICKOUTLINE', text = 'Thick Outline' },
 	{ value = 'OUTLINE, MONOCHROME', text = 'Monochrome' },
 }
-local EDITBOX_OPTIONS = {
+local EDIT_BOX_CHOICES = {
 	{ value = 'BOTTOM', text = 'Below Chat' },
 	{ value = 'TOP', text = 'Above Chat' },
 	{ value = 'INSIDE_BOTTOM', text = 'Inside Bottom' },
 	{ value = 'INSIDE_TOP', text = 'Inside Top' },
 }
-local TAB_STYLE_OPTIONS = {
+local BUTTON_SPOTS = {
+	{ value = 'TABS', text = 'In the tab line' },
+	{ value = 'RIGHT', text = 'Right side' },
+	{ value = 'LEFT', text = 'Left side' },
+	{ value = 'TOP', text = 'Above' },
+	{ value = 'BOTTOM', text = 'Below' },
+}
+local TAB_STYLES = {
 	{ value = 'UNDERLINE', text = 'Underline' },
 	{ value = 'FILL', text = 'Filled' },
 	{ value = 'TEXT', text = 'Text Only' },
 }
-local TIMESTAMP_OPTIONS = {
+local TIMESTAMPS = {
 	{ value = '%H:%M', text = '14:30' },
 	{ value = '[%H:%M]', text = '[14:30]' },
 	{ value = '%H:%M:%S', text = '14:30:55' },
 	{ value = '%I:%M', text = '02:30' },
 	{ value = '%I:%M %p', text = '02:30 PM' },
 }
-local CHANNEL_ABBR = {
-	['LookingForGroup'] = 'LFG', ['LocalDefense'] = 'Defense',
-	['General'] = 'Gen', ['Services'] = 'Svc',
+
+-- which edge of the edit box goes on which edge of the chat
+local EDIT_BOX_EDGES = {
+	TOP = { 'BOTTOM', 'TOP' },
+	BOTTOM = { 'TOP', 'BOTTOM' },
+	INSIDE_TOP = { 'TOP', 'TOP' },
+	INSIDE_BOTTOM = { 'BOTTOM', 'BOTTOM' },
+}
+-- same for the buttons, then which way they stand off
+local BUTTON_EDGES = {
+	RIGHT = { 'TOPLEFT', 'TOPRIGHT', 1, 0 },
+	LEFT = { 'TOPRIGHT', 'TOPLEFT', -1, 0 },
+	TOP = { 'BOTTOMRIGHT', 'TOPRIGHT', 0, 1 },
+	BOTTOM = { 'TOPRIGHT', 'BOTTOMRIGHT', 0, -1 },
+}
+local OPPOSITE = { RIGHT = 'LEFT', LEFT = 'RIGHT', TOP = 'BOTTOM', BOTTOM = 'TOP' }
+local OLD_EDIT_BOX_NAMES = { ABOVE = 'TOP', BELOW = 'BOTTOM' }
+
+local SHORT_CHANNELS = { LookingForGroup = 'LFG', LocalDefense = 'Defense', General = 'Gen', Services = 'Svc' }
+local LINKS_WITH_TIPS = {
+	item = true, spell = true, enchant = true, talent = true, quest = true,
+	achievement = true, currency = true, keystone = true, mount = true,
+}
+local URL_CHARACTERS = '[%w_%./~%%%?&=#:;,@!*$%-+()]'
+local URL_PATTERNS = {
+	'(%a[%w%.+-]+://' .. URL_CHARACTERS .. '+)',
+	'(www%.' .. URL_CHARACTERS .. '+)',
+	'([%w%-_]+%.[%w%-_]+%.?[%w%-_]+/' .. URL_CHARACTERS .. '*)',
+}
+local ESCAPE_CLOSERS = { T = '|t', A = '|a', K = '|k' }
+
+local OTHER_CHAT_ADDONS = { 'Chattynator', 'Prat-3.0', 'Glass', 'ls_Glass' }
+local HIDDEN_WITH_CHAT = {
+	'GeneralDockManager', 'QuickJoinToastButton', 'ChatFrameMenuButton',
+	'ChatFrameChannelButton', 'TextToSpeechButtonFrame', 'CombatLogQuickButtonFrame_Custom',
+}
+local STATE_ART = { 'GetNormalTexture', 'GetPushedTexture', 'GetDisabledTexture', 'GetHighlightTexture' }
+local FRIENDS_ART = {
+	FriendsButton = 'quickjoin-button-friendslist-up',
+	QueueButton = 'quickjoin-button-quickjoin-up',
+	FlashingLayer = 'quickjoin-button-quickjoin-up',
 }
 
-local HOVER_LINK_TYPES = {
-	item = true, spell = true, enchant = true, talent = true,
-	quest = true, achievement = true, currency = true, keystone = true,
-	mount = true,
-}
-
-local SCROLL_GUTTER = 10
-local BUTTON_SIZE = 30
-local BUTTON_ICON_SIZE = 15
-local BUTTON_SPACING = 4
-local BUTTON_OFFSET = 5
-local BUTTON_FILL = { 0.08, 0.08, 0.1, 0.94 }
-local BUTTON_HOVER = { 0.2, 0.2, 0.25, 1 }
-local BUTTON_EDGE = { 0, 0, 0, 1 }
-local TAB_TEXT_PAD = 4
-local TAB_LINE_HEIGHT = 2
-local TAB_LINE_PAD = 3
-local TAB_FILL_SELECTED_ALPHA = 0.14
-local TAB_FILL_IDLE_ALPHA = 0.28
-local TAB_HOVER_ALPHA = 0.05
-local TAB_PULSE_HALF_PERIOD = math.pi / 5
-local BUTTON_IDLE = Skin.GLYPH_IDLE
--- blizzard buttons wearing our look right now
-local dressedButtons = {}
-local chatPanel, buttonColumn, panelSquare, sizer, fader, copyWindow, mover
-local UpdateMover, UpdateSizer, ApplyMsgFontSize, LayoutButtons
-local skinnedTabs = {}
-local skinnedFrames = {}
-local fadeState = { alpha = 1, lastActive = 0 }
-local StartFader, StopFader
-local conflict
-local TARGET_TELL_COMMANDS = { ['/t '] = true }
-local TAB_STRATA = 'MEDIUM'
-local TAB_LEVEL_LIFT = 10
+local panel, buttonBar, mover, sizer, copyWindow
+local frames, tabs = {}, {}
+local dressed = {}
+local isPlacing, isChatHidden, isConflicted, tabsMoved = false, false, false, false
+local shownBefore = {}
+local fader = CreateFrame('Frame')
+local fade = { alpha = 1, target = 1, lastActive = 0, waited = 0 }
+local LayoutButtons
+local LayoutButtonsLater = BUI.Dispatcher.New(function() LayoutButtons() end)
 
 local context = Skin.Define('chat', {
 	name = 'Chat',
@@ -87,64 +104,59 @@ local context = Skin.Define('chat', {
 })
 local Hook, Enabled = context.Hook, context.Enabled
 
-local function LiftTab(tab, level)
-	tab:SetFrameStrata(TAB_STRATA)
-	tab:SetFrameLevel(level)
-end
-
-local function GetConfig()
+local function Settings()
 	return BUI.GetDB().skinning.chatSettings
 end
 
-local function Reader(key)
-	return function() return GetConfig()[key] end
-end
-
-local function BGColor()
-	local config = GetConfig()
-	local color = config.bgColor
-	return color[1], color[2], color[3], config.bgAlpha
-end
-
-local function EditBoxBGColor()
-	local red, green, blue = BGColor()
-	return red, green, blue, 1
+local function PanelColor()
+	local settings = Settings()
+	local red, green, blue = unpack(settings.bgColor)
+	return red, green, blue, settings.bgAlpha
 end
 
 local function BorderColor()
-	local config = GetConfig()
-	if not config.showBorder then return 0, 0, 0, 0 end
-	local color = config.borderColor
-	return color[1], color[2], color[3], 1
+	local settings = Settings()
+	if not settings.showBorder then return 0, 0, 0, 0 end
+	local red, green, blue = unpack(settings.borderColor)
+	return red, green, blue, 1
 end
 
-local Config = setmetatable({}, { __index = function(_, key) return GetConfig()[key] end })
-
-local function ResolveFont()
-	local name = GetConfig().font
-	if name == GLOBAL_OPTION then return BUI.GetGlobalFont() end
-	return sharedMedia:Fetch('font', name, true) or BUI.GetGlobalFont()
+local function EditBoxSpot()
+	local spot = Settings().editboxPosition
+	return OLD_EDIT_BOX_NAMES[spot] or spot
 end
 
-local function EditBoxPos()
-	local position = GetConfig().editboxPosition
-	if position == 'BELOW' then return 'BOTTOM' elseif position == 'ABOVE' then return 'TOP' end
-	return position
+local function ChatFont()
+	local name = Settings().font
+	return name ~= GLOBAL_OPTION and SharedMedia:Fetch('font', name, true) or BUI.GetGlobalFont()
 end
 
-local function ApplyShadow(fontObject)
-	if Config.fontShadow then
-		fontObject:SetShadowColor(0, 0, 0, 1); fontObject:SetShadowOffset(1, -1)
-	else
-		fontObject:SetShadowColor(0, 0, 0, 0); fontObject:SetShadowOffset(0, 0)
-	end
+local function ApplyShadow(text)
+	local shadow = Settings().fontShadow and 1 or 0
+	text:SetShadowColor(0, 0, 0, shadow)
+	text:SetShadowOffset(shadow, -shadow)
 end
 
-local function ApplyChatFont(chatFrame, size)
-	size = size or Config.fontSize
-	BUI.SetFont(chatFrame, ResolveFont(), size, Config.fontFlags)
-	chatFrame:SetIndentedWordWrap(true)
-	SetChatWindowSize(chatFrame:GetID(), size)
+local function ApplyMessageFont(chat, size)
+	BUI.SetFont(chat, ChatFont(), size, Settings().fontFlags)
+	chat:SetIndentedWordWrap(true)
+	SetChatWindowSize(chat:GetID(), size)
+end
+
+local function ApplyMessageFonts()
+	for _, chat in ipairs(frames) do ApplyMessageFont(chat, Settings().fontSize) end
+end
+
+local function TabOf(chat)
+	return _G[chat:GetName() .. 'Tab']
+end
+
+local function SocialButtons()
+	return { ChatFrameMenuButton, QuickJoinToastButton }
+end
+
+local function VoiceButtons()
+	return { ChatFrameChannelButton, ChatFrameToggleVoiceDeafenButton, ChatFrameToggleVoiceMuteButton }
 end
 
 local function HideTexture(texture)
@@ -153,114 +165,158 @@ local function HideTexture(texture)
 	texture:SetAlpha(0)
 end
 
-local function StayHidden(frame, flag, shouldHide)
+-- Blizzard shows these again whenever it feels like it
+local function StayHidden(frame, flag, ShouldHide)
 	if frame[flag] then return end
 	frame[flag] = true
-	local function Reassert(shownFrame) if shouldHide(shownFrame) then shownFrame:Hide() end end
-	hooksecurefunc(frame, 'Show', Reassert)
-	hooksecurefunc(frame, 'SetShown', function(shownFrame, shown) if shown then Reassert(shownFrame) end end)
+	local function HideAgain()
+		if ShouldHide(frame) then frame:Hide() end
+	end
+	hooksecurefunc(frame, 'Show', HideAgain)
+	hooksecurefunc(frame, 'SetShown', function(_, shown)
+		if shown then HideAgain() end
+	end)
+end
+
+local function WantsHidden(frame)
+	return frame._buiWantHidden
+end
+
+local function ManageHidden(frame, hidden)
+	StayHidden(frame, '_buiManageHook', WantsHidden)
+	frame._buiWantHidden = hidden
+	if hidden then
+		frame:Hide()
+	else
+		frame:Show()
+	end
 end
 
 local function Always() return true end
-local function WantsHidden(frame) return frame._buiWantHidden end
 
-local function ManageHidden(frame, shouldHide)
-	StayHidden(frame, '_buiManageHook', WantsHidden)
-	frame._buiWantHidden = shouldHide
-	if shouldHide then frame:Hide() else frame:Show() end
-end
+local graveyard = CreateFrame('Frame')
+graveyard:Hide()
 
-local HIDDEN_PARENT = CreateFrame('Frame')
-HIDDEN_PARENT:Hide()
-local function Kill(frame)
-	if frame._buiKilled then return end
+local function Bury(frame)
 	frame:UnregisterAllEvents()
 	frame:Hide()
 	StayHidden(frame, '_buiKilled', Always)
-	frame:SetParent(HIDDEN_PARENT)
+	frame:SetParent(graveyard)
 end
 
-local function NormalizeGeometry(chat)
-	local left, bottom = chat:GetLeft(), chat:GetBottom()
-	if not left or not bottom or IsSecret(left) or IsSecret(bottom) then return end
-	local pixel = BUI.Pixel.PixelSizeFor(chat, 1)
-	local width, height = chat:GetSize()
-	local restoring = chat._buiRestoringGeo
-	chat._buiRestoringGeo = true
-	chat:SetSize(BUILib.Widget.SnapX(width, pixel), BUILib.Widget.SnapX(height, pixel))
-	chat:ClearAllPoints()
-	chat:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', BUILib.Widget.SnapX(left, pixel), BUILib.Widget.SnapY(bottom, pixel))
-	chat._buiRestoringGeo = restoring
+local function SavedGeometry()
+	local geometry = BUI.GetDB().chatGeometry
+	return geometry and geometry.w and geometry
 end
 
-local function RecordGeometry(chat, geometry)
-	geometry.w, geometry.h = chat:GetSize()
-	local point, _, relativePoint, x, y = chat:GetPoint(1)
+local function RecordGeometry(geometry)
+	local point, _, relativePoint, x, y = ChatFrame1:GetPoint(1)
+	geometry.w, geometry.h = ChatFrame1:GetSize()
 	geometry.point, geometry.relPoint, geometry.x, geometry.y = point, relativePoint, x, y
 end
 
-local function SaveGeometry(chat)
+local function SnapToPixels()
+	local chat = ChatFrame1
+	local left, bottom = chat:GetLeft(), chat:GetBottom()
+	if not left or not bottom or IsSecret(left) or IsSecret(bottom) then return end
+	local Widget = BUILib.Widget
+	local pixel = BUI.Pixel.PixelSizeFor(chat, 1)
+	local width, height = chat:GetSize()
+	chat:SetSize(Widget.SnapX(width, pixel), Widget.SnapY(height, pixel))
+	chat:ClearAllPoints()
+	chat:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', Widget.SnapX(left, pixel), Widget.SnapY(bottom, pixel))
+end
+
+local function SaveGeometry()
+	local chat = ChatFrame1
 	if chat:GetNumPoints() > 1 then return end
-	NormalizeGeometry(chat)
+	isPlacing = true
+	SnapToPixels()
+	isPlacing = false
+
 	local db = BUI.GetDB()
 	db.chatGeometry = db.chatGeometry or {}
-	RecordGeometry(chat, db.chatGeometry)
+	RecordGeometry(db.chatGeometry)
 	FCF_SavePositionAndDimensions(chat)
 	chat:SetClampRectInsets(0, 0, 0, 0)
 	BUI.Datatext.Apply()
 end
 
-local function GeometryMatches()
-	local chat = ChatFrame1
-	local geometry = BUI.GetDB().chatGeometry
-	if not geometry or not geometry.w then return true end
+local function IsClose(first, second)
+	return math.abs(first - second) < 0.5
+end
+
+local function IsWhereSaved()
+	local chat, geometry = ChatFrame1, SavedGeometry()
+	if not geometry then return true end
 	if chat:GetNumPoints() ~= 1 then return false end
 	local point, relativeTo, relativePoint, x, y = chat:GetPoint(1)
-	if point ~= geometry.point or relativePoint ~= (geometry.relPoint or geometry.point) or relativeTo ~= UIParent then return false end
+	if relativeTo ~= UIParent or point ~= geometry.point or relativePoint ~= (geometry.relPoint or point) then return false end
 	local width, height = chat:GetSize()
-	return math.abs(width - geometry.w) < 0.5 and math.abs(height - geometry.h) < 0.5
-		and math.abs(x - (geometry.x or 0)) < 0.5 and math.abs(y - (geometry.y or 0)) < 0.5
+	return IsClose(width, geometry.w) and IsClose(height, geometry.h) and IsClose(x, geometry.x or 0) and IsClose(y, geometry.y or 0)
 end
 
 local function RestoreGeometry()
-	local chat = ChatFrame1
-	chat._buiRestoringGeo = true
+	local chat, geometry = ChatFrame1, SavedGeometry()
 	chat:SetClampRectInsets(0, 0, 0, 0)
-	local geometry = BUI.GetDB().chatGeometry
-	if not geometry or not geometry.w then chat._buiRestoringGeo = false return end
+	if not geometry then return end
+	isPlacing = true
 	chat:SetUserPlaced(true)
 	chat:SetSize(geometry.w, geometry.h)
 	if geometry.point then
 		chat:ClearAllPoints()
 		chat:SetPoint(geometry.point, UIParent, geometry.relPoint or geometry.point, geometry.x or 0, geometry.y or 0)
-		NormalizeGeometry(chat)
-		RecordGeometry(chat, geometry)
+		SnapToPixels()
+		RecordGeometry(geometry)
 	end
-	chat._buiRestoringGeo = false
+	isPlacing = false
 end
 
-local function NormalizeDock()
-	local dock, chat = GeneralDockManager, ChatFrame1
-	local height = Config.insetTop
+local function LiftFrame(frame, level)
+	frame:SetFrameStrata(TABS.strata)
+	frame:SetFrameLevel(level)
+end
+
+-- the grip has the corner while the chat is unlocked
+local function HasSizer()
+	return Settings().showSizer and not Settings().locked
+end
+
+local function TabLineInset()
+	return HasSizer() and SIZER + 5 or 4
+end
+
+-- the tabs stop where the buttons start
+local function PlaceDockEnd()
+	local settings, room = Settings(), 0
+	if settings.buttonSpot == 'TABS' and buttonBar then
+		room = math.max(buttonBar:GetWidth() + TabLineInset() - settings.insetX - GUTTER + 4, 0)
+	end
+	GeneralDockManager:SetPoint('BOTTOMRIGHT', ChatFrame1, 'TOPRIGHT', -room, 0)
+end
+
+local function PlaceDock()
+	local dock, height = GeneralDockManager, Settings().insetTop
+	local scroll = dock.scrollFrame
 	dock:ClearAllPoints()
-	dock:SetPoint('BOTTOMLEFT', chat, 'TOPLEFT', 0, 0)
-	dock:SetPoint('BOTTOMRIGHT', chat, 'TOPRIGHT', 0, 0)
+	dock:SetPoint('BOTTOMLEFT', ChatFrame1, 'TOPLEFT', 0, 0)
+	PlaceDockEnd()
 	dock:SetHeight(height)
-	local level = chat:GetFrameLevel() + TAB_LEVEL_LIFT
-	dock:SetFrameStrata(TAB_STRATA)
-	dock:SetFrameLevel(level)
-	local scrollFrame = dock.scrollFrame
-	scrollFrame:SetHeight(height)
-	scrollFrame:SetFrameStrata(TAB_STRATA)
-	scrollFrame:SetFrameLevel(level + 1)
-	local scrollChild = scrollFrame.child
-	scrollChild:SetHeight(height)
-	scrollChild:SetFrameStrata(TAB_STRATA)
-	scrollChild:SetFrameLevel(level + 2)
-	for tabIndex = 1, #skinnedTabs do LiftTab(skinnedTabs[tabIndex], level + 3) end
+	scroll:SetHeight(height)
+	scroll.child:SetHeight(height)
+
+	local level = ChatFrame1:GetFrameLevel() + TABS.lift
+	LiftFrame(dock, level)
+	LiftFrame(scroll, level + 1)
+	LiftFrame(scroll.child, level + 2)
+	for _, tab in ipairs(tabs) do LiftFrame(tab, level + 3) end
 end
 
-StaticPopupDialogs['BUI_CHAT_URL'] = {
+local function CloseUrlPopup(editBox)
+	editBox:GetParent():Hide()
+end
+
+StaticPopupDialogs.BUI_CHAT_URL = {
 	text = 'Press Ctrl+C to copy the link:',
 	button1 = CLOSE,
 	hasEditBox = true,
@@ -269,168 +325,110 @@ StaticPopupDialogs['BUI_CHAT_URL'] = {
 	whileDead = true,
 	hideOnEscape = true,
 	preferredIndex = 3,
-	OnShow = function(self, data)
-		local editBox = self:GetEditBox()
-		editBox:SetText(data); editBox:SetFocus(); editBox:HighlightText()
+	OnShow = function(popup, url)
+		local editBox = popup:GetEditBox()
+		editBox:SetText(url)
+		editBox:SetFocus()
+		editBox:HighlightText()
 	end,
-	EditBoxOnEscapePressed = function(self) self:GetParent():Hide() end,
-	EditBoxOnEnterPressed = function(self) self:GetParent():Hide() end,
+	EditBoxOnEscapePressed = CloseUrlPopup,
+	EditBoxOnEnterPressed = CloseUrlPopup,
 }
 
-local function RegisterURLHandler()
+local function RegisterUrlLinks()
 	if LinkUtil.IsLinkHandlerRegistered('url') then return end
 	LinkUtil.RegisterLinkHandler('url', function(link)
 		StaticPopup_Show('BUI_CHAT_URL', nil, nil, link:sub(5))
 	end)
 end
 
-local function LinkifyPlain(text, wrap)
-	local out
-	out = gsub(text, '(%a[%w%.+-]+://[%w_%./~%%%?&=#:;,@!*$%-+()]+)', wrap)
-	if out ~= text then return out end
-	out = gsub(text, '(www%.[%w_%./~%%%?&=#:;,@!*$%-+()]+)', wrap)
-	if out ~= text then return out end
-	out = gsub(text, '([%w%-_]+%.[%w%-_]+%.?[%w%-_]+/[%w_%./~%%%?&=#:;,@!*$%-+()]*)', wrap)
-	if out ~= text then return out end
-	return text
-end
-
-local function LinkifyURLs(text, config)
-	if not (find(text, 'www.', 1, true) or find(text, '/', 1, true)) then return text end
-	local color = config.urlColor
-	local wrap = '|cff' .. BUI.Hex(color[1], color[2], color[3]) .. '|Hurl:%1|h[%1]|h|r'
-	if not find(text, '|', 1, true) then return LinkifyPlain(text, wrap) end
-
-	local parts, position, textLength = {}, 1, #text
-	while position <= textLength do
-		local pipe = find(text, '|', position, true)
-		if not pipe then
-			parts[#parts + 1] = LinkifyPlain(text:sub(position), wrap)
-			break
-		end
-		if pipe > position then parts[#parts + 1] = LinkifyPlain(text:sub(position, pipe - 1), wrap) end
-		local marker = text:sub(pipe + 1, pipe + 1)
-		local segmentEnd
-		if marker == 'H' then
-			segmentEnd = select(2, find(text, '^|H.-|h.-|h', pipe))
-		elseif marker == 'c' then
-			if text:sub(pipe + 2, pipe + 2) == 'n' then
-				segmentEnd = find(text, ':', pipe, true)
-			else
-				segmentEnd = pipe + 9
-			end
-		elseif marker == 'T' then
-			segmentEnd = select(2, find(text, '|t', pipe + 2, true))
-		elseif marker == 'A' then
-			segmentEnd = select(2, find(text, '|a', pipe + 2, true))
-		elseif marker == 'K' then
-			segmentEnd = select(2, find(text, '|k', pipe + 2, true))
-		else
-			segmentEnd = pipe + 1
-		end
-		if not segmentEnd or segmentEnd > textLength then segmentEnd = textLength end
-		parts[#parts + 1] = text:sub(pipe, segmentEnd)
-		position = segmentEnd + 1
-	end
-	return tconcat(parts)
-end
-
-local channelConfig
-
-local function ShortChannel(head, label, tail)
-	if channelConfig.hideChannelNumbers then
-		label = gsub(label, '^(%[)%d+%.%s*', '%1')
-	end
-	if channelConfig.abbreviateChannels then
-		label = gsub(label, '^%[(%d*%.?%s*)([%a]+)%s*%-%s*[^%]]-%]$', '[%1%2]')
-		local prefix, name = label:match('^(%[%d*%.?%s*)(%a+)%]$')
-		local abbreviation = CHANNEL_ABBR[name]
-		if abbreviation then label = prefix .. abbreviation .. ']' end
-	end
-	return head .. label .. tail
-end
-
-local function ProcessChannels(text, config)
-	if not (config.hideChannelNumbers or config.abbreviateChannels) then return text end
-	channelConfig = config
-	return (gsub(text, '(|Hchannel:[^|]*|h)(%[[^%]]*%])(|h)', ShortChannel))
-end
-
-local function Measurer(chat)
-	local measure = chat._buiMeasure
-	if not measure then
-		measure = chat:CreateFontString(nil, 'BACKGROUND')
-		measure:Hide()
-		measure:SetNonSpaceWrap(true)
-		chat._buiMeasure = measure
-	end
-	BUI.SetFont(measure, chat:GetFont())
-	return measure
-end
-
-local ValidStampFormat
+local DecorateMessage
 do
-	local lastCheckedFormat, lastFormatValid
+	local function ColorCode(color)
+		return '|cff' .. BUI.Hex(unpack(color))
+	end
 
-	function ValidStampFormat(formatString)
-		if formatString ~= lastCheckedFormat then
-			lastCheckedFormat = formatString
-			lastFormatValid = true
-			for spec in formatString:gmatch('%%(.?)') do
-				if not spec:find('^[aAbBcCdDeHIjMmnpRrSTtUuVWwXxYyZz%%]') then
-					lastFormatValid = false
-					break
-				end
-			end
+	local function LinkPlainText(text, link)
+		for _, pattern in ipairs(URL_PATTERNS) do
+			local linked, count = text:gsub(pattern, link)
+			if count > 0 then return linked end
 		end
-		return lastFormatValid
+		return text
+	end
+
+	-- last letter of whatever starts at this pipe: a link, a color, an icon
+	local function EscapeEnd(text, pipe)
+		local kind = text:sub(pipe + 1, pipe + 1)
+		if kind == 'H' then return select(2, text:find('^|H.-|h.-|h', pipe)) end
+		if kind == 'c' and text:sub(pipe + 2, pipe + 2) == 'n' then return (text:find(':', pipe, true)) end
+		if kind == 'c' then return pipe + 9 end
+		if ESCAPE_CLOSERS[kind] then return select(2, text:find(ESCAPE_CLOSERS[kind], pipe + 2, true)) end
+		return pipe + 1
+	end
+
+	local function LinkUrls(text)
+		if not text:find('www.', 1, true) and not text:find('/', 1, true) then return text end
+		local link = ColorCode(Settings().urlColor) .. '|Hurl:%1|h[%1]|h|r'
+		local parts, position = {}, 1
+		while position <= #text do
+			local pipe = text:find('|', position, true) or #text + 1
+			if pipe > position then table.insert(parts, LinkPlainText(text:sub(position, pipe - 1), link)) end
+			if pipe > #text then break end
+			local stop = math.min(EscapeEnd(text, pipe) or #text, #text)
+			table.insert(parts, text:sub(pipe, stop))
+			position = stop + 1
+		end
+		return table.concat(parts)
+	end
+
+	local function ShortChannel(head, label, tail)
+		local settings = Settings()
+		if settings.hideChannelNumbers then label = label:gsub('^(%[)%d+%.%s*', '%1') end
+		if settings.abbreviateChannels then
+			label = label:gsub('^%[(%d*%.?%s*)([%a]+)%s*%-%s*[^%]]-%]$', '[%1%2]')
+			local number, name = label:match('^(%[%d*%.?%s*)(%a+)%]$')
+			if SHORT_CHANNELS[name] then label = number .. SHORT_CHANNELS[name] .. ']' end
+		end
+		return head .. label .. tail
+	end
+
+	local function ShortenChannels(text)
+		local settings = Settings()
+		if not settings.hideChannelNumbers and not settings.abbreviateChannels then return text end
+		return (text:gsub('(|Hchannel:[^|]*|h)(%[[^%]]*%])(|h)', ShortChannel))
+	end
+
+	-- the format can come out of somebody's import, so anything can be in there
+	local function IsTimeFormat(format)
+		return not format:gsub('%%[aAbBcCdDeHIjMmnpRrSTtUuVWwXxYyZz%%]', ''):find('%', 1, true)
+	end
+
+	local function DecorateText(text)
+		local settings = Settings()
+		text = ShortenChannels(text)
+		if settings.urlCopy then text = LinkUrls(text) end
+		if settings.timestamps and IsTimeFormat(settings.timestampFormat) then
+			text = ColorCode(settings.timestampColor) .. date(settings.timestampFormat) .. '|r ' .. text
+		end
+		return text
+	end
+
+	function DecorateMessage(chat, text)
+		local entry = chat.historyBuffer:GetEntryAtIndex(1)
+		if not entry or entry.message ~= text then return end
+		local decorated = DecorateText(text)
+		if decorated == text then return end
+		entry.message = decorated
+		chat:MarkDisplayDirty()
 	end
 end
 
-local function HookAddMessage(frame)
-	if frame._buiAddMessage then return end
-	frame._buiAddMessage = true
-	Hook(frame, 'AddMessage', function(self, text)
-		if self ~= ChatFrame2 and type(text) == 'string' and not IsSecret(text) and text ~= '' then
-			local entry = self.historyBuffer:GetEntryAtIndex(1)
-			if entry and entry.message == text then
-				local config = GetConfig()
-				local newText = ProcessChannels(text, config)
-				if config.urlCopy then newText = LinkifyURLs(newText, config) end
-				if config.timestamps then
-					local stampFormat = config.timestampFormat
-					if ValidStampFormat(stampFormat) then
-						local stampColor = config.timestampColor
-						local prefix = '|cff' .. BUI.Hex(stampColor[1], stampColor[2], stampColor[3]) .. date(stampFormat) .. '|r '
-						newText = prefix .. newText
-					end
-				end
-				if newText ~= text then
-					entry.message = newText
-					self:MarkDisplayDirty()
-				end
-			end
-		end
-		self._buiSB._update()
-	end)
+local function OnMessage(chat, text)
+	if chat ~= ChatFrame2 and type(text) == 'string' and not IsSecret(text) and text ~= '' then DecorateMessage(chat, text) end
+	chat._buiSB.Update()
 end
 
-local function StripEscapes(text)
-	text = gsub(text, '|c%x%x%x%x%x%x%x%x|Hurl:(.-)|h.-|h|r', '%1')
-	text = gsub(text, '|Hurl:(.-)|h.-|h', '%1')
-	text = gsub(text, '|H.-|h(.-)|h', '%1')
-	text = gsub(text, ' ?|T.-|t', '')
-	text = gsub(text, ' ?|A.-|a', '')
-	text = gsub(text, '|K.-|k', '')
-	return text
-end
-
-local function Clamp01(value)
-	if value < 0 then return 0 elseif value > 1 then return 1 end
-	return value
-end
-
-local function CreateScrollBar(parent, model)
+local function ScrollBar(parent, spec)
 	local bar = CreateFrame('Frame', nil, parent)
 	bar:SetWidth(4)
 	local track = bar:CreateTexture(nil, 'ARTWORK')
@@ -438,260 +436,281 @@ local function CreateScrollBar(parent, model)
 	track:SetColorTexture(1, 1, 1, 0.05)
 
 	local thumb = CreateFrame('Frame', nil, bar)
-	thumb:SetPoint('LEFT'); thumb:SetPoint('RIGHT'); thumb:SetPoint('TOP')
 	thumb:SetHeight(20)
 	thumb:EnableMouse(true)
 	thumb:RegisterForDrag('LeftButton')
-	local thumbTexture = thumb:CreateTexture(nil, 'OVERLAY')
-	thumbTexture:SetAllPoints()
-	local function ThumbColor(active)
-		if active then
-			thumbTexture:SetColorTexture(SELECTED[1], SELECTED[2], SELECTED[3], 1)
-		else
-			thumbTexture:SetColorTexture(BUTTON_IDLE[1], BUTTON_IDLE[2], BUTTON_IDLE[3], 1)
-		end
-		thumbTexture:SetAlpha(active and 0.9 or 0.55)
-	end
-	ThumbColor(false)
+	local fill = thumb:CreateTexture(nil, 'OVERLAY')
+	fill:SetAllPoints()
+	local isDragging, isStale = false, false
 
-	local function PlaceThumb(fraction, usable)
+	local function LightThumb(active)
+		local red, green, blue = unpack(active and SELECTED or IDLE)
+		fill:SetColorTexture(red, green, blue, 1)
+		fill:SetAlpha(active and 0.9 or 0.55)
+	end
+
+	local function PlaceThumb(offset)
 		thumb:ClearAllPoints()
-		thumb:SetPoint('LEFT'); thumb:SetPoint('RIGHT')
-		thumb:SetPoint('TOP', bar, 'TOP', 0, -fraction * usable)
+		thumb:SetPoint('LEFT')
+		thumb:SetPoint('RIGHT')
+		thumb:SetPoint('TOP', bar, 'TOP', 0, -offset)
 	end
 
-	local function Update()
+	function bar.Update()
+		-- chat keeps talking in tabs nobody has open
+		if not bar:IsVisible() then return end
 		local trackHeight = bar:GetHeight()
-		local unchanged = model.Unchanged and model.Unchanged(trackHeight)
-		if unchanged and not thumb._drag then return end
-		if trackHeight <= 1 then thumb:Hide() return end
-		local ratio, fraction = model.Read()
-		if not ratio then thumb:Hide() return end
-		thumb:Show()
-		local thumbHeight = max(model.minThumb, min(trackHeight, trackHeight * ratio))
-		thumb:SetHeight(thumbHeight)
-		if not thumb._drag then PlaceThumb(fraction, trackHeight - thumbHeight) end
-	end
-	bar._update = Update
+		local isSame = spec.IsSame and spec.IsSame(trackHeight)
+		if isSame and not isStale then return end
+		isStale = isDragging
 
-	thumb:SetScript('OnEnter', function() ThumbColor(true) end)
-	thumb:SetScript('OnLeave', function() if not thumb._drag then ThumbColor(false) end end)
-	local function Drag(self)
-		local trackHeight, thumbHeight = bar:GetHeight(), self:GetHeight()
-		local usable = trackHeight - thumbHeight
-		if usable <= 0 then return end
-		local _, cursorY = GetCursorPosition()
-		local fraction = Clamp01((bar:GetTop() - cursorY / bar:GetEffectiveScale() - thumbHeight / 2) / usable)
-		model.Seek(fraction)
-		PlaceThumb(fraction, usable)
+		local ratio, fraction
+		if trackHeight > 1 then ratio, fraction = spec.Read() end
+		thumb:SetShown(ratio ~= nil)
+		if not ratio then return end
+		local height = math.max(spec.minThumb, math.min(trackHeight, trackHeight * ratio))
+		thumb:SetHeight(height)
+		if not isDragging then PlaceThumb(fraction * (trackHeight - height)) end
 	end
-	thumb:SetScript('OnDragStart', function(self)
-		self._drag = true
-		ThumbColor(true)
-		self:SetScript('OnUpdate', Drag)
-	end)
-	thumb:SetScript('OnDragStop', function(self)
-		self._drag = false
-		self:SetScript('OnUpdate', nil)
-		ThumbColor(false)
-		Update()
+
+	local function FollowCursor()
+		local height = thumb:GetHeight()
+		local room = bar:GetHeight() - height
+		if room <= 0 then return end
+		local _, cursorY = GetCursorPosition()
+		local fraction = math.clamp((bar:GetTop() - cursorY / bar:GetEffectiveScale() - height / 2) / room, 0, 1)
+		spec.Seek(fraction)
+		PlaceThumb(fraction * room)
+	end
+
+	local function Drag(dragging)
+		isDragging, isStale = dragging, true
+		LightThumb(dragging)
+		thumb:SetScript('OnUpdate', dragging and FollowCursor or nil)
+	end
+
+	LightThumb(false)
+	PlaceThumb(0)
+	bar:SetScript('OnShow', bar.Update)
+	thumb:SetScript('OnEnter', function() LightThumb(true) end)
+	thumb:SetScript('OnLeave', function() LightThumb(isDragging) end)
+	thumb:SetScript('OnDragStart', function() Drag(true) end)
+	thumb:SetScript('OnDragStop', function()
+		Drag(false)
+		bar.Update()
 	end)
 	return bar
 end
 
-local function GetCopyWindow()
-	if copyWindow then return copyWindow end
-	local window = CreateFrame('Frame', 'BUI_ChatCopy', UIParent)
-	window:SetSize(580, 420)
-	window:SetPoint('CENTER')
-	window:SetFrameStrata('DIALOG')
-	window:EnableMouse(true)
-	window:SetMovable(true)
-	window:RegisterForDrag('LeftButton')
-	window:SetScript('OnDragStart', window.StartMoving)
-	window:SetScript('OnDragStop', window.StopMovingOrSizing)
-	window:Hide()
-	table.insert(UISpecialFrames, 'BUI_ChatCopy')
-	Skin3.Backdrop(window, { bg = { 0.05, 0.05, 0.05, 0.96 }, border = { 0, 0, 0, 1 } })
+local ToggleCopyWindow
+do
+	local function StripEscapes(text)
+		text = text:gsub('|c%x%x%x%x%x%x%x%x|Hurl:(.-)|h.-|h|r', '%1')
+		text = text:gsub('|Hurl:(.-)|h.-|h', '%1')
+		text = text:gsub('|H.-|h(.-)|h', '%1')
+		text = text:gsub(' ?|T.-|t', '')
+		text = text:gsub(' ?|A.-|a', '')
+		text = text:gsub('|K.-|k', '')
+		return text
+	end
 
-	local title = window:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(title, BUILib.Font, 14, '')
-	title:SetPoint('TOPLEFT', 14, -12)
-	title:SetText('Copy Chat')
-	title:SetTextColor(1, 1, 1)
-
-	local close = CreateFrame('Button', nil, window)
-	close:SetSize(22, 22)
-	close:SetPoint('TOPRIGHT', -6, -6)
-	local closeGlyph = close:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(closeGlyph, BUILib.Font, 18, '')
-	closeGlyph:SetPoint('CENTER')
-	closeGlyph:SetText('×')
-	closeGlyph:SetTextColor(0.7, 0.7, 0.7)
-	close:SetScript('OnEnter', function() closeGlyph:SetTextColor(unpack(HoverColor())) end)
-	close:SetScript('OnLeave', function() closeGlyph:SetTextColor(0.7, 0.7, 0.7) end)
-	close:SetScript('OnClick', function() window:Hide() end)
-
-	local scroll = CreateFrame('ScrollFrame', 'BUI_ChatCopyScroll', window)
-	scroll:SetPoint('TOPLEFT', 14, -38)
-	scroll:SetPoint('BOTTOMRIGHT', -18, 14)
-	scroll:EnableMouseWheel(true)
-
-	local editBox = CreateFrame('EditBox', nil, scroll)
-	editBox:SetMultiLine(true)
-	editBox:SetMaxLetters(0)
-	editBox:SetAutoFocus(false)
-	editBox:SetFontObject(ChatFontNormal)
-	editBox:SetWidth(540)
-	editBox:SetScript('OnEscapePressed', function() window:Hide() end)
-	editBox:SetScript('OnTextChanged', function(self) ScrollingEdit_OnTextChanged(self, self:GetParent()) end)
-	editBox:SetScript('OnCursorChanged', ScrollingEdit_OnCursorChanged)
-	scroll:SetScrollChild(editBox)
-	window.editBox = editBox
-
-	local function Expand(text, cursorPosition, pattern)
-		if text:sub(cursorPosition + 1, cursorPosition + 1):match(pattern) then
-			if cursorPosition > 0 then cursorPosition = cursorPosition - 1 else cursorPosition = cursorPosition + 1 end
+	-- the bit of text around the cursor, up to the next break on both sides
+	local function PieceAt(text, cursor, breaks)
+		local function IsBreak(position)
+			return text:sub(position, position):match(breaks)
 		end
-		local startPos, endPos = cursorPosition, cursorPosition
-		while startPos > 0 and not text:sub(startPos, startPos):match(pattern) do startPos = startPos - 1 end
-		while startPos >= endPos and endPos < #text do endPos = endPos + 1 end
-		while endPos < #text and not text:sub(endPos, endPos):match(pattern) do endPos = endPos + 1 end
-		if text:sub(endPos, endPos):match(pattern) then endPos = endPos - 1 end
-		return startPos, endPos
+		if IsBreak(cursor + 1) then cursor = cursor > 0 and cursor - 1 or cursor + 1 end
+
+		local first, last = cursor, cursor
+		while first > 0 and not IsBreak(first) do first = first - 1 end
+		while first >= last and last < #text do last = last + 1 end
+		while last < #text and not IsBreak(last) do last = last + 1 end
+		if IsBreak(last) then last = last - 1 end
+		return first, last
 	end
 
-	local function LooksLikeURL(token)
-		return find(token, '://', 1, true) or find(token, 'www%.') or (find(token, '/', 1, true) and find(token, '%a%.%a'))
+	local function LooksLikeUrl(text)
+		return text:find('://', 1, true) or text:find('www%.') or text:find('/', 1, true) and text:find('%a%.%a')
 	end
 
-	local clicks = { 0, 0, 0 }
-	editBox:HookScript('OnMouseDown', function(self)
-		local now = GetTime()
-		if now - clicks[#clicks] < 0.5 then
-			local triple = clicks[#clicks] - clicks[#clicks - 1] < 0.5
-			local cursorPosition = self:GetCursorPosition()
-			local text = self:GetText()
-			local startPos, endPos
-			if triple then
-				startPos, endPos = Expand(text, cursorPosition, '\n')
-			else
-				startPos, endPos = Expand(text, cursorPosition, '%s')
-				if not LooksLikeURL(text:sub(startPos + 1, endPos)) then
-					startPos, endPos = Expand(text, cursorPosition, '[%s%p]')
+	local function WordAt(text, cursor)
+		local first, last = PieceAt(text, cursor, '%s')
+		if LooksLikeUrl(text:sub(first + 1, last)) then return first, last end
+		return PieceAt(text, cursor, '[%s%p]')
+	end
+
+	-- twice for a word, three times for the whole line
+	local function SelectOnClicks(editBox)
+		local lastClick, clickBefore = 0, 0
+		editBox:HookScript('OnMouseDown', function()
+			local now = GetTime()
+			if now - lastClick < 0.5 then
+				local text, cursor = editBox:GetText(), editBox:GetCursorPosition()
+				local first, last
+				if lastClick - clickBefore < 0.5 then
+					first, last = PieceAt(text, cursor, '\n')
+				else
+					first, last = WordAt(text, cursor)
 				end
+				C_Timer.After(0, function() editBox:HighlightText(first, last) end)
 			end
-			C_Timer.After(0, function() self:HighlightText(startPos, endPos) end)
-		end
-		clicks[#clicks + 1] = now
-		if #clicks > 3 then tremove(clicks, 1) end
-	end)
-
-	local bar = CreateScrollBar(window, {
-		minThumb = 20,
-		Read = function()
-			local range = scroll:GetVerticalScrollRange()
-			if range <= 1 then return end
-			local viewHeight = scroll:GetHeight()
-			return viewHeight / (viewHeight + range), Clamp01(scroll:GetVerticalScroll() / range)
-		end,
-		Seek = function(fraction)
-			scroll:SetVerticalScroll(fraction * scroll:GetVerticalScrollRange())
-		end,
-	})
-	bar:SetPoint('TOPLEFT', scroll, 'TOPRIGHT', 6, 0)
-	bar:SetPoint('BOTTOMLEFT', scroll, 'BOTTOMRIGHT', 6, 0)
-	window._bar = bar
-
-	scroll:SetScript('OnScrollRangeChanged', bar._update)
-	scroll:SetScript('OnVerticalScroll', bar._update)
-	scroll:SetScript('OnMouseWheel', function(self, delta)
-		local range = self:GetVerticalScrollRange()
-		self:SetVerticalScroll(min(max(0, self:GetVerticalScroll() - delta * 40), range))
-	end)
-
-	copyWindow = window
-	return window
-end
-
-local function CopyChat(frame)
-	local lines = {}
-	for messageIndex = 1, frame:GetNumMessages() do
-		local message, red, green, blue = frame:GetMessageInfo(messageIndex)
-		if type(message) == 'string' and not IsSecret(message) and message ~= '' then
-			message = StripEscapes(message)
-			if red and green and blue then
-				message = '|cff' .. BUI.Hex(red, green, blue) .. message .. '|r'
-			end
-			lines[#lines + 1] = message
-		end
+			lastClick, clickBefore = now, lastClick
+		end)
 	end
-	local window = GetCopyWindow()
-	window.editBox:SetText(tconcat(lines, '\n'))
-	window:Show()
-	window.editBox:SetCursorPosition(0)
-	window.editBox:HighlightText()
-	window.editBox:SetFocus()
-	C_Timer.After(0, window._bar._update)
+
+	local function CopyClose(window)
+		local close = CreateFrame('Button', nil, window)
+		close:SetSize(22, 22)
+		close:SetPoint('TOPRIGHT', -6, -6)
+		local glyph = close:CreateFontString(nil, 'OVERLAY')
+		BUI.SetFont(glyph, BUILib.Font, 18, '')
+		glyph:SetPoint('CENTER')
+		glyph:SetText('×')
+		glyph:SetTextColor(0.7, 0.7, 0.7)
+		close:SetScript('OnEnter', function() glyph:SetTextColor(unpack(Skin.HoverColor())) end)
+		close:SetScript('OnLeave', function() glyph:SetTextColor(0.7, 0.7, 0.7) end)
+		close:SetScript('OnClick', function() window:Hide() end)
+	end
+
+	local function CopyEditBox(window, scroll)
+		local editBox = CreateFrame('EditBox', nil, scroll)
+		editBox:SetMultiLine(true)
+		editBox:SetMaxLetters(0)
+		editBox:SetAutoFocus(false)
+		editBox:SetFontObject(ChatFontNormal)
+		editBox:SetWidth(540)
+		editBox:SetScript('OnEscapePressed', function() window:Hide() end)
+		editBox:SetScript('OnTextChanged', function() ScrollingEdit_OnTextChanged(editBox, scroll) end)
+		editBox:SetScript('OnCursorChanged', ScrollingEdit_OnCursorChanged)
+		SelectOnClicks(editBox)
+		scroll:SetScrollChild(editBox)
+		return editBox
+	end
+
+	local function CopyScrollBar(window, scroll)
+		local bar = ScrollBar(window, {
+			minThumb = 20,
+			Read = function()
+				local range, height = scroll:GetVerticalScrollRange(), scroll:GetHeight()
+				if range <= 1 then return end
+				return height / (height + range), math.clamp(scroll:GetVerticalScroll() / range, 0, 1)
+			end,
+			Seek = function(fraction) scroll:SetVerticalScroll(fraction * scroll:GetVerticalScrollRange()) end,
+		})
+		bar:SetPoint('TOPLEFT', scroll, 'TOPRIGHT', 6, 0)
+		bar:SetPoint('BOTTOMLEFT', scroll, 'BOTTOMRIGHT', 6, 0)
+		scroll:SetScript('OnScrollRangeChanged', bar.Update)
+		scroll:SetScript('OnVerticalScroll', bar.Update)
+		scroll:SetScript('OnMouseWheel', function(_, delta)
+			scroll:SetVerticalScroll(math.clamp(scroll:GetVerticalScroll() - delta * 40, 0, scroll:GetVerticalScrollRange()))
+		end)
+		return bar
+	end
+
+	local function CopyWindow()
+		local window = CreateFrame('Frame', 'BUI_ChatCopy', UIParent)
+		window:SetSize(580, 420)
+		window:SetPoint('CENTER')
+		window:SetFrameStrata('DIALOG')
+		window:EnableMouse(true)
+		window:SetMovable(true)
+		window:RegisterForDrag('LeftButton')
+		window:SetScript('OnDragStart', window.StartMoving)
+		window:SetScript('OnDragStop', window.StopMovingOrSizing)
+		window:Hide()
+		table.insert(UISpecialFrames, 'BUI_ChatCopy')
+		BUILib.Skin.Backdrop(window, { bg = { 0.05, 0.05, 0.05, 0.96 }, border = { 0, 0, 0, 1 } })
+
+		local title = window:CreateFontString(nil, 'OVERLAY')
+		BUI.SetFont(title, BUILib.Font, 14, '')
+		title:SetPoint('TOPLEFT', 14, -12)
+		title:SetText('Copy Chat')
+		title:SetTextColor(1, 1, 1)
+		CopyClose(window)
+
+		local scroll = CreateFrame('ScrollFrame', 'BUI_ChatCopyScroll', window)
+		scroll:SetPoint('TOPLEFT', 14, -38)
+		scroll:SetPoint('BOTTOMRIGHT', -18, 14)
+		scroll:EnableMouseWheel(true)
+		window.editBox = CopyEditBox(window, scroll)
+		window.bar = CopyScrollBar(window, scroll)
+		return window
+	end
+
+	local function PlainLines(chat)
+		local lines = {}
+		for index = 1, chat:GetNumMessages() do
+			local message, red, green, blue = chat:GetMessageInfo(index)
+			if type(message) == 'string' and not IsSecret(message) and message ~= '' then
+				message = StripEscapes(message)
+				if red and green and blue then message = '|cff' .. BUI.Hex(red, green, blue) .. message .. '|r' end
+				table.insert(lines, message)
+			end
+		end
+		return table.concat(lines, '\n')
+	end
+
+	function ToggleCopyWindow()
+		copyWindow = copyWindow or CopyWindow()
+		if copyWindow:IsShown() then
+			copyWindow:Hide()
+			return
+		end
+
+		local editBox = copyWindow.editBox
+		editBox:SetText(PlainLines(GeneralDockManager.selected or ChatFrame1))
+		copyWindow:Show()
+		editBox:SetCursorPosition(0)
+		editBox:HighlightText()
+		editBox:SetFocus()
+		C_Timer.After(0, copyWindow.bar.Update)
+	end
 end
 
-local function GetHistory()
+local function History()
 	local db = BUI.GetDB()
-	if not db.chatHistory then db.chatHistory = {} end
+	db.chatHistory = db.chatHistory or {}
 	return db.chatHistory
 end
 
-local function PushHistory(text)
-	if IsSecret(text) then return end
-	text = strtrim(text)
-	if text == '' then return end
-	local command = text:match('^(/%S+)')
-	if command and IsSecureCmd(command) then return end
-	local history = GetHistory()
-	if history[#history] == text then return end
-	history[#history + 1] = text
-	while #history > HISTORY_CAP do tremove(history, 1) end
+local function RememberLine(line)
+	if IsSecret(line) then return end
+	line = strtrim(line)
+	local command, history = line:match('^(/%S+)'), History()
+	if line == '' or command and IsSecureCmd(command) or history[#history] == line then return end
+	table.insert(history, line)
+	while #history > MAX_HISTORY do table.remove(history, 1) end
 end
 
-local function SetupEditHistory(editBox)
-	if editBox._buiHist then return end
-	editBox._buiHist = true
+local function AddEditHistory(editBox)
+	-- no place means they're on the line they were typing, that's the draft
+	local place, draft
+
+	local function Older(history)
+		if not place then place, draft = #history + 1, editBox:GetText() end
+		if place == 1 then return end
+		place = place - 1
+		editBox:SetText(history[place])
+	end
+
+	local function Newer(history)
+		if not place then return end
+		place = place < #history and place + 1 or nil
+		editBox:SetText(place and history[place] or draft)
+	end
+
 	editBox:SetAltArrowKeyMode(false)
-
-	editBox:HookScript('OnKeyDown', function(self, key)
-		if C_ChatInfo.InChatMessagingLockdown() or BUI.Tools.IsChatHeaderSecret(self) then return end
-		if not (Enabled() and Config.editHistory) then return end
-		local history = GetHistory()
-		local historyCount = #history
-		if historyCount == 0 then return end
-		if key == 'UP' then
-			if self._histIdx == nil then
-				self._histTop = self:GetText()
-				self._histIdx = historyCount
-			elseif self._histIdx > 1 then
-				self._histIdx = self._histIdx - 1
-			else
-				return
-			end
-			self:SetText(history[self._histIdx])
-		elseif key == 'DOWN' then
-			if self._histIdx == nil then return end
-			if self._histIdx < historyCount then
-				self._histIdx = self._histIdx + 1
-				self:SetText(history[self._histIdx])
-			else
-				self._histIdx = nil
-				self:SetText(self._histTop)
-			end
-		end
+	editBox:HookScript('OnKeyDown', function(_, key)
+		if C_ChatInfo.InChatMessagingLockdown() or BUI.Tools.IsChatHeaderSecret(editBox) then return end
+		if not Enabled() or not Settings().editHistory or #History() == 0 then return end
+		if key == 'UP' then Older(History()) end
+		if key == 'DOWN' then Newer(History()) end
 	end)
-
-	editBox:HookScript('OnEditFocusLost', function(self) self._histIdx = nil end)
-
-	Hook(editBox, 'AddHistoryLine', function(self, line)
-		if not Config.editHistory then return end
-		self._histIdx = nil
-		PushHistory(line)
+	editBox:HookScript('OnEditFocusLost', function() place = nil end)
+	Hook(editBox, 'AddHistoryLine', function(_, line)
+		if not Settings().editHistory then return end
+		place = nil
+		RememberLine(line)
 	end)
 end
 
@@ -699,51 +718,55 @@ local function IsTabSelected(tab)
 	return GeneralDockManager.selected == tab._buiChat
 end
 
-local function SizeTabLine(tab)
+local function FitTabLine(tab)
 	local width = tab._buiText:GetStringWidth()
 	if IsSecret(width) then width = tab:GetWidth() end
-	tab._buiLine:SetWidth(min(width + TAB_LINE_PAD * 2, tab:GetWidth()))
+	tab._buiLine:SetWidth(math.min(width + TABS.linePad * 2, tab:GetWidth()))
 end
 
-local function ApplyTabColor(tab, selected)
-	local text = tab._buiText
-	local style = Config.tabStyle
-	local red, green, blue = unpack(Config.selectedColor)
+local function PaintTabFill(tab, selected)
+	local settings, fill = Settings(), tab._buiFill
+	fill:SetShown(settings.tabStyle == 'FILL')
 	if selected then
-		if style == 'TEXT' then text:SetTextColor(red, green, blue) else text:SetTextColor(1, 1, 1) end
+		local red, green, blue = unpack(settings.selectedColor)
+		fill:SetColorTexture(red, green, blue, 0.14)
 	else
-		text:SetTextColor(unpack(Config.inactiveColor))
-	end
-	local showLine = selected and style ~= 'TEXT'
-	tab._buiLine:SetColorTexture(red, green, blue, 1)
-	if showLine then SizeTabLine(tab) end
-	tab._buiLine:SetShown(showLine)
-	if style == 'FILL' then
-		if selected then
-			tab._buiFill:SetColorTexture(red, green, blue, TAB_FILL_SELECTED_ALPHA)
-		else
-			tab._buiFill:SetColorTexture(0, 0, 0, TAB_FILL_IDLE_ALPHA)
-		end
-		tab._buiFill:Show()
-	else
-		tab._buiFill:Hide()
+		fill:SetColorTexture(0, 0, 0, 0.28)
 	end
 end
 
-local function DesiredTabAlpha(tab)
+local function PaintTab(tab, selected)
+	local settings, line = Settings(), tab._buiLine
+	local isTextOnly = settings.tabStyle == 'TEXT'
+	local red, green, blue = unpack(settings.selectedColor)
+	if not selected then
+		tab._buiText:SetTextColor(unpack(settings.inactiveColor))
+	elseif isTextOnly then
+		tab._buiText:SetTextColor(red, green, blue)
+	else
+		tab._buiText:SetTextColor(1, 1, 1)
+	end
+
+	line:SetColorTexture(red, green, blue, 1)
+	if selected and not isTextOnly then FitTabLine(tab) end
+	line:SetShown(selected and not isTextOnly)
+	PaintTabFill(tab, selected)
+end
+
+local function TabAlpha(tab)
 	if tab._buiCollapsed then return 0 end
-	local chat = tab._buiChat
-	local base = (not chat.isDocked or chat == GeneralDockManager.selected or tab._buiPulse) and Config.selectedAlpha or Config.dockedAlpha
-	return base * fadeState.alpha
+	local settings, chat = Settings(), tab._buiChat
+	local isBright = not chat.isDocked or chat == GeneralDockManager.selected or tab._buiPulse
+	return (isBright and settings.selectedAlpha or settings.dockedAlpha) * fade.alpha
 end
 
+-- the extra true tells our own hook that it was us
 local function ApplyTabAlpha(tab)
-	local alpha = DesiredTabAlpha(tab)
+	local alpha = TabAlpha(tab)
 	if tab:GetAlpha() ~= alpha then tab:SetAlpha(alpha, true) end
 end
 
-local function CollapseChatTab(tab, collapsed)
-	collapsed = collapsed and true or false
+local function CollapseTab(tab, collapsed)
 	if tab._buiCollapsed == collapsed then return end
 	tab._buiCollapsed = collapsed
 	tab:EnableMouse(not collapsed)
@@ -752,223 +775,404 @@ local function CollapseChatTab(tab, collapsed)
 	FCFDock_UpdateTabs(GeneralDockManager, true)
 end
 
-local function TabAlphaHook(tab, _, skip)
-	if skip then return end
-	ApplyTabAlpha(tab)
-end
-
-local function StripTabRegions(tab)
+local function StripTab(tab)
 	for _, region in ipairs({ tab:GetRegions() }) do
-		if region:IsObjectType('Texture') and not region._buiOwned then
-			HideTexture(region)
-		end
+		if region:IsObjectType('Texture') and not region.__buiSkin then HideTexture(region) end
 	end
 end
 
-local function EnsureTabArt(tab)
-	if tab._buiLine then return end
-	local fill = tab:CreateTexture(nil, 'BACKGROUND')
-	fill._buiOwned = true
+local function AddTabArt(tab)
+	local fill = context.Keep(tab:CreateTexture(nil, 'BACKGROUND'))
 	fill:SetAllPoints(tab)
-	fill:Hide()
 	tab._buiFill = fill
 
-	local line = tab:CreateTexture(nil, 'ARTWORK')
-	line._buiOwned = true
-	line:SetHeight(TAB_LINE_HEIGHT)
+	local line = context.Keep(tab:CreateTexture(nil, 'ARTWORK'))
+	line:SetHeight(TABS.lineHeight)
 	line:SetPoint('BOTTOM', tab, 'BOTTOM', 0, 0)
-	line:Hide()
 	tab._buiLine = line
 
-	local hover = tab:CreateTexture(nil, 'HIGHLIGHT')
-	hover._buiOwned = true
+	local hover = context.Keep(tab:CreateTexture(nil, 'HIGHLIGHT'))
 	hover:SetAllPoints(tab)
-	hover:SetColorTexture(1, 1, 1, TAB_HOVER_ALPHA)
+	hover:SetColorTexture(1, 1, 1, 0.05)
+end
+
+local function NameTab(tab)
+	local text = tab._buiText
+	local shown = text:GetText()
+	if not shown or IsSecret(shown) then return end
+	-- ours in capitals is still the same name
+	if not text._buiName or text._buiName:upper() ~= shown then text._buiName = shown end
+	local isUpper = Settings().tabUppercase and not tab._buiChat.isTemporary
+	local wanted = isUpper and text._buiName:upper() or text._buiName
+	if wanted ~= shown then text:SetText(wanted) end
 end
 
 local function StyleTab(tab)
-	local text = tab._buiText
-	StripTabRegions(tab)
-	EnsureTabArt(tab)
-	tab:SetHeight(Config.insetTop)
+	local settings, text = Settings(), tab._buiText
+	StripTab(tab)
+	tab:SetHeight(settings.insetTop)
 	ApplyShadow(text)
-	BUI.SetFont(text, ResolveFont(), Config.tabFontSize, Config.tabFontFlags)
+	BUI.SetFont(text, ChatFont(), settings.tabFontSize, settings.tabFontFlags)
 	text:SetWordWrap(false)
 	text:SetJustifyH('CENTER')
-	local chat = tab._buiChat
-	local tabText = text:GetText()
-	if tabText and not IsSecret(tabText) then
-		if text._buiName == nil or text._buiName:upper() ~= tabText then text._buiName = tabText end
-		local wanted = (Config.tabUppercase and not chat.isTemporary) and text._buiName:upper() or text._buiName
-		if wanted ~= tabText then text:SetText(wanted) end
-	end
+	NameTab(tab)
 	text:ClearAllPoints()
 	text:SetPoint('CENTER', tab, 'CENTER', 0, 0)
 	if tab.conversationIcon then tab.conversationIcon:Hide() end
-	ApplyTabColor(tab, IsTabSelected(tab))
+	PaintTab(tab, IsTabSelected(tab))
 	ApplyTabAlpha(tab)
 end
 
-local function TabOf(chatFrame)
-	return _G[chatFrame:GetName() .. 'Tab']
+local function StyleTabs()
+	for _, tab in ipairs(tabs) do StyleTab(tab) end
+	FCFDock_UpdateTabs(GeneralDockManager, true)
 end
 
-local dockTabsMoved = false
+local function AlignTab(tab)
+	local point, relativeTo, relativePoint, x, y = tab:GetPoint(1)
+	if point == 'LEFT' and y ~= 0 then tab:SetPoint(point, relativeTo, relativePoint, x, 0) end
+	if tab._buiCollapsed then
+		if tab:GetWidth() ~= 1 then tab:SetWidth(1) end
+		return
+	end
 
-local AlignDockTabs = function(dock)
-	if not Enabled() then return end
-	if dock ~= GeneralDockManager then return end
-	if not dock:IsVisible() then return end
-	dockTabsMoved = false
-	for _, chatFrame in ipairs(dock.DOCKED_CHAT_FRAMES) do
-		local tab = TabOf(chatFrame)
-		if tab._buiChat then
-			local point, relativeTo, relativePoint, x, y = tab:GetPoint(1)
-			if point == 'LEFT' and y ~= 0 then
-				tab:SetPoint(point, relativeTo, relativePoint, x, 0)
-			end
-			if tab._buiCollapsed then
-				if tab:GetWidth() ~= 1 then tab:SetWidth(1) end
-			else
-				local width = max(1, tab:GetWidth() - TAB_TEXT_PAD * 2)
-				if tab._buiTextWidth ~= width then
-					tab._buiTextWidth = width
-					tab._buiText:SetWidth(width)
-					SizeTabLine(tab)
-				end
-			end
+	local width = math.max(1, tab:GetWidth() - TABS.textPad * 2)
+	if tab._buiTextWidth == width then return end
+	tab._buiTextWidth = width
+	tab._buiText:SetWidth(width)
+	FitTabLine(tab)
+end
+
+local function AlignTabs(dock)
+	if not tabsMoved or dock ~= GeneralDockManager or not dock:IsVisible() then return end
+	tabsMoved = false
+	for _, chat in ipairs(dock.DOCKED_CHAT_FRAMES) do
+		local tab = TabOf(chat)
+		if tab._buiChat then AlignTab(tab) end
+	end
+end
+
+local function PulseText(tab)
+	local text = tab:CreateFontString(nil, 'OVERLAY')
+	text:SetAllPoints(tab._buiText)
+	text:SetWordWrap(false)
+	text:Hide()
+	text.fade = text:CreateAnimationGroup()
+	text.fade:SetLooping('BOUNCE')
+	local alpha = text.fade:CreateAnimation('Alpha')
+	alpha:SetFromAlpha(1)
+	alpha:SetToAlpha(0)
+	alpha:SetDuration(math.pi / 5)
+	alpha:SetSmoothing('IN_OUT')
+	return text
+end
+
+local function StopPulse(tab)
+	if not tab._buiPulse then return end
+	tab._buiPulse.fade:Stop()
+	tab._buiPulse:Hide()
+	tab._buiPulse = nil
+	PaintTab(tab, IsTabSelected(tab))
+	ApplyTabAlpha(tab)
+end
+
+local function StartPulse(tab)
+	if tab._buiPulse or IsTabSelected(tab) then return end
+	tab._buiPulseText = tab._buiPulseText or PulseText(tab)
+	local text, pulse = tab._buiText, tab._buiPulseText
+	pulse:SetShadowOffset(text:GetShadowOffset())
+	pulse:SetShadowColor(text:GetShadowColor())
+	BUI.SetFont(pulse, text:GetFont())
+	pulse:SetText(text:GetText())
+	pulse:SetTextColor(unpack(Settings().flashColor))
+	tab._buiPulse = pulse
+	PaintTab(tab, false)
+	ApplyTabAlpha(tab)
+	pulse:Show()
+	pulse.fade:Play()
+end
+
+local function RefreshPulses()
+	for _, tab in ipairs(tabs) do
+		if tab._buiPulse then
+			StopPulse(tab)
+			if Settings().tabFlash then StartPulse(tab) end
 		end
 	end
 end
 
-local function RefreshTabs()
-	for tabIndex = 1, #skinnedTabs do StyleTab(skinnedTabs[tabIndex]) end
-	FCFDock_UpdateTabs(GeneralDockManager, true)
+local function IsHovered(frame)
+	return frame:IsShown() and frame:IsMouseOver()
+end
+
+local function IsChatInUse()
+	if panel:IsMouseOver() or buttonBar:IsMouseOver() then return true end
+	for _, chat in ipairs(frames) do
+		local editBox = chat.editBox
+		if IsHovered(chat) or IsHovered(editBox) or editBox:IsShown() and editBox:HasFocus() then return true end
+	end
+	for _, tab in ipairs(tabs) do
+		if IsHovered(tab) then return true end
+	end
+	return false
+end
+
+local function SetChatAlpha(alpha)
+	if fade.alpha == alpha then return end
+	fade.alpha = alpha
+	panel:SetAlpha(alpha)
+	for _, chat in ipairs(frames) do chat:SetAlpha(alpha) end
+	for _, tab in ipairs(tabs) do ApplyTabAlpha(tab) end
+end
+
+local function StopFader()
+	fader:SetScript('OnUpdate', nil)
+	fade.target = 1
+	SetChatAlpha(1)
+end
+
+local function UpdateFade(_, elapsed)
+	fade.waited = fade.waited + elapsed
+	if fade.waited < 0.1 and fade.alpha == fade.target then return end
+	fade.waited = 0
+	if not Enabled() or not Settings().mouseoverFade then return StopFader() end
+
+	local now = GetTime()
+	if IsChatInUse() then fade.lastActive = now end
+	if now - fade.lastActive < Settings().fadeDelay then
+		fade.target = 1
+		SetChatAlpha(math.min(1, fade.alpha + elapsed * 4))
+	else
+		fade.target = 0
+		SetChatAlpha(math.max(0, fade.alpha - elapsed * 1.5))
+	end
+	if fade.target == 0 and fade.alpha == 0 then fader:SetScript('OnUpdate', nil) end
+end
+
+local function StartFader()
+	if Settings().mouseoverFade then fader:SetScript('OnUpdate', UpdateFade) end
+end
+
+local function WakeChat()
+	fade.lastActive = GetTime()
+	StartFader()
+end
+
+local function StartFaderOnHover()
+	if Enabled() then StartFader() end
 end
 
 local function SkinTab(tab, chat)
-	if tab._buiChatSkin then return end
-	tab._buiChatSkin = true
-	tab._buiChat = chat
-	tab._buiText = tab.Text
-	skinnedTabs[#skinnedTabs + 1] = tab
-	tab:HookScript('OnEnter', function()
-		if Enabled() then StartFader() end
-	end)
+	tab._buiChat, tab._buiText = chat, tab.Text
+	table.insert(tabs, tab)
+	tab:HookScript('OnEnter', StartFaderOnHover)
+	AddTabArt(tab)
 	StyleTab(tab)
-	Hook(tab, 'SetAlpha', TabAlphaHook)
-	LiftTab(tab, GeneralDockManager:GetFrameLevel() + 3)
+	Hook(tab, 'SetAlpha', function(_, _, isOurs)
+		if not isOurs then ApplyTabAlpha(tab) end
+	end)
+	LiftFrame(tab, GeneralDockManager:GetFrameLevel() + 3)
 end
 
-local function PositionEditBox(chat)
-	local editBox = chat.editBox
-	local position = EditBoxPos()
+-- the other side when there's no room on the one you picked
+local function ButtonSpot()
+	local spot = Settings().buttonSpot
+	if spot == 'TABS' or not panel:GetLeft() then return spot end
+	local needed = BUTTON.size + BUI.Pixel.PixelSize(1)
+	local room = {
+		LEFT = panel:GetLeft(), RIGHT = UIParent:GetRight() - panel:GetRight(),
+		BOTTOM = panel:GetBottom(), TOP = UIParent:GetTop() - panel:GetTop(),
+	}
+	local other = OPPOSITE[spot]
+	return room[spot] < needed and room[other] >= needed and other or spot
+end
+
+local function PlaceEditBox(chat)
+	local settings, editBox, spot = Settings(), chat.editBox, EditBoxSpot()
+	local edge, chatEdge = unpack(EDIT_BOX_EDGES[spot])
+	local y = 0
+	if spot == 'TOP' then y = settings.insetTop end
+	if spot == 'BOTTOM' then y = -settings.insetBottom end
+	-- past the buttons when both are on the same side
+	if spot == ButtonSpot() then y = y + (spot == 'TOP' and 1 or -1) * (BUTTON.size + BUI.Pixel.PixelSize(1)) end
 	editBox:ClearAllPoints()
-	if position == 'TOP' then
-		editBox:SetPoint('BOTTOMLEFT', chat, 'TOPLEFT', -Config.insetX, Config.insetTop)
-		editBox:SetPoint('BOTTOMRIGHT', chat, 'TOPRIGHT', Config.insetX, Config.insetTop)
-	elseif position == 'INSIDE_TOP' then
-		editBox:SetPoint('TOPLEFT', chat, 'TOPLEFT', -Config.insetX, 0)
-		editBox:SetPoint('TOPRIGHT', chat, 'TOPRIGHT', Config.insetX, 0)
-	elseif position == 'INSIDE_BOTTOM' then
-		editBox:SetPoint('BOTTOMLEFT', chat, 'BOTTOMLEFT', -Config.insetX, 0)
-		editBox:SetPoint('BOTTOMRIGHT', chat, 'BOTTOMRIGHT', Config.insetX, 0)
-	else
-		editBox:SetPoint('TOPLEFT', chat, 'BOTTOMLEFT', -Config.insetX, -Config.insetBottom)
-		editBox:SetPoint('TOPRIGHT', chat, 'BOTTOMRIGHT', Config.insetX, -Config.insetBottom)
-	end
-	editBox:SetHeight(Config.editboxHeight)
+	editBox:SetPoint(edge .. 'LEFT', chat, chatEdge .. 'LEFT', -settings.insetX, y)
+	editBox:SetPoint(edge .. 'RIGHT', chat, chatEdge .. 'RIGHT', settings.insetX, y)
+	editBox:SetHeight(settings.editboxHeight)
 	editBox:SetClampedToScreen(true)
 end
 
 local function StyleEditBox(editBox)
+	local red, green, blue = PanelColor()
 	ApplyShadow(editBox)
-	BUI.SetFont(editBox, ResolveFont(), Config.editFontSize, '')
+	BUI.SetFont(editBox, ChatFont(), Settings().editFontSize, '')
 	editBox:SetTextColor(1, 1, 1)
-	editBox:SetBackdropColor(EditBoxBGColor())
+	editBox:SetBackdropColor(red, green, blue, 1)
 	editBox:SetBackdropBorderColor(BorderColor())
 end
 
-local function SkinEditBox(editBox, chat)
-	editBox._buiChat = chat
-	SetupEditHistory(editBox)
-	if editBox._buiChatSkin then PositionEditBox(chat); return end
-	editBox._buiChatSkin = true
+-- /t and a space means whoever we have targeted
+local function FillTargetName(editBox, userInput)
+	if not userInput or not Enabled() then return end
+	local text = editBox:GetText()
+	if IsSecret(text) or text:lower() ~= '/t ' or BUI.Tools.IsChatHeaderSecret(editBox) then return end
+	if not UnitExists('target') or not UnitIsPlayer('target') then return end
+	local name = GetUnitName('target', true)
+	if name and name ~= '' then editBox:SetText('/w ' .. name .. ' ') end
+end
 
-	local editBoxName = editBox:GetName()
-	HideTexture(_G[editBoxName .. 'Left'])
-	HideTexture(_G[editBoxName .. 'Mid'])
-	HideTexture(_G[editBoxName .. 'Right'])
-	HideTexture(editBox.focusLeft)
-	HideTexture(editBox.focusRight)
-	HideTexture(editBox.focusMid)
-
-	Skin3.Backdrop(editBox)
+local function SkinEditBox(chat)
+	local editBox = chat.editBox
+	local name = editBox:GetName()
+	for _, side in ipairs({ 'Left', 'Mid', 'Right' }) do
+		HideTexture(_G[name .. side])
+		HideTexture(editBox['focus' .. side])
+	end
+	AddEditHistory(editBox)
+	BUILib.Skin.Backdrop(editBox)
 	editBox:SetTextInsets(8, 8, 2, 2)
 	StyleEditBox(editBox)
-	PositionEditBox(chat)
 
-	editBox:HookScript('OnShow', function(self) PositionEditBox(self._buiChat) end)
-	editBox:HookScript('OnEditFocusGained', function(self) self:SetBackdropBorderColor(MUTED[1], MUTED[2], MUTED[3], 1) end)
-	editBox:HookScript('OnEditFocusLost', function(self) self:SetBackdropBorderColor(BorderColor()) end)
+	editBox:HookScript('OnShow', function() PlaceEditBox(chat) end)
+	editBox:HookScript('OnTextChanged', FillTargetName)
+	editBox:HookScript('OnEditFocusGained', function()
+		editBox:SetBackdropBorderColor(MUTED[1], MUTED[2], MUTED[3], 1)
+		if Enabled() then WakeChat() end
+	end)
+	editBox:HookScript('OnEditFocusLost', function() editBox:SetBackdropBorderColor(BorderColor()) end)
 end
 
-local function AnchorPanel()
-	local chat = ChatFrame1
-	chatPanel:ClearAllPoints()
-	chatPanel:SetPoint('BOTTOMLEFT', chat, 'BOTTOMLEFT', -Config.insetX, -Config.insetBottom)
-	chatPanel:SetPoint('TOPRIGHT', chat, 'TOPRIGHT', Config.insetX + SCROLL_GUTTER, Config.insetTop)
+local function PlacePanel()
+	local settings, edge = Settings(), Settings().borderThickness
+	panel:ClearAllPoints()
+	panel:SetPoint('BOTTOMLEFT', ChatFrame1, 'BOTTOMLEFT', -settings.insetX, -settings.insetBottom)
+	panel:SetPoint('TOPRIGHT', ChatFrame1, 'TOPRIGHT', settings.insetX + GUTTER, settings.insetTop)
+	panel.strip:ClearAllPoints()
+	panel.strip:SetPoint('TOPLEFT', panel, 'TOPLEFT', edge, -edge)
+	panel.strip:SetPoint('TOPRIGHT', panel, 'TOPRIGHT', -edge, -edge)
+	panel.strip:SetHeight(settings.insetTop)
 end
 
-local function ApplyTopStrip()
-	local thickness = Config.borderThickness
-	local strip = chatPanel._strip
-	strip:ClearAllPoints()
-	strip:SetPoint('TOPLEFT', chatPanel, 'TOPLEFT', thickness, -thickness)
-	strip:SetPoint('TOPRIGHT', chatPanel, 'TOPRIGHT', -thickness, -thickness)
-	strip:SetHeight(Config.insetTop)
-end
-
-local function ApplyPanelFill()
-	local red, green, blue, alpha = BGColor()
-	local textureName = Config.bgTexture
-	local path = textureName ~= 'SOLID' and sharedMedia:Fetch('statusbar', textureName) or nil
-	if path then
-		panelSquare.fill:SetTexture(path)
-		panelSquare.fill:SetVertexColor(red, green, blue, alpha)
+local function PaintPanel()
+	local settings, square = Settings(), panel.square
+	local red, green, blue, alpha = PanelColor()
+	local texture = settings.bgTexture ~= 'SOLID' and SharedMedia:Fetch('statusbar', settings.bgTexture)
+	if texture then
+		square.fill:SetTexture(texture)
+		square.fill:SetVertexColor(red, green, blue, alpha)
 	else
-		panelSquare.fill:SetVertexColor(1, 1, 1, 1)
-		panelSquare.fill:SetColorTexture(red, green, blue, alpha)
+		square.fill:SetVertexColor(1, 1, 1, 1)
+		square.fill:SetColorTexture(red, green, blue, alpha)
+	end
+
+	for _, side in ipairs({ 'top', 'bottom', 'left', 'right' }) do square[side]:SetColorTexture(BorderColor()) end
+	square.top:SetHeight(settings.borderThickness)
+	square.bottom:SetHeight(settings.borderThickness)
+	square.left:SetWidth(settings.borderThickness)
+	square.right:SetWidth(settings.borderThickness)
+end
+
+local function PlaceButtonBar()
+	local spot = ButtonSpot()
+	buttonBar:ClearAllPoints()
+	if spot == 'TABS' then
+		local top = math.floor((Settings().insetTop - BUTTON.size) / 2)
+		buttonBar:SetPoint('TOPRIGHT', panel, 'TOPRIGHT', -TabLineInset(), -top)
+	else
+		local gap, point, panelPoint, x, y = BUI.Pixel.PixelSize(1), unpack(BUTTON_EDGES[spot])
+		buttonBar:SetPoint(point, panel, panelPoint, x * gap, y * gap)
 	end
 end
 
-local function ApplyBorder()
-	local thickness = Config.borderThickness
-	panelSquare.top:SetHeight(thickness); panelSquare.bottom:SetHeight(thickness)
-	panelSquare.left:SetWidth(thickness); panelSquare.right:SetWidth(thickness)
-	for _, edgeKey in ipairs(EDGES) do panelSquare[edgeKey]:SetColorTexture(BorderColor()) end
+local function StartDrag(allowMethod, startMethod, corner)
+	if InCombatLockdown() then return end
+	ChatFrame1:SetClampRectInsets(0, 0, 0, 0)
+	ChatFrame1[allowMethod](ChatFrame1, true)
+	ChatFrame1[startMethod](ChatFrame1, corner)
 end
 
-local function TouchFader()
-	fadeState.lastActive = GetTime()
-	StartFader()
+local function StopDrag()
+	ChatFrame1:StopMovingOrSizing()
+	SaveGeometry()
+	PlaceButtonBar()
+end
+
+local function UpdateMover()
+	local settings = Settings()
+	local isMovable = settings.dragToMove and not settings.locked
+	mover:ClearAllPoints()
+	mover:SetPoint('TOPLEFT', ChatFrame1, 'TOPLEFT', -settings.insetX, settings.insetTop)
+	mover:SetPoint('BOTTOMRIGHT', ChatFrame1, 'TOPRIGHT', settings.insetX, 0)
+	mover:EnableMouse(isMovable)
+	mover:SetShown(isMovable)
+end
+
+local function BuildMover()
+	mover = CreateFrame('Frame', 'BUI_ChatMover', panel)
+	mover:SetFrameStrata('BACKGROUND')
+	mover:SetFrameLevel(panel:GetFrameLevel() + 2)
+	mover:RegisterForDrag('LeftButton')
+	local highlight = mover:CreateTexture(nil, 'ARTWORK')
+	highlight:SetAllPoints()
+	highlight:SetColorTexture(SELECTED[1], SELECTED[2], SELECTED[3], 1)
+	highlight:SetAlpha(0)
+	mover:SetScript('OnEnter', function() highlight:SetAlpha(0.08) end)
+	mover:SetScript('OnLeave', function() highlight:SetAlpha(0) end)
+	mover:SetScript('OnDragStart', function() StartDrag('SetMovable', 'StartMoving') end)
+	mover:SetScript('OnDragStop', StopDrag)
+	UpdateMover()
+end
+
+local function UpdateSizer()
+	local settings = Settings()
+	local inset = settings.borderThickness + 1
+	sizer:ClearAllPoints()
+	sizer:SetPoint('TOPRIGHT', panel, 'TOPRIGHT', -inset, -inset)
+	sizer:SetShown(HasSizer())
+end
+
+local function BuildSizer()
+	sizer = CreateFrame('Frame', 'BUI_ChatSizer', UIParent)
+	sizer:SetFrameStrata('MEDIUM')
+	sizer:SetSize(SIZER, SIZER)
+	sizer:SetFrameLevel(ChatFrame1:GetFrameLevel() + 8)
+	sizer:EnableMouse(true)
+	local grip = sizer:CreateTexture(nil, 'OVERLAY')
+	grip:SetTexture(BUILib.GetLibMedia('grabber'))
+	grip:SetTexCoord(0, 1, 1, 0)
+	grip:SetAllPoints()
+
+	local function LightGrip(hovered)
+		local red, green, blue = unpack(hovered and Skin.HoverColor() or IDLE)
+		grip:SetVertexColor(red, green, blue, 1)
+		sizer:SetAlpha(hovered and 1 or 0.55)
+	end
+	LightGrip(false)
+	sizer:SetScript('OnEnter', function() LightGrip(true) end)
+	sizer:SetScript('OnLeave', function() LightGrip(false) end)
+	sizer:SetScript('OnMouseDown', function() StartDrag('SetResizable', 'StartSizing', 'TOPRIGHT') end)
+	sizer:SetScript('OnMouseUp', StopDrag)
+	UpdateSizer()
 end
 
 local function LightButton(button, hovered)
-	button._buiSquare.fill:SetColorTexture(unpack(hovered and BUTTON_HOVER or BUTTON_FILL))
+	button._buiLight:SetShown(hovered)
 end
 
-local function DressButton(button)
-	local square = Skin3.SquarePanel(button, { bg = BUTTON_FILL, border = BUTTON_EDGE })
-	for _, texture in pairs(square) do texture:Show() end
-	LightButton(button, false)
+local function AddLight(button)
+	if button._buiLight then return end
+	local light = button:CreateTexture(nil, 'BACKGROUND')
+	light:SetAllPoints()
+	light:SetColorTexture(unpack(BUTTON.hover))
+	light:Hide()
+	button._buiLight = light
 end
 
-local function PlaceGlyph(texture, mediaKey)
+local function PlaceGlyph(texture, name)
 	texture:ClearAllPoints()
 	texture:SetPoint('CENTER')
-	texture:SetSize(BUTTON_ICON_SIZE, BUTTON_ICON_SIZE)
-	BUILib.Widget.SetGlyph(texture, BUILib.GetLibMedia(mediaKey))
+	texture:SetSize(BUTTON.icon, BUTTON.icon)
+	BUILib.Widget.SetGlyph(texture, BUILib.GetLibMedia(name))
 	texture:SetVertexColor(1, 1, 1, 1)
 end
 
@@ -978,195 +1182,211 @@ local function ShowButtonTip(button, text)
 	GameTooltip:Show()
 end
 
-local function MakeColumnButton(mediaKey, tip)
-	local button = CreateFrame('Button', nil, buttonColumn)
+local function BarButton(name, tip, onClick)
+	local button = CreateFrame('Button', nil, buttonBar)
 	button:SetFrameStrata('MEDIUM')
-	button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
+	button:SetSize(BUTTON.size, BUTTON.size)
+	AddLight(button)
 	button.tip = tip
-	DressButton(button)
-	local icon = button:CreateTexture(nil, 'ARTWORK')
-	PlaceGlyph(icon, mediaKey)
-	button.icon = icon
-	button:SetScript('OnEnter', function(self)
-		LightButton(self, true)
-		ShowButtonTip(self, self.tip)
-		TouchFader()
+	button.icon = button:CreateTexture(nil, 'ARTWORK')
+	PlaceGlyph(button.icon, name)
+	button:SetScript('OnEnter', function()
+		LightButton(button, true)
+		ShowButtonTip(button, button.tip)
+		WakeChat()
 	end)
-	button:SetScript('OnLeave', function(self)
-		LightButton(self, false)
+	button:SetScript('OnLeave', function()
+		LightButton(button, false)
 		GameTooltip:Hide()
 	end)
+	button:SetScript('OnClick', onClick)
 	return button
 end
 
--- right side unless the chat is up against the edge of the screen
-local function PlaceColumn()
-	local needed = BUTTON_SIZE + BUTTON_OFFSET
-	local left, right = chatPanel:GetLeft(), chatPanel:GetRight()
-	buttonColumn:ClearAllPoints()
-	if left and left >= needed and UIParent:GetRight() - right < needed then
-		buttonColumn:SetPoint('TOPRIGHT', chatPanel, 'TOPLEFT', -BUTTON_OFFSET, 0)
+local function OpenSettings()
+	if not BUI.PageEngine.EnsureLoaded() then return end
+	BUI.PageEngine.Show()
+	BUI.PageEngine.NavigateToID('chat')
+end
+
+local function PaintLock()
+	local lock, locked = buttonBar.lock, Settings().locked
+	lock.tip = locked and 'Unlock chat' or 'Lock chat'
+	if locked then
+		lock.icon:SetVertexColor(MUTED[1], MUTED[2], MUTED[3], 1)
 	else
-		buttonColumn:SetPoint('TOPLEFT', chatPanel, 'TOPRIGHT', BUTTON_OFFSET, 0)
+		lock.icon:SetVertexColor(1, 1, 1, 1)
 	end
 end
 
-local function SkinPanel()
-	if chatPanel then return end
-	local chat = ChatFrame1
-
-	local panel = CreateFrame('Frame', 'BUI_ChatPanel', UIParent)
-	panel:SetFrameStrata('BACKGROUND')
-	panel:SetFrameLevel(max(0, chat:GetFrameLevel() - 1))
-	chatPanel = panel
-	AnchorPanel()
-	C_Timer.After(0, BUI.Datatext.Apply)
-	panelSquare = Skin3.SquarePanel(panel, { bg = { BGColor() }, border = { BorderColor() } })
-
-	local strip = panel:CreateTexture(nil, 'BORDER')
-	strip:SetColorTexture(0, 0, 0, 0.22)
-	panel._strip = strip
-	ApplyTopStrip()
-
-	local column = CreateFrame('Frame', nil, panel)
-	column:SetSize(BUTTON_SIZE, BUTTON_SIZE)
-	column:SetClampedToScreen(true)
-	buttonColumn = column
-
-	local cog = MakeColumnButton('cog', 'Chat settings')
-	cog:SetScript('OnClick', function()
-		if not BUI.PageEngine.EnsureLoaded() then return end
-		BUI.PageEngine.Show()
-		BUI.PageEngine.NavigateToID('chat')
-	end)
-	column.cog = cog
-
-	local copy = MakeColumnButton('copy', 'Copy chat')
-	copy:SetScript('OnClick', function()
-		local win = GetCopyWindow()
-		if win:IsShown() then
-			win:Hide()
-		else
-			CopyChat(GeneralDockManager.selected or ChatFrame1)
-		end
-	end)
-	column.copy = copy
-
-	local lock = MakeColumnButton('lock')
-	function lock:Refresh()
-		local locked = Config.locked
-		self.tip = locked and 'Unlock chat' or 'Lock chat'
-		if locked then
-			self.icon:SetVertexColor(MUTED[1], MUTED[2], MUTED[3], 1)
-		else
-			self.icon:SetVertexColor(1, 1, 1, 1)
-		end
-	end
-	lock:SetScript('OnClick', function(self)
-		GetConfig().locked = not Config.locked
-		self:Refresh()
-		ShowButtonTip(self, self.tip)
-		UpdateMover()
-		UpdateSizer()
-	end)
-	lock:Refresh()
-	column.lock = lock
-end
-
-local function PositionMover()
-	local chat = ChatFrame1
-	mover:ClearAllPoints()
-	mover:SetPoint('TOPLEFT', chat, 'TOPLEFT', -Config.insetX, Config.insetTop)
-	mover:SetPoint('BOTTOMRIGHT', chat, 'TOPRIGHT', Config.insetX, 0)
-end
-
-function UpdateMover()
-	PositionMover()
-	if Config.dragToMove and not Config.locked then mover:EnableMouse(true); mover:Show() else mover:EnableMouse(false); mover:Hide() end
-end
-
-local function CreateMover()
-	if mover then return end
-	local chat = ChatFrame1
-	mover = CreateFrame('Frame', 'BUI_ChatMover', chatPanel)
-	mover:SetFrameStrata('BACKGROUND')
-	mover:SetFrameLevel(chatPanel:GetFrameLevel() + 2)
-	mover:RegisterForDrag('LeftButton')
-	local highlight = mover:CreateTexture(nil, 'ARTWORK')
-	highlight:SetAllPoints()
-	highlight:SetColorTexture(SELECTED[1], SELECTED[2], SELECTED[3], 1)
-	highlight:SetAlpha(0)
-	mover._hl = highlight
-	mover:SetScript('OnEnter', function(self) self._hl:SetAlpha(0.08) end)
-	mover:SetScript('OnLeave', function(self) self._hl:SetAlpha(0) end)
-	mover:SetScript('OnDragStart', function()
-		if InCombatLockdown() then return end
-		chat:SetClampRectInsets(0, 0, 0, 0)
-		chat:SetMovable(true)
-		chat:StartMoving()
-	end)
-	mover:SetScript('OnDragStop', function()
-		chat:StopMovingOrSizing()
-		SaveGeometry(chat)
-		PlaceColumn()
-	end)
+local function ToggleLock(lock)
+	Settings().locked = not Settings().locked
+	PaintLock()
+	ShowButtonTip(lock, lock.tip)
 	UpdateMover()
+	UpdateSizer()
+	LayoutButtons()
 end
 
-local function PositionSizer()
-	local thickness = Config.borderThickness
-	sizer:ClearAllPoints()
-	sizer:SetPoint('TOPRIGHT', chatPanel, 'TOPRIGHT', -thickness - 1, -thickness - 1)
+local function BuildButtonBar()
+	buttonBar = CreateFrame('Frame', nil, panel)
+	buttonBar:SetSize(BUTTON.size, BUTTON.size)
+	buttonBar:SetClampedToScreen(true)
+	buttonBar.cog = BarButton('cog', 'Chat settings', OpenSettings)
+	buttonBar.copy = BarButton('copy', 'Copy chat', ToggleCopyWindow)
+	buttonBar.lock = BarButton('lock', nil, ToggleLock)
+	PaintLock()
 end
 
-function UpdateSizer()
-	PositionSizer()
-	if Config.showSizer and not Config.locked then sizer:Show() else sizer:Hide() end
+local function BuildPanel()
+	panel = CreateFrame('Frame', 'BUI_ChatPanel', UIParent)
+	panel:SetFrameStrata('BACKGROUND')
+	panel:SetFrameLevel(math.max(0, ChatFrame1:GetFrameLevel() - 1))
+	panel.square = BUILib.Skin.SquarePanel(panel, { bg = { PanelColor() }, border = { BorderColor() } })
+	panel.strip = panel:CreateTexture(nil, 'BORDER')
+	panel.strip:SetColorTexture(0, 0, 0, 0.22)
+	PlacePanel()
+	C_Timer.After(0, BUI.Datatext.Apply)
+	BuildButtonBar()
+	BuildMover()
+	BuildSizer()
+	RegisterUrlLinks()
 end
 
-local function CreateSizer()
-	if sizer then return end
-	local chat = ChatFrame1
-	sizer = CreateFrame('Frame', 'BUI_ChatSizer', UIParent)
-	sizer:SetFrameStrata('MEDIUM')
-	sizer:SetSize(16, 16)
-	sizer:SetFrameLevel(chat:GetFrameLevel() + 8)
-	sizer:EnableMouse(true)
-	sizer:SetAlpha(SIZER_IDLE_ALPHA)
+local function SetArtAlpha(button, alpha)
+	for _, getter in ipairs(STATE_ART) do
+		local texture = button[getter](button)
+		if texture then texture:SetAlpha(alpha) end
+	end
+end
 
-	local grip = sizer:CreateTexture(nil, 'OVERLAY')
-	grip:SetTexture(BUILib.GetLibMedia('grabber'))
-	grip:SetTexCoord(0, 1, 1, 0)
-	grip:SetAllPoints()
+local function AddGlyph(button, name)
+	button._buiGlyph = button._buiGlyph or button:CreateTexture(nil, 'OVERLAY')
+	PlaceGlyph(button._buiGlyph, name)
+	button._buiGlyph:Show()
+end
 
-	local function GripColor(active)
-		if active then
-			grip:SetVertexColor(unpack(HoverColor()))
-		else
-			grip:SetVertexColor(BUTTON_IDLE[1], BUTTON_IDLE[2], BUTTON_IDLE[3], 1)
+local function SkinVoiceButton(button)
+	SetArtAlpha(button, 0)
+	button.Icon:SetDesaturated(true)
+	button.Icon:SetSize(BUTTON.icon, BUTTON.icon)
+	if button._buiVoiceHook then return end
+	button._buiVoiceHook = true
+	local function HideHighlight()
+		local highlight = dressed[button] and button:GetHighlightTexture()
+		if highlight then highlight:SetAlpha(0) end
+	end
+	Hook(button, 'SetHighlight', HideHighlight)
+	Hook(button, 'UpdateHighlight', HideHighlight)
+end
+
+local function SkinFriendsButton(button)
+	for key in pairs(FRIENDS_ART) do
+		local texture = button[key]
+		texture:SetTexture(nil)
+		if not texture._buiBlankHook then
+			texture._buiBlankHook = true
+			Hook(texture, 'SetAtlas', function()
+				if dressed[button] then texture:SetTexture(nil) end
+			end)
 		end
 	end
-	GripColor(false)
+	button.FriendCount:Hide()
+	button.QueueCount:Hide()
+	AddGlyph(button, 'profile')
+end
 
-	sizer:SetScript('OnEnter', function(self) self:SetAlpha(1); GripColor(true) end)
-	sizer:SetScript('OnLeave', function(self) self:SetAlpha(SIZER_IDLE_ALPHA); GripColor(false) end)
-	sizer:SetScript('OnMouseDown', function(self)
-		if InCombatLockdown() then return end
-		chat:SetClampRectInsets(0, 0, 0, 0)
-		chat:SetResizable(true)
-		chat:StartSizing('TOPRIGHT')
+local function SkinButton(button)
+	if button == ChatFrameMenuButton then
+		SetArtAlpha(button, 0)
+		AddGlyph(button, 'more')
+	elseif button == QuickJoinToastButton then
+		SkinFriendsButton(button)
+	else
+		SkinVoiceButton(button)
+	end
+end
+
+local function HookButton(button)
+	if button._buiBarHook then return end
+	button._buiBarHook = true
+	-- the only one Blizzard gives no tooltip
+	local tip = button == ChatFrameMenuButton and 'Chat menu'
+	button:HookScript('OnEnter', function()
+		if not dressed[button] then return end
+		LightButton(button, true)
+		if tip then ShowButtonTip(button, tip) end
+		WakeChat()
 	end)
-	sizer:SetScript('OnMouseUp', function()
-		chat:StopMovingOrSizing()
-		SaveGeometry(chat)
-		PlaceColumn()
+	button:HookScript('OnLeave', function()
+		if not dressed[button] then return end
+		LightButton(button, false)
+		if tip then GameTooltip:Hide() end
 	end)
-	UpdateSizer()
+	button:HookScript('OnShow', LayoutButtonsLater)
+	button:HookScript('OnHide', LayoutButtonsLater)
+end
+
+local function AdoptButton(button)
+	button._buiOrigParent = button._buiOrigParent or button:GetParent()
+	button:SetParent(buttonBar)
+	button:SetFrameLevel(buttonBar:GetFrameLevel() + 1)
+	button:SetSize(BUTTON.size, BUTTON.size)
+	if button.UpdateVisibleState then button:UpdateVisibleState() end
+	if dressed[button] then return end
+	dressed[button] = true
+	AddLight(button)
+	SkinButton(button)
+	HookButton(button)
+end
+
+local function ReleaseButton(button)
+	if not dressed[button] then return end
+	dressed[button] = nil
+	LightButton(button, false)
+	SetArtAlpha(button, 1)
+	if button._buiGlyph then button._buiGlyph:Hide() end
+	if button == QuickJoinToastButton then
+		for key, atlas in pairs(FRIENDS_ART) do button[key]:SetAtlas(atlas) end
+		button.FriendCount:Show()
+		button.QueueCount:Show()
+	elseif button ~= ChatFrameMenuButton then
+		button.Icon:SetDesaturated(false)
+		button.Icon:SetSize(button.fixedIconWidth, button.fixedIconHeight)
+	end
+	button:SetParent(button._buiOrigParent)
+	button._buiOrigParent = nil
+end
+
+function LayoutButtons()
+	if not Enabled() or not panel then return end
+	local settings = Settings()
+	buttonBar:SetShown(not settings.chatHidden)
+	buttonBar.copy:SetShown(settings.showCopyButton)
+
+	local adopted = {}
+	if not settings.hideVoiceButtons then tAppendAll(adopted, VoiceButtons()) end
+	if not settings.hideButtons then tAppendAll(adopted, SocialButtons()) end
+	for _, button in ipairs(adopted) do AdoptButton(button) end
+
+	local buttons = { buttonBar.cog, buttonBar.copy, buttonBar.lock }
+	local gap, offset = BUI.Pixel.PixelSize(1), 0
+	local isColumn = settings.buttonSpot == 'LEFT' or settings.buttonSpot == 'RIGHT'
+	tAppendAll(buttons, adopted)
+	for _, button in ipairs(buttons) do
+		button:ClearAllPoints()
+		button:SetPoint('TOPLEFT', buttonBar, 'TOPLEFT', isColumn and 0 or offset, isColumn and -offset or 0)
+		if button:IsShown() then offset = offset + BUTTON.size + gap end
+	end
+	local length = offset - gap
+	buttonBar:SetSize(isColumn and BUTTON.size or length, isColumn and length or BUTTON.size)
+	PlaceButtonBar()
+	PlaceDockEnd()
 end
 
 local function LineWidth(chat)
 	local _, fontSize = chat:GetFont()
-	return chat:GetWidth() - floor(fontSize / 2)
+	return chat:GetWidth() - math.floor(fontSize / 2)
 end
 
 local function NarrowLines(chat)
@@ -1174,897 +1394,591 @@ local function NarrowLines(chat)
 	for _, line in ipairs(chat.visibleLines) do line:SetWidth(width) end
 end
 
-local function ChatMaxScrollOffset(chat)
-	local count = chat:GetNumMessages()
+local function Ruler(chat)
+	if not chat._buiMeasure then
+		chat._buiMeasure = chat:CreateFontString(nil, 'BACKGROUND')
+		chat._buiMeasure:Hide()
+		chat._buiMeasure:SetNonSpaceWrap(true)
+	end
+	BUI.SetFont(chat._buiMeasure, chat:GetFont())
+	chat._buiMeasure:SetWidth(LineWidth(chat))
+	return chat._buiMeasure
+end
+
+-- Blizzard lets you scroll the last line all the way up, we stop when the oldest ones fill the window
+local function MaxOffset(chat)
+	local count, chatHeight = chat:GetNumMessages(), chat:GetHeight()
 	if count <= 1 then return 0 end
-	local frameHeight = chat:GetHeight()
-	if frameHeight <= 0 then return count - 1 end
-	local measure = Measurer(chat)
-	measure:SetWidth(LineWidth(chat))
-	local lineHeight = max(1, measure:GetLineHeight())
-	local spacing = measure:GetSpacing()
-	local buffer = chat.historyBuffer
+	if chatHeight <= 0 then return count - 1 end
+
+	local ruler = Ruler(chat)
+	local lineHeight, spacing = math.max(1, ruler:GetLineHeight()), ruler:GetSpacing()
 	local filled = 0
-	for messageIndex = count, 1, -1 do
-		local entry = buffer:GetEntryAtIndex(messageIndex)
-		local height = lineHeight
+	for index = count, 1, -1 do
+		local entry, height = chat.historyBuffer:GetEntryAtIndex(index), lineHeight
 		if entry.message ~= nil then
-			measure:SetText(entry.message)
-			local measured = measure:GetStringHeight()
+			ruler:SetText(entry.message)
+			local measured = ruler:GetStringHeight()
 			if not IsSecret(measured) and measured > 0 then height = measured end
 		end
-		if filled + height > frameHeight then return messageIndex end
+		if filled + height > chatHeight then return index end
 		filled = filled + height + spacing
 	end
 	return 0
 end
 
-local function SetupScroll(frame)
-	if frame._buiScroll then return end
-	frame._buiScroll = true
-	frame:SetScript('OnMouseWheel', function(self, delta)
-		if not Enabled() then
-			if delta > 0 then self:ScrollUp() else self:ScrollDown() end
-			return
-		end
-		if IsControlKeyDown() then
-			local config = GetConfig()
-			local currentSize = config.fontSize
-			local newSize = min(22, max(8, currentSize + (delta > 0 and 1 or -1)))
-			if newSize ~= currentSize then
-				config.fontSize = newSize
-				ApplyMsgFontSize()
-			end
-			return
-		end
-		if IsShiftKeyDown() then
-			if delta > 0 then self:ScrollToTop() else self:ScrollToBottom() end
-		else
-			local lines = Config.scrollLines
-			self:ScrollByAmount(delta > 0 and lines or -lines)
-		end
-		if delta > 0 then
-			local maxOffset = ChatMaxScrollOffset(self)
-			if self:GetScrollOffset() > maxOffset then self:SetScrollOffset(maxOffset) end
-		end
-		if Config.mouseoverFade then fadeState.lastActive = GetTime(); StartFader() end
-	end)
-	frame:EnableMouseWheel(true)
-	frame:EnableMouse(true)
-	frame:HookScript('OnEnter', function()
-		if Enabled() then StartFader() end
-	end)
-	local editBox = frame.editBox
-	editBox:HookScript('OnEditFocusGained', function()
-		if not Enabled() then return end
-		if Config.mouseoverFade then fadeState.lastActive = GetTime() end
-		StartFader()
-	end)
-	editBox:HookScript('OnTextChanged', function(self, userInput)
-		if not userInput or not Enabled() then return end
-		local text = self:GetText()
-		if IsSecret(text) or not TARGET_TELL_COMMANDS[text:lower()] then return end
-		if BUI.Tools.IsChatHeaderSecret(self) then return end
-		if not UnitExists('target') or not UnitIsPlayer('target') then return end
-		local name = GetUnitName('target', true)
-		if not name or name == '' then return end
-		self:SetText('/w ' .. name .. ' ')
-	end)
-	frame:SetMouseClickEnabled(true)
-	frame:SetMouseMotionEnabled(true)
-	frame:SetHyperlinksEnabled(true)
-	frame:HookScript('OnHyperlinkEnter', function(self, link)
-		if not Enabled() then return end
-		if not GetConfig().hoverTooltips then return end
-		if IsSecret(link) then return end
-		local linkType = link:match('^([^:]+)')
-		if not HOVER_LINK_TYPES[linkType] then return end
-		GameTooltip:SetOwner(self, 'ANCHOR_CURSOR')
-		local shown = pcall(GameTooltip.SetHyperlink, GameTooltip, link)
-		if shown then GameTooltip:Show() else GameTooltip:Hide() end
-	end)
-	frame:HookScript('OnHyperlinkLeave', function()
+local function ResizeText(delta)
+	local settings = Settings()
+	local size = math.clamp(settings.fontSize + (delta > 0 and 1 or -1), 8, 22)
+	if size == settings.fontSize then return end
+	settings.fontSize = size
+	ApplyMessageFonts()
+end
+
+local function OnMouseWheel(chat, delta)
+	local isUp = delta > 0
+	if not Enabled() then
+		chat[isUp and 'ScrollUp' or 'ScrollDown'](chat)
+		return
+	end
+	if IsControlKeyDown() then return ResizeText(delta) end
+
+	if IsShiftKeyDown() then
+		chat[isUp and 'ScrollToTop' or 'ScrollToBottom'](chat)
+	else
+		chat:ScrollByAmount(isUp and Settings().scrollLines or -Settings().scrollLines)
+	end
+	if isUp then
+		local maxOffset = MaxOffset(chat)
+		if chat:GetScrollOffset() > maxOffset then chat:SetScrollOffset(maxOffset) end
+	end
+	WakeChat()
+end
+
+local function OnLinkEnter(chat, link)
+	if not Enabled() or not Settings().hoverTooltips or IsSecret(link) then return end
+	if not LINKS_WITH_TIPS[link:match('^([^:]+)')] then return end
+	GameTooltip:SetOwner(chat, 'ANCHOR_CURSOR')
+	-- some links throw
+	if pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
+		GameTooltip:Show()
+	else
 		GameTooltip:Hide()
-	end)
+	end
 end
 
-local function ScrollMetrics(chat)
-	local messageCount = chat:GetNumMessages()
-	local _, fontSize = chat:GetFont()
-	local lineHeight = max(1, fontSize + chat:GetSpacing())
-	local visible = max(1, floor(chat:GetHeight() / lineHeight))
-	return messageCount, visible, ChatMaxScrollOffset(chat)
+local function AddMouse(chat)
+	chat:SetScript('OnMouseWheel', OnMouseWheel)
+	chat:EnableMouseWheel(true)
+	chat:EnableMouse(true)
+	chat:SetHyperlinksEnabled(true)
+	chat:HookScript('OnEnter', StartFaderOnHover)
+	chat:HookScript('OnHyperlinkEnter', OnLinkEnter)
+	chat:HookScript('OnHyperlinkLeave', GameTooltip_Hide)
 end
 
-local function PositionScrollBar(chat)
-	local scrollBar = chat._buiSB
-	local thickness = Config.borderThickness
-	local offsetX = Config.insetX + SCROLL_GUTTER - thickness - 4
-	scrollBar:ClearAllPoints()
-	scrollBar:SetPoint('TOP', chat, 'TOPRIGHT', offsetX, -(thickness + 2))
-	scrollBar:SetPoint('BOTTOM', chat, 'BOTTOMRIGHT', offsetX, -Config.insetBottom + thickness + 2)
+local function PlaceScrollBar(chat)
+	local settings, bar = Settings(), chat._buiSB
+	local inset = settings.borderThickness + 2
+	local x = settings.insetX + GUTTER - inset - 2
+	bar:ClearAllPoints()
+	bar:SetPoint('TOP', chat, 'TOPRIGHT', x, -inset)
+	bar:SetPoint('BOTTOM', chat, 'BOTTOMRIGHT', x, inset - settings.insetBottom)
 end
 
-local function CreateChatScrollBar(chat)
-	if chat._buiSB then return end
+local function AddScrollBar(chat)
 	local lastOffset, lastCount, lastHeight
-	local scrollBar = CreateScrollBar(chat, {
+	local bar = ScrollBar(chat, {
 		minThumb = 16,
-		Unchanged = function(trackHeight)
-			local offset, messageCount = chat:GetScrollOffset(), chat:GetNumMessages()
-			if offset == lastOffset and messageCount == lastCount and trackHeight == lastHeight then return true end
-			lastOffset, lastCount, lastHeight = offset, messageCount, trackHeight
+		IsSame = function(height)
+			local offset, count = chat:GetScrollOffset(), chat:GetNumMessages()
+			if offset == lastOffset and count == lastCount and height == lastHeight then return true end
+			lastOffset, lastCount, lastHeight = offset, count, height
 			return false
 		end,
 		Read = function()
-			local messageCount, visible, maxOffset = ScrollMetrics(chat)
+			local maxOffset = MaxOffset(chat)
 			if maxOffset <= 0 then return end
-			return visible / messageCount, Clamp01(1 - chat:GetScrollOffset() / maxOffset)
+			local _, fontSize = chat:GetFont()
+			local visible = math.max(1, math.floor(chat:GetHeight() / math.max(1, fontSize + chat:GetSpacing())))
+			return visible / chat:GetNumMessages(), math.clamp(1 - chat:GetScrollOffset() / maxOffset, 0, 1)
 		end,
-		Seek = function(fraction)
-			chat:SetScrollOffset(floor((1 - fraction) * ChatMaxScrollOffset(chat) + 0.5))
-		end,
+		Seek = function(fraction) chat:SetScrollOffset(math.round((1 - fraction) * MaxOffset(chat))) end,
 	})
-	scrollBar:SetFrameLevel(chat:GetFrameLevel() + 6)
-	chat._buiSB = scrollBar
-	PositionScrollBar(chat)
-
-	local Update = scrollBar._update
-	Hook(chat, 'SetScrollOffset', Update)
-	chat:HookScript('OnSizeChanged', Update)
-	Update()
+	bar:SetFrameLevel(chat:GetFrameLevel() + 6)
+	chat._buiSB = bar
+	PlaceScrollBar(chat)
+	Hook(chat, 'SetScrollOffset', bar.Update)
+	chat:HookScript('OnSizeChanged', bar.Update)
+	bar.Update()
 end
 
-local function IsChatHovered()
-	if chatPanel:IsMouseOver() or buttonColumn:IsMouseOver() then return true end
-	for frameIndex = 1, #skinnedFrames do
-		local chatFrame = skinnedFrames[frameIndex]
-		if chatFrame:IsShown() and chatFrame:IsMouseOver() then return true end
-		local editBox = chatFrame.editBox
-		if editBox:IsShown() and (editBox:HasFocus() or editBox:IsMouseOver()) then return true end
-	end
-	for tabIndex = 1, #skinnedTabs do
-		local tab = skinnedTabs[tabIndex]
-		if tab:IsShown() and tab:IsMouseOver() then return true end
-	end
-	return false
+local function StripChatFrame(chat)
+	BUILib.Skin.StripTextures(chat)
+	chat.Background:Hide()
+	StayHidden(chat.Background, '_buiKilled', Always)
+	Bury(chat.ScrollBar)
+	Bury(chat.ScrollToBottomButton)
+	chat:SetClampRectInsets(0, 0, 0, 0)
 end
 
-local function ApplyFadeAlpha(alpha)
-	chatPanel:SetAlpha(alpha)
-	for frameIndex = 1, #skinnedFrames do skinnedFrames[frameIndex]:SetAlpha(alpha) end
-	for tabIndex = 1, #skinnedTabs do ApplyTabAlpha(skinnedTabs[tabIndex]) end
-end
-
-function StopFader()
-	if fader then fader:SetScript('OnUpdate', nil) end
-	fadeState.target = nil
-	if fadeState.alpha ~= 1 then
-		fadeState.alpha = 1
-		ApplyFadeAlpha(1)
-	end
-end
-
-function StartFader()
-	if not Config.mouseoverFade then return end
-	if not fader then
-		fader = CreateFrame('Frame')
-		local accumulated = 0
-		fader._handler = function(_, elapsed)
-			accumulated = accumulated + elapsed
-			local animating = fadeState.target ~= nil and fadeState.alpha ~= fadeState.target
-			if accumulated < 0.1 and not animating then return end
-			accumulated = 0
-			if not Enabled() or not Config.mouseoverFade then StopFader() return end
-			local now = GetTime()
-			if IsChatHovered() then fadeState.lastActive = now end
-			local target = (now - fadeState.lastActive) < Config.fadeDelay and 1 or 0
-			fadeState.target = target
-			local alpha = fadeState.alpha
-			if alpha < target then alpha = min(target, alpha + elapsed * 4)
-			elseif alpha > target then alpha = max(target, alpha - elapsed * 1.5) end
-			if alpha ~= fadeState.alpha then
-				fadeState.alpha = alpha
-				ApplyFadeAlpha(alpha)
-			end
-			if target == 0 and alpha == 0 then
-				fader:SetScript('OnUpdate', nil)
-			end
-		end
-	end
-	if not fader:GetScript('OnUpdate') then
-		fader:SetScript('OnUpdate', fader._handler)
-	end
-end
-
-local function TrackFrame(chat)
-	for frameIndex = 1, #skinnedFrames do
-		if skinnedFrames[frameIndex] == chat then return end
-	end
-	skinnedFrames[#skinnedFrames + 1] = chat
-end
-
-local function SkinChatFrame(chat)
-	TrackFrame(chat)
-	CreateChatScrollBar(chat)
-	HookAddMessage(chat)
-	SetupScroll(chat)
-
-	if not chat._buiStripped then
-		chat._buiStripped = true
-		Skin3.StripTextures(chat)
-		chat.Background:Hide()
-		StayHidden(chat.Background, '_buiKilled', Always)
-		chat:SetClampRectInsets(0, 0, 0, 0)
-		Hook(chat, 'RefreshLayout', NarrowLines)
-		ApplyChatFont(chat)
-	end
-
-	Kill(chat.ScrollBar)
-	Kill(chat.ScrollToBottomButton)
-	ManageHidden(chat.buttonFrame, true)
-
+local function BuildChatFrame(chat)
+	table.insert(frames, chat)
+	AddScrollBar(chat)
+	Hook(chat, 'AddMessage', OnMessage)
+	Hook(chat, 'RefreshLayout', NarrowLines)
+	AddMouse(chat)
+	StripChatFrame(chat)
+	ApplyMessageFont(chat, Settings().fontSize)
 	SkinTab(TabOf(chat), chat)
-	SkinEditBox(chat.editBox, chat)
+	SkinEditBox(chat)
 end
 
-local function SkinAllChatFrames()
-	for _, frameName in ipairs(CHAT_FRAMES) do SkinChatFrame(_G[frameName]) end
-end
-
-function ApplyMsgFontSize()
-	for frameIndex = 1, #skinnedFrames do ApplyChatFont(skinnedFrames[frameIndex]) end
-end
-
-local AdoptButton, ReleaseButton
-local LayoutButtonsLater = BUI.Dispatcher.New(function() LayoutButtons() end)
-
-do
-	local MENU_GLYPH = 'more'
-	local FRIENDS_GLYPH = 'profile'
-	local FRIENDS_ART = { FriendsButton = 'quickjoin-button-friendslist-up', QueueButton = 'quickjoin-button-quickjoin-up', FlashingLayer = 'quickjoin-button-quickjoin-up' }
-	local FRIENDS_COUNTS = { 'FriendCount', 'QueueCount' }
-
-	local function SetArtAlpha(alpha, ...)
-		for index = 1, select('#', ...) do
-			local texture = select(index, ...)
-			if texture then texture:SetAlpha(alpha) end
-		end
-	end
-
-	local function ButtonArt(button)
-		return button:GetNormalTexture(), button:GetPushedTexture(), button:GetDisabledTexture(), button:GetHighlightTexture()
-	end
-
-	local function Glyph(button, mediaKey)
-		local glyph = button._buiGlyph
-		if not glyph then
-			glyph = button:CreateTexture(nil, 'OVERLAY')
-			button._buiGlyph = glyph
-		end
-		PlaceGlyph(glyph, mediaKey)
-		glyph:Show()
-	end
-
-	local function KeepFriendsArtBlank(texture)
-		if dressedButtons[QuickJoinToastButton] then texture:SetTexture(nil) end
-	end
-
-	local function SkinMenuButton(button)
-		SetArtAlpha(0, ButtonArt(button))
-		Glyph(button, MENU_GLYPH)
-	end
-
-	local function SkinVoiceButton(button)
-		SetArtAlpha(0, ButtonArt(button))
-		button.Icon:SetDesaturated(true)
-		if not button._buiVoiceHook then
-			button._buiVoiceHook = true
-			local function HideHighlight(self)
-				if dressedButtons[self] then SetArtAlpha(0, self:GetHighlightTexture()) end
-			end
-			Hook(button, 'SetHighlight', HideHighlight)
-			Hook(button, 'UpdateHighlight', HideHighlight)
-		end
-	end
-
-	local function SkinFriendsButton(button)
-		for key in pairs(FRIENDS_ART) do
-			local texture = button[key]
-			texture:SetTexture(nil)
-			if not texture._buiBlankHook then
-				texture._buiBlankHook = true
-				Hook(texture, 'SetAtlas', KeepFriendsArtBlank)
-			end
-		end
-		for _, key in ipairs(FRIENDS_COUNTS) do button[key]:Hide() end
-		Glyph(button, FRIENDS_GLYPH)
-	end
-
-	local function SkinButton(button)
-		if button == ChatFrameMenuButton then
-			SkinMenuButton(button)
-		elseif button == QuickJoinToastButton then
-			SkinFriendsButton(button)
-		else
-			SkinVoiceButton(button)
-		end
-	end
-
-	local function HookButton(button)
-		if button._buiColumnHook then return end
-		button._buiColumnHook = true
-		button:HookScript('OnEnter', function(self)
-			if not dressedButtons[self] then return end
-			LightButton(self, true)
-			-- the only one blizzard gives no tooltip
-			if self == ChatFrameMenuButton then ShowButtonTip(self, 'Chat menu') end
-			TouchFader()
-		end)
-		button:HookScript('OnLeave', function(self)
-			if not dressedButtons[self] then return end
-			LightButton(self, false)
-			if self == ChatFrameMenuButton then GameTooltip:Hide() end
-		end)
-		button:HookScript('OnShow', LayoutButtonsLater)
-		button:HookScript('OnHide', LayoutButtonsLater)
-	end
-
-	function AdoptButton(button)
-		button._buiOrigParent = button._buiOrigParent or button:GetParent()
-		button:SetParent(buttonColumn)
-		button:SetFrameLevel(buttonColumn:GetFrameLevel() + 1)
-		button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
-		if button.UpdateVisibleState then button:UpdateVisibleState() end
-		if not dressedButtons[button] then
-			dressedButtons[button] = true
-			DressButton(button)
-			SkinButton(button)
-			HookButton(button)
-		end
-	end
-
-	local function UndressButton(button)
-		if not dressedButtons[button] then return end
-		dressedButtons[button] = nil
-		for _, texture in pairs(button._buiSquare) do texture:Hide() end
-		SetArtAlpha(1, ButtonArt(button))
-		if button._buiGlyph then button._buiGlyph:Hide() end
-		if button == QuickJoinToastButton then
-			for key, atlas in pairs(FRIENDS_ART) do button[key]:SetAtlas(atlas) end
-			for _, key in ipairs(FRIENDS_COUNTS) do button[key]:Show() end
-		elseif button ~= ChatFrameMenuButton then
-			button.Icon:SetDesaturated(false)
-		end
-	end
-
-	function ReleaseButton(button)
-		UndressButton(button)
-		if button._buiOrigParent then
-			button:SetParent(button._buiOrigParent)
-			button._buiOrigParent = nil
-		end
+local function SkinChatFrames()
+	for _, name in ipairs(CHAT_FRAMES) do
+		local chat = _G[name]
+		if not tContains(frames, chat) then BuildChatFrame(chat) end
+		ManageHidden(chat.buttonFrame, true)
+		PlaceEditBox(chat)
 	end
 end
 
-function LayoutButtons()
-	if not Enabled() or not chatPanel then return end
-	buttonColumn:SetShown(not Config.chatHidden)
-	buttonColumn.copy:SetShown(Config.showCopyButton)
-	PlaceColumn()
-
-	local buttons = { buttonColumn.cog, buttonColumn.copy, buttonColumn.lock }
-	local function Adopt(...)
-		for index = 1, select('#', ...) do
-			local button = select(index, ...)
-			AdoptButton(button)
-			buttons[#buttons + 1] = button
-		end
-	end
-	if not Config.hideVoiceButtons then
-		Adopt(ChatFrameChannelButton, ChatFrameToggleVoiceDeafenButton, ChatFrameToggleVoiceMuteButton)
-	end
-	if not Config.hideButtons then Adopt(ChatFrameMenuButton, QuickJoinToastButton) end
-
-	local offset = 0
-	for _, button in ipairs(buttons) do
-		button:ClearAllPoints()
-		button:SetPoint('TOP', buttonColumn, 'TOP', 0, -offset)
-		if button:IsShown() then offset = offset + BUTTON_SIZE + BUTTON_SPACING end
-	end
-	buttonColumn:SetHeight(offset - BUTTON_SPACING)
+local function ApplyChatFrame(chat)
+	local settings = Settings()
+	ApplyShadow(chat)
+	ApplyMessageFont(chat, settings.fontSize)
+	chat:SetClampRectInsets(0, 0, 0, 0)
+	chat:SetFading(settings.msgFade)
+	chat:SetTimeVisible(settings.msgFadeTime)
+	PlaceEditBox(chat)
+	PlaceScrollBar(chat)
+	chat._buiSB.Update()
+	StyleEditBox(chat.editBox)
 end
 
+-- two timestamps look silly, so Blizzard's goes off and comes back when ours does
 local function ApplyTimestampCVar()
-	local config = GetConfig()
-	if Enabled() and config.timestamps then
-		local currentValue = GetCVar('showTimestamps')
-		if currentValue ~= 'none' then
-			config.blizzTimestamps = currentValue
-			SetCVar('showTimestamps', 'none')
-		end
-	elseif config.blizzTimestamps then
-		SetCVar('showTimestamps', config.blizzTimestamps)
-		config.blizzTimestamps = nil
-	end
-end
-
-local function PulseText(tab)
-	local overlay = tab._buiPulseText
-	if overlay then return overlay end
-	overlay = tab:CreateFontString(nil, 'OVERLAY')
-	overlay:SetAllPoints(tab._buiText)
-	overlay:Hide()
-	local fade = overlay:CreateAnimationGroup()
-	fade:SetLooping('BOUNCE')
-	local alpha = fade:CreateAnimation('Alpha')
-	alpha:SetFromAlpha(1)
-	alpha:SetToAlpha(0)
-	alpha:SetDuration(TAB_PULSE_HALF_PERIOD)
-	alpha:SetSmoothing('IN_OUT')
-	overlay.fade = fade
-	tab._buiPulseText = overlay
-	return overlay
-end
-
-local function StopTabPulse(tab)
-	if not tab._buiPulse then return end
-	tab._buiPulse.fade:Stop()
-	tab._buiPulse:Hide()
-	tab._buiPulse = nil
-	ApplyTabColor(tab, IsTabSelected(tab))
-	ApplyTabAlpha(tab)
-end
-
-local function StartTabPulse(tab)
-	if tab._buiPulse or IsTabSelected(tab) then return end
-	local text = tab._buiText
-	local overlay = PulseText(tab)
-	overlay:SetShadowOffset(text:GetShadowOffset())
-	overlay:SetShadowColor(text:GetShadowColor())
-	BUI.SetFont(overlay, text:GetFont())
-	overlay:SetJustifyH(text:GetJustifyH())
-	overlay:SetWordWrap(false)
-	overlay:SetText(text:GetText())
-	overlay:SetTextColor(unpack(Config.flashColor))
-	tab._buiPulse = overlay
-	ApplyTabColor(tab, false)
-	ApplyTabAlpha(tab)
-	overlay:Show()
-	overlay.fade:Play()
-end
-
-local function RefreshTabPulses()
-	for tabIndex = 1, #skinnedTabs do
-		local tab = skinnedTabs[tabIndex]
-		if tab._buiPulse then
-			StopTabPulse(tab)
-			if Config.tabFlash then StartTabPulse(tab) end
-		end
+	local settings = Settings()
+	if Enabled() and settings.timestamps then
+		local current = GetCVar('showTimestamps')
+		if current == 'none' then return end
+		settings.blizzTimestamps = current
+		SetCVar('showTimestamps', 'none')
+	elseif settings.blizzTimestamps then
+		SetCVar('showTimestamps', settings.blizzTimestamps)
+		settings.blizzTimestamps = nil
 	end
 end
 
 local function ApplySettings()
-	if not chatPanel or not Enabled() then return end
-
-	AnchorPanel()
-	ApplyPanelFill()
-	ApplyBorder()
-	ApplyTopStrip()
-	NormalizeDock()
+	if not panel or not Enabled() then return end
+	local settings = Settings()
+	PlacePanel()
+	PaintPanel()
+	PlaceDock()
 	ApplyTimestampCVar()
+	for _, chat in ipairs(frames) do ApplyChatFrame(chat) end
 
-	for frameIndex = 1, #skinnedFrames do
-		local chatFrame = skinnedFrames[frameIndex]
-		ApplyShadow(chatFrame)
-		ApplyChatFont(chatFrame)
-		chatFrame:SetClampRectInsets(0, 0, 0, 0)
-		chatFrame:SetFading(Config.msgFade)
-		chatFrame:SetTimeVisible(Config.msgFadeTime)
-		PositionEditBox(chatFrame)
-		PositionScrollBar(chatFrame)
-		chatFrame._buiSB._update()
-		StyleEditBox(chatFrame.editBox)
-	end
-
-	ManageHidden(ChatFrameMenuButton, Config.hideButtons)
-	ManageHidden(QuickJoinToastButton, Config.hideButtons)
-	ManageHidden(ChatFrameChannelButton, Config.hideVoiceButtons)
-	ManageHidden(ChatFrameToggleVoiceDeafenButton, Config.hideVoiceButtons)
-	ManageHidden(ChatFrameToggleVoiceMuteButton, Config.hideVoiceButtons)
-	CollapseChatTab(ChatFrame2Tab, Config.hideLogTab)
-	RefreshTabs()
-	RefreshTabPulses()
-
+	for _, button in ipairs(SocialButtons()) do ManageHidden(button, settings.hideButtons) end
+	for _, button in ipairs(VoiceButtons()) do ManageHidden(button, settings.hideVoiceButtons) end
+	CollapseTab(ChatFrame2Tab, settings.hideLogTab)
+	StyleTabs()
+	RefreshPulses()
 	LayoutButtons()
 	UpdateMover()
 	UpdateSizer()
-	buttonColumn.lock:Refresh()
-
-	if Config.mouseoverFade then StartFader() else StopFader() end
+	PaintLock()
+	if settings.mouseoverFade then
+		StartFader()
+	else
+		StopFader()
+	end
 end
 
-local chatHiddenActive = false
-local chatPreviouslyShown = {}
-
-local CHAT_HIDE_EXTRAS = {
-	'GeneralDockManager', 'QuickJoinToastButton', 'ChatFrameMenuButton',
-	'ChatFrameChannelButton', 'TextToSpeechButtonFrame', 'CombatLogQuickButtonFrame_Custom',
-}
-
-local function CollectChatHideTargets()
+local function FramesToHide()
 	local targets = {}
-	for _, frameName in ipairs(CHAT_FRAMES) do
-		local frame = _G[frameName]
-		targets[#targets + 1] = frame
-		targets[#targets + 1] = TabOf(frame)
-		targets[#targets + 1] = frame.buttonFrame
+	for _, name in ipairs(CHAT_FRAMES) do
+		local chat = _G[name]
+		tAppendAll(targets, { chat, TabOf(chat), chat.buttonFrame })
 	end
-	for _, extraName in ipairs(CHAT_HIDE_EXTRAS) do
-		local extra = _G[extraName]
-		if extra then targets[#targets + 1] = extra end
-	end
+	-- the combat log bar comes with its own addon, may not be there yet
+	for _, name in ipairs(HIDDEN_WITH_CHAT) do table.insert(targets, _G[name]) end
 	return targets
 end
 
-local function ChatHiddenWanted(frame)
-	return chatHiddenActive and Enabled() and frame:IsShown()
+local function IsHiddenWithChat()
+	return isChatHidden and Enabled()
 end
 
 local function ApplyChatHidden()
-	local hidden = GetConfig().chatHidden and Enabled()
-	chatHiddenActive = hidden
-	local targets = CollectChatHideTargets()
-	if hidden then
-		for _, frame in ipairs(targets) do
-			StayHidden(frame, '_buiChatHideHook', ChatHiddenWanted)
-			if frame:IsShown() then chatPreviouslyShown[frame] = true end
+	isChatHidden = Settings().chatHidden and Enabled()
+	for _, frame in ipairs(FramesToHide()) do
+		if isChatHidden then
+			StayHidden(frame, '_buiChatHideHook', IsHiddenWithChat)
+			if frame:IsShown() then shownBefore[frame] = true end
 			frame:Hide()
+		elseif shownBefore[frame] then
+			frame:Show()
 		end
-	else
-		for _, frame in ipairs(targets) do
-			if chatPreviouslyShown[frame] then frame:Show() end
-		end
-		wipe(chatPreviouslyShown)
+	end
+	if not isChatHidden then
+		wipe(shownBefore)
 		FCF_DockUpdate()
 	end
 	LayoutButtons()
 end
 
-local function InstallChat(chat)
+local function HookHiding()
 	Hook(ChatFrameUtil, 'ActivateChat', function(editBox)
-		if chatHiddenActive then ChatFrameUtil.DeactivateChat(editBox) end
+		if isChatHidden then ChatFrameUtil.DeactivateChat(editBox) end
 	end)
+	-- whispers in their own window
 	Hook('FCF_OpenTemporaryWindow', function()
-		if chatHiddenActive then ApplyChatHidden() end
-		if not chatPanel then return end
-		SkinAllChatFrames()
+		if isChatHidden then ApplyChatHidden() end
+		if not panel then return end
+		SkinChatFrames()
 		C_Timer.After(0, ApplySettings)
 	end)
-	if GetConfig().chatHidden then ApplyChatHidden() end
-	for _, name in ipairs({ 'Chattynator', 'Prat-3.0', 'Glass', 'ls_Glass' }) do
-		if C_AddOns.IsAddOnLoaded(name) then
-			conflict = name
-			BUI.Print('Chat skin off, ' .. name .. ' owns chat. Disable it and /reload.')
-			return
-		end
-	end
+	if Settings().chatHidden then ApplyChatHidden() end
+end
 
+local function FindConflict()
+	for _, name in ipairs(OTHER_CHAT_ADDONS) do
+		if C_AddOns.IsAddOnLoaded(name) then return name end
+	end
+end
+
+local function HookTabs()
 	Hook('FCFTab_UpdateColors', function(tab, selected)
-		dockTabsMoved = true
+		tabsMoved = true
 		if not tab._buiChat then return end
 		if selected == nil then selected = IsTabSelected(tab) end
-		if selected then StopTabPulse(tab) end
-		ApplyTabColor(tab, selected)
+		if selected then StopPulse(tab) end
+		PaintTab(tab, selected)
 		ApplyTabAlpha(tab)
 	end)
-
-	hooksecurefunc('FCFDock_UpdateTabs', function(dock)
-		if dockTabsMoved then AlignDockTabs(dock) end
-	end)
-
-	Hook('FCF_StartAlertFlash', function(chatFrame)
-		if not Config.tabFlash then return end
-		local tab = TabOf(chatFrame)
-		if tab._buiChat then StartTabPulse(tab) end
-	end)
-
-	Hook('FCF_StopAlertFlash', function(chatFrame)
-		StopTabPulse(TabOf(chatFrame))
-	end)
-
-	Hook('FCF_SetChatWindowFontSize', function(_, chatFrame, size)
-		chatFrame = chatFrame or FCF_GetCurrentChatFrame()
-		if not chatFrame then return end
-		if size then
-			GetConfig().fontSize = size
-			ApplyMsgFontSize()
-		else
-			local _, curSize = chatFrame:GetFont()
-			ApplyChatFont(chatFrame, curSize)
-		end
-	end)
-
-	Hook('FCF_SetWindowName', function(chatFrame)
-		local tab = TabOf(chatFrame)
+	hooksecurefunc('FCFDock_UpdateTabs', AlignTabs)
+	Hook('FCF_SetWindowName', function(chat)
+		local tab = TabOf(chat)
 		if tab._buiChat then StyleTab(tab) end
 	end)
-
-	Hook(ChatAlertFrame, 'UpdateAnchors', LayoutButtonsLater)
-
-	local function ReassertNow()
-		if not Enabled() or GeometryMatches() then return end
-		RestoreGeometry()
-		NormalizeDock()
-		AnchorPanel()
-		PlaceColumn()
-		PositionEditBox(chat)
-		PositionScrollBar(chat)
-		UpdateMover()
-		UpdateSizer()
-	end
-	local geometryReassertPending = false
-	local function ReassertGeometry()
-		if geometryReassertPending or not Enabled() then return end
-		geometryReassertPending = true
-		C_Timer.After(0, function()
-			geometryReassertPending = false
-			ReassertNow()
-		end)
-	end
-	Hook(chat, 'UpdateSystem', ReassertNow)
-	BUI.Events:Register('PLAYER_ENTERING_WORLD', 'Skinning.Chat', ReassertGeometry)
-
-	local function OnExternalMove()
-		if chat._buiRestoringGeo then return end
-		ReassertGeometry()
-	end
-	Hook(chat, 'SetPoint', OnExternalMove)
-	Hook(chat, 'SetSize', OnExternalMove)
-	Hook(chat, 'SetWidth', OnExternalMove)
-	Hook(chat, 'SetHeight', OnExternalMove)
-end
-
-local function EnableChat(chat)
-	if conflict then return end
-	if chatPanel then
-		chatPanel:Show()
-		for frameIndex = 1, #skinnedFrames do skinnedFrames[frameIndex]._buiSB:Show() end
-	end
-	SkinPanel()
-	CreateMover()
-	CreateSizer()
-	RegisterURLHandler()
-	SkinAllChatFrames()
-	ApplySettings()
-	if Config.chatHidden ~= chatHiddenActive then ApplyChatHidden() end
-	RestoreGeometry()
-	PlaceColumn()
-	C_Timer.After(0.5, function()
-		RestoreGeometry()
-		PlaceColumn()
+	Hook('FCF_StartAlertFlash', function(chat)
+		local tab = TabOf(chat)
+		if Settings().tabFlash and tab._buiChat then StartPulse(tab) end
 	end)
+	Hook('FCF_StopAlertFlash', function(chat) StopPulse(TabOf(chat)) end)
 end
 
-local function Deactivate()
-	chatPanel:Hide()
+-- the size comes along, or sits on the menu line that got clicked
+local function OnBlizzardFontSize(line, _, size)
+	Settings().fontSize = size or line.value
+	ApplyMessageFonts()
+end
+
+local function PutChatBack()
+	if not Enabled() or IsWhereSaved() then return end
+	RestoreGeometry()
+	PlaceDock()
+	PlacePanel()
+	PlaceButtonBar()
+	PlaceEditBox(ChatFrame1)
+	PlaceScrollBar(ChatFrame1)
+	UpdateMover()
+	UpdateSizer()
+end
+
+-- Edit Mode has its own idea of where chat goes
+local function HookGeometry(chat)
+	local PutChatBackLater = BUI.Dispatcher.New(PutChatBack)
+	local function OnMoved()
+		if not isPlacing then PutChatBackLater() end
+	end
+	Hook(chat, 'UpdateSystem', PutChatBack)
+	for _, method in ipairs({ 'SetPoint', 'SetSize', 'SetWidth', 'SetHeight' }) do Hook(chat, method, OnMoved) end
+	BUI.Events:Register('PLAYER_ENTERING_WORLD', 'Skinning.Chat', PutChatBackLater)
+end
+
+local function InstallChat(chat)
+	HookHiding()
+	local name = FindConflict()
+	if name then
+		isConflicted = true
+		BUI.Print('Chat skin off, ' .. name .. ' owns chat. Disable it and /reload.')
+		return
+	end
+	HookTabs()
+	HookGeometry(chat)
+	Hook('FCF_SetChatWindowFontSize', OnBlizzardFontSize)
+	Hook(ChatAlertFrame, 'UpdateAnchors', LayoutButtonsLater)
+end
+
+local function PlaceChat()
+	RestoreGeometry()
+	PlaceButtonBar()
+end
+
+local function EnableChat()
+	if isConflicted then return end
+	if not panel then BuildPanel() end
+	panel:Show()
+	SkinChatFrames()
+	for _, chat in ipairs(frames) do chat._buiSB:Show() end
+	ApplySettings()
+	if Settings().chatHidden ~= isChatHidden then ApplyChatHidden() end
+	PlaceChat()
+	C_Timer.After(0.5, PlaceChat)
+end
+
+local function ReleaseTab(tab)
+	StopPulse(tab)
+	tab:SetAlpha(1, true)
+	tab._buiLine:Hide()
+	tab._buiFill:Hide()
+	tab._buiText:SetTextColor(NORMAL_FONT_COLOR:GetRGB())
+end
+
+local function DisableChat()
+	panel:Hide()
 	mover:Hide()
 	sizer:Hide()
 	StopFader()
-	for frameIndex = 1, #skinnedFrames do
-		local chatFrame = skinnedFrames[frameIndex]
-		chatFrame:SetAlpha(1)
-		chatFrame._buiSB:Hide()
-		ManageHidden(chatFrame.buttonFrame, false)
+	for _, chat in ipairs(frames) do
+		chat:SetAlpha(1)
+		chat._buiSB:Hide()
+		ManageHidden(chat.buttonFrame, false)
 	end
-	for tabIndex = 1, #skinnedTabs do
-		local tab = skinnedTabs[tabIndex]
-		StopTabPulse(tab)
-		tab:SetAlpha(1, true)
-		tab._buiLine:Hide()
-		tab._buiFill:Hide()
-		tab._buiText:SetTextColor(NORMAL_FONT_COLOR:GetRGB())
+	for _, tab in ipairs(tabs) do ReleaseTab(tab) end
+
+	local buttons = SocialButtons()
+	tAppendAll(buttons, VoiceButtons())
+	for _, button in ipairs(buttons) do
+		ReleaseButton(button)
+		ManageHidden(button, false)
 	end
-	ReleaseButton(ChatFrameMenuButton)
-	ReleaseButton(QuickJoinToastButton)
-	ReleaseButton(ChatFrameChannelButton)
-	ReleaseButton(ChatFrameToggleVoiceDeafenButton)
-	ReleaseButton(ChatFrameToggleVoiceMuteButton)
-	ManageHidden(ChatFrameMenuButton, false)
-	ManageHidden(QuickJoinToastButton, false)
-	ManageHidden(ChatFrameChannelButton, false)
-	ManageHidden(ChatFrameToggleVoiceDeafenButton, false)
-	ManageHidden(ChatFrameToggleVoiceMuteButton, false)
-	CollapseChatTab(ChatFrame2Tab, false)
+	CollapseTab(ChatFrame2Tab, false)
 	ApplyTimestampCVar()
 end
 
 context.Window('ChatFrame1', { install = InstallChat, enable = EnableChat })
 
 context.OnDisable(function()
-	if chatPanel then Deactivate() end
-	if chatHiddenActive then ApplyChatHidden() end
+	if panel then DisableChat() end
+	if isChatHidden then ApplyChatHidden() end
 end)
 
-local function BuildTextureItems()
-	local items = { { value = 'SOLID', text = 'Solid Color' } }
-	for _, name in ipairs(sharedMedia:List('statusbar')) do items[#items + 1] = { value = name, text = name } end
-	return items
-end
-
-local function ResetToDefaults()
-	local config = GetConfig()
-	for key, value in pairs(BUI.Defaults.profile.skinning.chatSettings) do
-		if type(value) == 'table' then
-			local copiedTable = {}
-			for valueIndex = 1, #value do copiedTable[valueIndex] = value[valueIndex] end
-			config[key] = copiedTable
-		else
-			config[key] = value
-		end
-	end
+function context.info.reset()
+	MergeTable(Settings(), CopyTable(BUI.Defaults.profile.skinning.chatSettings))
 	ApplySettings()
-	if chatHiddenActive then ApplyChatHidden() end
+	if isChatHidden then ApplyChatHidden() end
 end
 
-context.info.reset = ResetToDefaults
-
-function context.info.buildBoards(ui, parent, width)
-	local config = GetConfig()
-
-	local function Store(key)
-		return function(value) config[key] = value end
-	end
-	local function Slider(label, key, low, high, step)
-		return { label = label, min = low, max = high, step = step or 1, get = Reader(key), set = Store(key) }
-	end
-	local function Percent(label, key, low)
-		return { label = label, min = low, max = 100, step = 1, get = function() return floor(config[key] * 100 + 0.5) end, set = function(value) config[key] = value / 100 end }
-	end
-	local function Check(label, key)
-		return { label = label, get = Reader(key), set = Store(key) }
-	end
-	local function Choice(label, key, entries, read)
-		return { label = label, entries = entries, get = read or Reader(key), set = Store(key) }
-	end
-	local function Color(tooltip, key)
-		return { kind = 'swatch', tooltip = tooltip, get = function()
-			local color = config[key]
-			return color[1], color[2], color[3], 1
-		end, set = function(red, green, blue) config[key] = { red, green, blue } end }
-	end
-	local function Cog(tooltip, title, options, icon)
-		return { icon = icon, tooltip = tooltip, title = title, options = options }
-	end
-	local function Switch(key)
-		return { get = Reader(key), set = Store(key) }
+-- too many locals for one file otherwise
+do
+	local function Reader(key)
+		return function() return Settings()[key] end
 	end
 
-	local function ChatGeo()
-		local chatFrame = ChatFrame1
-		local frameWidth, frameHeight = chatFrame:GetSize()
-		return chatFrame, floor(frameWidth + 0.5), floor(frameHeight + 0.5), floor(chatFrame:GetLeft() + 0.5), floor(chatFrame:GetBottom() + 0.5)
+	local function Writer(key)
+		return function(value) Settings()[key] = value end
 	end
-	local function SetGeo(part, value)
-		if InCombatLockdown() then return end
-		local chatFrame, frameWidth, frameHeight, x, y = ChatGeo()
-		if part == 'w' then frameWidth = value elseif part == 'h' then frameHeight = value elseif part == 'x' then x = value else y = value end
-		chatFrame:SetSize(frameWidth, frameHeight)
-		chatFrame:ClearAllPoints()
-		chatFrame:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', x, y)
-		SaveGeometry(chatFrame)
-	end
-	local GEO_INDEX = { w = 2, h = 3, x = 4, y = 5 }
-	local function Geo(part, label, low, high)
-		return { label = label, min = low, max = high, step = 1, get = function() return (select(GEO_INDEX[part], ChatGeo())) end, set = function(value) SetGeo(part, value) end }
-	end
-	local screenWidth, screenHeight = floor(GetScreenWidth()), floor(GetScreenHeight())
 
-	local function Applied(key)
+	local function WriterAndApply(key)
 		return function(value)
-			config[key] = value
+			Settings()[key] = value
 			ApplySettings()
 		end
 	end
 
-	local panel = ui.Board(parent, width, { stacked = true, title = 'Panel', description = 'The panel behind the chat dock: font, background, border, edit box and where it sits.' })
-	panel:AddTools('Font', 'Typeface, message and edit box size, outline and shadow', {
-		Choice(nil, 'font', BUI.BuildFontDropdownItems(GLOBAL_OPTION)),
-		Cog('Sizes, outline and shadow', 'Font', {
-			Slider('Message size', 'fontSize', 8, 22),
-			Slider('Edit box size', 'editFontSize', 8, 22),
-			Choice('Outline', 'fontFlags', FLAG_OPTIONS),
-			Check('Shadow', 'fontShadow'),
-		}),
-	}, ApplySettings)
-	panel:AddTools('Background', 'Color, opacity and texture behind the messages', {
-		{ kind = 'swatch', tooltip = 'Background color and opacity', opacity = true, get = BGColor, set = function(red, green, blue, alpha)
-			config.bgColor = { red, green, blue }
-			config.bgAlpha = alpha
-		end },
-		Choice(nil, 'bgTexture', BuildTextureItems()),
-	}, ApplySettings)
-	panel:AddTools('Border', 'The edge around the panel', {
-		Color('Border color', 'borderColor'),
-		Cog('Thickness', 'Border', { Slider('Thickness', 'borderThickness', 1, 4) }),
-		Switch('showBorder'),
-	}, ApplySettings)
-	panel:AddTools('Edit box', 'Where you type, and how tall it is', {
-		Choice(nil, 'editboxPosition', EDITBOX_OPTIONS, EditBoxPos),
-		Cog('Height', 'Edit box', { Slider('Height', 'editboxHeight', 16, 40) }),
-	}, ApplySettings)
-	panel:AddTools('Layout', 'Where the panel sits, its size and padding, and how it moves', {
-		Cog('Position', 'Position', {
-			Geo('x', 'From the left', 0, screenWidth),
-			Geo('y', 'From the bottom', 0, screenHeight),
-		}, 'location'),
-		Cog('Size and padding', 'Size', {
-			Geo('w', 'Width', 200, max(screenWidth, 400)),
-			Geo('h', 'Height', 80, max(screenHeight, 200)),
-			Slider('Side padding', 'insetX', 0, 20),
-			Slider('Top bar height', 'insetTop', 12, 40),
-			Slider('Bottom padding', 'insetBottom', 0, 20),
-		}, 'resize'),
-		Cog('Moving and resizing', 'Moving', {
-			Check('Lock the frame', 'locked'),
-			Check('Drag the top bar to move', 'dragToMove'),
-			Check('Show the resize grip', 'showSizer'),
-		}),
-	}, ApplySettings)
+	local function Slider(label, key, low, high)
+		return { label = label, min = low, max = high, step = 1, get = Reader(key), set = Writer(key) }
+	end
 
-	local tabs = ui.Board(parent, width, { stacked = true, title = 'Tabs', description = 'The chat tabs along the top of the panel.' })
-	tabs:AddTools('Style', 'Tab look, font and names', {
-		Choice(nil, 'tabStyle', TAB_STYLE_OPTIONS),
-		Cog('Font and names', 'Tabs', {
-			Slider('Font size', 'tabFontSize', 8, 18),
-			Choice('Outline', 'tabFontFlags', FLAG_OPTIONS),
-			Check('Uppercase names', 'tabUppercase'),
-			Check('Hide the combat log tab', 'hideLogTab'),
-		}),
-	}, ApplySettings)
-	tabs:AddTools('Colors', 'Background tabs, the active tab and how see-through they are', {
-		Color('Background tabs', 'inactiveColor'),
-		Color('Active tab', 'selectedColor'),
-		Cog('Opacity', 'Tab opacity', {
-			Percent('Active tab', 'selectedAlpha', 10),
-			Percent('Background tabs', 'dockedAlpha', 0),
-		}),
-	}, ApplySettings)
-	tabs:AddTools('Flash on message', 'Pulse a background tab when a message arrives', {
-		Color('Flash color', 'flashColor'),
-		Switch('tabFlash'),
-	}, ApplySettings)
+	local function Percent(label, key, low)
+		return {
+			label = label, min = low, max = 100, step = 1,
+			get = function() return math.round(Settings()[key] * 100) end,
+			set = function(percent) Settings()[key] = percent / 100 end,
+		}
+	end
 
-	local messages = ui.Board(parent, width, { stacked = true, title = 'Messages', description = 'What each line shows, fading, history and the side buttons.' })
-	messages:AddSwitch('Timestamps', Reader('timestamps'), Applied('timestamps'), 'The time in front of each line')
-	messages:AddSwitch('Clickable links', Reader('urlCopy'), Store('urlCopy'), 'Turn web addresses into links you can copy')
-	messages:AddSwitch('Link tooltips', Reader('hoverTooltips'), Store('hoverTooltips'), 'Tooltips when hovering links')
-	messages:AddSwitch('Hide channel numbers', Reader('hideChannelNumbers'), Store('hideChannelNumbers'))
-	messages:AddSwitch('Abbreviate channel names', Reader('abbreviateChannels'), Store('abbreviateChannels'))
-	messages:AddSwitch('Fade old messages', Reader('msgFade'), Applied('msgFade'), 'Messages fade out after a while')
-	messages:AddSwitch('Fade when not hovered', Reader('mouseoverFade'), function(value)
-		config.mouseoverFade = value
-		if value and chatPanel then StartFader() else StopFader() end
-	end, 'The chat fades until the cursor is over it')
-	messages:AddSwitch('Input history', Reader('editHistory'), Store('editHistory'), 'Up and down arrows step through what you typed')
-	messages:AddSwitch('Copy chat button', Reader('showCopyButton'), Applied('showCopyButton'))
-	messages:AddSwitch('Hide menu and social buttons', Reader('hideButtons'), Applied('hideButtons'))
-	messages:AddSwitch('Hide voice buttons', Reader('hideVoiceButtons'), Applied('hideVoiceButtons'))
-	messages:AddSwitch('Hide chat completely', Reader('chatHidden'), function(value)
-		config.chatHidden = value
+	local function Check(label, key)
+		return { label = label, get = Reader(key), set = Writer(key) }
+	end
+
+	local function Choice(label, key, entries)
+		return { label = label, entries = entries, get = Reader(key), set = Writer(key) }
+	end
+
+	local function Swatch(tooltip, key)
+		return {
+			kind = 'swatch', tooltip = tooltip,
+			get = function()
+				local red, green, blue = unpack(Settings()[key])
+				return red, green, blue, 1
+			end,
+			set = function(red, green, blue) Settings()[key] = { red, green, blue } end,
+		}
+	end
+
+	local function Cog(tooltip, title, options, icon)
+		return { icon = icon, tooltip = tooltip, title = title, options = options }
+	end
+
+	local function ChatBox()
+		local width, height = ChatFrame1:GetSize()
+		return { w = math.round(width), h = math.round(height), x = math.round(ChatFrame1:GetLeft()), y = math.round(ChatFrame1:GetBottom()) }
+	end
+
+	local function BoxSlider(part, label, low, high)
+		return {
+			label = label, min = low, max = high, step = 1,
+			get = function() return ChatBox()[part] end,
+			set = function(value)
+				if InCombatLockdown() then return end
+				local box = ChatBox()
+				box[part] = value
+				ChatFrame1:SetSize(box.w, box.h)
+				ChatFrame1:ClearAllPoints()
+				ChatFrame1:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', box.x, box.y)
+				SaveGeometry()
+			end,
+		}
+	end
+
+	local function TextureChoices()
+		local choices = BUI.BuildTextureDropdownItems()
+		table.insert(choices, 1, { value = 'SOLID', text = 'Solid Color' })
+		return choices
+	end
+
+	local function AddLayoutTools(board)
+		local screenWidth, screenHeight = math.floor(GetScreenWidth()), math.floor(GetScreenHeight())
+		board:AddTools('Layout', 'Where the panel sits, its size and padding, and how it moves', {
+			Cog('Position', 'Position', {
+				BoxSlider('x', 'From the left', 0, screenWidth),
+				BoxSlider('y', 'From the bottom', 0, screenHeight),
+			}, 'location'),
+			Cog('Size and padding', 'Size', {
+				BoxSlider('w', 'Width', 200, math.max(screenWidth, 400)),
+				BoxSlider('h', 'Height', 80, math.max(screenHeight, 200)),
+				Slider('Side padding', 'insetX', 0, 20),
+				Slider('Top bar height', 'insetTop', 12, 40),
+				Slider('Bottom padding', 'insetBottom', 0, 20),
+			}, 'resize'),
+			Cog('Moving and resizing', 'Moving', {
+				Check('Lock the frame', 'locked'),
+				Check('Drag the top bar to move', 'dragToMove'),
+				Check('Show the resize grip', 'showSizer'),
+			}),
+		}, ApplySettings)
+	end
+
+	local function PanelBoard(ui, parent, width)
+		local board = ui.Board(parent, width, { stacked = true, title = 'Panel', description = 'The panel behind the chat dock: font, background, border, edit box and where it sits.' })
+		board:AddTools('Font', 'Typeface, message and edit box size, outline and shadow', {
+			Choice(nil, 'font', BUI.BuildFontDropdownItems(GLOBAL_OPTION)),
+			Cog('Sizes, outline and shadow', 'Font', {
+				Slider('Message size', 'fontSize', 8, 22),
+				Slider('Edit box size', 'editFontSize', 8, 22),
+				Choice('Outline', 'fontFlags', OUTLINES),
+				Check('Shadow', 'fontShadow'),
+			}),
+		}, ApplySettings)
+		board:AddTools('Background', 'Color, opacity and texture behind the messages', {
+			{
+				kind = 'swatch', tooltip = 'Background color and opacity', opacity = true, get = PanelColor,
+				set = function(red, green, blue, alpha) Settings().bgColor, Settings().bgAlpha = { red, green, blue }, alpha end,
+			},
+			Choice(nil, 'bgTexture', TextureChoices()),
+		}, ApplySettings)
+		board:AddTools('Border', 'The edge around the panel', {
+			Swatch('Border color', 'borderColor'),
+			Cog('Thickness', 'Border', { Slider('Thickness', 'borderThickness', 1, 4) }),
+			Check(nil, 'showBorder'),
+		}, ApplySettings)
+		board:AddTools('Edit box', 'Where you type, and how tall it is', {
+			{ entries = EDIT_BOX_CHOICES, get = EditBoxSpot, set = Writer('editboxPosition') },
+			Cog('Height', 'Edit box', { Slider('Height', 'editboxHeight', 16, 40) }),
+		}, ApplySettings)
+		AddLayoutTools(board)
+		return board
+	end
+
+	local function TabsBoard(ui, parent, width)
+		local board = ui.Board(parent, width, { stacked = true, title = 'Tabs', description = 'The chat tabs along the top of the panel.' })
+		board:AddTools('Style', 'Tab look, font and names', {
+			Choice(nil, 'tabStyle', TAB_STYLES),
+			Cog('Font and names', 'Tabs', {
+				Slider('Font size', 'tabFontSize', 8, 18),
+				Choice('Outline', 'tabFontFlags', OUTLINES),
+				Check('Uppercase names', 'tabUppercase'),
+				Check('Hide the combat log tab', 'hideLogTab'),
+			}),
+		}, ApplySettings)
+		board:AddTools('Colors', 'Background tabs, the active tab and how see-through they are', {
+			Swatch('Background tabs', 'inactiveColor'),
+			Swatch('Active tab', 'selectedColor'),
+			Cog('Opacity', 'Tab opacity', {
+				Percent('Active tab', 'selectedAlpha', 10),
+				Percent('Background tabs', 'dockedAlpha', 0),
+			}),
+		}, ApplySettings)
+		board:AddTools('Flash on message', 'Pulse a background tab when a message arrives', {
+			Swatch('Flash color', 'flashColor'),
+			Check(nil, 'tabFlash'),
+		}, ApplySettings)
+		return board
+	end
+
+	local function ButtonsBoard(ui, parent, width)
+		local board = ui.Board(parent, width, { stacked = true, title = 'Chat buttons', description = 'Settings, copy, lock and the ones the game adds.' })
+		board:AddTools('Button spot', 'Where the chat buttons sit', { Choice(nil, 'buttonSpot', BUTTON_SPOTS) }, ApplySettings)
+		board:AddSwitch('Copy chat button', Reader('showCopyButton'), WriterAndApply('showCopyButton'))
+		board:AddSwitch('Hide menu and social buttons', Reader('hideButtons'), WriterAndApply('hideButtons'))
+		board:AddSwitch('Hide voice buttons', Reader('hideVoiceButtons'), WriterAndApply('hideVoiceButtons'))
+		return board
+	end
+
+	local function SetHoverFade(enabled)
+		Settings().mouseoverFade = enabled
+		if enabled and panel then
+			StartFader()
+		else
+			StopFader()
+		end
+	end
+
+	local function SetChatHidden(hidden)
+		Settings().chatHidden = hidden
 		ApplyChatHidden()
-	end, 'Hide every chat window and tab')
-	messages:AddTools('Details', 'Timestamp and link colors, timestamp format, scroll speed and fade timing', {
-		Color('Timestamp color', 'timestampColor'),
-		Color('Link color', 'urlColor'),
-		Cog('Format, scrolling and fade timing', 'Details', {
-			Choice('Timestamp format', 'timestampFormat', TIMESTAMP_OPTIONS),
-			Slider('Lines per scroll', 'scrollLines', 1, 10, 1),
-			{ label = 'Messages visible for (sec)', min = 10, max = 300, step = 5, separator = true, get = Reader('msgFadeTime'), set = Store('msgFadeTime') },
-			Slider('Hover fade delay (sec)', 'fadeDelay', 0, 10),
-		}),
-		{ text = 'Clear history', onClick = function() wipe(GetHistory()) end },
-	}, ApplySettings)
+	end
 
-	return { panel, tabs, messages }
+	local function MessagesBoard(ui, parent, width)
+		local board = ui.Board(parent, width, { stacked = true, title = 'Messages', description = 'What each line shows, fading and history.' })
+		board:AddSwitch('Timestamps', Reader('timestamps'), WriterAndApply('timestamps'), 'The time in front of each line')
+		board:AddSwitch('Clickable links', Reader('urlCopy'), Writer('urlCopy'), 'Turn web addresses into links you can copy')
+		board:AddSwitch('Link tooltips', Reader('hoverTooltips'), Writer('hoverTooltips'), 'Tooltips when hovering links')
+		board:AddSwitch('Hide channel numbers', Reader('hideChannelNumbers'), Writer('hideChannelNumbers'))
+		board:AddSwitch('Abbreviate channel names', Reader('abbreviateChannels'), Writer('abbreviateChannels'))
+		board:AddSwitch('Fade old messages', Reader('msgFade'), WriterAndApply('msgFade'), 'Messages fade out after a while')
+		board:AddSwitch('Fade when not hovered', Reader('mouseoverFade'), SetHoverFade, 'The chat fades until the cursor is over it')
+		board:AddSwitch('Input history', Reader('editHistory'), Writer('editHistory'), 'Up and down arrows step through what you typed')
+		board:AddSwitch('Hide chat completely', Reader('chatHidden'), SetChatHidden, 'Hide every chat window and tab')
+		board:AddTools('Details', 'Timestamp and link colors, timestamp format, scroll speed and fade timing', {
+			Swatch('Timestamp color', 'timestampColor'),
+			Swatch('Link color', 'urlColor'),
+			Cog('Format, scrolling and fade timing', 'Details', {
+				Choice('Timestamp format', 'timestampFormat', TIMESTAMPS),
+				Slider('Lines per scroll', 'scrollLines', 1, 10),
+				{ label = 'Messages visible for (sec)', min = 10, max = 300, step = 5, separator = true, get = Reader('msgFadeTime'), set = Writer('msgFadeTime') },
+				Slider('Hover fade delay (sec)', 'fadeDelay', 0, 10),
+			}),
+			{ text = 'Clear history', onClick = function() wipe(History()) end },
+		}, ApplySettings)
+		return board
+	end
+
+	function context.info.buildBoards(ui, parent, width)
+		return { PanelBoard(ui, parent, width), TabsBoard(ui, parent, width), ButtonsBoard(ui, parent, width), MessagesBoard(ui, parent, width) }
+	end
 end
