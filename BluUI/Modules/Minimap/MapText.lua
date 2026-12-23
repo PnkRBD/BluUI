@@ -71,13 +71,16 @@ function Minimap.TextSpot(anchor)
 	return side, Inset(anchor, 'LEFT', 'RIGHT'), Inset(anchor, 'BOTTOM', 'TOP')
 end
 
+-- offsets count in the frame's own scale, so a big icon would drift without the divide
 local function PlaceOnMap(frame, key, side)
 	local settings = Settings()
+	local scale = frame:GetScale()
 	local anchor = settings[key .. 'Anchor']
 	local anchorSide, insetX, insetY = Minimap.TextSpot(anchor)
 	local point = anchor:gsub(anchorSide, side or anchorSide)
 	frame:ClearAllPoints()
-	frame:SetPoint(point, WoWMinimap, anchor, Pixel.Scale(settings[key .. 'X'] + insetX), Pixel.Scale(settings[key .. 'Y'] + insetY))
+	local x, y = Pixel.Scale(settings[key .. 'X'] + insetX), Pixel.Scale(settings[key .. 'Y'] + insetY)
+	frame:SetPoint(point, WoWMinimap, anchor, x / scale, y / scale)
 	return side or anchorSide
 end
 
@@ -208,9 +211,9 @@ local function PlaceBanner()
 		Minimap.Park(banner)
 	else
 		banner:SetParent(WoWMinimap)
-		banner:SetScale(1)
+		banner:SetScale(settings.minimapDifficultyIconScale / 100)
 		banner:SetAlpha(1)
-		PlaceOnMap(banner, 'minimapDifficulty')
+		PlaceOnMap(banner, 'minimapDifficultyIcon')
 		banner:SetFrameLevel(WoWMinimap:GetFrameLevel() + 5)
 		banner:Show()
 	end
