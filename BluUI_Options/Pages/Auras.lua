@@ -577,7 +577,7 @@ local function GeneralBoard(ui, parent, width, page)
 	generalPreviews = PreviewEntries(items)
 	return ui.GroupBoard(parent, width, {
 		title = 'General',
-		description = 'Drag a row to reorder it or drop it on a group. The eye shows an alert so you can move it.',
+		description = 'Drop one row on another to make a group. The eye shows an alert so you can move it.',
 		layout = BUI.GetDB().auraGroups,
 		items = items,
 		noun = { 'aura', 'auras' },

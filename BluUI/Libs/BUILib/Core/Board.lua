@@ -28,6 +28,7 @@ local DRAG_ROW = 44
 local DRAG_TITLE_X = 44
 local GRABBER_SIZE = 12
 local DRAG_ALPHA = 0.35
+local PAIR_DEPTH = 0.75
 local SLIDE_TIME = 0.16
 local DROP_TIME = 0.24
 local CHEVRON_SIZE = 10
@@ -301,11 +302,17 @@ local function IndentOf(row)
 	return row.dragGroup and GROUP_INDENT or 0
 end
 
-local function TintRow(row)
+local function RowTint(drag, row)
+	if row == drag.pair then return drag.pairing.tint end
 	local header = row.dragHeader and row or row.dragGroup
-	row.groupTint:SetShown(header ~= nil)
-	if not header then return end
-	local red, green, blue = header.dragTint()
+	return header and header.dragTint
+end
+
+local function TintRow(drag, row)
+	local tint = RowTint(drag, row)
+	row.groupTint:SetShown(tint ~= nil)
+	if not tint then return end
+	local red, green, blue = tint()
 	row.groupTint:SetVertexColor(red, green, blue, TINT_ALPHA)
 	row.groupTint:SetPoint('TOPLEFT', -IndentOf(row), 0)
 end
@@ -314,7 +321,7 @@ local function Tint(board, row)
 	row.groupTint = row:CreateTexture(nil, 'BACKGROUND', nil, 2)
 	row.groupTint:SetTexture(Widget.WHITE)
 	row.groupTint:SetPoint('BOTTOMRIGHT')
-	board.kit.Bind(row.groupTint, function() TintRow(row) end)
+	board.kit.Bind(row.groupTint, function() TintRow(board.drag, row) end)
 end
 
 local function OffsetOf(frame)
@@ -381,8 +388,8 @@ end
 local function DropTone(drag)
 	local dragging = drag.dragging
 	if not dragging or dragging.dragHeader then return end
-	local header = drag.target or dragging.dragGroup
-	if header then return function(region) region:SetVertexColor(header.dragTint()) end end
+	local tint = RowTint(drag, drag.pair or drag.target or dragging)
+	if tint then return function(region) region:SetVertexColor(tint()) end end
 	if drag.origin then return 'danger' end
 end
 
@@ -390,7 +397,7 @@ local function PaintGroups(board)
 	local drag, window = board.drag, board.window
 	local places = {}
 	for _, row in ipairs(drag.rows) do
-		TintRow(row)
+		TintRow(drag, row)
 		if row.place then
 			local list = row.dragGroup or drag
 			places[list] = (places[list] or 0) + 1
@@ -443,6 +450,14 @@ local function PlaceGhost(board)
 	return ghostY - board.dragRow / 2
 end
 
+-- dropping on a loose row makes a group, go nearly past it to swap places instead
+local function IsPairing(drag, over, centre)
+	if not drag.pairing or over == drag.dragging or over.dragGroup then return false end
+	local depth = (SlotOf(over) - centre) / over:GetHeight()
+	if IndexOf(drag.rows, over) < IndexOf(drag.rows, drag.dragging) then depth = 1 - depth end
+	return depth < PAIR_DEPTH
+end
+
 local function TrackDrag(board)
 	local drag = board.drag
 	local centre = PlaceGhost(board)
@@ -456,9 +471,11 @@ local function TrackDrag(board)
 			last = row
 		end
 	end
-	local target
+	local target, pair
 	if over and over.dragHeader then
 		target = over
+	elseif over and IsPairing(drag, over, centre) then
+		pair = over
 	elseif over then
 		MoveTo(board, IndexOf(rows, over), over.dragGroup)
 	elseif first and centre > SlotOf(first) then
@@ -466,8 +483,8 @@ local function TrackDrag(board)
 	elseif last and centre < SlotOf(last) - last:GetHeight() then
 		MoveTo(board, #rows, nil)
 	end
-	if target ~= drag.target then
-		drag.target = target
+	if target ~= drag.target or pair ~= drag.pair then
+		drag.target, drag.pair = target, pair
 		PaintGroups(board)
 	end
 end
@@ -548,7 +565,9 @@ local function EndDrag(board, frame)
 	local drag = board.drag
 	frame:SetScript('OnUpdate', nil)
 	JoinTarget(board, frame)
-	drag.dragging, drag.origin = nil, nil
+	local pair = drag.pair
+	drag.dragging, drag.origin, drag.pair = nil, nil, nil
+	if pair then return drag.pairing.join(pair, frame) end
 	drag.onDrop()
 	PaintGroups(board)
 	local ghost = drag.ghost
@@ -581,11 +600,12 @@ local function Grip(board, row)
 	drag.watcher:Show()
 end
 
-function Board:DragList(onMove, onDrop)
+-- pairing is optional, it has the tint and the join for a row dropped on another
+function Board:DragList(onMove, onDrop, pairing)
 	local watcher = CreateFrame('Frame', nil, self.panel)
 	watcher:Hide()
 	watcher:SetScript('OnUpdate', WatchGrip)
-	self.drag = { rows = {}, onMove = onMove, onDrop = onDrop, watcher = watcher }
+	self.drag = { rows = {}, onMove = onMove, onDrop = onDrop, pairing = pairing, watcher = watcher }
 	watcher.drag = self.drag
 end
 

@@ -92,6 +92,20 @@ local function Save(layout, board, nodeOf)
 	layout.nodes = nodes
 end
 
+-- the new group takes the spot of the row that got dropped on
+local function Pair(layout, id, joiningID, group)
+	local nodes = {}
+	for _, node in ipairs(layout.nodes) do
+		if type(node) == 'table' then tDeleteItem(node.members, joiningID) end
+		if node == id then
+			nodes[#nodes + 1] = group
+		elseif node ~= joiningID then
+			nodes[#nodes + 1] = node
+		end
+	end
+	layout.nodes = nodes
+end
+
 local function Ungroup(layout, group)
 	local nodes = {}
 	for _, node in ipairs(layout.nodes) do
@@ -168,10 +182,13 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 			return row
 		end
 
-		local function NewGroup()
+		local function NextTint() return unpack(Tint(GroupCount(layout) + 1)) end
+
+		local function PairRows(row, joining)
 			Save(layout, board, nodeOf)
-			local count = GroupCount(layout)
-			table.insert(layout.nodes, 1, { name = 'Group ' .. (count + 1), members = {}, tint = Tint(count + 1) })
+			local number = GroupCount(layout) + 1
+			local id, joiningID = nodeOf[row], nodeOf[joining]
+			Pair(layout, id, joiningID, { name = 'Group ' .. number, members = { id, joiningID }, tint = Tint(number) })
 			spec.rebuild()
 		end
 
@@ -179,13 +196,12 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 			stacked = true,
 			title = spec.title,
 			description = spec.description,
-			buttons = { { text = 'New group', onClick = NewGroup } },
 		})
 		board:DragList(spec.resize, function()
 			Save(layout, board, nodeOf)
 			spec.resize()
 			Repaint()
-		end)
+		end, { tint = NextTint, join = PairRows })
 		local groupIndex = 0
 		for _, entry in ipairs(Arrange(layout, items, spec.items)) do
 			if entry.header then
