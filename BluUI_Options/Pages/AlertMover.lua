@@ -246,7 +246,7 @@ local function ResetLinkBoard(ui, board, allText, readShipped)
 		end
 		for _, tool in ipairs(tools) do
 			if tool.options then
-				tool.options[#tool.options + 1] = { label = RESET_LABEL, text = 'Reset', onClick = Reset, separator = true, disabled = function() return not IsChanged() end }
+				tool.options[#tool.options + 1] = { label = RESET_LABEL, text = 'Reset', onClick = Reset, separator = true }
 			end
 		end
 
