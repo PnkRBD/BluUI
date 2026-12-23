@@ -279,7 +279,8 @@ end
 
 -- the grip has the corner while the chat is unlocked
 local function HasSizer()
-	return Settings().showSizer and not Settings().locked
+	local settings = Settings()
+	return settings.showSizer and not settings.locked and not settings.chatHidden
 end
 
 local function TabLineInset()
@@ -1099,7 +1100,7 @@ end
 
 local function UpdateMover()
 	local settings = Settings()
-	local isMovable = settings.dragToMove and not settings.locked
+	local isMovable = settings.dragToMove and not settings.locked and not settings.chatHidden
 	mover:ClearAllPoints()
 	mover:SetPoint('TOPLEFT', ChatFrame1, 'TOPLEFT', -settings.insetX, settings.insetTop)
 	mover:SetPoint('BOTTOMRIGHT', ChatFrame1, 'TOPRIGHT', settings.insetX, 0)
@@ -1625,6 +1626,13 @@ local function ApplyChatHidden()
 		wipe(shownBefore)
 		FCF_DockUpdate()
 	end
+	-- only the art, the datatexts still go by where the panel is
+	if panel then
+		for _, texture in pairs(panel.square) do texture:SetShown(not isChatHidden) end
+		panel.strip:SetShown(not isChatHidden)
+		UpdateMover()
+		UpdateSizer()
+	end
 	LayoutButtons()
 end
 
@@ -1724,7 +1732,7 @@ local function EnableChat()
 	SkinChatFrames()
 	for _, chat in ipairs(frames) do chat._buiSB:Show() end
 	ApplySettings()
-	if Settings().chatHidden ~= isChatHidden then ApplyChatHidden() end
+	if Settings().chatHidden or isChatHidden then ApplyChatHidden() end
 	PlaceChat()
 	C_Timer.After(0.5, PlaceChat)
 end
