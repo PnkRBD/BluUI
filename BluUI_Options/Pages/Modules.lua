@@ -21,6 +21,7 @@ local SECTIONS = {
 		{ key = 'datatext', name = 'Datatext', sub = 'Datatext bars and the minimap stats' },
 		{ key = 'cursor', name = 'Cursor', sub = 'Rings around your cursor' },
 		{ key = 'markers', name = 'Markers', sub = 'Raid and world markers' },
+		{ key = 'damageMeter', name = 'Damage Meter', sub = 'Damage, healing, interrupts and deaths, in as many windows as you like' },
 		{ key = 'streamerTools', name = 'Streamer Tools', sub = 'Overlays for streaming, like the GCD history' },
 	} },
 }

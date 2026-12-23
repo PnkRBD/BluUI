@@ -67,6 +67,7 @@ local GROUPS = {
 		{ key = 'celebrations', name = 'Celebrations' },
 	}},
 	{ header = 'Combat', sections = {
+		{ key = 'damageMeter', name = 'Damage Meter' },
 		{ key = 'combatMessage', name = 'Combat Message' },
 		{ key = 'combatTimer', name = 'Combat Timer' },
 		{ key = 'combatRes', name = 'Combat Rez' },
