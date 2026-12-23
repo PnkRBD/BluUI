@@ -362,7 +362,8 @@ local function UnavailableReason(entry)
 	if entry.isApplication then return end
 	if entry.PendingLabel:IsShown() then return entry.PendingLabel:GetText():upper() end
 	local resultID = entry.resultID
-	if not resultID or not C_LFGList.HasSearchResultInfo(resultID) then return end
+	-- everything about a group is secret while chat is locked
+	if not resultID or C_ChatInfo.InChatMessagingLockdown() or not C_LFGList.HasSearchResultInfo(resultID) then return end
 	local result = C_LFGList.GetSearchResultInfo(resultID)
 	if result.isDelisted then return 'DELISTED' end
 	if entry.isNowFilteredOut then return FilterReason(resultID, result) end
@@ -376,7 +377,8 @@ local function PaintSearchEntryBackground(entry, reason)
 	elseif entry.isApplication then
 		background:SetColorTexture(0.25, 0.8, 0.35, 0.14)
 	elseif entry.isSelected then
-		Skin.SelectedTexture(background, PICKED_ALPHA)
+		local red, green, blue = unpack(Skin.SELECTED_COLOR)
+		background:SetColorTexture(red, green, blue, PICKED_ALPHA)
 	end
 end
 

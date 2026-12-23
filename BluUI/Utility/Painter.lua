@@ -21,7 +21,7 @@ local function TextBrush(region, role) region:SetTextColor(BUI.ThemeColor(role))
 function Painter.Fill(texture, role) return Paint(texture, FillBrush, role) end
 function Painter.Tint(region, role) return Paint(region, TintBrush, role) end
 function Painter.Text(region, role) return Paint(region, TextBrush, role) end
-function Painter.Custom(region, brush) return Paint(region, brush) end
+function Painter.Custom(region, brush, role) return Paint(region, brush, role) end
 
 function Painter.OnRepaint(name, callback)
 	listeners[name] = callback
