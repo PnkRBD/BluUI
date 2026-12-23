@@ -191,8 +191,7 @@ end
 local function HeroText(size, justify)
 	local text = NewText(card.hero, size, justify)
 	text:SetTextColor(1, 1, 1)
-	text:SetShadowColor(0, 0, 0, 0.9)
-	text:SetShadowOffset(1, -1)
+	Pixel.ShadowText(text, 1, 0.9)
 	return text
 end
 

@@ -64,6 +64,14 @@ function ActionBars.ApplyBorder(button)
 	Pixel.ApplyBorder(button, settings.borderSize, color[1], color[2], color[3], color[4])
 end
 
+-- the button library writes plain fonts, ours go over them
+function ActionBars.StyleTexts(button)
+	local texts = button.config.text
+	for region, block in pairs({ [button.HotKey] = texts.hotkey, [button.Count] = texts.count, [button.Name] = texts.macro }) do
+		Pixel.ApplyFont(region, block.font.size, block.font.font, block.font.flags)
+	end
+end
+
 -- crops the long side so a wide button doesn't squash its icon
 function ActionBars.ApplyIconCrop(button)
 	local width, height = button:GetSize()
@@ -348,6 +356,7 @@ end
 function ActionBars.ApplyButtonConfig(bar)
 	for buttonIndex, button in ipairs(bar.buttons) do
 		button:UpdateConfig(ActionBars.BuildButtonConfig(bar.key, buttonIndex))
+		ActionBars.StyleTexts(button)
 		ActionBars.ApplyButtonLock(button)
 		ActionBars.SkinButton(button)
 		ActionBars.ApplyHotkeyText(button)
@@ -364,6 +373,7 @@ local function SkinFlyoutButton(button)
 	config.hideElements.hotkey = true
 	config.hideElements.macro = true
 	button:UpdateConfig(config)
+	ActionBars.StyleTexts(button)
 
 	ActionBars.SkinButton(button)
 	button._formattedHotkey = ''

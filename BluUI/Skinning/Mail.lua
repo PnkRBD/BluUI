@@ -122,7 +122,7 @@ end
 
 local function SkinBodyHtml(html)
 	for element, size in pairs(HTML_ELEMENTS) do
-		html:SetFont(element, BUILib.Font, size, '')
+		BUI.Pixel.SetHTMLFont(html, element, BUILib.Font, size)
 		html:SetTextColor(element, Painter.Color('skinText'))
 	end
 end

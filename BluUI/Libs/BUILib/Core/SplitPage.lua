@@ -67,8 +67,7 @@ end
 Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window)
 	function kit.Shadowed(parent, text, size)
 		local label = kit.Text(parent, text, size, 'text')
-		label:SetShadowColor(0, 0, 0, 0.9)
-		label:SetShadowOffset(1, -1)
+		BUILib.ShadowText(label, 1, 0.9)
 		return label
 	end
 

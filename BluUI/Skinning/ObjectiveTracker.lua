@@ -2105,7 +2105,7 @@ local function RestoreTracker()
 	end
 	for icon in pairs(checkIcons) do RestoreCheck(icon) end
 	for fontString, entry in pairs(restoreFonts) do
-		if entry.font then fontString:SetFont(entry.font, entry.size, entry.flags) end
+		if entry.font then Pixel.SetPlainFont(fontString, entry.font, entry.size, entry.flags) end
 		if entry.shadowX then fontString:SetShadowOffset(entry.shadowX, entry.shadowY) end
 		entry.generation = nil
 	end

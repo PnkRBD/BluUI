@@ -40,8 +40,7 @@ local Shell, Button, Close = context.Shell, context.Button, context.Close
 
 local function PictureText(fontString, kind, scale)
 	Skin.TipFont(fontString, kind, scale)
-	fontString:SetShadowColor(0, 0, 0, 1)
-	fontString:SetShadowOffset(SHADOW_OFFSET, -SHADOW_OFFSET)
+	BUI.Pixel.ShadowText(fontString, SHADOW_OFFSET, 1)
 end
 
 local function NewMask(frame, texturePath)

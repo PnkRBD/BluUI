@@ -465,12 +465,12 @@ end
 
 local function SetFace(fontString, size, headerSize)
 	if not fontString:IsObjectType('SimpleHTML') then
-		BUI.SetFont(fontString, BUILib.Font, size, '')
 		DropShadow(fontString)
+		BUI.SetFont(fontString, BUILib.Font, size, '')
 		return
 	end
 	for _, textType in ipairs(HTML_TEXT_TYPES) do
-		fontString:SetFont(textType, BUILib.Font, textType == 'P' and size or headerSize, '')
+		BUI.Pixel.SetHTMLFont(fontString, textType, BUILib.Font, textType == 'P' and size or headerSize)
 		fontString:SetShadowColor(textType, 0, 0, 0, 0)
 		fontString:SetShadowOffset(textType, 0, 0)
 	end

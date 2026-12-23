@@ -398,9 +398,7 @@ end
 
 -- text on a painting stays light no matter the theme
 local function PaintingText(parent, size, color)
-	local label = kit.Text(parent, '', size, 'text')
-	label:SetShadowColor(0, 0, 0, 0.9)
-	label:SetShadowOffset(1, -1)
+	local label = kit.Shadowed(parent, '', size)
 	label:SetWordWrap(false)
 	Tint(label, color)
 	return label

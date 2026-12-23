@@ -16,6 +16,13 @@ function BUILib.WriteFont(region, font, size, flags)
 	return region:SetFont(font, size, flags)
 end
 
+-- writes the font again, the writer treats shadowed text differently
+function BUILib.ShadowText(region, offset, alpha)
+	region:SetShadowColor(0, 0, 0, alpha)
+	region:SetShadowOffset(offset, -offset)
+	BUILib.WriteFont(region, region:GetFont())
+end
+
 BUILib.__baseFont = BUILib.__baseFont or 'Fonts\\FRIZQT__.TTF'
 BUILib.mediaPath = ''
 BUILib.libMediaPath = ('Interface\\AddOns\\%s\\Libs\\BUILib\\Media\\'):format(hostAddon)

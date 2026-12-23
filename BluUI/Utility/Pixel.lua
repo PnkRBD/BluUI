@@ -249,6 +249,7 @@ function Pixel.SetBackgroundColor(frame, red, green, blue, alpha)
 end
 
 local fontRegions = setmetatable({}, { __mode = 'k' })
+local htmlFonts = setmetatable({}, { __mode = 'k' })
 
 local function HasShadow(region)
 	if not region.GetShadowOffset then return false end
@@ -258,15 +259,39 @@ local function HasShadow(region)
 	return (alpha or 0) > 0
 end
 
+-- quest text fades in letter by letter and slug breaks that
+local function CanSlug(region)
+	local canSlug = fontRegions[region]
+	if canSlug == nil then
+		canSlug = not region.GetFontObject or region:GetFontObject() ~= _G.QuestFont
+		fontRegions[region] = canSlug
+	end
+	return canSlug
+end
+
 function Pixel.SetFont(region, font, size, flags)
-	fontRegions[region] = true
-	local slugged = BUI.ApplySlug(flags, HasShadow(region))
+	local slugged = BUI.ApplySlug(flags, HasShadow(region) or not CanSlug(region))
 	local isSet = region:SetFont(font, size, slugged)
 	BUI.SmoothSlug(region, slugged)
 	return isSet
 end
 BUI.SetFont = Pixel.SetFont
 LibStub('BUILib').fontWriter = Pixel.SetFont
+Pixel.ShadowText = LibStub('BUILib').ShadowText
+
+function Pixel.SetHTMLFont(html, textType, font, size)
+	local textTypes = htmlFonts[html] or {}
+	htmlFonts[html] = textTypes
+	textTypes[textType] = true
+	html:SetFont(textType, font, size, BUI.ApplySlug(''))
+end
+
+-- never slugged, the switch leaves it alone too
+function Pixel.SetPlainFont(region, font, size, flags)
+	fontRegions[region] = nil
+	region:SetFont(font, size, flags)
+	BUI.SmoothSlug(region, flags or '')
+end
 
 -- true when it really changed
 function Pixel.ApplyFont(fontString, size, font, flags)
@@ -274,9 +299,8 @@ function Pixel.ApplyFont(fontString, size, font, flags)
 
 	font = font or BUI.GetGlobalFont()
 	flags = flags or BUI.GetFontOutline()
-	fontRegions[fontString] = true
 	local oldFont, oldSize, oldFlags = fontString:GetFont()
-	if oldFont == font and oldSize == size and oldFlags == BUI.ApplySlug(flags) then return false end
+	if oldFont == font and oldSize == size and oldFlags == BUI.ApplySlug(flags, not CanSlug(fontString)) then return false end
 
 	fontString:SetShadowColor(0, 0, 0, 0)
 	fontString:SetShadowOffset(0, 0)
@@ -288,6 +312,12 @@ function BUI.RefreshAllFonts()
 	for region in pairs(fontRegions) do
 		local font, size, flags = region:GetFont()
 		if font then Pixel.SetFont(region, font, size, flags) end
+	end
+	for html, textTypes in pairs(htmlFonts) do
+		for textType in pairs(textTypes) do
+			local font, size = html:GetFont(textType)
+			if font then Pixel.SetHTMLFont(html, textType, font, size) end
+		end
 	end
 end
 
