@@ -563,6 +563,7 @@ BUI.Defaults = {
 				hideButtons = true,
 				hideVoiceButtons = true,
 				showCopyButton = true,
+				buttonSpot = 'TABS',
 				locked = false,
 				chatHidden = false,
 			},
