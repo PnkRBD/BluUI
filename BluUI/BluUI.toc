@@ -110,9 +110,10 @@ Modules\GroupFrames\Movers.lua
 Modules\GroupFrames\AuraPreview.lua
 Modules\GroupFrames\Initialize.lua
 
-Modules\CastBar\Helpers.lua
 Modules\CastBar\Core.lua
-Modules\CastBar\Boss.lua
+Modules\CastBar\Kicks.lua
+Modules\CastBar\KickPreview.lua
+Modules\CastBar\Stages.lua
 Modules\CastBar\Castbars.lua
 
 Modules\Power\ClassPowers.lua
@@ -215,11 +216,13 @@ Modules\Minimap\MapText.lua
 Modules\Minimap\Indicators.lua
 Modules\Minimap\MinimapButton.lua
 
+Modules\WorldMap\Overlay.lua
 Modules\WorldMap\ZoneLabels.lua
 Modules\WorldMap\InstancePins.lua
 Modules\Cursor\Cursor.lua
 Modules\Markers\Markers.lua
 Modules\BuffFrames\BuffFrames.lua
+Modules\MoveFrames\Windows.lua
 Modules\MoveFrames\MoveFrames.lua
 Modules\Bloodlust\Bloodlust.lua
 Modules\CDAnnouncer\Entries.lua
@@ -229,6 +232,9 @@ Modules\CDAnnouncer\CDAnnouncer.lua
 Modules\CooldownFlash\CooldownFlash.lua
 Modules\StreamerTools\GCDHistory.lua
 Modules\Celebrations\Celebrations.lua
+Modules\Settings\Automation.lua
+Modules\Settings\Quests.lua
+Modules\Settings\Blizzard.lua
 Modules\Settings\Settings.lua
 Modules\CombatLogging\CombatLogging.lua
 Modules\Installer\Installer.lua
@@ -237,9 +243,14 @@ Skinning\Core.lua
 Skinning\ToastAnchors.lua
 Skinning\Widgets.lua
 
-Modules\CurrencyManager\CurrencyManager.lua
-Modules\ReputationManager\ReputationManager.lua
-Modules\PortalManager\PortalManager.lua
+Modules\CurrencyManager\Transfer.lua
+Modules\CurrencyManager\Panel.lua
+Modules\ReputationManager\Standing.lua
+Modules\ReputationManager\Journey.lua
+Modules\ReputationManager\Panel.lua
+Modules\PortalManager\Core.lua
+Modules\PortalManager\Panel.lua
+Modules\PortalManager\Strip.lua
 
 Skinning\ItemReadout.lua
 Skinning\Merchant.lua

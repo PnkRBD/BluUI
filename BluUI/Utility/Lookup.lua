@@ -1,309 +1,248 @@
 local _, BUI = ...
-BUI.Lookup = {}
-local Lookup = BUI.Lookup
+
+local Lookup = {}
+BUI.Lookup = Lookup
+
 local MISSING_ICON = 134400
-local RESULT_CAP   = 10
-local BAG_IDS      = { 0, 1, 2, 3, 4, -1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17 }
-local GEAR_SLOTS   = 19
+local MAX_HITS = 10
+local GEAR_SLOTS = 19
+-- your bags, then the bank tabs, then the warband ones
+local LAST_BAG = Enum.BagIndex.AccountBankTab_9
 
-local function SearchBagsAndGear(needle, hits, already, cap)
-    for index = 1, #BAG_IDS do
-        local bagID = BAG_IDS[index]
-        local numSlots = C_Container.GetContainerNumSlots(bagID)
-        for slot = 1, numSlots do
-            local info = C_Container.GetContainerItemInfo(bagID, slot)
-            if info then
-                local key = "i" .. info.itemID
-                if not already[key] and info.itemName:lower():find(needle, 1, true) then
-                    already[key] = true
-                    hits[#hits + 1] = {
-                        id = info.itemID,
-                        name = info.itemName .. " [Item]",
-                        icon = info.iconFileID,
-                        isItem = true,
-                    }
-                    if #hits >= cap then return true end
-                end
-            end
-        end
-    end
-    for gearSlot = 1, GEAR_SLOTS do
-        local gearID = GetInventoryItemID("player", gearSlot)
-        if gearID then
-            local key = "i" .. gearID
-            if not already[key] then
-                local name, _, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(gearID)
-                if name and name:lower():find(needle, 1, true) then
-                    already[key] = true
-                    hits[#hits + 1] = {
-                        id = gearID,
-                        name = name .. " [Item]",
-                        icon = icon,
-                        isItem = true,
-                    }
-                    if #hits >= cap then return true end
-                end
-            end
-        end
-    end
-    return false
+Lookup.VENOM_COLOR = { 0.45, 1, 0.25 }
+
+-- links, wowhead addresses, whatever people paste
+local function LinkedID(input, kind)
+	return tonumber(input:match(kind .. ':(%d+)') or input:match(kind .. '=(%d+)') or input:match(kind .. '/(%d+)'))
 end
 
-local function ExtractItemID(input)
-    return tonumber(input:match("item:(%d+)") or input:match("item=(%d+)") or input:match("item/(%d+)"))
-end
-
-local function ExtractSpellID(input)
-    return tonumber(input:match("spell:(%d+)") or input:match("spell=(%d+)") or input:match("spell/(%d+)"))
-end
-
-local function FetchItemIcon(itemID)
-    local name, _, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
-    if not name then
-        local _, _, _, _, instantIcon = C_Item.GetItemInfoInstant(itemID)
-        icon = instantIcon
-        C_Item.RequestLoadItemDataByID(itemID)
-    end
-    return icon, name
-end
-
-local function SpellHit(spellID, isItem)
-    local info = C_Spell.GetSpellInfo(spellID)
-    return {
-        id = spellID,
-        name = info and info.name or ("Spell " .. spellID),
-        icon = info and info.iconID or MISSING_ICON,
-        isItem = isItem,
-    }
+local function ItemIcon(itemID)
+	local name, _, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
+	if name then return icon, name end
+	-- the name isn't loaded yet, the icon always is
+	C_Item.RequestLoadItemDataByID(itemID)
+	return (select(5, C_Item.GetItemInfoInstant(itemID)))
 end
 
 function Lookup.GetItemInfo(itemID)
-    local numericItemID = tonumber(itemID)
-    if not numericItemID then return nil, nil, nil end
-    local icon, name = FetchItemIcon(numericItemID)
-    return icon, name, numericItemID
-end
-
-local craftedQualityCache = {}
-
-function Lookup.CraftedQualityInfo(itemID)
-    local info = craftedQualityCache[itemID]
-    if info then return info end
-    info = C_TradeSkillUI.GetItemCraftedQualityInfo(itemID) or C_TradeSkillUI.GetItemReagentQualityInfo(itemID)
-    if info then craftedQualityCache[itemID] = info end
-    return info
-end
-
-function Lookup.CraftedQuality(itemID)
-    local info = Lookup.CraftedQualityInfo(itemID)
-    if not info then return 0, nil end
-    return info.quality, info.iconInventory
-end
-
-local VENOM_COLOR = { 0.45, 1, 0.25 }
-Lookup.VENOM_COLOR = VENOM_COLOR
-local venomstoneCache = {}
-
-function Lookup.IsVenomstone(itemID)
-    if not itemID then return false end
-    local cached = venomstoneCache[itemID]
-    if cached ~= nil then return cached end
-    local name = C_Item.GetItemNameByID(itemID)
-    if not name then return false end
-    cached = name:find('Venomstone', 1, true) ~= nil
-    venomstoneCache[itemID] = cached
-    return cached
-end
-
-function Lookup.ItemCountColor(itemID)
-    if Lookup.IsVenomstone(itemID) then return VENOM_COLOR[1], VENOM_COLOR[2], VENOM_COLOR[3] end
-end
-
-function Lookup.ParseSpellInput(input)
-    if not input or input == "" then return nil end
-    local numericID = tonumber(input)
-    if numericID then return numericID end
-    local extractedSpellID = ExtractSpellID(input)
-    if extractedSpellID then return extractedSpellID end
-    local itemID = ExtractItemID(input)
-    if itemID then
-        local _, spellID = C_Item.GetItemSpell(itemID)
-        if spellID then return spellID end
-    end
-    local info = C_Spell.GetSpellInfo(input)
-    return info and info.spellID
+	itemID = tonumber(itemID)
+	if not itemID then return nil end
+	local icon, name = ItemIcon(itemID)
+	return icon, name, itemID
 end
 
 function Lookup.GetSpellInfo(spellID)
-    local numericSpellID = tonumber(spellID)
-    if not numericSpellID then return nil, nil, nil end
-    local info = C_Spell.GetSpellInfo(numericSpellID)
-    if not info then return MISSING_ICON, nil, numericSpellID end
-    return info.iconID, info.name, numericSpellID
+	spellID = tonumber(spellID)
+	if not spellID then return nil end
+	local spell = C_Spell.GetSpellInfo(spellID)
+	if not spell then return MISSING_ICON, nil, spellID end
+	return spell.iconID, spell.name, spellID
 end
 
-local function SearchTalents(needle, hits, already, cap, includePassive)
-    local configID = C_ClassTalents.GetActiveConfigID()
-    if not configID then return false end
+local qualities = {}
 
-    local specID = PlayerUtil.GetCurrentSpecID()
-    if not specID then return false end
-
-    local seenTrees = {}
-    local treeID = C_ClassTalents.GetTraitTreeForSpec(specID)
-    if treeID then seenTrees[treeID] = true end
-    local configInfo = C_Traits.GetConfigInfo(configID)
-    if configInfo then
-        for _, configTreeID in ipairs(configInfo.treeIDs) do seenTrees[configTreeID] = true end
-    end
-
-    for seenTreeID in pairs(seenTrees) do
-        local nodeIDs = C_Traits.GetTreeNodes(seenTreeID)
-        if nodeIDs then
-            for _, nodeID in ipairs(nodeIDs) do
-                local nodeInfo = C_Traits.GetNodeInfo(configID, nodeID)
-                if nodeInfo then
-                    for _, entryID in ipairs(nodeInfo.entryIDs) do
-                        local entryInfo = C_Traits.GetEntryInfo(configID, entryID)
-                        if entryInfo and entryInfo.definitionID then
-                            local definitionInfo = C_Traits.GetDefinitionInfo(entryInfo.definitionID)
-                            local spellID = definitionInfo and definitionInfo.spellID
-                            if spellID and not already[spellID] then
-                                local info = C_Spell.GetSpellInfo(spellID)
-                                if info and info.name:lower():find(needle, 1, true) then
-                                    if includePassive or not C_Spell.IsSpellPassive(spellID) then
-                                        already[spellID] = true
-                                        hits[#hits + 1] = { id = spellID, name = info.name, icon = info.iconID }
-                                        if #hits >= cap then return true end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end
-    return false
+function Lookup.CraftedQualityInfo(itemID)
+	-- nil can mean not loaded yet, so only keep real answers
+	if not qualities[itemID] then
+		qualities[itemID] = C_TradeSkillUI.GetItemCraftedQualityInfo(itemID) or C_TradeSkillUI.GetItemReagentQualityInfo(itemID)
+	end
+	return qualities[itemID]
 end
 
-local function MatchSpellBookItem(spell, needle, hits, already, cap)
-    if spell.itemType == Enum.SpellBookItemType.Flyout then
-        local _, _, numInFlyout = GetFlyoutInfo(spell.actionID)
-        for flyoutIndex = 1, numInFlyout do
-            local flySpellID, _, flyKnown = GetFlyoutSlotInfo(spell.actionID, flyoutIndex)
-            if flySpellID and flyKnown and not already[flySpellID] then
-                local flyInfo = C_Spell.GetSpellInfo(flySpellID)
-                if flyInfo and flyInfo.name:lower():find(needle, 1, true) then
-                    already[flySpellID] = true
-                    hits[#hits + 1] = { id = flySpellID, name = flyInfo.name, icon = flyInfo.iconID }
-                    if #hits >= cap then return true end
-                end
-            end
-        end
-    elseif spell.spellID and not already[spell.spellID] then
-        if spell.name:lower():find(needle, 1, true) then
-            already[spell.spellID] = true
-            hits[#hits + 1] = { id = spell.spellID, name = spell.name, icon = spell.iconID }
-            if #hits >= cap then return true end
-        end
-    end
-    return false
+function Lookup.CraftedQuality(itemID)
+	local info = Lookup.CraftedQualityInfo(itemID)
+	if not info then return 0 end
+	return info.quality, info.iconInventory
 end
 
-function Lookup.SearchSpells(query, maxResults, viewerKey)
-    if not query or query == "" then return {} end
-    local cap = maxResults or RESULT_CAP
-    local needle = query:lower()
-    local hits = {}
-    local already = {}
-    local includePassive = viewerKey == 'buffs'
+local venomstones = {}
 
-    local numericSpellID = tonumber(query) or ExtractSpellID(query)
-    if numericSpellID then
-        return { SpellHit(numericSpellID) }
-    end
-
-    if BUI.Tools.EachSpellBookItem(MatchSpellBookItem, needle, hits, already, cap) then return hits end
-    if SearchTalents(needle, hits, already, cap, includePassive) then return hits end
-
-    if #hits == 0 then
-        local directLookup = C_Spell.GetSpellInfo(query)
-        if directLookup then
-            hits[#hits + 1] = { id = directLookup.spellID, name = directLookup.name, icon = directLookup.iconID }
-        end
-    end
-
-    return hits
+local function IsVenomstone(itemID)
+	if venomstones[itemID] == nil then
+		local name = C_Item.GetItemNameByID(itemID)
+		if not name then return false end
+		venomstones[itemID] = name:find('Venomstone', 1, true) ~= nil
+	end
+	return venomstones[itemID]
 end
 
+function Lookup.ItemCountColor(itemID)
+	if itemID and IsVenomstone(itemID) then return unpack(Lookup.VENOM_COLOR) end
+end
+
+function Lookup.ParseSpellInput(input)
+	if input == '' then return nil end
+	local spellID = tonumber(input) or LinkedID(input, 'spell')
+	if spellID then return spellID end
+
+	local itemID = LinkedID(input, 'item')
+	local itemSpellID = itemID and select(2, C_Item.GetItemSpell(itemID))
+	if itemSpellID then return itemSpellID end
+	local spell = C_Spell.GetSpellInfo(input)
+	return spell and spell.spellID
+end
+
+-- a bare number counts as an item only when you own it
 function Lookup.ParseSpellOrItemInput(input)
-    if not input or input == "" then return nil, nil end
-    local itemID = ExtractItemID(input)
-    if itemID then return itemID, true end
-    local spellID = ExtractSpellID(input)
-    if spellID then return spellID, false end
+	if input == '' then return nil end
+	local itemID = LinkedID(input, 'item')
+	if itemID then return itemID, true end
+	local spellID = LinkedID(input, 'spell')
+	if spellID then return spellID, false end
 
-    local numericID = tonumber(input)
-    if numericID then
-        local itemName = C_Item.GetItemInfo(numericID)
-        if itemName and C_Item.GetItemCount(numericID, true) > 0 then
-            return numericID, true
-        end
-        return numericID, false
-    end
+	local number = tonumber(input)
+	if number then
+		local owned = C_Item.GetItemInfo(number) and C_Item.GetItemCount(number, true) > 0
+		return number, owned or false
+	end
 
-    local info = C_Spell.GetSpellInfo(input)
-    if info then
-        return info.spellID, false
-    end
-
-    local foundItemID = C_Item.GetItemInfoInstant(input)
-    if foundItemID then
-        return foundItemID, true
-    end
-
-    return nil, nil
+	local spell = C_Spell.GetSpellInfo(input)
+	if spell then return spell.spellID, false end
+	itemID = C_Item.GetItemInfoInstant(input)
+	if itemID then return itemID, true end
 end
 
-function Lookup.SearchSpellsAndItems(query, maxResults, viewerKey)
-    if not query or query == "" then return {} end
-    local cap = maxResults or RESULT_CAP
-    local needle = query:lower()
-    local hits = {}
-    local already = {}
-    local includePassive = viewerKey == 'buffs'
+local function SpellHit(spellID, isItem)
+	local spell = C_Spell.GetSpellInfo(spellID)
+	return {
+		id = spellID,
+		name = spell and spell.name or 'Spell ' .. spellID,
+		icon = spell and spell.iconID or MISSING_ICON,
+		isItem = isItem,
+	}
+end
 
-    local itemID = ExtractItemID(query)
-    if itemID then
-        local icon, name = FetchItemIcon(itemID)
-        return {{ id = itemID, name = (name and name .. " [Item]") or ("Item " .. itemID), icon = icon or MISSING_ICON, isItem = true }}
-    end
-    local spellID = ExtractSpellID(query)
-    if spellID then
-        return { SpellHit(spellID, false) }
-    end
+local Search = {}
 
-    local numericID = tonumber(query)
-    if numericID then
-        hits[1] = SpellHit(numericID, false)
-        local itemIcon, itemName = FetchItemIcon(numericID)
-        hits[2] = {
-            id = numericID,
-            name = (itemName and itemName .. " [Item]") or ("Item " .. numericID .. " [Item]"),
-            icon = itemIcon or MISSING_ICON,
-            isItem = true,
-        }
-        return hits
-    end
+local function NewSearch(query, cap, viewerKey)
+	return Mixin({ needle = query:lower(), cap = cap or MAX_HITS, passives = viewerKey == 'buffs', hits = {}, seen = {} }, Search)
+end
 
-    BUI.Tools.EachSpellBookItem(MatchSpellBookItem, needle, hits, already, cap)
-    if #hits < cap then
-        SearchTalents(needle, hits, already, cap, includePassive)
-    end
-    if #hits < cap then
-        SearchBagsAndGear(needle, hits, already, cap)
-    end
+function Search:Matches(name)
+	return name:lower():find(self.needle, 1, true) ~= nil
+end
 
-    return hits
+function Search:IsFull()
+	return #self.hits >= self.cap
+end
+
+function Search:Add(id, name, icon, isItem)
+	self.seen[isItem and 'i' .. id or id] = true
+	table.insert(self.hits, { id = id, name = isItem and name .. ' [Item]' or name, icon = icon, isItem = isItem })
+	return self:IsFull()
+end
+
+function Search:AddFlyout(flyoutID)
+	local _, _, count = GetFlyoutInfo(flyoutID)
+	for index = 1, count do
+		local spellID, _, known = GetFlyoutSlotInfo(flyoutID, index)
+		if spellID and known and not self.seen[spellID] then
+			local spell = C_Spell.GetSpellInfo(spellID)
+			if spell and self:Matches(spell.name) and self:Add(spellID, spell.name, spell.iconID) then return true end
+		end
+	end
+	return false
+end
+
+-- all of these say true once there's enough, and that stops the loop
+function Search:AddBookItem(item)
+	if item.itemType == Enum.SpellBookItemType.Flyout then return self:AddFlyout(item.actionID) end
+	if not item.spellID or self.seen[item.spellID] or not self:Matches(item.name) then return false end
+	return self:Add(item.spellID, item.name, item.iconID)
+end
+
+function Search:AddTalent(configID, entryID)
+	local entry = C_Traits.GetEntryInfo(configID, entryID)
+	local talent = entry and entry.definitionID and C_Traits.GetDefinitionInfo(entry.definitionID)
+	local spellID = talent and talent.spellID
+	if not spellID or self.seen[spellID] then return false end
+	local spell = C_Spell.GetSpellInfo(spellID)
+	if not spell or not self:Matches(spell.name) then return false end
+	if not self.passives and C_Spell.IsSpellPassive(spellID) then return false end
+	return self:Add(spellID, spell.name, spell.iconID)
+end
+
+function Search:AddTree(configID, treeID)
+	for _, nodeID in ipairs(C_Traits.GetTreeNodes(treeID) or {}) do
+		local node = C_Traits.GetNodeInfo(configID, nodeID)
+		for _, entryID in ipairs(node and node.entryIDs or {}) do
+			if self:AddTalent(configID, entryID) then return true end
+		end
+	end
+	return false
+end
+
+function Search:AddTalents()
+	local configID, specID = C_ClassTalents.GetActiveConfigID(), PlayerUtil.GetCurrentSpecID()
+	if not configID or not specID then return end
+
+	local trees = {}
+	local specTreeID = C_ClassTalents.GetTraitTreeForSpec(specID)
+	if specTreeID then trees[specTreeID] = true end
+	local loadout = C_Traits.GetConfigInfo(configID)
+	for _, treeID in ipairs(loadout and loadout.treeIDs or {}) do trees[treeID] = true end
+	for treeID in pairs(trees) do
+		if self:AddTree(configID, treeID) then return end
+	end
+end
+
+function Search:AddBags()
+	for bag = 0, LAST_BAG do
+		for slot = 1, C_Container.GetContainerNumSlots(bag) do
+			local item = C_Container.GetContainerItemInfo(bag, slot)
+			if item and not self.seen['i' .. item.itemID] and self:Matches(item.itemName) then
+				if self:Add(item.itemID, item.itemName, item.iconFileID, true) then return end
+			end
+		end
+	end
+end
+
+function Search:AddGear()
+	for slot = 1, GEAR_SLOTS do
+		local itemID = GetInventoryItemID('player', slot)
+		if itemID and not self.seen['i' .. itemID] then
+			local name, _, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(itemID)
+			if name and self:Matches(name) and self:Add(itemID, name, icon, true) then return end
+		end
+	end
+end
+
+function Search:AddSpells()
+	BUI.Tools.EachSpellBookItem(function(item) return self:AddBookItem(item) end)
+	if not self:IsFull() then self:AddTalents() end
+end
+
+function Lookup.SearchSpells(query, maxHits, viewerKey)
+	if query == '' then return {} end
+	local spellID = tonumber(query) or LinkedID(query, 'spell')
+	if spellID then return { SpellHit(spellID) } end
+
+	local search = NewSearch(query, maxHits, viewerKey)
+	search:AddSpells()
+	if #search.hits == 0 then
+		local spell = C_Spell.GetSpellInfo(query)
+		if spell then search:Add(spell.spellID, spell.name, spell.iconID) end
+	end
+	return search.hits
+end
+
+local function ItemHit(itemID, unnamed)
+	local icon, name = ItemIcon(itemID)
+	return { id = itemID, name = name and name .. ' [Item]' or unnamed, icon = icon or MISSING_ICON, isItem = true }
+end
+
+function Lookup.SearchSpellsAndItems(query, maxHits, viewerKey)
+	if query == '' then return {} end
+	local itemID = LinkedID(query, 'item')
+	if itemID then return { ItemHit(itemID, 'Item ' .. itemID) } end
+	local spellID = LinkedID(query, 'spell')
+	if spellID then return { SpellHit(spellID, false) } end
+	local number = tonumber(query)
+	if number then return { SpellHit(number, false), ItemHit(number, 'Item ' .. number .. ' [Item]') } end
+
+	local search = NewSearch(query, maxHits, viewerKey)
+	search:AddSpells()
+	if not search:IsFull() then search:AddBags() end
+	if not search:IsFull() then search:AddGear() end
+	return search.hits
 end

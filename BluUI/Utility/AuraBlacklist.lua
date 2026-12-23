@@ -3,164 +3,139 @@ local _, BUI = ...
 local AuraBlacklist = {}
 BUI.AuraBlacklist = AuraBlacklist
 
-local POL_KEY = { HARMFUL = 'debuff', HELPFUL = 'buff' }
+-- the group frames save what differs from the built-in list, 'hide' or 'show' by spell.
+-- the unit frames have a plain list of their own, unless both share the group one
+local KINDS = { HARMFUL = 'debuff', HELPFUL = 'buff' }
 
-local curatedCache
+local curated
+local groupSets = {}
 
 function AuraBlacklist.Curated(polarity)
-	if not curatedCache then
+	if not curated then
 		local registry = BUI.GroupFrames.AuraRegistry
 		local harmful = {}
-		for _, set in ipairs({ registry.debuffBlacklist, registry.satedIDs, registry.deserterIDs, registry.skyridingIDs }) do
-			for spellID in pairs(set) do harmful[spellID] = true end
+		for _, spells in ipairs({ registry.debuffBlacklist, registry.satedIDs, registry.deserterIDs, registry.skyridingIDs }) do
+			for spellID in pairs(spells) do harmful[spellID] = true end
 		end
-		curatedCache = { HARMFUL = harmful, HELPFUL = {} }
+		curated = { HARMFUL = harmful, HELPFUL = {} }
 	end
-	return curatedCache[polarity]
+	return curated[polarity]
 end
 
 local function Overrides(polarity)
-	return BUI.GetDB().groupFrames.blacklistOverrides[POL_KEY[polarity]]
+	return BUI.GetDB().groupFrames.blacklistOverrides[KINDS[polarity]]
 end
 
-local function UnitFilters()
-	return BUI.GetDB().auraFilters
-end
-
-local function UnitOwn(polarity)
-	local filters = UnitFilters()
-	return polarity == 'HARMFUL' and filters.debuffBlacklist or filters.buffBlacklist
+local function UnitList(polarity)
+	return BUI.GetDB().auraFilters[KINDS[polarity] .. 'Blacklist']
 end
 
 function AuraBlacklist.IsShared()
-	return UnitFilters().shareBlacklists == true
+	return BUI.GetDB().auraFilters.shareBlacklists == true
 end
 
-local function EditsSharedStore(scope)
+local function UsesGroupList(scope)
 	return scope == 'group' or AuraBlacklist.IsShared()
 end
 
-local setCache = {}
-
 function AuraBlacklist.Invalidate()
-	wipe(setCache)
+	wipe(groupSets)
 end
 
-function AuraBlacklist.GroupSet(polarity)
-	local set = setCache[polarity]
-	if not set then
-		set = {}
-		for spellID in pairs(AuraBlacklist.Curated(polarity)) do set[spellID] = true end
-		for spellID, mode in pairs(Overrides(polarity)) do
-			if mode == 'hide' then set[spellID] = true
-			elseif mode == 'show' then set[spellID] = nil end
-		end
-		setCache[polarity] = set
-	end
+local function BuildGroupSet(polarity)
+	local set = {}
+	for spellID in pairs(AuraBlacklist.Curated(polarity)) do set[spellID] = true end
+	for spellID, mode in pairs(Overrides(polarity)) do set[spellID] = mode == 'hide' or nil end
 	return set
 end
 
-function AuraBlacklist.UnitSet(polarity)
-	if AuraBlacklist.IsShared() then return AuraBlacklist.GroupSet(polarity) end
-	return UnitOwn(polarity)
+-- a new table only after a change, the group frames compare it to know
+function AuraBlacklist.GroupSet(polarity)
+	groupSets[polarity] = groupSets[polarity] or BuildGroupSet(polarity)
+	return groupSets[polarity]
 end
 
 function AuraBlacklist.Set(scope, polarity)
-	if scope == 'group' then return AuraBlacklist.GroupSet(polarity) end
-	return AuraBlacklist.UnitSet(polarity)
+	return UsesGroupList(scope) and AuraBlacklist.GroupSet(polarity) or UnitList(polarity)
 end
 
+function AuraBlacklist.UnitSet(polarity)
+	return AuraBlacklist.Set('unit', polarity)
+end
+
+-- on friends Blizzard only lets us hide a debuff that's never secret
 function AuraBlacklist.HidesOnFriendly(spellID, polarity)
 	return polarity == 'HELPFUL' or C_Secrets.GetSpellAuraSecrecy(spellID) == Enum.SecrecyLevel.NeverSecret
 end
 
 function AuraBlacklist.UserAdd(scope, polarity, spellID)
-	if EditsSharedStore(scope) then
-		local overrides = Overrides(polarity)
-		if AuraBlacklist.Curated(polarity)[spellID] then overrides[spellID] = nil
-		else overrides[spellID] = 'hide' end
+	if UsesGroupList(scope) then
+		Overrides(polarity)[spellID] = not AuraBlacklist.Curated(polarity)[spellID] and 'hide' or nil
 	else
-		UnitOwn(polarity)[spellID] = true
+		UnitList(polarity)[spellID] = true
 	end
 	AuraBlacklist.Invalidate()
 end
 
 function AuraBlacklist.UserRemove(scope, polarity, spellID)
-	if EditsSharedStore(scope) then
-		Overrides(polarity)[spellID] = nil
-	else
-		UnitOwn(polarity)[spellID] = nil
-	end
+	local list = UsesGroupList(scope) and Overrides(polarity) or UnitList(polarity)
+	list[spellID] = nil
 	AuraBlacklist.Invalidate()
 end
 
 function AuraBlacklist.SetBuiltInHidden(polarity, spellID, hidden)
-	local overrides = Overrides(polarity)
-	if hidden then
-		overrides[spellID] = nil
-	else
-		overrides[spellID] = 'show'
-	end
+	Overrides(polarity)[spellID] = not hidden and 'show' or nil
 	AuraBlacklist.Invalidate()
 end
 
-function AuraBlacklist.SetShared(on)
-	local filters = UnitFilters()
-	on = on and true or false
-	if filters.shareBlacklists == on then return end
-	filters.shareBlacklists = on
-	if on then
-		for polarity in pairs(POL_KEY) do
-			for spellID, active in pairs(UnitOwn(polarity)) do
-				if active then AuraBlacklist.UserAdd('group', polarity, spellID) end
-			end
+function AuraBlacklist.SetShared(shared)
+	if AuraBlacklist.IsShared() == shared then return end
+	BUI.GetDB().auraFilters.shareBlacklists = shared
+	if not shared then return end
+	for polarity in pairs(KINDS) do
+		for spellID, hidden in pairs(UnitList(polarity)) do
+			if hidden then AuraBlacklist.UserAdd('group', polarity, spellID) end
 		end
 	end
-	AuraBlacklist.Invalidate()
 end
 
 function AuraBlacklist.ShowsBuiltIns(scope, polarity)
-	return EditsSharedStore(scope) and next(AuraBlacklist.Curated(polarity)) ~= nil
+	return UsesGroupList(scope) and next(AuraBlacklist.Curated(polarity)) ~= nil
 end
 
 function AuraBlacklist.UserEntries(scope, polarity)
 	local entries = {}
-	if EditsSharedStore(scope) then
-		local curated = AuraBlacklist.Curated(polarity)
-		for spellID, mode in pairs(Overrides(polarity)) do
-			if mode == 'hide' and not curated[spellID] then entries[#entries + 1] = spellID end
+	if not UsesGroupList(scope) then
+		for spellID, hidden in pairs(UnitList(polarity)) do
+			if hidden then entries[#entries + 1] = spellID end
 		end
-	else
-		for spellID, active in pairs(UnitOwn(polarity)) do
-			if active then entries[#entries + 1] = spellID end
-		end
+		return entries
+	end
+
+	for spellID, mode in pairs(Overrides(polarity)) do
+		if mode == 'hide' and not AuraBlacklist.Curated(polarity)[spellID] then entries[#entries + 1] = spellID end
 	end
 	return entries
 end
 
 function AuraBlacklist.BuiltInEntries(polarity)
 	local entries = {}
-	local overrides = Overrides(polarity)
 	for spellID in pairs(AuraBlacklist.Curated(polarity)) do
-		entries[#entries + 1] = { id = spellID, hidden = overrides[spellID] ~= 'show' }
+		entries[#entries + 1] = { id = spellID, hidden = Overrides(polarity)[spellID] ~= 'show' }
 	end
 	return entries
 end
 
 -- names the debuff search can find, the spellbook wont have them
 function AuraBlacklist.KnownDebuffs()
-	local ids = {}
-	for spellID in pairs(AuraBlacklist.Curated('HARMFUL')) do ids[#ids + 1] = spellID end
-	for spellID in pairs(BUI.GroupFrames.AuraRegistry.otherOpenDebuffs) do ids[#ids + 1] = spellID end
-	return ids
+	local spells = CopyTable(AuraBlacklist.Curated('HARMFUL'))
+	MergeTable(spells, BUI.GroupFrames.AuraRegistry.otherOpenDebuffs)
+	return GetKeysArray(spells)
 end
 
 function AuraBlacklist.RefreshConsumers(scope)
-	AuraBlacklist.Invalidate()
 	local shared = AuraBlacklist.IsShared()
-	if (scope ~= 'unit' or shared) and BUI.GroupFrames.IsActive() then
-		BUI.GroupFrames.Refresh()
-	end
+	if (scope ~= 'unit' or shared) and BUI.GroupFrames.IsActive() then BUI.GroupFrames.Refresh() end
 	if (scope ~= 'group' or shared) and BUI.IsModuleEnabled('unitFrames') then
 		BUI.UnitFrames.InvalidateFilterCache()
 		BUI.UnitFrames:Refresh()

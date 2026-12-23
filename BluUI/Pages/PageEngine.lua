@@ -102,7 +102,7 @@ local function CreateWindow()
 	window:OnClosed(LeaveCurrentPage)
 
 	BUI.Tools.AddPageWatermark(window.content)
-	BUI.Scale.SetupButtons(window, window.frame)
+	BUI.Scale.SetupButtons(window)
 	BuildSearch(window)
 	navRail = BUI.Nav.Build(window)
 end

@@ -2184,10 +2184,11 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 	Section('Alerts')
 
 	local rowMsg = Row('Message')
-	local msgToggle = Controls.Toggle(rowMsg, msgOn, function(v)
+	local msgToggle = Controls.SwitchToggle(rowMsg, msgOn, function(v)
 		msgOn = v
 		Refresh()
-	end, 'Show this text on the icon while the alert is active.', 40)
+	end, 40, 22)
+	Widget.Tooltip(Widget.Unwrap(msgToggle).track, 'Show this text on the icon while the alert is active.')
 	rowMsg:Place(msgToggle, 40, 10)
 	local msgBox = Controls.TextBox(rowMsg, msgTextVal, function(t) msgTextVal = t end, nil, 300)
 	rowMsg:Place(msgBox, 300)
@@ -2251,7 +2252,7 @@ local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettin
 	rowMsgOffset:Place(offYStep, 84)
 
 	local rowTTS = Row('Text-to-speech')
-	local ttsToggle = Controls.Toggle(rowTTS, ttsOn, function(v) ttsOn = v end, nil, 40)
+	local ttsToggle = Controls.SwitchToggle(rowTTS, ttsOn, function(v) ttsOn = v end, 40, 22)
 	rowTTS:Place(ttsToggle, 40, 10)
 	rowTTS:PlaceText('Speaks the message aloud when the alert fires.')
 

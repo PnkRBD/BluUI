@@ -42,7 +42,7 @@ local function SoundBoard(ui, parent, width)
 	})
 	Menu(ui, board:AddRow('Voice', 'Used for every spoken alert', DROPDOWN_WIDTH), BUI.TTS.BuildVoiceDropdownItems(), function() return general.ttsVoice end, function(voiceID)
 		general.ttsVoice = voiceID
-		BUI.TTS.Speak('Voice selected', { voiceID = voiceID })
+		BUI.TTS.Speak('Voice selected')
 	end)
 	ui.Slider(board:AddRow('Volume', 'For spoken alerts', SLIDER_WIDTH), SLIDER_WIDTH, { min = 0, max = 100, step = 5, get = function() return general.ttsVolume end, set = function(value) general.ttsVolume = value end }):SetPoint('RIGHT', -ui.ROW_INSET, 0)
 	Menu(ui, board:AddRow('Alert sound channel', 'Where BluUI alert sounds play', DROPDOWN_WIDTH), CHANNELS, function() return general.soundChannel end, function(channel) general.soundChannel = channel end)

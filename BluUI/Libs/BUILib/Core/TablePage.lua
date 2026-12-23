@@ -971,7 +971,7 @@ function Layout.TablePage(tab, shell, spec)
 		local frame = CreateFrame('Frame', nil, block)
 		frame:SetAllPoints()
 		frame:SetShown(index == current)
-		page.tabContents[index] = true
+		page.tabContents[index] = tab
 		panes[index] = { frame = frame, sections = pane.build(kit, shell, frame, tab.width, page) }
 	end
 	if spec.disabled then Layout.DisableWhen(shell.window, spec.disabled, block, { block }):SetAllPoints() end

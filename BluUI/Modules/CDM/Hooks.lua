@@ -1,21 +1,10 @@
 local _, BUI = ...
+
+local ipairs, wipe = ipairs, wipe
+
 local CDM = BUI.CDM
-
 local IsSecret = BUI.Tools.IsSecretValue
-local FrameData = CDM.FrameData
-local GetFrameData = CDM.GetFrameData
-local wipe = wipe
-
-local cooldowns = setmetatable({}, { __mode = 'k' })
-CDM.CDMCooldowns = cooldowns
-
-local activeCount = {}
-local seenChurn = {}
-local stillActive = {}
-local barAcquired = {}
-local barRebuilt = {}
-local barLaidOut = {}
-local barHooked = false
+local FrameData, GetFrameData = CDM.FrameData, CDM.GetFrameData
 
 function CDM.Viewer(key)
 	return _G[CDM.VIEWERS[key]]
@@ -25,110 +14,88 @@ function CDM.ViewerItems(key)
 	return CDM.Viewer(key).itemFramePool:EnumerateActive()
 end
 
-function CDM.BarViewer()
-	return BuffBarCooldownViewer
-end
-
 function CDM.BarItems()
 	return BuffBarCooldownViewer.itemFramePool:EnumerateActive()
 end
 
-local function IsViewerIcon(frame, key)
-	if key == 'buffs' then return frame.Icon end
-	return CDM.IsCooldownIcon(frame)
+local function IsViewerIcon(item, key)
+	return item.Icon and (key == 'buffs' or item.Cooldown)
 end
 
+-- they go back to a pool and come out again, so the hooks only go on once
 local function HookIcon(icon, key)
-	local frameData = GetFrameData(icon)
-	if frameData.iconHooked then return end
-
-	frameData.iconHooked = true
-	frameData.viewerKey = key
+	local iconData = GetFrameData(icon)
+	if iconData.iconHooked then return end
+	iconData.iconHooked = true
+	iconData.viewerKey = key
 
 	if key ~= 'buffs' then return icon.Cooldown:HookScript('OnCooldownDone', CDM.OnCooldownWidgetDone) end
-
 	hooksecurefunc(icon, 'Show', CDM.MarkBuffCenterDirty)
 	hooksecurefunc(icon, 'Hide', CDM.MarkBuffCenterDirty)
 	hooksecurefunc(icon, 'SetShown', CDM.MarkBuffCenterDirty)
 end
 
-local function SkinAndPark(frame, key)
-	local anchor = CDM.Anchors[key]
-	local frameData = GetFrameData(frame)
+-- invisible in the corner of our anchor until the layout gives it a place
+local function Park(icon, anchor)
+	local iconData = FrameData[icon]
+	iconData.parked = true
+	iconData.posCornerX, iconData.posCornerY = 0, 0
+	iconData.sizeW, iconData.sizeH = anchor._cachedScaledW, anchor._cachedScaledH
 
-	HookIcon(frame, key)
-	frame:SetScale(1)
-
-	local placed = key ~= 'buffs' and frameData.anchor == anchor and not frameData.parked and not frameData.hidden
-	if placed and frameData.skinVer == CDM.state.skinVersion then return end
-
-	frameData.parked = true
-	CDM.SkinIcon(frame, CDM.GetSettings(key), key)
-	frame:EnableMouse(false)
-
-	frameData.posCornerX = 0
-	frameData.posCornerY = 0
-	frameData.sizeW = anchor._cachedScaledW
-	frameData.sizeH = anchor._cachedScaledH
-
-	frame:SetAlpha(0)
-	frame:ClearAllPoints()
-	frame:SetPoint('TOPLEFT', anchor, 'TOPLEFT', 0, 0)
-	frame:SetSize(frameData.sizeW, frameData.sizeH)
+	icon:EnableMouse(false)
+	icon:SetAlpha(0)
+	icon:ClearAllPoints()
+	icon:SetPoint('TOPLEFT', anchor, 'TOPLEFT', 0, 0)
+	icon:SetSize(iconData.sizeW, iconData.sizeH)
 end
 
-local function OnItemAcquired(viewer, frame)
+local function AdoptIcon(icon, key)
+	HookIcon(icon, key)
+	icon:SetScale(1)
+
+	local anchor, iconData = CDM.Anchors[key], FrameData[icon]
+	local placed = key ~= 'buffs' and iconData.anchor == anchor and not iconData.parked and not iconData.hidden
+	if placed and iconData.skinVer == CDM.state.skinVersion then return end
+	CDM.SkinIcon(icon, CDM.GetSettings(key), key)
+	Park(icon, anchor)
+end
+
+local function OnItemAcquired(viewer, item)
 	local key = FrameData[viewer].viewerKey
-	if not IsViewerIcon(frame, key) then return end
-
-	local frameData = FrameData[frame]
-	if frameData then
-		frameData.countFont = nil
-		frameData.countFontNil = nil
-	end
-
-	CDM.TrackIcon(key, frame)
-
-	if CDM.IsViewerEnabled(key) then SkinAndPark(frame, key) end
+	if not IsViewerIcon(item, key) then return end
+	CDM.TrackIcon(key, item)
+	if CDM.IsViewerEnabled(key) then AdoptIcon(item, key) end
 end
 
+-- Blizzard just moved all of them to its own grid
 local function OnViewerLayout(viewer)
 	local unplaced = false
-
-	for frame in viewer.itemFramePool:EnumerateActive() do
-		local frameData = FrameData[frame]
-		local anchor = frameData.anchor
-
-		if anchor then
-			frame:ClearAllPoints()
-			frame:SetPoint('TOPLEFT', anchor, 'TOPLEFT', frameData.posCornerX, frameData.posCornerY)
+	for icon in viewer.itemFramePool:EnumerateActive() do
+		local iconData = FrameData[icon]
+		if iconData.anchor then
+			icon:ClearAllPoints()
+			icon:SetPoint('TOPLEFT', iconData.anchor, 'TOPLEFT', iconData.posCornerX, iconData.posCornerY)
 		else
 			unplaced = true
 		end
 	end
-
 	if unplaced and FrameData[viewer].viewerKey == 'buffs' then CDM.MarkBuffCenterDirty() end
 end
 
 local function CooldownIDsChanged(viewer)
 	local changed = false
-
-	for frame in viewer.itemFramePool:EnumerateActive() do
-		local frameData = FrameData[frame]
-		local cooldownID = frame.cooldownID
-
-		if not IsSecret(cooldownID) and frameData.seenCooldownID ~= cooldownID then
-			frameData.seenCooldownID = cooldownID
+	for icon in viewer.itemFramePool:EnumerateActive() do
+		local iconData, cooldownID = FrameData[icon], icon.cooldownID
+		if not IsSecret(cooldownID) and iconData.seenCooldownID ~= cooldownID then
+			iconData.seenCooldownID = cooldownID
 			changed = true
 		end
 	end
-
 	return changed
 end
 
 local function OnViewerDataSet(viewer)
 	if not CooldownIDsChanged(viewer) then return end
-
 	local key = FrameData[viewer].viewerKey
 	CDM.MarkDirty(key)
 	CDM.PressHighlight.Invalidate(key)
@@ -137,45 +104,41 @@ end
 
 local function PlacementChanged(viewer)
 	local changed = false
-
-	for frame in viewer.itemFramePool:EnumerateActive() do
-		local frameData = FrameData[frame]
-		local layoutIndex = frame.layoutIndex
-		local included = (frame:IsShown() or frame.cooldownInfo) and true or false
-
-		if IsSecret(frame.cooldownID) then
+	for icon in viewer.itemFramePool:EnumerateActive() do
+		local iconData, layoutIndex = FrameData[icon], icon.layoutIndex
+		local included = (icon:IsShown() or icon.cooldownInfo) and true or false
+		if IsSecret(icon.cooldownID) then
 			changed = true
-		elseif frameData.seenLayoutIndex ~= layoutIndex or frameData.seenIncluded ~= included then
-			frameData.seenLayoutIndex = layoutIndex
-			frameData.seenIncluded = included
+		elseif iconData.seenLayoutIndex ~= layoutIndex or iconData.seenIncluded ~= included then
+			iconData.seenLayoutIndex, iconData.seenIncluded = layoutIndex, included
 			changed = true
 		end
 	end
-
 	return changed
 end
 
+local stillActive = {}
+
 local function DropReleasedIcons(viewer, key)
 	if not CDM.IsViewerEnabled(key) then return end
+	for icon in viewer.itemFramePool:EnumerateActive() do stillActive[icon] = true end
 
-	for frame in viewer.itemFramePool:EnumerateActive() do
-		stillActive[frame] = true
-	end
-
+	-- backwards, dropping one moves the last into its place
 	local icons, count = CDM.GetTrackedIcons(key)
 	for index = count, 1, -1 do
 		local icon = icons[index]
 		if not stillActive[icon] and not FrameData[icon].customIcon then CDM.UntrackIcon(key, icon) end
 	end
-
 	wipe(stillActive)
 end
 
+local activeCount, seenChurn = {}, {}
+
 local function OnViewerRebuilt(viewer)
 	local key = FrameData[viewer].viewerKey
-	local count = viewer.itemFramePool:GetNumActive()
 	if key ~= 'buffs' then CDM.Keybinds.ScheduleRebuild() end
 
+	local count = viewer.itemFramePool:GetNumActive()
 	if count ~= activeCount[key] then
 		activeCount[key] = count
 		DropReleasedIcons(viewer, key)
@@ -183,32 +146,23 @@ local function OnViewerRebuilt(viewer)
 
 	local moved = key ~= 'buffs' and PlacementChanged(viewer)
 	local churn = CDM.GetIconChurn(key)
-
-	if moved or churn ~= seenChurn[key] then
-		seenChurn[key] = churn
-		return CDM.MarkDirty(key)
-	end
-
-	CDM.MarkLayoutDirty(key)
+	if not moved and churn == seenChurn[key] then return CDM.MarkLayoutDirty(key) end
+	seenChurn[key] = churn
+	CDM.MarkDirty(key)
 end
 
 local function OnViewerShownChanged(viewer)
-	local viewerData = FrameData[viewer]
-	local shown = viewer:IsShown()
+	local viewerData, shown = FrameData[viewer], viewer:IsShown()
 	if viewerData.seenShown == shown then return end
-
 	viewerData.seenShown = shown
 	CDM.MarkDirty(viewerData.viewerKey)
 end
 
-function CDM.HookViewer(viewer, key)
+local function HookViewer(viewer, key)
+	local isNew = not FrameData[viewer]
 	local viewerData = GetFrameData(viewer)
-	local fresh = not viewerData.hooked
-
-	if fresh then
-		viewerData.hooked = true
+	if isNew then
 		viewerData.viewerKey = key
-
 		hooksecurefunc(viewer, 'Show', OnViewerShownChanged)
 		hooksecurefunc(viewer, 'Hide', OnViewerShownChanged)
 		hooksecurefunc(viewer, 'SetShown', OnViewerShownChanged)
@@ -218,78 +172,40 @@ function CDM.HookViewer(viewer, key)
 		hooksecurefunc(viewer, 'RefreshLayout', OnViewerRebuilt)
 	end
 
-	for frame in viewer.itemFramePool:EnumerateActive() do
-		if IsViewerIcon(frame, key) then
-			CDM.TrackIcon(key, frame)
-			if fresh then SkinAndPark(frame, key) else HookIcon(frame, key) end
+	for item in viewer.itemFramePool:EnumerateActive() do
+		if IsViewerIcon(item, key) then
+			CDM.TrackIcon(key, item)
+			if isNew then AdoptIcon(item, key) else HookIcon(item, key) end
 		end
 	end
-
 	viewerData.seenShown = viewer:IsShown()
 	CDM.MarkDirty(key)
 end
 
-function CDM.RestoreViewer(viewer, key)
-	local viewerData = FrameData[viewer]
-	if not viewerData or not viewerData.hooked then return end
-
+local function RestoreViewer(viewer, key)
+	if not FrameData[viewer] then return end
 	local icons, count = CDM.GetTrackedIcons(key)
 	for index = 1, count do
 		local icon = icons[index]
-		local frameData = FrameData[icon]
-
-		frameData.anchor = nil
-		frameData.parked = nil
-		frameData.hidden = nil
-		frameData.hiddenParked = nil
-		frameData.sizeW = nil
-		frameData.sizeH = nil
+		local iconData = FrameData[icon]
+		iconData.anchor, iconData.parked = nil, nil
+		iconData.hidden, iconData.hiddenParked = nil, nil
+		iconData.sizeW, iconData.sizeH = nil, nil
 		icon:SetAlpha(1)
+		CDM.UnskinIcon(icon)
 	end
-
-	CDM.UnskinViewer(key)
 end
 
-local function OnBarAcquired(viewer, item)
-	for index = 1, #barAcquired do barAcquired[index](viewer, item) end
-end
-
-local function OnBarRebuilt(viewer)
-	for index = 1, #barRebuilt do barRebuilt[index](viewer) end
-end
-
-local function OnBarLaidOut(viewer)
-	for index = 1, #barLaidOut do barLaidOut[index](viewer) end
+function CDM.HookViewers()
+	for _, key in ipairs(CDM.VIEWER_KEYS) do
+		local viewer = CDM.Viewer(key)
+		if CDM.IsViewerEnabled(key) then HookViewer(viewer, key) else RestoreViewer(viewer, key) end
+	end
 end
 
 function CDM.HookBarViewer(onAcquire, onRebuilt, onLayout)
-	barAcquired[#barAcquired + 1] = onAcquire
-	barRebuilt[#barRebuilt + 1] = onRebuilt
-	barLaidOut[#barLaidOut + 1] = onLayout
-	if barHooked then return end
-
-	barHooked = true
-	hooksecurefunc(BuffBarCooldownViewer, 'OnAcquireItemFrame', OnBarAcquired)
-	hooksecurefunc(BuffBarCooldownViewer, 'RefreshLayout', OnBarRebuilt)
-	hooksecurefunc(BuffBarCooldownViewer, 'Layout', OnBarLaidOut)
-end
-
-local function ApplyCooldownStyle(cooldown, cooldownData)
-	local icon = cooldown:GetParent()
-	local iconData = FrameData[icon]
-	local settings = CDM.GetSettings(iconData.viewerKey)
-
-	CDM.AnchorCooldown(cooldown, cooldownData, icon, iconData.skinVer and settings.borderSize or 0)
-	CDM.ApplyCooldownSwipeStyle(cooldown, settings)
-	cooldownData.styleVer = CDM.state.skinVersion
-end
-
-function CDM.RestyleCooldown(cooldown)
-	if not cooldowns[cooldown] then return end
-	if EditModeManagerFrame:IsShown() then return end
-
-	local cooldownData = FrameData[cooldown]
-	if cooldownData.styleVer ~= CDM.state.skinVersion then ApplyCooldownStyle(cooldown, cooldownData) end
-
-	cooldown:SetDrawSwipe(true)
+	hooksecurefunc(BuffBarCooldownViewer, 'OnAcquireItemFrame', onAcquire)
+	hooksecurefunc(BuffBarCooldownViewer, 'RefreshLayout', onRebuilt)
+	-- the proc alerts have nothing to do on a layout
+	if onLayout then hooksecurefunc(BuffBarCooldownViewer, 'Layout', onLayout) end
 end

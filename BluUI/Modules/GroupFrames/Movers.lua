@@ -38,7 +38,7 @@ end
 -- anchored party frames move their offset, free ones move their spot
 local function OffsetKeys(key)
 	local settings = GroupFrames.GetDB()[key]
-	if key == 'party' and BUI.ResolveAnchorFrame(settings.anchorFrame, settings.anchorPoint) then return 'anchorOffsetX', 'anchorOffsetY' end
+	if key == 'party' and BUI.ResolveAnchorFrame(settings.anchorFrame) then return 'anchorOffsetX', 'anchorOffsetY' end
 	return 'x', 'y'
 end
 

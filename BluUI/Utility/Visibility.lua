@@ -1,210 +1,130 @@
 local _, BUI = ...
+
+local Events = BUI.Events
+
 local Visibility = {}
 BUI.Visibility = Visibility
-local InCombatLockdown      = InCombatLockdown
-local UnitAffectingCombat   = UnitAffectingCombat
-local UnitIsDeadOrGhost     = UnitIsDeadOrGhost
-local UnitInVehicle         = UnitInVehicle
-local HasOverrideActionBar  = HasOverrideActionBar
-local IsFlying              = IsFlying
-local IsMounted             = IsMounted
-local IsInInstance          = IsInInstance
-local C_PetBattles          = C_PetBattles
-local GetShapeshiftFormID   = GetShapeshiftFormID
 
-local TRAVEL_FORM        = 3
-local SWIFT_FLIGHT_FORM  = 27
-local FLIGHT_FORM        = 29
+local TRAVEL_FORMS = { [3] = true, [27] = true, [29] = true }
+local INSTANCES = { party = true, raid = true, arena = true, pvp = true }
+local EVENTS = {
+	'PLAYER_REGEN_ENABLED', 'PLAYER_REGEN_DISABLED', 'PLAYER_ENTERING_WORLD', 'ZONE_CHANGED_NEW_AREA',
+	'PLAYER_MOUNT_DISPLAY_CHANGED', 'UPDATE_SHAPESHIFT_FORM', 'PLAYER_IS_GLIDING_CHANGED', 'UPDATE_OVERRIDE_ACTIONBAR',
+	'PET_BATTLE_OPENING_START', 'PET_BATTLE_CLOSE', 'PLAYER_DEAD', 'PLAYER_ALIVE', 'PLAYER_UNGHOST',
+	'PLAYER_CONTROL_GAINED', 'PLAYER_CONTROL_LOST',
+}
+local MOUNT_EVENTS = { PLAYER_MOUNT_DISPLAY_CHANGED = true, PLAYER_CONTROL_GAINED = true, PLAYER_ENTERING_WORLD = true }
 
-local function InDruidTravelForm()
-	local form = GetShapeshiftFormID()
-	return form == TRAVEL_FORM or form == SWIFT_FLIGHT_FORM or form == FLIGHT_FORM
+local function InTravelForm()
+	return TRAVEL_FORMS[GetShapeshiftFormID()]
 end
 
-local CONDITIONS = {
-	petBattle = function()
-		return C_PetBattles.IsInBattle()
-	end,
-	dead = function()
-		return UnitIsDeadOrGhost('player')
-	end,
-	combat = function()
-		return InCombatLockdown() or UnitAffectingCombat('player')
-	end,
-	vehicle = function()
-		return UnitInVehicle('player')
-	end,
-	override = function()
-		return HasOverrideActionBar()
-	end,
-	flying = function()
-		return IsFlying() and not InDruidTravelForm()
-	end,
-	mounted = function()
-		return IsMounted() or InDruidTravelForm()
-	end,
+Visibility.CONDITIONS = {
+	petBattle = function() return C_PetBattles.IsInBattle() end,
+	dead = function() return UnitIsDeadOrGhost('player') end,
+	combat = function() return InCombatLockdown() or UnitAffectingCombat('player') end,
+	vehicle = function() return UnitInVehicle('player') end,
+	override = function() return HasOverrideActionBar() end,
+	flying = function() return IsFlying() and not InTravelForm() end,
+	mounted = function() return IsMounted() or InTravelForm() end,
 	inInstance = function()
-		local inInstance, instanceType = IsInInstance()
-		return inInstance and (instanceType == 'party' or instanceType == 'raid'
-			or instanceType == 'arena' or instanceType == 'pvp')
+		local inInstance, kind = IsInInstance()
+		return inInstance and INSTANCES[kind]
 	end,
 }
-Visibility.CONDITIONS = CONDITIONS
+Visibility.DEFAULT_PRIORITY = { 'petBattle', 'dead', 'combat', 'vehicle', 'override', 'flying', 'mounted', 'inInstance' }
 
-local DEFAULT_PRIORITY = {'petBattle', 'dead', 'combat', 'vehicle', 'override', 'flying', 'mounted', 'inInstance'}
-Visibility.DEFAULT_PRIORITY = DEFAULT_PRIORITY
+local modules = {}
+local condition
+local isRead, isApplied = false, false
+local wantsInstant, isEntering = false, false
+local flyWatcher
 
-local function GetPriority()
-	local db = BUI.GetDB()
-	return db and db.general.visibilityPriority or DEFAULT_PRIORITY
+local function General()
+	return BUI.GetDB().general
 end
 
-local cachedKey   = nil
-local cacheDirty  = true
-
-local function RefreshCache()
-	if not cacheDirty then return end
-	cacheDirty = false
-	cachedKey  = nil
-	local order = GetPriority()
-	for orderIndex = 1, #order do
-		local key = order[orderIndex]
-		local check = CONDITIONS[key]
+-- the first one that's true wins, nil is out of combat
+local function ReadCondition()
+	isRead = true
+	condition = nil
+	for _, name in ipairs(General().visibilityPriority) do
+		local check = Visibility.CONDITIONS[name]
 		if check and check() then
-			cachedKey = key
+			condition = name
 			return
 		end
 	end
 end
 
-local currentKey = nil
-
-local function ResolveOpacity(moduleKey, opacity, disabledModules)
-	if moduleKey and disabledModules and disabledModules[moduleKey] == true then return 100 end
-	if not opacity then return 100 end
-	if cachedKey then return opacity[cachedKey] end
-	return opacity.outOfCombat
+function Visibility.GetContextualOpacity(key)
+	if not isRead then ReadCondition() end
+	local general = General()
+	if general.visibilityModulesDisabled[key] == true then return 100 end
+	return general.visibilityOpacity[condition or 'outOfCombat']
 end
 
-function Visibility.GetContextualOpacity(moduleKey)
-	local general = BUI.GetDB()
-	general = general and general.general
-	RefreshCache()
-	return ResolveOpacity(moduleKey or currentKey,
-		general and general.visibilityOpacity,
-		general and general.visibilityModulesDisabled)
-end
-
-local modules = {}
-local keys    = {}
-local count   = 0
-local lastAppliedKey = false
-local lastModuleOpacity = {}
-local pureOpacity = {}
-
-function Visibility.Register(key, updateCallback, pure)
-	if modules[key] then return end
-	modules[key] = updateCallback
-	pureOpacity[key] = pure
-	count        = count + 1
-	keys[count]  = key
-	if lastAppliedKey ~= false then
-		currentKey = key
-		lastModuleOpacity[key] = Visibility.GetContextualOpacity(key)
-		updateCallback(true)
-		currentKey = nil
+local function FindModule(key)
+	for index, module in ipairs(modules) do
+		if module.key == key then return index end
 	end
+end
+
+-- opacityOnly ones get left alone while their number stays the same
+function Visibility.Register(key, callback, opacityOnly)
+	if FindModule(key) then return end
+	local module = { key = key, callback = callback, opacityOnly = opacityOnly }
+	table.insert(modules, module)
+	if not isApplied then return end
+	module.opacity = Visibility.GetContextualOpacity(key)
+	callback(true)
 end
 
 function Visibility.Unregister(key)
-	if not modules[key] then return end
-	modules[key] = nil
-	lastModuleOpacity[key] = nil
-	pureOpacity[key] = nil
-	local newCount = 0
-	for keyIndex = 1, count do
-		if modules[keys[keyIndex]] then
-			newCount       = newCount + 1
-			keys[newCount] = keys[keyIndex]
-		end
-	end
-	count = newCount
-end
-
-local function ApplyUpdate(instant)
-	cacheDirty = true
-	RefreshCache()
-	if not instant and cachedKey == lastAppliedKey then return end
-	lastAppliedKey = cachedKey
-	local general = BUI.GetDB()
-	general = general and general.general
-	local opacityTable = general and general.visibilityOpacity
-	local disabledModules = general and general.visibilityModulesDisabled
-	local errorHandler = geterrorhandler()
-	for keyIndex = 1, count do
-		local moduleKey = keys[keyIndex]
-		local callback = modules[moduleKey]
-		if callback then
-			local opacity = ResolveOpacity(moduleKey, opacityTable, disabledModules)
-			if instant or not pureOpacity[moduleKey] or lastModuleOpacity[moduleKey] ~= opacity then
-				currentKey = moduleKey
-				if xpcall(callback, errorHandler, instant) then
-					lastModuleOpacity[moduleKey] = opacity
-				end
-			end
-		end
-	end
-	currentKey = nil
-end
-
-local pendingInstant = false
-local Dispatch = BUI.Dispatcher.New(function()
-	local instant = pendingInstant
-	pendingInstant = false
-	ApplyUpdate(instant)
-end)
-
-function Visibility.Update(instant)
-	if instant then pendingInstant = true end
-	Dispatch()
+	local index = FindModule(key)
+	if index then table.remove(modules, index) end
 end
 
 function Visibility.GetRegisteredKeys()
-	local list = {}
-	for keyIndex = 1, count do list[keyIndex] = keys[keyIndex] end
-	return list
+	local keys = {}
+	for index, module in ipairs(modules) do keys[index] = module.key end
+	return keys
 end
 
-local forceInstant = false
-
-local EVENTS = {
-	'PLAYER_REGEN_ENABLED', 'PLAYER_REGEN_DISABLED', 'PLAYER_ENTERING_WORLD',
-	'PLAYER_MOUNT_DISPLAY_CHANGED', 'UPDATE_SHAPESHIFT_FORM', 'PLAYER_IS_GLIDING_CHANGED',
-	'PET_BATTLE_OPENING_START', 'PET_BATTLE_CLOSE',
-	'PLAYER_DEAD', 'PLAYER_ALIVE', 'PLAYER_UNGHOST',
-	'ZONE_CHANGED_NEW_AREA', 'UPDATE_OVERRIDE_ACTIONBAR',
-	'PLAYER_CONTROL_GAINED', 'PLAYER_CONTROL_LOST',
-}
-
-local flyStateFrame
-
-local function FlyingMatters()
-	if count == 0 then return false end
-	local general = BUI.GetDB()
-	general = general and general.general
-	local opacity = general and general.visibilityOpacity or BUI.Defaults.profile.general.visibilityOpacity
-	return opacity.flying ~= opacity.mounted
+local function Apply(instant)
+	local before = condition
+	ReadCondition()
+	if isApplied and not instant and condition == before then return end
+	isApplied = true
+	for _, module in ipairs(modules) do
+		local opacity = Visibility.GetContextualOpacity(module.key)
+		if instant or not module.opacityOnly or module.opacity ~= opacity then
+			if xpcall(module.callback, geterrorhandler(), instant) then module.opacity = opacity end
+		end
+	end
 end
 
-local function EnsureFlyStateDriver()
-	if flyStateFrame then return end
-	if not FlyingMatters() then return end
-	if InCombatLockdown() then return end
-	flyStateFrame = CreateFrame('Frame', 'BUI_FlyStateDriver')
-	flyStateFrame:SetScript('OnAttributeChanged', function(_, attributeName)
-		if attributeName == 'state-buiflying' then Visibility.Update() end
+local ApplySoon = BUI.Dispatcher.New(function()
+	local instant = wantsInstant
+	wantsInstant = false
+	Apply(instant)
+end)
+
+function Visibility.Update(instant)
+	if instant then wantsInstant = true end
+	ApplySoon()
+end
+
+-- taking off and landing come from a macro condition
+local function WatchFlying()
+	if flyWatcher or #modules == 0 or InCombatLockdown() then return end
+	local opacity = General().visibilityOpacity
+	if opacity.flying == opacity.mounted then return end
+	flyWatcher = CreateFrame('Frame', 'BUI_FlyStateDriver')
+	flyWatcher:SetScript('OnAttributeChanged', function(_, name)
+		if name == 'state-buiflying' then Visibility.Update() end
 	end)
-	RegisterStateDriver(flyStateFrame, 'buiflying', '[flying] fly; [mounted] mounted; ground')
+	RegisterStateDriver(flyWatcher, 'buiflying', '[flying] fly; [mounted] mounted; ground')
 end
 
 local inPetBattle = false
@@ -224,29 +144,19 @@ local function SetPetBattle(active)
 	for _, callback in pairs(petBattleListeners) do callback(active) end
 end
 
-local function ClearForceInstant()
-	forceInstant = false
-end
-
-local function OnVisibilityEvent(event)
+local function OnEvent(event)
 	if event == 'PET_BATTLE_OPENING_START' or event == 'PET_BATTLE_CLOSE' then
 		SetPetBattle(event == 'PET_BATTLE_OPENING_START')
 	elseif event == 'PLAYER_ENTERING_WORLD' then
 		SetPetBattle(C_PetBattles.IsInBattle())
-		forceInstant = true
-		C_Timer.After(1, ClearForceInstant)
+		isEntering = true
+		C_Timer.After(1, function() isEntering = false end)
 	end
 
-	Visibility.Update(forceInstant)
-
-	if event == 'PLAYER_MOUNT_DISPLAY_CHANGED' or event == 'PLAYER_CONTROL_GAINED' or event == 'PLAYER_ENTERING_WORLD' then
-		EnsureFlyStateDriver()
-	end
+	Visibility.Update(isEntering)
+	if MOUNT_EVENTS[event] then WatchFlying() end
 end
 
-for _, event in ipairs(EVENTS) do
-	BUI.Events:Register(event, 'Visibility', OnVisibilityEvent)
-end
-
-BUI.Events:RegisterUnit('UNIT_ENTERED_VEHICLE', 'player', 'Visibility', OnVisibilityEvent)
-BUI.Events:RegisterUnit('UNIT_EXITED_VEHICLE', 'player', 'Visibility', OnVisibilityEvent)
+for _, event in ipairs(EVENTS) do Events:Register(event, 'Visibility', OnEvent) end
+Events:RegisterUnit('UNIT_ENTERED_VEHICLE', 'player', 'Visibility', OnEvent)
+Events:RegisterUnit('UNIT_EXITED_VEHICLE', 'player', 'Visibility', OnEvent)

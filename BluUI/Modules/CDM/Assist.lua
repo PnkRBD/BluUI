@@ -1,118 +1,73 @@
 local _, BUI = ...
 
 local CDM = BUI.CDM
-
-local GetCVarBool = GetCVarBool
-
+local Events = BUI.Events
 local LibCustomGlow = LibStub('LibCustomGlow-1.0')
-local ASSIST_KEY = '_BUIAssist'
-local ASSIST_LAYER = 14
 
-local activeIcon
-local lastSpellID
-local hooked = false
 local EVENT_KEY = 'CDM.Assist'
+local GLOW_KEY = '_BUIAssist'
 
-local function ReadAssistDB()
-	return BUI.GetDB().cdm.assist
-end
-
-local glowOptions = {
-	duration = 1.0,
-	key = ASSIST_KEY,
-	frameLevel = ASSIST_LAYER,
-	startAnim = false,
+local CAST_EVENTS = {
+	'UNIT_SPELLCAST_START', 'UNIT_SPELLCAST_STOP', 'UNIT_SPELLCAST_CHANNEL_START', 'UNIT_SPELLCAST_CHANNEL_STOP',
 }
 
-local function ApplyHighlight(icon)
-	glowOptions.color = ReadAssistDB().color
-	LibCustomGlow.ProcGlow_Start(icon, glowOptions)
-end
+local glowSettings = { duration = 1, key = GLOW_KEY, frameLevel = 14, startAnim = false }
 
-local function ClearHighlight(icon)
-	BUI.GlowManager.Stop(icon, 'proc', ASSIST_KEY)
-end
+local hooked = false
+local litSpell, litIcon
 
-local function Resolve(spellID)
-	if spellID == lastSpellID then return end
-	lastSpellID = spellID
-
-	local newIcon = spellID and CDM.FindIconForSpell(spellID, true) or nil
-	if newIcon == activeIcon then return end
-
-	if activeIcon then
-		ClearHighlight(activeIcon)
-		activeIcon = nil
-	end
-	if newIcon then
-		ApplyHighlight(newIcon)
-		activeIcon = newIcon
-	end
-end
-
-local function IsHighlightEnabled()
+local function IsEnabled()
 	return GetCVarBool('assistedCombatHighlight')
 end
 
-local function CurrentSuggestion()
-	return AssistedCombatManager.lastNextCastSpellID
+local function ClearHighlight()
+	if litIcon then BUI.GlowManager.Stop(litIcon, 'proc', GLOW_KEY) end
+	litIcon = nil
 end
 
-local function DesiredSpell(spellID)
-	if not IsHighlightEnabled() or CDM.HighlightsSuppressed() then return nil end
-	return spellID
+local function Highlight(spellID)
+	if not IsEnabled() or CDM.HighlightsSuppressed() then spellID = nil end
+	if spellID == litSpell then return end
+	litSpell = spellID
+
+	local icon = spellID and CDM.FindIconForSpell(spellID, true) or nil
+	if icon == litIcon then return end
+	ClearHighlight()
+	litIcon = icon
+	if not icon then return end
+	glowSettings.color = BUI.GetDB().cdm.assist.color
+	LibCustomGlow.ProcGlow_Start(icon, glowSettings)
 end
 
-local function ReEval()
-	Resolve(DesiredSpell(CurrentSuggestion()))
+local function HighlightSuggestion()
+	Highlight(AssistedCombatManager.lastNextCastSpellID)
 end
 
+-- same spell, but the icon could have moved
 CDM.RecheckAssistHighlight = BUI.Dispatcher.New(function()
-	lastSpellID = nil
-	ReEval()
+	litSpell = nil
+	HighlightSuggestion()
 end)
 
 local function InstallHooks()
-	if hooked then return end
 	hooked = true
-
-	hooksecurefunc(AssistedCombatManager, 'UpdateAllAssistedHighlightFramesForSpell', function(_, spellID)
-		Resolve(DesiredSpell(spellID))
-	end)
-
+	hooksecurefunc(AssistedCombatManager, 'UpdateAllAssistedHighlightFramesForSpell', function(_, spellID) Highlight(spellID) end)
 	EventRegistry:RegisterCallback('AssistedCombatManager.OnSetUseAssistedHighlight', CDM.RefreshAssistHighlight, {})
 	CDM.OnTrackedIconsChanged(CDM.RecheckAssistHighlight)
 end
 
-local function SyncEvents()
-	if not IsHighlightEnabled() then
-		BUI.Events:UnregisterAll(EVENT_KEY)
-		return
-	end
-	BUI.Events:Register('PLAYER_DEAD', EVENT_KEY, ReEval)
-	BUI.Events:Register('PLAYER_UNGHOST', EVENT_KEY, ReEval)
-	BUI.Events:Register('PLAYER_ALIVE', EVENT_KEY, ReEval)
-	BUI.Events:RegisterUnit('UNIT_SPELLCAST_START', 'player', EVENT_KEY, ReEval)
-	BUI.Events:RegisterUnit('UNIT_SPELLCAST_STOP', 'player', EVENT_KEY, ReEval)
-	BUI.Events:RegisterUnit('UNIT_SPELLCAST_CHANNEL_START', 'player', EVENT_KEY, ReEval)
-	BUI.Events:RegisterUnit('UNIT_SPELLCAST_CHANNEL_STOP', 'player', EVENT_KEY, ReEval)
-end
-
-local function Sync()
-	InstallHooks()
-	SyncEvents()
-	if activeIcon then
-		ClearHighlight(activeIcon)
-		activeIcon = nil
-	end
-	lastSpellID = nil
-	Resolve(DesiredSpell(CurrentSuggestion()))
-end
-
-function CDM.InitAssistHighlight()
-	Sync()
+local function UpdateEvents()
+	if not IsEnabled() then return Events:UnregisterAll(EVENT_KEY) end
+	for _, event in ipairs({ 'PLAYER_DEAD', 'PLAYER_UNGHOST', 'PLAYER_ALIVE' }) do Events:Register(event, EVENT_KEY, HighlightSuggestion) end
+	for _, event in ipairs(CAST_EVENTS) do Events:RegisterUnit(event, 'player', EVENT_KEY, HighlightSuggestion) end
 end
 
 function CDM.RefreshAssistHighlight()
-	Sync()
+	if not hooked then InstallHooks() end
+	UpdateEvents()
+	ClearHighlight()
+	litSpell = nil
+	HighlightSuggestion()
 end
+
+CDM.InitAssistHighlight = CDM.RefreshAssistHighlight

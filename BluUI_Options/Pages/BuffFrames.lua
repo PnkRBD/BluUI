@@ -33,7 +33,7 @@ local KINDS = {
 local GAP = 8
 local FILTER_ROW = 40
 local CHOICE_WIDTH = 180
-local SWITCH_WIDTH = 110
+local RULE_WIDTH = 110
 local BLOCKED_ALPHA = 0.35
 local FOUND = { width = 360, row = 30, icon = 20, shown = 8 }
 local RULES = { { value = false, text = 'Pin' }, { value = true, text = 'Hide' } }
@@ -287,6 +287,7 @@ local function AddList(ui, kind, onChanged)
 
 	return {
 		width = FOUND.width,
+		fromLeft = true,
 		build = function(frame, x, y, width)
 			local search = ui.Search(frame, 'Name, ID or spell link', function(text)
 				query = strtrim(text)
@@ -316,7 +317,7 @@ local function ShowTool(board, kind, half)
 	local settings, list = Config(), kind.list
 	local row = board:AddTools('Show', kind.onlyTip, {
 		half = half,
-		{ kind = 'onoff', width = CHOICE_WIDTH, choices = kind.choices,
+		{ kind = 'choice', width = CHOICE_WIDTH, choices = kind.choices,
 			get = function() return settings.pinnedOnly[list] and not NothingPicked(list) end,
 			set = function(value) settings.pinnedOnly[list] = value end },
 	}, Apply)
@@ -351,7 +352,7 @@ local function DebuffRows(ui, board, kind)
 		end
 		local row = board:AddTools(spec.label, spec.tip or BUI.AuraRules.Description(spec.id), {
 			half = half,
-			{ kind = 'onoff', width = SWITCH_WIDTH, get = function() return picked[spec.id] == true end, set = function(value)
+			{ get = function() return picked[spec.id] == true end, set = function(value)
 				if value then ForgetOnly('debuff') end
 				picked[spec.id] = value or nil
 			end },
@@ -369,7 +370,7 @@ end
 
 local function SpellRow(ui, board, kind, group, onRemoved)
 	local row = board:AddTools(group.name, RowTip(kind, group), {
-		{ kind = 'onoff', slot = 'button', width = SWITCH_WIDTH, choices = RULES,
+		{ kind = 'choice', slot = 'button', width = RULE_WIDTH, choices = RULES,
 			get = function() return RuleOf(kind.list, group.ids[1]) == 'hide' end,
 			set = function(hidden) SetRule(kind.list, group.ids, hidden and 'hide' or 'pin') end },
 		{ slot = 'erase', icon = 'x', size = Layout.ERASE_SIZE, hover = 'danger', tooltip = 'Take it off the list', onClick = function()
@@ -400,32 +401,40 @@ local function PickedGroups(kind)
 	return groups
 end
 
--- no box, the button look was ugly up here
-local function AddButton(ui, heading, text, popup)
+-- a wide button looked bad up here, so it's just a plus by the name
+local function AddButton(ui, title, tip, popup)
 	local window = BUI.OptionsKit.Window()
-	local button = CreateFrame('Button', nil, heading)
-	button:SetPoint('RIGHT')
-	local label = ui.Text(button, text, 12, 'muted', nil, 'control')
-	label:SetPoint('RIGHT')
-	local plus = ui.Glyph(button, 'plus', 10, 'muted')
-	plus:SetPoint('RIGHT', label, 'LEFT', -GAP, 0)
-	ui.Bind(button, function() button:SetSize(math.ceil(label:GetUnboundedStringWidth()) + GAP + 10, 30) end)
+	local button = CreateFrame('Button', nil, title:GetParent())
+	button:SetSize(24, 24)
+	button:SetPoint('LEFT', title, 'RIGHT', 12, 0)
+	local fill = ui.Fill(button, 'secondary')
+	fill:SetAllPoints()
+	local plus = ui.Glyph(button, 'plus', 10, 'text')
+	plus:SetPoint('CENTER')
 
-	local function Color(role)
-		window:Paint(label, role)
-		window:Paint(plus, role)
-	end
-	button:SetScript('OnEnter', function() Color('text') end)
-	button:SetScript('OnLeave', function() Color('muted') end)
-	button:SetScript('OnClick', function() ui.Popover(button, popup) end)
+	button:SetScript('OnEnter', function()
+		window:Paint(fill, 'text')
+		window:Paint(plus, 'card')
+		Widget.ShowTip(button, tip)
+	end)
+	button:SetScript('OnLeave', function()
+		window:Paint(fill, 'secondary')
+		window:Paint(plus, 'text')
+		Widget.HideTip()
+	end)
+	button:SetScript('OnClick', function()
+		Widget.HideTip()
+		ui.Popover(button, popup)
+	end)
 end
 
 local function FilterBoard(ui, parent, width, kind, page)
 	local board = ui.Board(parent, width, { stacked = true, compact = true, striped = false })
 	local heading = board:AddHeading(44)
-	ui.Text(heading, kind.title, 18, 'text', nil, 'title'):SetPoint('LEFT')
+	local title = ui.Text(heading, kind.title, 18, 'text', nil, 'title')
+	title:SetPoint('LEFT')
 	local Refill
-	AddButton(ui, heading, kind.add, AddList(ui, kind, function() Refill() end))
+	AddButton(ui, title, kind.add, AddList(ui, kind, function() Refill() end))
 
 	kind.AddRows(ui, board, kind)
 	board:AddHeading(10)

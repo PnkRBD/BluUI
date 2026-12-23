@@ -1,285 +1,212 @@
 local _, BUI = ...
 
-local pairs, ipairs, next = pairs, ipairs, next
-local type = type
-local tostring, tonumber = tostring, tonumber
+local ipairs, pairs, next, type, tostring = ipairs, pairs, next, type, tostring
 
 local CDM = BUI.CDM
-local GetBuildKey = CDM.GetBuildKey
+local IconEngine = BUI.IconEngine
 
+-- what you get when nothing is saved, so don't write in it
 local EMPTY = {}
 
-local function PerSpecGet(config, field)
-    if not config[field] then return EMPTY end
-    return config[field][GetBuildKey()] or EMPTY
+-- hidden on utility until you switch them on
+local UTILITY_AUTO_SLOTS = {
+	[IconEngine.RacialEntry(1)] = true,
+	[IconEngine.TrinketEntry(1)] = true,
+	[IconEngine.TrinketEntry(2)] = true,
+}
+
+local function Read(settings, field)
+	local specs = settings[field]
+	return specs and specs[CDM.GetBuildKey()] or EMPTY
 end
 
-local function PerSpecSet(config, field, id, value)
-    config[field] = config[field] or {}
-    local key = GetBuildKey()
-    config[field][key] = config[field][key] or {}
-    config[field][key][id] = value
+local function SpecTable(settings, field)
+	local specs = GetOrCreateTableEntry(settings, field)
+	return (GetOrCreateTableEntry(specs, CDM.GetBuildKey()))
 end
 
-function CDM.GetIconOrder(config)
-    return config.iconOrder[GetBuildKey()]
+local function Write(settings, field, id, value)
+	SpecTable(settings, field)[id] = value
 end
 
-function CDM.SetIconOrder(config, newOrder)
-    local key = GetBuildKey()
-    local oldOrder = config.iconOrder[key]
-
-    if oldOrder and #newOrder > 0 then
-        local inNew = {}
-        for _, id in ipairs(newOrder) do
-            inNew[id] = true
-        end
-        for _, id in ipairs(oldOrder) do
-            if not inNew[id] then
-                newOrder[#newOrder + 1] = id
-            end
-        end
-    end
-
-    config.iconOrder[key] = newOrder
+-- buffs have a list per spec and one for every spec, the other two a single list
+local function IsBuffs(settings)
+	return BUI.GetDB().cdm.buffs == settings
 end
 
-local function IsBuffsViewerConfig(config)
-    return BUI.GetDB().cdm.buffs == config
+local function AddEntry(list, entry)
+	local wanted = tostring(entry)
+	for _, value in ipairs(list) do
+		if tostring(value) == wanted then return end
+	end
+	table.insert(list, entry)
 end
 
-local function BucketContains(list, entry)
-    local target = tostring(entry)
-    for _, value in ipairs(list) do
-        if tostring(value) == target then return true end
-    end
-    return false
+local function RemoveEntry(list, entry)
+	local unwanted = tostring(entry)
+	for index = #list, 1, -1 do
+		if tostring(list[index]) == unwanted then table.remove(list, index) end
+	end
 end
 
-local function BucketAdd(list, entry)
-    if BucketContains(list, entry) then return end
-    list[#list + 1] = entry
+local function RemoveFromSpecs(settings, entry)
+	for _, list in pairs(settings.customSpells) do
+		if type(list) == 'table' then RemoveEntry(list, entry) end
+	end
 end
 
-local function BucketRemove(list, entry)
-    if type(list) ~= 'table' then return end
-    local target = tostring(entry)
-    for entryIndex = #list, 1, -1 do
-        if tostring(list[entryIndex]) == target then
-            table.remove(list, entryIndex)
-        end
-    end
+local function RemoveFromShared(settings, entry)
+	if settings.customSpellsGlobal then RemoveEntry(settings.customSpellsGlobal, entry) end
 end
 
-local function RemoveFromSpecLists(config, entry)
-    for _, list in pairs(config.customSpells) do
-        if type(list) == 'table' then BucketRemove(list, entry) end
-    end
+function CDM.GetCustomSpells(settings)
+	if not IsBuffs(settings) then return settings.customSpells end
+	local own, shared = Read(settings, 'customSpells'), settings.customSpellsGlobal
+	if not shared or not shared[1] then return own end
+	if not own[1] then return shared end
+
+	local both = CopyTable(own, true)
+	for _, entry in ipairs(shared) do AddEntry(both, entry) end
+	return both
 end
 
-function CDM.GetCustomSpells(config)
-    if IsBuffsViewerConfig(config) then
-        local key = GetBuildKey()
-        local perSpec = config.customSpells[key]
-        local global = config.customSpellsGlobal
-        local hasPerSpec = perSpec and perSpec[1] ~= nil
-        local hasGlobal = global and global[1] ~= nil
-        if not hasPerSpec and not hasGlobal then return EMPTY end
-        if hasPerSpec and not hasGlobal then return perSpec end
-        if hasGlobal and not hasPerSpec then return global end
-        local merged = {}
-        local seen = {}
-        for _, value in ipairs(perSpec) do
-            merged[#merged + 1] = value
-            seen[tostring(value)] = true
-        end
-        for _, value in ipairs(global) do
-            if not seen[tostring(value)] then
-                merged[#merged + 1] = value
-                seen[tostring(value)] = true
-            end
-        end
-        return merged
-    end
-    return config.customSpells
+function CDM.AddCustomSpell(settings, entry, asGlobal)
+	if not IsBuffs(settings) then return AddEntry(settings.customSpells, entry) end
+	if asGlobal then
+		RemoveFromSpecs(settings, entry)
+		AddEntry(GetOrCreateTableEntry(settings, 'customSpellsGlobal'), entry)
+	else
+		RemoveFromShared(settings, entry)
+		AddEntry(SpecTable(settings, 'customSpells'), entry)
+	end
 end
 
-function CDM.AddCustomSpell(config, entry, asGlobal)
-    if IsBuffsViewerConfig(config) then
-        if asGlobal then
-            config.customSpellsGlobal = config.customSpellsGlobal or {}
-            BucketAdd(config.customSpellsGlobal, entry)
-            RemoveFromSpecLists(config, entry)
-        else
-            BucketRemove(config.customSpellsGlobal, entry)
-            local key = GetBuildKey()
-            config.customSpells[key] = config.customSpells[key] or {}
-            BucketAdd(config.customSpells[key], entry)
-        end
-        return
-    end
-    BucketAdd(config.customSpells, entry)
+function CDM.RemoveCustomSpell(settings, entry)
+	if not IsBuffs(settings) then return RemoveEntry(settings.customSpells, entry) end
+	RemoveFromShared(settings, entry)
+	RemoveFromSpecs(settings, entry)
 end
 
-function CDM.RemoveCustomSpell(config, entry)
-    if IsBuffsViewerConfig(config) then
-        BucketRemove(config.customSpellsGlobal, entry)
-        RemoveFromSpecLists(config, entry)
-        return
-    end
-    BucketRemove(config.customSpells, entry)
+function CDM.ClearAllCustomSpells(settings)
+	settings.customSpells = {}
+	if not IsBuffs(settings) then return end
+	settings.customSpellsGlobal = {}
+	settings.manualBuffs = {}
+	settings.manualBuffsGlobal = {}
 end
 
-function CDM.ClearAllCustomSpells(config)
-    if IsBuffsViewerConfig(config) then
-        config.customSpells = {}
-        config.customSpellsGlobal = {}
-        config.manualBuffs = {}
-        config.manualBuffsGlobal = {}
-        return
-    end
-    config.customSpells = {}
+function CDM.GetManualBuffs(settings)
+	local own, shared = Read(settings, 'manualBuffs'), settings.manualBuffsGlobal
+	if not shared or not next(shared) then return own end
+	if not next(own) then return shared end
+
+	local both = CopyTable(shared, true)
+	MergeTable(both, own)
+	return both
 end
 
-function CDM.GetHiddenIcons(config) return PerSpecGet(config, 'hiddenIcons') end
+function CDM.GetManualBuffScope(settings, id)
+	local shared = settings.manualBuffsGlobal
+	if shared and shared[id] then return shared[id], 'global' end
+	local own = Read(settings, 'manualBuffs')[id]
+	return own, own and 'spec'
+end
 
-function CDM.SetHiddenIcon(config, id, isHidden) PerSpecSet(config, 'hiddenIcons', id, isHidden and true or false) end
+local function ForgetManualBuff(settings, id)
+	if settings.manualBuffsGlobal then settings.manualBuffsGlobal[id] = nil end
+	for _, buffs in pairs(settings.manualBuffs or EMPTY) do
+		if type(buffs) == 'table' then buffs[id] = nil end
+	end
+end
 
-local IconEngine = BUI.IconEngine
-local UTILITY_AUTO_SLOTS = { [IconEngine.RacialEntry(1)] = true, [IconEngine.TrinketEntry(1)] = true, [IconEngine.TrinketEntry(2)] = true }
+function CDM.SetManualBuff(settings, id, buff, asGlobal)
+	if not buff then
+		ForgetManualBuff(settings, id)
+		CDM.RemoveCustomSpell(settings, id)
+		return
+	end
+
+	if asGlobal then
+		ForgetManualBuff(settings, id)
+		GetOrCreateTableEntry(settings, 'manualBuffsGlobal')[id] = buff
+	else
+		if settings.manualBuffsGlobal then settings.manualBuffsGlobal[id] = nil end
+		Write(settings, 'manualBuffs', id, buff)
+	end
+	CDM.AddCustomSpell(settings, id, asGlobal)
+end
+
+function CDM.GetIconOrder(settings)
+	return settings.iconOrder[CDM.GetBuildKey()]
+end
+
+-- icons you don't have right now keep a place at the end
+function CDM.SetIconOrder(settings, order)
+	local key = CDM.GetBuildKey()
+	local old = settings.iconOrder[key]
+	if old and #order > 0 then
+		local listed = tInvert(order)
+		for _, id in ipairs(old) do
+			if not listed[id] then table.insert(order, id) end
+		end
+	end
+	settings.iconOrder[key] = order
+end
+
+function CDM.GetHiddenIcons(settings) return Read(settings, 'hiddenIcons') end
+function CDM.GetIconOverrides(settings) return Read(settings, 'iconOverrides') end
+function CDM.GetBuffTracking(settings) return Read(settings, 'buffTracking') end
+function CDM.GetShowOnlyOnCD(settings) return Read(settings, 'showOnlyOnCD') end
+function CDM.GetAlwaysShow(settings) return Read(settings, 'alwaysShow') end
+function CDM.GetHideWhenZero(settings) return Read(settings, 'hideWhenZero') end
+function CDM.GetChoiceNodes(settings) return Read(settings, 'choiceNodes') end
+
+function CDM.IsShowOnlyOnCD(settings, id) return Read(settings, 'showOnlyOnCD')[id] == true end
+function CDM.IsAlwaysShow(settings, id) return Read(settings, 'alwaysShow')[id] == true end
+function CDM.IsHideWhenZero(settings, id) return Read(settings, 'hideWhenZero')[id] == true end
+
+function CDM.SetHiddenIcon(settings, id, hidden) Write(settings, 'hiddenIcons', id, hidden and true or false) end
+function CDM.SetIconOverride(settings, id, texture) Write(settings, 'iconOverrides', id, texture) end
+function CDM.SetBuffTracking(settings, id, spellID) Write(settings, 'buffTracking', id, spellID) end
+function CDM.SetShowOnlyOnCD(settings, id, enabled) Write(settings, 'showOnlyOnCD', id, enabled or nil) end
+function CDM.SetAlwaysShow(settings, id, enabled) Write(settings, 'alwaysShow', id, enabled or nil) end
+function CDM.SetHideWhenZero(settings, id, enabled) Write(settings, 'hideWhenZero', id, enabled or nil) end
+function CDM.SetChoiceNode(settings, id, activeID) Write(settings, 'choiceNodes', id, activeID) end
 
 function CDM.IsIconHiddenEffective(viewerKey, hiddenIcons, id)
-    local hiddenState = hiddenIcons and hiddenIcons[id]
-    if hiddenState == true then return true end
-    if hiddenState ~= nil then return false end
-    if viewerKey == 'utility' and UTILITY_AUTO_SLOTS[id] then return true end
-    return false
+	local hidden = hiddenIcons[id]
+	if hidden == nil then return viewerKey == 'utility' and UTILITY_AUTO_SLOTS[id] == true end
+	return hidden == true
 end
 
-function CDM.GetIconOverrides(config) return PerSpecGet(config, 'iconOverrides') end
-function CDM.SetIconOverride(config, id, textureID) PerSpecSet(config, 'iconOverrides', id, textureID) end
-
-local function PotionPrioKey(storedValue)
-    if type(storedValue) ~= 'string' then return storedValue end
-    return tonumber(storedValue) or IconEngine.GetItemEntryID(storedValue) or storedValue
+-- a potion saved as a number, '123' or 'item:123' is the same potion
+function CDM.PotionPrioKey(storedValue)
+	return tonumber(storedValue) or IconEngine.GetItemEntryID(storedValue) or storedValue
 end
-
-CDM.PotionPrioKey = PotionPrioKey
 
 function CDM.GetPotionPrioFor(storedValue)
-    return PerSpecGet(BUI.GetDB().cdm, 'potionPrio')[PotionPrioKey(storedValue)]
+	return Read(BUI.GetDB().cdm, 'potionPrio')[CDM.PotionPrioKey(storedValue)]
 end
 
 function CDM.SetSharedPotionPrio(storedValue, priority)
-    PerSpecSet(BUI.GetDB().cdm, 'potionPrio', PotionPrioKey(storedValue), priority)
+	Write(BUI.GetDB().cdm, 'potionPrio', CDM.PotionPrioKey(storedValue), priority)
 end
 
-function CDM.GetBuffTracking(config) return PerSpecGet(config, 'buffTracking') end
-function CDM.SetBuffTracking(config, id, buffSpellID) PerSpecSet(config, 'buffTracking', id, buffSpellID) end
+function CDM.GetTrinketBlacklist(settings) return (GetOrCreateTableEntry(settings, 'trinketBlacklist')) end
+function CDM.GetRacialBlacklist(settings) return (GetOrCreateTableEntry(settings, 'racialBlacklist')) end
 
-function CDM.GetManualBuffs(config)
-    local perSpec = PerSpecGet(config, 'manualBuffs')
-    local global = config.manualBuffsGlobal
-    if not global or not next(global) then return perSpec end
-    if perSpec == EMPTY or not next(perSpec) then return global end
-    local merged = {}
-    for id, data in pairs(global) do merged[id] = data end
-    for id, data in pairs(perSpec) do merged[id] = data end
-    return merged
+function CDM.IsTrinketBlacklisted(settings, itemID)
+	return settings.trinketBlacklist ~= nil and settings.trinketBlacklist[itemID] == true
 end
 
-function CDM.GetManualBuffScope(config, id)
-    local global = config.manualBuffsGlobal
-    if global and global[id] ~= nil then return global[id], 'global' end
-    local perSpec = PerSpecGet(config, 'manualBuffs')
-    if perSpec[id] ~= nil then return perSpec[id], 'spec' end
-    return nil, nil
+function CDM.IsRacialBlacklisted(settings, spellID)
+	return settings.racialBlacklist ~= nil and settings.racialBlacklist[spellID] == true
 end
 
-local function ClearSpecManualBuff(config, id)
-    if not config.manualBuffs then return end
-    for _, specBuffs in pairs(config.manualBuffs) do
-        if type(specBuffs) == 'table' then specBuffs[id] = nil end
-    end
+function CDM.SetTrinketBlacklisted(settings, itemID, enabled)
+	CDM.GetTrinketBlacklist(settings)[itemID] = enabled or nil
 end
 
-function CDM.SetManualBuff(config, id, data, asGlobal)
-    if data == nil then
-        if config.manualBuffsGlobal then config.manualBuffsGlobal[id] = nil end
-        ClearSpecManualBuff(config, id)
-        BucketRemove(config.customSpellsGlobal, id)
-        RemoveFromSpecLists(config, id)
-        return
-    end
-
-    if asGlobal then
-        config.manualBuffsGlobal = config.manualBuffsGlobal or {}
-        config.manualBuffsGlobal[id] = data
-        ClearSpecManualBuff(config, id)
-        RemoveFromSpecLists(config, id)
-        config.customSpellsGlobal = config.customSpellsGlobal or {}
-        BucketAdd(config.customSpellsGlobal, id)
-    else
-        if config.manualBuffsGlobal then config.manualBuffsGlobal[id] = nil end
-        local key = GetBuildKey()
-        config.manualBuffs = config.manualBuffs or {}
-        config.manualBuffs[key] = config.manualBuffs[key] or {}
-        config.manualBuffs[key][id] = data
-        BucketRemove(config.customSpellsGlobal, id)
-        config.customSpells[key] = config.customSpells[key] or {}
-        BucketAdd(config.customSpells[key], id)
-    end
-end
-
-function CDM.GetShowOnlyOnCD(config) return PerSpecGet(config, 'showOnlyOnCD') end
-
-function CDM.IsShowOnlyOnCD(config, id)
-    return PerSpecGet(config, 'showOnlyOnCD')[id] == true
-end
-
-function CDM.SetShowOnlyOnCD(config, id, enabled) PerSpecSet(config, 'showOnlyOnCD', id, enabled and true or nil) end
-
-function CDM.GetAlwaysShow(config) return PerSpecGet(config, 'alwaysShow') end
-
-function CDM.IsAlwaysShow(config, id)
-    return PerSpecGet(config, 'alwaysShow')[id] == true
-end
-
-function CDM.SetAlwaysShow(config, id, enabled) PerSpecSet(config, 'alwaysShow', id, enabled and true or nil) end
-
-function CDM.GetHideWhenZero(config) return PerSpecGet(config, 'hideWhenZero') end
-
-function CDM.IsHideWhenZero(config, id)
-    return PerSpecGet(config, 'hideWhenZero')[id] == true
-end
-
-function CDM.SetHideWhenZero(config, id, enabled) PerSpecSet(config, 'hideWhenZero', id, enabled and true or nil) end
-
-function CDM.GetChoiceNodes(config) return PerSpecGet(config, 'choiceNodes') end
-function CDM.SetChoiceNode(config, id, activeID) PerSpecSet(config, 'choiceNodes', id, activeID) end
-
-function CDM.GetTrinketBlacklist(config)
-    config.trinketBlacklist = config.trinketBlacklist or {}
-    return config.trinketBlacklist
-end
-function CDM.IsTrinketBlacklisted(config, itemID)
-    local blacklist = config.trinketBlacklist
-    return blacklist and blacklist[itemID] == true
-end
-function CDM.SetTrinketBlacklisted(config, itemID, enabled)
-    config.trinketBlacklist = config.trinketBlacklist or {}
-    config.trinketBlacklist[itemID] = enabled and true or nil
-end
-
-function CDM.GetRacialBlacklist(config)
-    config.racialBlacklist = config.racialBlacklist or {}
-    return config.racialBlacklist
-end
-function CDM.IsRacialBlacklisted(config, spellID)
-    local blacklist = config.racialBlacklist
-    return blacklist and blacklist[spellID] == true
-end
-function CDM.SetRacialBlacklisted(config, spellID, enabled)
-    config.racialBlacklist = config.racialBlacklist or {}
-    config.racialBlacklist[spellID] = enabled and true or nil
+function CDM.SetRacialBlacklisted(settings, spellID, enabled)
+	CDM.GetRacialBlacklist(settings)[spellID] = enabled or nil
 end

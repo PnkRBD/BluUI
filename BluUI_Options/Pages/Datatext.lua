@@ -510,6 +510,7 @@ BUI.PageEngine.RegisterPage('datatext', {
 			Repaint()
 			RefreshPreview()
 		end
+		pageFrame._page = page
 		RefreshPreview()
 		BUI.OnModuleChange('datatext', Repaint)
 		page:AutoRefresh()

@@ -123,7 +123,7 @@ local function Confirm(title, message, confirmText, onConfirm)
 end
 
 local function SectionNamed(header)
-	for _, section in ipairs(BUI.Settings.checkboxSections) do
+	for _, section in ipairs(BUI.Settings.sections) do
 		if section.header == header then return section end
 	end
 end
@@ -137,7 +137,7 @@ end
 
 local function Write(item, checked)
 	if item.fct then
-		BUI.Settings.SetFCT(item.cvar, checked and 1 or 0)
+		BUI.Settings.SetCombatText(item.cvar, checked and 1 or 0)
 		return
 	end
 	if item.cvar then
@@ -145,8 +145,8 @@ local function Write(item, checked)
 		return
 	end
 	BUI.GetDB()[item.db][item.key] = checked
-	local handler = item.toggle or item.fn
-	if handler then BUI.Settings[handler](BUI.Settings, checked) end
+	local Changed = item.apply or item.onChange
+	if Changed then Changed(checked) end
 end
 
 local function ReadNumber(item)
@@ -156,11 +156,11 @@ end
 
 local function WriteNumber(item, value)
 	if item.fct then
-		BUI.Settings.SetFCT(item.cvar, value)
+		BUI.Settings.SetCombatText(item.cvar, value)
 		return
 	end
 	BUI.GetDB()[item.db][item.key] = value
-	BUI.Settings[item.fn](BUI.Settings, value)
+	item.apply(value)
 end
 
 local function Slider(ui, row, min, max, step, get, set)
@@ -521,15 +521,14 @@ local function AddSetting(ui, board, item)
 	end
 	if item.type == 'button' then
 		local row = board:AddRow(item.label, item.sub, BUTTON_ROOM)
-		ui.Button(row, item.buttonText, 'control', function() BUI.Settings[item.fn](BUI.Settings) end):SetPoint('RIGHT', -ui.ROW_INSET, 0)
+		ui.Button(row, item.buttonText, 'control', item.onClick):SetPoint('RIGHT', -ui.ROW_INSET, 0)
 		return
 	end
 	local switch = board:AddSwitchRow(item.label, item.sub, function() return Read(item) end, function(checked) Write(item, checked) end)
-	if item.key then BUI.Settings._pageToggles[item.key] = switch.Refresh end
+	if item.key then BUI.Settings.pageSwitches[item.key] = switch.Refresh end
 end
 
 local function SettingBoard(ui, parent, width, spec)
-	BUI.Settings._pageToggles = BUI.Settings._pageToggles or {}
 	local board = ui.Board(parent, width, { stacked = true, compact = true, title = spec.title, description = spec.description })
 	local captions = #spec.headers > 1
 	for _, header in ipairs(spec.headers) do
@@ -733,7 +732,7 @@ local function CelebrationBoard(ui, parent, width)
 		compact = true,
 		title = 'Celebrations',
 		description = 'Confetti across your screen when something goes right.',
-		buttons = { { text = 'Try it', icon = 'play', onClick = function() BUI.Celebrations.Test() end } },
+		buttons = { { text = 'Try it', icon = 'play', onClick = BUI.Confetti.BurstOnScreen } },
 	})
 	board:AddSwitchRow('Timed keys', 'When you finish a Mythic+ key in time', function() return settings.timedKey end, function(value) settings.timedKey = value end)
 	board:AddSwitchRow('Raid bosses', 'When your raid kills a boss', function() return settings.raidBoss end, function(value) settings.raidBoss = value end)

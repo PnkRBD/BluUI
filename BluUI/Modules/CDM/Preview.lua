@@ -1,180 +1,148 @@
 local _, BUI = ...
 
-local floor, max = math.floor, math.max
-
-local CreateFrame = CreateFrame
-local UIParent = UIParent
-
 local CDM = BUI.CDM
 local Pixel = BUI.Pixel
 
-local function CreateIcon(parent, index, iconID)
-    local icon = CreateFrame("Frame", nil, parent)
-    icon:SetSize(Pixel.Scale(50), Pixel.Scale(50))
+local ICON_COUNT = 7
 
-    icon.Icon = icon:CreateTexture(nil, "ARTWORK")
-    icon.Icon:SetAllPoints()
-    icon.Icon:SetTexture(iconID)
+local preview
 
-    local textOverlay = CreateFrame("Frame", nil, icon)
-    textOverlay:SetAllPoints()
-    textOverlay:SetFrameLevel(icon:GetFrameLevel() + 20)
-    icon.textOverlay = textOverlay
+local function CreateIcon(parent, index)
+	local icon = CreateFrame('Frame', nil, parent)
+	icon.Icon = icon:CreateTexture(nil, 'ARTWORK')
+	icon.Icon:SetTexture(CDM.PreviewIcons[(index - 1) % #CDM.PreviewIcons + 1])
 
-    icon.Count = textOverlay:CreateFontString(nil, "OVERLAY")
-    icon.countText = index > 1 and tostring(index) or ""
-
-    icon.cdText = textOverlay:CreateFontString(nil, "OVERLAY")
-    icon.timerText = index == 1 and "" or tostring(index + 3)
-
-    return icon
+	local overlay = CreateFrame('Frame', nil, icon)
+	overlay:SetAllPoints()
+	overlay:SetFrameLevel(icon:GetFrameLevel() + 20)
+	icon.count = overlay:CreateFontString(nil, 'OVERLAY')
+	icon.timer = overlay:CreateFontString(nil, 'OVERLAY')
+	return icon
 end
 
-local function UpdateIcon(icon, settings)
-    local iconWidth = settings.iconWidth
-    local iconHeight = settings.iconHeight
-    icon:SetSize(Pixel.Scale(iconWidth), Pixel.Scale(iconHeight))
-
-    local scaledEdge = Pixel.Scale(settings.borderSize)
-    icon.Icon:ClearAllPoints()
-    icon.Icon:SetPoint("TOPLEFT", scaledEdge, -scaledEdge)
-    icon.Icon:SetPoint("BOTTOMRIGHT", -scaledEdge, scaledEdge)
-    icon.Icon:SetTexCoord(CDM.GetAspectTexCoords(settings.zoom, iconWidth, iconHeight, settings.keepAspectRatio))
-
-    if settings.borderSize > 0 then
-        local borderColor = settings.borderColor
-        Pixel.ApplyBorder(icon, settings.borderSize, borderColor[1], borderColor[2], borderColor[3], borderColor[4])
-        Pixel.ShowBorder(icon)
-    else
-        Pixel.HideBorder(icon)
-    end
-
-    icon.Count:ClearAllPoints()
-    icon.Count:SetPoint(settings.textPosition, icon.Icon, settings.textPosition, settings.textOffsetX, settings.textOffsetY)
-    Pixel.ApplyFont(icon.Count, settings.textSize, BUI.GetCDMFont())
-    icon.Count:SetText(icon.countText)
-    local textColor = settings.textColor
-    icon.Count:SetTextColor(textColor[1], textColor[2], textColor[3], textColor[4])
-
-    icon.cdText:ClearAllPoints()
-    icon.cdText:SetPoint(settings.cooldownTextPosition, icon.Icon, settings.cooldownTextPosition, settings.cooldownTextOffsetX, settings.cooldownTextOffsetY)
-    Pixel.ApplyFont(icon.cdText, settings.cooldownTextSize, BUI.GetCDMFont())
-    icon.cdText:SetText(icon.timerText)
-    local cdTextColor = settings.cooldownTextColor
-    icon.cdText:SetTextColor(cdTextColor[1], cdTextColor[2], cdTextColor[3], cdTextColor[4])
+local function StyleText(icon, text, content, settings, prefix)
+	local point, color = settings[prefix .. 'Position'], settings[prefix .. 'Color']
+	text:ClearAllPoints()
+	text:SetPoint(point, icon.Icon, point, settings[prefix .. 'OffsetX'], settings[prefix .. 'OffsetY'])
+	Pixel.ApplyFont(text, settings[prefix .. 'Size'], BUI.GetCDMFont())
+	text:SetText(content)
+	text:SetTextColor(color[1], color[2], color[3], color[4])
 end
 
-local function LayoutIcons(icons, container, settings)
-    local count = #icons
+local function StyleIcon(icon, index, settings)
+	local edge, color = Pixel.Scale(settings.borderSize), settings.borderColor
+	icon:SetSize(Pixel.Scale(settings.iconWidth), Pixel.Scale(settings.iconHeight))
+	icon.Icon:ClearAllPoints()
+	icon.Icon:SetPoint('TOPLEFT', edge, -edge)
+	icon.Icon:SetPoint('BOTTOMRIGHT', -edge, edge)
+	icon.Icon:SetTexCoord(CDM.GetAspectTexCoords(settings.zoom, settings.iconWidth, settings.iconHeight, settings.keepAspectRatio))
 
-    local iconWidth = Pixel.Scale(settings.iconWidth)
-    local iconHeight = Pixel.Scale(settings.iconHeight)
-    local gap = Pixel.Scale(settings.spacing)
-    local perRow = settings.iconsPerRow > 0 and settings.iconsPerRow or count
-    local growUp = settings.rowGrowth == "Up"
+	if settings.borderSize > 0 then
+		Pixel.ApplyBorder(icon, settings.borderSize, color[1], color[2], color[3], color[4])
+	else
+		Pixel.HideBorder(icon)
+	end
 
-    local rowCount, maxColumns = CDM.RowMetrics(count, perRow)
+	-- no numbers on the first one
+	StyleText(icon, icon.count, index > 1 and index or '', settings, 'text')
+	StyleText(icon, icon.timer, index > 1 and index + 3 or '', settings, 'cooldownText')
+end
 
-    local iconIndex = 1
-    local remaining = count
-    for row = 1, rowCount do
-        local rowIconCount = CDM.NextRowSize(row, remaining, perRow)
-        remaining = remaining - rowIconCount
-        local rowWidth = rowIconCount * iconWidth + (rowIconCount - 1) * gap
-        for col = 0, rowIconCount - 1 do
-            if iconIndex > count then break end
-            local icon = icons[iconIndex]
-            UpdateIcon(icon, settings)
-            local x = floor(-rowWidth / 2 + iconWidth / 2 + col * (iconWidth + gap))
-            local y = floor((growUp and 1 or -1) * (row - 1) * (iconHeight + gap))
-            icon:ClearAllPoints()
-            icon:SetPoint("CENTER", container, "CENTER", x, y)
-            iconIndex = iconIndex + 1
-        end
-    end
+local function LayoutIcons(settings)
+	local width, height, gap = Pixel.Scale(settings.iconWidth), Pixel.Scale(settings.iconHeight), Pixel.Scale(settings.spacing)
+	local perRow = settings.iconsPerRow > 0 and settings.iconsPerRow or ICON_COUNT
+	local rowStep = (settings.rowGrowth == 'Up' and 1 or -1) * (height + gap)
+	local rowCount, columnCount = CDM.RowMetrics(ICON_COUNT, perRow)
 
-    return maxColumns * iconWidth + (maxColumns - 1) * gap, rowCount * iconHeight + (rowCount - 1) * gap
+	local index = 0
+	for row = 1, rowCount do
+		local rowSize = CDM.NextRowSize(row, ICON_COUNT - index, perRow)
+		local rowWidth = rowSize * width + (rowSize - 1) * gap
+		for column = 0, rowSize - 1 do
+			index = index + 1
+			local icon = preview.icons[index]
+			StyleIcon(icon, index, settings)
+			icon:ClearAllPoints()
+			icon:SetPoint('CENTER', math.floor((width - rowWidth) / 2 + column * (width + gap)), math.floor(rowStep * (row - 1)))
+		end
+	end
+	return columnCount * (width + gap) - gap, rowCount * (height + gap) - gap
+end
+
+local function UpdatePreview()
+	local settings, anchor = CDM.GetSettings('buffs'), CDM.Anchors.buffs
+	local width, height = LayoutIcons(settings)
+	preview.container:SetSize(width, height)
+	preview:SetSize(Pixel.Scale(math.max(width + 20, 200)), Pixel.Scale(height + 40))
+
+	preview.isAnchored = anchor and BUI.ResolveAnchorFrame(settings.anchorFrame) and true or false
+	preview:ClearAllPoints()
+	if preview.isAnchored then
+		preview:SetPoint('CENTER', anchor)
+		preview.title:SetText('Anchored to Frame | Right-Click to Lock')
+		return
+	end
+	preview:SetPoint('CENTER', settings.centerHorizontally and 0 or settings.positionX, settings.positionY)
+	preview.title:SetText('Drag to Reposition | Right-Click to Lock')
+end
+
+local function SavePosition()
+	local settings = CDM.GetSettings('buffs')
+	local x, y = preview:GetCenter()
+	local screenX, screenY = UIParent:GetCenter()
+	if not settings.centerHorizontally then settings.positionX = x - screenX end
+	settings.positionY = y - screenY
+	CDM.RefreshAll()
+end
+
+local function OnDragStart()
+	if not preview.isAnchored then preview:StartMoving() end
+end
+
+local function OnDragStop()
+	preview:StopMovingOrSizing()
+	if not preview.isAnchored then SavePosition() end
+end
+
+local function OnMouseUp(_, button)
+	if button ~= 'RightButton' then return end
+	preview:Hide()
+	BUI.NotifyModuleChange('cdmBuffsPreview')
+end
+
+local function CreatePreview()
+	preview = CreateFrame('Frame', 'BUI_CDM_BuffsPreview', UIParent)
+	CDM.state.buffsPreview = preview
+	preview:SetFrameStrata('TOOLTIP')
+	preview:SetMovable(true)
+	preview:EnableMouse(true)
+	preview:RegisterForDrag('LeftButton')
+	preview:SetClampedToScreen(true)
+
+	preview.title = preview:CreateFontString(nil, 'OVERLAY')
+	Pixel.ApplyFont(preview.title, 11, BUI.GetGlobalFont())
+	preview.title:SetPoint('BOTTOM', preview, 'TOP', 0, Pixel.Scale(5))
+
+	preview.container = CreateFrame('Frame', nil, preview)
+	preview.container:SetPoint('CENTER')
+	preview.icons = {}
+	for index = 1, ICON_COUNT do preview.icons[index] = CreateIcon(preview.container, index) end
+
+	preview:SetScript('OnDragStart', OnDragStart)
+	preview:SetScript('OnDragStop', OnDragStop)
+	preview:SetScript('OnMouseUp', OnMouseUp)
 end
 
 function CDM.ShowBuffsPreview()
-    local state = CDM.state
-    if state.buffsPreview then
-        state.buffsPreview:Show()
-        state.buffsPreview.Update()
-        return
-    end
-
-    local previewFrame = CreateFrame("Frame", "BUI_CDM_BuffsPreview", UIParent)
-    previewFrame:SetFrameStrata("TOOLTIP")
-    previewFrame:SetMovable(true)
-    previewFrame:EnableMouse(true)
-    previewFrame:RegisterForDrag("LeftButton")
-    previewFrame:SetClampedToScreen(true)
-
-    previewFrame:SetScript("OnDragStart", function(self)
-        if not self._anchorLocked then self:StartMoving() end
-    end)
-    previewFrame:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        if self._anchorLocked then return end
-        local centerX, centerY = self:GetCenter()
-        local parentX, parentY = UIParent:GetCenter()
-        local x, y = centerX - parentX, centerY - parentY
-        local db = BUI.GetDB().cdm.buffs
-        if not db.centerHorizontally then
-            db.positionX = x
-        end
-        db.positionY = y
-        CDM.RefreshAll()
-    end)
-
-    previewFrame:SetScript("OnMouseUp", function(self, mouseButton)
-        if mouseButton == "RightButton" then
-            self:Hide()
-            BUI.NotifyModuleChange('cdmBuffsPreview')
-        end
-    end)
-
-    local title = previewFrame:CreateFontString(nil, "OVERLAY")
-    Pixel.ApplyFont(title, 11, BUI.GetGlobalFont())
-    title:SetText("Drag to Reposition | Right-Click to Lock")
-    title:SetPoint("BOTTOM", previewFrame, "TOP", 0, Pixel.Scale(5))
-
-    previewFrame.container = CreateFrame("Frame", nil, previewFrame)
-    previewFrame.container:SetPoint("CENTER")
-
-    previewFrame.icons = {}
-    for iconIndex = 1, 7 do
-        previewFrame.icons[iconIndex] = CreateIcon(previewFrame.container, iconIndex, CDM.PreviewIcons[((iconIndex - 1) % #CDM.PreviewIcons) + 1])
-    end
-
-    previewFrame.Update = function()
-        local currentSettings = BUI.GetDB().cdm.buffs
-        local width, height = LayoutIcons(previewFrame.icons, previewFrame.container, currentSettings)
-        previewFrame.container:SetSize(width, height)
-        previewFrame:SetSize(Pixel.Scale(max(width + 20, 200)), Pixel.Scale(height + 40))
-        previewFrame:ClearAllPoints()
-        local buffsAnchor = CDM.Anchors.buffs
-        local anchorTarget = BUI.ResolveAnchorFrame(currentSettings.anchorFrame, currentSettings.anchorPoint)
-        previewFrame._anchorLocked = (buffsAnchor and anchorTarget) and true or false
-        if previewFrame._anchorLocked then
-            previewFrame:SetPoint("CENTER", buffsAnchor, "CENTER", 0, 0)
-            title:SetText("Anchored to Frame | Right-Click to Lock")
-        else
-            previewFrame:SetPoint("CENTER", UIParent, "CENTER", currentSettings.centerHorizontally and 0 or currentSettings.positionX, currentSettings.positionY)
-            title:SetText("Drag to Reposition | Right-Click to Lock")
-        end
-    end
-
-    previewFrame.Update()
-    state.buffsPreview = previewFrame
+	if not preview then CreatePreview() end
+	preview:Show()
+	UpdatePreview()
 end
 
 function CDM.HideBuffsPreview()
-    if CDM.state.buffsPreview then CDM.state.buffsPreview:Hide() end
+	if preview then preview:Hide() end
 end
 
 function CDM.RefreshBuffsPreview()
-    local previewFrame = CDM.state.buffsPreview
-    if previewFrame and previewFrame:IsShown() then previewFrame.Update() end
+	if preview and preview:IsShown() then UpdatePreview() end
 end

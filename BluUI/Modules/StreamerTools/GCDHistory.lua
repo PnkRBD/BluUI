@@ -1,555 +1,418 @@
 local _, BUI = ...
 
-BUI.GCDHistory = {}
-local GCDHistory = BUI.GCDHistory
 local Pixel = BUI.Pixel
-local IconEngine = BUI.IconEngine
-local DEBUG_PREFIX = '|cff' .. BUI.C.COLOR_BRAND .. 'GCD:|r '
-
-local wipe, ipairs = wipe, ipairs
-local floor, min = math.floor, math.min
-local tinsert, tremove = table.insert, table.remove
-local GetTime = GetTime
-local CreateFrame = CreateFrame
-local C_Spell = C_Spell
-local C_Item = C_Item
-local GetInventoryItemID = GetInventoryItemID
-local UnitCastingInfo = UnitCastingInfo
-local UnitChannelInfo = UnitChannelInfo
+local Scale = Pixel.Scale
+local Events = BUI.Events
+local Scheduler = BUI.Scheduler
 local IsSecret = BUI.Tools.IsSecretValue
 
-local function GetDB() return BUI.GetDB().gcdHistory end
+local GCDHistory = { debug = false }
+BUI.GCDHistory = GCDHistory
 
-local AUTO_ATTACK_IDS = {
-    [6603] = true, [75] = true, [240022] = true,
-    [467718] = true, [1228085] = true, [463429] = true, [7268] = true,
+local DEBUG_PREFIX = '|cff' .. BUI.C.COLOR_BRAND .. 'GCD:|r'
+local EXPIRE = 'GCDHistory_Expire'
+local FADE_TIME = 0.5
+-- the same spell again this fast doesn't count
+local REPEAT_GAP = 0.5
+-- a channel with more than this left didn't end by itself
+local CUT_SHORT_MS = 500
+local BOUNCE = { peak = 1.3, up = 0.08, down = 0.12 }
+local RED = { 1, 0, 0, 1 }
+
+local BLANK_ICON = 136243
+local PREVIEW_ICONS = { 134400, 136048, 135735 }
+local PREVIEW_CAST_ICON = 135994
+
+local AUTO_ATTACKS = {
+	[6603] = true, [75] = true, [240022] = true,
+	[467718] = true, [1228085] = true, [463429] = true, [7268] = true,
 }
 
-local BLANK_ICON              = 136243
-local PREVIEW_TEXTURES        = { 134400, 136048, 135735 }
-local PREVIEW_CAST_TEXTURE    = 135994
-local FADE_DURATION           = 0.5
-local REPEAT_GAP              = 0.5
-local CHANNEL_INTERRUPT_MS    = 500
+-- parts of other spells, nobody pressed these
+local HIDDEN_NAMES = { '%[DNT%]', '%(DNT%)', ' [Ee]nd$', ' [Hh]it$', ' [Aa]ura$' }
 
-local container, activeCast
-local iconFrames = {}
-local history    = {}
-local fading     = {}
-local fadePool   = {}
-local itemSpellMap = {}
-local itemSpellMapDirty = true
-local enabled       = false
-local eventsActive  = false
-local channelActive = false
-local channelEndMs, channelSpellID
+local strip, activeCast, channel
+local icons, fadingIcons = {}, {}
+-- newest first
+local history = {}
+local itemOfSpell, itemsChanged = {}, true
+local enabled = false
 
-local function MarkItemSpellMapDirty()
-    itemSpellMapDirty = true
+local function Settings()
+	return BUI.GetDB().gcdHistory
 end
 
-local function RebuildItemSpellMap()
-    wipe(itemSpellMap)
-    itemSpellMapDirty = false
-    for slotID = INVSLOT_FIRST_EQUIPPED, INVSLOT_LAST_EQUIPPED do
-        local itemID = GetInventoryItemID('player', slotID)
-        if itemID then
-            local spellID, ready = IconEngine.GetItemSpellID(itemID)
-            if spellID then itemSpellMap[spellID] = itemID end
-            if not ready then itemSpellMapDirty = true end
-        end
-    end
+local function Log(what, spellID)
+	if GCDHistory.debug then print(DEBUG_PREFIX, what, spellID, C_Spell.GetSpellName(spellID)) end
 end
 
-local function ResolveIcon(spellID)
-    if not spellID or spellID == 0 or IsSecret(spellID) then return nil end
-    if itemSpellMapDirty then RebuildItemSpellMap() end
-    local itemID = itemSpellMap[spellID]
-    if itemID then
-        local texture = C_Item.GetItemIconByID(itemID)
-        if texture then return texture end
-    end
-    return C_Spell.GetSpellTexture(spellID)
+local function ReadItems()
+	wipe(itemOfSpell)
+	itemsChanged = false
+	for slot = INVSLOT_FIRST_EQUIPPED, INVSLOT_LAST_EQUIPPED do
+		local itemID = GetInventoryItemID('player', slot)
+		if itemID then
+			local spellID, ready = BUI.IconEngine.GetItemSpellID(itemID)
+			if spellID then itemOfSpell[spellID] = itemID end
+			-- not loaded yet, look again next cast
+			if not ready then itemsChanged = true end
+		end
+	end
 end
 
-local function ResolveValidIcon(spellID)
-    if not spellID or spellID == 0 or IsSecret(spellID) then return nil end
-    local settings = GetDB()
-    if settings.hideAutoAttacks and AUTO_ATTACK_IDS[spellID] then return nil end
-    if settings.blacklist[spellID] then return nil end
-    local texture = ResolveIcon(spellID)
-    if not texture or texture == BLANK_ICON then return nil end
-    local name = C_Spell.GetSpellName(spellID)
-    if name and not IsSecret(name) then
-        if name:find('%[DNT%]') or name:find('%(DNT%)') then return nil end
-        if name:find(' [Ee]nd$') or name:find(' [Hh]it$') or name:find(' [Aa]ura$') then return nil end
-    end
-    return texture
+local function SpellIcon(spellID)
+	if IsSecret(spellID) then return end
+	if itemsChanged then ReadItems() end
+	local itemID = itemOfSpell[spellID]
+	return itemID and C_Item.GetItemIconByID(itemID) or C_Spell.GetSpellTexture(spellID)
 end
 
-local styleGeneration = 0
-
-local function StyleIcon(icon, size, borderSize, borderColor, zoom)
-    if icon._styleGen == styleGeneration then return end
-    icon._styleGen = styleGeneration
-    icon:SetSize(Pixel.Scale(size), Pixel.Scale(size))
-    Pixel.ApplyBorder(icon, borderSize, borderColor[1], borderColor[2], borderColor[3], borderColor[4])
-    local scaledEdge = Pixel.Scale(borderSize)
-    icon.tex:ClearAllPoints()
-    icon.tex:SetPoint('TOPLEFT',     scaledEdge,  -scaledEdge)
-    icon.tex:SetPoint('BOTTOMRIGHT', -scaledEdge,  scaledEdge)
-    icon.tex:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
-    icon._edge        = borderSize
-    icon._borderColor = borderColor
+local function IsHiddenName(name)
+	for _, pattern in ipairs(HIDDEN_NAMES) do
+		if name:find(pattern) then return true end
+	end
 end
 
-local function CreateIconFrame()
-    local icon = CreateFrame('Frame', nil, container, 'BackdropTemplate')
-    icon.tex = icon:CreateTexture(nil, 'ARTWORK')
-
-    icon.failX = icon:CreateTexture(nil, 'OVERLAY')
-    icon.failX:SetAllPoints(icon.tex)
-    icon.failX:SetTexture([[Interface\RaidFrame\ReadyCheck-NotReady]])
-    icon.failX:Hide()
-
-    icon.highlight = icon:CreateTexture(nil, 'ARTWORK', nil, 1)
-    icon.highlight:SetAllPoints(icon.tex)
-    BUI.Tools.SetColorTex(icon.highlight, 0, 1, 0, 0.3)
-    icon.highlight:Hide()
-
-    local settings = GetDB()
-    StyleIcon(icon, settings.iconSize, settings.borderSize, settings.borderColor, settings.zoom)
-    return icon
+local function HistoryIcon(spellID)
+	local texture = SpellIcon(spellID)
+	if not texture or texture == BLANK_ICON then return end
+	local settings = Settings()
+	if settings.blacklist[spellID] or settings.hideAutoAttacks and AUTO_ATTACKS[spellID] then return end
+	local name = C_Spell.GetSpellName(spellID)
+	if name and IsHiddenName(name) then return end
+	return texture
 end
 
-local function SetFailed(icon, failed)
-    if failed then
-        Pixel.ApplyBorder(icon, icon._edge, 1, 0, 0, 1)
-        icon.failX:Show()
-    else
-        local color = icon._borderColor
-        Pixel.ApplyBorder(icon, icon._edge, color[1], color[2], color[3], color[4])
-        icon.failX:Hide()
-    end
-    icon.highlight:Hide()
+local function PaintBorder(icon, color)
+	Pixel.ApplyBorder(icon, Settings().borderSize, unpack(color))
 end
 
-local function GetIcon(index)
-    if not iconFrames[index] then iconFrames[index] = CreateIconFrame() end
-    return iconFrames[index]
+local function StyleIcon(icon, size)
+	local settings = Settings()
+	local edge, zoom = Scale(settings.borderSize), settings.zoom
+	icon:SetSize(Scale(size), Scale(size))
+	icon.picture:SetPoint('TOPLEFT', edge, -edge)
+	icon.picture:SetPoint('BOTTOMRIGHT', -edge, edge)
+	icon.picture:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
+	PaintBorder(icon, settings.borderColor)
 end
 
-local function AcquireFade()
-    local frame = tremove(fadePool)
-    if frame then
-        frame:SetAlpha(1)
-        return frame
-    end
-    return CreateIconFrame()
+local function NewIcon()
+	local icon = CreateFrame('Frame', nil, strip)
+	icon.picture = icon:CreateTexture(nil, 'ARTWORK')
+	return icon
 end
 
-local function ReleaseFade(frame)
-    frame:Hide()
-    frame:ClearAllPoints()
-    frame.failX:Hide()
-    tinsert(fadePool, frame)
+local function NewSpellIcon(list)
+	local icon = NewIcon()
+	icon.cross = icon:CreateTexture(nil, 'OVERLAY')
+	icon.cross:SetAllPoints(icon.picture)
+	icon.cross:SetTexture('Interface\\RaidFrame\\ReadyCheck-NotReady')
+	StyleIcon(icon, Settings().iconSize)
+	table.insert(list, icon)
+	return icon
 end
 
-local fadeDriver = CreateFrame('Frame')
-fadeDriver:Hide()
-fadeDriver:SetScript('OnUpdate', function(_, deltaTime)
-    local alive = false
-    for fadeIndex = #fading, 1, -1 do
-        local fadeFrame = fading[fadeIndex]
-        local alpha = fadeFrame:GetAlpha() - deltaTime / FADE_DURATION
-        if alpha > 0.01 then
-            fadeFrame:SetAlpha(alpha)
-            alive = true
-        else
-            tremove(fading, fadeIndex)
-            ReleaseFade(fadeFrame)
-        end
-    end
-    if not alive then fadeDriver:Hide() end
-end)
-
-local function GetActiveCastGap(settings)
-    if not settings.showActiveCast then return 0 end
-    local scaledSize = Pixel.Scale(settings.iconSize)
-    return scaledSize * settings.activeCastScale / 2 + Pixel.Scale(settings.spacing) + scaledSize / 2
+local function NewHistoryIcon()
+	local icon = NewSpellIcon(icons)
+	icon.highlight = icon:CreateTexture(nil, 'ARTWORK', nil, 1)
+	icon.highlight:SetAllPoints(icon.picture)
+	icon.highlight:SetColorTexture(0, 1, 0, 0.3)
+	return icon
 end
 
-local function StartFadeOut(texture, slotIndex, settings)
-    local growRight = settings.growDirection == 'RIGHT'
-    local size      = settings.iconSize
-    local offset    = Pixel.Snap(GetActiveCastGap(settings) + slotIndex * (size + settings.spacing))
-    local frame = AcquireFade()
-    StyleIcon(frame, size, settings.borderSize, settings.borderColor, settings.zoom)
-    frame:ClearAllPoints()
-    frame:SetPoint('CENTER', container, 'CENTER', growRight and offset or -offset, 0)
-    frame.tex:SetTexture(texture)
-    frame:SetAlpha(1)
-    frame:Show()
-    tinsert(fading, frame)
-    fadeDriver:Show()
+local function FadeOut(icon, elapsed)
+	local alpha = icon:GetAlpha() - elapsed / FADE_TIME
+	if alpha > 0.01 then
+		icon:SetAlpha(alpha)
+	else
+		icon:Hide()
+	end
+end
+
+local function FreeFadingIcon()
+	for _, icon in ipairs(fadingIcons) do
+		if not icon:IsShown() then return icon end
+	end
+	local icon = NewSpellIcon(fadingIcons)
+	icon:SetScript('OnUpdate', FadeOut)
+	return icon
+end
+
+-- the big one sits in the middle, the rest starts beside it
+local function CastRoom(settings)
+	if not settings.showActiveCast then return 0 end
+	local size = Scale(settings.iconSize)
+	return size * settings.activeCastScale / 2 + Scale(settings.spacing) + size / 2
+end
+
+-- the first slot is 0
+local function PlaceIcon(icon, slot, entry)
+	local settings = Settings()
+	local offset = Pixel.Snap(CastRoom(settings) + slot * (settings.iconSize + settings.spacing))
+	icon:SetPoint('CENTER', settings.growDirection == 'RIGHT' and offset or -offset, 0)
+	icon.picture:SetTexture(entry.texture)
+	PaintBorder(icon, entry.failed and RED or settings.borderColor)
+	icon.cross:SetShown(entry.failed)
+	icon:Show()
+end
+
+local function StartFade(entry, slot)
+	local icon = FreeFadingIcon()
+	icon:SetAlpha(1)
+	PlaceIcon(icon, slot, entry)
+end
+
+local function DrawHistory()
+	for index, entry in ipairs(history) do
+		local icon = icons[index] or NewHistoryIcon()
+		PlaceIcon(icon, index - 1, entry)
+		icon.highlight:Hide()
+	end
+	for index = #history + 1, #icons do icons[index]:Hide() end
 end
 
 local function StyleActiveCast()
-    local settings   = GetDB()
-    local size       = settings.iconSize * settings.activeCastScale
-    local scaledEdge = Pixel.Scale(settings.borderSize)
-    local zoomFactor = settings.zoom
-    local color      = settings.borderColor
+	local settings = Settings()
+	StyleIcon(activeCast, settings.iconSize * settings.activeCastScale)
+	-- goes a pixel under the border
+	local edge = math.max(0, Scale(settings.borderSize) - Pixel.PixelSize(1))
+	activeCast.swipe:SetPoint('TOPLEFT', edge, -edge)
+	activeCast.swipe:SetPoint('BOTTOMRIGHT', -edge, edge)
+end
 
-    activeCast:SetSize(Pixel.Scale(size), Pixel.Scale(size))
-    activeCast.tex:ClearAllPoints()
-    activeCast.tex:SetPoint('TOPLEFT',      scaledEdge, -scaledEdge)
-    activeCast.tex:SetPoint('BOTTOMRIGHT', -scaledEdge,  scaledEdge)
-    activeCast.tex:SetTexCoord(zoomFactor, 1 - zoomFactor, zoomFactor, 1 - zoomFactor)
-    Pixel.ApplyBorder(activeCast, settings.borderSize, color[1], color[2], color[3], color[4])
-    local cdEdge = scaledEdge - Pixel.PixelSize(1)
-    if cdEdge < 0 then cdEdge = 0 end
-    activeCast.cd:ClearAllPoints()
-    activeCast.cd:SetPoint('TOPLEFT',      cdEdge, -cdEdge)
-    activeCast.cd:SetPoint('BOTTOMRIGHT', -cdEdge,  cdEdge)
+local function Bounce(icon, elapsed)
+	local time = icon.bounceTime + elapsed
+	icon.bounceTime = time
+	if time >= BOUNCE.up + BOUNCE.down then
+		icon:SetScale(1)
+		icon:SetScript('OnUpdate', nil)
+	elseif time < BOUNCE.up then
+		icon:SetScale(math.lerp(1, BOUNCE.peak, time / BOUNCE.up))
+	else
+		local progress = (time - BOUNCE.up) / BOUNCE.down
+		icon:SetScale(math.lerp(BOUNCE.peak, 1, progress * progress))
+	end
 end
 
 local function BuildActiveCast()
-    activeCast = CreateFrame('Frame', nil, container, 'BackdropTemplate')
-    activeCast:SetFrameLevel(container:GetFrameLevel() + 5)
-    activeCast.tex = activeCast:CreateTexture(nil, 'ARTWORK')
+	activeCast = NewIcon()
+	activeCast:SetPoint('CENTER')
+	activeCast:SetFrameLevel(strip:GetFrameLevel() + 5)
+	activeCast:Hide()
 
-    activeCast.cd = CreateFrame('Cooldown', nil, activeCast, 'CooldownFrameTemplate')
-    activeCast.cd:SetDrawEdge(false)
-    activeCast.cd:SetDrawBling(false)
-    activeCast.cd:SetHideCountdownNumbers(true)
-    activeCast.cd:SetSwipeColor(0, 0, 0, 0.6)
-
-    StyleActiveCast()
-    activeCast:Hide()
+	local swipe = CreateFrame('Cooldown', nil, activeCast, 'CooldownFrameTemplate')
+	swipe:SetDrawEdge(false)
+	swipe:SetDrawBling(false)
+	swipe:SetHideCountdownNumbers(true)
+	swipe:SetSwipeColor(0, 0, 0, 0.6)
+	activeCast.swipe = swipe
+	StyleActiveCast()
 end
 
-local BOUNCE_PEAK  = 1.3
-local BOUNCE_UP    = 0.08
-local BOUNCE_DOWN  = 0.12
-local BOUNCE_TOTAL = BOUNCE_UP + BOUNCE_DOWN
-
-local BounceOnUpdate = function(self, deltaTime)
-    local elapsed = self._bounceElapsed + deltaTime
-    if elapsed >= BOUNCE_TOTAL then
-        self:SetScale(1)
-        self:SetScript('OnUpdate', nil)
-        self._bounceElapsed = nil
-        return
-    end
-    self._bounceElapsed = elapsed
-    if elapsed < BOUNCE_UP then
-        self:SetScale(1 + (BOUNCE_PEAK - 1) * (elapsed / BOUNCE_UP))
-    else
-        local progress = (elapsed - BOUNCE_UP) / BOUNCE_DOWN
-        self:SetScale(BOUNCE_PEAK + (1 - BOUNCE_PEAK) * progress * progress)
-    end
+local function ShowActiveCast(spellID, startMs, endMs)
+	if not startMs or not Settings().showActiveCast then return end
+	local texture = SpellIcon(spellID)
+	if not texture then return end
+	activeCast.picture:SetTexture(texture)
+	activeCast.swipe:SetReverse(channel ~= nil)
+	activeCast.swipe:SetCooldown(startMs / 1000, (endMs - startMs) / 1000)
+	activeCast:Show()
+	activeCast.bounceTime = 0
+	activeCast:SetScale(1)
+	activeCast:SetScript('OnUpdate', Bounce)
 end
 
-local function PlayBounce(frame)
-    frame._bounceElapsed = 0
-    frame:SetScale(1)
-    frame:SetScript('OnUpdate', BounceOnUpdate)
-end
-
-local function ShowActiveCast(spellID, startMs, endMs, isChannel)
-    local texture = ResolveIcon(spellID)
-    if not texture then return end
-
-    activeCast.tex:SetTexture(texture)
-    activeCast.cd:SetReverse(isChannel == true)
-    local duration = (endMs - startMs) / 1000
-    if duration > 0 then
-        activeCast.cd:SetCooldown(startMs / 1000, duration)
-    else
-        activeCast.cd:Clear()
-    end
-    activeCast:Show()
-    PlayBounce(activeCast)
-end
-
-local function HideActiveCast()
-    activeCast:Hide()
-    activeCast.cd:Clear()
-    activeCast.cd:SetReverse(false)
-end
-
-local function UpdateLayout()
-    local settings  = GetDB()
-    local growRight = settings.growDirection == 'RIGHT'
-    local size      = settings.iconSize
-    local spacing   = settings.spacing
-
-    BUI.Anchor.ApplyPosition(container, settings)
-    container:SetSize(Pixel.Scale(size), Pixel.Scale(size))
-
-    StyleActiveCast()
-    activeCast:ClearAllPoints()
-    activeCast:SetPoint('CENTER', container, 'CENTER', 0, 0)
-
-    local castGap = GetActiveCastGap(settings)
-
-    for historyIndex, entry in ipairs(history) do
-        local icon   = GetIcon(historyIndex)
-        local offset = Pixel.Snap(castGap + (historyIndex - 1) * (size + spacing))
-        StyleIcon(icon, size, settings.borderSize, settings.borderColor, settings.zoom)
-        icon:ClearAllPoints()
-        icon:SetPoint('CENTER', container, 'CENTER', growRight and offset or -offset, 0)
-        icon.tex:SetTexture(entry.texture)
-        SetFailed(icon, entry.failed)
-        icon:SetAlpha(1)
-        icon:Show()
-    end
-
-    for iconIndex = #history + 1, #iconFrames do
-        if iconFrames[iconIndex]:IsShown() then iconFrames[iconIndex]:Hide() end
-    end
-end
-
-local function ClearIcons()
-    wipe(history)
-    for _, icon in ipairs(iconFrames) do
-        SetFailed(icon, false)
-        icon.highlight:Hide()
-        icon:Hide()
-    end
-    for _, fadeFrame in ipairs(fading) do ReleaseFade(fadeFrame) end
-    wipe(fading)
-    HideActiveCast()
-    fadeDriver:Hide()
-    channelActive = false
-    channelEndMs, channelSpellID = nil, nil
+local function Clear()
+	wipe(history)
+	Scheduler.SetUpdateEnabled(EXPIRE, false)
+	for _, icon in ipairs(icons) do icon:Hide() end
+	for _, icon in ipairs(fadingIcons) do icon:Hide() end
+	activeCast:Hide()
+	channel = nil
 end
 
 local function ShowPreview()
-    local settings = GetDB()
-    ClearIcons()
-    for previewIndex = 1, min(3, settings.maxIcons) do
-        history[previewIndex] = { texture = PREVIEW_TEXTURES[previewIndex] }
-    end
-    if settings.showActiveCast then
-        activeCast.tex:SetTexture(PREVIEW_CAST_TEXTURE)
-        activeCast.cd:Clear()
-        activeCast:Show()
-    end
-    container:Show()
-    UpdateLayout()
-    iconFrames[1].highlight:Show()
+	local settings = Settings()
+	Clear()
+	for index = 1, math.min(#PREVIEW_ICONS, settings.maxIcons) do
+		history[index] = { texture = PREVIEW_ICONS[index], failed = false }
+	end
+	DrawHistory()
+	icons[1].highlight:Show()
+	activeCast.picture:SetTexture(PREVIEW_CAST_ICON)
+	activeCast.swipe:Clear()
+	activeCast:SetShown(settings.showActiveCast)
+end
+
+local function IsRepeat(spellID, texture, now)
+	for _, entry in ipairs(history) do
+		if now - entry.time >= REPEAT_GAP then return false end
+		if entry.spellID == spellID or entry.texture == texture then return true end
+	end
 end
 
 local function AddSpell(spellID, failed)
-    local settings = GetDB()
-    if not settings.locked then return end
+	local texture = HistoryIcon(spellID)
+	if not texture then
+		Log('hidden', spellID)
+		return
+	end
+	local now = GetTime()
+	if IsRepeat(spellID, texture, now) then
+		Log('repeat', spellID)
+		return
+	end
 
-    local texture = ResolveValidIcon(spellID)
-    if GCDHistory.debug then
-        local name = C_Spell.GetSpellName(spellID)
-        print(string.format(
-            DEBUG_PREFIX .. 'AddSpell id=%s name=%s texture=%s failed=%s validIcon=%s channelActive=%s',
-            tostring(spellID), tostring(name), tostring(texture), tostring(failed),
-            tostring(texture ~= nil), tostring(channelActive)))
-    end
-    if not texture then
-        if GCDHistory.debug then print(DEBUG_PREFIX .. ' -> filtered (back-end / blacklisted)') end
-        return
-    end
-
-    local now = GetTime()
-    for _, entry in ipairs(history) do
-        if (now - entry.time) >= REPEAT_GAP then break end
-        if entry.spellID == spellID or entry.texture == texture then
-            if GCDHistory.debug then
-                print(string.format(DEBUG_PREFIX .. ' -> skipped (recent dupe id=%s within %.2fs)', tostring(entry.spellID), now - entry.time))
-            end
-            return
-        end
-    end
-
-    tinsert(history, 1, { spellID = spellID, texture = texture, time = now, failed = failed or false })
-    BUI.Scheduler.SetUpdateEnabled('GCDHistory_Expire', true)
-
-    while #history > settings.maxIcons do
-        local overflow = tremove(history)
-        StartFadeOut(overflow.texture, settings.maxIcons, settings)
-    end
-
-    UpdateLayout()
+	Log(failed and 'added as failed' or 'added', spellID)
+	table.insert(history, 1, { spellID = spellID, texture = texture, time = now, failed = failed })
+	local most = Settings().maxIcons
+	while #history > most do StartFade(table.remove(history), most) end
+	DrawHistory()
+	Scheduler.SetUpdateEnabled(EXPIRE, true)
 end
 
-local function CheckExpired()
-    if #history == 0 then
-        BUI.Scheduler.SetUpdateEnabled('GCDHistory_Expire', false)
-        return
-    end
-    local settings = GetDB()
-    if not settings.locked or not settings.fadeOldIcons then return end
-
-    local now      = GetTime()
-    local lifetime = settings.fadeTime
-    local changed  = false
-
-    for historyIndex = #history, 1, -1 do
-        if now - history[historyIndex].time >= lifetime then
-            local entry = history[historyIndex]
-            StartFadeOut(entry.texture, historyIndex - 1, settings)
-            tremove(history, historyIndex)
-            changed = true
-        end
-    end
-
-    if changed then UpdateLayout() end
+local function RemoveOld()
+	local settings = Settings()
+	if not settings.fadeOldIcons then return end
+	local count, oldest = #history, GetTime() - settings.fadeTime
+	while #history > 0 and history[#history].time <= oldest do
+		local entry = table.remove(history)
+		StartFade(entry, #history)
+	end
+	if #history < count then DrawHistory() end
+	if #history == 0 then Scheduler.SetUpdateEnabled(EXPIRE, false) end
 end
 
-local function OnSpellEvent(event, unit, _, spellID)
-    if GCDHistory.debug then
-        local name = spellID and C_Spell.GetSpellName(spellID)
-        print(string.format(
-            DEBUG_PREFIX .. '%s unit=%s id=%s name=%s casting=%s channeling=%s',
-            tostring(event), tostring(unit), tostring(spellID), tostring(name),
-            tostring(UnitCastingInfo('player') ~= nil), tostring(UnitChannelInfo('player') ~= nil)))
-    end
-    local settings = GetDB()
+local CAST_EVENTS = {
+	UNIT_SPELLCAST_START = function(spellID)
+		local _, _, _, startMs, endMs = UnitCastingInfo('player')
+		ShowActiveCast(spellID, startMs, endMs)
+	end,
+	UNIT_SPELLCAST_CHANNEL_START = function(spellID)
+		local _, _, _, startMs, endMs = UnitChannelInfo('player')
+		channel = { spellID = spellID, endMs = endMs }
+		ShowActiveCast(spellID, startMs, endMs)
+	end,
+	-- held spells fill up like a cast, not down like a channel
+	UNIT_SPELLCAST_EMPOWER_START = function(spellID)
+		local _, _, _, startMs, endMs = UnitChannelInfo('player')
+		ShowActiveCast(spellID, startMs, endMs)
+	end,
+	UNIT_SPELLCAST_EMPOWER_STOP = function()
+		if not UnitChannelInfo('player') then activeCast:Hide() end
+	end,
+	UNIT_SPELLCAST_STOP = function()
+		if not UnitCastingInfo('player') then activeCast:Hide() end
+	end,
+	UNIT_SPELLCAST_CHANNEL_STOP = function()
+		if channel then
+			-- no end time, no idea if it got cut short
+			AddSpell(channel.spellID, channel.endMs ~= nil and channel.endMs - GetTime() * 1000 > CUT_SHORT_MS)
+		end
+		channel = nil
+		if not UnitChannelInfo('player') then activeCast:Hide() end
+	end,
+	-- channels go in when they end
+	UNIT_SPELLCAST_SUCCEEDED = function(spellID)
+		if not channel then AddSpell(spellID, false) end
+	end,
+	UNIT_SPELLCAST_INTERRUPTED = function(spellID)
+		AddSpell(spellID, true)
+		activeCast:Hide()
+	end,
+}
 
-    if event == 'UNIT_SPELLCAST_START' then
-        if settings.showActiveCast then
-            local _, _, _, startMs, endMs = UnitCastingInfo('player')
-            if startMs then ShowActiveCast(spellID, startMs, endMs) end
-        end
-
-    elseif event == 'UNIT_SPELLCAST_CHANNEL_START' then
-        local _, _, _, startMs, endMs = UnitChannelInfo('player')
-        channelActive  = true
-        channelEndMs   = endMs
-        channelSpellID = spellID
-        if settings.showActiveCast and startMs then
-            ShowActiveCast(spellID, startMs, endMs, true)
-        end
-
-    elseif event == 'UNIT_SPELLCAST_STOP' then
-        if not UnitCastingInfo('player') then HideActiveCast() end
-
-    elseif event == 'UNIT_SPELLCAST_CHANNEL_STOP' then
-        if channelActive then
-            local interrupted = channelEndMs and (channelEndMs - GetTime() * 1000) > CHANNEL_INTERRUPT_MS
-            AddSpell(channelSpellID or spellID, interrupted == true)
-        end
-        channelActive  = false
-        channelEndMs   = nil
-        channelSpellID = nil
-        if not UnitChannelInfo('player') then HideActiveCast() end
-
-    elseif event == 'UNIT_SPELLCAST_SUCCEEDED' then
-        if channelActive then return end
-        AddSpell(spellID)
-
-    elseif event == 'UNIT_SPELLCAST_INTERRUPTED' then
-        AddSpell(spellID, true)
-        HideActiveCast()
-    end
+local function OnCastEvent(event, _, _, spellID)
+	Log(event, spellID)
+	-- the preview is up
+	if not Settings().locked then return end
+	CAST_EVENTS[event](spellID)
 end
 
-local function StartEvents()
-    if eventsActive then return end
-    eventsActive = true
-    BUI.Events:RegisterUnit('UNIT_SPELLCAST_SUCCEEDED',     'player', 'GCDHistory', OnSpellEvent)
-    BUI.Events:RegisterUnit('UNIT_SPELLCAST_START',         'player', 'GCDHistory', OnSpellEvent)
-    BUI.Events:RegisterUnit('UNIT_SPELLCAST_STOP',          'player', 'GCDHistory', OnSpellEvent)
-    BUI.Events:RegisterUnit('UNIT_SPELLCAST_INTERRUPTED',   'player', 'GCDHistory', OnSpellEvent)
-    BUI.Events:RegisterUnit('UNIT_SPELLCAST_CHANNEL_START', 'player', 'GCDHistory', OnSpellEvent)
-    BUI.Events:RegisterUnit('UNIT_SPELLCAST_CHANNEL_STOP',  'player', 'GCDHistory', OnSpellEvent)
-    BUI.Events:Register('PLAYER_EQUIPMENT_CHANGED', 'GCDHistory', MarkItemSpellMapDirty)
+local function PlaceStrip()
+	BUI.Anchor.ApplyPosition(strip, Settings())
 end
 
-local function StopEvents()
-    if not eventsActive then return end
-    BUI.Events:UnregisterAll('GCDHistory')
-    eventsActive = false
+local function Build()
+	strip = CreateFrame('Frame', 'BUI_GCDHistory', UIParent)
+	strip:SetClampedToScreen(true)
+	BUI.Dragging.MakeDraggable(strip, {
+		isLocked = function() return Settings().locked or strip._isAnchored end,
+		onPositionChanged = function(x, y)
+			local settings = Settings()
+			settings.posX, settings.posY = math.floor(x), math.floor(y)
+		end,
+		onRightClick = function() GCDHistory.SetLocked(true) end,
+		showHint = true,
+	})
+	BuildActiveCast()
+	Scheduler.RegisterUpdate(EXPIRE, RemoveOld, 0.2, false)
 end
 
-local function CreateContainer()
-    if container then return end
-    container = CreateFrame('Frame', 'BUI_GCDHistory', UIParent)
-    container:SetSize(Pixel.Scale(200), Pixel.Scale(50))
-    container:SetClampedToScreen(true)
-    container:SetFrameStrata('HIGH')
-    container:Hide()
+local function ShowStrip()
+	local settings = Settings()
+	PlaceStrip()
+	strip:SetSize(Scale(settings.iconSize), Scale(settings.iconSize))
+	if settings.locked then DrawHistory() else ShowPreview() end
+	strip:RefreshDragState()
+	strip:SetFrameStrata(settings.locked and 'MEDIUM' or 'TOOLTIP')
+	strip:Show()
+end
 
-    BUI.Dragging.MakeDraggable(container, {
-        isLocked = function() return GetDB().locked or container._isAnchored end,
-        onPositionChanged = function(x, y)
-            local settings = GetDB()
-            settings.posX, settings.posY = floor(x), floor(y)
-        end,
-        onRightClick = function() GCDHistory.SetLocked(true) end,
-        showHint   = true,
-        hintAnchor = 'TOP',
-    })
+local function Enable()
+	enabled = true
+	if not strip then Build() end
+	ShowStrip()
+	itemsChanged = true
+	for event in pairs(CAST_EVENTS) do Events:RegisterUnit(event, 'player', 'GCDHistory', OnCastEvent) end
+	Events:Register('PLAYER_EQUIPMENT_CHANGED', 'GCDHistory', function() itemsChanged = true end)
+end
 
-    BuildActiveCast()
+local function Disable()
+	enabled = false
+	Events:UnregisterAll('GCDHistory')
+	Clear()
+	strip:Hide()
 end
 
 
-GCDHistory.debug = false
 function GCDHistory.SetDebug(on)
-    GCDHistory.debug = on and true or false
-end
-
-function GCDHistory.Enable()
-    if enabled then return end
-    CreateContainer()
-    local settings = GetDB()
-    if settings.locked then UpdateLayout() else ShowPreview() end
-    BUI.Dragging.SetLocked(container, settings.locked or container._isAnchored)
-    StartEvents()
-    itemSpellMapDirty = true
-    BUI.Scheduler.RegisterUpdate('GCDHistory_Expire', CheckExpired, 0.2, true)
-    enabled = true
-    container:Show()
-end
-
-function GCDHistory.Disable()
-    if not enabled then return end
-    StopEvents()
-    BUI.Scheduler.SetUpdateEnabled('GCDHistory_Expire', false)
-    ClearIcons()
-    container:Hide()
-    enabled = false
+	GCDHistory.debug = on
 end
 
 function GCDHistory.SetLocked(locked)
-    local settings = GetDB()
-    settings.locked = locked
-    if container then
-        BUI.Dragging.SetLocked(container, locked or container._isAnchored)
-        container:SetFrameStrata(locked and 'HIGH' or 'TOOLTIP')
-        if locked then ClearIcons() else ShowPreview() end
-        container:Show()
-    end
-    BUI.NotifyModuleChange('gcdHistory')
-end
-
-function GCDHistory.Toggle(on)
-    if on then GCDHistory.Enable() else GCDHistory.Disable() end
+	Settings().locked = locked
+	if enabled then
+		Clear()
+		ShowStrip()
+	end
+	BUI.NotifyModuleChange('gcdHistory')
 end
 
 function GCDHistory.UpdateAppearance()
-    if not enabled then return end
-    styleGeneration = styleGeneration + 1
-    local settings = GetDB()
-    if settings.locked then UpdateLayout() else ShowPreview() end
-    BUI.Dragging.SetLocked(container, settings.locked or container._isAnchored)
-    container:Show()
+	if not enabled then return end
+	local size = Settings().iconSize
+	for _, icon in ipairs(icons) do StyleIcon(icon, size) end
+	for _, icon in ipairs(fadingIcons) do StyleIcon(icon, size) end
+	StyleActiveCast()
+	ShowStrip()
 end
 
-BUI.Events:OnLogin('GCDHistory', function()
-    if GetDB().enabled then GCDHistory.Enable() end
-end, 'streamerTools')
+-- already on and on again is a new profile
+function GCDHistory.Toggle(on)
+	if on and enabled then
+		Clear()
+		GCDHistory.UpdateAppearance()
+	elseif on then
+		Enable()
+	elseif enabled then
+		Disable()
+	end
+end
+
+Events:OnLogin('GCDHistory', function() GCDHistory.Toggle(Settings().enabled) end, 'streamerTools')
 
 BUI.Anchor.RegisterCallback('GCDHistory', function()
-    if container and container:IsShown() and GetDB().locked then UpdateLayout() end
+	if strip and strip:IsShown() and Settings().locked then PlaceStrip() end
 end)

@@ -1,736 +1,485 @@
 local _, BUI = ...
-local IsSecret = BUI.Tools.IsSecretValue
 
-local pairs, ipairs, wipe = pairs, ipairs, wipe
-local select, tonumber = select, tonumber
-
-local C_Item = C_Item
-local C_Spell = C_Spell
+local ipairs, pairs, wipe = ipairs, pairs, wipe
 local UnitIsDeadOrGhost = UnitIsDeadOrGhost
-local UnitCastingInfo = UnitCastingInfo
-local UnitChannelInfo = UnitChannelInfo
 
-BUI.CDM = {}
-local CDM = BUI.CDM
-local FrameData = setmetatable({}, { __mode = "k" })
+local Events = BUI.Events
+local IconEngine = BUI.IconEngine
+local IsSecret, SafeNum = BUI.Tools.IsSecretValue, BUI.Tools.SafeNum
 
+local CDM = {}
+BUI.CDM = CDM
+
+CDM.VIEWERS = {
+	essential = 'EssentialCooldownViewer',
+	utility = 'UtilityCooldownViewer',
+	buffs = 'BuffIconCooldownViewer',
+}
+CDM.VIEWER_KEYS = { 'essential', 'utility', 'buffs' }
+CDM.VIEWER_KEYS_COUNT = #CDM.VIEWER_KEYS
+CDM.ViewerNameToKey = tInvert(CDM.VIEWERS)
+
+CDM.PreviewIcons = { 136048, 135994, 136018, 135936, 136085, 136074, 135932 }
+CDM.SIZE_SETTINGS = { iconWidth = true, iconHeight = true, zoom = true, keepAspectRatio = true }
+
+CDM.state = { initialized = false, skinVersion = 1 }
+
+local DEAD_SHADE = 0.4
+local GAME_BUILD = select(2, GetBuildInfo())
+
+local CATEGORIES = {
+	essential = Enum.CooldownViewerCategory.Essential,
+	utility = Enum.CooldownViewerCategory.Utility,
+	buffs = Enum.CooldownViewerCategory.TrackedBuff,
+}
+
+-- these go to essential and utility together when the two are synced
+local SYNCED_SETTINGS = {
+	iconWidth = true, iconHeight = true, spacing = true, zoom = true,
+	rowGrowth = true, vertical = true, borderSize = true, borderColor = true,
+	textSize = true, textPosition = true, textOffsetX = true, textOffsetY = true, textColor = true,
+	cooldownTextSize = true, cooldownTextPosition = true,
+	cooldownTextOffsetX = true, cooldownTextOffsetY = true, cooldownTextColor = true,
+	showCooldownDecimals = true, cooldownDecimalThreshold = true,
+	cooldownWarnSeconds = true, cooldownWarnColor = true,
+	centerHorizontally = true, iconsPerRow = true,
+	row2Count = true, row3Count = true, capRows = true,
+	showFlash = true, showEdge = true,
+	reverseSwipe = true, swipeColor = true, keepAspectRatio = true,
+}
+
+local RACIALS = tInvert({
+	7744, 20549, 20572, 20577, 20589, 20594, 25046, 26297, 28730, 28880, 33697, 33702, 50613,
+	58984, 59542, 59543, 59544, 59545, 59547, 59548, 59752, 68992, 69041, 69070, 69179, 80483,
+	87840, 107079, 121093, 129597, 155145, 202719, 232633, 255647, 255654, 256948, 260364, 265221,
+	274738, 280870, 287712, 291944, 292380, 312411, 312924, 357214, 358267, 368970, 369536,
+	436344, 1237885, 1238686,
+})
+
+-- everything we know about a frame, nothing gets written on Blizzard's own
+local FrameData = setmetatable({}, { __mode = 'k' })
 CDM.FrameData = FrameData
 
 local function GetFrameData(frame)
-    local data = FrameData[frame]
-    if not data then
-        data = {}
-        FrameData[frame] = data
-    end
-    return data
+	local data = FrameData[frame]
+	if not data then
+		data = {}
+		FrameData[frame] = data
+	end
+	return data
 end
 CDM.GetFrameData = GetFrameData
 
-local SafeNum = BUI.Tools.SafeNum
-
-local function CooldownSpellIDs(cooldownInfo)
-    if not cooldownInfo then return nil, nil end
-    return SafeNum(cooldownInfo.spellID), SafeNum(cooldownInfo.overrideSpellID)
-end
-CDM.CooldownSpellIDs = CooldownSpellIDs
-
-CDM.VIEWERS = {
-    essential = "EssentialCooldownViewer",
-    utility = "UtilityCooldownViewer",
-    buffs = "BuffIconCooldownViewer",
-}
-
-local SYNCED_SETTINGS = {
-    iconWidth = true, iconHeight = true, spacing = true, zoom = true,
-    rowGrowth = true, vertical = true, borderSize = true, borderColor = true,
-    textSize = true, textPosition = true, textOffsetX = true, textOffsetY = true, textColor = true,
-    cooldownTextSize = true, cooldownTextPosition = true,
-    cooldownTextOffsetX = true, cooldownTextOffsetY = true, cooldownTextColor = true,
-    showCooldownDecimals = true, cooldownDecimalThreshold = true,
-    cooldownWarnSeconds = true, cooldownWarnColor = true,
-    centerHorizontally = true, iconsPerRow = true,
-    row2Count = true, row3Count = true, capRows = true,
-    showFlash = true, showEdge = true,
-    reverseSwipe = true, swipeColor = true, keepAspectRatio = true,
-}
-
-CDM.PreviewIcons = { 136048, 135994, 136018, 135936, 136085, 136074, 135932 }
-
-CDM.VIEWER_KEYS = { "essential", "utility", "buffs" }
-CDM.VIEWER_KEYS_COUNT = 3
-
-CDM.state = {
-    initialized = false,
-    initComplete = false,
-    skinVersion = 1,
-}
-
-function CDM.PackInto(buf, ...)
-    local count = select('#', ...)
-    for i = 1, count do buf[i] = select(i, ...) end
-    for i = count + 1, #buf do buf[i] = nil end
-    return buf, count
-end
-
-local TrackedIcons = { essential = {}, utility = {}, buffs = {} }
-local TrackedCounts = { essential = 0, utility = 0, buffs = 0 }
-local iconChurn = { essential = 0, utility = 0, buffs = 0 }
-
-local trackSeqCounter = 0
-
-function CDM.TrackIcon(key, icon)
-    local frameData = GetFrameData(icon)
-    if frameData.tracked == key then return end
-    if frameData.tracked then CDM.UntrackIcon(frameData.tracked, icon) end
-
-    if not frameData.trackSeq then
-        trackSeqCounter = trackSeqCounter + 1
-        frameData.trackSeq = trackSeqCounter
-    end
-
-    local list = TrackedIcons[key]
-    local count = TrackedCounts[key] + 1
-    list[count] = icon
-    frameData.trackIndex = count
-    frameData.tracked = key
-    TrackedCounts[key] = count
-    iconChurn[key] = iconChurn[key] + 1
-    CDM.InvalidateIconCache(key)
-    CDM.NotifyTrackedIconsChanged(key)
-end
-
-function CDM.UntrackIcon(key, icon)
-    local frameData = FrameData[icon]
-    if not frameData or frameData.tracked ~= key then return end
-
-    local list = TrackedIcons[key]
-    local count = TrackedCounts[key]
-    local idx = frameData.trackIndex
-
-    if idx and idx <= count then
-        local last = list[count]
-        if last and last ~= icon then
-            list[idx] = last
-            GetFrameData(last).trackIndex = idx
-        end
-        list[count] = nil
-        TrackedCounts[key] = count - 1
-    end
-
-    frameData.trackIndex = nil
-    frameData.tracked = nil
-    iconChurn[key] = iconChurn[key] + 1
-    CDM.InvalidateIconCache(key)
-    CDM.NotifyTrackedIconsChanged(key)
-end
-
-function CDM.GetIconChurn(key)
-    return iconChurn[key]
-end
-
-local trackedChangedListeners = {}
-
-function CDM.OnTrackedIconsChanged(callback)
-    trackedChangedListeners[#trackedChangedListeners + 1] = callback
-end
-
-function CDM.NotifyTrackedIconsChanged(key)
-    for i = 1, #trackedChangedListeners do
-        trackedChangedListeners[i](key)
-    end
-end
-
-function CDM.GetTrackedIcons(key)
-    return TrackedIcons[key], TrackedCounts[key]
+function CDM.GetSettings(key)
+	return BUI.GetDB().cdm[key]
 end
 
 function CDM.IsViewerEnabled(key)
-    return BUI.GetDB().cdm[key].enabled
-end
-
-function CDM.ForAllIcons(callback)
-    for i = 1, CDM.VIEWER_KEYS_COUNT do
-        local key = CDM.VIEWER_KEYS[i]
-        if CDM.IsViewerEnabled(key) then
-            local list = TrackedIcons[key]
-            local count = TrackedCounts[key]
-            for j = 1, count do
-                callback(list[j], key)
-            end
-        end
-    end
-end
-
-function CDM.IconMatchesSpell(icon, spellID)
-    local cooldownInfo = icon.cooldownInfo
-    if not cooldownInfo then return false end
-    local baseID, overrideID = CooldownSpellIDs(cooldownInfo)
-    if overrideID == spellID or baseID == spellID then return true end
-    local linked = cooldownInfo.linkedSpellIDs
-    if linked and not IsSecret(linked) then
-        for j = 1, #linked do
-            local linkedID = linked[j]
-            if not IsSecret(linkedID) and linkedID == spellID then return true end
-        end
-    end
-    return false
-end
-
-function CDM.FindIconForSpell(spellID, skipBuffs)
-    for i = 1, CDM.VIEWER_KEYS_COUNT do
-        local key = CDM.VIEWER_KEYS[i]
-        if not (skipBuffs and key == 'buffs') and CDM.IsViewerEnabled(key) then
-            local list, count = CDM.GetTrackedIcons(key)
-            for j = 1, count do
-                if CDM.IconMatchesSpell(list[j], spellID) then
-                    return list[j]
-                end
-            end
-        end
-    end
-    return nil
-end
-
-local ViewerNameToKey = {}
-for key, viewerName in pairs(CDM.VIEWERS) do ViewerNameToKey[viewerName] = key end
-CDM.ViewerNameToKey = ViewerNameToKey
-
-function CDM.GetSettings(key)
-    return BUI.GetDB().cdm[key]
-end
-
-function CDM.IsCooldownIcon(frame)
-    return frame.Icon and frame.Cooldown
-end
-
-function CDM.GetStableSpellID(icon)
-    local frameData = FrameData[icon]
-    if frameData then
-        if frameData.storedValue then return frameData.storedValue end
-        if frameData.customSpellID then return frameData.customSpellID end
-    end
-    local baseID, overrideID = CooldownSpellIDs(icon.cooldownInfo)
-    return baseID or overrideID
-end
-
-function CDM.GetSortKey(icon)
-    local frameData = FrameData[icon]
-    if frameData and frameData.customIcon and frameData.customKey then return frameData.customKey end
-    return CDM.GetStableSpellID(icon)
-end
-
-local RACIAL_SPELL_IDS = {
-    [59752] = true,
-    [20594] = true,
-    [58984] = true,
-    [20589] = true,
-    [28880] = true,
-    [59542] = true,
-    [59543] = true,
-    [59544] = true,
-    [59545] = true,
-    [59547] = true,
-    [59548] = true,
-    [121093] = true,
-    [68992] = true,
-    [87840] = true,
-    [107079] = true,
-    [260364] = true,
-    [256948] = true,
-    [255647] = true,
-    [265221] = true,
-    [287712] = true,
-    [291944] = true,
-    [312924] = true,
-    [20572] = true,
-    [33697] = true,
-    [33702] = true,
-    [7744] = true,
-    [20577] = true,
-    [20549] = true,
-    [26297] = true,
-    [28730] = true, [25046] = true, [50613] = true, [69179] = true,
-    [80483] = true, [129597] = true, [155145] = true, [202719] = true,
-    [232633] = true,
-    [69070] = true,
-    [69041] = true,
-    [255654] = true,
-    [274738] = true,
-    [280870] = true,
-    [292380] = true,
-    [312411] = true,
-    [369536] = true,
-    [368970] = true,
-    [357214] = true,
-    [358267] = true,
-    [436344] = true,
-    [1237885] = true,
-    [1238686] = true,
-}
-
-function CDM.IsRacialSpell(spellID) return RACIAL_SPELL_IDS[spellID] == true end
-
-local knownRacials = {}
-local knownRacialsValid = false
-
-function CDM.KnownRacials()
-    if knownRacialsValid then return knownRacials end
-    wipe(knownRacials)
-    for id in pairs(RACIAL_SPELL_IDS) do
-        if C_SpellBook.IsSpellKnown(id) then
-            knownRacials[#knownRacials + 1] = id
-        end
-    end
-    table.sort(knownRacials)
-    knownRacialsValid = true
-    return knownRacials
-end
-
-local function InvalidateKnownRacials()
-    knownRacialsValid = false
-end
-
-BUI.Events:Register("SPELLS_CHANGED", "CDM.KnownRacials", InvalidateKnownRacials)
-BUI.Events:Register("PLAYER_TALENT_UPDATE", "CDM.KnownRacials", InvalidateKnownRacials)
-BUI.Events:RegisterUnit("PLAYER_SPECIALIZATION_CHANGED", "player", "CDM.KnownRacials", InvalidateKnownRacials)
-
-function CDM.ResolveRacialSlot(slot)
-    return CDM.KnownRacials()[slot]
-end
-
-BUI.IconEngine._isRacialSpell = CDM.IsRacialSpell
-BUI.IconEngine.SetRacialSlotResolver(CDM.ResolveRacialSlot)
-
-function CDM.GetUnavailableTag(storedValue, isItemID)
-    if CDM.Custom.IsTrackedEntryUsable(storedValue) then
-        return nil
-    end
-
-    local IconEngine = BUI.IconEngine
-    local racialSlot = IconEngine.GetRacialSlotNumber(storedValue)
-    if racialSlot then
-        if CDM.ResolveRacialSlot(racialSlot) then return nil end
-        return "No Racial"
-    end
-
-    if isItemID then
-        local trinketSlot = IconEngine.GetTrinketSlotNumber(storedValue)
-        if trinketSlot then
-            if IconEngine.ResolveTrinketSlot(trinketSlot) then return nil end
-            return "Empty Slot"
-        end
-        local id = IconEngine.GetItemEntryID(storedValue) or tonumber(storedValue)
-        if id then
-            local _, _, _, equipLoc = C_Item.GetItemInfoInstant(id)
-            if equipLoc == "INVTYPE_TRINKET" then
-                return "Not Equipped"
-            end
-        end
-        return "Not In Bags"
-    end
-
-    local id = tonumber(storedValue)
-    if not id then return "Unknown" end
-
-    local name = C_Spell.GetSpellName(id)
-    if not name then return "Unknown Spell" end
-
-    if C_SpellBook.IsSpellKnown(id) then
-        return nil
-    end
-
-    if RACIAL_SPELL_IDS[id] then
-        return "Other Race"
-    end
-
-    if CDM.IsClassSpell(id) then
-        return "Other Spec"
-    end
-
-    return "Unavailable"
-end
-
-function CDM.GetCountFont(icon)
-    local frameData = FrameData[icon]
-    if frameData then
-        if frameData.countFont then return frameData.countFont end
-        if frameData.countFontNil then return nil end
-    end
-
-    local result = nil
-    if icon.ChargeCount and icon.ChargeCount.Current then
-        result = icon.ChargeCount.Current
-    end
-    if not result and icon.Applications and icon.Applications.Applications then
-        result = icon.Applications.Applications
-    end
-    if not result then
-        result = icon.Count
-    end
-
-    frameData = GetFrameData(icon)
-    if result then frameData.countFont = result else frameData.countFontNil = true end
-    return result
-end
-
-local function WriteSyncedSetting(settingKey, value)
-    local cdm = BUI.GetDB().cdm
-    if not cdm.syncViewers or not SYNCED_SETTINGS[settingKey] then return false end
-    cdm.essential[settingKey] = value
-    cdm.utility[settingKey] = value
-    if settingKey == "centerHorizontally" and value then
-        cdm.essential.positionX = 0
-        cdm.utility.positionX = 0
-    end
-    return true
-end
-
-function CDM.SyncSetting(settingKey, value)
-    if not WriteSyncedSetting(settingKey, value) then return false end
-    if CDM.SIZE_SETTINGS[settingKey] then
-        CDM.RefreshSizeSettings()
-    else
-        CDM.RefreshSkinSettings()
-    end
-    return true
-end
-
-function CDM.SyncSettingLayout(settingKey, value)
-    if not WriteSyncedSetting(settingKey, value) then return false end
-    CDM.RefreshLayoutOnly()
-    return true
-end
-
-function CDM.InvalidateSkinCache()
-    CDM.state.skinVersion = CDM.state.skinVersion + 1
-    for _, frameData in pairs(FrameData) do
-        frameData.countFont = nil
-        frameData.countFontNil = nil
-    end
-end
-
-local min = math.min
-
-function CDM.NextRowSize(rowIndex, remaining, perRow, row2Count, row3Count)
-    if rowIndex == 1 then
-        return min(perRow, remaining)
-    end
-
-    if row2Count == nil and row3Count == nil then
-        return remaining
-    end
-
-    local cap = perRow
-    if rowIndex == 2 and row2Count and row2Count > 0 then
-        cap = row2Count
-    elseif rowIndex == 3 and row3Count and row3Count > 0 then
-        cap = row3Count
-    end
-    if cap <= 0 then cap = remaining end
-    return min(cap, remaining)
-end
-
-function CDM.RowMetrics(count, perRow, row2Count, row3Count)
-    local numRows, maxCols = 0, 0
-    local remaining = count
-    while remaining > 0 do
-        numRows = numRows + 1
-        local rowSize = CDM.NextRowSize(numRows, remaining, perRow, row2Count, row3Count)
-        if rowSize <= 0 then break end
-        if rowSize > maxCols then maxCols = rowSize end
-        remaining = remaining - rowSize
-    end
-    return numRows, maxCols
-end
-
-function CDM.RowCapacity(settings, hasThirdRow)
-    if not settings.capRows then return nil end
-    local perRow = settings.iconsPerRow
-    if perRow <= 0 then return nil end
-    local total = perRow
-    local row2Count = settings.row2Count
-    if row2Count > 0 then
-        total = total + row2Count
-        local row3Count = hasThirdRow and settings.row3Count or 0
-        if row3Count > 0 then total = total + row3Count end
-    end
-    return total
-end
-
-function CDM.NotifyAnchoredFrames()
-    BUI.UnitFrames.RefreshAnchoredFrames()
-    BUI.GroupFrames.RefreshPartyAnchor()
-end
-
-local tostring = tostring
-local C_CooldownViewer = C_CooldownViewer
-
-local cachedBuildKey, cachedSpecIndex
-local function GetBuildKey()
-    local specIndex = C_SpecializationInfo.GetSpecialization()
-    if cachedBuildKey and specIndex == cachedSpecIndex then return cachedBuildKey end
-    local specID = specIndex and C_SpecializationInfo.GetSpecializationInfo(specIndex)
-    if not specID then return "0" end
-    cachedSpecIndex = specIndex
-    cachedBuildKey = tostring(specID)
-    return cachedBuildKey
-end
-
-CDM.GetBuildKey = GetBuildKey
-
-local VIEWER_CATEGORY
-local blizzardCDMSpellCache = {}
-local classSpellCache = {}
-local GAME_BUILD = select(2, GetBuildInfo())
-local specCacheStore
-
-local function GetStorage()
-    if specCacheStore then return specCacheStore end
-    local globalDB = BUI.db.global
-    specCacheStore = globalDB.cdmSpecCache or {}
-    globalDB.cdmSpecCache = specCacheStore
-    for buildKey, bucket in pairs(specCacheStore) do
-        if bucket.build ~= GAME_BUILD then specCacheStore[buildKey] = nil end
-    end
-    return specCacheStore
-end
-
-local function GetSpecBucket(buildKey, create)
-    local store = GetStorage()
-    local bucket = store[buildKey]
-    if not bucket and create then
-        bucket = { viewers = {}, build = GAME_BUILD }
-        store[buildKey] = bucket
-    end
-    return bucket
-end
-
-local function BuildBlizzardCDMSpellCache(viewerKey)
-    local buildKey = GetBuildKey()
-    local memoSpec = blizzardCDMSpellCache[buildKey]
-    if memoSpec and memoSpec[viewerKey] then return memoSpec[viewerKey] end
-
-    local stored = GetSpecBucket(buildKey, false)
-    if stored and stored.viewers[viewerKey] then
-        memoSpec = memoSpec or {}
-        memoSpec[viewerKey] = stored.viewers[viewerKey]
-        blizzardCDMSpellCache[buildKey] = memoSpec
-        return memoSpec[viewerKey]
-    end
-
-    if not VIEWER_CATEGORY then
-        local cats = Enum.CooldownViewerCategory
-        VIEWER_CATEGORY = {
-            essential = cats.Essential,
-            utility   = cats.Utility,
-            buffs     = cats.TrackedBuff,
-        }
-    end
-    local cat = VIEWER_CATEGORY[viewerKey]
-    if not cat then return nil end
-
-    local cache = {}
-    local ids = C_CooldownViewer.GetCooldownViewerCategorySet(cat, true)
-    local GetInfo = C_CooldownViewer.GetCooldownViewerCooldownInfo
-    for j = 1, #ids do
-        local info = GetInfo(ids[j])
-        if info and info.spellID then cache[info.spellID] = true end
-    end
-
-    memoSpec = memoSpec or {}
-    memoSpec[viewerKey] = cache
-    blizzardCDMSpellCache[buildKey] = memoSpec
-
-    GetSpecBucket(buildKey, true).viewers[viewerKey] = cache
-    return cache
-end
-
-function CDM.IsBlizzardCDMSpell(spellID, viewerKey)
-    local cache = BuildBlizzardCDMSpellCache(viewerKey)
-    return cache and cache[spellID] == true or false
-end
-
-local function BuildClassSpellCache()
-    local buildKey = GetBuildKey()
-    if classSpellCache[buildKey] then return classSpellCache[buildKey] end
-
-    local stored = GetSpecBucket(buildKey, false)
-    if stored and stored.class then
-        classSpellCache[buildKey] = stored.class
-        return stored.class
-    end
-
-    local cache = {}
-    local GetInfo = C_CooldownViewer.GetCooldownViewerCooldownInfo
-    local nilStreak = 0
-    for cooldownID = 1, 1500 do
-        local info = GetInfo(cooldownID)
-        if info then
-            nilStreak = 0
-            if info.spellID then cache[info.spellID] = true end
-            for _, linkedID in ipairs(info.linkedSpellIDs) do
-                cache[linkedID] = true
-            end
-        else
-            nilStreak = nilStreak + 1
-            if nilStreak > 200 then break end
-        end
-    end
-
-    classSpellCache[buildKey] = cache
-    GetSpecBucket(buildKey, true).class = cache
-    return cache
-end
-
-function CDM.InvalidateClassSpellCache()
-    local buildKey = GetBuildKey()
-    classSpellCache[buildKey] = nil
-    blizzardCDMSpellCache[buildKey] = nil
-    GetStorage()[buildKey] = nil
-end
-
-local function OnCooldownTableHotfixed()
-    wipe(classSpellCache)
-    wipe(blizzardCDMSpellCache)
-    wipe(GetStorage())
-end
-
-BUI.Events:Register("COOLDOWN_VIEWER_TABLE_HOTFIXED", "CDM.SpecCache", OnCooldownTableHotfixed)
-
-function CDM.IsClassSpell(spellID)
-    local cache = BuildClassSpellCache()
-    return cache and cache[spellID] == true or false
+	return BUI.GetDB().cdm[key].enabled
 end
 
 function CDM.GetContextualOpacity()
-    return BUI.Visibility.GetContextualOpacity("CDM")
+	return BUI.Visibility.GetContextualOpacity('CDM')
+end
+
+local buildKey, buildKeySpec
+
+function CDM.GetBuildKey()
+	local spec = C_SpecializationInfo.GetSpecialization()
+	if buildKey and spec == buildKeySpec then return buildKey end
+	local specID = spec and C_SpecializationInfo.GetSpecializationInfo(spec)
+	if not specID then return '0' end
+	buildKey, buildKeySpec = tostring(specID), spec
+	return buildKey
+end
+
+local tracked = { essential = {}, utility = {}, buffs = {} }
+local trackedCount = { essential = 0, utility = 0, buffs = 0 }
+local churn = { essential = 0, utility = 0, buffs = 0 }
+local trackedListeners = {}
+local lastTrackSeq = 0
+
+function CDM.OnTrackedIconsChanged(callback)
+	table.insert(trackedListeners, callback)
+end
+
+local function TrackedChanged(key)
+	churn[key] = churn[key] + 1
+	CDM.InvalidateIconCache(key)
+	for _, callback in ipairs(trackedListeners) do callback(key) end
+end
+
+function CDM.GetIconChurn(key)
+	return churn[key]
+end
+
+function CDM.GetTrackedIcons(key)
+	return tracked[key], trackedCount[key]
+end
+
+function CDM.UntrackIcon(key, icon)
+	local frameData = FrameData[icon]
+	if not frameData or frameData.tracked ~= key then return end
+
+	-- the last one takes its place
+	local list, count = tracked[key], trackedCount[key]
+	local last = list[count]
+	list[frameData.trackIndex] = last
+	FrameData[last].trackIndex = frameData.trackIndex
+	list[count] = nil
+	trackedCount[key] = count - 1
+
+	frameData.trackIndex, frameData.tracked = nil, nil
+	TrackedChanged(key)
+end
+
+function CDM.TrackIcon(key, icon)
+	local frameData = GetFrameData(icon)
+	if frameData.tracked == key then return end
+	if frameData.tracked then CDM.UntrackIcon(frameData.tracked, icon) end
+
+	if not frameData.trackSeq then
+		lastTrackSeq = lastTrackSeq + 1
+		frameData.trackSeq = lastTrackSeq
+	end
+
+	local count = trackedCount[key] + 1
+	tracked[key][count] = icon
+	trackedCount[key] = count
+	frameData.trackIndex, frameData.tracked = count, key
+	TrackedChanged(key)
+end
+
+function CDM.ForAllIcons(callback)
+	for _, key in ipairs(CDM.VIEWER_KEYS) do
+		if CDM.IsViewerEnabled(key) then
+			local list = tracked[key]
+			for index = 1, trackedCount[key] do callback(list[index], key) end
+		end
+	end
+end
+
+function CDM.CooldownSpellIDs(cooldownInfo)
+	if not cooldownInfo then return nil, nil end
+	return SafeNum(cooldownInfo.spellID), SafeNum(cooldownInfo.overrideSpellID)
+end
+
+function CDM.IconMatchesSpell(icon, spellID)
+	local cooldownInfo = icon.cooldownInfo
+	if not cooldownInfo then return false end
+	local baseID, overrideID = CDM.CooldownSpellIDs(cooldownInfo)
+	if overrideID == spellID or baseID == spellID then return true end
+
+	local linked = cooldownInfo.linkedSpellIDs
+	if not linked or IsSecret(linked) then return false end
+	for index = 1, #linked do
+		if not IsSecret(linked[index]) and linked[index] == spellID then return true end
+	end
+	return false
+end
+
+function CDM.FindIconForSpell(spellID, skipBuffs)
+	for _, key in ipairs(CDM.VIEWER_KEYS) do
+		if CDM.IsViewerEnabled(key) and not (skipBuffs and key == 'buffs') then
+			local list = tracked[key]
+			for index = 1, trackedCount[key] do
+				if CDM.IconMatchesSpell(list[index], spellID) then return list[index] end
+			end
+		end
+	end
+	return nil
+end
+
+function CDM.GetStableSpellID(icon)
+	local frameData = FrameData[icon]
+	local ownID = frameData and (frameData.storedValue or frameData.customSpellID)
+	if ownID then return ownID end
+	local baseID, overrideID = CDM.CooldownSpellIDs(icon.cooldownInfo)
+	return baseID or overrideID
+end
+
+function CDM.GetSortKey(icon)
+	local frameData = FrameData[icon]
+	if frameData and frameData.customIcon and frameData.customKey then return frameData.customKey end
+	return CDM.GetStableSpellID(icon)
+end
+
+function CDM.IsRacialSpell(spellID)
+	return RACIALS[spellID] ~= nil
+end
+
+local knownRacials
+
+function CDM.KnownRacials()
+	if knownRacials then return knownRacials end
+	knownRacials = {}
+	for spellID in pairs(RACIALS) do
+		if C_SpellBook.IsSpellKnown(spellID) then table.insert(knownRacials, spellID) end
+	end
+	table.sort(knownRacials)
+	return knownRacials
+end
+
+local function ForgetKnownRacials()
+	knownRacials = nil
+end
+
+function CDM.ResolveRacialSlot(slot)
+	return CDM.KnownRacials()[slot]
+end
+
+IconEngine.IsRacialSpell = CDM.IsRacialSpell
+IconEngine.SetRacialSlotResolver(CDM.ResolveRacialSlot)
+
+-- spells per spec, saved because walking them all is slow. a new game build starts over
+local spellStore
+
+local function SpellStore()
+	if spellStore then return spellStore end
+	local saved = BUI.db.global
+	saved.cdmSpecCache = saved.cdmSpecCache or {}
+	spellStore = saved.cdmSpecCache
+	for key, spells in pairs(spellStore) do
+		if spells.build ~= GAME_BUILD then spellStore[key] = nil end
+	end
+	return spellStore
+end
+
+local function SpecSpells()
+	local store, key = SpellStore(), CDM.GetBuildKey()
+	store[key] = store[key] or { viewers = {}, build = GAME_BUILD }
+	return store[key]
+end
+
+local function ReadViewerSpells(viewerKey)
+	local spells = {}
+	for _, cooldownID in ipairs(C_CooldownViewer.GetCooldownViewerCategorySet(CATEGORIES[viewerKey], true)) do
+		local cooldownInfo = C_CooldownViewer.GetCooldownViewerCooldownInfo(cooldownID)
+		if cooldownInfo and cooldownInfo.spellID then spells[cooldownInfo.spellID] = true end
+	end
+	return spells
+end
+
+function CDM.IsBlizzardCDMSpell(spellID, viewerKey)
+	local viewers = SpecSpells().viewers
+	viewers[viewerKey] = viewers[viewerKey] or ReadViewerSpells(viewerKey)
+	return viewers[viewerKey][spellID] == true
+end
+
+-- there's no list to ask for, so count up until nothing answers for a while
+local function ReadClassSpells()
+	local spells, misses = {}, 0
+	for cooldownID = 1, 1500 do
+		local cooldownInfo = C_CooldownViewer.GetCooldownViewerCooldownInfo(cooldownID)
+		misses = cooldownInfo and 0 or misses + 1
+		if misses > 200 then break end
+		if cooldownInfo then
+			if cooldownInfo.spellID then spells[cooldownInfo.spellID] = true end
+			for _, linkedID in ipairs(cooldownInfo.linkedSpellIDs) do spells[linkedID] = true end
+		end
+	end
+	return spells
+end
+
+local function IsClassSpell(spellID)
+	local spells = SpecSpells()
+	spells.class = spells.class or ReadClassSpells()
+	return spells.class[spellID] == true
+end
+
+function CDM.InvalidateClassSpellCache()
+	SpellStore()[CDM.GetBuildKey()] = nil
+end
+
+local function ItemTag(storedValue)
+	local slot = IconEngine.GetTrinketSlotNumber(storedValue)
+	if slot then return not IconEngine.ResolveTrinketSlot(slot) and 'Empty Slot' or nil end
+
+	local itemID = IconEngine.GetItemEntryID(storedValue) or tonumber(storedValue)
+	local equipLocation = itemID and select(4, C_Item.GetItemInfoInstant(itemID))
+	return equipLocation == 'INVTYPE_TRINKET' and 'Not Equipped' or 'Not In Bags'
+end
+
+local function SpellTag(spellID)
+	if not spellID then return 'Unknown' end
+	if not C_Spell.GetSpellName(spellID) then return 'Unknown Spell' end
+	if C_SpellBook.IsSpellKnown(spellID) then return nil end
+	if RACIALS[spellID] then return 'Other Race' end
+	return IsClassSpell(spellID) and 'Other Spec' or 'Unavailable'
+end
+
+function CDM.GetUnavailableTag(storedValue, isItemID)
+	if CDM.Custom.IsTrackedEntryUsable(storedValue) then return nil end
+	local racialSlot = IconEngine.GetRacialSlotNumber(storedValue)
+	if racialSlot then return not CDM.ResolveRacialSlot(racialSlot) and 'No Racial' or nil end
+	if isItemID then return ItemTag(storedValue) end
+	return SpellTag(tonumber(storedValue))
+end
+
+-- without counts for row two and three, the second row takes everything that's left
+function CDM.NextRowSize(rowIndex, remaining, perRow, row2Count, row3Count)
+	if rowIndex == 1 then return math.min(perRow, remaining) end
+
+	local size = perRow
+	if not row2Count then
+		size = remaining
+	elseif rowIndex == 2 and row2Count > 0 then
+		size = row2Count
+	elseif rowIndex == 3 and row3Count > 0 then
+		size = row3Count
+	end
+	return math.min(size, remaining)
+end
+
+function CDM.RowMetrics(count, perRow, row2Count, row3Count)
+	local rows, widest = 0, 0
+	while count > 0 do
+		rows = rows + 1
+		local size = CDM.NextRowSize(rows, count, perRow, row2Count, row3Count)
+		widest = math.max(widest, size)
+		count = count - size
+	end
+	return rows, widest
+end
+
+function CDM.RowCapacity(settings, hasThirdRow)
+	if not settings.capRows or settings.iconsPerRow <= 0 then return nil end
+	local total = settings.iconsPerRow
+	if settings.row2Count <= 0 then return total end
+	total = total + settings.row2Count
+	if hasThirdRow then total = total + math.max(settings.row3Count, 0) end
+	return total
 end
 
 local lastAlpha = {}
 local lastDead
 
-function CDM.InvalidateOpacityCache()
-    wipe(lastAlpha)
+local function FadeIcon(icon, alpha)
+	local frameData = FrameData[icon]
+	if frameData.hidden or frameData.parked then return end
+	icon:SetAlpha(alpha)
+	if not frameData.customIcon then return end
+	local shade = lastDead and DEAD_SHADE or 1
+	icon.Icon:SetVertexColor(shade, shade, shade)
+end
+
+local function FadeViewer(key, alpha)
+	if lastAlpha[key] == alpha then return end
+	lastAlpha[key] = alpha
+
+	local anchor = CDM.Anchors[key]
+	if alpha < 0.01 then
+		anchor:Hide()
+		anchor._opacityHidden = true
+	elseif anchor._opacityHidden then
+		anchor._opacityHidden = nil
+		anchor:Show()
+		-- no buffs up means it has to go away again
+		if key == 'buffs' then CDM.MarkBuffCenterDirty() end
+	end
+	for index = 1, trackedCount[key] do FadeIcon(tracked[key][index], alpha) end
+end
+
+local function ClearHighlights()
+	CDM.RefreshAssistHighlight()
+	CDM.PressHighlight.ForceClear()
+	CDM.ForAllIcons(CDM.StopProcGlow)
 end
 
 function CDM.UpdateOpacity()
-    CDM.RefreshBuffOpacityCache()
+	local dead = UnitIsDeadOrGhost('player')
+	if dead ~= lastDead then
+		lastDead = dead
+		wipe(lastAlpha)
+		if dead then ClearHighlights() end
+	end
 
-    local dead = UnitIsDeadOrGhost('player')
-    if dead ~= lastDead then
-        lastDead = dead
-        wipe(lastAlpha)
-        if dead then CDM.ClearAllHighlights() end
-    end
-
-    local targetAlpha = CDM.GetContextualOpacity() / 100
-    for i = 1, CDM.VIEWER_KEYS_COUNT do
-        local key = CDM.VIEWER_KEYS[i]
-        if lastAlpha[key] ~= targetAlpha then
-            lastAlpha[key] = targetAlpha
-            local anchor = CDM.Anchors[key]
-            if targetAlpha < 0.01 then
-                anchor:Hide()
-                anchor._opacityHidden = true
-            elseif anchor._opacityHidden then
-                anchor._opacityHidden = nil
-                anchor:Show()
-            end
-            local list, count = CDM.GetTrackedIcons(key)
-            for j = 1, count do
-                local frame = list[j]
-                local frameData = FrameData[frame]
-
-                if not frameData or (not frameData.hidden and not frameData.parked) then
-                    frame:SetAlpha(targetAlpha)
-                    if frameData and frameData.customIcon and frame.Icon then
-                        if dead then
-                            frame.Icon:SetVertexColor(0.4, 0.4, 0.4)
-                        else
-                            frame.Icon:SetVertexColor(1, 1, 1)
-                        end
-                    end
-                end
-            end
-        end
-    end
+	local alpha = CDM.GetContextualOpacity() / 100
+	for _, key in ipairs(CDM.VIEWER_KEYS) do FadeViewer(key, alpha) end
 end
 
 function CDM.HighlightsSuppressed()
-    if UnitIsDeadOrGhost('player') then return true end
-    if InCombatLockdown() then return false end
-    return (UnitCastingInfo('player') or UnitChannelInfo('player')) ~= nil
+	if UnitIsDeadOrGhost('player') then return true end
+	if InCombatLockdown() then return false end
+	return (UnitCastingInfo('player') or UnitChannelInfo('player')) ~= nil
 end
 
-function CDM.ClearAllHighlights()
-    CDM.RefreshAssistHighlight()
-    CDM.PressHighlight.ForceClear()
-    CDM.ForAllIcons(CDM.StopProcGlow)
+function CDM.InvalidateSkinCache()
+	CDM.state.skinVersion = CDM.state.skinVersion + 1
+end
+
+function CDM.NotifyAnchoredFrames()
+	BUI.UnitFrames.RefreshAnchoredFrames()
+	BUI.GroupFrames.RefreshPartyAnchor()
 end
 
 function CDM.RefreshAll(immediate)
-    if not CDM.state.initialized then return end
-    local db = BUI.GetDB()
+	if not CDM.state.initialized then return end
 
-    CDM.RefreshBuffOverrideCache()
+	CDM.RefreshBuffOverrideCache()
+	CDM.HookViewers()
 
-    for i = 1, CDM.VIEWER_KEYS_COUNT do
-        local key = CDM.VIEWER_KEYS[i]
-        local viewer = CDM.Viewer(key)
-        if db.cdm[key].enabled then
-            CDM.HookViewer(viewer, key)
-        else
-            CDM.RestoreViewer(viewer, key)
-        end
-    end
+	CDM.InvalidateSkinCache()
+	wipe(lastAlpha)
+	CDM.UpdateOpacity()
 
-    CDM.state.initComplete = true
+	CDM.Custom.Refresh()
+	CDM.UpdateShowOnlyOnCDWatcher()
+	CDM.UpdateHideWhenZeroWatcher()
+	CDM.RefreshBuffBarSkin()
+	CDM.ApplyAllPositions()
 
-    CDM.InvalidateSkinCache()
-    CDM.InvalidateOpacityCache()
-    CDM.UpdateOpacity()
+	if immediate then
+		CDM.InvalidateIconCache()
+		CDM.LayoutAllViewers()
+		CDM.NotifyDependents()
+		CDM.ClearDirty()
+	else
+		CDM.MarkAllDirty()
+	end
 
-    CDM.Custom.Refresh()
-    CDM.UpdateShowOnlyOnCDWatcher()
-    CDM.UpdateHideWhenZeroWatcher()
-    CDM.RefreshBuffBarSkin()
-
-    CDM.ApplyAllPositions()
-
-    CDM.InvalidateIconCache()
-
-    if immediate then
-        CDM.LayoutAllViewers()
-        CDM.NotifyDependents()
-        CDM.ClearDirty()
-    else
-        CDM.MarkAllDirty()
-    end
-
-    CDM.RefreshBuffsPreview()
-    CDM.SetupBuffCentering()
+	CDM.RefreshBuffsPreview()
+	CDM.CenterBuffsNow()
 end
 
 function CDM.RefreshSkinSettings()
-    CDM.RefreshAll(true)
-    BUI.Anchor.OnAnchorSizeChanged()
+	CDM.RefreshAll(true)
+	BUI.Anchor.OnAnchorSizeChanged()
 end
-
-CDM.SIZE_SETTINGS = { iconWidth = true, iconHeight = true, zoom = true, keepAspectRatio = true }
 
 function CDM.RefreshSizeSettings()
-    local db = BUI.GetDB()
-    for i = 1, CDM.VIEWER_KEYS_COUNT do
-        local key = CDM.VIEWER_KEYS[i]
-        local settings = db.cdm[key]
-        if settings.enabled then
-            local list, count = CDM.GetTrackedIcons(key)
-            for j = 1, count do
-                local icon = list[j]
-                icon.Icon:SetTexCoord(CDM.GetAspectTexCoords(settings.zoom, settings.iconWidth, settings.iconHeight, settings.keepAspectRatio))
-                CDM.ApplyFlashGeometry(icon, settings)
-            end
-        end
-    end
-    CDM.RefreshLayoutOnly()
+	CDM.ForAllIcons(function(icon, key)
+		local settings = CDM.GetSettings(key)
+		icon.Icon:SetTexCoord(CDM.GetAspectTexCoords(settings.zoom, settings.iconWidth, settings.iconHeight, settings.keepAspectRatio))
+		CDM.ApplyFlashGeometry(icon, settings)
+	end)
+	CDM.RefreshLayoutOnly()
 end
+
+local function WriteSynced(setting, value)
+	local cdm = BUI.GetDB().cdm
+	if not cdm.syncViewers or not SYNCED_SETTINGS[setting] then return false end
+	for _, settings in ipairs({ cdm.essential, cdm.utility }) do
+		settings[setting] = value
+		if setting == 'centerHorizontally' and value then settings.positionX = 0 end
+	end
+	return true
+end
+
+-- true when it was written to both, the options page writes its own otherwise
+function CDM.SyncSetting(setting, value)
+	if not WriteSynced(setting, value) then return false end
+	if CDM.SIZE_SETTINGS[setting] then CDM.RefreshSizeSettings() else CDM.RefreshSkinSettings() end
+	return true
+end
+
+function CDM.SyncSettingLayout(setting, value)
+	if not WriteSynced(setting, value) then return false end
+	CDM.RefreshLayoutOnly()
+	return true
+end
+
+Events:Register('SPELLS_CHANGED', 'CDM.KnownRacials', ForgetKnownRacials)
+Events:Register('PLAYER_TALENT_UPDATE', 'CDM.KnownRacials', ForgetKnownRacials)
+Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', 'CDM.KnownRacials', ForgetKnownRacials)
+Events:Register('COOLDOWN_VIEWER_TABLE_HOTFIXED', 'CDM.SpecCache', function() wipe(SpellStore()) end)

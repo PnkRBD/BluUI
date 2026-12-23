@@ -105,7 +105,7 @@ end
 
 local function TipStacks()
 	if not Tools.AuraQueriesBlocked() then
-		tipStacks = Tools.GetAuraStacks('player', TIP_OF_THE_SPEAR) or tipStacks
+		tipStacks = Tools.GetAuraStacks(TIP_OF_THE_SPEAR) or tipStacks
 	end
 	return tipStacks
 end

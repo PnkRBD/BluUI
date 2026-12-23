@@ -1,20 +1,20 @@
 local _, BUI = ...
 
+local Painter = BUI.Painter
 local Skin = BUI.Skinning
 
-local ART_KEYS = { 'Border', 'BorderFrame', 'Background', 'BackgroundTile', 'BG', 'Bg', 'NineSlice', 'Inset', 'InsetFrame', 'PortraitContainer', 'TitleBg', 'TitleContainer', 'TopTileStreaks', 'ArtFrame', 'Overlay' }
-local CLOSE_KEYS = { 'CloseButton', 'ClosePanelButton', 'CloseDialogButton', 'closeButton' }
+-- whatever a window has out of these gets skinned
+local ART_KEYS = { 'Border', 'BorderFrame', 'Background', 'BackgroundTile', 'BG', 'Bg', 'NineSlice', 'Inset', 'PortraitContainer', 'TitleContainer', 'TopTileStreaks', 'Overlay' }
 local SCROLL_KEYS = { 'ScrollBar', 'scrollBar' }
-local BUTTON_KEYS = { 'OkayButton', 'OkButton', 'CancelButton', 'AcceptButton', 'DeclineButton', 'ApplyButton', 'ResetButton', 'DefaultsButton', 'SaveButton', 'DeleteButton', 'PurchaseButton', 'ContinueButton', 'StartButton', 'UnlockButton', 'LeaveButton', 'RequestButton' }
-local DROPDOWN_KEYS = { 'Dropdown', 'DropDown', 'FilterDropdown', 'SelectionDropdown', 'CategoryDropdown' }
+local BUTTON_KEYS = { 'CancelButton', 'AcceptButton', 'ResetButton', 'SaveButton' }
+local DROPDOWN_KEYS = { 'Dropdown', 'FilterDropdown' }
 local FONT_DEPTH = 2
-local MODEL_CONTROL_KEYS = { 'zoomInButton', 'zoomOutButton', 'rotateLeftButton', 'rotateRightButton', 'resetButton' }
-local MODEL_CONTROL_INSET = 4
 
-local OPTIONS_INSETS = { left = -170, right = -8, top = -8, bottom = -8 }
-local CAMERA_BUTTON_INSET = 6
-
-local customizeRows = 0
+local function SkinPictureButton(button, context, inset)
+	context.Fade(button.NormalTexture)
+	context.Fade(button.PushedTexture)
+	context.Shell(button, inset)
+end
 
 local function SkinCustomizeRow(row, context)
 	Skin.TipFont(row.Label, 'label')
@@ -22,6 +22,7 @@ local function SkinCustomizeRow(row, context)
 		context.CheckBox(row.Button)
 		return
 	end
+
 	if row.Dropdown then
 		local details = row.Dropdown.SelectionDetails
 		context.Dropdown(row.Dropdown, true)
@@ -36,24 +37,25 @@ local function SkinCustomizeRow(row, context)
 	context.FadeRegions(row.IncrementButton)
 end
 
+local skinnedRows = 0
+
 local function SkinCustomizeOptions(customize, context)
-	local options = customize.Options
-	local count = options:GetNumChildren()
-	if count ~= customizeRows then
-		customizeRows = count
-		for _, row in ipairs({ options:GetChildren() }) do SkinCustomizeRow(row, context) end
+	local rows = customize.Options:GetNumChildren()
+	if rows ~= skinnedRows then
+		skinnedRows = rows
+		for _, row in ipairs({ customize.Options:GetChildren() }) do SkinCustomizeRow(row, context) end
 	end
+
+	-- Blizzard puts its own colors back on every pick
 	for row in customize.dropdownPool:EnumerateActive() do
 		local details = row.Dropdown.SelectionDetails
-		BUI.Painter.Text(details.SelectionNumber, 'skinLabel')
-		BUI.Painter.Text(details.SelectionName, 'skinText')
+		Painter.Text(details.SelectionNumber, 'skinLabel')
+		Painter.Text(details.SelectionName, 'skinText')
 	end
 end
 
 local function SkinCameraButton(button, context)
-	context.Fade(button.NormalTexture)
-	context.Fade(button.PushedTexture)
-	context.Shell(button, CAMERA_BUTTON_INSET)
+	SkinPictureButton(button, context, 6)
 	Skin.HoverEdge(button)
 end
 
@@ -63,48 +65,80 @@ local function SkinBarberShop(_, context)
 		customize._buiCustomizeHooked = true
 		context.Hook(customize, 'UpdateOptionButtons', function() SkinCustomizeOptions(customize, context) end)
 	end
-	context.Shell(customize.Options, OPTIONS_INSETS)
-	customizeRows = 0
+
+	context.Shell(customize.Options, { left = -170, right = -8, top = -8, bottom = -8 })
+	skinnedRows = 0
 	SkinCustomizeOptions(customize, context)
 	for _, button in ipairs(customize.SmallButtons.ControlButtons) do SkinCameraButton(button, context) end
 	SkinCameraButton(customize.RandomizeAppearanceButton, context)
 end
 
+local MODEL_BUTTON_KEYS = { 'zoomInButton', 'zoomOutButton', 'rotateLeftButton', 'rotateRightButton', 'resetButton' }
+
 local function SkinHousingPreview(frame, context)
 	local preview = frame.ModelPreview
 	if not preview then return end
 	context.FadeRegions(preview)
-	local controls = preview.ModelSceneControls
-	for index = 1, #MODEL_CONTROL_KEYS do
-		local button = controls[MODEL_CONTROL_KEYS[index]]
-		context.Fade(button.NormalTexture)
-		context.Fade(button.PushedTexture)
-		context.Shell(button, MODEL_CONTROL_INSET)
-	end
+	for _, key in ipairs(MODEL_BUTTON_KEYS) do SkinPictureButton(preview.ModelSceneControls[key], context, 4) end
 	Skin.TipPageButtons(preview.VariantLeftButton, preview.VariantRightButton)
 	Skin.TipFaceTree(preview, FONT_DEPTH)
 	context.Title(preview.NameContainer.Name)
 end
 
-local CHOICE_ART = { 'Background', 'NineSlice', 'BorderOverlay' }
-local choiceHooked = false
+local function SkinCurrencyTransfer(frame, context)
+	local content = frame.Content
+	local amount = content.AmountSelector
+	context.FadeArt(content)
+	context.Button(content.ConfirmButton)
+	context.Button(content.CancelButton)
+	context.Dropdown(content.SourceSelector.Dropdown)
+	context.Button(amount.MaxQuantityButton)
+	context.EditBox(amount.InputBox)
+	amount.InputBox:SetHeight(amount.MaxQuantityButton:GetHeight())
+	amount.MaxQuantityButton:SetPoint('RIGHT', amount.InputBox, 'LEFT', -2, 0)
+end
 
-local function SkinChoiceButtons(container, context)
-	if not container or not container.buttonFramePool then return end
-	for buttonFrame in container.buttonFramePool:EnumerateActive() do context.Button(buttonFrame.Button) end
+local function SkinTabard(_, context)
+	for index = 1, 5 do
+		local name = 'TabardFrameCustomization' .. index
+		context.FadeRegions(_G[name])
+		context.Card(_G[name])
+		Skin.TipFont(_G[name .. 'Text'], 'body')
+		Skin.TipPageButtons(_G[name .. 'LeftButton'], _G[name .. 'RightButton'])
+	end
+	context.FadeRegions(TabardFrameCustomizationFrame)
+	context.FadeArt(TabardFrameCostFrame)
+	context.Shell(TabardFrameCostFrame)
+	context.FadeArt(TabardFrameMoneyInset)
+	context.Shell(TabardFrameMoneyInset)
+	context.FadeRegions(TabardFrameMoneyBg)
+	context.Button(TabardFrameAcceptButton)
+	context.Button(TabardFrameCancelButton)
+	Skin.TipPageButtons(TabardCharacterModelRotateLeftButton, TabardCharacterModelRotateRightButton)
+	context.Title(TabardFrameNameText)
+	context.Body(TabardFrameGreetingText)
+end
+
+local CHOICE_ART = { 'Background', 'NineSlice', 'BorderOverlay' }
+
+local function SkinChoiceButtons(holder, context)
+	if not holder or not holder.buttonFramePool then return end
+	for buttonFrame in holder.buttonFramePool:EnumerateActive() do context.Button(buttonFrame.Button) end
 end
 
 local function PaintPlayerChoice(frame, context)
-	for index = 1, #CHOICE_ART do context.Fade(frame[CHOICE_ART[index]]) end
+	for _, key in ipairs(CHOICE_ART) do context.Fade(frame[key]) end
 	context.FadeRegions(frame.Title)
 	context.Title(frame.Title.Text)
 	SkinChoiceButtons(frame.OptionButtonsContainer, context)
 	for option in frame.optionPools:EnumerateActive() do SkinChoiceButtons(option.OptionButtonsContainer, context) end
 end
 
+local isChoiceHooked = false
+
 local function SkinPlayerChoice(frame, context)
-	if not choiceHooked then
-		choiceHooked = true
+	if not isChoiceHooked then
+		isChoiceHooked = true
 		context.Hook(frame, 'SetupOptions', function() PaintPlayerChoice(frame, context) end)
 	end
 	context.Shell(frame)
@@ -112,39 +146,14 @@ local function SkinPlayerChoice(frame, context)
 	PaintPlayerChoice(frame, context)
 end
 
-local TABARD_ROWS = 5
-local TABARD_BOXES = { 'TabardFrameCostFrame', 'TabardFrameMoneyInset' }
-
-local function SkinTabard(_, context)
-	for index = 1, TABARD_ROWS do
-		local name = 'TabardFrameCustomization' .. index
-		local row = _G[name]
-		context.FadeRegions(row)
-		context.Card(row)
-		Skin.TipFont(_G[name .. 'Text'], 'body')
-		Skin.TipPageButtons(_G[name .. 'LeftButton'], _G[name .. 'RightButton'])
-	end
-	context.FadeRegions(_G.TabardFrameCustomizationFrame)
-	for _, boxName in ipairs(TABARD_BOXES) do
-		local box = _G[boxName]
-		context.FadeArt(box)
-		context.Shell(box)
-	end
-	context.FadeRegions(_G.TabardFrameMoneyBg)
-	context.Button(_G.TabardFrameAcceptButton)
-	context.Button(_G.TabardFrameCancelButton)
-	Skin.TipPageButtons(_G.TabardCharacterModelRotateLeftButton, _G.TabardCharacterModelRotateRightButton)
-	context.Title(_G.TabardFrameNameText)
-	context.Body(_G.TabardFrameGreetingText)
-end
-
+-- skin does the whole window, extra comes after the usual pieces
 local WINDOWS = {
 	{
 		id = 'petstable',
 		name = 'Pet Stable',
 		description = 'The stable master window where you swap and rename pets.',
 		icon = 'Interface/Icons/Ability_Hunter_BeastCall',
-		frames = { 'StableFrame', 'PetStableFrame' },
+		frames = { 'StableFrame' },
 	},
 	{
 		id = 'playerchoice',
@@ -183,18 +192,7 @@ local WINDOWS = {
 		description = 'The Warband currency transfer dialog.',
 		icon = 'Interface/Icons/INV_Misc_Coin_02',
 		frames = { 'CurrencyTransferMenu' },
-		extra = function(frame, context)
-			local content = frame.Content
-			local amount = content.AmountSelector
-			context.FadeArt(content)
-			context.Button(content.ConfirmButton)
-			context.Button(content.CancelButton)
-			context.Dropdown(content.SourceSelector.Dropdown)
-			context.Button(amount.MaxQuantityButton)
-			context.EditBox(amount.InputBox)
-			amount.InputBox:SetHeight(amount.MaxQuantityButton:GetHeight())
-			amount.MaxQuantityButton:SetPoint('RIGHT', amount.InputBox, 'LEFT', -2, 0)
-		end,
+		extra = SkinCurrencyTransfer,
 	},
 	{
 		id = 'housing',
@@ -275,35 +273,33 @@ local WINDOWS = {
 	},
 }
 
-local function SkinWindow(entry, frame, context)
-	if entry.fullscreen then
+local function SkinPieces(frame, keys, SkinPiece)
+	for _, key in ipairs(keys) do SkinPiece(frame[key]) end
+end
+
+local function SkinWindow(window, frame, context)
+	if window.fullscreen then
 		Skin.HideHelpButtons(frame)
 	else
 		context.FadeKeys(frame, ART_KEYS)
 		Skin.TipFaceTree(frame, FONT_DEPTH)
 		context.Chrome(frame)
 	end
-	for index = 1, #CLOSE_KEYS do context.Close(frame[CLOSE_KEYS[index]]) end
-	for index = 1, #SCROLL_KEYS do context.ScrollBar(frame[SCROLL_KEYS[index]]) end
-	for index = 1, #BUTTON_KEYS do context.Button(frame[BUTTON_KEYS[index]]) end
-	for index = 1, #DROPDOWN_KEYS do context.Dropdown(frame[DROPDOWN_KEYS[index]]) end
-	if entry.extra then entry.extra(frame, context) end
+	context.Close(frame.CloseButton)
+	SkinPieces(frame, SCROLL_KEYS, context.ScrollBar)
+	SkinPieces(frame, BUTTON_KEYS, context.Button)
+	SkinPieces(frame, DROPDOWN_KEYS, context.Dropdown)
+	if window.extra then window.extra(frame, context) end
 end
 
-for _, entry in ipairs(WINDOWS) do
-	local context = Skin.Define(entry.id, {
-		name = entry.name,
-		description = entry.description,
-		icon = entry.icon,
-		legacy = entry.legacy,
-		newLook = entry.newLook,
-	})
+for _, window in ipairs(WINDOWS) do
+	local context = Skin.Define(window.id, window)
 	local function SkinFrame(frame)
-		if entry.skin then
-			entry.skin(frame, context)
+		if window.skin then
+			window.skin(frame, context)
 		else
-			SkinWindow(entry, frame, context)
+			SkinWindow(window, frame, context)
 		end
 	end
-	for _, frameName in ipairs(entry.frames) do context.Window(frameName, { skin = SkinFrame }) end
+	for _, name in ipairs(window.frames) do context.Window(name, { skin = SkinFrame }) end
 end

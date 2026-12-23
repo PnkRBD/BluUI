@@ -289,7 +289,6 @@ function UnitFrames.PaintSampleCast(frame)
 	local cast = casts[frame]
 	if not cast then return false end
 	local castbar = frame.Castbar
-	local showIcon = BUI.CastBar.GetSettings(frame.unitType).showIcon
 	castbar.holdTime = FOREVER
 	castbar:SetMinMaxValues(0, 100)
 	castbar:SetValue(cast.value)
@@ -298,10 +297,8 @@ function UnitFrames.PaintSampleCast(frame)
 	castbar.Time:SetFormattedText('%.1f', cast.value / CAST_SPEED)
 	castbar.Time:Show()
 	castbar.Icon:SetTexture(Pick(CAST_ICONS, cast.index))
-	castbar.Icon:SetShown(showIcon)
-	castbar._iconFrame:SetShown(showIcon)
 	castbar:Show()
-	castbar._container:Show()
+	castbar.box:Show()
 	return true
 end
 
@@ -314,8 +311,7 @@ end
 local function HideCast(frame)
 	if not casts[frame] then return end
 	casts[frame] = nil
-	frame.Castbar.holdTime = 0
-	BUI.CastBar.HideQuietly(frame.Castbar)
+	BUI.CastBar.Hide(frame.Castbar)
 end
 
 local function PaintFrame(frame)

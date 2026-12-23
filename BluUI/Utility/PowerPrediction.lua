@@ -3,128 +3,90 @@ local _, BUI = ...
 local PowerPrediction = {}
 BUI.PowerPrediction = PowerPrediction
 
-local instances = {}
-local instanceForBar = {}
-local listenersStarted = false
-
 local CAST_EVENTS = {
-    'UNIT_SPELLCAST_START', 'UNIT_SPELLCAST_STOP', 'UNIT_SPELLCAST_INTERRUPTED',
-    'UNIT_SPELLCAST_CHANNEL_START', 'UNIT_SPELLCAST_CHANNEL_STOP',
+	'UNIT_SPELLCAST_START', 'UNIT_SPELLCAST_STOP', 'UNIT_SPELLCAST_INTERRUPTED',
+	'UNIT_SPELLCAST_CHANNEL_START', 'UNIT_SPELLCAST_CHANNEL_STOP',
 }
 
-local function ApplyAnchors(instance)
-    local predict = instance.bar
-    local parent  = instance.parent
-    predict:ClearAllPoints()
-    predict:SetPoint('TOP',    parent, 'TOP',    0, 0)
-    predict:SetPoint('BOTTOM', parent, 'BOTTOM', 0, 0)
-    local parentTexture = parent:GetStatusBarTexture()
-    instance.anchorTexture = parentTexture
-    if parentTexture then
-        predict:SetPoint('RIGHT', parentTexture, 'RIGHT')
-    else
-        predict:SetPoint('RIGHT', parent, 'RIGHT')
-    end
-    local width = parent:GetWidth()
-    predict:SetWidth(width > 0 and width or 200)
+local predictions = {}
+local active = {}
+
+-- hangs off the end of the filled part and eats backwards into it
+local function Place(prediction)
+	local bar, parent = prediction.bar, prediction.parent
+	local fill = parent:GetStatusBarTexture()
+	prediction.fill = fill
+	bar:ClearAllPoints()
+	bar:SetPoint('TOP', parent)
+	bar:SetPoint('BOTTOM', parent)
+	bar:SetPoint('RIGHT', fill or parent)
+
+	-- 200 until the parent has a real size, OnSizeChanged brings us back
+	local width = parent:GetWidth()
+	bar:SetWidth(width > 0 and width or 200)
 end
 
-local function UpdateInstance(instance)
-    if not instance.enabled() then instance.bar:Hide(); return end
-
-    if instance.anchorTexture ~= instance.parent:GetStatusBarTexture() then ApplyAnchors(instance) end
-
-    local _, _, _, _, _, _, _, _, spellID = UnitCastingInfo('player')
-    if not spellID then
-        local channelName
-        channelName, _, _, _, _, _, _, spellID = UnitChannelInfo('player')
-    end
-    if not spellID then instance.bar:Hide(); return end
-
-    local costs = C_Spell.GetSpellPowerCost(spellID)
-    if not costs or #costs == 0 then instance.bar:Hide(); return end
-
-    local powerType = instance.powerType
-    if type(powerType) == 'function' then powerType = powerType() end
-    if powerType == nil then powerType = UnitPowerType('player') end
-
-    local checkRequiredAura = #costs > 1
-    for _, costInfo in ipairs(costs) do
-        if (not checkRequiredAura) or costInfo.hasRequiredAura then
-            if costInfo.type == powerType and costInfo.cost > 0 then
-                local maxPower = UnitPowerMax('player', powerType)
-                if maxPower > 0 then
-                    instance.bar:SetMinMaxValues(0, maxPower)
-                    instance.bar:SetValue(costInfo.cost)
-                    instance.bar:Show()
-                    return
-                end
-            end
-        end
-    end
-    instance.bar:Hide()
+local function CostOf(spellID, powerType)
+	local costs = C_Spell.GetSpellPowerCost(spellID) or {}
+	for _, cost in ipairs(costs) do
+		-- more than one cost means it depends on the form or buff you're in
+		local applies = #costs == 1 or cost.hasRequiredAura
+		if applies and cost.type == powerType and cost.cost > 0 then return cost.cost end
+	end
 end
 
-local function UpdateAll()
-    for _, instance in ipairs(instances) do
-        if instance.active then UpdateInstance(instance) end
-    end
+local function Update(prediction)
+	local bar = prediction.bar
+	if not prediction.enabled() then return bar:Hide() end
+	if prediction.fill ~= prediction.parent:GetStatusBarTexture() then Place(prediction) end
+
+	local spellID = select(9, UnitCastingInfo('player')) or select(8, UnitChannelInfo('player'))
+	if not spellID then return bar:Hide() end
+
+	local powerType = prediction.powerType and prediction.powerType() or UnitPowerType('player')
+	local cost = CostOf(spellID, powerType)
+	local maxPower = cost and UnitPowerMax('player', powerType)
+	if not cost or maxPower <= 0 then return bar:Hide() end
+
+	bar:SetMinMaxValues(0, maxPower)
+	bar:SetValue(cost)
+	bar:Show()
 end
 
-local function SyncListeners()
-    local wanted = false
-    for _, instance in ipairs(instances) do
-        if instance.active then
-            wanted = true
-            break
-        end
-    end
-    if wanted == listenersStarted then return end
-    listenersStarted = wanted
-    if not wanted then
-        BUI.Events:UnregisterAll('PowerPredict')
-        return
-    end
-    for _, event in ipairs(CAST_EVENTS) do
-        BUI.Events:RegisterUnit(event, 'player', 'PowerPredict', UpdateAll)
-    end
+local function UpdateActive()
+	for prediction in pairs(active) do Update(prediction) end
 end
 
-function PowerPrediction.SetActive(predict, active)
-    local instance = instanceForBar[predict]
-    active = active and true or false
-    if instance.active == active then return end
-    instance.active = active
-    if not active then predict:Hide() end
-    SyncListeners()
+function PowerPrediction.SetActive(bar, wanted)
+	local prediction = predictions[bar]
+	wanted = wanted and true or nil
+	if active[prediction] == wanted then return end
+
+	local wasListening = next(active) ~= nil
+	active[prediction] = wanted
+	if not wanted then bar:Hide() end
+	if not next(active) then
+		BUI.Events:UnregisterAll('PowerPredict')
+	elseif not wasListening then
+		for _, event in ipairs(CAST_EVENTS) do BUI.Events:RegisterUnit(event, 'player', 'PowerPredict', UpdateActive) end
+	end
 end
 
-function PowerPrediction.Restyle(predict, texture, red, green, blue, alpha)
-    predict:SetStatusBarTexture(texture)
-    predict:GetStatusBarTexture():SetTexCoord(0.01, 0.99, 0.01, 0.99)
-    predict:SetStatusBarColor(red, green, blue, alpha)
+function PowerPrediction.Restyle(bar, texture, red, green, blue, alpha)
+	bar:SetStatusBarTexture(texture)
+	bar:GetStatusBarTexture():SetTexCoord(0.01, 0.99, 0.01, 0.99)
+	bar:SetStatusBarColor(red, green, blue, alpha)
 end
 
-function PowerPrediction.Attach(parentBar, options)
-    local predict = CreateFrame('StatusBar', nil, parentBar)
-    predict:SetReverseFill(true)
-    predict:SetFrameLevel(parentBar:GetFrameLevel() + 1)
-    predict:Hide()
+function PowerPrediction.Attach(parent, options)
+	local bar = CreateFrame('StatusBar', nil, parent)
+	bar:SetReverseFill(true)
+	bar:SetFrameLevel(parent:GetFrameLevel() + 1)
+	bar:Hide()
 
-    local instance = {
-        bar       = predict,
-        parent    = parentBar,
-        enabled   = options.enabled,
-        powerType = options.powerType,
-        active    = options.active ~= false,
-    }
-    instances[#instances + 1] = instance
-    instanceForBar[predict] = instance
-    SyncListeners()
-
-    ApplyAnchors(instance)
-
-    parentBar:HookScript('OnSizeChanged', function() ApplyAnchors(instance) end)
-
-    return predict
+	local prediction = { bar = bar, parent = parent, enabled = options.enabled, powerType = options.powerType }
+	predictions[bar] = prediction
+	Place(prediction)
+	parent:HookScript('OnSizeChanged', function() Place(prediction) end)
+	return bar
 end

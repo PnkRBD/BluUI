@@ -61,7 +61,7 @@ function UnitFrames.FitAnchoredHeight(frame)
 	UnitFrames.ApplyPosition(frame)
 	LayoutBars(frame, unitSettings, height)
 	FitNameWidth(frame)
-	if frame.Castbar then BUI.CastBar.RepositionCastbar(frame, frame.unitType) end
+	if frame.Castbar then BUI.CastBar.Reposition(frame) end
 end
 
 local function StyleBackground(frame, settings)
@@ -174,15 +174,6 @@ local function StyleIcons(frame, settings, unitSettings)
 	PlaceGroupIcon(frame, frame.AssistantIndicator, settings)
 end
 
-local function StyleCastbar(frame)
-	if not frame.Castbar then return end
-	if frame.bossIndex then
-		BUI.CastBar.ApplyBossCastbar(frame, frame.bossIndex)
-	else
-		BUI.CastBar.ApplyCastbar(frame, frame.unitType)
-	end
-end
-
 function UnitFrames.ApplySettings(frame)
 	local settings, unitSettings = UnitFrames.GetSettings(), UnitFrames.GetUnitSettings(frame.unitType)
 	local width, height = FrameSize(unitSettings)
@@ -203,7 +194,7 @@ function UnitFrames.ApplySettings(frame)
 	StyleAbsorbs(frame, settings)
 	StyleTexts(frame, settings, unitSettings)
 	StyleIcons(frame, settings, unitSettings)
-	StyleCastbar(frame)
+	if frame.Castbar then BUI.CastBar.Apply(frame) end
 	if frame.bossIndex and not frame.staged then UnitFrames.ApplyBossOutlines(frame) end
 
 	if frame.frozen then return end

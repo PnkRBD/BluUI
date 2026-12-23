@@ -1,17 +1,17 @@
 local _, BUI = ...
 
-local InCombatLockdown = InCombatLockdown
-
 local SecureRelay = {}
 BUI.SecureRelay = SecureRelay
 
-local BUTTON_SUFFIX = { LeftButton = '1', RightButton = '2' }
-local ACTION_KEY = { macro = 'macrotext', click = 'clickbutton' }
+local CLICK_NUMBER = { LeftButton = '1', RightButton = '2' }
+local VALUE_ATTRIBUTE = { macro = 'macrotext', click = 'clickbutton' }
 local LEVEL_ABOVE = 20
 local HIDE_IN_COMBAT = [[ if name == 'state-combat' and value == '1' then self:Hide() end ]]
 
+-- one invisible secure button for everybody, it sits on top of whatever the mouse is over
+local relay
+local current
 local specs = setmetatable({}, { __mode = 'k' })
-local relay, current, propagates
 
 local function RunScript(host, script, ...)
 	local handler = host:GetScript(script)
@@ -19,61 +19,52 @@ local function RunScript(host, script, ...)
 end
 
 local function Release()
-	if not relay or InCombatLockdown() then return end
-	relay:Hide()
+	if not InCombatLockdown() then relay:Hide() end
 end
 
-local function RelayEnter()
-	if current and not propagates then RunScript(current, 'OnEnter') end
-end
-
-local function RelayLeave()
-	local host = current
-	Release()
-	if host and not propagates then RunScript(host, 'OnLeave') end
-end
-
-local function Configure(spec, host)
+local function ClearClicks()
 	relay:SetAttribute('type1', nil)
 	relay:SetAttribute('type2', nil)
+end
+
+local function SetClick(host)
+	ClearClicks()
+	local spec = specs[host]
 	local kind, value = spec.action(host)
 	if not kind or not value then return false end
-	local suffix = BUTTON_SUFFIX[spec.button or 'LeftButton']
-	relay:SetAttribute('type' .. suffix, kind)
-	relay:SetAttribute(ACTION_KEY[kind] .. suffix, value)
+	local number = CLICK_NUMBER[spec.button or 'LeftButton']
+	relay:SetAttribute('type' .. number, kind)
+	relay:SetAttribute(VALUE_ATTRIBUTE[kind] .. number, value)
 	return true
 end
 
-local function RelayPreClick()
-	local host = current
-	if host and specs[host].fresh and not InCombatLockdown() then Configure(specs[host], host) end
+local function Refresh(host)
+	if current ~= host or InCombatLockdown() then return end
+	if not SetClick(host) then Release() end
 end
 
-local function RelayClick(_, button, down)
+local function OnPreClick()
+	if current and specs[current].fresh and not InCombatLockdown() then SetClick(current) end
+end
+
+local function OnPostClick(_, button, down)
 	local host = current
 	if not host or down then return end
 	local spec = specs[host]
 	RunScript(host, spec.forward or 'OnClick', button)
-	if spec.fresh then SecureRelay.Refresh(host) end
+	if spec.fresh then Refresh(host) end
 end
 
-local function RelayDragStart()
-	local host = current
-	if not host or not host:GetScript('OnDragStart') then return end
-	relay:SetAttribute('type1', nil)
-	relay:SetAttribute('type2', nil)
-	RunScript(host, 'OnDragStart')
+local function OnDragStart()
+	if not current or not current:GetScript('OnDragStart') then return end
+	ClearClicks()
+	RunScript(current, 'OnDragStart')
 end
 
-local function RelayDragStop()
-	local host = current
-	if not host or not host:GetScript('OnDragStop') then return end
-	RunScript(host, 'OnDragStop')
+local function OnDragStop()
+	if not current or not current:GetScript('OnDragStop') then return end
+	RunScript(current, 'OnDragStop')
 	Release()
-end
-
-local function RelayHidden()
-	current = nil
 end
 
 local function Build()
@@ -81,21 +72,19 @@ local function Build()
 	relay:RegisterForClicks('AnyDown', 'AnyUp')
 	relay:SetAttribute('useOnKeyDown', false)
 	relay:RegisterForDrag('LeftButton')
-	propagates = relay.SetPropagateMouseMotion ~= nil
-	if propagates then relay:SetPropagateMouseMotion(true) end
+	relay:SetPropagateMouseMotion(true)
 	relay:SetAttribute('_onattributechanged', HIDE_IN_COMBAT)
 	RegisterAttributeDriver(relay, 'state-combat', '[combat] 1; 0')
-	relay:SetScript('OnEnter', RelayEnter)
-	relay:SetScript('OnLeave', RelayLeave)
-	relay:SetScript('PreClick', RelayPreClick)
-	relay:SetScript('PostClick', RelayClick)
-	relay:SetScript('OnDragStart', RelayDragStart)
-	relay:SetScript('OnDragStop', RelayDragStop)
-	relay:HookScript('OnHide', RelayHidden)
+	relay:SetScript('OnLeave', Release)
+	relay:SetScript('PreClick', OnPreClick)
+	relay:SetScript('PostClick', OnPostClick)
+	relay:SetScript('OnDragStart', OnDragStart)
+	relay:SetScript('OnDragStop', OnDragStop)
+	relay:HookScript('OnHide', function() current = nil end)
 	relay:Hide()
 end
 
-local function Place(spec, host)
+local function PlaceOver(host)
 	local left, bottom, width, height = host:GetRect()
 	if not left or width <= 0 or height <= 0 then return false end
 	local scale = host:GetEffectiveScale() / UIParent:GetEffectiveScale()
@@ -103,35 +92,28 @@ local function Place(spec, host)
 	relay:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', left * scale, bottom * scale)
 	relay:SetSize(width * scale, height * scale)
 	relay:SetFrameStrata(host:GetFrameStrata())
-	relay:SetFrameLevel(host:GetFrameLevel() + (spec.level or LEVEL_ABOVE))
+	relay:SetFrameLevel(host:GetFrameLevel() + (specs[host].level or LEVEL_ABOVE))
 	return true
 end
 
-local function HostEnter(host)
+local function OnHostEnter(host)
 	if InCombatLockdown() or current == host then return end
-	local spec = specs[host]
-	if not spec then return end
 	if not relay then Build() end
-	if not Configure(spec, host) or not Place(spec, host) then return end
+	if not SetClick(host) or not PlaceOver(host) then return end
 	current = host
 	relay:Show()
 end
 
-local function HostHidden(host)
+local function OnHostHide(host)
 	if current == host then Release() end
 end
 
 function SecureRelay.Attach(host, spec)
-	local hooked = specs[host] ~= nil
+	local isHooked = specs[host] ~= nil
 	specs[host] = spec
-	if hooked then return end
-	host:HookScript('OnEnter', HostEnter)
-	host:HookScript('OnHide', HostHidden)
-end
-
-function SecureRelay.Refresh(host)
-	if current ~= host or InCombatLockdown() then return end
-	if not Configure(specs[host], host) then Release() end
+	if isHooked then return end
+	host:HookScript('OnEnter', OnHostEnter)
+	host:HookScript('OnHide', OnHostHide)
 end
 
 function SecureRelay.Slash(command)

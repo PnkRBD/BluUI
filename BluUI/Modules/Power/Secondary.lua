@@ -83,17 +83,17 @@ local function CountRunes()
 end
 
 local function MaelstromStacks()
-	return Tools.GetAuraStacks('player', 344179) or 0, 10
+	return Tools.GetAuraStacks(344179) or 0, 10
 end
 
 local function IcicleStacks()
-	return Tools.GetAuraStacks('player', 205473) or 0, C_Spell.GetSpellMaxCumulativeAuraApplications(205473) or 5
+	return Tools.GetAuraStacks(205473) or 0, C_Spell.GetSpellMaxCumulativeAuraApplications(205473) or 5
 end
 
 -- one of two buffs, whichever is up
 local function DevourerFragments()
-	local stacks = Tools.GetAuraStacks('player', 1225789) or 0
-	if stacks == 0 then stacks = Tools.GetAuraStacks('player', 1227702) or 0 end
+	local stacks = Tools.GetAuraStacks(1225789) or 0
+	if stacks == 0 then stacks = Tools.GetAuraStacks(1227702) or 0 end
 	return stacks, C_SpellBook.IsSpellKnown(1247534) and 35 or 50
 end
 

@@ -1,226 +1,173 @@
 local _, BUI = ...
+
 local Pixel = BUI.Pixel
+local Events = BUI.Events
+local BUILib = BUI.BUILibClient
 
 local CombatLogging = {}
 BUI.CombatLogging = CombatLogging
 
-local MODULE_KEY = 'CombatLogging'
-local INDICATOR_KEY = 'CombatLogging.Indicator'
-local FRAME_NAME = 'BUI_CombatLogIndicator'
+local DOT_SIZE = 12
+local DOT_GAP = 5
 
-local DIFFICULTY_MYTHIC_KEYSTONE = 8
-local DIFFICULTY_MYTHIC_DUNGEON  = 23
-local DIFFICULTY_DELVE           = 208
+-- which switch decides, by the kind of place. dungeons and scenarios go by difficulty
+local SWITCHES = { raid = 'raids', arena = 'arenas', pvp = 'battlegrounds', party = 'otherDungeons' }
+local DIFFICULTY_SWITCHES = {
+	party = { [8] = 'mythicPlus', [23] = 'mythicPlus' },
+	scenario = { [208] = 'delves' },
+}
 
-local frame, labelText
+local indicator
 
-local function GetConfig()
+local function Settings()
 	return BUI.GetDB().combatLogging
 end
 
-local function DesiredLoggingState()
-	local config = GetConfig()
-	if not config.enabled then return false end
-	local _, instanceType, difficultyID = GetInstanceInfo()
-	if instanceType == 'raid' then return config.raids == true end
-	if instanceType == 'party' then
-		if difficultyID == DIFFICULTY_MYTHIC_KEYSTONE or difficultyID == DIFFICULTY_MYTHIC_DUNGEON then
-			return config.mythicPlus == true
-		end
-		return config.otherDungeons == true
-	end
-	if instanceType == 'arena' then return config.arenas == true end
-	if instanceType == 'pvp' then return config.battlegrounds == true end
-	if instanceType == 'scenario' then
-		return difficultyID == DIFFICULTY_DELVE and config.delves == true
-	end
-	return false
-end
-
-local function DescribeLocation()
-	local name, _, _, difficultyName = GetInstanceInfo()
-	if difficultyName ~= '' then
-		return name .. ' - ' .. difficultyName
-	end
-	return name
+local function WantsLog()
+	local _, place, difficulty = GetInstanceInfo()
+	local special = DIFFICULTY_SWITCHES[place]
+	local switch = special and special[difficulty] or SWITCHES[place]
+	return switch ~= nil and Settings()[switch]
 end
 
 local function Announce(active)
-	local config = GetConfig()
-	if not config.chatMessage then return end
-	if active then
-		BUI.Print('Combat logging |cff40ff40ON|r (' .. DescribeLocation() .. ')')
-	else
+	if not Settings().chatMessage then return end
+	if not active then
 		BUI.Print('Combat logging |cffff4040OFF|r')
+		return
 	end
+	local name, _, _, difficulty = GetInstanceInfo()
+	if difficulty ~= '' then name = name .. ' - ' .. difficulty end
+	BUI.Print(('Combat logging |cff40ff40ON|r (%s)'):format(name))
 end
 
-local function BuildFrame()
-	local BUILib = BluUI.BUILibClient
+local function BuildDot()
+	local dot = CreateFrame('Frame', nil, indicator)
+	dot:SetSize(Pixel.Scale(DOT_SIZE), Pixel.Scale(DOT_SIZE))
+	dot:SetPoint('LEFT')
+	local fill = dot:CreateTexture(nil, 'ARTWORK')
+	fill:SetTexture(BUILib.GetLibMedia('round6'))
+	fill:SetVertexColor(1, 0.25, 0.25)
+	fill:SetAllPoints()
+	local edge = dot:CreateTexture(nil, 'ARTWORK', nil, 1)
+	edge:SetTexture(BUILib.GetLibMedia('outline6'))
+	edge:SetVertexColor(0, 0, 0)
+	edge:SetAllPoints()
 
-	frame = CreateFrame('Frame', FRAME_NAME, UIParent)
-	frame:SetFrameStrata('MEDIUM')
-	frame:SetFrameLevel(10)
-	frame:SetClampedToScreen(true)
-	frame:Hide()
-
-	local dotHolder = CreateFrame('Frame', nil, frame)
-	dotHolder:SetSize(Pixel.Scale(12), Pixel.Scale(12))
-	dotHolder:SetPoint('LEFT', frame, 'LEFT', 0, 0)
-
-	local dotTexture = dotHolder:CreateTexture(nil, 'ARTWORK')
-	dotTexture:SetTexture(BUILib.GetLibMedia('round6'))
-	dotTexture:SetVertexColor(1, 0.25, 0.25, 1)
-	dotTexture:SetAllPoints(dotHolder)
-
-	local dotBorder = dotHolder:CreateTexture(nil, 'ARTWORK', nil, 1)
-	dotBorder:SetTexture(BUILib.GetLibMedia('outline6'))
-	dotBorder:SetVertexColor(0, 0, 0, 1)
-	dotBorder:SetAllPoints(dotHolder)
-
-	local pulse = dotHolder:CreateAnimationGroup()
+	local pulse = dot:CreateAnimationGroup()
 	pulse:SetLooping('BOUNCE')
 	local fade = pulse:CreateAnimation('Alpha')
 	fade:SetFromAlpha(1)
 	fade:SetToAlpha(0.1)
 	fade:SetDuration(0.55)
 	pulse:Play()
+	return dot
+end
 
-	labelText = frame:CreateFontString(nil, 'OVERLAY')
-	labelText:SetPoint('LEFT', dotHolder, 'RIGHT', Pixel.Scale(5), 0)
+local function BuildIndicator()
+	indicator = CreateFrame('Frame', 'BUI_CombatLogIndicator', UIParent)
+	indicator:SetFrameStrata('MEDIUM')
+	indicator:SetFrameLevel(10)
+	indicator:SetClampedToScreen(true)
+	indicator.text = indicator:CreateFontString(nil, 'OVERLAY')
+	indicator.text:SetPoint('LEFT', BuildDot(), 'RIGHT', Pixel.Scale(DOT_GAP), 0)
 
-	BUI.Dragging.MakeDraggable(frame, {
+	BUI.Dragging.MakeDraggable(indicator, {
 		showHint = true,
 		showUnlockedBg = true,
-		isLocked = function() return not GetConfig().showAnchor end,
-		onRightClick = function()
-			GetConfig().showAnchor = false
-			CombatLogging.Refresh()
-		end,
+		isLocked = function() return not Settings().showAnchor end,
+		onRightClick = CombatLogging.ToggleAnchor,
 		onPositionChanged = function(x, y)
-			local config = GetConfig()
-			config.posX, config.posY = x, y
+			local settings = Settings()
+			settings.posX, settings.posY = x, y
 		end,
 	})
 end
 
-local function ApplyStyle()
-	Pixel.ApplyFont(labelText, 13, BUI.GetGlobalFont(), BUI.GetFontOutline())
-	labelText:SetText('LIVE')
-	labelText:SetTextColor(1, 1, 1, 1)
-	local width = Pixel.Scale(12) + Pixel.Scale(5) + labelText:GetStringWidth()
-	frame:SetSize(width, Pixel.Scale(16))
-end
-
-local function ApplyPosition()
-	local config = GetConfig()
-	frame:ClearAllPoints()
-	frame:SetPoint('CENTER', UIParent, 'CENTER', config.posX, config.posY)
-end
-
-local function ShouldShowIndicator()
-	local config = GetConfig()
-	return config.showAnchor or (config.showIndicator and LoggingCombat())
+local function StyleIndicator()
+	local settings, text = Settings(), indicator.text
+	Pixel.ApplyFont(text, 13)
+	text:SetText('LIVE')
+	indicator:SetSize(Pixel.Scale(DOT_SIZE) + Pixel.Scale(DOT_GAP) + text:GetStringWidth(), Pixel.Scale(16))
+	indicator:ClearAllPoints()
+	indicator:SetPoint('CENTER', settings.posX, settings.posY)
+	indicator:RefreshDragState()
 end
 
 local function UpdateIndicator()
-	if not ShouldShowIndicator() then
-		if frame then frame:Hide() end
-		return
+	local settings = Settings()
+	local shown = settings.showAnchor or settings.showIndicator and LoggingCombat()
+	if shown and not indicator then
+		BuildIndicator()
+		StyleIndicator()
 	end
-	if not frame then
-		BuildFrame()
-		ApplyStyle()
-		ApplyPosition()
-	end
-	frame:Show()
+	if indicator then indicator:SetShown(shown) end
 end
 
-local announcedState
-
-local function EnsureAdvancedLogging()
-	if not GetConfig().advancedLogging then return end
-	if C_CVar.GetCVarBool('advancedCombatLogging') then return end
-	C_CVar.SetCVar('advancedCombatLogging', '1')
+local function TurnOnAdvanced()
+	if Settings().advancedLogging and not C_CVar.GetCVarBool('advancedCombatLogging') then
+		C_CVar.SetCVar('advancedCombatLogging', '1')
+	end
 end
 
-local function ApplyLoggingState()
-	local config = GetConfig()
-	if config.enabled then
-		local desired = DesiredLoggingState()
-		local active = LoggingCombat()
-		if desired and not active then
-			EnsureAdvancedLogging()
-			LoggingCombat(true)
-			if announcedState ~= true then
-				announcedState = true
-				Announce(true)
-			end
-		elseif not desired and active then
-			LoggingCombat(false)
-			if announcedState ~= false then
-				announcedState = false
-				Announce(false)
-			end
-		else
-			if desired then EnsureAdvancedLogging() end
-			announcedState = desired
-		end
+local function StartLog(saved, logging)
+	TurnOnAdvanced()
+	-- already on means you started it
+	if logging then return end
+	LoggingCombat(true)
+	if not saved.startedCombatLog then Announce(true) end
+	saved.startedCombatLog = true
+end
+
+local function StopLog(saved, logging)
+	if saved.startedCombatLog and logging ~= false then
+		LoggingCombat(false)
+		Announce(false)
+	end
+	saved.startedCombatLog = nil
+end
+
+local function ApplyLogging()
+	-- saved, the log keeps running through a reload. nil when you ask too fast
+	local saved, logging = BUI.db.global, LoggingCombat()
+	if Settings().enabled and WantsLog() then
+		StartLog(saved, logging)
+	else
+		StopLog(saved, logging)
 	end
 	UpdateIndicator()
 end
 
-local queueApply = BUI.Dispatcher.New(ApplyLoggingState)
-local watchingZones = false
-local watchingCombat = false
+-- zoning in fires a bunch of these at once
+local ApplySoon = BUI.Dispatcher.New(ApplyLogging)
 
-local function SyncEvents()
-	local config = GetConfig()
-	local wantZones = config.enabled == true
-	if wantZones ~= watchingZones then
-		watchingZones = wantZones
-		if wantZones then
-			BUI.Events:Register('PLAYER_ENTERING_WORLD',     MODULE_KEY, queueApply)
-			BUI.Events:Register('ZONE_CHANGED_NEW_AREA',     MODULE_KEY, queueApply)
-			BUI.Events:Register('UPDATE_INSTANCE_INFO',      MODULE_KEY, queueApply)
-			BUI.Events:Register('CHALLENGE_MODE_START',      MODULE_KEY, queueApply)
-			BUI.Events:Register('PLAYER_DIFFICULTY_CHANGED', MODULE_KEY, queueApply)
-		else
-			BUI.Events:UnregisterAll(MODULE_KEY)
+local function Watch()
+	local settings = Settings()
+	Events:UnregisterAll('CombatLogging')
+	if settings.enabled then
+		for _, event in ipairs({ 'PLAYER_ENTERING_WORLD', 'ZONE_CHANGED_NEW_AREA', 'UPDATE_INSTANCE_INFO', 'CHALLENGE_MODE_START', 'PLAYER_DIFFICULTY_CHANGED' }) do
+			Events:Register(event, 'CombatLogging', ApplySoon)
 		end
 	end
-	local wantCombat = config.showIndicator == true
-	if wantCombat ~= watchingCombat then
-		watchingCombat = wantCombat
-		if wantCombat then
-			BUI.Events:Register('PLAYER_REGEN_DISABLED', INDICATOR_KEY, UpdateIndicator)
-		else
-			BUI.Events:Unregister('PLAYER_REGEN_DISABLED', INDICATOR_KEY)
-		end
-	end
+	if settings.showIndicator then Events:Register('PLAYER_REGEN_DISABLED', 'CombatLogging', UpdateIndicator) end
 end
 
 function CombatLogging.Refresh()
-	if frame then
-		ApplyStyle()
-		ApplyPosition()
-		frame:RefreshDragState()
-	end
-	SyncEvents()
-	ApplyLoggingState()
+	if indicator then StyleIndicator() end
+	Watch()
+	ApplyLogging()
 end
 
 function CombatLogging.ToggleAnchor()
-	local config = GetConfig()
-	config.showAnchor = not config.showAnchor
+	local settings = Settings()
+	settings.showAnchor = not settings.showAnchor
 	CombatLogging.Refresh()
 end
 
-local function Initialize()
-	hooksecurefunc('LoggingCombat', function(newState)
-		if newState ~= nil then UpdateIndicator() end
+Events:OnLogin('CombatLogging', function()
+	-- /combatlog and other addons flip it too
+	hooksecurefunc('LoggingCombat', function(state)
+		if state ~= nil then UpdateIndicator() end
 	end)
 	CombatLogging.Refresh()
-end
-
-BUI.Events:OnLogin('CombatLogging', Initialize)
+end)

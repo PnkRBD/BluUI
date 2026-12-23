@@ -1,476 +1,420 @@
 local _, BUI = ...
+
+local ipairs, wipe = ipairs, wipe
+
 local CDM = BUI.CDM
-
 local Pixel = BUI.Pixel
-local max = math.max
-local sort = table.sort
-local wipe = wipe
+local Anchor = BUI.Anchor
 
-local BAR_ATLAS_PREFIX = 'UI-HUD-CoolDownManager'
+local ART_PREFIX = 'UI-HUD-CoolDownManager'
 local ICON_GAP = 1
-local PREVIEW_COUNT = 5
-local PREVIEW_ICONS = { 136048, 135994, 136018, 136085, 135936 }
-local PREVIEW_NAMES = { 'Bloodlust', 'Avenging Wrath', 'Bestial Wrath', 'Rapid Fire', 'Arcane Power' }
-local PREVIEW_STACKS = { '3', '', '2', '', '5' }
+local NARROWEST = 20
+local SMALLEST_TEXT = 6
+local TRIES = 5
+
+local PREVIEW_BARS = {
+	{ icon = 136048, name = 'Bloodlust', stacks = '3', time = '15s' },
+	{ icon = 135994, name = 'Avenging Wrath', stacks = '', time = '12s' },
+	{ icon = 136018, name = 'Bestial Wrath', stacks = '2', time = '9s' },
+	{ icon = 136085, name = 'Rapid Fire', stacks = '', time = '6s' },
+	{ icon = 135936, name = 'Arcane Power', stacks = '5', time = '3s' },
+}
 
 local skinned = setmetatable({}, { __mode = 'k' })
-local hookedItems = setmetatable({}, { __mode = 'k' })
-local layers = setmetatable({}, { __mode = 'k' })
-local regions = {}
-local stack = {}
-local placed = {}
-
-local hooked = false
-local positioning = false
-local viewerMoved = true
-local refitPending = false
-local retryQueued = false
-local anchorRetries = 0
-local fittedWidth
-local previewShelf
-local previewFrames
+local hooked = setmetatable({}, { __mode = 'k' })
+local overlays = setmetatable({}, { __mode = 'k' })
 
 local function Settings()
 	return BUI.GetDB().cdm.buffBars
 end
 
-local function EffectiveBarWidth(config)
-	if not config.matchAnchorWidth or config.anchorFrame == '' then return config.barWidth end
+local function IconSpace(settings)
+	return settings.showIcon and settings.iconSize + ICON_GAP or 0
+end
 
-	local anchor = BUI.ResolveAnchorFrame(config.anchorFrame, config.anchorPoint)
-	if not anchor then return config.barWidth end
+local function ItemHeight(settings)
+	return math.max(settings.showIcon and settings.iconSize or 0, settings.barHeight)
+end
 
-	local point = config.anchorPoint
-	local anchorWidth
-	if point == 'BOTTOM' or point == 'BOTTOMLEFT' or point == 'BOTTOMRIGHT' then
-		BUI.Anchor.NoteBottomWidthRead(anchor)
-		anchorWidth = anchor._bottomRowW or anchor._topRowW or anchor._row1W
+local function AnchorWidth(anchor, point)
+	local bottomWidth
+	if point:find('^BOTTOM') then
+		Anchor.NoteBottomWidthRead(anchor)
+		bottomWidth = anchor._bottomRowW
+	end
+	return bottomWidth or anchor._topRowW or anchor._row1W or anchor:GetWidth()
+end
+
+local function BarWidth(settings)
+	local anchor = settings.matchAnchorWidth and BUI.ResolveAnchorFrame(settings.anchorFrame)
+	local width = anchor and AnchorWidth(anchor, settings.anchorPoint) - IconSpace(settings) or 0
+	return width >= NARROWEST and width or settings.barWidth
+end
+
+-- the corner the bars start from and stack away from
+local function Corner(settings)
+	local side = settings.anchorPoint:match('LEFT') or settings.anchorPoint:match('RIGHT') or ''
+	return (settings.growDirection == 'UP' and 'BOTTOM' or 'TOP') .. side
+end
+
+local function StackAt(frame, parent, settings, index)
+	local step = ItemHeight(settings) + settings.spacing
+	if settings.growDirection ~= 'UP' then step = -step end
+	local corner = Corner(settings)
+	frame:ClearAllPoints()
+	frame:SetPoint(corner, parent, corner, 0, (index - 1) * step)
+end
+
+local function PlaceAt(frame, anchor, settings)
+	frame:ClearAllPoints()
+	if anchor then
+		local anchorPoint = Anchor.ResolveAnchorPoint(settings.anchorPoint)
+		frame:SetPoint(Corner(settings), anchor, anchorPoint, settings.anchorOffsetX, settings.anchorOffsetY)
 	else
-		anchorWidth = anchor._topRowW or anchor._row1W
+		local x = settings.centerHorizontally and 0 or settings.positionX
+		frame:SetPoint(settings.growDirection == 'UP' and 'BOTTOM' or 'TOP', UIParent, 'CENTER', x, settings.positionY)
 	end
-	anchorWidth = anchorWidth or anchor:GetWidth()
-
-	local width = anchorWidth - (config.showIcon and (config.iconSize + ICON_GAP) or 0)
-	if width >= 20 then return width end
-	return config.barWidth
 end
 
-local function BarColor(config)
-	if config.useClassColor then
-		local red, green, blue = BUI.Tools.GetUnitClassColor('player')
-		if red then return red, green, blue, 1 end
-	end
+local SPOT_SETTINGS = { 'anchorPoint', 'anchorOffsetX', 'anchorOffsetY', 'growDirection', 'centerHorizontally', 'positionX', 'positionY' }
+local placed = {}
+local viewerMoved = true
+local isPlacing = false
 
-	local color = config.barColor
-	return color[1], color[2], color[3], color[4]
-end
-
-local function StripAtlases(frame)
-	local list, count = CDM.PackInto(regions, frame:GetRegions())
-	for index = 1, count do
-		local region = list[index]
-		if region:GetObjectType() == 'Texture' then
-			local atlas = region:GetAtlas()
-			if atlas and atlas:find(BAR_ATLAS_PREFIX) then
-				region:SetTexture(nil)
-				region:SetAtlas(nil)
-				region:Hide()
-			end
+local function NeedsPlacing(settings, anchor)
+	local changed = viewerMoved or placed.anchor ~= anchor
+	viewerMoved, placed.anchor = false, anchor
+	for _, setting in ipairs(SPOT_SETTINGS) do
+		if placed[setting] ~= settings[setting] then
+			placed[setting] = settings[setting]
+			changed = true
 		end
 	end
+	return changed
 end
 
-local function HorizontalSide(point)
-	if point:find('LEFT', 1, true) then return 'LEFT' end
-	if point:find('RIGHT', 1, true) then return 'RIGHT' end
-	return ''
+local tries = 0
+local isRetrying = false
+local PlaceViewer
+
+local function Retry()
+	isRetrying = false
+	PlaceViewer()
 end
 
-local function Corner(anchorPoint, goingUp)
-	return (goingUp and 'BOTTOM' or 'TOP') .. HorizontalSide(anchorPoint)
-end
+function PlaceViewer()
+	local settings = Settings()
+	if not settings.skinEnabled then return end
 
-local function ApplyAnchor(frame, config)
-	local goingUp = config.growDirection == 'UP'
-	local anchor = config.anchorFrame ~= '' and BUI.ResolveAnchorFrame(config.anchorFrame, config.anchorPoint)
-	frame:ClearAllPoints()
+	local anchor = BUI.ResolveAnchorFrame(settings.anchorFrame)
+	if NeedsPlacing(settings, anchor) then
+		isPlacing = true
+		PlaceAt(BuffBarCooldownViewer, anchor, settings)
+		isPlacing = false
+	end
 
 	if anchor then
-		local anchorPoint = BUI.Anchor.ResolveAnchorPoint(config.anchorPoint)
-		frame:SetPoint(Corner(anchorPoint, goingUp), anchor, anchorPoint, config.anchorOffsetX, config.anchorOffsetY)
-		return true
-	end
-
-	local x = config.centerHorizontally and 0 or config.positionX
-	frame:SetPoint(goingUp and 'BOTTOM' or 'TOP', UIParent, 'CENTER', x, config.positionY)
-	return false
-end
-
-local function PlacementCurrent(anchor, config)
-	return not viewerMoved and anchor == placed.anchor and config.anchorPoint == placed.anchorPoint
-		and config.anchorOffsetX == placed.offsetX and config.anchorOffsetY == placed.offsetY
-		and config.growDirection == placed.growDirection and config.centerHorizontally == placed.centered
-		and config.positionX == placed.positionX and config.positionY == placed.positionY
-end
-
-local PositionViewer
-
-local function RetryAnchor()
-	retryQueued = false
-	PositionViewer()
-end
-
-function PositionViewer()
-	local config = Settings()
-	if not config.skinEnabled then return end
-
-	local anchor = config.anchorFrame ~= '' and BUI.ResolveAnchorFrame(config.anchorFrame, config.anchorPoint)
-	local resolved = anchor and true or false
-
-	if not PlacementCurrent(anchor, config) then
-		positioning = true
-		resolved = ApplyAnchor(CDM.BarViewer(), config)
-		positioning = false
-		viewerMoved = false
-
-		placed.anchor, placed.anchorPoint = anchor, config.anchorPoint
-		placed.offsetX, placed.offsetY = config.anchorOffsetX, config.anchorOffsetY
-		placed.growDirection, placed.centered = config.growDirection, config.centerHorizontally
-		placed.positionX, placed.positionY = config.positionX, config.positionY
-	end
-
-	if resolved then
-		anchorRetries = 0
-	elseif config.anchorFrame ~= '' and not retryQueued and anchorRetries < 5 then
-		anchorRetries = anchorRetries + 1
-		retryQueued = true
-		C_Timer.After(1, RetryAnchor)
+		tries = 0
+	elseif settings.anchorFrame ~= '' and not isRetrying and tries < TRIES then
+		-- the frame it wants may still be on its way
+		tries = tries + 1
+		isRetrying = true
+		C_Timer.After(1, Retry)
 	end
 end
 
-local QueueReposition = BUI.Dispatcher.New(PositionViewer)
+local PlaceViewerSoon = BUI.Dispatcher.New(PlaceViewer)
+local fittedWidth
 
-local function FitBarItem(item, config, barWidth)
-	local showIcon = config.showIcon
-	local iconSize = config.iconSize
-	local barHeight = config.barHeight
-	local iconFrame = item.Icon
-	local bar = item.Bar
-
+local function FitItem(item, settings, barWidth)
+	local bar, duration = item.Bar, item.Bar.Duration
+	local showIcon, point = settings.showIcon, settings.durationPoint
 	fittedWidth = barWidth
-	item:SetSize((showIcon and (iconSize + ICON_GAP) or 0) + barWidth, max(showIcon and iconSize or 0, barHeight))
-	iconFrame:SetShown(showIcon)
+	item:SetSize(IconSpace(settings) + barWidth, ItemHeight(settings))
+	item.Icon:SetShown(showIcon)
 
 	bar:ClearAllPoints()
 	if showIcon then
-		bar:SetPoint('LEFT', iconFrame, 'RIGHT', ICON_GAP, 0)
+		bar:SetPoint('LEFT', item.Icon, 'RIGHT', ICON_GAP, 0)
 	else
 		bar:SetPoint('LEFT', item, 'LEFT', 0, 0)
 	end
-	bar:SetSize(barWidth, barHeight)
-	bar.Name:SetShown(config.showName)
+	bar:SetSize(barWidth, settings.barHeight)
+	bar.Name:SetShown(settings.showName)
 
-	local duration = bar.Duration
-	local point = config.durationPoint
 	duration:ClearAllPoints()
-	duration:SetPoint(point, bar, point, config.durationOffsetX, config.durationOffsetY)
-	duration:SetShown(config.showDuration)
+	duration:SetPoint(point, bar, point, settings.durationOffsetX, settings.durationOffsetY)
+	duration:SetShown(settings.showDuration)
 end
 
-local function BarLayers(bar)
-	local layer = layers[bar]
-	if layer then return layer end
-
+local function Overlay(bar)
+	if overlays[bar] then return overlays[bar] end
 	local border = CreateFrame('Frame', nil, bar)
 	border:SetFrameLevel(bar:GetFrameLevel() + 1)
-
-	local text = CreateFrame('Frame', nil, border)
-	text:SetAllPoints(bar)
-
-	layer = { border = border, text = text }
-	layers[bar] = layer
-	return layer
+	border:SetAllPoints(bar)
+	border.text = CreateFrame('Frame', nil, border)
+	border.text:SetAllPoints(bar)
+	overlays[bar] = border
+	return border
 end
 
-local function StyleBarParts(item, config, barWidth)
-	local texture = BUI.GetGlobalTexture()
-	local font = BUI.GetCDMFont()
-	local border = config.borderColor
-	local borderSize = config.borderSize
-	local background = config.bgColor
-	local showIcon = config.showIcon
-	local iconFrame = item.Icon
-	local bar = item.Bar
+local function StyleBorder(frame, settings)
+	local color = settings.borderColor
+	Pixel.ApplyBorder(frame, settings.borderSize, color[1], color[2], color[3], color[4])
+	if settings.borderSize <= 0 then Pixel.HideBorder(frame) end
+end
 
-	FitBarItem(item, config, barWidth)
+local function StyleIcon(icon, settings)
+	local texture = icon.Icon
+	icon:SetSize(settings.iconSize, settings.iconSize)
+	texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	texture:ClearAllPoints()
+	texture:SetPoint('TOPLEFT', icon, 'TOPLEFT', 1, -1)
+	texture:SetPoint('BOTTOMRIGHT', icon, 'BOTTOMRIGHT', -1, 1)
+	StyleBorder(icon, settings)
+end
 
-	if showIcon then
-		local inner = iconFrame.Icon
-		iconFrame:SetSize(config.iconSize, config.iconSize)
-		inner:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		inner:ClearAllPoints()
-		inner:SetPoint('TOPLEFT', iconFrame, 'TOPLEFT', 1, -1)
-		inner:SetPoint('BOTTOMRIGHT', iconFrame, 'BOTTOMRIGHT', -1, 1)
-		Pixel.ApplyBorder(iconFrame, borderSize, border[1], border[2], border[3], border[4])
-		if borderSize <= 0 then Pixel.HideBorder(iconFrame) end
+local function BarColor(settings)
+	if settings.useClassColor then
+		local red, green, blue = BUI.Tools.GetUnitClassColor('player')
+		if red then return red, green, blue, 1 end
 	end
+	return unpack(settings.barColor)
+end
 
+local function StyleBar(bar, settings)
+	local texture, color = BUI.GetGlobalTexture(), settings.bgColor
 	bar:SetStatusBarTexture(texture)
-	bar:SetStatusBarColor(BarColor(config))
+	bar:SetStatusBarColor(BarColor(settings))
 	bar.BarBG:SetTexture(texture)
-	bar.BarBG:SetVertexColor(background[1], background[2], background[3], background[4])
+	bar.BarBG:SetVertexColor(color[1], color[2], color[3], color[4])
 	bar.BarBG:ClearAllPoints()
 	bar.BarBG:SetAllPoints(bar)
-
-	local layer = BarLayers(bar)
-	layer.border:ClearAllPoints()
-	layer.border:SetAllPoints(bar)
-	Pixel.ApplyBorder(layer.border, borderSize, border[1], border[2], border[3], border[4])
-	if borderSize <= 0 then Pixel.HideBorder(layer.border) end
-
-	local stacks = iconFrame.Applications
-	local point = config.stackPoint
-	local target = (showIcon and config.stackAttach == 'ICON') and iconFrame or bar
-	local stackColor = config.stackColor
-	stacks:SetParent(layer.text)
-	Pixel.ApplyFont(stacks, max(6, config.stackSize), font)
-	stacks:ClearAllPoints()
-	stacks:SetPoint(point, target, point, config.stackOffsetX, config.stackOffsetY)
-	stacks:SetTextColor(stackColor[1], stackColor[2], stackColor[3], stackColor[4])
-	stacks:SetShown(config.showStacks)
-
-	Pixel.ApplyFont(bar.Name, max(6, config.nameSize), font)
-	Pixel.ApplyFont(bar.Duration, max(6, config.durationSize), font)
+	StyleBorder(Overlay(bar), settings)
 end
+
+local function StyleText(text, size)
+	Pixel.ApplyFont(text, math.max(SMALLEST_TEXT, size), BUI.GetCDMFont())
+end
+
+local function StyleStacks(item, settings)
+	local stacks, color, point = item.Icon.Applications, settings.stackColor, settings.stackPoint
+	local target = settings.showIcon and settings.stackAttach == 'ICON' and item.Icon or item.Bar
+	stacks:SetParent(Overlay(item.Bar).text)
+	StyleText(stacks, settings.stackSize)
+	stacks:ClearAllPoints()
+	stacks:SetPoint(point, target, point, settings.stackOffsetX, settings.stackOffsetY)
+	stacks:SetTextColor(color[1], color[2], color[3], color[4])
+	stacks:SetShown(settings.showStacks)
+end
+
+local function StyleItem(item, settings, barWidth)
+	FitItem(item, settings, barWidth)
+	if settings.showIcon then StyleIcon(item.Icon, settings) end
+	StyleBar(item.Bar, settings)
+	StyleStacks(item, settings)
+	StyleText(item.Bar.Name, settings.nameSize)
+	StyleText(item.Bar.Duration, settings.durationSize)
+end
+
+local function StripArt(icon)
+	for _, region in ipairs({ icon:GetRegions() }) do
+		local atlas = region:IsObjectType('Texture') and region:GetAtlas()
+		if atlas and atlas:find(ART_PREFIX) then
+			region:SetTexture(nil)
+			region:SetAtlas(nil)
+			region:Hide()
+		end
+	end
+	CDM.RemoveMasks(icon.Icon)
+end
+
+local function HideAgain(region)
+	region:Hide()
+end
+
+local function HidePip(pip)
+	pip:Hide()
+	pip:SetAlpha(0)
+end
+
+local shownItems = {}
 
 local function ByLayoutIndex(left, right)
 	return (left.layoutIndex or 0) < (right.layoutIndex or 0)
 end
 
-local function RestackItems()
-	local config = Settings()
-	if not config.skinEnabled then return end
+local function Restack()
+	local settings = Settings()
+	if not settings.skinEnabled then return end
+	PlaceViewer()
 
-	PositionViewer()
-
-	local count = 0
-	wipe(stack)
+	wipe(shownItems)
 	for item in CDM.BarItems() do
-		if item:IsShown() then
-			count = count + 1
-			stack[count] = item
-		end
+		if item:IsShown() then table.insert(shownItems, item) end
 	end
-	if count == 0 then return end
-
-	sort(stack, ByLayoutIndex)
-
-	local viewer = CDM.BarViewer()
-	local goingUp = config.growDirection == 'UP'
-	local corner = Corner(config.anchorPoint, goingUp)
-	local step = (max(config.showIcon and config.iconSize or 0, config.barHeight) + config.spacing) * (goingUp and 1 or -1)
-	for index = 1, count do
-		local item = stack[index]
-		item:ClearAllPoints()
-		item:SetPoint(corner, viewer, corner, 0, (index - 1) * step)
-	end
+	table.sort(shownItems, ByLayoutIndex)
+	for index, item in ipairs(shownItems) do StackAt(item, BuffBarCooldownViewer, settings, index) end
 end
 
-local function HideSelf(self)
-	self:Hide()
+local needsRefit = false
+local RefitItems
+
+local RestackSoon = BUI.Dispatcher.New(function()
+	if not needsRefit then return Restack() end
+	needsRefit = false
+	RefitItems()
+end)
+
+local function RefitSoon()
+	needsRefit = true
+	RestackSoon()
 end
 
-local function HidePip(self)
-	self:Hide()
-	self:SetAlpha(0)
-end
-
-local QueueReflow
-
-local function HookBarItem(item)
-	if hookedItems[item] then return end
-	hookedItems[item] = true
-
-	hooksecurefunc(item, 'Show', QueueReflow)
-	hooksecurefunc(item, 'Hide', QueueReflow)
-	hooksecurefunc(item, 'SetShown', QueueReflow)
-	hooksecurefunc(item.DebuffBorder, 'Show', HideSelf)
+local function HookItem(item)
+	if hooked[item] then return end
+	hooked[item] = true
+	hooksecurefunc(item, 'Show', RestackSoon)
+	hooksecurefunc(item, 'Hide', RestackSoon)
+	hooksecurefunc(item, 'SetShown', RestackSoon)
+	hooksecurefunc(item.DebuffBorder, 'Show', HideAgain)
 	hooksecurefunc(item.Bar.Pip, 'Show', HidePip)
 end
 
-local function SkinBarItem(item)
-	if skinned[item] then return end
-
-	local config = Settings()
-	if not config.skinEnabled then return end
-
+local function SkinItem(item)
+	local settings = Settings()
+	if skinned[item] or not settings.skinEnabled then return end
 	skinned[item] = true
-	HookBarItem(item)
+
+	HookItem(item)
 	item.DebuffBorder:Hide()
-
-	if config.showIcon then
-		StripAtlases(item.Icon)
-		CDM.RemoveMasks(item.Icon.Icon)
-	end
-
-	local pip = item.Bar.Pip
-	pip:Hide()
-	pip:SetAlpha(0)
-
-	StyleBarParts(item, config, EffectiveBarWidth(config))
+	HidePip(item.Bar.Pip)
+	if settings.showIcon then StripArt(item.Icon) end
+	StyleItem(item, settings, BarWidth(settings))
 end
 
-local function RefitActiveItems()
-	local config = Settings()
-	if not config.skinEnabled then return end
-
-	local barWidth = EffectiveBarWidth(config)
+function RefitItems()
+	local settings = Settings()
+	if not settings.skinEnabled then return end
+	local barWidth = BarWidth(settings)
 	for item in CDM.BarItems() do
-		if skinned[item] then
-			FitBarItem(item, config, barWidth)
-		else
-			SkinBarItem(item)
-		end
+		if skinned[item] then FitItem(item, settings, barWidth) else SkinItem(item) end
 	end
-	RestackItems()
+	Restack()
 end
 
-QueueReflow = BUI.Dispatcher.New(function()
-	if not refitPending then return RestackItems() end
+local shelf
 
-	refitPending = false
-	RefitActiveItems()
-end)
+local function PreviewBar(parent)
+	local item = CreateFrame('Frame', nil, parent)
+	local icon = CreateFrame('Frame', nil, item)
+	icon:SetPoint('LEFT', item, 'LEFT', 0, 0)
+	icon.Icon = icon:CreateTexture(nil, 'ARTWORK')
+	icon.Applications = icon:CreateFontString(nil, 'OVERLAY')
 
-local function QueueRefit()
-	refitPending = true
-	QueueReflow()
+	local bar = CreateFrame('StatusBar', nil, item)
+	bar:SetMinMaxValues(0, 1)
+	bar.BarBG = bar:CreateTexture(nil, 'BACKGROUND')
+	bar.Name = bar:CreateFontString(nil, 'OVERLAY')
+	bar.Name:SetPoint('LEFT', bar, 'LEFT', 4, 0)
+	bar.Duration = bar:CreateFontString(nil, 'OVERLAY')
+
+	item.Icon, item.Bar = icon, bar
+	return item
 end
 
-local function ApplyPreviewAnchor()
-	if previewShelf then ApplyAnchor(previewShelf, Settings()) end
+local function PreviewShelf()
+	if shelf then return shelf end
+	shelf = CreateFrame('Frame', 'BUI_BuffBarRack', UIParent)
+	shelf:SetSize(1, 1)
+	shelf:SetFrameStrata(BuffBarCooldownViewer:GetFrameStrata())
+	shelf:SetFrameLevel(BuffBarCooldownViewer:GetFrameLevel() + 1)
+	shelf.items = {}
+	for index in ipairs(PREVIEW_BARS) do shelf.items[index] = PreviewBar(shelf) end
+	return shelf
+end
+
+local function FillPreviewBar(item, index)
+	local buff = PREVIEW_BARS[index]
+	item.Icon.Icon:SetTexture(buff.icon)
+	item.Icon.Applications:SetText(buff.stacks)
+	item.Bar:SetValue(0.15 + index * 0.17 % 0.85)
+	item.Bar.Name:SetText(buff.name)
+	item.Bar.Duration:SetText(buff.time)
+end
+
+local function PlaceShelf(settings)
+	PlaceAt(shelf, BUI.ResolveAnchorFrame(settings.anchorFrame), settings)
+end
+
+function CDM.ShowBuffBarPreview()
+	local settings = Settings()
+	local items, barWidth = PreviewShelf().items, BarWidth(settings)
+	PlaceShelf(settings)
+	for index, item in ipairs(items) do
+		StyleItem(item, settings, barWidth)
+		FillPreviewBar(item, index)
+		StackAt(item, shelf, settings, index)
+		item:Show()
+	end
+end
+
+function CDM.HideBuffBarPreview()
+	if not shelf then return end
+	for _, item in ipairs(shelf.items) do item:Hide() end
+end
+
+function CDM.IsBuffBarPreviewShown()
+	return shelf ~= nil and shelf.items[1]:IsShown()
+end
+
+local function RefreshPreview()
+	if CDM.IsBuffBarPreviewShown() then CDM.ShowBuffBarPreview() end
 end
 
 function CDM.RepositionBuffBarRack()
-	PositionViewer()
+	PlaceViewer()
 	CDM.EditModeLock.SyncBarsLock()
-	ApplyPreviewAnchor()
+	if shelf then PlaceShelf(Settings()) end
 end
 
 function CDM.RefreshBuffBarSkin()
 	for item in CDM.BarItems() do
 		skinned[item] = nil
-		SkinBarItem(item)
+		SkinItem(item)
 	end
-	RestackItems()
-	if CDM.IsBuffBarPreviewShown() then CDM.ShowBuffBarPreview() end
+	Restack()
+	RefreshPreview()
 end
 
-local function OnBarItemAcquired(_, item)
-	SkinBarItem(item)
-	QueueReflow()
+local function OnItemAcquired(_, item)
+	SkinItem(item)
+	RestackSoon()
 end
 
 local function OnAnchorsChanged()
-	anchorRetries = 0
-	PositionViewer()
+	tries = 0
+	PlaceViewer()
 
-	local config = Settings()
-	if not config.skinEnabled or EffectiveBarWidth(config) == fittedWidth then return end
-
-	QueueRefit()
-	if CDM.IsBuffBarPreviewShown() then CDM.ShowBuffBarPreview() end
+	local settings = Settings()
+	if not settings.skinEnabled or BarWidth(settings) == fittedWidth then return end
+	RefitSoon()
+	RefreshPreview()
 end
 
 local function OnViewerMoved()
-	if positioning then return end
-
+	if isPlacing then return end
 	viewerMoved = true
-	if Settings().skinEnabled then QueueReposition() end
-end
-
-local function OnViewerSystemUpdated()
-	if Settings().skinEnabled then PositionViewer() end
+	PlaceViewerSoon()
 end
 
 function CDM.InitBuffBarSkin()
-	if hooked then return end
-	hooked = true
+	CDM.HookBarViewer(OnItemAcquired, RefitSoon, RestackSoon)
+	Anchor.RegisterCallback('CDM.BuffBarSkin', OnAnchorsChanged)
 
-	CDM.HookBarViewer(OnBarItemAcquired, QueueRefit, QueueReflow)
-	BUI.Anchor.RegisterCallback('CDM.BuffBarSkin', OnAnchorsChanged)
+	for item in CDM.BarItems() do SkinItem(item) end
+	Restack()
 
-	for item in CDM.BarItems() do SkinBarItem(item) end
-	RestackItems()
-	PositionViewer()
-
-	local viewer = CDM.BarViewer()
-	hooksecurefunc(viewer, 'SetPoint', OnViewerMoved)
-	hooksecurefunc(viewer, 'UpdateSystem', OnViewerSystemUpdated)
-end
-
-local function PreviewShelf()
-	if previewShelf then return previewShelf end
-
-	local viewer = CDM.BarViewer()
-	previewShelf = CreateFrame('Frame', 'BUI_BuffBarRack', UIParent)
-	previewShelf:SetSize(1, 1)
-	previewShelf:SetFrameStrata(viewer:GetFrameStrata())
-	previewShelf:SetFrameLevel(viewer:GetFrameLevel() + 1)
-	return previewShelf
-end
-
-local function BuildPreviewFrame(shelf)
-	local frame = CreateFrame('Frame', nil, shelf)
-	frame.Icon = CreateFrame('Frame', nil, frame)
-	frame.Icon:SetPoint('LEFT', frame, 'LEFT', 0, 0)
-	frame.Icon.Icon = frame.Icon:CreateTexture(nil, 'ARTWORK')
-	frame.Icon.Applications = frame.Icon:CreateFontString(nil, 'OVERLAY')
-	frame.Bar = CreateFrame('StatusBar', nil, frame)
-	frame.Bar:SetMinMaxValues(0, 1)
-	frame.Bar.BarBG = frame.Bar:CreateTexture(nil, 'BACKGROUND')
-	frame.Bar.Name = frame.Bar:CreateFontString(nil, 'OVERLAY')
-	frame.Bar.Name:SetPoint('LEFT', frame.Bar, 'LEFT', 4, 0)
-	frame.Bar.Duration = frame.Bar:CreateFontString(nil, 'OVERLAY')
-	return frame
-end
-
-function CDM.ShowBuffBarPreview()
-	local config = Settings()
-	local shelf = PreviewShelf()
-	ApplyAnchor(shelf, config)
-
-	local barWidth = EffectiveBarWidth(config)
-	local goingUp = config.growDirection == 'UP'
-	local corner = Corner(config.anchorPoint, goingUp)
-	local step = (max(config.showIcon and config.iconSize or 0, config.barHeight) + config.spacing) * (goingUp and 1 or -1)
-	previewFrames = previewFrames or {}
-
-	for index = 1, PREVIEW_COUNT do
-		local frame = previewFrames[index]
-		if not frame then
-			frame = BuildPreviewFrame(shelf)
-			previewFrames[index] = frame
-		end
-
-		StyleBarParts(frame, config, barWidth)
-		frame.Icon.Icon:SetTexture(PREVIEW_ICONS[index])
-		frame.Icon.Applications:SetText(PREVIEW_STACKS[index])
-		frame.Bar:SetValue(0.15 + (index * 0.17) % 0.85)
-		frame.Bar.Name:SetText(PREVIEW_NAMES[index])
-		frame.Bar.Duration:SetText(((PREVIEW_COUNT + 1 - index) * 3) .. 's')
-
-		frame:ClearAllPoints()
-		frame:SetPoint(corner, shelf, corner, 0, (index - 1) * step)
-		frame:Show()
-	end
-end
-
-function CDM.HideBuffBarPreview()
-	if not previewFrames then return end
-	for index = 1, #previewFrames do previewFrames[index]:Hide() end
-end
-
-function CDM.IsBuffBarPreviewShown()
-	return previewFrames and previewFrames[1]:IsShown() or false
+	hooksecurefunc(BuffBarCooldownViewer, 'SetPoint', OnViewerMoved)
+	hooksecurefunc(BuffBarCooldownViewer, 'UpdateSystem', PlaceViewer)
 end

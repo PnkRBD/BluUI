@@ -3,6 +3,7 @@ local _, BUI = ...
 local AuraRules = {}
 BUI.AuraRules = AuraRules
 
+-- one aura can match a few of these, the rule highest on the list gets it
 local CATALOG = {
 	{
 		id = 'dispellable', polarity = 'HARMFUL', label = 'Dispellable By Me',
@@ -148,21 +149,42 @@ local CATALOG = {
 AuraRules.BY_ID = {}
 for _, rule in ipairs(CATALOG) do AuraRules.BY_ID[rule.id] = rule end
 
-local SOURCE_TO_RULES = {
-	mine    = { 'mineRaidCombat' },
+AuraRules.UNIT_DEFAULTS = {
+	player = { buff = { 'mineRaidCombat' }, debuff = { 'allHarmful' } },
+	target = { buff = { 'bossBuff', 'important', 'stealable', 'fromPlayers' }, debuff = { 'mineKeyDebuffs', 'keyDebuffs' } },
+	targettarget = { buff = { 'allHelpful' }, debuff = { 'mineHarmful' } },
+	focus = { buff = { 'allHelpful' }, debuff = { 'mineHarmful' } },
+	boss = { buff = { 'allHelpful' }, debuff = { 'mineHarmful' } },
+}
+
+-- the group frames ship with a source instead of rules, it picks the first ones
+local SOURCE_RULES = {
+	mine = { 'mineRaidCombat' },
 	mineAll = { 'mineHelpful' },
-	raid    = { 'raidRelevant' },
-	all     = {},
+	raid = { 'raidRelevant' },
+	all = {},
 	bossmob = { 'bossAura', 'priorityDebuff' },
 }
 
-AuraRules.UNIT_DEFAULTS = {
-	player       = { buff = { 'mineRaidCombat' }, debuff = { 'allHarmful' } },
-	target       = { buff = { 'bossBuff', 'important', 'stealable', 'fromPlayers' }, debuff = { 'mineKeyDebuffs', 'keyDebuffs' } },
-	targettarget = { buff = { 'allHelpful' }, debuff = { 'mineHarmful' } },
-	focus        = { buff = { 'allHelpful' }, debuff = { 'mineHarmful' } },
-	boss         = { buff = { 'allHelpful' }, debuff = { 'mineHarmful' } },
-}
+function AuraRules.EnsureRules(settings, key, polarity, defaultRules)
+	if settings[key] then return settings[key] end
+	local rules = CopyTable(SOURCE_RULES[settings.source] or defaultRules)
+	if #rules == 0 then rules[1] = polarity == 'HELPFUL' and 'allHelpful' or 'allHarmful' end
+	settings[key] = rules
+	return rules
+end
+
+function AuraRules.DropSortRules(rules)
+	local hidden = rules.hidden or {}
+	for index = #rules, 1, -1 do
+		local rule = AuraRules.BY_ID[rules[index]]
+		if rule and rule.sortFirst then
+			table.remove(rules, index)
+			hidden[rule.id] = nil
+		end
+	end
+	if not next(hidden) then rules.hidden = nil end
+end
 
 function AuraRules.DropdownItems(polarity, withoutSorts)
 	local items = {}
@@ -174,21 +196,10 @@ function AuraRules.DropdownItems(polarity, withoutSorts)
 	return items
 end
 
-function AuraRules.DropSortRules(rules)
-	for ruleIndex = #rules, 1, -1 do
-		local id = rules[ruleIndex]
-		local rule = AuraRules.BY_ID[id]
-		if rule and rule.sortFirst then
-			table.remove(rules, ruleIndex)
-			if rules.hidden then rules.hidden[id] = nil end
-		end
-	end
-	if rules.hidden and next(rules.hidden) == nil then rules.hidden = nil end
-end
-
+-- saved lists can still have rules in them that are gone by now
 function AuraRules.Label(id)
 	local rule = AuraRules.BY_ID[id]
-	return rule and rule.label or tostring(id)
+	return rule and rule.label or id
 end
 
 function AuraRules.Icon(id)
@@ -199,17 +210,4 @@ end
 function AuraRules.Description(id)
 	local rule = AuraRules.BY_ID[id]
 	return rule and rule.desc
-end
-
-function AuraRules.EnsureRules(config, key, polarity, defaultRules)
-	local rules = config[key]
-	if type(rules) == 'table' then return rules end
-	rules = {}
-	local sourceRules = config.source and SOURCE_TO_RULES[config.source] or defaultRules
-	if sourceRules then
-		for ruleIndex = 1, #sourceRules do rules[ruleIndex] = sourceRules[ruleIndex] end
-	end
-	if #rules == 0 then rules[1] = polarity == 'HELPFUL' and 'allHelpful' or 'allHarmful' end
-	config[key] = rules
-	return rules
 end

@@ -5,7 +5,6 @@ local Events = BUI.Events
 local Pixel = BUI.Pixel
 local Controls = BUI.BUILibClient.Controls
 local Widget = BUI.BUILibClient.Widget
-local FONT = BUI.BUILibClient.Font
 local Color = BUI.ThemeColor
 local Scale = Pixel.Scale
 local IsSecret = BUI.Tools.IsSecretValue
@@ -182,7 +181,7 @@ end
 
 local function NewText(parent, size, justify)
 	local text = parent:CreateFontString(nil, 'OVERLAY')
-	Pixel.ApplyFont(text, size, FONT, '')
+	Pixel.ApplyFont(text, size, BUI.BUILibClient.Font, '')
 	text:SetJustifyH(justify or 'LEFT')
 	text:SetWordWrap(false)
 	return text

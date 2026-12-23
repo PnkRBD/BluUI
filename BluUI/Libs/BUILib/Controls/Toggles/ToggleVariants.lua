@@ -8,8 +8,6 @@ local CLEAR = { 0, 0, 0, 0 }
 local CHECK_SIZES = { mini = 14, compact = 20, midsize = 21 }
 local SWITCH_OFF = { 0.22, 0.23, 0.26, 1 }
 local OVERSHOOT = 1.70158
-local KNOB_OFF_X = 2
-local KNOB_ON_X = 20
 
 local function EaseOut(progress)
 	return 1 - (1 - progress) * (1 - progress)
@@ -65,39 +63,6 @@ local function Wire(toggle, clickFrame, onChange, tooltip)
 		toggle.on = value
 		Snap(toggle)
 	end
-end
-
-function Controls.Toggle(parent, checked, onChange, tooltip, width)
-	local container = CreateFrame('Frame', nil, Widget.Unwrap(parent))
-	container:SetSize(width, BUILib.TOGGLE_HEIGHT)
-
-	local track = CreateFrame('Button', nil, container, 'BackdropTemplate')
-	track:SetSize(36, BUILib.TOGGLE_HEIGHT - 4)
-	track:SetPoint('LEFT')
-	Widget.HairlineBackdrop(track)
-
-	local knob = track:CreateTexture(nil, 'OVERLAY')
-	knob:SetSize(14, 14)
-	knob:SetTexture(Widget.WHITE)
-
-	local toggle = { container = container, on = checked or false, duration = 0.12, ease = EaseOut }
-
-	function toggle.Paint()
-		local progress = toggle.progress
-		local red, green, blue = Theme.GetAccent()
-		local offTrack = Theme.control.trackOff
-		local offBorder = Theme.border.default
-		local offKnob = Theme.text.muted
-
-		track:SetBackdropColor(math.lerp(offTrack[1], red * 0.6, progress), math.lerp(offTrack[2], green * 0.6, progress), math.lerp(offTrack[3], blue * 0.6, progress), 1)
-		track:SetBackdropBorderColor(math.lerp(offBorder[1], red, progress), math.lerp(offBorder[2], green, progress), math.lerp(offBorder[3], blue, progress), 1)
-		knob:SetVertexColor(math.lerp(offKnob[1], red, progress), math.lerp(offKnob[2], green, progress), math.lerp(offKnob[3], blue, progress), 1)
-		knob:ClearAllPoints()
-		knob:SetPoint('LEFT', track, 'LEFT', math.lerp(KNOB_OFF_X, KNOB_ON_X, progress), 0)
-	end
-
-	Wire(toggle, track, onChange, tooltip)
-	return Widget.Wrap(container)
 end
 
 function Controls.StampCheckbox(parent, label, checked, onChange, tooltip, sizeName)

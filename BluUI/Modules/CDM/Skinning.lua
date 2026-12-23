@@ -1,609 +1,451 @@
 local _, BUI = ...
-local IsSecret = BUI.Tools.IsSecretValue
+
+local pairs, ipairs, wipe = pairs, ipairs, wipe
+local GetTime = GetTime
+local GetSpellCooldown, GetSpellCooldownDuration = C_Spell.GetSpellCooldown, C_Spell.GetSpellCooldownDuration
 
 local CDM = BUI.CDM
+local Tools = BUI.Tools
 local Pixel = BUI.Pixel
+local IsSecret = Tools.IsSecretValue
+local FrameData, GetFrameData = CDM.FrameData, CDM.GetFrameData
+
 local BLANK = BUI.C.FALLBACK_TEXTURE
-local FrameData = CDM.FrameData
-local GetFrameData = CDM.GetFrameData
-local PackInto = CDM.PackInto
+local GLOBAL_COOLDOWN = 61304
+local COUNT_LEVEL = 30
 
-local COUNT_HOST_LEVEL = 30
+-- cooldowns that wear our look right now
+local styled = setmetatable({}, { __mode = 'k' })
 
-function CDM.ApplyCooldownSwipeStyle(cooldown, settings)
-    local cooldownFrameData = FrameData[cooldown]
-    local swipeColor = settings.swipeColor
-    local reverse, showEdge = settings.reverseSwipe, settings.showEdge
-    local swipeRed, swipeGreen, swipeBlue, swipeAlpha = swipeColor[1], swipeColor[2], swipeColor[3], swipeColor[4]
-    cooldownFrameData.reverseSwipe = reverse
-    cooldownFrameData.showEdge = showEdge
-    cooldownFrameData.swR, cooldownFrameData.swG, cooldownFrameData.swB, cooldownFrameData.swA = swipeRed, swipeGreen, swipeBlue, swipeAlpha
-    cooldown:SetUseCircularEdge(false)
-    cooldown:SetSwipeTexture(BLANK)
-    cooldown:SetDrawBling(false)
-    cooldown:SetDrawEdge(showEdge)
-    cooldown:SetReverse(reverse)
-    cooldown:SetSwipeColor(swipeRed, swipeGreen, swipeBlue, swipeAlpha)
+-- one read per spell and frame, every icon asks for the same ones
+local cooldowns, durations = {}, {}
+local readAt = -1
+
+local function ReadOnce(reads, Read, spellID)
+	local now = GetTime()
+	if now ~= readAt then
+		readAt = now
+		wipe(cooldowns)
+		wipe(durations)
+	end
+	local found = reads[spellID]
+	if found == nil then
+		found = Read(spellID) or false
+		reads[spellID] = found
+	end
+	return found or nil
 end
 
-local function OnBlizzardIconEnter()
-    local db = BUI.GetDB()
-    if db.cdm.showTooltips == false then
-        GameTooltip:Hide()
-    end
+function CDM.GetCachedSpellCooldown(spellID)
+	return ReadOnce(cooldowns, GetSpellCooldown, spellID)
 end
 
-function CDM.GetAspectTexCoords(zoom, frameWidth, frameHeight, keepAspect)
-    if not keepAspect or frameWidth == frameHeight then
-        return zoom, 1 - zoom, zoom, 1 - zoom
-    end
-    local available = 1 - 2 * zoom
-    if frameWidth > frameHeight then
-        local pad = available * (1 - frameHeight / frameWidth) / 2
-        return zoom, 1 - zoom, zoom + pad, 1 - zoom - pad
-    else
-        local pad = available * (1 - frameWidth / frameHeight) / 2
-        return zoom + pad, 1 - zoom - pad, zoom, 1 - zoom
-    end
+local function CachedDuration(spellID)
+	return ReadOnce(durations, GetSpellCooldownDuration, spellID)
 end
 
-local regionBuffer = {}
+local showsCooldown = false
 
-local function SuppressShow(self)
-    self:Hide()
-    self:SetAlpha(0)
-end
-
-local function KillOverlays(icon)
-    local iconFrameData = GetFrameData(icon)
-    if iconFrameData.overlaysKilled then return end
-
-    local regions, numRegions = PackInto(regionBuffer, icon:GetRegions())
-    for regionIndex = 1, numRegions do
-        local region = regions[regionIndex]
-        if region:IsObjectType("Texture") then
-            local atlas = region:GetAtlas()
-            if atlas and atlas:find("CoolDownManager.*Overlay") then
-                region:SetTexture(nil)
-                region:SetAtlas(nil)
-                region:Hide()
-                region:SetAlpha(0)
-                hooksecurefunc(region, "Show", SuppressShow)
-            end
-        end
-    end
-    iconFrameData.overlaysKilled = true
-end
-
-local function KillDebuffBorder(icon)
-    local debuffBorder = icon.DebuffBorder
-    if not debuffBorder then return end
-    local borderFrameData = GetFrameData(debuffBorder)
-    if borderFrameData.killed then return end
-
-    debuffBorder:Hide()
-    debuffBorder:SetAlpha(0)
-    hooksecurefunc(debuffBorder, "Show", SuppressShow)
-
-    debuffBorder.Texture:Hide()
-    debuffBorder.Texture:SetAlpha(0)
-    hooksecurefunc(debuffBorder.Texture, "Show", SuppressShow)
-
-    borderFrameData.killed = true
-end
-
-function CDM.RemoveMasks(texture)
-    local mask = texture:GetMaskTexture(1)
-    while mask do
-        texture:RemoveMaskTexture(mask)
-        mask = texture:GetMaskTexture(1)
-    end
-end
-
-local cooldownOverrideGuard = setmetatable({}, { __mode = 'k' })
-
-local GCD_SPELL_ID = 61304
-
-local gcdFilterCurve = C_CurveUtil.CreateCurve()
-gcdFilterCurve:SetType(Enum.LuaCurveType.Step)
-
-local cachedGCDInfo, cachedGCDTime, cachedGCDCurveTime = nil, -1, -1
-
-local function GetGCDInfo()
-    local now = GetTime()
-    if now ~= cachedGCDTime then
-        cachedGCDInfo = C_Spell.GetSpellCooldown(GCD_SPELL_ID)
-        cachedGCDTime = now
-    end
-    return cachedGCDInfo
-end
-
-local cooldownInfoCache = {}
-local cooldownInfoCacheTime = -1
-local cooldownDurationCache = {}
-local cooldownDurationCacheTime = -1
-
-local function GetCachedSpellCooldown(spellID)
-    local now = GetTime()
-    if now ~= cooldownInfoCacheTime then
-        cooldownInfoCacheTime = now
-        wipe(cooldownInfoCache)
-    end
-    local entry = cooldownInfoCache[spellID]
-    if entry == nil then
-        entry = C_Spell.GetSpellCooldown(spellID) or false
-        cooldownInfoCache[spellID] = entry
-    end
-    return entry or nil
-end
-CDM.GetCachedSpellCooldown = GetCachedSpellCooldown
-
-local function GetCachedSpellCooldownDuration(spellID)
-    local now = GetTime()
-    if now ~= cooldownDurationCacheTime then
-        cooldownDurationCacheTime = now
-        wipe(cooldownDurationCache)
-    end
-    local entry = cooldownDurationCache[spellID]
-    if entry == nil then
-        entry = C_Spell.GetSpellCooldownDuration(spellID) or false
-        cooldownDurationCache[spellID] = entry
-    end
-    return entry or nil
-end
-
-local function EvaluateGCDFilteredDesaturation(durationObject)
-    local gcdInfo = GetGCDInfo()
-    if not gcdInfo or gcdInfo.duration <= 0 then
-        return nil
-    end
-    local gcdRemaining = math.floor(((gcdInfo.startTime + gcdInfo.duration) - GetTime()) * 1000 + 0.5) / 1000
-    if gcdRemaining <= 0.0011 then
-        return nil
-    end
-    if cachedGCDTime ~= cachedGCDCurveTime then
-        cachedGCDCurveTime = cachedGCDTime
-        gcdFilterCurve:ClearPoints()
-        gcdFilterCurve:AddPoint(0,                     0)
-        gcdFilterCurve:AddPoint(0.0001,                1)
-        gcdFilterCurve:AddPoint(gcdRemaining - 0.001,  0)
-        gcdFilterCurve:AddPoint(gcdRemaining + 0.001,  0)
-        gcdFilterCurve:AddPoint(gcdRemaining + 0.0011, 1)
-    end
-    return durationObject:EvaluateRemainingDuration(gcdFilterCurve, 0)
-end
-
-local buffOverrideEnabled = false
 function CDM.RefreshBuffOverrideCache()
-    buffOverrideEnabled = BUI.GetDB().cdm.showBuffDuration == false
+	showsCooldown = BUI.GetDB().cdm.showBuffDuration == false
 end
 
-local function ShouldOverrideBuffDuration(cooldown)
-    if not buffOverrideEnabled then return false end
-    local icon = cooldown:GetParent()
-    local iconFrameData = FrameData[icon]
-    if iconFrameData and iconFrameData.viewerKey == 'buffs' then return false end
-    return true, icon
+-- nil when the time Blizzard puts on the icon is fine as it is
+local function SpellBehindBuff(icon)
+	if not showsCooldown or FrameData[icon].viewerKey == 'buffs' then return nil end
+	local fromAura = icon.wasSetFromAura
+	if not IsSecret(fromAura) and fromAura == false then return nil end
+	local baseID, overrideID = CDM.CooldownSpellIDs(icon.cooldownInfo)
+	return overrideID or baseID
 end
 
-local function ShownSpellID(icon)
-    local baseID, overrideID = CDM.CooldownSpellIDs(icon.cooldownInfo)
-    return overrideID or baseID
+local isReplacing = false
+
+local function ReplaceBuffTime(cooldown)
+	if isReplacing then return end
+	local icon = cooldown:GetParent()
+	local spellID = SpellBehindBuff(icon)
+	if not spellID then return end
+
+	local duration = icon:HasVisualDataSource_Charges() and C_Spell.GetSpellChargeDuration(spellID) or CachedDuration(spellID)
+	if not duration then return end
+	isReplacing = true
+	cooldown:SetCooldownFromDurationObject(duration)
+	isReplacing = false
 end
 
-local function ApplyAuraCooldownOverride(cooldown)
-    if cooldownOverrideGuard[cooldown] then return end
+local globalCurve = C_CurveUtil.CreateCurve()
+globalCurve:SetType(Enum.LuaCurveType.Step)
+local curveBuiltAt = -1
 
-    local override, icon = ShouldOverrideBuffDuration(cooldown)
-    if not override then return end
-    local fromAura = icon.wasSetFromAura
-    if not IsSecret(fromAura) and fromAura == false then return end
+-- gray unless what is left is exactly the rest of the global cooldown
+local function GrayPastGlobal(duration)
+	local global = CDM.GetCachedSpellCooldown(GLOBAL_COOLDOWN)
+	if not global or global.duration <= 0 then return nil end
+	local now = GetTime()
+	local remaining = math.floor((global.startTime + global.duration - now) * 1000 + 0.5) / 1000
+	if remaining <= 0.0011 then return nil end
 
-    local spellID = ShownSpellID(icon)
-    if not spellID then return end
-
-    local hasChargeSource = icon:HasVisualDataSource_Charges()
-    local replacement = (hasChargeSource and C_Spell.GetSpellChargeDuration(spellID))
-        or GetCachedSpellCooldownDuration(spellID)
-    if not replacement then return end
-
-    cooldownOverrideGuard[cooldown] = true
-    cooldown:SetCooldownFromDurationObject(replacement)
-    cooldownOverrideGuard[cooldown] = nil
+	if curveBuiltAt ~= now then
+		curveBuiltAt = now
+		globalCurve:ClearPoints()
+		globalCurve:AddPoint(0, 0)
+		globalCurve:AddPoint(0.0001, 1)
+		globalCurve:AddPoint(remaining - 0.001, 0)
+		globalCurve:AddPoint(remaining + 0.001, 0)
+		globalCurve:AddPoint(remaining + 0.0011, 1)
+	end
+	return duration:EvaluateRemainingDuration(globalCurve, 0)
 end
 
-local function ResolveDesaturationValue(icon)
-    local spellID = ShownSpellID(icon)
-    if not spellID then return nil end
+local function WantedGray(icon, spellID)
+	if icon:HasVisualDataSource_Charges() then return 0 end
+	local cooldown = CDM.GetCachedSpellCooldown(spellID)
+	if not cooldown or not cooldown.isActive then return 0 end
+	local duration = CachedDuration(spellID)
+	if not duration then return 1 end
 
-    if icon:HasVisualDataSource_Charges() then
-        return 0
-    end
-
-    local cooldownInfo = GetCachedSpellCooldown(spellID)
-    if not cooldownInfo or not cooldownInfo.isActive then return 0 end
-
-    local durationObject = GetCachedSpellCooldownDuration(spellID)
-    if not durationObject then return 1 end
-
-    if cooldownInfo.isOnGCD or icon.isOnGCD then
-        local gcdResult = EvaluateGCDFilteredDesaturation(durationObject)
-        if gcdResult ~= nil then return gcdResult end
-    end
-
-    return durationObject:EvaluateRemainingDuration(BUI.Tools.OnCooldownCurve, 0)
+	local gray = (cooldown.isOnGCD or icon.isOnGCD) and GrayPastGlobal(duration) or nil
+	if gray ~= nil then return gray end
+	return duration:EvaluateRemainingDuration(Tools.OnCooldownCurve, 0)
 end
 
-local function ApplyDesaturation(texture)
-    if not buffOverrideEnabled then return end
-    local icon = texture:GetParent()
-    local iconFrameData = FrameData[icon]
-    if iconFrameData and iconFrameData.viewerKey == 'buffs' then return end
-    local fromAura = icon.wasSetFromAura
-    if not IsSecret(fromAura) and fromAura == false then return end
-    local target = ResolveDesaturationValue(icon)
-    if target then texture:SetDesaturation(target) end
+local isGraying = false
+
+local function ApplyGray(texture)
+	local icon = texture:GetParent()
+	local spellID = SpellBehindBuff(icon)
+	if not spellID then return end
+	local gray = WantedGray(icon, spellID)
+	isGraying = true
+	texture:SetDesaturation(gray)
+	isGraying = false
+end
+
+local function OnGrayChanged(texture)
+	if isGraying or not showsCooldown or FrameData[texture:GetParent()].hidden then return end
+	ApplyGray(texture)
 end
 
 function CDM.SetShowBuffDuration(show)
-    BUI.GetDB().cdm.showBuffDuration = show
-    CDM.RefreshBuffOverrideCache()
-    for cooldown in pairs(CDM.CDMCooldowns) do
-        ApplyAuraCooldownOverride(cooldown)
-        local texture = cooldown:GetParent().Icon
-        if show then texture:SetDesaturation(0) else ApplyDesaturation(texture) end
-    end
+	BUI.GetDB().cdm.showBuffDuration = show
+	CDM.RefreshBuffOverrideCache()
+	for cooldown in pairs(styled) do
+		ReplaceBuffTime(cooldown)
+		local texture = cooldown:GetParent().Icon
+		if show then texture:SetDesaturation(0) else ApplyGray(texture) end
+	end
 end
 
-local desaturating = setmetatable({}, { __mode = 'k' })
-
-local function ReapplyDesaturation(texture)
-    if not buffOverrideEnabled or desaturating[texture] then return end
-    local iconFrameData = FrameData[texture:GetParent()]
-    if iconFrameData and iconFrameData.hidden then return end
-    desaturating[texture] = true
-    ApplyDesaturation(texture)
-    desaturating[texture] = nil
+local function OnDurationSet(cooldown)
+	if not styled[cooldown] or FrameData[cooldown:GetParent()].hidden then return end
+	ReplaceBuffTime(cooldown)
 end
 
-local function HookIconDesaturation(texture)
-    local frameData = GetFrameData(texture)
-    if frameData.desatHooked then return end
-    frameData.desatHooked = true
+-- Blizzard puts its own swipe color, swipe and edge back every time
+local function OnCooldownSet(cooldown)
+	if not styled[cooldown] or FrameData[cooldown:GetParent()].hidden then return end
+	ReplaceBuffTime(cooldown)
+	if not EditModeManagerFrame:IsShown() then cooldown:SetDrawSwipe(true) end
 
-    hooksecurefunc(texture, "SetDesaturation", ReapplyDesaturation)
-    hooksecurefunc(texture, "SetDesaturated", ReapplyDesaturation)
+	local cooldownData = FrameData[cooldown]
+	local color = cooldownData.swipeColor
+	cooldown:SetDrawEdge(cooldownData.showEdge)
+	cooldown:SetSwipeColor(color[1], color[2], color[3], color[4])
 end
 
-local function ReenforceCooldownStyle(cooldown)
-    local cooldownFrameData = FrameData[cooldown]
-    if not cooldownFrameData or not cooldownFrameData.cdSetup then return end
-    local iconFrameData = FrameData[cooldown:GetParent()]
-    if iconFrameData and iconFrameData.hidden then return end
-    ApplyAuraCooldownOverride(cooldown)
+local function OnReverseSet(cooldown, reverse)
+	if not styled[cooldown] then return end
+	local wanted = FrameData[cooldown].reverseSwipe
+	if IsSecret(reverse) or (reverse and true or false) ~= wanted then cooldown:SetReverse(wanted) end
 end
 
-local reclaimingStyle = setmetatable({}, { __mode = 'k' })
-
-local function ReclaimSwipe(cooldown)
-    local cooldownFrameData = FrameData[cooldown]
-    if not cooldownFrameData or not cooldownFrameData.cdSetup or cooldownFrameData.swA == nil then return end
-    cooldown:SetDrawEdge(cooldownFrameData.showEdge or false)
-    cooldown:SetSwipeColor(cooldownFrameData.swR, cooldownFrameData.swG, cooldownFrameData.swB, cooldownFrameData.swA)
-end
-
-local function OnCooldownApplied(cooldown)
-    local iconFrameData = FrameData[cooldown:GetParent()]
-    if iconFrameData and iconFrameData.hidden then return end
-    ReenforceCooldownStyle(cooldown)
-    reclaimingStyle[cooldown] = true
-    CDM.RestyleCooldown(cooldown)
-    ReclaimSwipe(cooldown)
-    reclaimingStyle[cooldown] = nil
+local function OnBlingSet(cooldown, bling)
+	if styled[cooldown] and (IsSecret(bling) or bling) then cooldown:SetDrawBling(false) end
 end
 
 function CDM.ReclaimShownIconStyle(icon)
-    OnCooldownApplied(icon.Cooldown)
-    ApplyDesaturation(icon.Icon)
-end
-
-local function ReclaimReverse(cooldown, reverse)
-    if reclaimingStyle[cooldown] then return end
-    local cooldownFrameData = FrameData[cooldown]
-    if not cooldownFrameData or not cooldownFrameData.cdSetup then return end
-    local wanted = cooldownFrameData.reverseSwipe or false
-    if not IsSecret(reverse) and (reverse and true or false) == wanted then return end
-    reclaimingStyle[cooldown] = true
-    cooldown:SetReverse(wanted)
-    reclaimingStyle[cooldown] = nil
-end
-
-local function ReclaimBling(cooldown, drawBling)
-    if reclaimingStyle[cooldown] then return end
-    local cooldownFrameData = FrameData[cooldown]
-    if not cooldownFrameData or not cooldownFrameData.cdSetup then return end
-    if not IsSecret(drawBling) and not drawBling then return end
-    reclaimingStyle[cooldown] = true
-    cooldown:SetDrawBling(false)
-    reclaimingStyle[cooldown] = nil
+	OnCooldownSet(icon.Cooldown)
+	ApplyGray(icon.Icon)
 end
 
 function CDM.RefreshCooldownStyleFlags()
-    for cooldown in pairs(CDM.CDMCooldowns) do
-        FrameData[cooldown].styleVer = nil
-    end
-    for keyIndex = 1, CDM.VIEWER_KEYS_COUNT do
-        local key = CDM.VIEWER_KEYS[keyIndex]
-        local settings = CDM.GetSettings(key)
-        local list, count = CDM.GetTrackedIcons(key)
-        for iconIndex = 1, count do
-            local cooldown = list[iconIndex].Cooldown
-            local cooldownFrameData = FrameData[cooldown]
-            if cooldownFrameData and cooldownFrameData.cdSetup then
-                cooldownFrameData.showEdge = settings.showEdge
-                cooldown:SetDrawEdge(settings.showEdge)
-            end
-        end
-    end
+	for cooldown in pairs(styled) do
+		local showEdge = CDM.GetSettings(FrameData[cooldown:GetParent()].viewerKey).showEdge
+		FrameData[cooldown].showEdge = showEdge
+		cooldown:SetDrawEdge(showEdge)
+	end
 end
 
-local function SetupCooldown(cooldown)
-    local cooldownFrameData = GetFrameData(cooldown)
-    if cooldownFrameData.cdSetup then return end
-    cooldownFrameData.cdSetup = true
+local isPainting = false
 
-    CDM.CDMCooldowns[cooldown] = true
-
-    cooldown:SetDrawSwipe(true)
-    cooldown:SetHideCountdownNumbers(false)
-
-    if not cooldownFrameData.cdHooked then
-        cooldownFrameData.cdHooked = true
-        hooksecurefunc(cooldown, 'SetCooldown', OnCooldownApplied)
-        hooksecurefunc(cooldown, 'SetCooldownFromDurationObject', ReenforceCooldownStyle)
-        hooksecurefunc(cooldown, 'SetReverse', ReclaimReverse)
-        hooksecurefunc(cooldown, 'SetDrawBling', ReclaimBling)
-    end
+local function PaintTexture(texture, wanted)
+	isPainting = true
+	texture:SetTexture(wanted)
+	isPainting = false
 end
 
-function CDM.AnchorCooldown(cooldown, cooldownFrameData, icon, borderSize)
-    local edge = borderSize > 0 and (Pixel.Scale(borderSize) - Pixel.PixelSize(1)) or 0
-    if cooldownFrameData.anchoredParent == icon and cooldownFrameData.anchoredEdge == edge then return end
-    cooldownFrameData.anchoredParent = icon
-    cooldownFrameData.anchoredEdge = edge
-    cooldown:ClearAllPoints()
-    if edge > 0 then
-        cooldown:SetPoint("TOPLEFT", icon, "TOPLEFT", edge, -edge)
-        cooldown:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", -edge, edge)
-    else
-        cooldown:SetAllPoints(icon)
-    end
+local function ChosenTexture(icon)
+	local iconData = FrameData[icon]
+	if iconData.customIcon then return nil end
+	local baseID, overrideID = CDM.CooldownSpellIDs(icon.cooldownInfo)
+	local overrides = CDM.GetIconOverrides(CDM.GetSettings(iconData.viewerKey))
+	return overrideID and overrides[overrideID] or baseID and overrides[baseID]
 end
 
-local function StyleCooldownText(cooldown, settings)
-    local fontString = BUI.Tools.CooldownFontString(cooldown)
-    if not fontString then return end
-
-    local fontSize = settings.cooldownTextSize
-    local cdTextColor = settings.cooldownTextColor
-
-    Pixel.ApplyFont(fontString, fontSize, BUI.GetCDMFont())
-    BUI.Tools.PlaceCooldownText(fontString, cooldown, settings.cooldownTextPosition, settings.cooldownTextOffsetX, settings.cooldownTextOffsetY, fontSize)
-    fontString:SetTextColor(cdTextColor[1], cdTextColor[2], cdTextColor[3], cdTextColor[4])
-    fontString:SetDrawLayer("OVERLAY", 7)
-end
-
-function CDM.ApplyFlashGeometry(icon, settings)
-    local flash = icon.CooldownFlash
-    if not flash then return end
-    local overhangX = Pixel.Scale(settings.iconWidth * 0.12 - 4)
-    local overhangY = Pixel.Scale(settings.iconHeight * 0.12 - 4)
-    flash:ClearAllPoints()
-    flash:SetPoint("TOPLEFT", icon, "TOPLEFT", -overhangX, overhangY)
-    flash:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", overhangX, -overhangY)
-end
-
-local function FlashDisabled(flash)
-    local frameData = FrameData[flash]
-    local settings = frameData and frameData.viewerKey and CDM.GetSettings(frameData.viewerKey)
-    return settings and not settings.showFlash
-end
-
-local function OnCooldownFlashShow(self)
-    if FlashDisabled(self) then
-        self:Hide()
-        self.FlashAnim:Stop()
-    end
-end
-
-local function OnCooldownFlashPlay(self)
-    local flash = self:GetParent()
-    if FlashDisabled(flash) then
-        self:Stop()
-        flash:Hide()
-    end
-end
-
-local function ResolveOverrideTexture(icon, iconFrameData)
-    if iconFrameData.customIcon then return nil end
-    local info = icon.cooldownInfo
-    if not info then return nil end
-    local overrides = CDM.GetIconOverrides(BUI.GetDB().cdm[iconFrameData.viewerKey])
-    local baseID, overrideID = CDM.CooldownSpellIDs(info)
-    return (overrideID and overrides[overrideID]) or (baseID and overrides[baseID])
-end
-
-local function ApplyIconOverrideTexture(icon, iconFrameData)
-    local wantedTexture = ResolveOverrideTexture(icon, iconFrameData)
-    if not wantedTexture then return end
-    local texture = icon.Icon
-    local current = texture:GetTexture()
-    if IsSecret(current) then current = nil end
-    if current == wantedTexture then return end
-    iconFrameData.locking = true
-    texture:SetTexture(wantedTexture)
-    iconFrameData.locking = false
-end
-
-local function OnIconTextureChanged(texture)
-    local icon = texture:GetParent()
-    local iconFrameData = FrameData[icon]
-    if not iconFrameData or iconFrameData.locking then return end
-    ApplyIconOverrideTexture(icon, iconFrameData)
+local function ApplyChosenTexture(texture)
+	if isPainting then return end
+	local wanted = ChosenTexture(texture:GetParent())
+	if not wanted then return end
+	local current = texture:GetTexture()
+	if IsSecret(current) or current ~= wanted then PaintTexture(texture, wanted) end
 end
 
 function CDM.RefreshIconOverrideForSpell(spellID)
-    CDM.ForAllIcons(function(icon)
-        local iconFrameData = FrameData[icon]
-        if iconFrameData.customIcon then return end
-        local info = icon.cooldownInfo
-        if not info then return end
-        local base, override = CDM.CooldownSpellIDs(info)
-        if base ~= spellID and override ~= spellID then return end
-        local wantedTexture = ResolveOverrideTexture(icon, iconFrameData)
-            or (override and C_Spell.GetSpellTexture(override))
-            or (base and C_Spell.GetSpellTexture(base))
-        if not wantedTexture then return end
-        iconFrameData.locking = true
-        icon.Icon:SetTexture(wantedTexture)
-        iconFrameData.locking = false
-    end)
+	CDM.ForAllIcons(function(icon)
+		if FrameData[icon].customIcon then return end
+		local baseID, overrideID = CDM.CooldownSpellIDs(icon.cooldownInfo)
+		if baseID ~= spellID and overrideID ~= spellID then return end
+		local wanted = ChosenTexture(icon)
+			or overrideID and C_Spell.GetSpellTexture(overrideID)
+			or baseID and C_Spell.GetSpellTexture(baseID)
+		if wanted then PaintTexture(icon.Icon, wanted) end
+	end)
+end
+
+local function KeepHidden(region)
+	region:Hide()
+	region:SetAlpha(0)
+end
+
+local function Suppress(region)
+	KeepHidden(region)
+	hooksecurefunc(region, 'Show', KeepHidden)
+end
+
+local function StripBlizzardArt(icon)
+	for _, region in ipairs({ icon:GetRegions() }) do
+		local atlas = region:IsObjectType('Texture') and region:GetAtlas()
+		if atlas and atlas:find('CoolDownManager.*Overlay') then
+			region:SetTexture(nil)
+			region:SetAtlas(nil)
+			Suppress(region)
+		end
+	end
+	if icon.DebuffBorder then
+		Suppress(icon.DebuffBorder)
+		Suppress(icon.DebuffBorder.Texture)
+	end
+end
+
+local function IsFlashOff(icon)
+	return not CDM.GetSettings(FrameData[icon].viewerKey).showFlash
+end
+
+local function StopFlash(flash)
+	flash:Hide()
+	flash.FlashAnim:Stop()
+end
+
+local function OnFlashShow(flash)
+	if IsFlashOff(flash:GetParent()) then StopFlash(flash) end
+end
+
+local function OnFlashPlay(animation)
+	OnFlashShow(animation:GetParent())
+end
+
+local function HideTip()
+	if not BUI.GetDB().cdm.showTooltips then GameTooltip:Hide() end
+end
+
+-- hooks stay for good, so once per icon
+local function PrepareIcon(icon)
+	local iconData = FrameData[icon]
+	if iconData.prepared then return end
+	iconData.prepared = true
+
+	StripBlizzardArt(icon)
+	hooksecurefunc(icon.Icon, 'SetTexture', ApplyChosenTexture)
+	hooksecurefunc(icon.Icon, 'SetDesaturation', OnGrayChanged)
+	hooksecurefunc(icon.Icon, 'SetDesaturated', OnGrayChanged)
+	hooksecurefunc(icon.Cooldown, 'SetCooldown', OnCooldownSet)
+	hooksecurefunc(icon.Cooldown, 'SetCooldownFromDurationObject', OnDurationSet)
+	hooksecurefunc(icon.Cooldown, 'SetReverse', OnReverseSet)
+	hooksecurefunc(icon.Cooldown, 'SetDrawBling', OnBlingSet)
+	if icon.CooldownFlash then
+		hooksecurefunc(icon.CooldownFlash, 'Show', OnFlashShow)
+		hooksecurefunc(icon.CooldownFlash.FlashAnim, 'Play', OnFlashPlay)
+	end
+	if not iconData.customIcon then icon:HookScript('OnEnter', HideTip) end
+end
+
+function CDM.RemoveMasks(texture)
+	local mask = texture:GetMaskTexture(1)
+	while mask do
+		texture:RemoveMaskTexture(mask)
+		mask = texture:GetMaskTexture(1)
+	end
+end
+
+-- cuts the sides that would get squashed
+function CDM.GetAspectTexCoords(zoom, width, height, keepAspect)
+	local cutX, cutY = 0, 0
+	if keepAspect then
+		local visible = 1 - 2 * zoom
+		cutX = visible * (1 - math.min(width / height, 1)) / 2
+		cutY = visible * (1 - math.min(height / width, 1)) / 2
+	end
+	return zoom + cutX, 1 - zoom - cutX, zoom + cutY, 1 - zoom - cutY
+end
+
+local function InsetIn(region, icon, inset)
+	region:ClearAllPoints()
+	region:SetPoint('TOPLEFT', icon, 'TOPLEFT', inset, -inset)
+	region:SetPoint('BOTTOMRIGHT', icon, 'BOTTOMRIGHT', -inset, inset)
+end
+
+local function StopSnapping(texture)
+	texture:SetSnapToPixelGrid(false)
+	texture:SetTexelSnappingBias(0)
+end
+
+local function SkinTexture(icon, settings)
+	local texture = icon.Icon
+	ApplyChosenTexture(texture)
+	CDM.RemoveMasks(texture)
+	InsetIn(texture, icon, Pixel.Scale(settings.borderSize))
+	StopSnapping(texture)
+	texture:SetTexCoord(CDM.GetAspectTexCoords(settings.zoom, settings.iconWidth, settings.iconHeight, settings.keepAspectRatio))
+
+	local shadow = icon.OutOfRange
+	if not shadow then return end
+	shadow:ClearAllPoints()
+	shadow:SetAllPoints(texture)
+	StopSnapping(shadow)
+end
+
+local function SkinCooldownText(cooldown, settings)
+	local text = Tools.CooldownFontString(cooldown)
+	if not text then return end
+	local size, color = settings.cooldownTextSize, settings.cooldownTextColor
+	Pixel.ApplyFont(text, size, BUI.GetCDMFont())
+	Tools.PlaceCooldownText(text, cooldown, settings.cooldownTextPosition, settings.cooldownTextOffsetX, settings.cooldownTextOffsetY, size)
+	text:SetTextColor(color[1], color[2], color[3], color[4])
+	text:SetDrawLayer('OVERLAY', 7)
+end
+
+local function SkinCooldown(icon, settings)
+	local cooldown = icon.Cooldown
+	local cooldownData = GetFrameData(cooldown)
+	local color = settings.swipeColor
+	cooldownData.reverseSwipe = settings.reverseSwipe
+	cooldownData.showEdge = settings.showEdge
+	cooldownData.swipeColor = color
+	if not styled[cooldown] then
+		styled[cooldown] = true
+		cooldown:SetDrawSwipe(true)
+		cooldown:SetHideCountdownNumbers(false)
+	end
+
+	-- it sits one pixel over the border
+	local borderSize = settings.borderSize
+	InsetIn(cooldown, icon, borderSize > 0 and Pixel.Scale(borderSize) - Pixel.PixelSize(1) or 0)
+	cooldown:SetUseCircularEdge(false)
+	cooldown:SetSwipeTexture(BLANK)
+	cooldown:SetDrawBling(false)
+	cooldown:SetDrawEdge(settings.showEdge)
+	cooldown:SetReverse(settings.reverseSwipe)
+	cooldown:SetSwipeColor(color[1], color[2], color[3], color[4])
+
+	local decimals = settings.showCooldownDecimals and settings.cooldownDecimalThreshold or 0
+	cooldown:SetCountdownMillisecondsThreshold(decimals)
+	cooldown:SetCountdownFormatter(BUI.TimeFormat.GetFormatter(decimals, settings.cooldownWarnSeconds, settings.cooldownWarnColor))
+	SkinCooldownText(cooldown, settings)
+end
+
+function CDM.ApplyFlashGeometry(icon, settings)
+	local flash = icon.CooldownFlash
+	if not flash then return end
+	local x = Pixel.Scale(settings.iconWidth * 0.12 - 4)
+	local y = Pixel.Scale(settings.iconHeight * 0.12 - 4)
+	flash:ClearAllPoints()
+	flash:SetPoint('TOPLEFT', icon, 'TOPLEFT', -x, y)
+	flash:SetPoint('BOTTOMRIGHT', icon, 'BOTTOMRIGHT', x, -y)
+end
+
+local function SkinFlash(icon, settings)
+	local flash = icon.CooldownFlash
+	if not flash then return end
+	flash:SetAlpha(1)
+	CDM.ApplyFlashGeometry(icon, settings)
+	flash.Flipbook:SetBlendMode('ADD')
+	if not settings.showFlash then StopFlash(flash) end
+end
+
+local function CountText(icon)
+	return icon.ChargeCount and icon.ChargeCount.Current or icon.Applications and icon.Applications.Applications or icon.Count
+end
+
+local function SkinCount(icon, settings)
+	local count = CountText(icon)
+	if not count then return end
+	local holder = count:GetParent()
+	if holder ~= icon then holder:SetFrameLevel(icon:GetFrameLevel() + COUNT_LEVEL) end
+
+	local point, color = settings.textPosition, settings.textColor
+	count:SetDrawLayer('OVERLAY', 7)
+	count:ClearAllPoints()
+	count:SetPoint(point, icon.Icon, point, settings.textOffsetX, settings.textOffsetY)
+	Pixel.ApplyFont(count, settings.textSize, BUI.GetCDMFont())
+	local red, green, blue = BUI.Lookup.ItemCountColor(FrameData[icon].itemID)
+	count:SetTextColor(red or color[1], green or color[2], blue or color[3], color[4])
 end
 
 function CDM.SkinIcon(icon, settings, key)
-    local texture = icon.Icon
-    local currentVersion = CDM.state.skinVersion
-    local iconFrameData = GetFrameData(icon)
-    iconFrameData.viewerKey = key
-    if iconFrameData.skinVer == currentVersion then return end
+	local iconData = GetFrameData(icon)
+	iconData.viewerKey = key
+	if iconData.skinVer == CDM.state.skinVersion then return end
 
-    if not iconFrameData.texHooked then
-        iconFrameData.texHooked = true
-        hooksecurefunc(texture, 'SetTexture', OnIconTextureChanged)
-    end
-    ApplyIconOverrideTexture(icon, iconFrameData)
+	PrepareIcon(icon)
+	SkinTexture(icon, settings)
+	SkinCooldown(icon, settings)
+	SkinFlash(icon, settings)
+	SkinCount(icon, settings)
+	CDM.HideBlizzardGlow(icon)
 
-    CDM.RemoveMasks(texture)
+	local color = settings.borderColor
+	if settings.borderSize > 0 then
+		Pixel.ApplyBorder(icon, settings.borderSize, color[1], color[2], color[3], color[4])
+	else
+		Pixel.HideBorder(icon)
+	end
 
-    local borderSize = settings.borderSize
-    local scaledEdge = Pixel.Scale(borderSize)
-    texture:ClearAllPoints()
-    texture:SetPoint("TOPLEFT", icon, "TOPLEFT", scaledEdge, -scaledEdge)
-    texture:SetPoint("BOTTOMRIGHT", icon, "BOTTOMRIGHT", -scaledEdge, scaledEdge)
-    texture:SetSnapToPixelGrid(false)
-    texture:SetTexelSnappingBias(0)
-    texture:SetTexCoord(CDM.GetAspectTexCoords(settings.zoom, settings.iconWidth, settings.iconHeight, settings.keepAspectRatio))
-
-    KillOverlays(icon)
-    KillDebuffBorder(icon)
-    HookIconDesaturation(texture)
-
-    local cooldown = icon.Cooldown
-    SetupCooldown(cooldown)
-
-    local cooldownFrameData = FrameData[cooldown]
-    cooldownFrameData.anchoredParent = nil
-    CDM.AnchorCooldown(cooldown, cooldownFrameData, icon, borderSize)
-    cooldownFrameData.styleVer = nil
-    CDM.ApplyCooldownSwipeStyle(cooldown, settings)
-    local decimalThreshold = settings.showCooldownDecimals and settings.cooldownDecimalThreshold or 0
-    cooldown:SetCountdownMillisecondsThreshold(decimalThreshold)
-    cooldown:SetCountdownFormatter(BUI.TimeFormat.GetFormatter(decimalThreshold, settings.cooldownWarnSeconds, settings.cooldownWarnColor))
-
-    local flash = icon.CooldownFlash
-    if flash then
-        flash:SetAlpha(1)
-        CDM.ApplyFlashGeometry(icon, settings)
-        flash.Flipbook:SetBlendMode("ADD")
-        local flashFrameData = GetFrameData(flash)
-        if not flashFrameData.showHooked then
-            flashFrameData.showHooked = true
-            hooksecurefunc(flash, "Show", OnCooldownFlashShow)
-            hooksecurefunc(flash.FlashAnim, "Play", OnCooldownFlashPlay)
-        end
-        flashFrameData.viewerKey = key
-        if not settings.showFlash then
-            flash:Hide()
-            flash.FlashAnim:Stop()
-        end
-    end
-    if icon.OutOfRange then
-        icon.OutOfRange:ClearAllPoints()
-        icon.OutOfRange:SetAllPoints(texture)
-        icon.OutOfRange:SetSnapToPixelGrid(false)
-        icon.OutOfRange:SetTexelSnappingBias(0)
-    end
-
-    CDM.HideBlizzardGlow(icon)
-
-    local countFont = CDM.GetCountFont(icon)
-    if countFont then
-        local countHost = countFont:GetParent()
-        if countHost ~= icon then countHost:SetFrameLevel(icon:GetFrameLevel() + COUNT_HOST_LEVEL) end
-        countFont:SetDrawLayer("OVERLAY", 7)
-        countFont:ClearAllPoints()
-        countFont:SetPoint(settings.textPosition, texture, settings.textPosition, settings.textOffsetX, settings.textOffsetY)
-        Pixel.ApplyFont(countFont, settings.textSize, BUI.GetCDMFont())
-        local textColor = settings.textColor
-        local red, green, blue = BUI.Lookup.ItemCountColor(iconFrameData.itemID)
-        countFont:SetTextColor(red or textColor[1], green or textColor[2], blue or textColor[3], textColor[4])
-    end
-
-    StyleCooldownText(cooldown, settings)
-
-    local borderColor = settings.borderColor
-    if borderSize > 0 then
-        Pixel.ApplyBorder(icon, borderSize, borderColor[1], borderColor[2], borderColor[3], borderColor[4])
-    else
-        Pixel.HideBorder(icon)
-    end
-
-    if not iconFrameData.customIcon and not iconFrameData.tooltipHooked then
-        iconFrameData.tooltipHooked = true
-        icon:HookScript("OnEnter", OnBlizzardIconEnter)
-    end
-
-    iconFrameData.skinVer = currentVersion
-
-    ApplyDesaturation(texture)
+	iconData.skinVer = CDM.state.skinVersion
+	ApplyGray(icon.Icon)
 end
 
-local function UnskinIcon(icon)
-    Pixel.HideBorder(icon)
-    icon:EnableMouse(true)
-
-    CDM.StopProcGlow(icon)
-    CDM.ShowBlizzardGlow(icon)
-
-    local texture = icon.Icon
-    texture:ClearAllPoints()
-    texture:SetAllPoints(icon)
-    texture:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-
-    local cooldown = icon.Cooldown
-    local cooldownFrameData = FrameData[cooldown]
-    if cooldownFrameData then cooldownFrameData.cdSetup = nil end
-    CDM.CDMCooldowns[cooldown] = nil
-    cooldown:ClearAllPoints()
-    cooldown:SetAllPoints(icon)
-    cooldown:SetDrawSwipe(true)
-    cooldown:SetDrawBling(true)
-    cooldown:SetDrawEdge(true)
-    cooldown:SetReverse(false)
-    cooldown:SetHideCountdownNumbers(false)
-    cooldown:SetSwipeColor(0, 0, 0, 0.58)
-
-    if icon.CooldownFlash then
-        icon.CooldownFlash:SetAlpha(1)
-    end
-
-    FrameData[icon].skinVer = nil
+local function UnskinCooldown(icon)
+	local cooldown = icon.Cooldown
+	styled[cooldown] = nil
+	cooldown:SetAllPoints(icon)
+	cooldown:SetDrawSwipe(true)
+	cooldown:SetDrawBling(true)
+	cooldown:SetDrawEdge(true)
+	cooldown:SetReverse(false)
+	cooldown:SetHideCountdownNumbers(false)
+	cooldown:SetSwipeColor(0, 0, 0, 0.58)
 end
 
-function CDM.UnskinViewer(key)
-    local list, count = CDM.GetTrackedIcons(key)
-    for iconIndex = 1, count do
-        UnskinIcon(list[iconIndex])
-    end
-end
+function CDM.UnskinIcon(icon)
+	FrameData[icon].skinVer = nil
+	Pixel.HideBorder(icon)
+	icon:EnableMouse(true)
+	CDM.StopProcGlow(icon)
+	CDM.ShowBlizzardGlow(icon)
 
+	icon.Icon:SetAllPoints(icon)
+	icon.Icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	UnskinCooldown(icon)
+	if icon.CooldownFlash then icon.CooldownFlash:SetAlpha(1) end
+end

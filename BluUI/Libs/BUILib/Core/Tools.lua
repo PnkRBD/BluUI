@@ -14,12 +14,11 @@ local ICON_ORDER = { location = 1, resize = 2, text = 3, cog = 5, eye = 6, x = 7
 local OTHER_ICONS = 4
 -- same icon, same name, whatever row it's on
 local ICON_NAMES = { location = 'Position', resize = 'Size', text = 'Text', cog = 'Options', pencil = 'Rename', sound = 'Sound' }
-local BOX_KINDS = { colorbox = true, onoff = true }
+local BOX_KINDS = { colorbox = true, choice = true }
 local BOX_WIDTH = 200
 local BOX_SWATCH = 20
 local BOX_PAD = 5
 local BOX_INSET = 3
-local ON_OFF = { { value = false, text = 'Off' }, { value = true, text = 'On' } }
 local SLIDE_TIME = 0.18
 local MENU_WIDTH = 150
 local SWATCH_SIZE = 18
@@ -176,7 +175,8 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 		return box
 	end
 
-	function kit.OnOff(parent, tool, after)
+	-- for two named things, plain on and off is always kit.Switch
+	function kit.Choice(parent, tool, after)
 		local width = tool.width or BOX_WIDTH
 		local box = ControlBox(parent)
 		box:SetWidth(width)
@@ -208,7 +208,7 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 		local function PaintHalves()
 			for _, half in ipairs(halves) do PaintHalf(half) end
 		end
-		for index, choice in ipairs(tool.choices or ON_OFF) do
+		for index, choice in ipairs(tool.choices) do
 			local half = CreateFrame('Button', nil, box)
 			half:SetFrameLevel(box:GetFrameLevel() + 2)
 			half.offset = BOX_INSET + (index - 1) * halfWidth
@@ -354,8 +354,8 @@ Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window
 			return kit.ColorSwatch(parent, tool, after)
 		elseif kind == 'colorbox' then
 			return kit.ColorBox(parent, tool, after)
-		elseif kind == 'onoff' then
-			return kit.OnOff(parent, tool, after)
+		elseif kind == 'choice' then
+			return kit.Choice(parent, tool, after)
 		elseif kind == 'slider' then
 			compact = compact or tool.compact
 			return kit.Slider(parent, tool.width or (compact and POP_SLIDER or POP_CONTROL), { min = tool.min, max = tool.max, step = tool.step, get = tool.get, set = Changed(tool, after), compact = compact })

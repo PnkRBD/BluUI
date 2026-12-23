@@ -1,68 +1,72 @@
 local _, BUI = ...
 
-local CreateFrame = CreateFrame
-local UIParent = UIParent
-
 local CDM = BUI.CDM
 local Pixel = BUI.Pixel
 local Painter = BUI.Painter
 
+local BRAND = '|cff' .. BUI.C.COLOR_BRAND
+
+-- until the panel is closed again
+local isDismissed = false
+
+local function OverlayText(overlay, size, look, text)
+	local label = overlay:CreateFontString(nil, 'OVERLAY')
+	Pixel.ApplyFont(label, size)
+	label:SetText(text)
+	Painter.Text(label, look)
+	return label
+end
+
+local function DismissButton(overlay)
+	local Skin = BUI.Skinning
+	local button = CreateFrame('Button', nil, overlay, 'BackdropTemplate')
+	button:SetSize(Pixel.Scale(80), Pixel.Scale(22))
+	Painter.Custom(button, Skin.PaintPanelBackdrop)
+	OverlayText(button, 12, 'skinText', 'Dismiss'):SetPoint('CENTER')
+	button:SetScript('OnEnter', function() button:SetBackdropBorderColor(unpack(Skin.HoverColor())) end)
+	button:SetScript('OnLeave', Skin.PaintPanelBackdrop)
+	button:SetScript('OnClick', function()
+		isDismissed = true
+		overlay:Hide()
+	end)
+	return button
+end
+
+local function PanelOverlay()
+	local overlay = CreateFrame('Frame', nil, UIParent, 'BackdropTemplate')
+	overlay:SetFrameStrata('TOOLTIP')
+	overlay:SetAllPoints(CooldownViewerSettings)
+	overlay:EnableMouse(true)
+	overlay:Hide()
+	Painter.Custom(overlay, BUI.Skinning.PaintPanelBackdrop)
+
+	local title = OverlayText(overlay, 16, 'skinTitle', BRAND .. 'BluUI|r is controlling icon order.')
+	title:SetPoint('CENTER', overlay, 'CENTER', 0, Pixel.Scale(10))
+	local note = OverlayText(overlay, 12, 'skinLabel', 'Disable in ' .. BRAND .. '/bluui|r > CDM > Blizzard Panel Overlay.')
+	note:SetPoint('TOP', title, 'BOTTOM', 0, Pixel.Scale(-6))
+	DismissButton(overlay):SetPoint('TOP', note, 'BOTTOM', 0, Pixel.Scale(-10))
+	return overlay
+end
+
+local function IsWanted()
+	local cdm = BUI.GetDB().cdm
+	if not cdm.showBlizzardOverlay or isDismissed then return false end
+	if not cdm.essential.enabled and not cdm.utility.enabled then return false end
+	return CooldownViewerSettings:IsShown() and CooldownViewerSettings.displayMode == 'spells'
+end
+
 function CDM.SetupBlizzardOverlay()
-    if not CooldownViewerSettings then return end
-    local Skin = BUI.Skinning
+	local overlay = PanelOverlay()
 
-    local overlay = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-    overlay:SetFrameStrata("TOOLTIP")
-    overlay:SetAllPoints(CooldownViewerSettings)
-    Painter.Custom(overlay, Skin.PaintPanelBackdrop)
-    overlay:EnableMouse(true)
-    overlay:Hide()
+	local function Refresh()
+		overlay:SetShown(IsWanted())
+	end
 
-    local text = overlay:CreateFontString(nil, "OVERLAY")
-    Pixel.ApplyFont(text, 16)
-    text:SetPoint("CENTER", overlay, "CENTER", 0, Pixel.Scale(10))
-    text:SetText("|cff" .. BUI.C.COLOR_BRAND .. "BluUI|r is controlling icon order.")
-    Painter.Text(text, 'skinTitle')
-
-    local subtext = overlay:CreateFontString(nil, "OVERLAY")
-    Pixel.ApplyFont(subtext, 12)
-    subtext:SetPoint("TOP", text, "BOTTOM", 0, Pixel.Scale(-6))
-    subtext:SetText("Disable in |cff" .. BUI.C.COLOR_BRAND .. "/bluui|r > CDM > Blizzard Panel Overlay.")
-    Painter.Text(subtext, 'skinLabel')
-
-    local dismissButton = CreateFrame("Button", nil, overlay, "BackdropTemplate")
-    dismissButton:SetSize(Pixel.Scale(80), Pixel.Scale(22))
-    dismissButton:SetPoint("TOP", subtext, "BOTTOM", 0, Pixel.Scale(-10))
-    Painter.Custom(dismissButton, Skin.PaintPanelBackdrop)
-
-    local buttonText = dismissButton:CreateFontString(nil, "OVERLAY")
-    Pixel.ApplyFont(buttonText, 12)
-    buttonText:SetPoint("CENTER")
-    buttonText:SetText("Dismiss")
-    Painter.Text(buttonText, 'skinText')
-
-    dismissButton:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(unpack(Skin.HoverColor())) end)
-    dismissButton:SetScript("OnLeave", Skin.PaintPanelBackdrop)
-    local dismissed = false
-    dismissButton:SetScript("OnClick", function()
-        dismissed = true
-        overlay:Hide()
-    end)
-
-    local function Refresh()
-        local cdm = BUI.GetDB().cdm
-        overlay:SetShown(cdm.showBlizzardOverlay and not dismissed
-            and (cdm.essential.enabled or cdm.utility.enabled)
-            and CooldownViewerSettings:IsShown()
-            and CooldownViewerSettings.displayMode == "spells")
-    end
-
-    hooksecurefunc(CooldownViewerSettings, "SetDisplayMode", Refresh)
-    CooldownViewerSettings:HookScript("OnShow", Refresh)
-    CooldownViewerSettings:HookScript("OnHide", function()
-        overlay:Hide()
-        dismissed = false
-    end)
-
-    if CooldownViewerSettings:IsShown() then Refresh() end
+	hooksecurefunc(CooldownViewerSettings, 'SetDisplayMode', Refresh)
+	CooldownViewerSettings:HookScript('OnShow', Refresh)
+	CooldownViewerSettings:HookScript('OnHide', function()
+		overlay:Hide()
+		isDismissed = false
+	end)
+	Refresh()
 end

@@ -79,7 +79,6 @@ function Shared.MakeDraggable(frame, IsLocked, OnDrop, OnRightClick)
 	Dragging.MakeDraggable(frame, {
 		showHint = true,
 		showUnlockedBg = true,
-		hintAnchor = 'TOP',
 		isLocked = IsLocked,
 		onPositionChanged = OnDrop,
 		onRightClick = OnRightClick,

@@ -1,102 +1,94 @@
 local _, BUI = ...
 
+local GetSpellName, GetSpellTexture = C_Spell.GetSpellName, C_Spell.GetSpellTexture
+local debugprofilestop = debugprofilestop
+
 local IconSearch = {}
 BUI.IconSearch = IconSearch
 
-local find = string.find
-local wipe = wipe
+-- the game has no list of spells, so try every number
+local LAST_SPELL = 1200000
+local BUDGET_MS = 1
 
-local MAX_SPELL_ID = 1200000
-local CHUNK_BUDGET_MS = 1
+-- three plain lists, a table per spell eats a lot more memory
+local names, lowerNames, icons = {}, {}, {}
+local seen = {}
+local waiting = {}
+local scanner
+local scanned = 0
+local ready = false
 
-local names, tips, icons = {}, {}, {}
-local count = 0
-local building, ready = false, false
-local scanID = 0
-local scanFrame
-local seenPairs = {}
-local listeners = {}
+local function AddSpell(spellID)
+	local name = GetSpellName(spellID)
+	local icon = name and GetSpellTexture(spellID)
+	if not icon or icon == 0 then return end
 
-local function Finish()
-    ready = true
-    building = false
-    seenPairs = nil
-    scanFrame:SetScript('OnUpdate', nil)
-    for listenerIndex = 1, #listeners do listeners[listenerIndex]() end
-    wipe(listeners)
+	seen[name] = seen[name] or {}
+	if seen[name][icon] then return end
+	seen[name][icon] = true
+	local index = #names + 1
+	names[index], lowerNames[index], icons[index] = name, name:lower(), icon
 end
 
-local ScanChunk = function()
-    local deadline = debugprofilestop() + CHUNK_BUDGET_MS
-    while scanID < MAX_SPELL_ID do
-        scanID = scanID + 1
-        local name = C_Spell.GetSpellName(scanID)
-        if name then
-            local texture = C_Spell.GetSpellTexture(scanID)
-            if texture and texture ~= 0 then
-                local textureSet = seenPairs[name]
-                if not textureSet then
-                    textureSet = {}
-                    seenPairs[name] = textureSet
-                end
-                if not textureSet[texture] then
-                    textureSet[texture] = true
-                    count = count + 1
-                    names[count] = name:lower()
-                    tips[count] = name
-                    icons[count] = texture
-                end
-            end
-        end
-        if scanID % 128 == 0 and debugprofilestop() > deadline then return end
-    end
-    Finish()
+local function Finish()
+	scanner:SetScript('OnUpdate', nil)
+	seen = nil
+	ready = true
+	for _, OnReady in ipairs(waiting) do OnReady() end
+end
+
+local function Scan()
+	local deadline = debugprofilestop() + BUDGET_MS
+	while scanned < LAST_SPELL do
+		scanned = scanned + 1
+		AddSpell(scanned)
+		if scanned % 128 == 0 and debugprofilestop() > deadline then return end
+	end
+	Finish()
 end
 
 function IconSearch.Ready()
-    return ready
+	return ready
 end
 
 function IconSearch.Progress()
-    return scanID / MAX_SPELL_ID
+	return scanned / LAST_SPELL
 end
 
 function IconSearch.EnsureIndex(onReady)
-    if ready then
-        if onReady then onReady() end
-        return
-    end
-    if onReady then listeners[#listeners + 1] = onReady end
-    if building then return end
-    building = true
-    scanFrame = scanFrame or CreateFrame('Frame')
-    scanFrame:SetScript('OnUpdate', ScanChunk)
+	if ready then
+		if onReady then onReady() end
+		return
+	end
+	if onReady then table.insert(waiting, onReady) end
+	if scanner then return end
+	scanner = CreateFrame('Frame')
+	scanner:SetScript('OnUpdate', Scan)
 end
 
+-- names that start with it come first
 function IconSearch.Search(query, cap)
-    if not ready then return nil end
-    query = query:lower()
-    local prefix, rest = {}, {}
-    local restCap = cap * 4
-    for entryIndex = 1, count do
-        local matchPosition = find(names[entryIndex], query, 1, true)
-        if matchPosition == 1 then
-            prefix[#prefix + 1] = entryIndex
-            if #prefix >= cap then break end
-        elseif matchPosition and #rest < restCap then
-            rest[#rest + 1] = entryIndex
-        end
-    end
-    local results, seenIcons = {}, {}
-    for _, list in ipairs({ prefix, rest }) do
-        for listIndex = 1, #list do
-            local entryIndex = list[listIndex]
-            if not seenIcons[icons[entryIndex]] then
-                seenIcons[icons[entryIndex]] = true
-                results[#results + 1] = { icon = icons[entryIndex], name = tips[entryIndex] }
-                if #results >= cap then return results end
-            end
-        end
-    end
-    return results
+	query = query:lower()
+	local starting, containing = {}, {}
+	for index, name in ipairs(lowerNames) do
+		local position = name:find(query, 1, true)
+		if position == 1 then
+			table.insert(starting, index)
+			if #starting == cap then break end
+		elseif position and #containing < cap * 4 then
+			table.insert(containing, index)
+		end
+	end
+
+	tAppendAll(starting, containing)
+	local results, taken = {}, {}
+	for _, index in ipairs(starting) do
+		local icon = icons[index]
+		if not taken[icon] then
+			taken[icon] = true
+			table.insert(results, { icon = icon, name = names[index] })
+			if #results == cap then break end
+		end
+	end
+	return results
 end

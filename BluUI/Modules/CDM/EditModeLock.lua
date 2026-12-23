@@ -1,273 +1,204 @@
 local _, BUI = ...
 
+local ipairs, pairs = ipairs, pairs
+
 local CDM = BUI.CDM
+local Pixel = BUI.Pixel
+
+local COOLDOWN_SYSTEM = Enum.EditModeSystem.CooldownViewer
+local SETTING = Enum.EditModeCooldownViewerSetting
+local VIEWER = Enum.EditModeCooldownViewerSystemIndices
+local ALWAYS = Enum.CooldownViewerVisibleSetting.Always
+local NOTICE_TIME = 2.5
+
+-- what our skin needs these at in Edit Mode, by viewer
+local WANTED = {
+	[VIEWER.Essential] = { [SETTING.VisibleSetting] = ALWAYS, [SETTING.ShowTimer] = 1 },
+	[VIEWER.BuffIcon] = { [SETTING.VisibleSetting] = ALWAYS, [SETTING.ShowTimer] = 1, [SETTING.HideWhenInactive] = 1 },
+}
+WANTED[VIEWER.Utility] = WANTED[VIEWER.Essential]
+WANTED[VIEWER.BuffBar] = WANTED[VIEWER.BuffIcon]
+
 local EditModeLock = {}
 CDM.EditModeLock = EditModeLock
 
-local CreateFrame = CreateFrame
-local InCombatLockdown = InCombatLockdown
-local pairs, ipairs = pairs, ipairs
+local covers = {}
+local isEditing = false
 
-local CDM_SYSTEM_FRAMES = {
-    "EssentialCooldownViewer",
-    "UtilityCooldownViewer",
-    "BuffIconCooldownViewer",
-}
-local BAR_VIEWER = "BuffBarCooldownViewer"
-local LOCK_TEXT_TIMEOUT = 2.5
-local COOLDOWN_SYSTEM = Enum.EditModeSystem.CooldownViewer
-local ICON_SETTINGS = {
-    [Enum.EditModeCooldownViewerSetting.VisibleSetting] = Enum.CooldownViewerVisibleSetting.Always,
-    [Enum.EditModeCooldownViewerSetting.ShowTimer] = 1,
-}
-local BUFF_SETTINGS = {
-    [Enum.EditModeCooldownViewerSetting.VisibleSetting] = Enum.CooldownViewerVisibleSetting.Always,
-    [Enum.EditModeCooldownViewerSetting.ShowTimer] = 1,
-    [Enum.EditModeCooldownViewerSetting.HideWhenInactive] = 1,
-}
-local BUFF_SYSTEMS = {
-    [Enum.EditModeCooldownViewerSystemIndices.BuffIcon] = true,
-    [Enum.EditModeCooldownViewerSystemIndices.BuffBar] = true,
-}
-
-local Pixel = BUI.Pixel
-local lockState = setmetatable({}, { __mode = "k" })
-local isInEditMode = false
-
-local function BarsLocked()
-    return BUI.GetDB().cdm.buffBars.skinEnabled == true
+local function AreBarsLocked()
+	return BUI.GetDB().cdm.buffBars.skinEnabled == true
 end
 
 local function IsLocked(frame)
-    if frame.system ~= COOLDOWN_SYSTEM then return false end
-    return frame ~= _G[BAR_VIEWER] or BarsLocked()
+	if frame.system ~= COOLDOWN_SYSTEM then return false end
+	return frame ~= BuffBarCooldownViewer or AreBarsLocked()
 end
 
-local function OverlayTarget(systemFrame)
-    local viewerName = systemFrame:GetName()
-    local db = BUI.GetDB()
-    for key, name in pairs(CDM.VIEWERS) do
-        if name == viewerName then
-            if db.cdm[key].enabled then return CDM.Anchors[key] end
-            return systemFrame
-        end
-    end
-    return systemFrame
+local function CoveredFrame(viewer)
+	local key = CDM.ViewerNameToKey[viewer:GetName()]
+	return key and CDM.IsViewerEnabled(key) and CDM.Anchors[key] or viewer
 end
 
-local function EnsureOverlay(systemFrame)
-    local state = lockState[systemFrame]
-    if state then
-        local target = OverlayTarget(systemFrame)
-        if state.target ~= target then
-            state.target = target
-            state.overlay:ClearAllPoints()
-            state.overlay:SetAllPoints(target)
-        end
-        return state
-    end
-    local target = OverlayTarget(systemFrame)
-    local overlay = CreateFrame("Frame", nil, UIParent)
-    overlay:SetAllPoints(target)
-    overlay:SetFrameStrata("FULLSCREEN_DIALOG")
-    overlay:SetFrameLevel(systemFrame:GetFrameLevel() + 10)
-    local title = overlay:CreateFontString(nil, "OVERLAY")
-    Pixel.ApplyFont(title, 18, BUI.C.FONT_PATH, "OUTLINE")
-    title:SetPoint("CENTER")
-    title:SetText("Move via |cffFD008B/bui|r > CDM")
-    title:SetTextColor(1, 1, 1, 1)
-    local notice = overlay:CreateFontString(nil, "OVERLAY")
-    Pixel.ApplyFont(notice, 12, BUI.C.FONT_PATH, "OUTLINE")
-    notice:SetPoint("TOP", title, "BOTTOM", 0, -Pixel.Scale(2))
-    notice:SetText("Edit Mode controls disabled")
-    notice:SetTextColor(1, 0.78, 0.18, 1)
-    notice:Hide()
-    overlay:Hide()
-    state = { token = 0, overlay = overlay, notice = notice, target = target }
-    lockState[systemFrame] = state
-    return state
+local function CoverText(cover, size, red, green, blue)
+	local text = cover:CreateFontString(nil, 'OVERLAY')
+	Pixel.ApplyFont(text, size, BUI.C.FONT_PATH, 'OUTLINE')
+	text:SetTextColor(red, green, blue, 1)
+	return text
 end
 
-local function ShowLockText(systemFrame)
-    if InCombatLockdown() then return end
-    local state = EnsureOverlay(systemFrame)
-    state.overlay:Show()
-    state.notice:Show()
-    state.token = state.token + 1
-    local myToken = state.token
-    C_Timer.After(LOCK_TEXT_TIMEOUT, function()
-        if state.token == myToken then state.notice:Hide() end
-    end)
+local function BuildCover(viewer)
+	local cover = CreateFrame('Frame', nil, UIParent)
+	cover:SetFrameStrata('FULLSCREEN_DIALOG')
+	cover:SetFrameLevel(viewer:GetFrameLevel() + 10)
+	cover:Hide()
+
+	local title = CoverText(cover, 18, 1, 1, 1)
+	title:SetPoint('CENTER')
+	title:SetText('Move via |cffFD008B/bui|r > CDM')
+
+	cover.notice = CoverText(cover, 12, 1, 0.78, 0.18)
+	cover.notice:SetPoint('TOP', title, 'BOTTOM', 0, -Pixel.Scale(2))
+	cover.notice:SetText('Edit Mode controls disabled')
+	cover.notice:Hide()
+	covers[viewer] = cover
+	return cover
 end
 
-local function HideLockText(systemFrame)
-    local state = lockState[systemFrame]
-    if state then state.notice:Hide() end
+local function ShowCover(viewer)
+	local cover = covers[viewer] or BuildCover(viewer)
+	cover:SetAllPoints(CoveredFrame(viewer))
+	cover:Show()
+	return cover
 end
 
-local function HideOverlay(state)
-    state.token = state.token + 1
-    state.notice:Hide()
-    state.overlay:Hide()
+local function HideNotice(viewer)
+	local cover = covers[viewer]
+	if cover then cover.notice:Hide() end
 end
 
-local function OnDialogAttach(dialog, systemFrame)
-    if not IsLocked(systemFrame) then return end
-    dialog:Hide()
-    ShowLockText(systemFrame)
+local function HideCover(viewer)
+	HideNotice(viewer)
+	if covers[viewer] then covers[viewer]:Hide() end
 end
 
-local function OnSelectSystem(systemFrame)
-    if isInEditMode and IsLocked(systemFrame) then ShowLockText(systemFrame) end
+local function ShowNotice(viewer)
+	if InCombatLockdown() then return end
+	local cover = ShowCover(viewer)
+	cover.notice:Show()
+	BUI.Tools.ReplaceTimer(cover, 'noticeTimer', NOTICE_TIME, HideNotice, viewer)
 end
 
-local function HookSystemFrame(frame)
-    hooksecurefunc(frame, "SelectSystem", OnSelectSystem)
-    hooksecurefunc(frame, "HighlightSystem", OnSelectSystem)
-    hooksecurefunc(frame, "ClearHighlight", HideLockText)
+local function OnDialogAttached(dialog, frame)
+	if not IsLocked(frame) then return end
+	dialog:Hide()
+	ShowNotice(frame)
 end
 
-local function SyncBarsLock()
-    local viewer = _G[BAR_VIEWER]
-    local locked = BarsLocked()
-    viewer.isLocked = locked or nil
-    if not isInEditMode then return end
-    local state = EnsureOverlay(viewer)
-    if locked then state.overlay:Show() else HideOverlay(state) end
-end
-EditModeLock.SyncBarsLock = SyncBarsLock
-
-local function OnEditModeShow()
-    isInEditMode = true
-    for _, name in ipairs(CDM_SYSTEM_FRAMES) do
-        EnsureOverlay(_G[name]).overlay:Show()
-    end
-    SyncBarsLock()
+local function OnSelected(viewer)
+	if isEditing and IsLocked(viewer) then ShowNotice(viewer) end
 end
 
-local function OnEditModeHide()
-    isInEditMode = false
-    for _, state in pairs(lockState) do HideOverlay(state) end
+function EditModeLock.SyncBarsLock()
+	local locked = AreBarsLocked()
+	BuffBarCooldownViewer.isLocked = locked or nil
+	if not isEditing then return end
+	if locked then ShowCover(BuffBarCooldownViewer) else HideCover(BuffBarCooldownViewer) end
 end
 
-local function MarkDirtySoon()
-    C_Timer.After(0, CDM.MarkAllDirty)
+local function StartEditing()
+	isEditing = true
+	for _, key in ipairs(CDM.VIEWER_KEYS) do ShowCover(CDM.Viewer(key)) end
+	EditModeLock.SyncBarsLock()
 end
 
 local function OnManagerShow()
-    MarkDirtySoon()
-    OnEditModeShow()
+	C_Timer.After(0, CDM.MarkAllDirty)
+	StartEditing()
 end
 
 local function OnManagerHide()
-    CDM.FlushPendingLayoutRefresh()
-    MarkDirtySoon()
-    OnEditModeHide()
+	CDM.FlushPendingLayoutRefresh()
+	C_Timer.After(0, CDM.MarkAllDirty)
+	isEditing = false
+	for viewer in pairs(covers) do HideCover(viewer) end
 end
 
-local function DesiredSettings(systemIndex)
-    return BUFF_SYSTEMS[systemIndex] and BUFF_SETTINGS or ICON_SETTINGS
+-- the active number counts the presets first, and they aren't in the list
+local function ReadLayouts()
+	local info = C_EditMode.GetLayouts()
+	local layouts = EditModePresetLayoutManager:GetCopyOfPresetLayouts()
+	tAppendAll(layouts, info.layouts)
+	info.layouts = layouts
+	local active = layouts[info.activeLayout]
+	return info, active, active.layoutType == Enum.EditModeLayoutType.Preset
 end
 
-local function FetchLayoutData()
-    local layoutInfo = C_EditMode.GetLayouts()
-    local layouts = EditModePresetLayoutManager:GetCopyOfPresetLayouts()
-    local offset = #layouts
-    for layoutIndex, layout in ipairs(layoutInfo.layouts) do
-        layouts[offset + layoutIndex] = layout
-    end
-    layoutInfo.layouts = layouts
-    return layoutInfo
+local function FindSetting(settings, wanted)
+	for _, setting in ipairs(settings) do
+		if setting.setting == wanted then return setting end
+	end
 end
 
-local function GetActiveLayout(layoutInfo)
-    local active = layoutInfo.layouts[layoutInfo.activeLayout]
-    return active, active.layoutType == Enum.EditModeLayoutType.Preset
-end
-
-local function FindSettingValue(settings, settingEnum)
-    for settingIndex = 1, #settings do
-        local info = settings[settingIndex]
-        if info.setting == settingEnum then return info.value end
-    end
-end
-
-local function WriteSetting(settings, settingEnum, desired)
-    for settingIndex = 1, #settings do
-        local info = settings[settingIndex]
-        if info.setting == settingEnum then
-            if info.value == desired then return false end
-            info.value = desired
-            return true
-        end
-    end
-    settings[#settings + 1] = { setting = settingEnum, value = desired }
-    return true
-end
-
-local function IsEditModeReady()
-    return EditModeManagerFrame:HasAccountSettings()
+-- every setting that isn't what we want. nil when the layout has no cooldown viewers at all
+local function WrongSettings(layout)
+	local wrong
+	for _, system in ipairs(layout.systems) do
+		if system.system == COOLDOWN_SYSTEM then
+			wrong = wrong or {}
+			for setting, value in pairs(WANTED[system.systemIndex]) do
+				local found = FindSetting(system.settings, setting)
+				if not found or found.value ~= value then
+					table.insert(wrong, { systemIndex = system.systemIndex, setting = setting, settings = system.settings, found = found, value = value })
+				end
+			end
+		end
+	end
+	return wrong
 end
 
 function EditModeLock.GetCompliance()
-    local result = { isCompliant = true, isReady = false, mismatches = {} }
-    if not IsEditModeReady() then return result end
-    local active, isPreset = GetActiveLayout(FetchLayoutData())
-    result.isReady = true
-    result.isPreset = isPreset
-
-    local seen = 0
-    for _, systemInfo in ipairs(active.systems) do
-        if systemInfo.system == COOLDOWN_SYSTEM then
-            seen = seen + 1
-            for settingEnum, wantedValue in pairs(DesiredSettings(systemInfo.systemIndex)) do
-                if FindSettingValue(systemInfo.settings, settingEnum) ~= wantedValue then
-                    result.isCompliant = false
-                    result.mismatches[#result.mismatches + 1] = { systemIndex = systemInfo.systemIndex, setting = settingEnum }
-                end
-            end
-        end
-    end
-
-    if seen == 0 then result.isReady = false end
-    return result
+	if not EditModeManagerFrame:HasAccountSettings() then return { isCompliant = true, isReady = false, mismatches = {} } end
+	local _, active, isPreset = ReadLayouts()
+	local wrong = WrongSettings(active)
+	local mismatches = wrong or {}
+	return { isCompliant = #mismatches == 0, isReady = wrong ~= nil, isPreset = isPreset, mismatches = mismatches }
 end
 
 function EditModeLock.ApplyRecommendedSettings()
-    if InCombatLockdown() then return "in_combat" end
-    if not IsEditModeReady() then return "not_ready" end
-    local info = FetchLayoutData()
-    local active, isPreset = GetActiveLayout(info)
-    if isPreset then return "preset" end
+	if InCombatLockdown() then return 'in_combat' end
+	if not EditModeManagerFrame:HasAccountSettings() then return 'not_ready' end
+	local info, active, isPreset = ReadLayouts()
+	if isPreset then return 'preset' end
 
-    local changed = false
-    for _, systemInfo in ipairs(active.systems) do
-        if systemInfo.system == COOLDOWN_SYSTEM then
-            for settingEnum, wantedValue in pairs(DesiredSettings(systemInfo.systemIndex)) do
-                if WriteSetting(systemInfo.settings, settingEnum, wantedValue) then
-                    changed = true
-                end
-            end
-        end
-    end
+	local wrong = WrongSettings(active) or {}
+	if #wrong == 0 then return 'noop' end
+	for _, entry in ipairs(wrong) do
+		if entry.found then
+			entry.found.value = entry.value
+		else
+			table.insert(entry.settings, { setting = entry.setting, value = entry.value })
+		end
+	end
+	C_EditMode.SaveLayouts(info)
+	return 'applied'
+end
 
-    if not changed then return "noop" end
-
-    C_EditMode.SaveLayouts(info)
-    return "applied"
+local function HookViewer(viewer)
+	hooksecurefunc(viewer, 'SelectSystem', OnSelected)
+	hooksecurefunc(viewer, 'HighlightSystem', OnSelected)
+	hooksecurefunc(viewer, 'ClearHighlight', HideNotice)
 end
 
 function EditModeLock.Initialize()
-    hooksecurefunc(EditModeSystemSettingsDialog, "AttachToSystemFrame", OnDialogAttach)
-    for _, name in ipairs(CDM_SYSTEM_FRAMES) do
-        local frame = _G[name]
-        frame.isLocked = true
-        HookSystemFrame(frame)
-    end
-    HookSystemFrame(_G[BAR_VIEWER])
-    SyncBarsLock()
+	hooksecurefunc(EditModeSystemSettingsDialog, 'AttachToSystemFrame', OnDialogAttached)
+	for _, key in ipairs(CDM.VIEWER_KEYS) do
+		CDM.Viewer(key).isLocked = true
+		HookViewer(CDM.Viewer(key))
+	end
+	HookViewer(BuffBarCooldownViewer)
+	EditModeLock.SyncBarsLock()
 
-    EditModeManagerFrame:HookScript("OnShow", OnManagerShow)
-    EditModeManagerFrame:HookScript("OnHide", OnManagerHide)
-    if EditModeManagerFrame:IsShown() then OnEditModeShow() end
+	EditModeManagerFrame:HookScript('OnShow', OnManagerShow)
+	EditModeManagerFrame:HookScript('OnHide', OnManagerHide)
+	if EditModeManagerFrame:IsShown() then StartEditing() end
 end

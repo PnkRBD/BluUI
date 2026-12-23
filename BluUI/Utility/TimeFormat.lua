@@ -1,90 +1,77 @@
 local _, BUI = ...
 
-local format = string.format
-local floor  = math.floor
-
 local TimeFormat = {}
 BUI.TimeFormat = TimeFormat
 
-local NS_MMSS = 1000000
-local NS_HOUR = 2000000
-local NS_DAY  = 3000000
+local floor = math.floor
 
-function TimeFormat.Bucket(seconds, decimalThreshold)
-	if seconds < 0 then return 0 end
-	if decimalThreshold and decimalThreshold > 0 and seconds < decimalThreshold then
-		return -1 - floor(seconds * 10)
-	end
-	local total = floor(seconds)
-	if total < 60    then return total end
-	if total < 3600  then return NS_MMSS + total end
-	if total < 86400 then return NS_HOUR + floor(total / 3600) end
-	return NS_DAY + floor(total / 86400)
-end
+local MINUTE, HOUR, DAY = 60, 3600, 86400
+-- keeps 5 minutes and 5 hours from landing on the same number
+local MINUTES, HOURS, DAYS = 1000000, 2000000, 3000000
 
-function TimeFormat.Format(seconds, decimalThreshold)
-	if seconds < 0 then seconds = 0 end
-	if decimalThreshold and decimalThreshold > 0 and seconds < decimalThreshold then
-		return format("%.1f", floor(seconds * 10) * 0.1)
-	end
-	local total = floor(seconds)
-	if total < 60    then return tostring(total) end
-	if total < 3600  then return format("%d:%02d", floor(total / 60), total % 60) end
-	if total < 86400 then return format("%dh", floor(total / 3600)) end
-	return format("%dd", floor(total / 86400))
-end
-
-local DOWN = Enum.NumericRuleFormatRounding.Down
 local formatters = {}
 
-local function Segment(threshold, fmt, step, components)
-	return { threshold = threshold, format = fmt, rounding = DOWN, step = step, components = components }
+-- only changes when the text would, so nobody builds a string every frame
+function TimeFormat.Bucket(seconds, decimalsBelow)
+	if seconds < 0 then return 0 end
+	if seconds < decimalsBelow then return -1 - floor(seconds * 10) end
+	if seconds < MINUTE then return floor(seconds) end
+	if seconds < HOUR then return MINUTES + floor(seconds) end
+	if seconds < DAY then return HOURS + floor(seconds / HOUR) end
+	return DAYS + floor(seconds / DAY)
 end
 
-local function Build(decimalThreshold, warnThreshold, warnHex)
-	local segments = {}
-	if decimalThreshold > 0 then
-		segments[#segments + 1] = Segment(0, "%.1f", 0.1)
-		segments[#segments + 1] = Segment(decimalThreshold, "%d", 1)
-	else
-		segments[#segments + 1] = Segment(0, "%d", 1)
-	end
-	segments[#segments + 1] = Segment(60,    "%d:%02d", 1, { { div = 60 }, { mod = 60 } })
-	segments[#segments + 1] = Segment(3600,  "%dh",     1, { { div = 3600 } })
-	segments[#segments + 1] = Segment(86400, "%dd",     1, { { div = 86400 } })
+function TimeFormat.Format(seconds, decimalsBelow)
+	seconds = math.max(seconds, 0)
+	if seconds < decimalsBelow then return ('%.1f'):format(floor(seconds * 10) * 0.1) end
+	if seconds < MINUTE then return tostring(floor(seconds)) end
+	if seconds < HOUR then return ('%d:%02d'):format(floor(seconds / MINUTE), floor(seconds % MINUTE)) end
+	if seconds < DAY then return ('%dh'):format(floor(seconds / HOUR)) end
+	return ('%dd'):format(floor(seconds / DAY))
+end
 
-	if warnThreshold > 0 and warnHex then
-		local split = {}
-		for index = 1, #segments do
-			local segment = segments[index]
-			local nextThreshold = segments[index + 1] and segments[index + 1].threshold or math.huge
-			if segment.threshold < warnThreshold then
-				split[#split + 1] = Segment(segment.threshold, "|cff" .. warnHex .. segment.format .. "|r", segment.step, segment.components)
-				if warnThreshold < nextThreshold then
-					split[#split + 1] = Segment(warnThreshold, segment.format, segment.step, segment.components)
-				end
-			else
-				split[#split + 1] = segment
+local function Rules(decimalsBelow)
+	local rules = {
+		{ threshold = decimalsBelow, format = '%d', step = 1 },
+		{ threshold = MINUTE, format = '%d:%02d', step = 1, components = { { div = MINUTE }, { mod = MINUTE } } },
+		{ threshold = HOUR, format = '%dh', step = 1, components = { { div = HOUR } } },
+		{ threshold = DAY, format = '%dd', step = 1, components = { { div = DAY } } },
+	}
+	if decimalsBelow > 0 then table.insert(rules, 1, { threshold = 0, format = '%.1f', step = 0.1 }) end
+	for _, rule in ipairs(rules) do rule.rounding = Enum.NumericRuleFormatRounding.Down end
+	return rules
+end
+
+-- a rule the warning starts in the middle of gets cut in two
+local function ColorWarning(rules, warnBelow, hex)
+	local colored = {}
+	for index, rule in ipairs(rules) do
+		local nextRule = rules[index + 1]
+		if rule.threshold < warnBelow then
+			local warning = CopyTable(rule)
+			warning.format = '|cff' .. hex .. rule.format .. '|r'
+			colored[#colored + 1] = warning
+			if not nextRule or warnBelow < nextRule.threshold then
+				rule.threshold = warnBelow
+				colored[#colored + 1] = rule
 			end
+		else
+			colored[#colored + 1] = rule
 		end
-		segments = split
 	end
-
-	local formatter = C_StringUtil.CreateNumericRuleFormatter()
-	formatter:SetBreakpoints(segments)
-	return formatter
+	return colored
 end
 
-function TimeFormat.GetFormatter(decimalThreshold, warnThreshold, warnColor)
-	decimalThreshold = decimalThreshold or 0
-	warnThreshold = warnThreshold or 0
-	local warnHex = warnThreshold > 0 and warnColor and BUI.Hex(BUI.UnpackColor(warnColor)) or nil
-	if not warnHex then warnThreshold = 0 end
-	local key = decimalThreshold .. ":" .. warnThreshold .. ":" .. (warnHex or "")
-	local formatter = formatters[key]
-	if not formatter then
-		formatter = Build(decimalThreshold, warnThreshold, warnHex)
-		formatters[key] = formatter
-	end
+function TimeFormat.GetFormatter(decimalsBelow, warnBelow, warnColor)
+	local warns = warnBelow and warnBelow > 0 and warnColor
+	local hex = warns and BUI.Hex(BUI.UnpackColor(warnColor)) or ''
+	local key = decimalsBelow .. ':' .. (warns and warnBelow or 0) .. ':' .. hex
+	if formatters[key] then return formatters[key] end
+
+	local rules = Rules(decimalsBelow)
+	if warns then rules = ColorWarning(rules, warnBelow, hex) end
+	local formatter = C_StringUtil.CreateNumericRuleFormatter()
+	formatter:SetBreakpoints(rules)
+	formatters[key] = formatter
 	return formatter
 end

@@ -42,7 +42,7 @@ end
 local function Stacks(alert)
 	local spellID = alert.spells[spec]
 	if not spellID then return 0 end
-	local stacks = not Tools.AuraQueriesBlocked() and Tools.GetAuraStacks('player', spellID)
+	local stacks = not Tools.AuraQueriesBlocked() and Tools.GetAuraStacks(spellID)
 	if not stacks then
 		local isUp = scan.HasAura(spellID)
 		-- can't tell, stick with the last answer or it dings again after every fight

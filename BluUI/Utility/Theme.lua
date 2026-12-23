@@ -1,60 +1,78 @@
 local _, BUI = ...
-local sharedMedia = LibStub('LibSharedMedia-3.0')
 
-local function GetGeneral()
-	local db = BUI.GetDB()
-	return db and db.general
+local SharedMedia = LibStub('LibSharedMedia-3.0')
+local BUILib = BUI.BUILibClient
+
+local NOTHING_SAVED = {}
+
+-- some of these get asked before the saved settings are in
+local function General()
+	local settings = BUI.GetDB()
+	return settings and settings.general or NOTHING_SAVED
+end
+
+local function Fetch(kind, name)
+	return SharedMedia:Fetch(kind, name, true)
 end
 
 function BUI.GetAccentColor()
-	local general = GetGeneral()
-	if general and general.useClassColorTheme then
+	local general = General()
+	if general.useClassColorTheme then
 		local _, class = UnitClass('player')
-		local color    = class and RAID_CLASS_COLORS[class]
-		if color then return color.r, color.g, color.b, 1 end
+		local color = RAID_CLASS_COLORS[class]
+		return color.r, color.g, color.b, 1
 	end
-	local theme = general and general.themeColor
-	if theme and theme[1] and theme[2] and theme[3] then return theme[1], theme[2], theme[3], theme[4] or 1 end
-	return unpack(BUI.C.DEFAULT_ACCENT)
+	local color = general.themeColor
+	return color[1], color[2], color[3], color[4] or 1
 end
 
 function BUI.GetGlobalTexture()
-	local general     = GetGeneral()
-	local textureName = general and general.texture or BUI.C.DEFAULT_TEXTURE
-	return sharedMedia:Fetch('statusbar', textureName, true) or BUI.C.FALLBACK_TEXTURE
+	return Fetch('statusbar', General().texture or BUI.C.DEFAULT_TEXTURE) or BUI.C.FALLBACK_TEXTURE
 end
 
 function BUI.GetGlobalFont()
-	local general  = GetGeneral()
-	local fontName = general and general.font or BUI.C.DEFAULT_FONT
-	return sharedMedia:Fetch('font', fontName, true) or BUI.C.FONT_PATH
+	return Fetch('font', General().font or BUI.C.DEFAULT_FONT) or BUI.C.FONT_PATH
 end
-
-local ADDON_FONT = BUI.C.BASE_MEDIA_PATH .. [[Fonts\gotham_narrow_ultra.ttf]]
 
 function BUI.GetAddonFont()
-	return ADDON_FONT
-end
-
-local function Present(value)
-	if type(value) == 'table' and next(value) == nil then return nil end
-	return value
-end
-
-function BUI.SameThemeLook(first, second)
-	first, second = Present(first), Present(second)
-	if type(first) ~= 'table' or type(second) ~= 'table' then return first == second end
-	for key, value in pairs(first) do
-		if key ~= 'name' and not BUI.SameThemeLook(value, second[key]) then return false end
-	end
-	for key, value in pairs(second) do
-		if key ~= 'name' and first[key] == nil and Present(value) ~= nil then return false end
-	end
-	return true
+	return BUI.C.FONT_PATH
 end
 
 function BUI.FetchFont(name)
-	return sharedMedia:Fetch('font', name, true)
+	return Fetch('font', name)
+end
+
+function BUI.GetFontByName(name)
+	if not name or name == BUI.C.GLOBAL_OPTION then return BUI.GetGlobalFont() end
+	return Fetch('font', name) or BUI.GetGlobalFont()
+end
+
+function BUI.GetModuleFont(settings)
+	return BUI.GetFontByName(settings.font)
+end
+
+function BUI.GetCDMFont() return BUI.GetFontByName(General().cdmFont) end
+function BUI.GetTrackingFont() return BUI.GetFontByName(General().trackingFont) end
+function BUI.GetPowerFont() return BUI.GetFontByName(General().powerFont) end
+function BUI.GetSecondaryPowerFont() return BUI.GetFontByName(General().secondaryPowerFont) end
+
+-- thick outlines, shadows and plain text stay as they are
+function BUI.ApplySlug(flags, hasShadow)
+	flags = (flags or ''):gsub('|?SLUG', '')
+	if hasShadow or not General().fontSlug or not flags:find('OUTLINE') then return flags end
+	if flags:find('THICKOUTLINE') or flags:find('MONOCHROME') then return flags end
+	return flags .. '|SLUG'
+end
+
+function BUI.SmoothSlug(region, flags)
+	local isSlug = flags:find('SLUG') ~= nil
+	local modes = Enum.FontStringScaleAnimationMode
+	if region.SetSmoothScaling then region:SetSmoothScaling(isSlug) end
+	if region.SetScaleAnimationMode then region:SetScaleAnimationMode(isSlug and modes.Vertex or modes.FontSize) end
+end
+
+function BUI.GetFontOutline()
+	return BUI.ApplySlug('OUTLINE')
 end
 
 function BUI.WindowFont()
@@ -63,130 +81,84 @@ function BUI.WindowFont()
 end
 
 function BUI.ThemeColor(role)
-	return BUI.BUILibClient.Layout.ThemeColor(BUI.GetDB().windowTheme, role)
+	return BUILib.Layout.ThemeColor(BUI.GetDB().windowTheme, role)
 end
-BUI.BUILibClient.themeColor = BUI.ThemeColor
+BUILib.themeColor = BUI.ThemeColor
 
 function BUI.ThemeFontPath(fontRole)
-	return BUI.BUILibClient.Layout.ThemeFontPath(BUI.GetDB().windowTheme, fontRole, BUI.FetchFont, BUI.WindowFont())
+	return BUILib.Layout.ThemeFontPath(BUI.GetDB().windowTheme, fontRole, BUI.FetchFont, BUI.WindowFont())
 end
 
-sharedMedia.RegisterCallback(BUI, 'LibSharedMedia_Registered', function(_, mediaType, name)
-	if mediaType ~= 'font' or not BUI.db then return end
-	local fonts = BUI.GetDB().windowTheme.fonts
-	if fonts and fonts.base == name then BUI.BUILibClient.SetFont(BUI.WindowFont()) end
-end)
-
 function BUI.ApplyWindowFont()
-	BUI.BUILibClient.SetFont(BUI.WindowFont())
+	BUILib.SetFont(BUI.WindowFont())
 	BUI.PageEngine.window:Repaint()
 	BUI.PageEngine.MarkPagesStale()
 end
 
-function BUI.BuildFontDropdownItems(globalOption)
-	local items = {}
-	if globalOption then
-		items[1] = { value = globalOption, text = 'Use Global Font' }
-	end
-	local fonts = sharedMedia:List('font')
-	table.sort(fonts)
-	for _, name in ipairs(fonts) do
-		items[#items + 1] = { value = name, text = name, fontPath = sharedMedia:Fetch('font', name) }
-	end
-	return items
+-- the window font can get registered after we load
+SharedMedia.RegisterCallback(BUI, 'LibSharedMedia_Registered', function(_, kind, name)
+	if kind ~= 'font' or not BUI.db then return end
+	local fonts = BUI.GetDB().windowTheme.fonts
+	if fonts and fonts.base == name then BUILib.SetFont(BUI.WindowFont()) end
+end)
+
+-- an empty table counts as not set
+local function IsEmpty(value)
+	return value == nil or type(value) == 'table' and next(value) == nil
 end
 
-function BUI.BuildTextureDropdownItems(globalOption)
-	local items = {}
-	if globalOption then
-		items[1] = { value = globalOption, text = 'Use Global Texture' }
+function BUI.SameThemeLook(first, second)
+	if IsEmpty(first) or IsEmpty(second) then return IsEmpty(first) and IsEmpty(second) end
+	if type(first) ~= 'table' or type(second) ~= 'table' then return first == second end
+	for key, value in pairs(first) do
+		if key ~= 'name' and not BUI.SameThemeLook(value, second[key]) then return false end
 	end
-	local textures = sharedMedia:List('statusbar')
-	table.sort(textures)
-	for _, name in ipairs(textures) do
-		items[#items + 1] = { value = name, text = name }
+	for key, value in pairs(second) do
+		if key ~= 'name' and first[key] == nil and not IsEmpty(value) then return false end
 	end
-	return items
+	return true
 end
 
-function BUI.BuildSoundDropdownItems()
-	local items = { { value = 'None', text = 'None' } }
-	local sounds = sharedMedia:List('sound')
-	table.sort(sounds)
-	for _, name in ipairs(sounds) do
-		if name ~= 'None' then
-			items[#items + 1] = { value = name, text = name }
+local function AddMedia(items, kind)
+	for _, name in ipairs(SharedMedia:List(kind)) do
+		if kind ~= 'sound' or name ~= 'None' then
+			table.insert(items, { value = name, text = name, fontPath = kind == 'font' and Fetch(kind, name) or nil })
 		end
 	end
 	return items
+end
+
+function BUI.BuildFontDropdownItems(globalOption)
+	return AddMedia({ globalOption and { value = globalOption, text = 'Use Global Font' } }, 'font')
+end
+
+function BUI.BuildTextureDropdownItems(globalOption)
+	return AddMedia({ globalOption and { value = globalOption, text = 'Use Global Texture' } }, 'statusbar')
+end
+
+function BUI.BuildSoundDropdownItems()
+	return AddMedia({ { value = 'None', text = 'None' } }, 'sound')
 end
 
 function BUI.PlaySoundByName(name)
 	if not name or name == '' or name == 'None' then return end
-	local path = sharedMedia:Fetch('sound', name, true)
-	if not path then return end
-	PlaySoundFile(path, BUI.GetDB().general.soundChannel)
+	local path = Fetch('sound', name)
+	if path then PlaySoundFile(path, BUI.GetDB().general.soundChannel) end
 end
 
 function BUI.SpellListItems(list)
 	local items = {}
-	if list then
-		for spellID, active in pairs(list) do
-			if active then
-				local name, icon
-				local info = C_Spell.GetSpellInfo(spellID)
-				if info then name, icon = info.name, info.iconID end
-				items[#items + 1] = { icon = icon, name = name or ('Spell ' .. tostring(spellID)), id = spellID, removable = true }
-			end
+	for spellID, isListed in pairs(list) do
+		if isListed then
+			local spell = C_Spell.GetSpellInfo(spellID)
+			table.insert(items, {
+				id = spellID,
+				name = spell and spell.name or 'Spell ' .. spellID,
+				icon = spell and spell.iconID,
+				removable = true,
+			})
 		end
-		table.sort(items, function(itemA, itemB) return itemA.name < itemB.name end)
 	end
+	table.sort(items, function(first, second) return first.name < second.name end)
 	return items
-end
-
-local function CreateFontGetter(dbKey)
-	return function()
-		local general  = GetGeneral()
-		local fontName = general and general[dbKey]
-		if fontName then
-			local path = sharedMedia:Fetch('font', fontName, true)
-			if path then return path end
-		end
-		return BUI.GetGlobalFont()
-	end
-end
-
-BUI.GetCDMFont            = CreateFontGetter('cdmFont')
-BUI.GetTrackingFont       = CreateFontGetter('trackingFont')
-BUI.GetPowerFont          = CreateFontGetter('powerFont')
-BUI.GetSecondaryPowerFont = CreateFontGetter('secondaryPowerFont')
-
-function BUI.GetFontByName(fontName)
-	if not fontName or fontName == BUI.C.GLOBAL_OPTION then return BUI.GetGlobalFont() end
-	return sharedMedia:Fetch('font', fontName, true) or BUI.GetGlobalFont()
-end
-
-function BUI.GetModuleFont(moduleSettings)
-	return BUI.GetFontByName(moduleSettings and moduleSettings.font)
-end
-
-function BUI.ApplySlug(flags, shadowed)
-	flags = (flags or ''):gsub('|?SLUG', '')
-	local general = GetGeneral()
-	if not general or not general.fontSlug then return flags end
-	if shadowed then return flags end
-	if not flags:find('OUTLINE') then return flags end
-	if flags:find('THICKOUTLINE') or flags:find('MONOCHROME') then return flags end
-	return flags .. '|SLUG'
-end
-
-function BUI.SmoothSlug(fontString, flags)
-	local slug = flags:find('SLUG') ~= nil
-	if fontString.SetSmoothScaling then fontString:SetSmoothScaling(slug) end
-	local modes = Enum.FontStringScaleAnimationMode
-	if modes and fontString.SetScaleAnimationMode then fontString:SetScaleAnimationMode(slug and modes.Vertex or modes.FontSize) end
-end
-
-function BUI.GetFontOutline()
-	return BUI.ApplySlug('OUTLINE')
 end
