@@ -14,9 +14,21 @@ local CORNER_ICON = { size = 18, out = 10 }
 local TOOLTIPS = {
 	'GameTooltip', 'ShoppingTooltip1', 'ShoppingTooltip2', 'ItemRefTooltip', 'ItemRefShoppingTooltip1', 'ItemRefShoppingTooltip2',
 	'EmbeddedItemTooltip', 'FriendsTooltip', 'QuickKeybindTooltip', 'GameSmallHeaderTooltip', 'SettingsTooltip', 'LibDBIconTooltip',
+	'QueueStatusFrame',
 }
-local SCALED_TOOLTIPS = { 'GameTooltip', 'ShoppingTooltip1', 'ShoppingTooltip2', 'ItemRefTooltip', 'ItemRefShoppingTooltip1', 'ItemRefShoppingTooltip2' }
+local SCALED_TOOLTIPS = { 'GameTooltip', 'ShoppingTooltip1', 'ShoppingTooltip2', 'ItemRefTooltip', 'ItemRefShoppingTooltip1', 'ItemRefShoppingTooltip2', 'QueueStatusFrame' }
 local FONT_STEPS = { GameTooltipHeaderText = 1, GameTooltipText = 0, GameTooltipTextSmall = -1 }
+-- the queue pop-up on the minimap eye writes its own text
+local QUEUE_FONTS = {
+	Title = { ours = 'GameTooltipHeaderText', blizzard = 'GameFontHighlightLarge' },
+	Status = { ours = 'GameTooltipText', blizzard = 'GameFontNormal' },
+	SubTitle = { ours = 'GameTooltipText', blizzard = 'GameFontNormal' },
+	TimeInQueue = { ours = 'GameTooltipText', blizzard = 'GameFontNormal' },
+	AverageWait = { ours = 'GameTooltipText', blizzard = 'GameFontNormal' },
+	ExtraText = { ours = 'GameTooltipTextSmall', blizzard = 'GameFontDisableSmall' },
+}
+local QUEUE_COUNT_FONT = { ours = 'GameTooltipText', blizzard = 'GameFontHighlight' }
+local QUEUE_COUNTS = { 'TanksFound', 'HealersFound', 'DamagersFound' }
 local COMPARE_GAP = 2
 local COMPARE_SIDES = { RIGHT = -1, TOPRIGHT = -1, LEFT = 1, TOPLEFT = 1 }
 local CURSOR_ANCHORS = {
@@ -115,6 +127,7 @@ local function WeakKeys()
 	return setmetatable({}, { __mode = 'k' })
 end
 local shells, dressed, hooked, faded, tints, scales, corners = WeakKeys(), WeakKeys(), WeakKeys(), WeakKeys(), WeakKeys(), WeakKeys(), WeakKeys()
+local queueEntries = WeakKeys()
 local fonts = {}
 local isMuted = false
 
@@ -752,6 +765,25 @@ function Tooltip.RestoreFonts()
 	end
 end
 
+local function SetQueueFonts(entry, look)
+	for key, font in pairs(QUEUE_FONTS) do entry[key]:SetFontObject(font[look]) end
+	for _, key in ipairs(QUEUE_COUNTS) do entry[key].Count:SetFontObject(QUEUE_COUNT_FONT[look]) end
+end
+
+function Tooltip.DressQueueEntries()
+	for entry in QueueStatusFrame.statusEntriesPool:EnumerateActive() do
+		if not queueEntries[entry] then
+			queueEntries[entry] = true
+			SetQueueFonts(entry, 'ours')
+		end
+	end
+end
+
+function Tooltip.UndressQueueEntries()
+	for entry in pairs(queueEntries) do SetQueueFonts(entry, 'blizzard') end
+	wipe(queueEntries)
+end
+
 function Tooltip.ApplyScale()
 	for _, name in ipairs(SCALED_TOOLTIPS) do
 		local tooltip = _G[name]
@@ -789,6 +821,7 @@ function Tooltip.Enable()
 	GameTooltipStatusBar:SetAlpha(0)
 	Tooltip.ApplyScale()
 	Tooltip.DressFonts()
+	Tooltip.DressQueueEntries()
 	Tooltip.DressAuras()
 end
 
@@ -805,6 +838,7 @@ function Tooltip.Disable()
 	GameTooltipStatusBar:SetAlpha(1)
 	Tooltip.RestoreScale()
 	Tooltip.RestoreFonts()
+	Tooltip.UndressQueueEntries()
 	AuraContainerInbound.ResetTooltipStyle()
 end
 
@@ -824,6 +858,7 @@ context.Hook(GameTooltip, 'SetOwner', function()
 	Unmute()
 	Unit.HideCorner(GameTooltip)
 end)
+context.Hook(QueueStatusFrame, 'GetEntry', Tooltip.DressQueueEntries)
 context.Hook(TooltipComparisonManager, 'AnchorShoppingTooltips', Tooltip.OnCompare)
 TooltipDataProcessor.AddTooltipPreCall(TooltipDataProcessor.AllTypes, Place.OnBeforeData)
 TooltipDataProcessor.AddTooltipPostCall(TooltipDataProcessor.AllTypes, Guard(Tooltip.OnData))
