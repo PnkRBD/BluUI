@@ -1837,9 +1837,19 @@ do
 		return { icon = icon, tooltip = tooltip, title = title, options = options }
 	end
 
+	-- 0 is the panel one pixel off the edge, and the text starts a bit further in
 	local function ChatBox()
+		local settings, pixel = Settings(), BUI.Pixel.PixelSize(1)
+		local across, up = settings.insetX + pixel, settings.insetBottom + pixel
 		local width, height = ChatFrame1:GetSize()
-		return { w = math.round(width), h = math.round(height), x = math.round(ChatFrame1:GetLeft()), y = math.round(ChatFrame1:GetBottom()) }
+		return {
+			w = math.round(width),
+			h = math.round(height),
+			x = math.round(ChatFrame1:GetLeft() - across),
+			y = math.round(ChatFrame1:GetBottom() - up),
+			across = across,
+			up = up,
+		}
 	end
 
 	local function BoxSlider(part, label, low, high)
@@ -1852,7 +1862,7 @@ do
 				box[part] = value
 				ChatFrame1:SetSize(box.w, box.h)
 				ChatFrame1:ClearAllPoints()
-				ChatFrame1:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', box.x, box.y)
+				ChatFrame1:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', box.x + box.across, box.y + box.up)
 				SaveGeometry()
 			end,
 		}
