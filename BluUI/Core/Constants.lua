@@ -11,7 +11,6 @@ BUI.C.BLIZZARD_FONT = [[Fonts\FRIZQT__.TTF]]
 BUI.C.FALLBACK_TEXTURE = [[Interface\Buttons\WHITE8X8]]
 BUI.C.RAID_ICON_TEXTURE = [[Interface\TargetingFrame\UI-RaidTargetingIcons]]
 BUI.C.FADE_TEXTURE = BUI.C.MEDIA_PATH .. 'bui_fade.tga'
-BUI.C.CURSOR_RING_TEXTURE = BUI.C.MEDIA_PATH .. 'cursor_ring.tga'
 
 BUI.C.COLOR_PINK = 'FD008B'
 BUI.C.COLOR_BRAND = '6D00FD'

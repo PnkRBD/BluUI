@@ -8,7 +8,32 @@ local GetCursorPosition = GetCursorPosition
 local MouseCursor = {}
 BUI.MouseCursor = MouseCursor
 
-local RING_TEXTURE = BUI.C.CURSOR_RING_TEXTURE
+local RING_PATH = BUI.C.MEDIA_PATH .. [[Cursor\]]
+local SHEET = { width = 512, height = 256 }
+-- every sheet has the ring at all these sizes, blowing one up makes the line fat and blurry
+local DRAWN = {
+	{ size = 12, x = 407, y = 137 },
+	{ size = 14, x = 407, y = 121 },
+	{ size = 16, x = 471, y = 195 },
+	{ size = 18, x = 139, y = 185 },
+	{ size = 20, x = 139, y = 163 },
+	{ size = 24, x = 471, y = 169 },
+	{ size = 28, x = 441, y = 169 },
+	{ size = 32, x = 407, y = 169 },
+	{ size = 38, x = 99, y = 163 },
+	{ size = 44, x = 53, y = 163 },
+	{ size = 50, x = 1, y = 163 },
+	{ size = 58, x = 231, y = 141 },
+	{ size = 66, x = 163, y = 141 },
+	{ size = 76, x = 423, y = 91 },
+	{ size = 88, x = 423, y = 1 },
+	{ size = 102, x = 303, y = 121 },
+	{ size = 118, x = 303, y = 1 },
+	{ size = 138, x = 163, y = 1 },
+	{ size = 160, x = 1, y = 1 },
+}
+local SMALLEST = 4
+
 local GCD_SPELL = 61304
 local RING_NAMES = { 'inner', 'main', 'outer' }
 local CAST_EVENTS = {
@@ -34,6 +59,57 @@ local function HideWhenDone(cooldown)
 	cooldown:Hide()
 end
 
+-- whole pixels and always an even number, odd ones end up half a pixel off the middle
+local function EvenPixels(units)
+	return math.max(SMALLEST, math.floor(Pixel.ToPixels(units) / 2 + 0.5) * 2)
+end
+
+local function ClosestDrawing(diameter)
+	local closest = DRAWN[1]
+	for _, drawing in ipairs(DRAWN) do
+		if math.abs(drawing.size - diameter) < math.abs(closest.size - diameter) then closest = drawing end
+	end
+	return closest
+end
+
+local function Corners(drawing)
+	local left, top = drawing.x / SHEET.width, drawing.y / SHEET.height
+	return left, left + drawing.size / SHEET.width, top, top + drawing.size / SHEET.height
+end
+
+local function SheetOf(settings)
+	return RING_PATH .. settings.shape .. '_' .. settings.thickness .. '.tga'
+end
+
+function MouseCursor.DrawRing(texture, settings, diameter)
+	texture:SetTexture(SheetOf(settings))
+	texture:SetTexCoord(Corners(ClosestDrawing(diameter)))
+end
+
+-- how far the line reaches in from the edge, in whole pixels
+local function LineDepth(settings, diameter)
+	local depth = settings.thickness
+	if settings.shape == 'double' then
+		-- two lines and the gap, same as they're drawn
+		depth = math.ceil(depth / 2) * 2 + math.floor(depth / 2) + 1
+	end
+	return math.floor(depth * diameter / ClosestDrawing(diameter).size + 0.25)
+end
+
+local function Diameter(name)
+	local cursor = Settings()
+	local ring, main = cursor.slots[name], cursor.slots.main
+	if name == 'main' or not cursor.touching then return EvenPixels(cursor.size + ring.offset) end
+
+	local mainDiameter = EvenPixels(cursor.size + main.offset)
+	if name == 'inner' then return math.max(SMALLEST, mainDiameter - LineDepth(main, mainDiameter) * 2) end
+
+	-- grow it for as long as its own line still reaches the main ring
+	local room = 1
+	while LineDepth(ring, mainDiameter + (room + 1) * 2) > room do room = room + 1 end
+	return mainDiameter + room * 2
+end
+
 function MouseCursor.NewRing(parent)
 	local ring = { kind = 'none' }
 
@@ -41,13 +117,11 @@ function MouseCursor.NewRing(parent)
 	ring.holder:SetAllPoints()
 
 	ring.texture = ring.holder:CreateTexture(nil, 'OVERLAY')
-	ring.texture:SetTexture(RING_TEXTURE)
 	ring.texture:SetPoint('CENTER')
 	ring.texture:Hide()
 
 	ring.cooldown = CreateFrame('Cooldown', nil, ring.holder)
 	ring.cooldown:SetPoint('CENTER')
-	ring.cooldown:SetSwipeTexture(RING_TEXTURE)
 	ring.cooldown:SetReverse(true)
 	ring.cooldown:SetDrawSwipe(true)
 	ring.cooldown:SetDrawEdge(false)
@@ -59,22 +133,27 @@ function MouseCursor.NewRing(parent)
 	return ring
 end
 
-function MouseCursor.StyleRing(ring, ringSettings, baseLevel)
-	local diameter = Pixel.Scale(math.max(4, Settings().size + ringSettings.offset))
+function MouseCursor.StyleRing(ring, name, baseLevel)
+	local ringSettings = Settings().slots[name]
+	local diameter = Diameter(name)
+	local size = Pixel.FromPixels(diameter)
+	local left, right, top, bottom = Corners(ClosestDrawing(diameter))
 	local red, green, blue, alpha = ringSettings.colorR, ringSettings.colorG, ringSettings.colorB, ringSettings.alpha
 
 	ring.holder:SetFrameLevel(baseLevel + ringSettings.zOrder)
-	ring.texture:SetSize(diameter, diameter)
+	MouseCursor.DrawRing(ring.texture, ringSettings, diameter)
+	ring.texture:SetSize(size, size)
 	ring.texture:SetVertexColor(red, green, blue, alpha)
-	ring.cooldown:SetSize(diameter, diameter)
+	ring.cooldown:SetSize(size, size)
+	ring.cooldown:SetSwipeTexture(SheetOf(ringSettings))
+	ring.cooldown:SetTexCoordRange({ x = left, y = top }, { x = right, y = bottom })
 	ring.cooldown:SetSwipeColor(red, green, blue, alpha)
 end
 
 local function StyleRings()
-	local ringSettings = Settings().slots
 	local level = cursorFrame:GetFrameLevel()
 	for _, name in ipairs(RING_NAMES) do
-		MouseCursor.StyleRing(rings[name], ringSettings[name], level)
+		MouseCursor.StyleRing(rings[name], name, level)
 	end
 end
 

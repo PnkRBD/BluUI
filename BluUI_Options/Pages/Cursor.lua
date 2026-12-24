@@ -8,6 +8,18 @@ local POINTER = { size = 18, tipX = 5, tipY = 2 }
 -- pretend spells for the preview, in seconds
 local SWIPES = { gcd = 1.2, cast = 1.8 }
 
+local SHAPES = {
+	{ value = 'line', text = 'Line' },
+	{ value = 'brackets', text = 'Brackets' },
+	{ value = 'dashes', text = 'Dashes' },
+	{ value = 'double', text = 'Double' },
+	{ value = 'fade', text = 'Fade' },
+}
+local SHAPE_BUTTON = { width = 126, height = 30, ring = 20, thickest = 3, pad = 10, gap = 8 }
+local TILE = { width = 60, height = 72, gap = 7, ring = 44, ringY = -6, nameY = 7 }
+local THICKNESS_ROW = { height = 28, above = 12 }
+local POPOVER_PAD = 16
+
 local RINGS = {
 	{ key = 'main', name = 'Main ring', about = 'Your primary cursor outline' },
 	{ key = 'inner', name = 'Inner ring', about = 'Sits inside the main ring' },
@@ -44,7 +56,7 @@ function PreviewMixin:UpdateRings()
 		ring.texture:Hide()
 		ring.cooldown:Hide()
 		if ring.kind ~= 'none' then
-			MouseCursor.StyleRing(ring, settings, level)
+			MouseCursor.StyleRing(ring, key, level)
 			ring.texture:SetShown(ring.kind == 'static' or (ring.kind == 'click' and self.isPressed))
 		end
 	end
@@ -145,15 +157,118 @@ local function RingColor(ring)
 	}
 end
 
+local function RingPicture(parent, size)
+	local picture = parent:CreateTexture(nil, 'ARTWORK')
+	picture:SetSize(size, size)
+	return picture
+end
+
+local function PaintPicture(picture, settings, shape, thickness)
+	MouseCursor.DrawRing(picture, { shape = shape, thickness = thickness }, picture:GetWidth())
+	picture:SetVertexColor(settings.colorR, settings.colorG, settings.colorB)
+end
+
+local function RestyleAndRepaint()
+	Restyle()
+	Kit.Repaint()
+end
+
+-- white outline on the one you have
+local function ShapeTile(kit, parent, shape, settings)
+	local tile = CreateFrame('Button', nil, parent)
+	tile:SetSize(TILE.width, TILE.height)
+	local edges = kit.Box(tile, 'input', 'inputEdge')
+	kit.Hover(tile)
+	local picture = RingPicture(tile, TILE.ring)
+	picture:SetPoint('TOP', 0, TILE.ringY)
+	kit.Text(tile, shape.text, 11, 'text'):SetPoint('BOTTOM', 0, TILE.nameY)
+	tile:SetScript('OnClick', function()
+		settings.shape = shape.value
+		RestyleAndRepaint()
+	end)
+
+	kit.Bind(tile, function()
+		local role = settings.shape == shape.value and 'text' or 'inputEdge'
+		for _, edge in ipairs(edges) do Kit.Window():Paint(edge, role) end
+		PaintPicture(picture, settings, shape.value, settings.thickness)
+	end)
+	return tile
+end
+
+local function BuildShapes(kit, settings, frame, x, y, width)
+	for index, shape in ipairs(SHAPES) do
+		local tile = ShapeTile(kit, frame, shape, settings)
+		tile:SetPoint('TOPLEFT', x + (index - 1) * (TILE.width + TILE.gap), -y)
+	end
+
+	local top = y + TILE.height + THICKNESS_ROW.above
+	local middle = top + THICKNESS_ROW.height / 2
+	local label = kit.Text(frame, 'Thickness', 12, 'text')
+	label:SetPoint('LEFT', frame, 'TOPLEFT', x, -middle)
+	local thickness = Option(settings, nil, 'thickness', { min = 1, max = 10, step = 1, compact = true, onChange = RestyleAndRepaint })
+	kit.Tool(frame, thickness):SetPoint('RIGHT', frame, 'TOPLEFT', x + width, -middle)
+	frame:SetHeight(top + THICKNESS_ROW.height + POPOVER_PAD)
+end
+
+local function ShapeButton(kit, parent, ring, settings)
+	local popover = {
+		title = ring.name,
+		build = function(frame, x, y, width) BuildShapes(kit, settings, frame, x, y, width) end,
+	}
+
+	local button = CreateFrame('Button', nil, parent)
+	button:SetSize(SHAPE_BUTTON.width, SHAPE_BUTTON.height)
+	kit.Box(button, 'input', 'inputEdge')
+	kit.Hover(button)
+	Layout.RowTip(button, 'Shape and thickness')
+	button:SetScript('OnClick', function() kit.Popover(button, popover) end)
+
+	local picture = RingPicture(button, SHAPE_BUTTON.ring)
+	picture:SetPoint('LEFT', SHAPE_BUTTON.pad, 0)
+	local label = kit.Text(button, '', 12, 'text', nil, 'control')
+	label:SetPoint('LEFT', picture, 'RIGHT', SHAPE_BUTTON.gap, 0)
+	kit.Glyph(button, 'dropdown', 9, 'text'):SetPoint('RIGHT', -12, 0)
+
+	kit.Bind(button, function()
+		PaintPicture(picture, settings, settings.shape, math.min(settings.thickness, SHAPE_BUTTON.thickest))
+		for _, shape in ipairs(SHAPES) do
+			if shape.value == settings.shape then label:SetText(shape.text) end
+		end
+	end)
+	return button
+end
+
+local function RingShape(kit, ring, settings)
+	-- the shipped profile is older than the shapes
+	local shipped = BUI.Defaults.profile.cursor.slots[ring.key]
+	return {
+		build = function(parent) return ShapeButton(kit, parent, ring, settings) end,
+		get = function() return settings.shape, settings.thickness end,
+		set = function(shape, thickness)
+			settings.shape, settings.thickness = shape, thickness
+			Restyle()
+		end,
+		default = function() return shipped.shape, shipped.thickness end,
+	}
+end
+
+local function SizeOffset(ring, settings)
+	local offset = Option(settings, 'Size offset', 'offset', { min = -40, max = 80, step = 1, onChange = Restyle })
+	-- touching rings get their size from the main one
+	if ring.key ~= 'main' then offset.disabled = function() return Settings().touching end end
+	return offset
+end
+
 local function RingsBoard(kit, parent, width)
 	local board = BUI.ResetLinkBoard(kit, kit.Board(parent, width, { compact = true, title = 'Rings' }), 'Reset all rings')
 	for _, ring in ipairs(RINGS) do
 		local settings = Settings().slots[ring.key]
 		board:AddTools(ring.name, ring.about, {
+			RingShape(kit, ring, settings),
 			Option(settings, nil, 'kind', { entries = BEHAVIORS, width = 170, onChange = Apply }),
 			RingColor(settings),
 			{ title = ring.name, options = {
-				Option(settings, 'Size offset', 'offset', { min = -40, max = 80, step = 1, onChange = Restyle }),
+				SizeOffset(ring, settings),
 				Option(settings, 'Layer', 'zOrder', { min = 1, max = 10, step = 1, onChange = Restyle }),
 			} },
 			Option(settings, nil, 'enabled', { onChange = Apply }),
@@ -188,6 +303,10 @@ local function CursorBoard(kit, parent, width)
 		value = function() return Settings().combatOnly and 'In combat only' or 'Always shown' end,
 		items = function() return { VisibilityItem('Always shown', false), VisibilityItem('In combat only', true) } end,
 	}):SetPoint('RIGHT', -kit.ROW_INSET, 0)
+
+	board:AddTools('Rings touch', 'The inner and outer ring sit right against the main one', {
+		Option(Settings(), nil, 'touching', { onChange = Restyle }),
+	})
 	return board
 end
 
