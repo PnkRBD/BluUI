@@ -705,10 +705,6 @@ local function ScopeBoard(ui, parent, width)
 	return board
 end
 
-local function PreviewFont()
-	return selected == 'primary' and BUI.GetPowerFont() or BUI.GetSecondaryPowerFont()
-end
-
 local function NewFill(parent, layer)
 	local fill = parent:CreateTexture(nil, layer)
 	fill:SetTexture(WHITE)
@@ -737,8 +733,8 @@ local function PaintBlock(block, width, height, color, background, borderColor)
 	block.fill:Show()
 end
 
-local function WriteText(label, text, size, color)
-	Pixel.ApplyFont(label, size, PreviewFont())
+local function WriteText(label, text, size, color, font)
+	Pixel.ApplyFont(label, size, font or BUI.GetSecondaryPowerFont())
 	label:SetText(text)
 	label:SetTextColor(color[1], color[2], color[3], 1)
 	label:Show()
@@ -780,7 +776,7 @@ local function DrawBarText(bar, look)
 	bar.text:SetShown(look.text ~= nil)
 	if not look.text then return end
 
-	WriteText(bar.text, look.text, look.textSize, look.textColor)
+	WriteText(bar.text, look.text, look.textSize, look.textColor, look.font)
 	bar.text:ClearAllPoints()
 	if look.isTextAbove then
 		bar.text:SetPoint('BOTTOM', bar, 'TOP', look.textX, 2 + look.textY)
@@ -870,7 +866,8 @@ local function DrawPrimary(card)
 	local powerType = ClassPowers.GetPrimaryPowerType()
 	local fraction, percent, text = PrimaryValue(db, powerType)
 	if not db.barMode then
-		WriteText(card.number, text, db.textSize, LowPowerTint(db, percent, { ReadColor(db, 'textColor') }))
+		local color = LowPowerTint(db, percent, { ReadColor(db, 'textColor') })
+		WriteText(card.number, text, db.textSize, color, BUI.GetPowerFont())
 		return
 	end
 
@@ -881,7 +878,7 @@ local function DrawPrimary(card)
 		background = { ReadColor(db, 'barBgColor') },
 		prediction = db.showPrediction and { ReadColor(db, 'predictionColor') } or nil,
 		text = not db.barHideText and text or nil,
-		textSize = db.barTextSize, textColor = { ReadColor(db, 'barTextColor') },
+		font = BUI.GetPowerFont(), textSize = db.barTextSize, textColor = { ReadColor(db, 'barTextColor') },
 		textX = db.barTextOffsetX, textY = db.barTextOffsetY, isTextAbove = db.barTextAbove,
 	})
 end
@@ -1028,10 +1025,13 @@ local function PrimaryMember()
 
 	local powerType = ClassPowers.GetPrimaryPowerType()
 	local fraction, _, text = PrimaryValue(db, powerType)
-	if not db.barMode then return { isNumber = true, height = db.textSize, color = { ReadColor(db, 'textColor') }, text = text } end
+	local font = BUI.GetPowerFont()
+	if not db.barMode then
+		return { isNumber = true, height = db.textSize, color = { ReadColor(db, 'textColor') }, text = text, font = font }
+	end
 	return {
 		width = db.barWidth, height = db.barHeight, fraction = fraction,
-		color = PrimaryColor(db, powerType), background = Solid(ReadColor(db, 'barBgColor')), text = text,
+		color = PrimaryColor(db, powerType), background = Solid(ReadColor(db, 'barBgColor')), text = text, font = font,
 	}
 end
 
@@ -1073,7 +1073,7 @@ local function DrawMemberBar(card, block, member)
 	block.background:SetSize(innerWidth, innerHeight)
 	block.fill:SetSize(math.max(1, innerWidth * math.min(1, member.fraction)), innerHeight)
 	PaintBlock(block, member.width, member.height, member.color, member.background, BLACK)
-	WriteText(block.text, member.text or '', STACK_TEXT, WHITE_TEXT)
+	WriteText(block.text, member.text or '', STACK_TEXT, WHITE_TEXT, member.font)
 end
 
 local function DrawMember(card, index, member)
@@ -1091,7 +1091,7 @@ local function DrawMember(card, index, member)
 		card.members[index] = block
 	end
 	PlaceText(block.text, card, 0, member.y)
-	if member.isNumber then return WriteText(block.text, member.text, member.height, member.color) end
+	if member.isNumber then return WriteText(block.text, member.text, member.height, member.color, member.font) end
 	DrawMemberBar(card, block, member)
 end
 
