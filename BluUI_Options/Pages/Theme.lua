@@ -1,33 +1,32 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
+local Controls = BUILib.Controls
 local Layout = BUILib.Layout
 local Modals = BUILib.Modals
 local Toast = BUILib.Toast
 local Kit = BUI.OptionsKit
 local Window = Kit.Window
 
-local MENU_WIDTH = { small = 112, preset = 140, font = 200 }
-local SAVED = { room = 300, swatch = 22, swatchGap = 90, gap = 10 }
-
-local function PercentEntries(...)
-	local entries = {}
-	for index, percent in ipairs({ ... }) do entries[index] = { value = percent, text = percent .. '%' } end
-	return entries
-end
-
-local OPACITIES = PercentEntries(100, 98, 97, 95, 90, 85, 80, 70, 50, 30, 20, 10)
-local WINDOW_SCALES = PercentEntries(120, 110, 100, 95, 90, 85, 80, 75, 70)
+local MENU = { theme = 200, size = 112, font = 160, more = 150 }
+local SEPARATOR_WIDTH = 150
 local SEPARATORS = {
-	{ value = 'dotted', text = 'Dotted' },
-	{ value = 'solid', text = 'Solid' },
+	{ value = false, text = 'Dotted' },
+	{ value = true, text = 'Solid' },
 }
+local SAME_FONT = 'Same as Font'
+
+local WINDOW_SCALES = {}
+for index, percent in ipairs({ 120, 110, 100, 95, 90, 85, 80, 75, 70 }) do
+	WINDOW_SCALES[index] = { value = percent, text = percent .. '%' }
+end
 
 local DEFAULT_PAGE = Layout.DefaultColor('page', 'dark')
 local SKIN_FILL = Layout.DefaultColor('skinBackground', 'dark')
 local SKIN_EDGE = Layout.DefaultColor('skinBorder', 'dark')
 local SKIN_TILE = { 0.03, 0.03, 0.036, 1 }
+local GLASS = { name = 'Glass', theme = {} }
 local PRESETS = {
-	{ name = 'Glass', theme = {} },
+	GLASS,
 	{ name = 'Solid', theme = { page = { DEFAULT_PAGE[1], DEFAULT_PAGE[2], DEFAULT_PAGE[3], 1 } } },
 	{ name = 'Black', theme = { page = { 0, 0, 0, 1 }, sidebarEdge = { 0.12, 0.12, 0.13, 1 } } },
 	{ name = 'Installer', theme = { page = SKIN_FILL, sidebarEdge = SKIN_EDGE, panel = SKIN_TILE, card = SKIN_TILE, cardEdge = SKIN_EDGE } },
@@ -38,67 +37,91 @@ local PRESETS = {
 -- a preset counts as picked when these match, the rest can be yours
 local PRESET_ROLES = { 'page', 'bar', 'sidebar', 'sidebarEdge' }
 
-local FONT_ROLES = {
-	{ role = 'base', name = 'Font', sub = 'Every kind of text, unless it picks its own below' },
-	{ role = 'title', name = 'Titles', sub = 'Bold text: headings, names and the window name' },
-	{ role = 'body', name = 'Descriptions', sub = 'Copy under titles and values in tables' },
-	{ role = 'hint', name = 'Hints', sub = 'Column headings, captions and placeholders' },
-	{ role = 'control', name = 'Controls', sub = 'Dropdowns, buttons and the search field' },
+local FONT_ROWS = {
+	{
+		{ role = 'base', name = 'Font', tip = 'Every kind of text, unless it picks its own below' },
+		{ role = 'title', name = 'Titles', tip = 'Bold text: headings, names and the window name' },
+	},
+	{
+		{ role = 'body', name = 'Descriptions', tip = 'Copy under titles and values in tables' },
+		{ role = 'hint', name = 'Hints', tip = 'Column headings, captions and placeholders' },
+	},
+	{
+		{ role = 'control', name = 'Controls', tip = 'Dropdowns, buttons and the search field' },
+	},
 }
 
-local COLOR_SECTIONS = {
+local COLOR_GROUPS = {
 	{
 		title = 'Surfaces',
-		description = 'The page, the sidebar, the panels and cards that hold content, and the lines between rows and sections.',
-		separators = true,
-		roles = {
-			{ role = 'page', name = 'Page', sub = 'Behind everything in the window', opacity = true },
-			{ role = 'sidebar', name = 'Sidebar', sub = 'Behind the page list' },
-			{ role = 'sidebarEdge', name = 'Sidebar edge', sub = 'The line beside the page list' },
-			{ role = 'panel', name = 'Panels', sub = 'Tables and grouped settings', opacity = true },
-			{ role = 'card', name = 'Cards', sub = 'Dashboard, help and profile cards' },
-			{ role = 'cardEdge', name = 'Card outline', sub = 'The thin line around each card' },
-			{ role = 'rule', name = 'Lines', sub = 'Between rows and beside the rail' },
-			{ role = 'dots', name = 'Dots', sub = 'Under headers, tabs and sections' },
-			{ role = 'input', name = 'Inputs', sub = 'Dropdowns, buttons, number boxes and the search field' },
+		rows = {
+			{
+				{ role = 'page', name = 'Page', tip = 'Behind everything in the window. Opacity is in the color picker' },
+				{ role = 'sidebar', name = 'Sidebar', tip = 'Behind the page list' },
+			},
+			{
+				{ role = 'sidebarEdge', name = 'Sidebar edge', tip = 'The line beside the page list' },
+				{ role = 'panel', name = 'Panels', tip = 'Tables and grouped settings. Opacity is in the color picker' },
+			},
+			{
+				{ role = 'card', name = 'Cards', tip = 'Dashboard, help and profile cards' },
+				{ role = 'cardEdge', name = 'Card outline', tip = 'The thin line around each card' },
+			},
+			{
+				{ role = 'rule', name = 'Lines', tip = 'Between rows and beside the rail' },
+				{ role = 'dots', name = 'Dots', tip = 'Under headers, tabs and sections' },
+			},
+			{
+				{ role = 'input', name = 'Inputs', tip = 'Dropdowns, buttons, number boxes and the search field' },
+			},
 		},
 	},
 	{
 		title = 'Top bar',
-		description = 'The strip across the top that holds your portrait, the title and the close button.',
-		roles = {
-			{ role = 'bar', name = 'Bar', sub = 'Fill behind the title' },
-			{ role = 'barText', name = 'Title', sub = 'The window name' },
+		rows = {
+			{
+				{ role = 'bar', name = 'Bar', tip = 'Fill behind the title' },
+				{ role = 'barText', name = 'Title', tip = 'The window name' },
+			},
 		},
 	},
 	{
 		title = 'Text',
-		description = 'Three shades of text carry every page. Keep the shades apart so titles stand out from hints.',
-		roles = {
-			{ role = 'text', name = 'Text', sub = 'Titles, names and values' },
-			{ role = 'muted', name = 'Descriptions', sub = 'Copy under titles, like this' },
-			{ role = 'faint', name = 'Hints', sub = 'Column headings and placeholders' },
-			{ role = 'reset', name = 'Reset links', sub = 'Reset and Reset all on every page. Default is your accent color' },
+		rows = {
+			{
+				{ role = 'text', name = 'Text', tip = 'Titles, names and values' },
+				{ role = 'muted', name = 'Descriptions', tip = 'Copy under titles' },
+			},
+			{
+				{ role = 'faint', name = 'Hints', tip = 'Column headings and placeholders' },
+				{ role = 'reset', name = 'Reset links', tip = 'Reset and Reset all on every page. Default is your accent color' },
+			},
 		},
 	},
 	{
 		title = 'Controls',
-		description = 'The grey buttons and slider tracks. The colored buttons follow your accent color.',
-		roles = {
-			{ role = 'control', name = 'Controls', sub = 'Slider tracks' },
-			{ role = 'secondary', name = 'Buttons', sub = 'Actions like Reset' },
+		rows = {
+			{
+				{ role = 'control', name = 'Slider tracks', tip = 'The part of a slider that isn\'t filled' },
+				{ role = 'secondary', name = 'Buttons', tip = 'The grey ones, the colored buttons follow your accent color' },
+			},
 		},
 	},
 	{
 		title = 'Blizzard windows',
-		description = 'Every skinned game window, like the character sheet, Adventure Guide and Group Finder. Changes show straight away.',
-		roles = {
-			{ role = 'skinBackground', name = 'Background', sub = 'Behind every skinned window', opacity = true },
-			{ role = 'skinBorder', name = 'Borders', sub = 'Window, button and icon outlines' },
-			{ role = 'skinLine', name = 'Lines', sub = 'Dividers under titles', opacity = true },
-			{ role = 'skinTitle', name = 'Titles', sub = 'Headings and names' },
-			{ role = 'skinText', name = 'Text', sub = 'Body text and buttons' },
-			{ role = 'skinLabel', name = 'Labels', sub = 'Captions and disabled text' },
+		rows = {
+			{
+				{ role = 'skinBackground', name = 'Background', tip = 'Behind every skinned game window. Opacity is in the color picker' },
+				{ role = 'skinBorder', name = 'Borders', tip = 'Window, button and icon outlines' },
+			},
+			{
+				{ role = 'skinLine', name = 'Lines', tip = 'Dividers under titles. Opacity is in the color picker' },
+				{ role = 'skinTitle', name = 'Titles', tip = 'Headings and names' },
+			},
+			{
+				{ role = 'skinText', name = 'Text', tip = 'Body text and buttons' },
+				{ role = 'skinLabel', name = 'Labels', tip = 'Captions and disabled text' },
+			},
 		},
 	},
 }
@@ -107,129 +130,16 @@ local function Store()
 	return BUI.GetDB().windowTheme
 end
 
--- game windows listen to the painter, ours only need the repaint
-local function Repaint(isSkinned)
-	Kit.Repaint()
-	if isSkinned then BUI.Painter.Repaint() end
-end
-
--- any change by hand means it's not that preset or saved theme anymore
-local function Touch(isSkinned)
-	Store().name = nil
-	Repaint(isSkinned)
+local function SavedThemes()
+	return BUI.db.global.savedThemes
 end
 
 local function ToastOptions()
 	return { style = 'bar', parent = Window().frame }
 end
 
-local function CustomColors()
-	return Store()[Window():GetMode()]
-end
-
-local function CustomColor(role)
-	local colors = CustomColors()
-	return colors and colors[role]
-end
-
-local function IsSkinRole(role)
-	return role:sub(1, 4) == 'skin'
-end
-
-local function SetRole(role, color)
-	local store, mode = Store(), Window():GetMode()
-	store[mode] = store[mode] or {}
-	store[mode][role] = color
-	Touch(IsSkinRole(role))
-end
-
-local function ResetRoles(entries)
-	local colors, isSkinned = CustomColors() or {}, false
-	for _, entry in ipairs(entries) do
-		colors[entry.role] = nil
-		isSkinned = isSkinned or IsSkinRole(entry.role)
-	end
-	Touch(isSkinned)
-end
-
-local function PickRole(role, anchor)
-	local previous = CustomColor(role)
-	local red, green, blue, alpha = Window():Color(role)
-	BUILib.Controls.OpenColorPicker({
-		r = red, g = green, b = blue, a = alpha, hasOpacity = true, anchorTo = anchor,
-		callback = function(newRed, newGreen, newBlue, newAlpha, isCancelled)
-			local picked = { newRed, newGreen, newBlue, newAlpha }
-			if isCancelled then picked = previous end
-			SetRole(role, picked)
-		end,
-	})
-end
-
-local function AddColorRow(board, entry)
-	local role = entry.role
-	board:AddColor(entry.name, entry.sub, {
-		get = function() return Window():Color(role) end,
-		custom = function() return CustomColor(role) ~= nil end,
-		pick = function(anchor) PickRole(role, anchor) end,
-		reset = function() SetRole(role, nil) end,
-	})
-end
-
-local function AddOpacityRow(board, entry)
-	local role = entry.role
-
-	local function Opacity()
-		local _, _, _, alpha = Window():Color(role)
-		return math.round(alpha * 100)
-	end
-
-	local function DefaultOpacity()
-		return math.round(Layout.DefaultColor(role, Window():GetMode())[4] * 100)
-	end
-
-	local function SetOpacity(percent)
-		local red, green, blue = Window():Color(role)
-		SetRole(role, { red, green, blue, percent / 100 })
-	end
-
-	board:AddPicker(entry.name .. ' opacity', 'How much of the game shows through', {
-		width = MENU_WIDTH.small,
-		search = entry.name .. ' opacity see through',
-		items = function() return Kit.MenuItems(OPACITIES, Opacity(), SetOpacity) end,
-		label = function() return Opacity() .. '%' end,
-		custom = function() return Opacity() ~= DefaultOpacity() end,
-		resetTip = 'Back to default',
-		reset = function() SetOpacity(DefaultOpacity()) end,
-	})
-end
-
-local function AddSeparatorRow(board)
-	local function Separators() return Window():Separators() end
-	local function SetSeparators(value)
-		Store().separators = value ~= 'dotted' and value or nil
-		Touch(false)
-	end
-
-	board:AddPicker('Separators', 'The lines under headers, tabs and sections', {
-		width = MENU_WIDTH.small,
-		search = 'Separators dotted solid lines',
-		items = function() return Kit.MenuItems(SEPARATORS, Separators(), SetSeparators) end,
-		label = function() return Separators() == 'solid' and 'Solid' or 'Dotted' end,
-		custom = function() return Separators() ~= 'dotted' end,
-		resetTip = 'Back to dotted',
-		reset = function() SetSeparators('dotted') end,
-	})
-end
-
-local function AddColorGroup(board, group)
-	board:AddCaption(group.title, group.description, {
-		{ text = 'Reset', icon = 'reset', onClick = function() ResetRoles(group.roles) end },
-	})
-	for _, entry in ipairs(group.roles) do
-		AddColorRow(board, entry)
-		if entry.opacity then AddOpacityRow(board, entry) end
-	end
-	if group.separators then AddSeparatorRow(board) end
+local function Difference(wanted, red, green, blue, alpha)
+	return math.abs(red - wanted[1]) + math.abs(green - wanted[2]) + math.abs(blue - wanted[3]) + math.abs(alpha - (wanted[4] or 1))
 end
 
 local function PresetMatches(preset)
@@ -237,10 +147,8 @@ local function PresetMatches(preset)
 	if window:GetMode() ~= 'dark' then return false end
 
 	for _, role in ipairs(PRESET_ROLES) do
-		local red, green, blue, alpha = window:Color(role)
 		local wanted = preset.theme[role] or Layout.DefaultColor(role, 'dark')
-		local difference = math.abs(red - wanted[1]) + math.abs(green - wanted[2]) + math.abs(blue - wanted[3]) + math.abs(alpha - wanted[4])
-		if difference > 0.004 then return false end
+		if Difference(wanted, window:Color(role)) > 0.004 then return false end
 	end
 	return true
 end
@@ -250,7 +158,7 @@ local function FindLook(name)
 	for _, preset in ipairs(PRESETS) do
 		if (not name or preset.name == name) and PresetMatches(preset) then return preset end
 	end
-	for _, saved in ipairs(BUI.db.global.savedThemes) do
+	for _, saved in ipairs(SavedThemes()) do
 		if (not name or saved.name == name) and BUI.SameThemeLook(saved.theme, Store()) then return saved end
 	end
 end
@@ -263,7 +171,14 @@ end
 
 local function ApplyPreset(preset)
 	local store = Store()
-	store.dark = { edge = store.dark and store.dark.edge }
+	local border = store.dark and store.dark.edge
+	-- there's no border setting anymore, Glass is the way back from an old one
+	if preset == GLASS then
+		border = nil
+		store.edgeAccent = nil
+	end
+
+	store.dark = { edge = border }
 	MergeTable(store.dark, CopyTable(preset.theme))
 	store.name = preset.name
 	Window():SetMode('dark')
@@ -280,64 +195,8 @@ local function ApplySaved(saved, page)
 	page:Resize()
 end
 
-local function LookItems(page)
-	local active = ActiveLook()
-	local items = {}
-	for index, preset in ipairs(PRESETS) do
-		items[index] = { text = preset.name, checked = preset == active, callback = function() ApplyPreset(preset) end }
-	end
-
-	local savedThemes = BUI.db.global.savedThemes
-	if #savedThemes > 0 then table.insert(items, { title = 'Saved' }) end
-	for _, saved in ipairs(savedThemes) do
-		table.insert(items, { text = saved.name, checked = saved == active, callback = function() ApplySaved(saved, page) end })
-	end
-	return items
-end
-
-local function AddPresetRow(ui, board, page)
-	board:AddPicker('Preset', 'A finished look for the whole window. It keeps your border and clears your other color changes.', {
-		width = MENU_WIDTH.preset,
-		sample = ui.SplitSwatch,
-		paint = function(swatch)
-			swatch.left:SetVertexColor(Window():Color('page'))
-			swatch.right:SetVertexColor(Window():Color('text'))
-		end,
-		items = function() return LookItems(page) end,
-		label = function()
-			local active = ActiveLook()
-			return active and active.name or 'Custom'
-		end,
-		custom = function() return next(CustomColors() or {}) ~= nil or Store().edgeAccent ~= nil end,
-		resetTip = 'Back to the default colors',
-		reset = function()
-			Store()[Window():GetMode()] = nil
-			Store().edgeAccent = nil
-			Touch(true)
-		end,
-	})
-end
-
-local function AddSizeRow(board)
-	local function Scale() return BUI.db.global.windowScale end
-	local function SetScale(percent)
-		BUI.PageEngine.SetWindowScale(percent)
-		Kit.Repaint()
-	end
-
-	board:AddPicker('Size', 'Shrink or grow the whole window. Every page, menu and popup scales with it.', {
-		width = MENU_WIDTH.small,
-		search = 'Window size scale smaller bigger',
-		items = function() return Kit.MenuItems(WINDOW_SCALES, Scale(), SetScale) end,
-		label = function() return Scale() .. '%' end,
-		custom = function() return Scale() ~= 100 end,
-		resetTip = 'Back to full size',
-		reset = function() SetScale(100) end,
-	})
-end
-
 local function Keep(name, theme, page, isCurrent)
-	local savedThemes = BUI.db.global.savedThemes
+	local savedThemes = SavedThemes()
 	local _, existing = FindInTableIf(savedThemes, function(saved) return saved.name == name end)
 
 	local function Write()
@@ -389,83 +248,99 @@ local function ImportTheme(page)
 			local theme, detail = BUI.ExportImport.DecodeTheme(text)
 			if not theme then return Toast.Error('Import failed', detail, ToastOptions()) end
 
-			AskName('Name the theme', 'It goes into your saved themes, ready to apply.', detail or 'Imported', function(name) Keep(name, theme, page) end)
+			AskName('Name the theme', 'It goes into the Theme drop-down, under Saved.', detail or 'Imported', function(name) Keep(name, theme, page) end)
 		end,
 	})
 end
 
-local function ShowExport(title, name, theme)
+local function ExportCurrent()
+	local look = ActiveLook()
 	Modals.Copy({
-		title = title,
+		title = 'Export theme',
 		message = 'The string is selected. Press Ctrl+C to copy it.',
-		text = BUI.ExportImport.ExportTheme(name, theme),
+		text = BUI.ExportImport.ExportTheme(look and look.name or 'Theme', Store()),
 	})
 end
 
-local function ForgetSaved(index, saved, page)
+local function RemoveSaved(saved, page)
 	Modals.Confirm({
-		title = 'Forget theme',
-		message = 'Remove "' .. saved.name .. '" from your saved themes?',
+		title = 'Remove theme',
+		message = 'Remove "' .. saved.name .. '" from your saved themes? The window keeps its look.',
 		confirmText = 'Remove',
 		onConfirm = function()
-			table.remove(BUI.db.global.savedThemes, index)
+			tDeleteItem(SavedThemes(), saved)
 			page:RebuildCurrent()
 		end,
 	})
 end
 
-local function CountText(custom)
-	local count = CountTable(custom or {})
-	return count > 0 and count .. ' custom' or 'Default'
-end
-
-local function AddSavedRow(ui, board, page, index, saved)
-	local theme = saved.theme
-	local about = ('Saved %s. Colors: %s. Fonts: %s.'):format(date('%d %b %Y', saved.time), CountText(theme.dark), CountText(theme.fonts))
-	local row = board:AddRow(saved.name, about, SAVED.room)
-
-	local forget = ui.IconButton(row, 'delete', 'Forget this theme', function() ForgetSaved(index, saved, page) end, 'danger')
-	forget:SetPoint('RIGHT', -ui.ROW_INSET, 0)
-	local export = ui.Button(row, 'Export', 'secondary', function() ShowExport('Export "' .. saved.name .. '"', saved.name, theme) end, 'copy')
-	export:SetPoint('RIGHT', forget, 'LEFT', -SAVED.gap, 0)
-	local apply = ui.Button(row, 'Apply', 'primary', function() ApplySaved(saved, page) end)
-	apply:SetPoint('RIGHT', export, 'LEFT', -SAVED.gap, 0)
-	local applied = ui.Status(row, 'Applied')
-	applied:SetPoint('RIGHT', export, 'LEFT', -SAVED.gap, 0)
-
-	local swatch = ui.SplitSwatch(row, SAVED.swatch)
-	swatch:SetPoint('RIGHT', export, 'LEFT', -SAVED.swatchGap, 0)
-	swatch.left:SetVertexColor(Layout.ThemeColor(theme, 'page', 'dark'))
-	swatch.right:SetVertexColor(Layout.ThemeColor(theme, 'text', 'dark'))
-
-	ui.Bind(row, function()
-		local isActive = ActiveLook() == saved
-		apply:SetShown(not isActive)
-		applied:SetShown(isActive)
-	end)
-end
-
-local function AddSavedThemes(ui, board, page)
-	board:AddCaption('Saved themes', 'Keep the look you have now under a name, bring it back later, or pass it on as a string.', {
-		{ text = 'Import', onClick = function() ImportTheme(page) end },
-		{ text = 'Export', icon = 'copy', onClick = function()
-			local look = ActiveLook()
-			ShowExport('Export theme', look and look.name or 'Theme', Store())
-		end },
-		{ style = 'primary', text = 'Save current', icon = 'save', onClick = function() SaveCurrent(page) end },
+local function OpenThemeMenu(button, page)
+	local items = {
+		{ text = 'Save this look', callback = function() SaveCurrent(page) end },
+		{ text = 'Import', callback = function() ImportTheme(page) end },
+		{ text = 'Export', callback = ExportCurrent },
+	}
+	local look = ActiveLook()
+	if tContains(SavedThemes(), look) then
+		table.insert(items, { text = 'Remove ' .. look.name, callback = function() RemoveSaved(look, page) end })
+	end
+	Controls.ContextMenu(items, {
+		anchor = button, width = MENU.more, point = 'TOPRIGHT', relPt = 'BOTTOMRIGHT', offsetY = -4, window = Window(),
 	})
-	local savedThemes = BUI.db.global.savedThemes
-	if #savedThemes == 0 then board:AddRow('Nothing saved yet', 'Save current keeps the look you have now') end
-	for index, saved in ipairs(savedThemes) do AddSavedRow(ui, board, page, index, saved) end
 end
+
+local function ThemeTool(page)
+	local entries = {}
+	for index, preset in ipairs(PRESETS) do entries[index] = { value = preset, text = preset.name } end
+	if #SavedThemes() > 0 then table.insert(entries, { title = 'Saved' }) end
+	for _, saved in ipairs(SavedThemes()) do table.insert(entries, { value = saved, text = saved.name }) end
+
+	return {
+		entries = entries,
+		width = MENU.theme,
+		get = function() return ActiveLook() or 'Custom' end,
+		set = function(look)
+			if tContains(PRESETS, look) then ApplyPreset(look) else ApplySaved(look, page) end
+		end,
+		default = function() return GLASS end,
+	}
+end
+
+local function MoreTool(ui, page)
+	return { slot = 'icon', build = function(row)
+		local button
+		button = ui.IconButton(row, 'more', 'Save, import, export', function() OpenThemeMenu(button, page) end)
+		return button
+	end }
+end
+
+local SIZE = {
+	label = 'Window size',
+	tip = 'Every page, menu and popup scales with it',
+	entries = WINDOW_SCALES,
+	width = MENU.size,
+	get = function() return BUI.db.global.windowScale end,
+	set = function(percent) BUI.PageEngine.SetWindowScale(percent) end,
+	default = function() return 100 end,
+}
+
+local SEPARATOR = {
+	label = 'Separators',
+	tip = 'The lines under headers, tabs and sections',
+	kind = 'choice',
+	width = SEPARATOR_WIDTH,
+	choices = SEPARATORS,
+	get = function() return Window():Separators() == 'solid' end,
+	set = function(isSolid)
+		Store().separators = isSolid and 'solid' or nil
+		Store().name = nil
+	end,
+	default = function() return false end,
+}
 
 local function FontName(role)
 	local fonts = Store().fonts
 	return fonts and fonts[role]
-end
-
-local function ShownFont(role)
-	return FontName(role) or FontName('base') or BUI.C.WINDOW_FONT
 end
 
 local function SetFont(role, name, page)
@@ -473,65 +348,85 @@ local function SetFont(role, name, page)
 	store.fonts = store.fonts or {}
 	store.fonts[role] = name
 	store.name = nil
-	if role == 'base' then BUI.ApplyWindowFont() else Repaint(true) end
+	if role == 'base' then
+		BUI.ApplyWindowFont()
+	else
+		Kit.Repaint()
+		BUI.Painter.Repaint()
+	end
 	page:Resize()
 end
 
-local function AddFontRow(board, page, entry)
+-- whatever the font falls back to doesn't get saved
+local function FontOption(entry, page)
 	local role = entry.role
-	local isMain = role == 'base'
+	local fallback = role == 'base' and BUI.C.WINDOW_FONT or SAME_FONT
+	local entries = BUI.BuildFontDropdownItems()
+	if role ~= 'base' then table.insert(entries, 1, { value = SAME_FONT, text = SAME_FONT }) end
 
-	local function Pick(name)
-		-- the shipped font doesn't get saved
-		if isMain and name == BUI.C.WINDOW_FONT then name = nil end
-		SetFont(role, name, page)
-	end
-
-	local function Reset()
-		SetFont(role, nil, page)
-	end
-
-	board:AddPicker(entry.name, entry.sub, {
-		width = MENU_WIDTH.font,
-		items = function()
-			if isMain then return Kit.MenuItems(BUI.BuildFontDropdownItems(), ShownFont(role), Pick) end
-
-			local items = Kit.MenuItems(BUI.BuildFontDropdownItems(), FontName(role), Pick)
-			table.insert(items, 1, { text = 'Same as Font', checked = FontName(role) == nil, callback = Reset })
-			return items
-		end,
-		label = function() return ShownFont(role) end,
-		custom = function() return FontName(role) ~= nil end,
-		resetTip = isMain and 'Back to the BluUI font' or 'Back to the main font',
-		reset = Reset,
-	})
+	return {
+		label = entry.name,
+		tip = entry.tip,
+		entries = entries,
+		width = MENU.font,
+		get = function() return FontName(role) or fallback end,
+		set = function(name) SetFont(role, name ~= fallback and name or nil, page) end,
+		default = function() return fallback end,
+	}
 end
 
-local function AddFonts(board, page)
-	board:AddCaption('Fonts', 'Pick a font for the whole window, then give any kind of text its own face if you want.', {
-		{ text = 'Reset', icon = 'reset', onClick = function()
-			Store().fonts = nil
-			Store().name = nil
-			BUI.ApplyWindowFont()
-			page:Resize()
-		end },
-	})
-	for _, entry in ipairs(FONT_ROLES) do AddFontRow(board, page, entry) end
+local function ColorOption(entry)
+	local role = entry.role
+
+	local function Default()
+		return Layout.DefaultColor(role, Window():GetMode())
+	end
+
+	return {
+		kind = 'swatch',
+		label = entry.name,
+		tip = entry.tip,
+		opacity = true,
+		get = function() return Window():Color(role) end,
+		-- any change by hand means it's not that preset or saved theme anymore
+		set = function(red, green, blue, alpha)
+			local store, mode = Store(), Window():GetMode()
+			local isDefault = Difference(Default(), red, green, blue, alpha) < 0.001
+			store[mode] = store[mode] or {}
+			store[mode][role] = not isDefault and { red, green, blue, alpha } or nil
+			store.name = nil
+			if role:sub(1, 4) == 'skin' then BUI.Painter.Repaint() end
+		end,
+		default = function()
+			local color = Default()
+			return color[1], color[2], color[3], color[4] or 1
+		end,
+	}
+end
+
+local function Group(ui, parent, width, title)
+	return BUI.ResetBoard(ui, ui.Board(parent, width, { compact = true, title = title }))
+end
+
+local function AddRows(board, rows, MakeOption, page)
+	for _, row in ipairs(rows) do
+		local options = {}
+		for index, entry in ipairs(row) do options[index] = MakeOption(entry, page) end
+		Kit.AddRow(board, options)
+	end
+	return board
 end
 
 BUI.ThemePage = {}
 
 function BUI.ThemePage.Sections(ui, _, parent, width, page)
-	local board = ui.Board(parent, width, {
-		compact = true,
-		title = 'Theme',
-		description = 'The size, colors and fonts of every BluUI window. Hover a name to see what it changes.',
-	})
-	board:AddCaption('Window')
-	AddSizeRow(board)
-	AddPresetRow(ui, board, page)
-	AddSavedThemes(ui, board, page)
-	AddFonts(board, page)
-	for _, group in ipairs(COLOR_SECTIONS) do AddColorGroup(board, group) end
-	return { board }
+	local look = Group(ui, parent, width, 'Theme')
+	look:AddTools('Theme', 'A finished look for the whole window, it clears your other color changes', { ThemeTool(page), MoreTool(ui, page) })
+	Kit.AddRow(look, { SIZE, SEPARATOR })
+
+	local sections = { look, AddRows(Group(ui, parent, width, 'Fonts'), FONT_ROWS, FontOption, page) }
+	for _, group in ipairs(COLOR_GROUPS) do
+		table.insert(sections, AddRows(Group(ui, parent, width, group.title), group.rows, ColorOption))
+	end
+	return sections
 end

@@ -164,7 +164,12 @@ local function OptionRow(kit, window, frame, option, after)
 	label:SetWordWrap(false)
 	-- label is the longest it gets then, that's what the box is sized for
 	if option.labelNow then kit.Bind(row, function() label:SetText(option.labelNow()) end) end
-	if option.disabled then Layout.DisableWhen(window, option.disabled, row, { row }):SetAllPoints(row) end
+	Layout.RowTip(row, option.tip)
+	if option.disabled then
+		local blocker = Layout.DisableWhen(window, option.disabled, row, { row })
+		blocker:SetAllPoints(row)
+		Layout.RowTip(blocker, option.disabledTip)
+	end
 	return row, math.ceil(label:GetUnboundedStringWidth()) + POPOVER.labelGap + room
 end
 
@@ -307,7 +312,7 @@ Layout.ExtendKit(function(kit, window)
 			local current = tool.get()
 			local items = {}
 			for index, entry in ipairs(tool.entries) do
-				items[index] = { title = entry.title, text = entry.text, checked = entry.value == current, callback = function() Set(entry.value) end }
+				items[index] = { title = entry.title, text = entry.text, fontPath = entry.fontPath, checked = entry.value == current, callback = function() Set(entry.value) end }
 			end
 			return items
 		end)
