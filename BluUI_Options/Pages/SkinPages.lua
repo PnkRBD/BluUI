@@ -26,6 +26,15 @@ local function PageTools(id, skin)
 	return tools
 end
 
+-- without these it forgets which tab was open when the page gets rebuilt
+local function RailIDs(groups)
+	local ids = {}
+	for _, group in ipairs(groups) do
+		for _, item in ipairs(group.items) do table.insert(ids, item.id) end
+	end
+	return ids
+end
+
 -- an icon puts it in the sidebar, the rest open from the skins list
 local function RegisterSkinPage(id, title, icon)
 	local isInSidebar = icon ~= nil
@@ -55,12 +64,13 @@ local function RegisterSkinPage(id, title, icon)
 			if skin.rail then
 				spec.rail = { groups = skin.rail.groups, width = isInSidebar and RAIL_WIDTH or nil, tall = isInSidebar }
 				spec.build = function(ui, _, parent, width, item) return skin.buildBoards(ui, parent, width, item) end
-				Layout.RailPage(page:GetTab(1), { window = Kit.Window() }, spec)
+				spec.tabs = RailIDs(skin.rail.groups)
+				pageFrame._page = Layout.RailPage(page:GetTab(1), { window = Kit.Window() }, spec).adapter
 			else
 				spec.tabs = { { label = title, build = function(ui, _, parent, width) return skin.buildBoards(ui, parent, width) end } }
 				Layout.TablePage(page:GetTab(1), { window = Kit.Window() }, spec)
+				pageFrame._page = page
 			end
-			pageFrame._page = page
 			page:AutoRefresh()
 		end,
 	})
