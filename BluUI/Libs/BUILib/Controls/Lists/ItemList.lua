@@ -98,10 +98,6 @@ function Controls.ShowDragDropPicker(parent, itemID, spellID, onSelect, forceSho
 	local cancel = Modals.CreateButton(dialog, 'Cancel', Modals.BTN_CANCEL, 100)
 	cancel:SetPoint('BOTTOM', 0, 15)
 	cancel:SetScript('OnClick', Close)
-
-	overlay:SetScript('OnKeyDown', function(_, key)
-		if key == 'ESCAPE' then Close() end
-	end)
 end
 
 local function ResultRow(dropdown, index)
