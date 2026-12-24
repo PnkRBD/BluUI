@@ -2012,6 +2012,7 @@ function List:AddRow(entry, sections, buffs)
 	row.locked = isBlocked
 	row.sortKey = SortKey(entry)
 	row.isNotDisplayed = entry.isNotDisplayed
+	row.isItem = entry.isItem
 end
 
 function List:Refresh(keepPlaces)
@@ -2208,8 +2209,8 @@ function List:IconClicked(row)
 	end
 end
 
-local function RunsOut(entryID)
-	local itemID = IconEngine.GetItemEntryID(entryID)
+local function RunsOut(row)
+	local itemID = IconEngine.GetItemEntryID(row.id) or row.isItem and tonumber(row.id)
 	if not itemID then return false end
 	local _, _, _, equipSlot, _, class = C_Item.GetItemInfoInstant(itemID)
 	return class ~= nil and equipSlot ~= 'INVTYPE_TRINKET'
@@ -2221,7 +2222,9 @@ function List:AddToggles(items, row)
 		table.insert(items, { text = text, checked = isOn, callback = function() self[method](self, key) end })
 	end
 	AddToggle('Show Only On Cooldown', CDM.IsShowOnlyOnCD(settings, key), 'ToggleOnlyOnCooldown')
-	if RunsOut(row.id) then AddToggle('Hide When 0', CDM.IsHideWhenZero(settings, key), 'ToggleHideWhenZero') end
+	-- an old plain number doesn't count as an item once the bags are empty
+	local hidesAtZero = CDM.IsHideWhenZero(settings, key)
+	if hidesAtZero or RunsOut(row) then AddToggle('Hide When 0', hidesAtZero, 'ToggleHideWhenZero') end
 	if row.removable then AddToggle('Always Show', CDM.IsAlwaysShow(settings, key), 'ToggleAlwaysShow') end
 end
 
