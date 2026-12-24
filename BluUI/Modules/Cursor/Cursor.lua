@@ -33,6 +33,8 @@ local DRAWN = {
 	{ size = 160, x = 1, y = 1 },
 }
 local SMALLEST = 4
+-- a dot sits in the middle of its picture, this one fits the biggest
+local DOT_PICTURE = 20
 
 local GCD_SPELL = 61304
 local RING_NAMES = { 'inner', 'main', 'outer' }
@@ -77,12 +79,25 @@ local function Corners(drawing)
 	return left, left + drawing.size / SHEET.width, top, top + drawing.size / SHEET.height
 end
 
-local function SheetOf(settings)
-	return RING_PATH .. settings.shape .. '_' .. settings.thickness .. '.tga'
+local function DotSheet(settings)
+	return RING_PATH .. 'dot_' .. settings.dotSize .. '.tga'
+end
+
+local function RingSheet(settings)
+	if settings.shape == 'dot' then return DotSheet(settings) end
+	local line = settings.shape == 'circledot' and 'line' or settings.shape
+	return RING_PATH .. line .. '_' .. settings.thickness .. '.tga'
 end
 
 function MouseCursor.DrawRing(texture, settings, diameter)
-	texture:SetTexture(SheetOf(settings))
+	texture:SetTexture(RingSheet(settings))
+	texture:SetTexCoord(Corners(ClosestDrawing(diameter)))
+end
+
+-- the one in the middle of a ring, it has a size of its own
+function MouseCursor.DrawDot(texture, settings, diameter)
+	texture:SetShown(settings.shape == 'circledot')
+	texture:SetTexture(DotSheet(settings))
 	texture:SetTexCoord(Corners(ClosestDrawing(diameter)))
 end
 
@@ -96,10 +111,22 @@ local function LineDepth(settings, diameter)
 	return math.floor(depth * diameter / ClosestDrawing(diameter).size + 0.25)
 end
 
+-- nothing to touch on a dot
+local function Touches(name)
+	local cursor = Settings()
+	local ring, main = cursor.slots[name], cursor.slots.main
+	return cursor.touching and name ~= 'main' and ring.shape ~= 'dot' and main.shape ~= 'dot'
+end
+
+function MouseCursor.UsesOffset(name)
+	return Settings().slots[name].shape ~= 'dot' and not Touches(name)
+end
+
 local function Diameter(name)
 	local cursor = Settings()
 	local ring, main = cursor.slots[name], cursor.slots.main
-	if name == 'main' or not cursor.touching then return EvenPixels(cursor.size + ring.offset) end
+	if ring.shape == 'dot' then return DOT_PICTURE end
+	if not Touches(name) then return EvenPixels(cursor.size + ring.offset) end
 
 	local mainDiameter = EvenPixels(cursor.size + main.offset)
 	if name == 'inner' then return math.max(SMALLEST, mainDiameter - LineDepth(main, mainDiameter) * 2) end
@@ -110,15 +137,22 @@ local function Diameter(name)
 	return mainDiameter + room * 2
 end
 
+local function NewPicture(parent)
+	local picture = parent:CreateTexture(nil, 'OVERLAY')
+	picture:SetPoint('CENTER')
+	return picture
+end
+
 function MouseCursor.NewRing(parent)
 	local ring = { kind = 'none' }
 
 	ring.holder = CreateFrame('Frame', nil, parent)
 	ring.holder:SetAllPoints()
 
-	ring.texture = ring.holder:CreateTexture(nil, 'OVERLAY')
-	ring.texture:SetPoint('CENTER')
-	ring.texture:Hide()
+	ring.still = CreateFrame('Frame', nil, ring.holder)
+	ring.still:SetAllPoints()
+	ring.still:Hide()
+	ring.texture = NewPicture(ring.still)
 
 	ring.cooldown = CreateFrame('Cooldown', nil, ring.holder)
 	ring.cooldown:SetPoint('CENTER')
@@ -130,6 +164,8 @@ function MouseCursor.NewRing(parent)
 	ring.cooldown:SetScript('OnCooldownDone', HideWhenDone)
 	ring.cooldown:Hide()
 
+	-- only the ring swipes, its dot just shows up with it
+	ring.dots = { NewPicture(ring.still), NewPicture(ring.cooldown) }
 	return ring
 end
 
@@ -145,9 +181,16 @@ function MouseCursor.StyleRing(ring, name, baseLevel)
 	ring.texture:SetSize(size, size)
 	ring.texture:SetVertexColor(red, green, blue, alpha)
 	ring.cooldown:SetSize(size, size)
-	ring.cooldown:SetSwipeTexture(SheetOf(ringSettings))
+	ring.cooldown:SetSwipeTexture(RingSheet(ringSettings))
 	ring.cooldown:SetTexCoordRange({ x = left, y = top }, { x = right, y = bottom })
 	ring.cooldown:SetSwipeColor(red, green, blue, alpha)
+
+	local dotSize = Pixel.FromPixels(DOT_PICTURE)
+	for _, dot in ipairs(ring.dots) do
+		MouseCursor.DrawDot(dot, ringSettings, DOT_PICTURE)
+		dot:SetSize(dotSize, dotSize)
+		dot:SetVertexColor(red, green, blue, alpha)
+	end
 end
 
 local function StyleRings()
@@ -164,7 +207,7 @@ local function ApplyRings()
 	for _, name in ipairs(RING_NAMES) do
 		local ring, settings = rings[name], ringSettings[name]
 		ring.kind = settings.enabled and settings.kind or 'none'
-		ring.texture:SetShown(ring.kind == 'static' or (ring.kind == 'click' and clicking))
+		ring.still:SetShown(ring.kind == 'static' or (ring.kind == 'click' and clicking))
 		ring.cooldown:Hide()
 	end
 end
@@ -231,7 +274,7 @@ end
 local function SetClicking(down)
 	clicking = down
 	for _, ring in pairs(rings) do
-		if ring.kind == 'click' then ring.texture:SetShown(down) end
+		if ring.kind == 'click' then ring.still:SetShown(down) end
 	end
 end
 
@@ -284,7 +327,7 @@ local function Unwire()
 	clicking = false
 
 	for _, ring in pairs(rings) do
-		ring.texture:Hide()
+		ring.still:Hide()
 		ring.cooldown:Hide()
 	end
 	ListenForRings()

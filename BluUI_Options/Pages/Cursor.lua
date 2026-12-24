@@ -13,11 +13,12 @@ local SHAPES = {
 	{ value = 'brackets', text = 'Brackets' },
 	{ value = 'dashes', text = 'Dashes' },
 	{ value = 'double', text = 'Double' },
-	{ value = 'fade', text = 'Fade' },
+	{ value = 'dot', text = 'Dot' },
+	{ value = 'circledot', text = 'Ring + dot' },
 }
-local SHAPE_BUTTON = { width = 126, height = 30, ring = 20, thickest = 3, pad = 10, gap = 8 }
+local SHAPE_BUTTON = { width = 126, height = 30, ring = 20, thickest = 3, biggestDot = 4, pad = 10, gap = 8 }
 local TILE = { width = 60, height = 72, gap = 7, ring = 44, ringY = -6, nameY = 7 }
-local THICKNESS_ROW = { height = 28, above = 12 }
+local SIZE_ROW = { height = 28, above = 12 }
 local POPOVER_PAD = 16
 
 local RINGS = {
@@ -53,11 +54,11 @@ function PreviewMixin:UpdateRings()
 	for key, ring in pairs(self.rings) do
 		local settings = Settings().slots[key]
 		ring.kind = settings.enabled and settings.kind or 'none'
-		ring.texture:Hide()
+		ring.still:Hide()
 		ring.cooldown:Hide()
 		if ring.kind ~= 'none' then
 			MouseCursor.StyleRing(ring, key, level)
-			ring.texture:SetShown(ring.kind == 'static' or (ring.kind == 'click' and self.isPressed))
+			ring.still:SetShown(ring.kind == 'static' or (ring.kind == 'click' and self.isPressed))
 		end
 	end
 end
@@ -66,7 +67,7 @@ function PreviewMixin:Press(isPressed)
 	self.isPressed = isPressed
 	for _, ring in pairs(self.rings) do
 		if ring.kind == 'click' then
-			ring.texture:SetShown(isPressed)
+			ring.still:SetShown(isPressed)
 		elseif isPressed and SWIPES[ring.kind] then
 			ring.cooldown:Show()
 			ring.cooldown:SetCooldown(GetTime(), SWIPES[ring.kind])
@@ -158,14 +159,21 @@ local function RingColor(ring)
 end
 
 local function RingPicture(parent, size)
-	local picture = parent:CreateTexture(nil, 'ARTWORK')
+	local picture = CreateFrame('Frame', nil, parent)
 	picture:SetSize(size, size)
+	picture.ring = picture:CreateTexture(nil, 'ARTWORK')
+	picture.dot = picture:CreateTexture(nil, 'ARTWORK')
+	picture.ring:SetAllPoints()
+	picture.dot:SetAllPoints()
 	return picture
 end
 
-local function PaintPicture(picture, settings, shape, thickness)
-	MouseCursor.DrawRing(picture, { shape = shape, thickness = thickness }, picture:GetWidth())
-	picture:SetVertexColor(settings.colorR, settings.colorG, settings.colorB)
+local function PaintPicture(picture, settings, shape, thickness, dotSize)
+	local look = { shape = shape, thickness = thickness, dotSize = dotSize }
+	MouseCursor.DrawRing(picture.ring, look, picture:GetWidth())
+	MouseCursor.DrawDot(picture.dot, look, picture:GetWidth())
+	picture.ring:SetVertexColor(settings.colorR, settings.colorG, settings.colorB)
+	picture.dot:SetVertexColor(settings.colorR, settings.colorG, settings.colorB)
 end
 
 local function RestyleAndRepaint()
@@ -190,9 +198,18 @@ local function ShapeTile(kit, parent, shape, settings)
 	kit.Bind(tile, function()
 		local role = settings.shape == shape.value and 'text' or 'inputEdge'
 		for _, edge in ipairs(edges) do Kit.Window():Paint(edge, role) end
-		PaintPicture(picture, settings, shape.value, settings.thickness)
+		PaintPicture(picture, settings, shape.value, settings.thickness, settings.dotSize)
 	end)
 	return tile
+end
+
+local function SizeRow(kit, parent, settings, label, key, isOff)
+	local row = CreateFrame('Frame', nil, parent)
+	row:SetHeight(SIZE_ROW.height)
+	kit.Text(row, label, 12, 'text'):SetPoint('LEFT')
+	kit.Tool(row, Option(settings, nil, key, { min = 1, max = 10, step = 1, compact = true, onChange = RestyleAndRepaint })):SetPoint('RIGHT')
+	Layout.DisableWhen(Kit.Window(), isOff, row, { row }):SetAllPoints(row)
+	return row
 end
 
 local function BuildShapes(kit, settings, frame, x, y, width)
@@ -201,18 +218,20 @@ local function BuildShapes(kit, settings, frame, x, y, width)
 		tile:SetPoint('TOPLEFT', x + (index - 1) * (TILE.width + TILE.gap), -y)
 	end
 
-	local top = y + TILE.height + THICKNESS_ROW.above
-	local middle = top + THICKNESS_ROW.height / 2
-	local label = kit.Text(frame, 'Thickness', 12, 'text')
-	label:SetPoint('LEFT', frame, 'TOPLEFT', x, -middle)
-	local thickness = Option(settings, nil, 'thickness', { min = 1, max = 10, step = 1, compact = true, onChange = RestyleAndRepaint })
-	kit.Tool(frame, thickness):SetPoint('RIGHT', frame, 'TOPLEFT', x + width, -middle)
-	frame:SetHeight(top + THICKNESS_ROW.height + POPOVER_PAD)
+	local top = y + TILE.height + SIZE_ROW.above
+	local thickness = SizeRow(kit, frame, settings, 'Thickness', 'thickness', function() return settings.shape == 'dot' end)
+	thickness:SetPoint('TOPLEFT', x, -top)
+	thickness:SetWidth(width)
+	local dot = SizeRow(kit, frame, settings, 'Dot size', 'dotSize', function() return settings.shape ~= 'dot' and settings.shape ~= 'circledot' end)
+	dot:SetPoint('TOPLEFT', thickness, 'BOTTOMLEFT', 0, -SIZE_ROW.above / 2)
+	dot:SetWidth(width)
+	frame:SetHeight(top + SIZE_ROW.height * 2 + SIZE_ROW.above / 2 + POPOVER_PAD)
 end
 
 local function ShapeButton(kit, parent, ring, settings)
 	local popover = {
 		title = ring.name,
+		width = #SHAPES * (TILE.width + TILE.gap) - TILE.gap + POPOVER_PAD * 2,
 		build = function(frame, x, y, width) BuildShapes(kit, settings, frame, x, y, width) end,
 	}
 
@@ -220,7 +239,7 @@ local function ShapeButton(kit, parent, ring, settings)
 	button:SetSize(SHAPE_BUTTON.width, SHAPE_BUTTON.height)
 	kit.Box(button, 'input', 'inputEdge')
 	kit.Hover(button)
-	Layout.RowTip(button, 'Shape and thickness')
+	Layout.RowTip(button, 'Shape and size')
 	button:SetScript('OnClick', function() kit.Popover(button, popover) end)
 
 	local picture = RingPicture(button, SHAPE_BUTTON.ring)
@@ -230,7 +249,7 @@ local function ShapeButton(kit, parent, ring, settings)
 	kit.Glyph(button, 'dropdown', 9, 'text'):SetPoint('RIGHT', -12, 0)
 
 	kit.Bind(button, function()
-		PaintPicture(picture, settings, settings.shape, math.min(settings.thickness, SHAPE_BUTTON.thickest))
+		PaintPicture(picture, settings, settings.shape, math.min(settings.thickness, SHAPE_BUTTON.thickest), math.min(settings.dotSize, SHAPE_BUTTON.biggestDot))
 		for _, shape in ipairs(SHAPES) do
 			if shape.value == settings.shape then label:SetText(shape.text) end
 		end
@@ -243,20 +262,13 @@ local function RingShape(kit, ring, settings)
 	local shipped = BUI.Defaults.profile.cursor.slots[ring.key]
 	return {
 		build = function(parent) return ShapeButton(kit, parent, ring, settings) end,
-		get = function() return settings.shape, settings.thickness end,
-		set = function(shape, thickness)
-			settings.shape, settings.thickness = shape, thickness
+		get = function() return settings.shape, settings.thickness, settings.dotSize end,
+		set = function(shape, thickness, dotSize)
+			settings.shape, settings.thickness, settings.dotSize = shape, thickness, dotSize
 			Restyle()
 		end,
-		default = function() return shipped.shape, shipped.thickness end,
+		default = function() return shipped.shape, shipped.thickness, shipped.dotSize end,
 	}
-end
-
-local function SizeOffset(ring, settings)
-	local offset = Option(settings, 'Size offset', 'offset', { min = -40, max = 80, step = 1, onChange = Restyle })
-	-- touching rings get their size from the main one
-	if ring.key ~= 'main' then offset.disabled = function() return Settings().touching end end
-	return offset
 end
 
 local function RingsBoard(kit, parent, width)
@@ -268,7 +280,10 @@ local function RingsBoard(kit, parent, width)
 			Option(settings, nil, 'kind', { entries = BEHAVIORS, width = 170, onChange = Apply }),
 			RingColor(settings),
 			{ title = ring.name, options = {
-				SizeOffset(ring, settings),
+				Option(settings, 'Size offset', 'offset', {
+					min = -40, max = 80, step = 1, onChange = Restyle,
+					disabled = function() return not MouseCursor.UsesOffset(ring.key) end,
+				}),
 				Option(settings, 'Layer', 'zOrder', { min = 1, max = 10, step = 1, onChange = Restyle }),
 			} },
 			Option(settings, nil, 'enabled', { onChange = Apply }),
