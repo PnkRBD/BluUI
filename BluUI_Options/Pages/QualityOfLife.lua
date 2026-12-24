@@ -292,6 +292,8 @@ end
 
 local function SetPicked(preset, picked, ValueOf)
 	BackUp(preset)
+	-- this one can drag the others along, so it goes first
+	if picked.graphicsQuality then SetWhenDifferent('graphicsQuality', ValueOf('graphicsQuality')) end
 	for cvar, isPicked in pairs(picked) do
 		if isPicked then SetWhenDifferent(cvar, ValueOf(cvar)) end
 	end
@@ -301,6 +303,7 @@ end
 local function RestoreBackup()
 	local global = BUI.db.global
 	if not global.cvarBackup then return end
+	SetWhenDifferent('graphicsQuality', global.cvarBackup.graphicsQuality)
 	for cvar, value in pairs(global.cvarBackup) do SetWhenDifferent(cvar, tostring(value)) end
 	global.cvarBackup = nil
 	Kit.Repaint()
