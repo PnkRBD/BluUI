@@ -1955,7 +1955,7 @@ end
 -- real settings, they just don't have a default
 BUI.NilDefaultKeys = {}
 AddKeys(BUI.NilDefaultKeys, '', {
-	'minimapScreenX', 'minimapScreenY', 'minimapPos',
+	'minimapScreenX', 'minimapScreenY', 'minimapSpot', 'minimapPos',
 	'cdmFont', 'trackingFont', 'powerFont', 'secondaryPowerFont', 'fontPath',
 	'spellQueueWindow', 'keybind', 'powerBgColor', 'spellNameMaxLength', 'specs',
 	'textAnchorFrame', 'noGap', 'scaleOffsets', 'stackLab',
