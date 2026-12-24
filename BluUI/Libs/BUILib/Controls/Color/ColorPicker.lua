@@ -711,7 +711,9 @@ function Picker:WatchClicks()
 	self.wasDown = down
 end
 
+-- alt+z hides it too, stay down or it comes back dead
 function Picker:Closed()
+	self:Hide()
 	if not self.confirmed then
 		local red, green, blue, opacity = unpack(self.original)
 		self.callback(red, green, blue, opacity, true, 'cancel')
