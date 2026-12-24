@@ -429,8 +429,8 @@ local function BarItems(key, db)
 		count = math.min(count, forms)
 	end
 
-	local items = {}
-	for index = 1, count do items[index] = { real = live[index], width = db.buttonSize, height = db.buttonSize } end
+	local items, height = {}, db.buttonHeight > 0 and db.buttonHeight or db.buttonSize
+	for index = 1, count do items[index] = { real = live[index], width = db.buttonSize, height = height } end
 	return items
 end
 
