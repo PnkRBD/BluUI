@@ -230,9 +230,10 @@ end
 local function RefreshWindow()
 	BUI.ApplyScale()
 	BUI.Scale.SyncButtons()
-	BUI.PageEngine.RebuildAllPages()
 	BUI.BUILibClient.SetFont(BUI.WindowFont())
 	if BUI.PageEngine.window then BUI.PageEngine.window:ApplyTheme(BUI.GetDB().windowTheme) end
+	-- after the font, the rows are as tall as their text
+	BUI.PageEngine.RebuildAllPages()
 	BUI.Painter.Repaint()
 end
 
