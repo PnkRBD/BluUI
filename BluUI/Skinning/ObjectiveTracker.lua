@@ -2045,7 +2045,7 @@ local function BuildBoards(ui, parent, width)
 	end
 
 	local function NewBoard(title, description)
-		return BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, title = title, description = description }), 'Reset all')
+		return BUI.ResetLinkBoard(ui, ui.Board(parent, width, { title = title, description = description }), 'Reset all')
 	end
 
 	local fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)

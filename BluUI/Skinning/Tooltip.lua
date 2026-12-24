@@ -1001,7 +1001,7 @@ end
 function context.info.buildBoards(ui, parent, width, item)
 	local settings = Settings()
 	local function NewBoard(title)
-		return BUI.ResetLinkBoard(ui, ui.Board(parent, width, { stacked = true, compact = true, title = title }), 'Reset all')
+		return BUI.ResetLinkBoard(ui, ui.Board(parent, width, { compact = true, title = title }), 'Reset all')
 	end
 	return { Boards[item.id](NewBoard, settings, BUI.FactoryOf(settings)) }
 end
