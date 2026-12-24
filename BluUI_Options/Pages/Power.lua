@@ -903,8 +903,11 @@ local function BarValue(db, config, sample)
 	local value, max = LiveValue(config)
 	value, max = KnownValue(value, max, sample)
 	local percent = math.round(value / max * 100)
-	if db[config.prefix .. 'ShowPercent'] then return value / max, percent, percent .. '%' end
-	return value / max, percent, db[config.prefix .. 'ShowValue'] and tostring(value) or nil
+	local prefix = config.prefix
+	if db[prefix .. 'ShowPercent'] then
+		return value / max, percent, percent .. (db[prefix .. 'HidePercentSign'] and '' or '%')
+	end
+	return value / max, percent, db[prefix .. 'ShowValue'] and tostring(value) or nil
 end
 
 local function StaggerValue(db, config)
