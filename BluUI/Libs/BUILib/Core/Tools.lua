@@ -208,6 +208,7 @@ local function ChoiceHalf(kit, box, choice, x, width)
 	half.value = choice.value
 	half.fillX = x + CHOICE.inset
 	half.label = kit.Text(half, choice.text, 11, 'muted', nil, 'control')
+	BUILib.KeepPlain(half.label)
 	half.label:SetPoint('CENTER')
 	return half
 end
