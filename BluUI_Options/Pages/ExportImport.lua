@@ -72,11 +72,6 @@ local function ReplaceName(oldName, newName)
 	end
 end
 
-local function RefreshEverything()
-	BUI.ExportImport.RefreshAllModules()
-	BUILib.Defer(BUI.PageEngine.RebuildAllPages)
-end
-
 local function SwitchTo(name)
 	BUI.db:SetProfile(name)
 	Notify('Now using "' .. name .. '"', DescribeProfile(name))
@@ -109,7 +104,7 @@ local function CreateProfile(name, copyFrom, isSwitching)
 	BUI.MigrateProfile(BUI.GetDB())
 	if not isSwitching then BUI.db:SetProfile(previous) end
 	BUI._suppressProfileCallback = nil
-	RefreshEverything()
+	BUI.ExportImport.RefreshAllModules()
 end
 
 local function RenameProfile(oldName, newName)
@@ -131,7 +126,7 @@ local function RenameProfile(oldName, newName)
 	BUI._suppressProfileCallback = nil
 
 	Notify('Renamed to "' .. newName .. '"', 'Was "' .. oldName .. '"')
-	RefreshEverything()
+	BUI.ExportImport.RefreshAllModules()
 end
 
 local function DeleteProfile(name)
