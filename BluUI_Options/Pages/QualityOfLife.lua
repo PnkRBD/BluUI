@@ -474,6 +474,13 @@ local function GraphicsBoard(ui, parent, width)
 		buttons = { { text = 'Restore', icon = 'reset', onClick = RestoreBackup } },
 	})
 
+	local restore = board.buttons[1]
+	ui.Bind(restore, function()
+		local hasBackup = BUI.db.global.cvarBackup ~= nil
+		restore:SetEnabled(hasBackup)
+		restore:SetAlpha(hasBackup and 1 or 0.4)
+	end)
+
 	for _, preset in ipairs(PRESETS) do
 		local row = board:AddRow(preset.title, preset.sub, 170)
 		local apply = ui.Button(row, 'Apply', 'control', function() ShowPreset(preset) end)
