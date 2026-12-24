@@ -1,12 +1,11 @@
 local BUILib = LibStub('BUILib')
-if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
-local Widget = BUILib.Widget
 
 function Controls.Text(parent, text, size, color)
-	local fontString = Widget.Unwrap(parent):CreateFontString(nil, 'OVERLAY')
-	BUILib.WriteFont(fontString, BUILib.GetFont(), size, '')
-	fontString:SetText(text)
-	fontString:SetTextColor(unpack(color))
-	return fontString
+	local line = parent:CreateFontString(nil, 'OVERLAY')
+	-- font goes on first, SetText errors without one
+	BUILib.WriteFont(line, BUILib.Font, size, '')
+	line:SetText(text)
+	line:SetTextColor(unpack(color))
+	return line
 end

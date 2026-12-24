@@ -794,7 +794,7 @@ local function ServerMenu(realm, hideText, items)
 		{ text = hideText, checked = realms.hidden[realm] == true, callback = function() ToggleHidden(realm) end },
 		{ text = 'Flag this server', checked = realms.flagged[realm] == true, callback = function() ToggleFlagged(realm) end },
 	})
-	Skin.ContextMenu(items, { atCursor = true, width = 230 })
+	Skin.ContextMenu(items, { width = 230 })
 end
 
 local function ShowBlockerTip(button)

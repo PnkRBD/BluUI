@@ -1,70 +1,96 @@
-local BUILib = LibStub("BUILib")
-if not BUILib.__loadChildren then return end
+local BUILib = LibStub('BUILib')
+local Theme = BUILib.Theme
+local Motion = BUILib.Motion
+
 local Widget = {}
 BUILib.Widget = Widget
 
-local Theme
-local function getTheme() if not Theme then Theme = BUILib.Theme end return Theme end
+local WHITE = 'Interface\\Buttons\\WHITE8x8'
+local ICON_ZOOM = 0.08
+local NO_SETTINGS = {}
 
-local WidgetMethods = {}
-
-local BACKDROP = {
-	bgFile = "Interface\\Buttons\\WHITE8x8",
-	edgeFile = "Interface\\Buttons\\WHITE8x8",
-	edgeSize = 1,
-	insets = {left = 1, right = 1, top = 1, bottom = 1},
-}
-local BACKDROP_BORDERLESS = {
-	bgFile = "Interface\\Buttons\\WHITE8x8",
-	insets = {left = 0, right = 0, top = 0, bottom = 0},
-}
-local WHITE = "Interface\\Buttons\\WHITE8x8"
-
-Widget.BACKDROP = BACKDROP
-Widget.BACKDROP_BORDERLESS = BACKDROP_BORDERLESS
 Widget.WHITE = WHITE
-Widget.ICON_ZOOM = 0.08
+Widget.INPUT_RADIUS = 5
+Widget.PANEL_INSET = 4
+Widget.BACKDROP_BORDERLESS = { bgFile = WHITE, insets = { left = 0, right = 0, top = 0, bottom = 0 } }
 
-local function widgetIndex(self, key)
+-- a widget is a small table around a frame, anything it does not know itself goes to the frame
+local WidgetMethods = {}
+local WidgetMetatable = {}
+
+function WidgetMetatable.__index(widget, key)
 	local method = WidgetMethods[key]
-	if method ~= nil then return method end
-	local frame = rawget(self, "frame")
-	if not frame then return nil end
-	local value = frame[key]
-	if value == nil then return nil end
-	if type(value) == "function" then
-		local wrapper = function(_, ...) return value(frame, ...) end
-		rawset(self, key, wrapper)
-		return wrapper
+	if method then return method end
+
+	local frame = rawget(widget, 'frame')
+	local value = frame and frame[key]
+	if type(value) ~= 'function' then return value end
+
+	local function CallOnFrame(_, ...)
+		return value(frame, ...)
 	end
-	return value
+	rawset(widget, key, CallOnFrame)
+	return CallOnFrame
 end
 
-local WidgetMetatable = {__index = widgetIndex}
+function Widget.Wrap(frame)
+	return setmetatable({ frame = frame }, WidgetMetatable)
+end
 
-function Widget.New(parent, frameType, template, config)
-	config = config or {}
-	local parentFrame = type(parent) == "table" and parent.frame or parent
-	local frame = CreateFrame(frameType or "Frame", nil, parentFrame, template or "BackdropTemplate")
-	local self = setmetatable({}, WidgetMetatable)
-	self.frame = frame
-	self._enabled = true
-	frame._w = self
-	if not config.raw then
-		frame:SetBackdrop(config.borderless and BACKDROP_BORDERLESS or BACKDROP)
-		local theme = getTheme()
-		local backgroundColor = config.bg or theme.bg.dark
-		local border = config.border or theme.border.dark
-		frame:SetBackdropColor(backgroundColor[1], backgroundColor[2], backgroundColor[3], backgroundColor[4] or 1)
-		frame:SetBackdropBorderColor(border[1], border[2], border[3], border[4] or 1)
-		if not config.borderless then Widget.HairlineBackdrop(frame) end
+function Widget.Unwrap(widgetOrFrame)
+	return type(widgetOrFrame) == 'table' and widgetOrFrame.frame or widgetOrFrame
+end
+
+function Widget.New(parent, frameType, look)
+	local frame = CreateFrame(frameType, nil, Widget.Unwrap(parent), 'BackdropTemplate')
+	if not look.raw then
+		Widget.HairlineBackdrop(frame)
+		frame:SetBackdropColor(unpack(look.bg))
+		frame:SetBackdropBorderColor(unpack(look.border))
 	end
-	if config.size then frame:SetSize(config.size[1], config.size[2])
-	else
-		if config.width then frame:SetWidth(config.width) end
-		if config.height then frame:SetHeight(config.height) end
+	if look.size then frame:SetSize(unpack(look.size)) end
+	return Widget.Wrap(frame)
+end
+
+function WidgetMethods:SetPoint(point, relativeTo, ...)
+	self.frame:SetPoint(point, Widget.Unwrap(relativeTo), ...)
+end
+
+function WidgetMethods:SetParent(parent)
+	self.frame:SetParent(Widget.Unwrap(parent))
+end
+
+function WidgetMethods:CreateText(settings)
+	local text = self.frame:CreateFontString(nil, 'OVERLAY')
+	text:SetShadowOffset(0, 0)
+	BUILib.WriteFont(text, BUILib.Font, BUILib.FONT_SIZE, '')
+	text:SetTextColor(unpack(Theme.text.primary))
+	text:SetText(settings.text)
+	return text
+end
+
+function WidgetMethods:CreateFill(layer, red, green, blue, alpha)
+	local fill = self.frame:CreateTexture(nil, layer)
+	fill:SetTexture(WHITE)
+	fill:SetVertexColor(red, green, blue, alpha or 1)
+	return fill
+end
+
+function WidgetMethods:SetupHoverBorder()
+	local frame = self.frame
+
+	local function SetHovered(hovered)
+		if hovered then
+			local red, green, blue = Theme.GetAccent()
+			frame:SetBackdropBorderColor(red, green, blue, 1)
+		else
+			frame:SetBackdropBorderColor(unpack(Theme.border.input))
+		end
 	end
-	return self
+
+	frame:SetScript('OnEnter', function() SetHovered(true) end)
+	frame:SetScript('OnLeave', function() SetHovered(false) end)
+	return SetHovered
 end
 
 function Widget.EvenSize(size)
@@ -81,130 +107,128 @@ function Widget.SnapY(value, pixel)
 	return math.floor(value / pixel + 0.5 + SNAP_TOLERANCE) * pixel
 end
 
--- centered text sits right on half a pixel and flips on rounding noise, this gets it off the fence
-local PIXEL_NUDGE = 0.07
-
-function Widget.PlaceOnPixels(frame, left, top)
-	local pixel = PixelUtil.GetPixelToUIUnitFactor() / frame:GetEffectiveScale()
-	local nudge = PIXEL_NUDGE * pixel
-	frame:ClearAllPoints()
-	frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", Widget.SnapX(left, pixel) + nudge, Widget.SnapY(top, pixel) + nudge)
-end
-
-function Widget.PinToPixels(frame)
-	local left, top = frame:GetLeft(), frame:GetTop()
-	if not left or not top or (issecretvalue and (issecretvalue(left) or issecretvalue(top))) then return end
-	Widget.PlaceOnPixels(frame, left, top)
-end
-
-local hairlines = setmetatable({}, { __mode = "k" })
-local hairlineBackdrops = {}
-
 function Widget.OnePixel(region)
 	return PixelUtil.GetPixelToUIUnitFactor() / region:GetEffectiveScale()
 end
 
-function Widget.KeepHairline(region, apply)
-	hairlines[region] = apply
-	apply(region, Widget.OnePixel(region))
+-- centered text sits right on half a pixel and flips on rounding noise, this gets it off the fence
+function Widget.PlaceOnPixels(frame, left, top)
+	local pixel = Widget.OnePixel(frame)
+	local nudge = 0.07 * pixel
+	frame:ClearAllPoints()
+	frame:SetPoint('TOPLEFT', UIParent, 'BOTTOMLEFT', Widget.SnapX(left, pixel) + nudge, Widget.SnapY(top, pixel) + nudge)
 end
 
-local pixelPoints = setmetatable({}, { __mode = "k" })
+function Widget.PinToPixels(frame)
+	local left, top = frame:GetLeft(), frame:GetTop()
+	if not left or not top or issecretvalue(left) or issecretvalue(top) then return end
+	Widget.PlaceOnPixels(frame, left, top)
+end
 
-local function ApplyPixelPoints(region, pixel)
-	for _, anchor in ipairs(pixelPoints[region]) do
-		region:SetPoint(anchor.point, anchor.relativeTo, anchor.relativePoint, anchor.x * pixel, anchor.y * pixel)
+-- everything in here is redone when the scale changes, that is what keeps the lines one pixel
+local hairlines = setmetatable({}, { __mode = 'k' })
+local pixelPoints = setmetatable({}, { __mode = 'k' })
+
+function Widget.KeepHairline(region, Apply)
+	hairlines[region] = Apply
+	Apply(region, Widget.OnePixel(region))
+end
+
+local function PlacePixelPoints(region, anchors)
+	local pixel = Widget.OnePixel(region)
+	for point, anchor in pairs(anchors) do
+		region:SetPoint(point, anchor.relativeTo, anchor.relativePoint, anchor.x * pixel, anchor.y * pixel)
 	end
 end
 
 function Widget.PixelPoint(region, point, relativeTo, relativePoint, x, y)
-	local anchors = pixelPoints[region]
-	if not anchors then
-		anchors = {}
-		pixelPoints[region] = anchors
-	end
-	local anchor
-	for _, existing in ipairs(anchors) do
-		if existing.point == point then anchor = existing end
-	end
-	if not anchor then
-		anchor = { point = point }
-		anchors[#anchors + 1] = anchor
-	end
-	anchor.relativeTo = relativeTo or region:GetParent()
-	anchor.relativePoint = relativePoint or point
-	anchor.x, anchor.y = x, y
-	ApplyPixelPoints(region, Widget.OnePixel(region))
+	local anchors = pixelPoints[region] or {}
+	pixelPoints[region] = anchors
+	anchors[point] = {
+		relativeTo = relativeTo or region:GetParent(),
+		relativePoint = relativePoint or point,
+		x = x,
+		y = y,
+	}
+	PlacePixelPoints(region, anchors)
 end
 
 function Widget.RefreshHairlines()
-	for region, apply in pairs(hairlines) do apply(region, Widget.OnePixel(region)) end
-	for region in pairs(pixelPoints) do ApplyPixelPoints(region, Widget.OnePixel(region)) end
+	for region, Apply in pairs(hairlines) do Apply(region, Widget.OnePixel(region)) end
+	for region, anchors in pairs(pixelPoints) do PlacePixelPoints(region, anchors) end
 end
 
-local function SetHairlineHeight(region, pixel)
+local scaleWatcher = CreateFrame('Frame')
+scaleWatcher:RegisterEvent('UI_SCALE_CHANGED')
+scaleWatcher:RegisterEvent('DISPLAY_SIZE_CHANGED')
+scaleWatcher:SetScript('OnEvent', Widget.RefreshHairlines)
+
+local function SetPixelHeight(region, pixel)
 	region:SetHeight(pixel)
 end
 
-local function SetHairlineWidth(region, pixel)
+local function SetPixelWidth(region, pixel)
 	region:SetWidth(pixel)
 end
 
 function Widget.HairlineHeight(region)
-	Widget.KeepHairline(region, SetHairlineHeight)
+	Widget.KeepHairline(region, SetPixelHeight)
 end
 
 function Widget.HairlineWidth(region)
-	Widget.KeepHairline(region, SetHairlineWidth)
+	Widget.KeepHairline(region, SetPixelWidth)
 end
 
-local function HairlineBackdropInfo(pixel, edgeOnly)
-	local key = (edgeOnly and "edge" or "full") .. pixel
-	local info = hairlineBackdrops[key]
-	if info then return info end
-	if edgeOnly then
-		info = { edgeFile = WHITE, edgeSize = pixel, hairline = true }
-	else
-		info = { bgFile = WHITE, edgeFile = WHITE, edgeSize = pixel, insets = { left = pixel, right = pixel, top = pixel, bottom = pixel }, hairline = true }
-	end
-	hairlineBackdrops[key] = info
-	return info
+local boxBackdrops = {}
+local edgeBackdrops = {}
+
+local function BoxBackdrop(pixel)
+	local backdrop = boxBackdrops[pixel] or {
+		bgFile = WHITE,
+		edgeFile = WHITE,
+		edgeSize = pixel,
+		insets = { left = pixel, right = pixel, top = pixel, bottom = pixel },
+		hairline = true,
+	}
+	boxBackdrops[pixel] = backdrop
+	return backdrop
 end
 
-local function ApplyHairlineBackdrop(frame, pixel, edgeOnly)
+local function EdgeBackdrop(pixel)
+	local backdrop = edgeBackdrops[pixel] or { edgeFile = WHITE, edgeSize = pixel, hairline = true }
+	edgeBackdrops[pixel] = backdrop
+	return backdrop
+end
+
+-- leaves a frame alone when somebody gave it another backdrop or took ours off
+local function SetHairlineBackdrop(frame, backdrop)
 	local current = frame.backdropInfo
-	if current and current ~= BACKDROP and not current.hairline then return end
+	if current == backdrop or current and not current.hairline then return end
 	if not current and frame._buiHairlineBackdrop then return end
 	frame._buiHairlineBackdrop = true
-	local wanted = HairlineBackdropInfo(pixel, edgeOnly)
-	if current == wanted then return end
+
 	local red, green, blue, alpha = frame:GetBackdropColor()
-	local borderRed, borderGreen, borderBlue, borderAlpha = frame:GetBackdropBorderColor()
-	frame:SetBackdrop(wanted)
+	local edgeRed, edgeGreen, edgeBlue, edgeAlpha = frame:GetBackdropBorderColor()
+	frame:SetBackdrop(backdrop)
 	if red then frame:SetBackdropColor(red, green, blue, alpha) end
-	if borderRed then frame:SetBackdropBorderColor(borderRed, borderGreen, borderBlue, borderAlpha) end
+	if edgeRed then frame:SetBackdropBorderColor(edgeRed, edgeGreen, edgeBlue, edgeAlpha) end
 end
 
-local function ApplyFullHairlineBackdrop(frame, pixel)
-	ApplyHairlineBackdrop(frame, pixel, false)
+local function ApplyBox(frame, pixel)
+	SetHairlineBackdrop(frame, BoxBackdrop(pixel))
 end
 
-local function ApplyEdgeHairlineBackdrop(frame, pixel)
-	ApplyHairlineBackdrop(frame, pixel, true)
+local function ApplyEdge(frame, pixel)
+	SetHairlineBackdrop(frame, EdgeBackdrop(pixel))
 end
 
 function Widget.HairlineBackdrop(frame)
-	Widget.KeepHairline(frame, ApplyFullHairlineBackdrop)
+	Widget.KeepHairline(frame, ApplyBox)
 end
 
 function Widget.HairlineEdge(frame)
-	Widget.KeepHairline(frame, ApplyEdgeHairlineBackdrop)
+	Widget.KeepHairline(frame, ApplyEdge)
 end
-
-local hairlineScaleWatcher = CreateFrame("Frame")
-hairlineScaleWatcher:RegisterEvent("UI_SCALE_CHANGED")
-hairlineScaleWatcher:RegisterEvent("DISPLAY_SIZE_CHANGED")
-hairlineScaleWatcher:SetScript("OnEvent", Widget.RefreshHairlines)
 
 function Widget.MatchScale(frame, host)
 	local scale = host:GetEffectiveScale() / frame:GetParent():GetEffectiveScale()
@@ -214,746 +238,599 @@ function Widget.MatchScale(frame, host)
 end
 
 local STRATA_ORDER = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
-local POPUP_LIFT = 50
 
 function Widget.LiftAbove(frame, host)
 	local strata, level = BUILib.GetPopupStrata(), BUILib.GetPopupLevel()
 	if host then
 		local hostStrata, hostLevel = host:GetFrameStrata(), host:GetFrameLevel()
-		if STRATA_ORDER[hostStrata] > STRATA_ORDER[strata] or (hostStrata == strata and hostLevel >= level) then
+		if STRATA_ORDER[hostStrata] > STRATA_ORDER[strata] or hostStrata == strata and hostLevel >= level then
 			strata, level = hostStrata, hostLevel
 		end
 	end
 	frame:SetFrameStrata(strata)
-	frame:SetFrameLevel(level + POPUP_LIFT)
+	frame:SetFrameLevel(level + 50)
 end
 
 function Widget.StripColorCodes(text)
-	if type(text) ~= "string" then return tostring(text or "") end
-	return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+	return (text:gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', ''))
 end
 
-function Widget.Wrap(frame)
-	local self = setmetatable({}, WidgetMetatable)
-	self.frame = frame
-	self._enabled = true
-	frame._w = self
-	return self
-end
+local MENU_FADE = 0.12
 
-function Widget.Unwrap(widgetOrFrame) return type(widgetOrFrame) == "table" and widgetOrFrame.frame or widgetOrFrame end
-
-local MENU_ANIM_DURATION = 0.12
 function Widget.ShowMenuAnimated(menu)
 	menu:Show()
-	BUILib.Motion.To(menu, "alpha", 1, MENU_ANIM_DURATION, { from = 0 })
+	Motion.To(menu, 'alpha', 1, MENU_FADE, { from = 0 })
 end
 
 function Widget.HideMenuAnimated(menu)
 	if not menu:IsShown() then return end
-	BUILib.Motion.To(menu, "alpha", 0, MENU_ANIM_DURATION, { onComplete = function() menu:Hide() end })
+	Motion.To(menu, 'alpha', 0, MENU_FADE, { onComplete = menu.Hide })
 end
 
-function Widget.SafeGetHeight(frame) return frame and frame:GetHeight() or 0 end
-
-local ANCHOR_DRIFT = 0.5
 function Widget.AnchorMoved(anchor, top)
-	if not (anchor and top) then return false end
+	if not anchor or not top then return false end
 	local now = anchor:GetTop()
-	return not now or math.abs(now - top) > ANCHOR_DRIFT
+	return not now or math.abs(now - top) > 0.5
 end
 
-local WHITE_TEX = "Interface\\Buttons\\WHITE8x8"
-Widget.WHITE = WHITE_TEX
+-- the ring pictures are 48 wide with one empty pixel around them
+local RING_SIZE = 48
 
-local RING_MIN, RING_MAX = 4, 14
-
-local function PrepShapeTexture(texture)
-	if texture.SetSnapToPixelGrid then
-		texture:SetSnapToPixelGrid(false)
-		texture:SetTexelSnappingBias(0)
-	end
+local function Mirrored(near, far, mirror)
+	if mirror then return 1 - far, 1 - near end
+	return near, far
 end
 
-local RING_TEX_SIZE = 48
+local function RectPiece(frame, pieces, path, layer, subLayer)
+	local piece = frame:CreateTexture(nil, layer, nil, subLayer)
+	piece:SetTexture(path)
+	piece:SetSnapToPixelGrid(false)
+	piece:SetTexelSnappingBias(0)
+	table.insert(pieces, piece)
+	return piece
+end
 
-function Widget.DrawRoundedRect(frame, radius, color, drawLayer, subLayer, inset, ringOnly)
-	inset = inset or 0
-	local ringRadius = math.floor(radius + 0.5)
-	if ringRadius < RING_MIN then ringRadius = RING_MIN elseif ringRadius > RING_MAX then ringRadius = RING_MAX end
-	local colorRed, colorGreen, colorBlue, colorAlpha = color[1], color[2], color[3], color[4] or 1
-	local ringPath = BUILib.GetLibMedia("ring" .. ringRadius)
-	local cornerSize = ringRadius + 2
-	local textureSize = RING_TEX_SIZE
-	local cornerCoordMin, cornerCoordMax = 1 / textureSize, (1 + cornerSize) / textureSize
-	local edgeCoordMin, edgeCoordMax = 1 / textureSize, (1 + ringRadius) / textureSize
-	local spanMin, spanMax = cornerSize / textureSize, 1 - cornerSize / textureSize
-	local textures = { radius = ringRadius, corner = cornerSize, inset = inset }
+-- nine pieces: four corners, top, bottom, left, right, middle. PaintGradientRect counts on that order
+function Widget.DrawRoundedRect(frame, radius, color, layer, subLayer, inset)
+	local corner = radius + 2
+	local pieces = { radius = radius, corner = corner, inset = inset }
+	local ring = BUILib.GetLibMedia('ring' .. radius)
 
-	local function piece(texturePath, x1, x2, y1, y2)
-		local texture = frame:CreateTexture(nil, drawLayer, nil, subLayer)
-		texture:SetTexture(texturePath)
-		if x1 then texture:SetTexCoord(x1, x2, y1, y2) end
-		texture:SetVertexColor(colorRed, colorGreen, colorBlue, colorAlpha)
-		PrepShapeTexture(texture)
-		textures[#textures + 1] = texture
-		return texture
+	local function Corner(point, right, bottom)
+		local piece = RectPiece(frame, pieces, ring, layer, subLayer)
+		local x1, x2 = Mirrored(1 / RING_SIZE, (1 + corner) / RING_SIZE, right)
+		local y1, y2 = Mirrored(1 / RING_SIZE, (1 + corner) / RING_SIZE, bottom)
+		piece:SetTexCoord(x1, x2, y1, y2)
+		piece:SetSize(corner, corner)
+		piece:SetPoint(point, right and -inset or inset, bottom and inset or -inset)
 	end
 
-	local topLeft = piece(ringPath, cornerCoordMin, cornerCoordMax, cornerCoordMin, cornerCoordMax)
-	topLeft:SetSize(cornerSize, cornerSize)
-	topLeft:SetPoint("TOPLEFT", inset, -inset)
+	Corner('TOPLEFT', false, false)
+	Corner('TOPRIGHT', true, false)
+	Corner('BOTTOMLEFT', false, true)
+	Corner('BOTTOMRIGHT', true, true)
 
-	local topRight = piece(ringPath, 1 - cornerCoordMax, 1 - cornerCoordMin, cornerCoordMin, cornerCoordMax)
-	topRight:SetSize(cornerSize, cornerSize)
-	topRight:SetPoint("TOPRIGHT", -inset, -inset)
+	local start, finish = corner / RING_SIZE, 1 - corner / RING_SIZE
+	local past = inset + corner
 
-	local bottomLeft = piece(ringPath, cornerCoordMin, cornerCoordMax, 1 - cornerCoordMax, 1 - cornerCoordMin)
-	bottomLeft:SetSize(cornerSize, cornerSize)
-	bottomLeft:SetPoint("BOTTOMLEFT", inset, inset)
+	local function Row(from, to, bottom)
+		local piece = RectPiece(frame, pieces, ring, layer, subLayer)
+		local y = bottom and inset or -inset
+		piece:SetTexCoord(start, finish, Mirrored(1 / RING_SIZE, (1 + radius) / RING_SIZE, bottom))
+		piece:SetHeight(radius)
+		piece:SetPoint(from, past, y)
+		piece:SetPoint(to, -past, y)
+	end
 
-	local bottomRight = piece(ringPath, 1 - cornerCoordMax, 1 - cornerCoordMin, 1 - cornerCoordMax, 1 - cornerCoordMin)
-	bottomRight:SetSize(cornerSize, cornerSize)
-	bottomRight:SetPoint("BOTTOMRIGHT", -inset, inset)
+	local function Column(from, to, right)
+		local piece = RectPiece(frame, pieces, ring, layer, subLayer)
+		local x = right and -inset or inset
+		local x1, x2 = Mirrored(1 / RING_SIZE, (1 + radius) / RING_SIZE, right)
+		piece:SetTexCoord(x1, x2, start, finish)
+		piece:SetWidth(radius)
+		piece:SetPoint(from, x, -past)
+		piece:SetPoint(to, x, past)
+	end
 
-	local top = piece(ringPath, spanMin, spanMax, edgeCoordMin, edgeCoordMax)
-	top:SetHeight(ringRadius)
-	top:SetPoint("TOPLEFT", inset + cornerSize, -inset)
-	top:SetPoint("TOPRIGHT", -(inset + cornerSize), -inset)
+	Row('TOPLEFT', 'TOPRIGHT', false)
+	Row('BOTTOMLEFT', 'BOTTOMRIGHT', true)
+	Column('TOPLEFT', 'BOTTOMLEFT', false)
+	Column('TOPRIGHT', 'BOTTOMRIGHT', true)
 
-	local bottom = piece(ringPath, spanMin, spanMax, 1 - edgeCoordMax, 1 - edgeCoordMin)
-	bottom:SetHeight(ringRadius)
-	bottom:SetPoint("BOTTOMLEFT", inset + cornerSize, inset)
-	bottom:SetPoint("BOTTOMRIGHT", -(inset + cornerSize), inset)
+	local middle = RectPiece(frame, pieces, WHITE, layer, subLayer)
+	middle:SetPoint('TOPLEFT', inset + radius, -(inset + radius))
+	middle:SetPoint('BOTTOMRIGHT', -(inset + radius), inset + radius)
 
-	local left = piece(ringPath, edgeCoordMin, edgeCoordMax, spanMin, spanMax)
-	left:SetWidth(ringRadius)
-	left:SetPoint("TOPLEFT", inset, -(inset + cornerSize))
-	left:SetPoint("BOTTOMLEFT", inset, inset + cornerSize)
-
-	local right = piece(ringPath, 1 - edgeCoordMax, 1 - edgeCoordMin, spanMin, spanMax)
-	right:SetWidth(ringRadius)
-	right:SetPoint("TOPRIGHT", -inset, -(inset + cornerSize))
-	right:SetPoint("BOTTOMRIGHT", -inset, inset + cornerSize)
-
-	if ringOnly then return textures end
-
-	local center = piece(WHITE_TEX)
-	center:SetPoint("TOPLEFT", inset + ringRadius, -(inset + ringRadius))
-	center:SetPoint("BOTTOMRIGHT", -(inset + ringRadius), inset + ringRadius)
-
-	return textures
+	Widget.SetRectColor(pieces, unpack(color))
+	return pieces
 end
 
-local function ApplySlicedShape(texture, texturePath, radius, color, inset)
-	texture:SetTexture(texturePath)
+function Widget.SetRectColor(pieces, red, green, blue, alpha)
+	for _, piece in ipairs(pieces) do piece:SetVertexColor(red, green, blue, alpha or 1) end
+end
+
+-- the game copies these two when they are handed over, so every piece can share them
+local gradientStart = CreateColor(0, 0, 0, 1)
+local gradientEnd = CreateColor(0, 0, 0, 1)
+
+local function Blend(color, from, to, fraction)
+	color:SetRGBA(
+		math.lerp(from[1], to[1], fraction),
+		math.lerp(from[2], to[2], fraction),
+		math.lerp(from[3], to[3], fraction),
+		math.lerp(from[4] or 1, to[4] or 1, fraction)
+	)
+end
+
+function Widget.PaintGradientRect(frame, pieces, from, to)
+	local width = frame:GetWidth() - pieces.inset * 2
+	local corner, radius = pieces.corner / width, pieces.radius / width
+
+	local function Shade(index, start, finish)
+		Blend(gradientStart, from, to, start)
+		Blend(gradientEnd, from, to, finish)
+		pieces[index]:SetGradient('HORIZONTAL', gradientStart, gradientEnd)
+	end
+
+	Shade(1, 0, corner)
+	Shade(2, 1 - corner, 1)
+	Shade(3, 0, corner)
+	Shade(4, 1 - corner, 1)
+	Shade(5, corner, 1 - corner)
+	Shade(6, corner, 1 - corner)
+	Shade(7, 0, radius)
+	Shade(8, 1 - radius, 1)
+	Shade(9, radius, 1 - radius)
+end
+
+local function RoundShape(frame, kind, radius, color, layer, subLayer, inset)
 	local margin = radius + 2
-	texture:SetTextureSliceMargins(margin, margin, margin, margin)
-	if texture.SetTextureSliceMode and Enum and Enum.UITextureSliceMode then
-		texture:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
-	end
-	texture:SetVertexColor(color[1], color[2], color[3], color[4] or 1)
-	PrepShapeTexture(texture)
-	texture:SetPoint("TOPLEFT", inset, -inset)
-	texture:SetPoint("BOTTOMRIGHT", -inset, inset)
+	local shape = frame:CreateTexture(nil, layer, nil, subLayer)
+	shape:SetTexture(BUILib.GetLibMedia(kind .. radius))
+	shape:SetTextureSliceMargins(margin, margin, margin, margin)
+	shape:SetTextureSliceMode(Enum.UITextureSliceMode.Stretched)
+	shape:SetVertexColor(unpack(color))
+	shape:SetSnapToPixelGrid(false)
+	shape:SetTexelSnappingBias(0)
+	shape:SetPoint('TOPLEFT', inset, -inset)
+	shape:SetPoint('BOTTOMRIGHT', -inset, inset)
+	return shape
 end
 
-function Widget.DrawCardShape(frame, radius, fillColor, borderColor, drawLayer, subLayer, inset)
-	inset = inset or 0
-	subLayer = subLayer or 0
-	local shapeRadius = math.floor(radius + 0.5)
-	if shapeRadius < RING_MIN then shapeRadius = RING_MIN elseif shapeRadius > RING_MAX then shapeRadius = RING_MAX end
-
-	local fill = frame:CreateTexture(nil, drawLayer, nil, subLayer)
-
-	ApplySlicedShape(fill, BUILib.GetLibMedia("round" .. shapeRadius), shapeRadius, fillColor, inset)
-	local border = frame:CreateTexture(nil, drawLayer, nil, subLayer + 1)
-	ApplySlicedShape(border, BUILib.GetLibMedia("outline" .. shapeRadius), shapeRadius, borderColor, inset)
-	return fill, border
-end
-
-local SquareEdge = {}
-SquareEdge.__index = SquareEdge
-
-function SquareEdge:SetVertexColor(red, green, blue, alpha)
-	for index = 1, #self do self[index]:SetVertexColor(red, green, blue, alpha or 1) end
-end
-
-function SquareEdge:SetShown(shown)
-	for index = 1, #self do self[index]:SetShown(shown) end
-end
-
-function SquareEdge:Show() self:SetShown(true) end
-function SquareEdge:Hide() self:SetShown(false) end
-
-function Widget.DrawSquareShape(frame, fillColor, borderColor, drawLayer, subLayer, thickness)
-	subLayer = subLayer or 0
-	thickness = thickness or 1
-
-	local fill = frame:CreateTexture(nil, drawLayer, nil, subLayer)
-	fill:SetTexture(WHITE_TEX)
-	fill:SetAllPoints()
-	fill:SetVertexColor(fillColor[1], fillColor[2], fillColor[3], fillColor[4] or 1)
-
-	local edge = setmetatable({}, SquareEdge)
-	for index = 1, 4 do
-		edge[index] = frame:CreateTexture(nil, drawLayer, nil, subLayer + 1)
-		edge[index]:SetTexture(WHITE_TEX)
-	end
-	local top, bottom, left, right = edge[1], edge[2], edge[3], edge[4]
-	top:SetPoint("TOPLEFT")
-	top:SetPoint("TOPRIGHT")
-	top:SetHeight(thickness)
-	bottom:SetPoint("BOTTOMLEFT")
-	bottom:SetPoint("BOTTOMRIGHT")
-	bottom:SetHeight(thickness)
-	left:SetPoint("TOPLEFT", 0, -thickness)
-	left:SetPoint("BOTTOMLEFT", 0, thickness)
-	left:SetWidth(thickness)
-	right:SetPoint("TOPRIGHT", 0, -thickness)
-	right:SetPoint("BOTTOMRIGHT", 0, thickness)
-	right:SetWidth(thickness)
-	edge:SetVertexColor(borderColor[1], borderColor[2], borderColor[3], borderColor[4])
+function Widget.DrawCardShape(frame, radius, fillColor, edgeColor, layer, subLayer, inset)
+	local fill = RoundShape(frame, 'round', radius, fillColor, layer, subLayer, inset)
+	local edge = RoundShape(frame, 'outline', radius, edgeColor, layer, subLayer + 1, inset)
 	return fill, edge
 end
 
-function Widget.DrawOutline(frame, radius, color, drawLayer, subLayer, inset)
-	drawLayer = drawLayer or "BACKGROUND"
-	subLayer = subLayer or 0
-	inset = inset or 0
-	local shapeRadius = math.floor(radius + 0.5)
-	if shapeRadius < RING_MIN then shapeRadius = RING_MIN elseif shapeRadius > RING_MAX then shapeRadius = RING_MAX end
-
-	local outline = frame:CreateTexture(nil, drawLayer, nil, subLayer)
-
-	ApplySlicedShape(outline, BUILib.GetLibMedia("outline" .. shapeRadius), shapeRadius, color, inset)
-	return outline
+function Widget.DrawOutline(frame, radius, color, layer, subLayer, inset)
+	return RoundShape(frame, 'outline', radius, color, layer, subLayer, inset or 0)
 end
 
-function Widget.SetRectColor(textures, red, green, blue, alpha)
-	alpha = alpha or 1
-	for _, texture in ipairs(textures) do
-		texture:SetVertexColor(red, green, blue, alpha)
-	end
-end
+function Widget.RoundedInput(frame)
+	local _, edge = Widget.DrawCardShape(frame, Widget.INPUT_RADIUS, Theme.bg.input, Theme.border.input, 'BACKGROUND', 0, 0)
 
-local RECT_EXTENTS = {
-	HORIZONTAL = { { 0, 'c' }, { '-c', 1 }, { 0, 'c' }, { '-c', 1 }, { 'c', '-c' }, { 'c', '-c' }, { 0, 'r' }, { '-r', 1 }, { 'r', '-r' } },
-	VERTICAL = { { 0, 'c' }, { 0, 'c' }, { '-c', 1 }, { '-c', 1 }, { 0, 'r' }, { '-r', 1 }, { 'c', '-c' }, { 'c', '-c' }, { 'r', '-r' } },
-}
-
-local function Extent(code, span, radius, corner)
-	if code == 0 then return 0 end
-	if code == 1 then return span end
-	if code == 'c' then return corner end
-	if code == 'r' then return radius end
-	if code == '-c' then return span - corner end
-	return span - radius
-end
-
-local function Blend(color, from, to, fraction)
-	local fromAlpha, toAlpha = from[4] or 1, to[4] or 1
-	color:SetRGBA(
-		from[1] + (to[1] - from[1]) * fraction,
-		from[2] + (to[2] - from[2]) * fraction,
-		from[3] + (to[3] - from[3]) * fraction,
-		fromAlpha + (toAlpha - fromAlpha) * fraction)
-	return color
-end
-
-function Widget.PaintGradient(texture, orientation, from, to, startFraction, endFraction)
-	if not texture.gradientStart then
-		texture.gradientStart, texture.gradientEnd = CreateColor(0, 0, 0, 1), CreateColor(0, 0, 0, 1)
-	end
-	local first = Blend(texture.gradientStart, from, to, startFraction or 0)
-	local second = Blend(texture.gradientEnd, from, to, endFraction or 1)
-	if orientation == 'VERTICAL' then first, second = second, first end
-	texture:SetGradient(orientation, first, second)
-end
-
-function Widget.PaintGradientRect(frame, textures, orientation, from, to)
-	local extents = RECT_EXTENTS[orientation]
-	local span = (orientation == 'VERTICAL' and frame:GetHeight() or frame:GetWidth()) - textures.inset * 2
-	for index, texture in ipairs(textures) do
-		local extent = extents[index]
-		local startPixel = Extent(extent[1], span, textures.radius, textures.corner)
-		local endPixel = Extent(extent[2], span, textures.radius, textures.corner)
-		Widget.PaintGradient(texture, orientation, from, to, startPixel / span, endPixel / span)
-	end
-end
-
-Widget.INPUT_RADIUS = 5
-Widget.PANEL_RADIUS = 6
-Widget.PANEL_INSET = 4
-
-function Widget.SetShapeColor(shape, red, green, blue, alpha)
-	if not shape then return end
-	if shape.SetVertexColor then
-		shape:SetVertexColor(red, green, blue, alpha or 1)
-	else
-		Widget.SetRectColor(shape, red, green, blue, alpha)
-	end
-end
-
-function Widget.RoundedShape(frame, radius, fillColor, borderColor, drawLayer, subLayer, inset)
-	return Widget.DrawCardShape(frame, radius, fillColor, borderColor, drawLayer or "BACKGROUND", subLayer or 0, inset or 0)
-end
-
-function Widget.RoundedPanel(frame, radius, fillColor, borderColor)
-	local theme = getTheme()
-	radius = radius or Widget.PANEL_RADIUS
-	fillColor = fillColor or theme.bg.dark
-	borderColor = borderColor or theme.border.light
-
-	local fillShape, borderShape = Widget.RoundedShape(frame, radius, fillColor, borderColor, "BACKGROUND", 0, 0)
-	return borderShape, fillShape
-end
-
-function Widget.RoundedInput(frame, radius, fillColor, borderColor)
-	local theme = getTheme()
-	radius = radius or Widget.INPUT_RADIUS
-	fillColor = fillColor or theme.bg.input
-	borderColor = borderColor or theme.border.input
-
-	local fillShape, borderShape = Widget.RoundedShape(frame, radius, fillColor, borderColor, "BACKGROUND", 0, 0)
-
-	local function SetHighlighted(highlighted)
+	return function(highlighted)
 		if highlighted then
-			local red, green, blue = theme.GetAccent()
-			Widget.SetShapeColor(borderShape, red, green, blue, 1)
+			local red, green, blue = Theme.GetAccent()
+			edge:SetVertexColor(red, green, blue, 1)
 		else
-			Widget.SetShapeColor(borderShape, borderColor[1], borderColor[2], borderColor[3], borderColor[4] or 1)
+			edge:SetVertexColor(unpack(Theme.border.input))
 		end
 	end
-
-	return SetHighlighted, borderShape, fillShape
 end
 
-function WidgetMethods:SetPoint(point, relativeTo, ...)
-	if type(relativeTo) == "table" and relativeTo.frame then relativeTo = relativeTo.frame end
-	self.frame:SetPoint(point, relativeTo, ...)
+-- four lines that take a color like one texture
+local SquareEdge = {}
+
+function SquareEdge:SetVertexColor(red, green, blue, alpha)
+	for _, line in ipairs(self) do line:SetVertexColor(red, green, blue, alpha or 1) end
 end
 
-function WidgetMethods:SetParent(parent) self.frame:SetParent(type(parent) == "table" and parent.frame or parent) end
-
-function WidgetMethods:SetEnabled(enabled)
-	self._enabled = enabled
-	if self.OnEnable then self:OnEnable(enabled) end
-end
-function WidgetMethods:IsEnabled() return self._enabled end
-
-function WidgetMethods:SetTooltip(text, anchor)
-	if not text or text == "" then return self end
-	local tipAnchor = anchor == "ANCHOR_LEFT" and "LEFT" or anchor == "ANCHOR_BOTTOM" and "BOTTOM" or anchor == "ANCHOR_RIGHT" and "RIGHT" or nil
-	local frame = self.frame
-	frame:HookScript("OnEnter", function(hoveredFrame) Widget.ShowTip(hoveredFrame, text, {anchor = tipAnchor}) end)
-	frame:HookScript("OnLeave", function() Widget.HideTip() end)
-	return self
-end
-
-function WidgetMethods:CreateText(config)
-	config = config or {}
-	local theme = getTheme()
-	local fontString = self.frame:CreateFontString(nil, config.layer or "OVERLAY")
-	fontString:SetShadowOffset(0, 0)
-	BUILib.WriteFont(fontString, config.font or BUILib.GetFont(), config.size or theme.fontSize, config.outline or "")
-	fontString:SetTextColor(unpack(config.color or theme.text.primary))
-	if config.text then fontString:SetText(config.text) end
-	if config.wrap then fontString:SetWordWrap(true) end
-	if config.justify then fontString:SetJustifyH(config.justify) end
-	return fontString
-end
-
-function WidgetMethods:CreateFill(layer, red, green, blue, alpha)
-	local texture = self.frame:CreateTexture(nil, layer or "ARTWORK")
+local function WhiteTexture(frame, layer, subLayer)
+	local texture = frame:CreateTexture(nil, layer, nil, subLayer)
 	texture:SetTexture(WHITE)
-	if red then texture:SetVertexColor(red, green or 0, blue or 0, alpha or 1) end
 	return texture
 end
 
-function WidgetMethods:SetupHoverBorder(editBox, normalBorder)
-	local theme = getTheme()
-	normalBorder = normalBorder or theme.border.input
-	local frame = self.frame
-	local function SetHovered(hovered)
-		if hovered then
-			local red, green, blue = theme.GetAccent()
-			frame:SetBackdropBorderColor(red, green, blue, 1)
-		else
-			frame:SetBackdropBorderColor(unpack(normalBorder))
-		end
-	end
-	frame:SetScript("OnEnter", function() SetHovered(true) end)
-	frame:SetScript("OnLeave", function()
-		if editBox and editBox.HasFocus and editBox:HasFocus() then return end
-		SetHovered(false)
-	end)
-	if editBox then
-		editBox:SetScript("OnEnter", function() SetHovered(true) end)
-		editBox:SetScript("OnLeave", function()
-			if not editBox:HasFocus() then SetHovered(false) end
-		end)
-		editBox:SetScript("OnEditFocusGained", function() SetHovered(true) end)
-		editBox:SetScript("OnEditFocusLost", function() SetHovered(false) end)
-	end
-	return SetHovered
-end
+function Widget.DrawSquareShape(frame, fillColor, edgeColor, layer, subLayer, thickness)
+	local fill = WhiteTexture(frame, layer, subLayer)
+	fill:SetAllPoints()
+	fill:SetVertexColor(unpack(fillColor))
 
-function Widget.Icon(parent, texture, size, zoom, bordered)
-	size = size or 24
-	zoom = zoom or Widget.ICON_ZOOM
-	if bordered then
-		local container = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-		container:SetSize(size + 2, size + 2)
-		container:SetBackdrop(BACKDROP)
-		container:SetBackdropColor(0, 0, 0, 1)
-		container:SetBackdropBorderColor(0, 0, 0, 1)
-		Widget.HairlineBackdrop(container)
-		local icon = container:CreateTexture(nil, "ARTWORK")
-		icon:SetSize(size, size)
-		icon:SetPoint("CENTER")
-		icon:SetTexture(texture or "Interface\\Icons\\INV_Misc_QuestionMark")
-		icon:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
-		container.icon = icon
-		function container:SetTexture(texturePath) icon:SetTexture(texturePath) end
-		function container:SetVertexColor(red, green, blue, alpha) icon:SetVertexColor(red, green, blue, alpha) end
-		function container:SetDesaturated(desaturated) icon:SetDesaturated(desaturated) end
-		return container
-	else
-		local icon = parent:CreateTexture(nil, "ARTWORK")
-		icon:SetSize(size, size)
-		icon:SetTexture(texture or "Interface\\Icons\\INV_Misc_QuestionMark")
-		icon:SetTexCoord(zoom, 1 - zoom, zoom, 1 - zoom)
-		return icon
-	end
-end
+	local top = WhiteTexture(frame, layer, subLayer + 1)
+	top:SetPoint('TOPLEFT')
+	top:SetPoint('TOPRIGHT')
+	top:SetHeight(thickness)
 
-do
-	local tip
-	local MAX_WIDTH, PADDING_X, PADDING_Y = 260, 10, 8
-	local TIP_RADIUS = 6
-	local TIP_BLANK = { 1, 1, 1, 1 }
-	local NO_THEME = {}
+	local bottom = WhiteTexture(frame, layer, subLayer + 1)
+	bottom:SetPoint('BOTTOMLEFT')
+	bottom:SetPoint('BOTTOMRIGHT')
+	bottom:SetHeight(thickness)
 
-	local function TipColor(window, role)
-		if window then return window:Color(role) end
-		local read = BUILib.GetActiveClient().themeColor
-		if read then return read(role) end
-		return BUILib.Layout.ThemeColor(NO_THEME, role)
-	end
+	local left = WhiteTexture(frame, layer, subLayer + 1)
+	left:SetPoint('TOPLEFT', 0, -thickness)
+	left:SetPoint('BOTTOMLEFT', 0, thickness)
+	left:SetWidth(thickness)
 
-	local function AcquireTip()
-		if tip then return tip end
-		tip = CreateFrame("Frame", nil, UIParent)
-		tip:SetFrameStrata("TOOLTIP")
-		tip:SetClampedToScreen(true)
-		tip:SetSize(MAX_WIDTH, 30)
+	local right = WhiteTexture(frame, layer, subLayer + 1)
+	right:SetPoint('TOPRIGHT', 0, -thickness)
+	right:SetPoint('BOTTOMRIGHT', 0, thickness)
+	right:SetWidth(thickness)
 
-		tip.fill, tip.edge = Widget.DrawCardShape(tip, TIP_RADIUS, TIP_BLANK, TIP_BLANK, "BACKGROUND", -8, 0)
-
-		tip.label = tip:CreateFontString(nil, "OVERLAY")
-		BUILib.WriteFont(tip.label, BUILib.Font, 11, "")
-		tip.label:SetPoint("TOPLEFT", PADDING_X, -PADDING_Y)
-		tip.label:SetPoint("TOPRIGHT", -PADDING_X, -PADDING_Y)
-		tip.label:SetWordWrap(true)
-		tip.label:SetSpacing(2)
-
-		tip._fadeIn = tip:CreateAnimationGroup()
-		local fadeInAnim = tip._fadeIn:CreateAnimation("Alpha")
-		fadeInAnim:SetFromAlpha(0); fadeInAnim:SetToAlpha(1); fadeInAnim:SetDuration(0.12); fadeInAnim:SetSmoothing("OUT")
-		tip._fadeIn:SetScript("OnFinished", function() tip:SetAlpha(1) end)
-
-		tip._fadeOut = tip:CreateAnimationGroup()
-		local fadeOutAnim = tip._fadeOut:CreateAnimation("Alpha")
-		fadeOutAnim:SetFromAlpha(1); fadeOutAnim:SetToAlpha(0); fadeOutAnim:SetDuration(0.1); fadeOutAnim:SetSmoothing("IN")
-		tip._fadeOut:SetScript("OnFinished", function() tip:SetAlpha(0); tip:Hide() end)
-		tip:Hide()
-		return tip
-	end
-
-	local TIP_GAP = 6
-
-	local function PositionTip(tooltip, owner, config)
-		local window = config and config.window
-		Widget.SetShapeColor(tooltip.fill, TipColor(window, "page"))
-		Widget.SetShapeColor(tooltip.edge, TipColor(window, "edge"))
-		Widget.MatchScale(tooltip, owner)
-		tooltip:ClearAllPoints()
-		local anchor = config and config.anchor
-		local gap = config and config.gap or TIP_GAP
-		if anchor == "RIGHT" then
-			tooltip:SetPoint("LEFT", owner, "RIGHT", gap, 0)
-		elseif anchor == "LEFT" then
-			tooltip:SetPoint("RIGHT", owner, "LEFT", -gap, 0)
-		elseif anchor == "BOTTOM" then
-			tooltip:SetPoint("TOP", owner, "BOTTOM", 0, -gap)
-		else
-			tooltip:SetPoint("BOTTOM", owner, "TOP", 0, gap)
-		end
-		Widget.PinToPixels(tooltip)
-		tooltip:Raise()
-		tooltip._fadeIn:Stop(); tooltip._fadeIn:Play()
-	end
-
-	local rowPool = {}
-
-	local function ResetRowsMode(tooltip)
-		if tooltip.title then
-			tooltip.title:Hide()
-			tooltip.titleLine:Hide()
-		end
-		for rowIndex = 1, #rowPool do
-			rowPool[rowIndex].left:Hide()
-			rowPool[rowIndex].right:Hide()
-		end
-	end
-
-	function Widget.ShowTip(owner, text, config)
-		if not text or text == "" then return end
-		local tooltip = AcquireTip()
-		tooltip._fadeOut:Stop()
-		ResetRowsMode(tooltip)
-		tooltip.label:SetText(text)
-		if config and config.color then
-			tooltip.label:SetTextColor(config.color[1], config.color[2], config.color[3], 0.9)
-		else
-			tooltip.label:SetTextColor(TipColor(config and config.window, "text"))
-		end
-
-		tooltip:SetAlpha(0); tooltip:Show()
-		local naturalWidth = math.min(math.ceil(tooltip.label:GetStringWidth()) + PADDING_X * 2, MAX_WIDTH)
-		tooltip:SetWidth(naturalWidth)
-		tooltip:SetHeight(math.ceil(tooltip.label:GetStringHeight()) + PADDING_Y * 2)
-		PositionTip(tooltip, owner, config)
-	end
-
-	local ROW_HEIGHT, ROW_GAP, COLUMN_GAP, ROWS_MIN_WIDTH, TITLE_BLOCK = 16, 6, 24, 140, 24
-
-	local function PaintCell(fontString, color, window, role)
-		if color then
-			fontString:SetTextColor(color[1], color[2], color[3])
-		else
-			fontString:SetTextColor(TipColor(window, role))
-		end
-	end
-
-	local function AcquireRow(tooltip, rowIndex)
-		local row = rowPool[rowIndex]
-		if not row then
-			row = {}
-			row.left = tooltip:CreateFontString(nil, "OVERLAY")
-			BUILib.WriteFont(row.left, BUILib.Font, 11, "")
-			row.left:SetJustifyH("LEFT")
-			row.right = tooltip:CreateFontString(nil, "OVERLAY")
-			BUILib.WriteFont(row.right, BUILib.Font, 11, "")
-			row.right:SetJustifyH("RIGHT")
-			rowPool[rowIndex] = row
-		end
-		return row
-	end
-
-	function Widget.ShowTipRows(owner, title, rows, config)
-		local tooltip = AcquireTip()
-		tooltip._fadeOut:Stop()
-		tooltip.label:SetText("")
-		if not tooltip.title then
-			tooltip.title = tooltip:CreateFontString(nil, "OVERLAY")
-			BUILib.WriteFont(tooltip.title, BUILib.Font, 12, "")
-			tooltip.title:SetPoint("TOPLEFT", PADDING_X, -PADDING_Y)
-			tooltip.titleLine = tooltip:CreateTexture(nil, "BORDER")
-			Widget.HairlineHeight(tooltip.titleLine)
-			tooltip.titleLine:SetPoint("TOPLEFT", PADDING_X, -(PADDING_Y + TITLE_BLOCK - 6))
-			tooltip.titleLine:SetPoint("TOPRIGHT", -PADDING_X, -(PADDING_Y + TITLE_BLOCK - 6))
-		end
-		tooltip:SetAlpha(0); tooltip:Show()
-
-		local window = config and config.window
-		local hasTitle = title ~= nil and title ~= ""
-		tooltip.title:SetText(hasTitle and title or "")
-		tooltip.title:SetTextColor(TipColor(window, "text"))
-		tooltip.title:SetShown(hasTitle)
-		tooltip.titleLine:SetColorTexture(TipColor(window, "cardEdge"))
-		tooltip.titleLine:SetShown(hasTitle)
-
-		local contentWidth = hasTitle and tooltip.title:GetStringWidth() or 0
-		local y = PADDING_Y + (hasTitle and TITLE_BLOCK or 0)
-		local shownCount = 0
-		for _, spec in ipairs(rows or {}) do
-			if spec.space then
-				y = y + ROW_GAP
-			else
-				shownCount = shownCount + 1
-				local row = AcquireRow(tooltip, shownCount)
-				row.left:ClearAllPoints()
-				row.left:SetPoint("TOPLEFT", PADDING_X, -y)
-				row.left:SetText(spec.left or "")
-				PaintCell(row.left, spec.leftColor, window, "muted")
-				row.right:ClearAllPoints()
-				row.right:SetPoint("TOPRIGHT", -PADDING_X, -y)
-				row.right:SetText(spec.right or "")
-				PaintCell(row.right, spec.rightColor, window, "text")
-				row.left:Show()
-				row.right:Show()
-				local rowWidth = row.left:GetStringWidth() + COLUMN_GAP + row.right:GetStringWidth()
-				if rowWidth > contentWidth then contentWidth = rowWidth end
-				y = y + ROW_HEIGHT
-			end
-		end
-		for rowIndex = shownCount + 1, #rowPool do
-			rowPool[rowIndex].left:Hide()
-			rowPool[rowIndex].right:Hide()
-		end
-
-		tooltip:SetWidth(math.max(ROWS_MIN_WIDTH, math.ceil(contentWidth) + PADDING_X * 2))
-		tooltip:SetHeight(y + PADDING_Y)
-		PositionTip(tooltip, owner, config)
-	end
-
-	function Widget.HideTip()
-		local tooltip = AcquireTip()
-		if not tooltip:IsShown() then return end
-		tooltip._fadeIn:Stop()
-		tooltip._fadeOut:Stop()
-		tooltip._fadeOut:Play()
-	end
-
-	function Widget.Tooltip(frame, text, anchor)
-		if not text or text == "" then return end
-		local tipConfig = anchor and {anchor = anchor} or nil
-		frame:HookScript("OnEnter", function(hoveredFrame) Widget.ShowTip(hoveredFrame, text, tipConfig) end)
-		frame:HookScript("OnLeave", function() Widget.HideTip() end)
-	end
+	local edge = { top, bottom, left, right, SetVertexColor = SquareEdge.SetVertexColor }
+	edge:SetVertexColor(unpack(edgeColor))
+	return fill, edge
 end
 
 function Widget.Create(parent, red, green, blue, alpha)
-	local frame = type(parent) == "table" and parent.frame or parent
-	local texture = frame:CreateTexture(nil, "ARTWORK")
-	texture:SetTexture(WHITE)
-	texture:SetVertexColor(red or 1, green or 1, blue or 1, alpha or 1)
+	local texture = WhiteTexture(Widget.Unwrap(parent), 'ARTWORK')
+	texture:SetVertexColor(red, green, blue, alpha)
 	return texture
 end
 
-function Widget.SetColor(texture, red, green, blue, alpha) texture:SetVertexColor(red, green, blue, alpha or 1) end
-
-function Widget.CreateAccent(parent, alpha)
-	local red, green, blue = getTheme().GetAccent()
-	local texture = Widget.Create(parent, red, green, blue, 1)
-	if alpha then texture:SetAlpha(alpha) end
-	getTheme().RegisterAccentElement(texture, function(element, newRed, newGreen, newBlue)
-		element:SetVertexColor(newRed, newGreen, newBlue, 1)
-	end)
-	return texture
+function Widget.CreateAccent(parent)
+	local line = Widget.Create(parent, Theme.GetAccent())
+	Theme.RegisterAccentElement(line, line.SetVertexColor)
+	return line
 end
 
-local SCROLL_THUMB_MIN = 20
-local SCROLL_SPEED = 16
+function Widget.Icon(parent, texture, size)
+	local box = CreateFrame('Frame', nil, parent, 'BackdropTemplate')
+	box:SetSize(size + 2, size + 2)
+	Widget.HairlineBackdrop(box)
+	box:SetBackdropColor(0, 0, 0, 1)
+	box:SetBackdropBorderColor(0, 0, 0, 1)
 
-function Widget.ScrollLogic(scrollFrame, child, track, thumb, config)
-	config = config or {}
-	local step = config.step or 40
-	local range, shown, target = 0, false, nil
-	local math_max, math_min, math_floor, math_abs, math_exp = math.max, math.min, math.floor, math.abs, math.exp
+	local icon = box:CreateTexture(nil, 'ARTWORK')
+	icon:SetSize(size, size)
+	icon:SetPoint('CENTER')
+	icon:SetTexture(texture or 'Interface\\Icons\\INV_Misc_QuestionMark')
+	icon:SetTexCoord(ICON_ZOOM, 1 - ICON_ZOOM, ICON_ZOOM, 1 - ICON_ZOOM)
+	return box
+end
 
-	local function Measure()
-		range = math_floor(math_max(0, (child:GetHeight() or 0) - (scrollFrame:GetHeight() or 0)))
-	end
+local TIP = { width = 260, rowsWidth = 140, paddingX = 10, paddingY = 8, gap = 6, titleHeight = 24, rowHeight = 16, spaceHeight = 6, columnGap = 24 }
 
-	local function PlaceThumb(offset)
-		local trackHeight = track:GetHeight()
-		if range <= 0 or trackHeight <= 0 then return end
-		local viewHeight = scrollFrame:GetHeight()
-		local thumbHeight = math_max(SCROLL_THUMB_MIN, math_min(trackHeight - 4, math_floor(trackHeight * viewHeight / (viewHeight + range))))
-		thumb:SetHeight(thumbHeight)
-		thumb:ClearAllPoints()
-		thumb:SetPoint("TOP", track, "TOP", 0, -math_floor(offset / range * (trackHeight - thumbHeight) + 0.5))
-	end
+local TIP_SIDES = {
+	TOP = { 'BOTTOM', 'TOP', 0, 1 },
+	BOTTOM = { 'TOP', 'BOTTOM', 0, -1 },
+	LEFT = { 'RIGHT', 'LEFT', -1, 0 },
+	RIGHT = { 'LEFT', 'RIGHT', 1, 0 },
+}
 
-	local function Apply(value)
-		local offset = math_max(0, math_min(range, math_floor(value + 0.5)))
-		scrollFrame:SetVerticalScroll(offset)
-		PlaceThumb(offset)
-	end
+local tip
+local tipRows = {}
 
-	local function Refresh()
-		Measure()
-		local needed = range > 0
-		if needed ~= shown then
-			shown = needed
-			track:SetShown(needed)
-			thumb:SetShown(needed)
-			if config.onShow then config.onShow(needed) end
-		end
-		Apply(scrollFrame:GetVerticalScroll())
-	end
+local function TipColor(window, role)
+	if window then return window:Color(role) end
+	return BUILib.themeColor(role)
+end
 
-	local animator = CreateFrame("Frame", nil, scrollFrame)
-	animator:Hide()
-	animator:SetScript("OnUpdate", function(self, elapsed)
-		if not target then self:Hide() return end
-		Measure()
-		target = math_max(0, math_min(range, target))
-		local current = scrollFrame:GetVerticalScroll()
-		local difference = target - current
-		if math_abs(difference) < 1 then
-			Apply(target)
-			target = nil
-			self:Hide()
-			return
-		end
-		local move = difference * (1 - math_exp(-elapsed * SCROLL_SPEED))
-		if math_abs(move) < 1 then move = difference > 0 and 1 or -1 end
-		Apply(current + move)
+local function TipText(size)
+	local text = tip:CreateFontString(nil, 'OVERLAY')
+	BUILib.WriteFont(text, BUILib.Font, size, '')
+	return text
+end
+
+local function TipFade(from, to, duration, smoothing)
+	local fade = tip:CreateAnimationGroup()
+	local alpha = fade:CreateAnimation('Alpha')
+	alpha:SetFromAlpha(from)
+	alpha:SetToAlpha(to)
+	alpha:SetDuration(duration)
+	alpha:SetSmoothing(smoothing)
+	return fade
+end
+
+local function BuildTip()
+	tip = CreateFrame('Frame', nil, UIParent)
+	tip:Hide()
+	tip:SetFrameStrata('TOOLTIP')
+	tip:SetClampedToScreen(true)
+	tip:SetSize(TIP.width, 30)
+	tip.fill, tip.edge = Widget.DrawCardShape(tip, 6, Theme.text.primary, Theme.text.primary, 'BACKGROUND', -8, 0)
+
+	tip.label = TipText(11)
+	tip.label:SetPoint('TOPLEFT', TIP.paddingX, -TIP.paddingY)
+	tip.label:SetPoint('TOPRIGHT', -TIP.paddingX, -TIP.paddingY)
+	tip.label:SetWordWrap(true)
+	tip.label:SetSpacing(2)
+
+	local lineY = -(TIP.paddingY + TIP.titleHeight - 6)
+	tip.title = TipText(12)
+	tip.title:SetPoint('TOPLEFT', TIP.paddingX, -TIP.paddingY)
+	tip.titleLine = tip:CreateTexture(nil, 'BORDER')
+	tip.titleLine:SetPoint('TOPLEFT', TIP.paddingX, lineY)
+	tip.titleLine:SetPoint('TOPRIGHT', -TIP.paddingX, lineY)
+	Widget.HairlineHeight(tip.titleLine)
+
+	tip.fadeIn = TipFade(0, 1, 0.12, 'OUT')
+	tip.fadeIn:SetScript('OnFinished', function() tip:SetAlpha(1) end)
+	tip.fadeOut = TipFade(1, 0, 0.1, 'IN')
+	tip.fadeOut:SetScript('OnFinished', function()
+		tip:SetAlpha(0)
+		tip:Hide()
 	end)
-	animator:SetScript("OnHide", function()
-		if not target then return end
-		Measure()
-		Apply(target)
-		target = nil
+end
+
+local function TipRow(index)
+	local row = tipRows[index]
+	if not row then
+		row = { left = TipText(11), right = TipText(11) }
+		row.left:SetJustifyH('LEFT')
+		row.right:SetJustifyH('RIGHT')
+		tipRows[index] = row
+	end
+	row.left:Show()
+	row.right:Show()
+	return row
+end
+
+local function HideTipRows(first)
+	for index = first, #tipRows do
+		tipRows[index].left:Hide()
+		tipRows[index].right:Hide()
+	end
+end
+
+-- shown but see-through while the text gets measured
+local function OpenTip()
+	if not tip then BuildTip() end
+	tip.fadeOut:Stop()
+	tip:SetAlpha(0)
+	tip:Show()
+end
+
+local function PlaceTip(owner, settings)
+	tip.fill:SetVertexColor(TipColor(settings.window, 'page'))
+	tip.edge:SetVertexColor(TipColor(settings.window, 'edge'))
+	Widget.MatchScale(tip, owner)
+
+	local point, ownerPoint, x, y = unpack(TIP_SIDES[settings.anchor or 'TOP'])
+	local gap = settings.gap or TIP.gap
+	tip:ClearAllPoints()
+	tip:SetPoint(point, owner, ownerPoint, x * gap, y * gap)
+	Widget.PinToPixels(tip)
+
+	tip:Raise()
+	tip.fadeIn:Stop()
+	tip.fadeIn:Play()
+end
+
+function Widget.ShowTip(owner, text, settings)
+	if not text or text == '' then return end
+	settings = settings or NO_SETTINGS
+
+	OpenTip()
+	tip.title:Hide()
+	tip.titleLine:Hide()
+	HideTipRows(1)
+
+	tip.label:SetText(text)
+	tip.label:SetTextColor(TipColor(settings.window, 'text'))
+	tip:SetWidth(math.min(math.ceil(tip.label:GetStringWidth()) + TIP.paddingX * 2, TIP.width))
+	tip:SetHeight(math.ceil(tip.label:GetStringHeight()) + TIP.paddingY * 2)
+	PlaceTip(owner, settings)
+end
+
+local function PaintCell(cell, text, color, window, role)
+	cell:SetText(text or '')
+	if color then
+		cell:SetTextColor(color[1], color[2], color[3])
+	else
+		cell:SetTextColor(TipColor(window, role))
+	end
+end
+
+local function PlaceTipRow(index, line, window, y)
+	local row = TipRow(index)
+	row.left:SetPoint('TOPLEFT', TIP.paddingX, -y)
+	row.right:SetPoint('TOPRIGHT', -TIP.paddingX, -y)
+	PaintCell(row.left, line.left, line.leftColor, window, 'muted')
+	PaintCell(row.right, line.right, line.rightColor, window, 'text')
+	return row.left:GetStringWidth() + TIP.columnGap + row.right:GetStringWidth()
+end
+
+function Widget.ShowTipRows(owner, title, lines, settings)
+	local window = settings.window
+	local hasTitle = title ~= ''
+
+	OpenTip()
+	tip.label:SetText('')
+	tip.title:SetText(title)
+	tip.title:SetTextColor(TipColor(window, 'text'))
+	tip.title:SetShown(hasTitle)
+	tip.titleLine:SetColorTexture(TipColor(window, 'cardEdge'))
+	tip.titleLine:SetShown(hasTitle)
+
+	local width = tip.title:GetStringWidth()
+	local y = TIP.paddingY + (hasTitle and TIP.titleHeight or 0)
+	local used = 0
+	for _, line in ipairs(lines) do
+		if line.space then
+			y = y + TIP.spaceHeight
+		else
+			used = used + 1
+			width = math.max(width, PlaceTipRow(used, line, window, y))
+			y = y + TIP.rowHeight
+		end
+	end
+	HideTipRows(used + 1)
+
+	tip:SetSize(math.max(TIP.rowsWidth, math.ceil(width) + TIP.paddingX * 2), y + TIP.paddingY)
+	PlaceTip(owner, settings)
+end
+
+function Widget.HideTip()
+	if not tip or not tip:IsShown() then return end
+	tip.fadeIn:Stop()
+	tip.fadeOut:Stop()
+	tip.fadeOut:Play()
+end
+
+function Widget.Tooltip(frame, text)
+	if not text then return end
+	frame:HookScript('OnEnter', function() Widget.ShowTip(frame, text) end)
+	frame:HookScript('OnLeave', Widget.HideTip)
+end
+
+local function MeasureScroll(bar)
+	bar.range = math.floor(math.max(0, bar.child:GetHeight() - bar.scrollFrame:GetHeight()))
+end
+
+local function PlaceThumb(bar, offset)
+	local trackHeight = bar.track:GetHeight()
+	if bar.range <= 0 or trackHeight <= 0 then return end
+
+	local viewHeight = bar.scrollFrame:GetHeight()
+	local height = math.floor(trackHeight * viewHeight / (viewHeight + bar.range))
+	height = math.max(20, math.min(trackHeight - 4, height))
+	bar.thumb:SetHeight(height)
+	bar.thumb:ClearAllPoints()
+	bar.thumb:SetPoint('TOP', bar.track, 'TOP', 0, -math.round(offset / bar.range * (trackHeight - height)))
+end
+
+local function SetScroll(bar, value)
+	local offset = math.clamp(math.round(value), 0, bar.range)
+	bar.scrollFrame:SetVerticalScroll(offset)
+	PlaceThumb(bar, offset)
+end
+
+local function StopScroll(bar)
+	bar.target = nil
+	bar.mover:Hide()
+	MeasureScroll(bar)
+end
+
+local function RefreshScroll(bar)
+	MeasureScroll(bar)
+	local needed = bar.range > 0
+	if needed ~= bar.shown then
+		bar.shown = needed
+		bar.track:SetShown(needed)
+		bar.thumb:SetShown(needed)
+		if bar.onShow then bar.onShow(needed) end
+	end
+	SetScroll(bar, bar.scrollFrame:GetVerticalScroll())
+end
+
+local function GlideScroll(bar, elapsed)
+	if not bar.target then return bar.mover:Hide() end
+	MeasureScroll(bar)
+	bar.target = math.clamp(bar.target, 0, bar.range)
+
+	local current = bar.scrollFrame:GetVerticalScroll()
+	local distance = bar.target - current
+	if math.abs(distance) < 1 then
+		SetScroll(bar, bar.target)
+		return StopScroll(bar)
+	end
+
+	local step = distance * (1 - math.exp(-elapsed * 16))
+	if math.abs(step) < 1 then step = distance > 0 and 1 or -1 end
+	SetScroll(bar, current + step)
+end
+
+-- closed halfway through, so just be there the next time it opens
+local function FinishScroll(bar)
+	if not bar.target then return end
+	MeasureScroll(bar)
+	SetScroll(bar, bar.target)
+	bar.target = nil
+end
+
+local function WheelScroll(bar, delta)
+	MeasureScroll(bar)
+	if bar.range <= 0 then return end
+	local from = bar.target or bar.scrollFrame:GetVerticalScroll()
+	bar.target = math.clamp(math.round(from - delta * bar.step), 0, bar.range)
+	bar.mover:Show()
+end
+
+local function CursorY(bar)
+	local _, y = GetCursorPosition()
+	return y / bar.track:GetEffectiveScale()
+end
+
+local function MakeDraggable(bar)
+	local track, thumb = bar.track, bar.thumb
+	local grabbedAt, scrolledAt
+
+	local function Drag()
+		local travel = track:GetHeight() - thumb:GetHeight()
+		if travel <= 0 then return end
+		SetScroll(bar, scrolledAt + (grabbedAt - CursorY(bar)) / travel * bar.range)
+	end
+
+	thumb:SetScript('OnMouseDown', function(_, button)
+		if button ~= 'LeftButton' then return end
+		StopScroll(bar)
+		grabbedAt = CursorY(bar)
+		scrolledAt = bar.scrollFrame:GetVerticalScroll()
+		thumb:SetScript('OnUpdate', Drag)
 	end)
+	thumb:SetScript('OnMouseUp', function() thumb:SetScript('OnUpdate', nil) end)
 
-	local function Stop()
-		target = nil
-		animator:Hide()
-	end
+	track:EnableMouse(true)
+	track:SetScript('OnMouseDown', function(_, button)
+		if button ~= 'LeftButton' then return end
+		StopScroll(bar)
+		if bar.range <= 0 then return end
+		SetScroll(bar, (track:GetTop() - CursorY(bar)) / track:GetHeight() * bar.range)
+	end)
+end
 
-	local function ScrollTo(value)
-		Stop()
-		Measure()
-		Apply(value)
-	end
+function Widget.ScrollLogic(scrollFrame, child, track, thumb, settings)
+	local bar = {
+		scrollFrame = scrollFrame,
+		child = child,
+		track = track,
+		thumb = thumb,
+		step = settings.step or 40,
+		onShow = settings.onShow,
+		range = 0,
+		shown = false,
+	}
 
-	local function DoScroll(delta)
-		Measure()
-		if range <= 0 then return end
-		local base = target or scrollFrame:GetVerticalScroll()
-		target = math_max(0, math_min(range, math_floor(base - delta * step + 0.5)))
-		animator:Show()
-	end
+	bar.mover = CreateFrame('Frame', nil, scrollFrame)
+	bar.mover:Hide()
+	bar.mover:SetScript('OnUpdate', function(_, elapsed) GlideScroll(bar, elapsed) end)
+	bar.mover:SetScript('OnHide', function() FinishScroll(bar) end)
 
-	if config.draggable then
-		local grabStart, scrollStart
-		local function CursorY() return select(2, GetCursorPosition()) / track:GetEffectiveScale() end
-		thumb:SetScript("OnMouseDown", function(_, button)
-			if button ~= "LeftButton" then return end
-			Stop()
-			Measure()
-			grabStart, scrollStart = CursorY(), scrollFrame:GetVerticalScroll()
-			thumb:SetScript("OnUpdate", function()
-				local travel = track:GetHeight() - thumb:GetHeight()
-				if travel <= 0 then return end
-				Apply(scrollStart + (grabStart - CursorY()) / travel * range)
-			end)
-		end)
-		thumb:SetScript("OnMouseUp", function() thumb:SetScript("OnUpdate", nil) end)
-		track:EnableMouse(true)
-		track:SetScript("OnMouseDown", function(self, button)
-			if button ~= "LeftButton" then return end
-			Stop()
-			Measure()
-			if range <= 0 then return end
-			Apply((self:GetTop() - CursorY()) / self:GetHeight() * range)
-		end)
-	end
+	if settings.draggable then MakeDraggable(bar) end
 
-	return { UpdateThumb = Refresh, DoScroll = DoScroll, Stop = Stop, ScrollTo = ScrollTo }
+	return {
+		UpdateThumb = function() RefreshScroll(bar) end,
+		DoScroll = function(delta) WheelScroll(bar, delta) end,
+		Stop = function() StopScroll(bar) end,
+		ScrollTo = function(value)
+			StopScroll(bar)
+			SetScroll(bar, value)
+		end,
+	}
+end
+
+function Widget.ScrollBar(parent, scrollFrame, child, thumbWidth)
+	local track = CreateFrame('Frame', nil, parent, 'BackdropTemplate')
+	track:SetPoint('TOPRIGHT', -4, -4)
+	track:SetPoint('BOTTOMRIGHT', -4, 4)
+	track:SetWidth(8)
+	track:SetBackdrop(Widget.BACKDROP_BORDERLESS)
+	track:SetBackdropColor(unpack(Theme.scrollbar.track))
+	track:Hide()
+
+	local thumb = Widget.New(parent, 'Frame', {
+		bg = Theme.scrollbar.thumb,
+		border = Theme.scrollbar.border,
+		size = { thumbWidth, 40 },
+	}).frame
+	thumb:SetPoint('TOP', track, 'TOP', 0, 0)
+	thumb:SetFrameLevel(track:GetFrameLevel() + 5)
+	thumb:EnableMouse(true)
+	thumb:Hide()
+	thumb:SetScript('OnEnter', function() thumb:SetBackdropColor(unpack(Theme.scrollbar.thumbHover)) end)
+	thumb:SetScript('OnLeave', function() thumb:SetBackdropColor(unpack(Theme.scrollbar.thumb)) end)
+
+	return Widget.ScrollLogic(scrollFrame, child, track, thumb, { draggable = true }), thumb
 end

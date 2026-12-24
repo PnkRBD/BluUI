@@ -72,7 +72,7 @@ local function ShowRowMenu(info)
 	end
 	table.insert(items, { separator = true })
 	table.insert(items, { text = 'Link in Chat', callback = function() LinkInChat(info.index) end })
-	Skin.ContextMenu(items, { atCursor = true, width = 240 })
+	Skin.ContextMenu(items, { width = 240 })
 end
 
 local function RowEnter(row)

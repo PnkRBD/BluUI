@@ -1,7 +1,5 @@
 local BUILib = LibStub('BUILib')
-if not BUILib.__loadChildren then return end
 local Layout = BUILib.Layout
-local Widget = BUILib.Widget
 
 local PAD = 20
 local RADIUS = 10
@@ -14,10 +12,7 @@ function Layout.CardKit(window)
 		local card = CreateFrame('Frame', nil, parent)
 		card:SetPoint('TOPLEFT', x, -y)
 		card:SetSize(width, height)
-
-		local fill, edge = Widget.DrawCardShape(card, RADIUS, { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, 'BACKGROUND', 0, 0)
-		window:Paint(fill, 'card')
-		window:Paint(edge, 'cardEdge')
+		kit.RoundBox(card, RADIUS, 'card', 'cardEdge')
 		return card
 	end
 
@@ -34,18 +29,7 @@ function Layout.CardKit(window)
 		return label
 	end
 
-	function cards.Readout(parent, x, y, size)
-		local label = kit.Text(parent, '', size, 'accent', nil, 'title')
-		label:SetPoint('TOPLEFT', x, -y)
-		return label
-	end
-
-	function cards.Chevron(parent, size, role)
-		local chevron = kit.Glyph(parent, 'dropdown', size, role)
-		chevron:SetTexCoord(1, 0, 0, 0, 1, 1, 0, 1)
-		return chevron
-	end
-
+	-- only hears the events while you can see the card
 	function cards.Listen(frame, events, update)
 		local listener = CreateFrame('Frame', nil, frame)
 		listener:SetScript('OnEvent', function() update() end)
@@ -55,12 +39,8 @@ function Layout.CardKit(window)
 			update()
 		end
 
-		local function Stop()
-			listener:UnregisterAllEvents()
-		end
-
 		frame:HookScript('OnShow', Start)
-		frame:HookScript('OnHide', Stop)
+		frame:HookScript('OnHide', function() listener:UnregisterAllEvents() end)
 
 		if frame:IsVisible() then
 			Start()

@@ -1,107 +1,96 @@
 local BUILib = LibStub('BUILib')
-if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
 local Theme = BUILib.Theme
 local Widget = BUILib.Widget
 
 local ROW_HEIGHT = 32
-local LINE_SHRINK = 12
+
+local function Tab(parent, name, x)
+	local tab = CreateFrame('Button', nil, parent)
+
+	tab.text = Controls.Text(tab, name, 13, Theme.text.muted)
+	tab.text:SetPoint('CENTER', 0, 2)
+
+	tab.fullWidth = Widget.EvenSize(tab.text:GetStringWidth() + 24)
+	tab:SetSize(tab.fullWidth, ROW_HEIGHT)
+	tab:SetPoint('TOPLEFT', x, 0)
+
+	tab.lineWidth = 0
+	tab.line = Widget.CreateAccent(tab)
+	tab.line:SetSize(1, 2)
+	tab.line:SetPoint('BOTTOM')
+	tab.line:Hide()
+
+	return tab
+end
 
 function Controls.TabLineBar(parent, names, selected, onSelect, width)
 	local container = CreateFrame('Frame', nil, Widget.Unwrap(parent))
 	container:SetSize(width, ROW_HEIGHT)
 
-	local buttons = {}
-	local sliding = false
+	local tabs = {}
 
-	local function LineTarget(index, button)
-		if index ~= selected then return 0 end
-		if button.hovered then return button.fullWidth end
+	local function TextColor(tab)
+		if tab == tabs[selected] then return Theme.text.primary end
+		if tab.hovered then return Theme.text.secondary end
+		return Theme.text.muted
+	end
 
-		return math.max(2, Widget.EvenSize(button.fullWidth - LINE_SHRINK))
+	local function LineWidth(tab)
+		if tab ~= tabs[selected] then return 0 end
+		if tab.hovered then return tab.fullWidth end
+		return math.max(2, tab.fullWidth - 12)
 	end
 
 	local function SlideLines(_, elapsed)
 		local step = 1 - math.exp(-16 * elapsed)
-		local settled = true
+		local moving = false
 
-		for index, button in ipairs(buttons) do
-			local target = LineTarget(index, button)
-			local lineWidth = math.lerp(button.lineWidth, target, step)
-			if math.abs(target - lineWidth) < 0.5 then
-				lineWidth = target
+		for _, tab in ipairs(tabs) do
+			local target = LineWidth(tab)
+			tab.lineWidth = math.lerp(tab.lineWidth, target, step)
+			if math.abs(target - tab.lineWidth) < 0.5 then
+				tab.lineWidth = target
 			else
-				settled = false
+				moving = true
 			end
 
-			button.lineWidth = lineWidth
-			if lineWidth < 0.5 then
-				button.line:Hide()
-			else
-				button.line:SetWidth(lineWidth)
-				button.line:Show()
-			end
+			tab.line:SetShown(tab.lineWidth >= 0.5)
+			if tab.lineWidth >= 0.5 then tab.line:SetWidth(tab.lineWidth) end
 		end
 
-		if not settled then return end
-		sliding = false
-		container:SetScript('OnUpdate', nil)
+		-- all lines are where they should be, stop checking every frame
+		if not moving then container:SetScript('OnUpdate', nil) end
 	end
 
 	local function Paint()
-		for index, button in ipairs(buttons) do
-			if index == selected then
-				button.text:SetTextColor(unpack(Theme.text.primary))
-			elseif button.hovered then
-				button.text:SetTextColor(unpack(Theme.text.secondary))
-			else
-				button.text:SetTextColor(unpack(Theme.text.muted))
-			end
-		end
-
-		if sliding then return end
-		sliding = true
+		for _, tab in ipairs(tabs) do tab.text:SetTextColor(unpack(TextColor(tab))) end
 		container:SetScript('OnUpdate', SlideLines)
+	end
+
+	function container:SetSelected(index)
+		selected = index
+		Paint()
 	end
 
 	local x = 0
 	for index, name in ipairs(names) do
-		local button = CreateFrame('Button', nil, container)
-		button:SetHeight(ROW_HEIGHT)
+		local tab = Tab(container, name, x)
+		x = x + tab.fullWidth
+		tabs[index] = tab
 
-		button.text = button:CreateFontString(nil, 'OVERLAY')
-		BUILib.WriteFont(button.text, BUILib.Font, 13, '')
-		button.text:SetPoint('CENTER', 0, 2)
-		button.text:SetText(name)
-		button.text:SetTextColor(unpack(Theme.text.muted))
-
-		button.fullWidth = Widget.EvenSize(button.text:GetStringWidth() + 24)
-		button.lineWidth = 0
-		button:SetWidth(button.fullWidth)
-		button:SetPoint('TOPLEFT', x, 0)
-		x = x + button.fullWidth
-
-		button.line = Widget.CreateAccent(button)
-		button.line:SetHeight(2)
-		button.line:SetWidth(1)
-		button.line:SetPoint('BOTTOM')
-		button.line:Hide()
-
-		button:SetScript('OnClick', function()
-			selected = index
-			Paint()
+		tab:SetScript('OnClick', function()
+			container:SetSelected(index)
 			onSelect(index)
 		end)
-		button:SetScript('OnEnter', function()
-			button.hovered = true
+		tab:SetScript('OnEnter', function()
+			tab.hovered = true
 			Paint()
 		end)
-		button:SetScript('OnLeave', function()
-			button.hovered = nil
+		tab:SetScript('OnLeave', function()
+			tab.hovered = false
 			Paint()
 		end)
-
-		buttons[index] = button
 	end
 
 	local baseLine = Widget.Create(container, unpack(Theme.border.default))
@@ -110,11 +99,5 @@ function Controls.TabLineBar(parent, names, selected, onSelect, width)
 	baseLine:SetPoint('BOTTOMRIGHT')
 
 	Paint()
-
-	function container:SetSelected(index)
-		selected = index
-		Paint()
-	end
-
 	return Widget.Wrap(container)
 end

@@ -1,32 +1,28 @@
 local BUILib = LibStub('BUILib')
-if not BUILib.__loadChildren then return end
 local Layout = BUILib.Layout
 local Widget = BUILib.Widget
 
 Layout.DEFAULT_PADDING = 20
 
-local LIST_GAP = 14
-local SCROLL_LEFT_PAD = 4
-local SCROLL_BOTTOM_PAD = 20
-
 local deferred = {}
 local queued = {}
-local deferFrame = CreateFrame('Frame', 'BUILib_DeferFrame')
+local deferFrame = CreateFrame('Frame')
 deferFrame:Hide()
 
-deferFrame:SetScript('OnUpdate', function(self)
-	local callbacks = deferred
+deferFrame:SetScript('OnUpdate', function()
+	local actions = deferred
 	deferred = {}
-	self:Hide()
+	deferFrame:Hide()
 
-	for _, callback in ipairs(callbacks) do queued[callback] = nil end
-	for _, callback in ipairs(callbacks) do callback() end
+	for _, Action in ipairs(actions) do queued[Action] = nil end
+	for _, Action in ipairs(actions) do Action() end
 end)
 
-function BUILib.Defer(callback)
-	if queued[callback] then return end
-	queued[callback] = true
-	deferred[#deferred + 1] = callback
+-- runs on the next frame, asking twice still runs it once
+function BUILib.Defer(Action)
+	if queued[Action] then return end
+	queued[Action] = true
+	table.insert(deferred, Action)
 	deferFrame:Show()
 end
 
@@ -60,12 +56,12 @@ end
 function ContentMixin:Refresh()
 	if self.refreshing then return end
 
-	local frameHeight = Widget.SafeGetHeight(self.frame) - self.pinnedHeight
+	local frameHeight = self.frame:GetHeight() - self.pinnedHeight
 	if frameHeight < 50 then return end
 	self.refreshing = true
 
 	local rawHeight = self:GetContentHeight()
-	local contentHeight = math.max(rawHeight + SCROLL_BOTTOM_PAD, 100)
+	local contentHeight = math.max(rawHeight + 20, 100)
 	self.child:SetHeight(contentHeight)
 
 	local visibleHeight = frameHeight - 8
@@ -97,98 +93,103 @@ end
 
 function Layout.Add(tab, control, topMargin)
 	if not control.layoutHeight then control:SetWidth(tab.width) end
-	local height = math.floor((control.layoutHeight or control:GetHeight()) + 0.5)
+	local height = math.round(control.layoutHeight or control:GetHeight())
 	Layout.PositionInTab(tab, control, height, topMargin)
 end
 
-function Layout.ItemList(tab, options)
-	options.width = tab.width
-	local list = BUILib.Controls.ItemList(tab.child, options)
-	Layout.PositionInTab(tab, list, 44 + options.height, LIST_GAP)
+function Layout.ItemList(tab, settings)
+	settings.width = tab.width
+	local list = BUILib.Controls.ItemList(tab.child, settings)
+	Layout.PositionInTab(tab, list, 44 + settings.height, 14)
 	return list
 end
 
-function Layout.Page(parent, width)
-	local container = CreateFrame('Frame', nil, parent)
-	container:SetPoint('TOPLEFT', 0, 0)
-	container:SetPoint('BOTTOMRIGHT', 0, 14)
-	container:Hide()
+local function PageFrame(parent)
+	local frame = CreateFrame('Frame', nil, parent)
+	frame:SetPoint('TOPLEFT', 0, 0)
+	frame:SetPoint('BOTTOMRIGHT', 0, 14)
+	frame:Hide()
+	return frame
+end
 
-	local scroll = BUILib.Controls.ScrollFrame(container)
-
-	local pinned = CreateFrame('Frame', nil, container)
-	pinned:SetPoint('TOPLEFT', container, 'TOPLEFT', 0, 0)
-	pinned:SetPoint('TOPRIGHT', container, 'TOPRIGHT', 0, 0)
+local function PinnedStrip(frame)
+	local pinned = CreateFrame('Frame', nil, frame)
+	pinned:SetPoint('TOPLEFT', frame, 'TOPLEFT', 0, 0)
+	pinned:SetPoint('TOPRIGHT', frame, 'TOPRIGHT', 0, 0)
 	pinned:SetHeight(1)
 	pinned:Hide()
+	return pinned
+end
 
-	local wrapper = CreateFrame('Frame', nil, scroll.child)
-	wrapper:SetWidth(width)
-	wrapper:SetHeight(100)
-	wrapper:SetPoint('TOPLEFT', scroll.child, 'TOPLEFT', 0, 0)
+local function PageContent(frame, width)
+	local scroll = BUILib.Controls.ScrollFrame(frame)
+	local child = CreateFrame('Frame', nil, scroll.child)
+	child:SetPoint('TOPLEFT', scroll.child, 'TOPLEFT', 0, 0)
+	child:SetSize(width, 100)
 
-	local content = Layout.ApplyContentMixin({
-		frame = container,
+	return Layout.ApplyContentMixin({
+		frame = frame,
 		scroll = scroll,
-		child = wrapper,
-		pinned = pinned,
+		child = child,
+		pinned = PinnedStrip(frame),
 		pinnedHeight = 0,
 		width = width,
 	})
+end
 
-	local function AnchorScroll()
-		scroll:ClearAllPoints()
-		scroll:SetPoint('TOPLEFT', container, 'TOPLEFT', 0, -content.pinnedHeight)
-		scroll:SetPoint('BOTTOMRIGHT', container, 'BOTTOMRIGHT', 0, 0)
-	end
-	AnchorScroll()
+-- the pinned strip stays put above the part that scrolls
+local function PlaceScroll(content)
+	content.scroll:ClearAllPoints()
+	content.scroll:SetPoint('TOPLEFT', content.frame, 'TOPLEFT', 0, -content.pinnedHeight)
+	content.scroll:SetPoint('BOTTOMRIGHT', content.frame, 'BOTTOMRIGHT', 0, 0)
+end
 
-	function content:SetPinnedHeight(height)
-		self.pinnedHeight = height
-		pinned:SetShown(height > 0)
-		pinned:SetHeight(height > 0 and height or 1)
-		AnchorScroll()
-	end
+local function SetPinnedHeight(content, height)
+	content.pinnedHeight = height
+	content.pinned:SetShown(height > 0)
+	content.pinned:SetHeight(height > 0 and height or 1)
+	PlaceScroll(content)
+end
 
-	local function UpdateWrapperPosition()
-		local containerWidth = container:GetWidth()
-		if containerWidth < 50 or container:GetHeight() < 50 then return end
+local function CenterContent(content)
+	local frameWidth = content.frame:GetWidth()
+	if frameWidth < 50 or content.frame:GetHeight() < 50 then return end
 
-		scroll.child:SetWidth(math.max(containerWidth - 24, width))
-		local indent = math.max(0, (containerWidth - width) / 2 - SCROLL_LEFT_PAD)
-		local pixel = PixelUtil.GetPixelToUIUnitFactor() / wrapper:GetEffectiveScale()
-		wrapper:ClearAllPoints()
-		wrapper:SetPoint('TOPLEFT', scroll.child, 'TOPLEFT', Widget.SnapX(indent - Layout.DEFAULT_PADDING, pixel), 0)
-	end
+	local child, scrollChild = content.child, content.scroll.child
+	scrollChild:SetWidth(math.max(frameWidth - 24, content.width))
+	local indent = math.max(0, (frameWidth - content.width) / 2 - 4)
+	child:ClearAllPoints()
+	child:SetPoint('TOPLEFT', scrollChild, 'TOPLEFT', Widget.SnapX(indent - Layout.DEFAULT_PADDING, Widget.OnePixel(child)), 0)
+end
 
-	local function RefreshContent()
+function Layout.Page(parent, width)
+	local frame = PageFrame(parent)
+	local content = PageContent(frame, width)
+	content.SetPinnedHeight = SetPinnedHeight
+
+	local function Refresh()
 		content:Refresh()
 	end
 
-	container:SetScript('OnSizeChanged', function()
-		UpdateWrapperPosition()
-		if content.refreshing then return end
-		BUILib.Defer(RefreshContent)
+	frame:SetScript('OnSizeChanged', function()
+		CenterContent(content)
+		if not content.refreshing then BUILib.Defer(Refresh) end
+	end)
+	frame:SetScript('OnShow', function()
+		CenterContent(content)
+		BUILib.Defer(Refresh)
 	end)
 
-	container:SetScript('OnShow', function()
-		UpdateWrapperPosition()
-		BUILib.Defer(RefreshContent)
-	end)
-	UpdateWrapperPosition()
+	-- the pinned strip reads this position while the page gets built, even when nothing is on screen yet
+	PlaceScroll(content)
+	CenterContent(content)
+	frame:Show()
 
-	local page = { tabContents = { content }, currentTab = 1 }
-
-	function page:GetTab(index)
-		return self.tabContents[index]
-	end
-
-	function page:SetTab() end
-
-	function page:AutoRefresh()
-		BUILib.Defer(RefreshContent)
-	end
-
-	container:Show()
-	return page
+	return {
+		tabContents = { content },
+		currentTab = 1,
+		GetTab = function(page, index) return page.tabContents[index] end,
+		SetTab = nop,
+		AutoRefresh = function() BUILib.Defer(Refresh) end,
+	}
 end

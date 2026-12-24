@@ -57,11 +57,9 @@ function BUI.NotifyModuleChange(key)
 end
 
 local BUILib = LibStub('BUILib')
-BUI.BUILibClient = BUILib.NewClient('BluUI', {
+BUI.BUILibClient = BUILib.NewClient({
 	getDB = BUI.GetDB,
-	mediaPath = BUI.C.MEDIA_PATH,
 	font = BUI.C.FONT_PATH,
-	default = true,
 })
 BUI.Modals = BUI.BUILibClient.Modals
 BUI.Version = C_AddOns.GetAddOnMetadata(ADDON_NAME, 'Version')
@@ -177,7 +175,6 @@ function Addon:OnInitialize()
 end
 
 function BUI.ReassertBUILib()
-	BUILib.SetDefaultClient(BUI.BUILibClient)
 	BUI.BUILibClient.Colors.RefreshAccent()
 end
 

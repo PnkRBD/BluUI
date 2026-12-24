@@ -1,11 +1,10 @@
 local BUILib = LibStub('BUILib')
-if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
 local Theme = BUILib.Theme
 local Widget = BUILib.Widget
 
 function Controls.SearchBox(parent, placeholder, onSearch, width)
-	local search = Widget.New(parent, 'Frame', nil, { bg = Theme.bg.input, border = Theme.border.input, size = { width, BUILib.ROW_HEIGHT } })
+	local search = Widget.New(parent, 'Frame', { bg = Theme.bg.input, border = Theme.border.input, size = { width, BUILib.ROW_HEIGHT } })
 	local container = search.frame
 
 	local function Highlight()
@@ -41,11 +40,8 @@ function Controls.SearchBox(parent, placeholder, onSearch, width)
 	editBox:SetTextColor(unpack(Theme.text.primary))
 	container.editbox = editBox
 
-	local hint = editBox:CreateFontString(nil, 'OVERLAY')
-	BUILib.WriteFont(hint, BUILib.Font, 12, '')
+	local hint = Controls.Text(editBox, placeholder, 12, Theme.text.muted)
 	hint:SetPoint('LEFT')
-	hint:SetText(placeholder)
-	hint:SetTextColor(unpack(Theme.text.muted))
 
 	editBox:SetScript('OnEnter', Highlight)
 	editBox:SetScript('OnLeave', function()
@@ -62,6 +58,7 @@ function Controls.SearchBox(parent, placeholder, onSearch, width)
 	end)
 
 	clear:SetScript('OnClick', function()
+		-- the text change does the rest
 		editBox:SetText('')
 		editBox:ClearFocus()
 	end)

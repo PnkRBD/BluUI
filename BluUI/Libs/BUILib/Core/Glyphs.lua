@@ -1,9 +1,7 @@
-local BUILib = LibStub("BUILib")
-if not BUILib.__loadChildren then return end
+local BUILib = LibStub('BUILib')
 local Widget = BUILib.Widget
 
-local FILL = 30 / 32
-local EDGE = "CLAMPTOBLACKADDITIVE"
+-- first and last filled pixel across, the same down, then how wide the picture is
 local BOUNDS = {
 	apps = { 2, 29, 2, 29, 32 },
 	bag = { 4, 27, 2, 29, 32 },
@@ -75,36 +73,32 @@ local BOUNDS = {
 	viewfinder = { 2, 29, 2, 29, 32 },
 	x = { 3, 28, 3, 28, 32 },
 }
-local fits = {}
 
-local function Fit(name)
-	local fit = fits[name]
-	if fit ~= nil then return fit end
-	local bounds = BOUNDS[name]
-	fit = false
-	if bounds then
-		local left, right, top, bottom, size = bounds[1], bounds[2], bounds[3], bounds[4], bounds[5]
-		local centerX, centerY = (left + right + 1) / 2, (top + bottom + 1) / 2
-		local half = math.max(right - left + 1, bottom - top + 1) / FILL / 2
-		fit = { (centerX - half) / size, (centerX + half) / size, (centerY - half) / size, (centerY + half) / size }
-	end
-	fits[name] = fit
-	return fit
+local EDGE = 'CLAMPTOBLACKADDITIVE'
+
+-- crops around the drawing so every icon comes out the same size, the longest side fills 30 out of 32
+local function Fit(left, right, top, bottom, size)
+	local half = math.max(right - left + 1, bottom - top + 1) * 32 / 30 / 2
+	local centerX, centerY = (left + right + 1) / 2, (top + bottom + 1) / 2
+	return { (centerX - half) / size, (centerX + half) / size, (centerY - half) / size, (centerY + half) / size }
 end
 
+local fits = {}
+for name, bounds in pairs(BOUNDS) do fits[name] = Fit(unpack(bounds)) end
+
+-- a spell icon comes in as a number
 function Widget.SetGlyph(region, path)
-	local name = type(path) == "string" and path:match("BUILib.Media.([%w_]+)$")
-	local fit = name and Fit(name)
+	local name = type(path) == 'string' and path:match('BUILib.Media.([%w_]+)$')
+	local fit = fits[name]
 	if fit then
 		region:SetTexture(path, EDGE, EDGE)
-		region:SetTexCoord(fit[1], fit[2], fit[3], fit[4])
+		region:SetTexCoord(unpack(fit))
 		region._buiGlyphFit = true
-		return region
+		return
 	end
+
 	region:SetTexture(path)
-	if region._buiGlyphFit then
-		region._buiGlyphFit = nil
-		region:SetTexCoord(0, 1, 0, 1)
-	end
-	return region
+	if not region._buiGlyphFit then return end
+	region._buiGlyphFit = nil
+	region:SetTexCoord(0, 1, 0, 1)
 end

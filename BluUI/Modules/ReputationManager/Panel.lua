@@ -61,7 +61,7 @@ local function ShowRowMenu(row)
 		text = faction.isWatched and 'Stop Watching' or 'Set as Watched (XP Bar)',
 		callback = function() ToggleWatched(faction) end,
 	})
-	Skin.ContextMenu(items, { atCursor = true, width = 220 })
+	Skin.ContextMenu(items, { width = 220 })
 end
 
 local function AddRewardLine(questID)

@@ -1,138 +1,132 @@
-local BUILib = LibStub("BUILib")
-if not BUILib.__loadChildren then return end
+local BUILib = LibStub('BUILib')
 local Controls = BUILib.Controls
 local Layout = BUILib.Layout
+local Widget = BUILib.Widget
 
-local RAIL_WIDTH = 160
-local RAIL_GAP = 32
-local RAIL_SCROLL = 16
+local RAIL = { width = 160, gap = 32, scrollRoom = 16 }
 local SCROLL_PAD = 4
 local BLOCK_GAP = 8
 local BOTTOM_GAP = 24
 
+local function RailScroll(tab, head, width)
+	local scroll = Controls.ScrollFrame(head.frame, width + SCROLL_PAD * 2, 1, width)
+	scroll:ClearAllPoints()
+	scroll:SetPoint('BOTTOM', tab.frame, 'BOTTOM', 0, -SCROLL_PAD)
+	return scroll
+end
+
+-- search results only know tab numbers, this turns them into rail items
+local function TabAdapter(tab, page, rail, ids)
+	local adapter = { tabContents = {}, index = {} }
+	for position, id in ipairs(ids) do
+		adapter.tabContents[position] = tab
+		if type(id) == 'string' then adapter.index[id] = position end
+	end
+
+	function adapter:SetTab(position)
+		local id = ids[position]
+		if type(id) == 'function' then id = id() end
+		page:Select(id or rail.entries[1].item.id)
+	end
+
+	return adapter
+end
+
+-- most panes hand over boards, a few hand over plain frames
+local function StackSections(sections, query)
+	local height = 0
+	for _, section in ipairs(sections) do
+		if section.frame then
+			height = section:Layout(height, query)
+		else
+			section:ClearAllPoints()
+			section:SetPoint('TOPLEFT', 0, -height)
+			height = height + section:GetHeight()
+		end
+	end
+	return height
+end
+
 function Layout.RailPage(tab, shell, spec)
 	local window = shell.window
 	local kit = Layout.TableKit(window)
-	local railWidth = spec.rail.width or RAIL_WIDTH
-	local contentX = railWidth + RAIL_GAP
+	local isTall = spec.rail.tall
+	local railWidth = spec.rail.width or RAIL.width
+	local dividerX = railWidth + math.floor(RAIL.gap / 2)
+	local contentX = railWidth + RAIL.gap
 	local contentWidth = tab.width - contentX
-	local query, current = '', nil
-	local panes = {}
-	local page = {}
-	local adapter
 
-	local tall = spec.rail.tall
-	local block = CreateFrame('Frame', nil, tab.child)
-	block:SetWidth(tab.width)
-	local head, top, Align, headTop, ShowPreview = Layout.PinnedHead(tab, kit, spec, block, spec.placeholder and function(text)
+	local page = {}
+	local panes = {}
+	local query = ''
+	local current
+
+	local head = Layout.PinnedHead(tab, kit, window, spec, spec.placeholder and function(text)
 		query = text
 		page:Resize()
-	end, tall and contentX)
-	local tabPadding = tab.topPadding or Layout.DEFAULT_PADDING
-	local blockGap = spec.plain and -tabPadding or BLOCK_GAP
-	local padding = tabPadding + blockGap
-	local contentTop = top + padding
-	local railTop = tall and (headTop + padding) or contentTop
+	end, isTall and contentX)
+	local blockGap = spec.plain and -Layout.DEFAULT_PADDING or BLOCK_GAP
+	local padding = Layout.DEFAULT_PADDING + blockGap
 
-	local railScroll = Controls.ScrollFrame(head, railWidth + SCROLL_PAD * 2, 1, railWidth)
-	railScroll:ClearAllPoints()
-	railScroll:SetPoint('TOPLEFT', -SCROLL_PAD, -(railTop - SCROLL_PAD))
-	railScroll:SetPoint('BOTTOM', tab.frame, 'BOTTOM', 0, -SCROLL_PAD)
-	local rail = Layout.Rail(window, railScroll.child, railWidth - RAIL_SCROLL, {
+	local railScroll = RailScroll(tab, head, railWidth)
+	local rail = Layout.Rail(window, railScroll.child, railWidth - RAIL.scrollRoom, {
 		style = spec.rail.style,
 		groups = spec.rail.groups,
 		isDone = spec.rail.isDone,
 		onSelect = function(item) page:Select(item.id) end,
 	})
 	rail.frame:SetPoint('TOPLEFT')
-	railScroll:SetChildHeight(rail.height)
 
-	if spec.tabs then
-		local index, contents = {}, {}
-		for position, id in ipairs(spec.tabs) do
-			if type(id) == 'string' then index[id] = position end
-			contents[position] = tab
-		end
-		adapter = { tabContents = contents, index = index }
-		function adapter:SetTab(position)
-			local id = spec.tabs[position]
-			if type(id) == 'function' then id = id() end
-			page:Select(id or rail.entries[1].item.id)
-		end
-		page.adapter = adapter
-	end
+	local divider = window:Fill(head.frame, 'rule', 'ARTWORK')
+	divider:SetPoint('LEFT', head.frame, 'LEFT', dividerX, 0)
+	divider:SetPoint('BOTTOM', tab.frame, 'BOTTOM')
+	Widget.HairlineWidth(divider)
 
-	local divider = window:Fill(head, 'rule', 'ARTWORK')
-	divider:SetPoint('TOP', head, 'TOP', 0, tall and 0 or -contentTop)
-	divider:SetPoint('LEFT', head, 'LEFT', railWidth + math.floor(RAIL_GAP / 2), 0)
-	divider:SetPoint('BOTTOM', tab.frame, 'BOTTOM', 0, 0)
-	BUILib.Widget.HairlineWidth(divider)
-
-	local blocker
-	local function PlaceBlocker()
-		blocker:SetPoint('TOPLEFT', head, 'TOPLEFT', railWidth + math.floor(RAIL_GAP / 2) + 1, -(contentTop - SCROLL_PAD))
-	end
-
-	local function FitPreview()
-		local preview = spec.preview
-		if not preview or not preview.shown then return end
-		contentTop = ShowPreview(preview.shown(current)) + padding
-		if not tall then
-			railScroll:SetPoint('TOPLEFT', -SCROLL_PAD, -(contentTop - SCROLL_PAD))
-			divider:SetPoint('TOP', head, 'TOP', 0, -contentTop)
-		end
-		if blocker then PlaceBlocker() end
-	end
-
-	local content = CreateFrame('Frame', nil, block)
+	local content = CreateFrame('Frame', nil, head.block)
 	content:SetPoint('TOPLEFT', contentX, 0)
 	content:SetSize(contentWidth, 1)
 
-	local function Place()
-		local height = 0
-		if current then
-			for _, section in ipairs(panes[current.id].sections) do
-				if section.frame then
-					height = section:Layout(height, query)
-				else
-					section:ClearAllPoints()
-					section:SetPoint('TOPLEFT', 0, -height)
-					height = height + section:GetHeight()
-				end
-			end
-		end
-		content:SetHeight(math.max(1, height))
-		return height + BOTTOM_GAP
+	local blocker
+	local headHeight = head.height
+
+	-- a tall rail starts beside the preview, a normal one under it
+	local function PlaceUnderHead()
+		local top = headHeight + padding
+		local railTop = isTall and head.shortHeight + padding or top
+		railScroll:SetPoint('TOPLEFT', -SCROLL_PAD, -(railTop - SCROLL_PAD))
+		divider:SetPoint('TOP', head.frame, 'TOP', 0, isTall and 0 or -top)
+		if blocker then blocker:SetPoint('TOPLEFT', head.frame, 'TOPLEFT', dividerX + 1, -(top - SCROLL_PAD)) end
+	end
+	PlaceUnderHead()
+
+	local function BuildPane(id)
+		local frame = CreateFrame('Frame', nil, content)
+		frame:SetAllPoints()
+		frame:Hide()
+		panes[id] = { frame = frame, sections = spec.build(kit, shell, frame, contentWidth, current, page) }
 	end
 
 	function page:Resize()
-		local height = Place()
-		block:SetHeight(height)
-		block.layoutHeight = height
-		BUILib.Defer(function()
-			Align()
-			tab:Refresh()
-		end)
+		local height = StackSections(panes[current.id].sections, query)
+		content:SetHeight(math.max(1, height))
+		head.FitBlock(height + BOTTOM_GAP)
 	end
 
 	function page:Select(id)
-		local previous = current and panes[current.id]
-		if previous then previous.frame:Hide() end
+		if current and panes[current.id] then panes[current.id].frame:Hide() end
 		if not current or current.id ~= id then tab.scroll:ScrollToTop() end
+
 		current = rail.byID[id].item
-		if adapter then adapter.currentTab = adapter.index[id] end
+		if self.adapter then self.adapter.currentTab = self.adapter.index[id] end
 		rail:Select(id)
 		railScroll:SetChildHeight(rail.height)
-		FitPreview()
-		local pane = panes[id]
-		if not pane then
-			local frame = CreateFrame('Frame', nil, content)
-			frame:SetAllPoints()
-			frame:Hide()
-			pane = { frame = frame, sections = spec.build(kit, shell, frame, contentWidth, current, page) }
-			panes[id] = pane
+		if spec.preview and spec.preview.shown then
+			headHeight = head.ShowPreview(spec.preview.shown(current))
+			PlaceUnderHead()
 		end
-		pane.frame:Show()
+
+		if not panes[id] then BuildPane(id) end
+		panes[id].frame:Show()
 		self:Resize()
 	end
 
@@ -142,33 +136,35 @@ function Layout.RailPage(tab, shell, spec)
 	end
 
 	function page:RebuildCurrent()
-		if current then self:Rebuild(current.id) end
+		self:Rebuild(current.id)
 	end
 
+	-- no id means every pane
 	function page:Rebuild(id)
 		for paneID, pane in pairs(panes) do
-			if id == nil or paneID == id then
+			if not id or paneID == id then
 				pane.frame:Hide()
 				pane.frame:SetParent(nil)
 				panes[paneID] = nil
 			end
 		end
-		if current and (id == nil or current.id == id) then self:Select(current.id) end
+		if not id or current.id == id then self:Select(current.id) end
 	end
 
 	function page:Reset()
 		self:Select(rail.entries[1].item.id)
 	end
 
+	if spec.tabs then page.adapter = TabAdapter(tab, page, rail, spec.tabs) end
 	tab.frame:GetParent().railPage = page
 	page:Select(spec.rail.selected or rail.entries[1].item.id)
+
+	-- asks about the current item, so it needs one first
 	if spec.disabled then
-		blocker = Layout.DisableWhen(window, function() return spec.disabled(current) end, head, { block })
-		PlaceBlocker()
+		blocker = Layout.DisableWhen(window, function() return spec.disabled(current) end, head.frame, { head.block })
 		blocker:SetPoint('BOTTOMRIGHT', tab.frame, 'BOTTOMRIGHT')
+		PlaceUnderHead()
 	end
-	Layout.Add(tab, block, blockGap)
-	Align()
-	tab:Refresh()
+	head.AddBlock(blockGap)
 	return page
 end

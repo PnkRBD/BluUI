@@ -1,11 +1,11 @@
 local BUILib = LibStub('BUILib')
-if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
 local Theme = BUILib.Theme
 local Widget = BUILib.Widget
 
 local MINUS_SIGN = '\226\136\146'
 
+-- one minus sign and only at the front
 local function CleanTypedNumber(editBox, userInput)
 	if not userInput then return end
 
@@ -18,7 +18,7 @@ function Controls.Stepper(parent, value, minValue, maxValue, step, onChange, wid
 	local container = CreateFrame('Frame', nil, Widget.Unwrap(parent))
 	container:SetSize(width, height)
 
-	local field = Widget.New(container, 'Frame', nil, { bg = Theme.bg.input, border = Theme.border.input }).frame
+	local field = Widget.New(container, 'Frame', { bg = Theme.bg.input, border = Theme.border.input }).frame
 	field:SetAllPoints()
 	field:EnableMouse(true)
 
@@ -52,11 +52,8 @@ function Controls.Stepper(parent, value, minValue, maxValue, step, onChange, wid
 		button:SetScript('OnEnter', ButtonEnter)
 		button:SetScript('OnLeave', ButtonLeave)
 
-		local label = button:CreateFontString(nil, 'OVERLAY')
-		BUILib.WriteFont(label, BUILib.Font, 13, '')
+		local label = Controls.Text(button, text, 13, Theme.text.primary)
 		label:SetPoint('CENTER')
-		label:SetText(text)
-		label:SetTextColor(unpack(Theme.text.primary))
 
 		return button
 	end
@@ -106,8 +103,6 @@ function Controls.Stepper(parent, value, minValue, maxValue, step, onChange, wid
 		valueBox:ClearFocus()
 		ShowValue()
 	end)
-
-	function container:GetValue() return value end
 
 	function container:SetValue(newValue)
 		value = newValue

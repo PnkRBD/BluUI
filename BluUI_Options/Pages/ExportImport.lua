@@ -40,7 +40,7 @@ local PANE_IDS = { 'profiles', 'transfer', 'addons', 'specs' }
 local Window, RebuildPage = BUI.OptionsKit.Window, BUI.OptionsKit.RebuildPage
 
 local function ToastOptions()
-    return { style = 'bar', position = 'bottom', parent = Window().frame }
+    return { style = 'bar', parent = Window().frame }
 end
 
 local function Notify(title, message)
