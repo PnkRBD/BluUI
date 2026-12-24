@@ -70,54 +70,12 @@ local FACTION_COLORS = { [FACTION_HORDE] = { 0.95, 0.38, 0.38 }, [FACTION_ALLIAN
 local GUILD_COLOR = { 0.72, 0.62, 1 }
 local AWAY_COLOR = { 1, 0.62, 0.25 }
 
-local PAGE_GROUPS = {
-	{ title = 'General', items = {
-		{ id = 'text', label = 'Font', icon = 'text' },
-		{ id = 'panel', label = 'Colors', icon = 'palette' },
-		{ id = 'position', label = 'Anchors', icon = 'location' },
-		{ id = 'content', label = 'Content', icon = 'party' },
-	} },
-}
--- these share one page, everything else has its own
-local CONTENT = { 'health', 'units', 'lines' }
-local HEALTH_CHOICES = {
-	{ value = 'name', text = 'Next to the name' },
-	{ value = 'bottom', text = 'Bottom line' },
-	{ value = 'off', text = 'Off' },
-}
-local CLASS_ICON_CHOICES = {
-	{ value = 'corner', text = 'In the corner' },
-	{ value = 'name', text = 'Before the name' },
-	{ value = 'off', text = 'Off' },
-}
-local SHOW_CHOICES = {
-	{ value = 'always', text = 'Show' },
-	{ value = 'shift', text = 'Hold Shift' },
-	{ value = 'never', text = 'Hide' },
-}
-local WORLD_CHOICES = {
-	{ value = 'default', text = 'Game default' },
-	{ value = 'cursor', text = 'At the cursor' },
-	{ value = 'cursorLeft', text = 'Left of the cursor' },
-	{ value = 'cursorRight', text = 'Right of the cursor' },
-}
-local WHERE_CHOICES = CopyTable(WORLD_CHOICES)
-table.insert(WHERE_CHOICES, { value = 'beside', text = 'Next to it' })
-local KINDS = {
-	{ key = 'world', label = 'In the world', about = 'Players, creatures and objects like feasts you point at' },
-	{ key = 'units', label = 'Unit frames', about = 'Player, target, party and raid frames' },
-	{ key = 'actions', label = 'Action bars', about = 'Spells and items on your bars' },
-	{ key = 'bags', label = 'Bags and bank', about = 'Items in your bags and bank' },
-	{ key = 'cdm', label = 'Cooldown Manager', about = 'Icons and bars in the cooldown manager' },
-}
-
 local context = Skin.Define(SKIN_ID, {
 	name = 'Tooltips',
 	description = 'Game tooltips for items, spells, units and links: dark shell, thin border, window font, flat health bar.',
 	icon = 'Interface/Icons/INV_Misc_Note_01',
 	page = SKIN_ID,
 })
-context.info.rail = { groups = PAGE_GROUPS }
 local Enabled, Guard = context.Enabled, context.Guard
 
 -- everything we know about a tooltip stays in here, a field on the tooltip itself taints it
@@ -130,18 +88,23 @@ local fonts = {}
 local isMuted = false
 
 local Tooltip, Unit, Place = {}, {}, {}
+-- the options page paints its samples with these
+BUI.TooltipSkin = Tooltip
+Tooltip.WINDOW_FONT, Tooltip.ROLE_NAMES = WINDOW_FONT, ROLE_NAMES
+Tooltip.CORNER_ICON, Tooltip.INLINE_ICON_SIZE = CORNER_ICON, INLINE_ICON_SIZE
+Tooltip.COLORS = { reaction = REACTION_COLORS, level = LEVEL_COLORS, faction = FACTION_COLORS, guild = GUILD_COLOR, away = AWAY_COLOR }
 
 local function Settings()
 	return BUI.GetDB().skinning.tooltipSettings
 end
 
-local function FillColor()
+function Tooltip.FillColor()
 	local settings = Settings()
 	local color = settings.backgroundColor or Skin.PALETTE.panel
 	return color[1], color[2], color[3], settings.opacity / 100
 end
 
-local function EdgeColor(frame)
+function Tooltip.EdgeColor(frame)
 	local settings = Settings()
 	if not settings.border then return 0, 0, 0, 0 end
 	local tint = tints[frame]
@@ -171,7 +134,7 @@ end
 local function PaintEdges(frame)
 	local shell = shells[frame]
 	if not shell then return end
-	local red, green, blue, alpha = EdgeColor(frame)
+	local red, green, blue, alpha = Tooltip.EdgeColor(frame)
 	for _, edge in ipairs(shell.edges) do edge:SetColorTexture(red, green, blue, alpha) end
 end
 
@@ -183,7 +146,7 @@ local function PaintShell(frame)
 	bottom:SetHeight(pixel)
 	left:SetWidth(pixel)
 	right:SetWidth(pixel)
-	shell.fill:SetColorTexture(FillColor())
+	shell.fill:SetColorTexture(Tooltip.FillColor())
 	PaintEdges(frame)
 end
 
@@ -734,7 +697,7 @@ function Tooltip.OnCompare(manager)
 	end
 end
 
-local function FontPath()
+function Tooltip.FontPath()
 	local name = Settings().font
 	if name == BUI.C.GLOBAL_OPTION then return BUI.GetGlobalFont() end
 	return name ~= WINDOW_FONT and BUI.FetchFont(name) or BUI.WindowFont()
@@ -742,7 +705,7 @@ end
 
 function Tooltip.DressFonts()
 	local settings = Settings()
-	local path = FontPath()
+	local path = Tooltip.FontPath()
 	-- small plain text goes blurry with slug
 	local Write = settings.fontOutline and Pixel.SetFont or Pixel.SetPlainFont
 	for name, sizeKey in pairs(FONT_SIZES) do
@@ -805,8 +768,8 @@ function Tooltip.DressAuras()
 			edgeFile = BUI.C.FALLBACK_TEXTURE,
 			edgeSize = Pixel.PixelSizeFor(UIParent, 1),
 		},
-		centerColor = CreateColor(FillColor()),
-		borderColor = CreateColor(EdgeColor()),
+		centerColor = CreateColor(Tooltip.FillColor()),
+		borderColor = CreateColor(Tooltip.EdgeColor()),
 	})
 end
 
@@ -867,152 +830,3 @@ Skin.OnToggle(SKIN_ID, function(isEnabled)
 end)
 Painter.OnRepaint('Tooltips', Tooltip.Repaint)
 Pixel.OnScaleChange('Tooltips', Tooltip.Repaint)
-
-local Boards = {}
-
-local function Bind(settings, factory, key)
-	return {
-		get = function() return settings[key] end,
-		set = function(value) settings[key] = value end,
-		default = function() return factory[key] end,
-	}
-end
-
-local function BindColor(settings, key, role, hasOpacity)
-	local function Read(color)
-		return color[1], color[2], color[3], hasOpacity and color[4] or 1
-	end
-	return {
-		kind = 'colorbox',
-		opacity = hasOpacity,
-		get = function() return Read(settings[key] or Skin.PALETTE[role]) end,
-		set = function(red, green, blue, alpha) settings[key] = { red, green, blue, hasOpacity and alpha or nil } end,
-		default = function() return Read(Skin.PALETTE[role]) end,
-	}
-end
-
-function Boards.text(NewBoard, settings, factory)
-	local fontItems = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
-	table.insert(fontItems, 1, { value = WINDOW_FONT, text = 'Window font' })
-
-	local function SizeRow(board, label, about, key)
-		board:AddTools(label, about, {
-			Mixin(Bind(settings, factory, key), { slot = 'box', compact = true, min = 8, max = 24, step = 1 }),
-		}, Guard(Tooltip.DressFonts))
-	end
-
-	local board = NewBoard('Font')
-	board:AddTools('Font', 'Typeface and outline', {
-		{ icon = 'text', title = 'Font', options = {
-			Mixin(Bind(settings, factory, 'font'), { label = 'Font', entries = fontItems }),
-			Mixin(Bind(settings, factory, 'fontOutline'), { label = 'Outlined text' }),
-		} },
-	}, Guard(Tooltip.DressFonts))
-	SizeRow(board, 'Large text', 'The name at the top of a tooltip', 'titleSize')
-	SizeRow(board, 'Normal text', 'Everything under the name', 'fontSize')
-	SizeRow(board, 'Small text', 'Small print, like the last line of the queue tooltip', 'smallSize')
-	board:AddTools('Scale', 'Size of the whole tooltip, in percent', {
-		Mixin(Bind(settings, factory, 'scale'), { slot = 'box', compact = true, min = 50, max = 200, step = 5 }),
-	}, Guard(Tooltip.Repaint))
-	return board
-end
-
-function Boards.panel(NewBoard, settings, factory)
-	local Repaint = Guard(Tooltip.Repaint)
-	local function HasNoBorder()
-		return not settings.border
-	end
-
-	local board = NewBoard('Colors')
-	board:AddTools('Background color', 'The box behind the text', { BindColor(settings, 'backgroundColor', 'panel') }, Repaint)
-	board:AddTools('Background opacity', 'Lower shows more of the game through it', {
-		Mixin(Bind(settings, factory, 'opacity'), { slot = 'box', compact = true, min = 0, max = 100, step = 1 }),
-	}, Repaint)
-	board:AddTools('Border', 'A thin line around the tooltip', { Bind(settings, factory, 'border') }, Repaint)
-	board:AddTools('Color', 'The color of that line', {
-		nested = true,
-		disabled = HasNoBorder,
-		BindColor(settings, 'borderColor', 'edge', true),
-	}, Repaint)
-	board:AddTools('Item quality', 'Items use their quality color', { nested = true, disabled = HasNoBorder, Bind(settings, factory, 'qualityBorder') })
-	board:AddTools('Class color', 'Players use their class color', { nested = true, disabled = HasNoBorder, Bind(settings, factory, 'classBorder') })
-	return board
-end
-
-function Boards.health(NewBoard, settings, factory)
-	local board = NewBoard('Health')
-	board:AddTools('Health text', 'Where the percent shows', { Mixin(Bind(settings, factory, 'healthText'), { entries = HEALTH_CHOICES }) })
-	return board
-end
-
-function Boards.units(NewBoard, settings, factory)
-	local board = NewBoard('Unit info')
-	board:AddTools('Class icon', "An icon for the player's class", { Mixin(Bind(settings, factory, 'classIcon'), { entries = CLASS_ICON_CHOICES }) })
-
-	-- two to a row
-	local spare
-	local function Switch(label, about, key)
-		local half = spare
-		if half then
-			spare = nil
-		else
-			half, spare = board:AddHalves()
-		end
-		board:AddTools(label, about, { half = half, Bind(settings, factory, key) })
-	end
-	Switch('Spec icon', 'The spec icon at the start of the spec line', 'specIcon')
-	Switch('Class colour names', 'Player names in their class colour', 'classNames')
-	Switch('Colored lines', 'Creature names by friend or foe, guild, spec and level in color', 'lineColors')
-	Switch('Faction colour', 'Horde in red, Alliance in blue', 'factionColors')
-	Switch('Away and busy tags', '<AFK> or <DND> after the name', 'awayTags')
-	Switch('Target', 'Who the unit is targeting, in their class colour', 'showTarget')
-	Switch('Targeted by', 'Who in your group or raid is targeting the unit', 'showTargetedBy')
-	Switch('Role', 'Tank, healer or damage for people in your group', 'showRole')
-	Switch('Guild rank', "The player's rank beside their guild", 'showGuildRank')
-	Switch('Player titles', 'Show titles in player names. Off shows the plain name', 'showTitles')
-	Switch('Mount', 'What a player is riding, and whether you have it', 'showMount')
-	Switch('Mythic+ score', 'Their Mythic+ rating this season, in its rarity color', 'showMythicScore')
-	return board
-end
-
-function Boards.lines(NewBoard, settings, factory)
-	local board = NewBoard('IDs')
-	board:AddTools('Show IDs', 'The item, spell, NPC, quest, currency, mount or achievement ID', { Bind(settings, factory, 'showIDs') })
-	return board
-end
-
-function Boards.position(NewBoard, settings, factory)
-	local board = NewBoard('Anchors')
-	board:AddTools('Offset', 'How far from the cursor, for Left or Right of the cursor and Next to it', {
-		{ tooltip = 'Offset', title = 'Offset', options = {
-			Mixin(Bind(settings, factory, 'cursorOffsetX'), { label = 'Horizontal', min = -100, max = 100, step = 1 }),
-			Mixin(Bind(settings, factory, 'cursorOffsetY'), { label = 'Vertical', min = -100, max = 100, step = 1 }),
-		} },
-	})
-
-	local function AddRow(kind, state, showKey, whereKey)
-		local placement, shipped = settings.placement[kind.key], factory.placement[kind.key]
-		board:AddTools(kind.label .. state, kind.about, {
-			Mixin(Bind(placement, shipped, showKey), { entries = SHOW_CHOICES }),
-			Mixin(Bind(placement, shipped, whereKey), { entries = kind.key == 'world' and WORLD_CHOICES or WHERE_CHOICES }),
-		})
-	end
-	for _, kind in ipairs(KINDS) do
-		AddRow(kind, ', out of combat', 'show', 'where')
-		AddRow(kind, ', in combat', 'combatShow', 'combatWhere')
-	end
-	return board
-end
-
-function context.info.buildBoards(ui, parent, width, item)
-	local settings = Settings()
-	local function NewBoard(title)
-		return BUI.ResetLinkBoard(ui, ui.Board(parent, width, { compact = true, title = title }), 'Reset all')
-	end
-
-	local boards = {}
-	for index, id in ipairs(item.id == 'content' and CONTENT or { item.id }) do
-		boards[index] = Boards[id](NewBoard, settings, BUI.FactoryOf(settings))
-	end
-	return boards
-end
