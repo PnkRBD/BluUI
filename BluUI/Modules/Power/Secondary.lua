@@ -145,7 +145,6 @@ end
 
 function Secondary.GetConfigsForClass() return classResources end
 function Secondary.ClassHasSecondary() return classResources[1] ~= nil end
-function Secondary.GetEditPreview() return previewID end
 
 local function FindResource(id)
 	for _, resource in ipairs(classResources) do
@@ -566,11 +565,6 @@ function Secondary.Apply()
 	Update()
 	BUI.Dragging.SetLocked(frame, settings.locked)
 	frame:Show()
-end
-
-function Secondary.Toggle(isOn)
-	GetDB().enabled = isOn
-	Secondary.Apply()
 end
 
 function Secondary.SetEditPreview(id)

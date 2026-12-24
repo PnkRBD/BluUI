@@ -185,6 +185,8 @@ end
 
 local function OnWorld()
 	ClassPowers.UpdateSpecID()
+	-- the spec isn't always known at login
+	if ClassPowers.IsPrimaryOff() then return Primary.Apply() end
 	Style()
 	ShowForForm()
 	-- not everything is in yet, do it once more when the first auras show up
@@ -215,7 +217,7 @@ end
 
 function Primary.Apply()
 	local settings = GetDB()
-	if not settings.enabled or settings.source == 'none' or not BUI.IsModuleEnabled('power') then return Disable() end
+	if not settings.enabled or ClassPowers.IsPrimaryOff() or not BUI.IsModuleEnabled('power') then return Disable() end
 
 	Build()
 	WatchEvents()
@@ -225,11 +227,6 @@ function Primary.Apply()
 	Prediction.SetActive(prediction, settings.barMode and settings.showPrediction)
 	BUI.Dragging.SetLocked(frame, settings.locked)
 	ShowForForm()
-end
-
-function Primary.Toggle(isOn)
-	GetDB().enabled = isOn
-	Primary.Apply()
 end
 
 function Primary.SetLocked(locked)

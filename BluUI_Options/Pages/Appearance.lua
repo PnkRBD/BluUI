@@ -319,8 +319,3 @@ function BUI.AppearancePage.Sections(ui, _, parent, width)
 	for _, group in ipairs(BUI.Colors.BuildCards()) do AddGameColors(board, group) end
 	return { board }
 end
-
-function BUI.OpenAppearance()
-	BUI.PageEngine.Show()
-	BUI.PageEngine.NavigateToTab('settings', 'appearance')
-end
