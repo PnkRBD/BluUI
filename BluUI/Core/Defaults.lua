@@ -589,7 +589,9 @@ BUI.Defaults = {
 			},
 			tooltipSettings = {
 				font = 'LIBRARY',
+				titleSize = 12,
 				fontSize = 11,
+				smallSize = 10,
 				fontOutline = false,
 				opacity = 97,
 				border = true,

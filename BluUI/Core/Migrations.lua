@@ -1,6 +1,6 @@
 local _, BUI = ...
 
-local PROFILE_MIGRATION_VERSION = 46
+local PROFILE_MIGRATION_VERSION = 47
 
 local SECTIONS = { 'party', 'raid' }
 local UNITS = { 'player', 'target', 'targettarget', 'focus', 'focustarget', 'pet', 'boss', 'arena', 'party' }
@@ -789,6 +789,15 @@ end)
 Step('_oneDatatextSwitch', function(profile)
 	if profile.datatextEnabled == false then Claim(profile, 'modules').datatext = false end
 	profile.datatextEnabled = nil
+end)
+
+-- one size used to set all three
+Step('_tooltipTextSizes', function(profile)
+	local tooltip = Child(Child(profile, 'skinning'), 'tooltipSettings')
+	if not tooltip or not tooltip.fontSize then return end
+
+	tooltip.titleSize = tooltip.fontSize + 1
+	tooltip.smallSize = tooltip.fontSize - 1
 end)
 
 local function RunStep(step, profile, general)

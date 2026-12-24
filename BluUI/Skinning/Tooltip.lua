@@ -17,7 +17,7 @@ local TOOLTIPS = {
 	'QueueStatusFrame',
 }
 local SCALED_TOOLTIPS = { 'GameTooltip', 'ShoppingTooltip1', 'ShoppingTooltip2', 'ItemRefTooltip', 'ItemRefShoppingTooltip1', 'ItemRefShoppingTooltip2', 'QueueStatusFrame' }
-local FONT_STEPS = { GameTooltipHeaderText = 1, GameTooltipText = 0, GameTooltipTextSmall = -1 }
+local FONT_SIZES = { GameTooltipHeaderText = 'titleSize', GameTooltipText = 'fontSize', GameTooltipTextSmall = 'smallSize' }
 -- the queue pop-up on the minimap eye writes its own text
 local QUEUE_FONTS = {
 	Title = { ours = 'GameTooltipHeaderText', blizzard = 'GameFontHighlightLarge' },
@@ -75,13 +75,11 @@ local PAGE_GROUPS = {
 		{ id = 'text', label = 'Font', icon = 'text' },
 		{ id = 'panel', label = 'Colors', icon = 'palette' },
 		{ id = 'position', label = 'Anchors', icon = 'location' },
-	} },
-	{ title = 'Content', items = {
-		{ id = 'health', label = 'Health', icon = 'plus' },
-		{ id = 'units', label = 'Unit info', icon = 'party' },
-		{ id = 'lines', label = 'IDs', icon = 'textbar' },
+		{ id = 'content', label = 'Content', icon = 'party' },
 	} },
 }
+-- these share one page, everything else has its own
+local CONTENT = { 'health', 'units', 'lines' }
 local HEALTH_CHOICES = {
 	{ value = 'name', text = 'Next to the name' },
 	{ value = 'bottom', text = 'Bottom line' },
@@ -747,14 +745,14 @@ function Tooltip.DressFonts()
 	local path = FontPath()
 	-- small plain text goes blurry with slug
 	local Write = settings.fontOutline and Pixel.SetFont or Pixel.SetPlainFont
-	for name, step in pairs(FONT_STEPS) do
+	for name, sizeKey in pairs(FONT_SIZES) do
 		local font = _G[name]
 		if not fonts[name] then
 			local file, size, flags = font:GetFont()
 			fonts[name] = { file = file, size = size, flags = flags, shadow = { font:GetShadowColor() } }
 		end
 		font:SetShadowColor(0, 0, 0, 0)
-		Write(font, path, settings.fontSize + step, settings.fontOutline and 'OUTLINE' or '')
+		Write(font, path, settings[sizeKey], settings.fontOutline and 'OUTLINE' or '')
 	end
 end
 
@@ -897,14 +895,22 @@ function Boards.text(NewBoard, settings, factory)
 	local fontItems = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
 	table.insert(fontItems, 1, { value = WINDOW_FONT, text = 'Window font' })
 
+	local function SizeRow(board, label, about, key)
+		board:AddTools(label, about, {
+			Mixin(Bind(settings, factory, key), { slot = 'box', compact = true, min = 8, max = 24, step = 1 }),
+		}, Guard(Tooltip.DressFonts))
+	end
+
 	local board = NewBoard('Font')
-	board:AddTools('Font', 'Typeface, size and outline', {
-		{ icon = 'text', tooltip = 'Font, size and outline', title = 'Font', options = {
+	board:AddTools('Font', 'Typeface and outline', {
+		{ icon = 'text', title = 'Font', options = {
 			Mixin(Bind(settings, factory, 'font'), { label = 'Font', entries = fontItems }),
-			Mixin(Bind(settings, factory, 'fontSize'), { label = 'Size', min = 9, max = 18, step = 1 }),
 			Mixin(Bind(settings, factory, 'fontOutline'), { label = 'Outlined text' }),
 		} },
 	}, Guard(Tooltip.DressFonts))
+	SizeRow(board, 'Large text', 'The name at the top of a tooltip', 'titleSize')
+	SizeRow(board, 'Normal text', 'Everything under the name', 'fontSize')
+	SizeRow(board, 'Small text', 'Small print, like the last line of the queue tooltip', 'smallSize')
 	board:AddTools('Scale', 'Size of the whole tooltip, in percent', {
 		Mixin(Bind(settings, factory, 'scale'), { slot = 'box', compact = true, min = 50, max = 200, step = 5 }),
 	}, Guard(Tooltip.Repaint))
@@ -1003,5 +1009,10 @@ function context.info.buildBoards(ui, parent, width, item)
 	local function NewBoard(title)
 		return BUI.ResetLinkBoard(ui, ui.Board(parent, width, { compact = true, title = title }), 'Reset all')
 	end
-	return { Boards[item.id](NewBoard, settings, BUI.FactoryOf(settings)) }
+
+	local boards = {}
+	for index, id in ipairs(item.id == 'content' and CONTENT or { item.id }) do
+		boards[index] = Boards[id](NewBoard, settings, BUI.FactoryOf(settings))
+	end
+	return boards
 end
