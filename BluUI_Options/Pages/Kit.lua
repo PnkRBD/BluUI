@@ -130,6 +130,15 @@ function Kit.MenuItems(entries, current, onPick)
 	return items
 end
 
+-- two to a row, one on its own gets all of it
+function Kit.AddRow(board, options, after)
+	local first, second = unpack(options)
+	local left, right
+	if second then left, right = board:AddHalves() end
+	board:AddTools(first.label, first.tip, { half = left, disabled = first.disabled, first }, after)
+	if second then board:AddTools(second.label, second.tip, { half = right, disabled = second.disabled, second }, after) end
+end
+
 -- how many characters are on a profile, and if you are one of them
 function Kit.ProfileUsers(name)
 	local count = 0

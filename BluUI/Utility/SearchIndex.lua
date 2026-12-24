@@ -204,8 +204,11 @@ local ENTRIES = {
 	{ label = 'Blacklist', page = 'auras', tab = 2, panel = 'Blacklist', keywords = 'gcd spell ignore blacklist add a spell' },
 
 	{ label = 'Accent', page = 'settings', tab = 1, panel = 'Accent', keywords = 'theme color accent class palette custom' },
-	{ label = 'Reset links', page = 'settings', tab = 7, panel = 'Theme', keywords = 'theme reset link text color colour' },
-	{ label = 'Blizzard windows', page = 'settings', tab = 7, panel = 'Theme', keywords = 'skin skins blizzard game windows background border lines titles text labels color colour' },
+	{ label = 'Theme', page = 'settings', tab = 7, panel = 'Theme', keywords = 'theme preset saved save import export glass solid black window size scale separators dotted lines' },
+	{ label = 'Window fonts', page = 'settings', tab = 7, panel = 'Fonts', keywords = 'theme font typeface titles descriptions hints controls' },
+	{ label = 'Window colors', page = 'settings', tab = 7, panel = 'Surfaces', keywords = 'theme color colour page sidebar panels cards lines dots inputs opacity see through transparent' },
+	{ label = 'Reset links', page = 'settings', tab = 7, panel = 'Text', keywords = 'theme reset link text color colour' },
+	{ label = 'Blizzard windows', page = 'settings', tab = 7, panel = 'Blizzard windows', keywords = 'skin skins blizzard game windows background border lines titles text labels color colour' },
 	{ label = 'Bar texture', page = 'settings', tab = 1, panel = 'Bars', keywords = 'global bar texture statusbar' },
 	{ label = 'Dead background', page = 'settings', tab = 1, panel = 'Bars', keywords = 'dead background color raid frames unit frames' },
 	{ label = 'Font', page = 'settings', tab = 1, panel = 'Text', keywords = 'global font typeface every module' },

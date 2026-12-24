@@ -297,36 +297,16 @@ Layout.ExtendKit(function(kit, window)
 		return button
 	end
 
-	local function SwatchFrame(frameType, parent, size)
-		local swatch = CreateFrame(frameType, nil, parent)
-		swatch:SetSize(size, size)
-		kit.Fill(swatch, 'rule', 'ARTWORK'):SetAllPoints()
-		return swatch
-	end
-
-	local function SwatchColor(swatch)
-		local color = swatch:CreateTexture(nil, 'ARTWORK', nil, 1)
-		color:SetTexture(Widget.WHITE)
-		return color
-	end
-
 	function kit.Swatch(parent, size, onClick)
-		local swatch = SwatchFrame('Button', parent, size)
+		local swatch = CreateFrame('Button', nil, parent)
+		swatch:SetSize(size, size)
 		swatch:SetScript('OnClick', onClick)
-		swatch.fill = SwatchColor(swatch)
+		kit.Fill(swatch, 'rule', 'ARTWORK'):SetAllPoints()
+
+		swatch.fill = swatch:CreateTexture(nil, 'ARTWORK', nil, 1)
+		swatch.fill:SetTexture(Widget.WHITE)
 		Widget.PixelPoint(swatch.fill, 'TOPLEFT', nil, nil, 1, -1)
 		Widget.PixelPoint(swatch.fill, 'BOTTOMRIGHT', nil, nil, -1, 1)
-		return swatch
-	end
-
-	function kit.SplitSwatch(parent, size)
-		local swatch = SwatchFrame('Frame', parent, size)
-		swatch.left = SwatchColor(swatch)
-		Widget.PixelPoint(swatch.left, 'TOPLEFT', nil, nil, 1, -1)
-		Widget.PixelPoint(swatch.left, 'BOTTOMRIGHT', swatch, 'BOTTOM', 0, 1)
-		swatch.right = SwatchColor(swatch)
-		Widget.PixelPoint(swatch.right, 'TOPLEFT', swatch, 'TOP', 0, -1)
-		Widget.PixelPoint(swatch.right, 'BOTTOMRIGHT', nil, nil, -1, 1)
 		return swatch
 	end
 end)
