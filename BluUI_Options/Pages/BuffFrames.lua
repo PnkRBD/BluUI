@@ -181,7 +181,7 @@ local function RuleOf(list, spellID)
 end
 
 local function IsLust(spellID)
-	return BUI.GroupFrames.AuraRegistry.satedIDs[spellID] == true
+	return BUI.GroupFrames.AuraRegistry.satedIDs[spellID] ~= nil
 end
 
 local function FindSpells(kind, query)
