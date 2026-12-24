@@ -16,6 +16,7 @@ Pages\BuffFrames.lua
 Pages\Minimap.lua
 Pages\Datatext.lua
 Pages\SkinPages.lua
+Pages\Tooltips.lua
 Pages\Markers.lua
 Pages\DamageMeter.lua
 Pages\QualityOfLife.lua

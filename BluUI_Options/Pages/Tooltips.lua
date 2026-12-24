@@ -1,0 +1,532 @@
+local BUI = BluUI
+local Layout = BUI.BUILibClient.Layout
+local Painter = BUI.Painter
+local Pixel = BUI.Pixel
+local Skin = BUI.Skinning
+local Tooltip = BUI.TooltipSkin
+local Kit = BUI.OptionsKit
+local Option, Toggle = Kit.Option, Kit.Toggle
+
+local SKIN_ID = 'tooltips'
+local PAGE_WIDTH = 960
+local MENU_WIDTH = 150
+local SHOW_WIDTH = 90
+local WHERE_WIDTH = 128
+local SLIDER_WIDTH = 184
+local OFFSET = 100
+
+local PREVIEW = { height = 224, inset = 18, gap = 28, label = 24, outline = 5, dim = 0.45, hoverAlpha = 0.5 }
+local PREVIEW_ART = { file = 'Interface\\AddOns\\BluUI\\Media\\Textures\\library_blur.tga' }
+local TIP = { padding = 10, lineGap = 3, columnGap = 24 }
+
+local RAIL_GROUPS = {
+	{ title = 'Tooltips', items = {
+		{ id = 'look', label = 'Look', icon = 'palette' },
+		{ id = 'content', label = 'Content', icon = 'textbar' },
+		{ id = 'placement', label = 'Placement', icon = 'location' },
+	} },
+}
+
+local HEALTH_CHOICES = {
+	{ value = 'name', text = 'Next to the name' },
+	{ value = 'bottom', text = 'Bottom line' },
+	{ value = 'off', text = 'Off' },
+}
+local CLASS_ICON_CHOICES = {
+	{ value = 'corner', text = 'In the corner' },
+	{ value = 'name', text = 'Before the name' },
+	{ value = 'off', text = 'Off' },
+}
+local SHOW_CHOICES = {
+	{ value = 'always', text = 'Show' },
+	{ value = 'shift', text = 'Hold Shift' },
+	{ value = 'never', text = 'Hide' },
+}
+local WORLD_CHOICES = {
+	{ value = 'default', text = 'Game default' },
+	{ value = 'cursor', text = 'At the cursor' },
+	{ value = 'cursorLeft', text = 'Left of cursor' },
+	{ value = 'cursorRight', text = 'Right of cursor' },
+}
+local WHERE_CHOICES = CopyTable(WORLD_CHOICES)
+table.insert(WHERE_CHOICES, { value = 'beside', text = 'Next to it' })
+local PLACES = {
+	{ key = 'world', label = 'In the world', tip = 'Players, creatures and objects like feasts you point at', choices = WORLD_CHOICES },
+	{ key = 'units', label = 'Unit frames', tip = 'Player, target, party and raid frames', choices = WHERE_CHOICES },
+	{ key = 'actions', label = 'Action bars', tip = 'Spells and items on your bars', choices = WHERE_CHOICES },
+	{ key = 'bags', label = 'Bags and bank', tip = 'Items in your bags and bank', choices = WHERE_CHOICES },
+	{ key = 'cdm', label = 'Cooldowns', tip = 'Icons and bars in the cooldown manager', choices = WHERE_CHOICES },
+}
+
+local SAMPLES = { 'player', 'npc', 'item' }
+local SAMPLE_NAMES = { player = 'Player', npc = 'NPC', item = 'Items and spells' }
+local LEGENDARY = Enum.ItemQuality.Legendary
+local SULFURAS_ID = 17182
+local INVINCIBLE_ID = 363
+local SAMPLE_SCORE = 2914
+-- a guard from the other side, so the name is red and there is a faction to color
+local GUARDS = {
+	Horde = { name = 'Stormwind City Guard', id = 68, faction = FACTION_ALLIANCE },
+	Alliance = { name = 'Orgrimmar Grunt', id = 3296, faction = FACTION_HORDE },
+}
+
+local WHITE = { 1, 1, 1 }
+
+local selected = 'look'
+local picked = 'player'
+local rail, preview
+
+local function Settings()
+	return BUI.GetDB().skinning.tooltipSettings
+end
+
+local function Range(db, label, key, min, max, extra)
+	return Option(db, label, key, Mixin({ min = min, max = max, step = 1, width = SLIDER_WIDTH }, extra or {}))
+end
+
+-- nothing is saved until you pick one, the window's own color shows until then
+local function PaletteColor(db, label, key, role, extra)
+	local function Read(color)
+		return color[1], color[2], color[3], color[4] or 1
+	end
+	return Mixin({
+		kind = 'swatch', label = label,
+		get = function() return Read(db[key] or Skin.PALETTE[role]) end,
+		set = function(red, green, blue, alpha) db[key] = { red, green, blue, alpha } end,
+		default = function() return Read(Skin.PALETTE[role]) end,
+	}, extra or {})
+end
+
+local function Group(ui, parent, width, title, rows, Apply)
+	local board = BUI.ResetBoard(ui, ui.Board(parent, width, { compact = true, title = title }))
+	for _, options in ipairs(rows) do Kit.AddRow(board, options, Apply) end
+	return board
+end
+
+local function RefreshPreview()
+	preview:Refresh()
+end
+
+local function ApplyLook()
+	Tooltip.Repaint()
+	preview:Refresh()
+end
+
+local function LookGroups(ui, parent, width)
+	local settings = Settings()
+	local fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
+	table.insert(fonts, 1, { value = Tooltip.WINDOW_FONT, text = 'Window font' })
+	local borderOnly = { disabled = function() return not settings.border end }
+
+	return {
+		Group(ui, parent, width, 'Text', {
+			{ Option(settings, 'Font', 'font', { entries = fonts, width = MENU_WIDTH }), Toggle(settings, 'Outlined text', 'fontOutline') },
+			{
+				Range(settings, 'Large text', 'titleSize', 8, 24, { tip = 'The name at the top' }),
+				Range(settings, 'Normal text', 'fontSize', 8, 24, { tip = 'Everything under the name' }),
+			},
+			{
+				Range(settings, 'Small text', 'smallSize', 8, 24, { tip = 'Small print, like the last line of the queue tooltip' }),
+				Range(settings, 'Scale, %', 'scale', 50, 200, { step = 5, tip = 'The whole tooltip' }),
+			},
+		}, ApplyLook),
+		Group(ui, parent, width, 'Box', {
+			{ PaletteColor(settings, 'Background', 'backgroundColor', 'panel'), Range(settings, 'Opacity, %', 'opacity', 0, 100) },
+			{
+				Toggle(settings, 'Border', 'border'),
+				PaletteColor(settings, 'Border color', 'borderColor', 'edge', { opacity = true, disabled = borderOnly.disabled }),
+			},
+			{ Toggle(settings, 'Items: quality color', 'qualityBorder', borderOnly), Toggle(settings, 'Players: class color', 'classBorder', borderOnly) },
+		}, ApplyLook),
+	}
+end
+
+local function PlayerRows(settings)
+	return {
+		{
+			Option(settings, 'Class icon', 'classIcon', { entries = CLASS_ICON_CHOICES, width = MENU_WIDTH }),
+			Toggle(settings, 'Spec icon', 'specIcon'),
+		},
+		{ Toggle(settings, 'Class color names', 'classNames'), Toggle(settings, 'Player titles', 'showTitles') },
+		{
+			Toggle(settings, 'Guild rank', 'showGuildRank'),
+			Toggle(settings, 'Away and busy tags', 'awayTags', { tip = '<AFK> or <DND> after the name' }),
+		},
+		{
+			Toggle(settings, 'Mythic+ score', 'showMythicScore', { tip = 'Their rating this season' }),
+			Toggle(settings, 'Mount', 'showMount', { tip = 'What they are riding, and whether you have it' }),
+		},
+		{ Toggle(settings, 'Role', 'showRole', { tip = 'Only for people in your group' }) },
+	}
+end
+
+local function UnitRows(settings)
+	return {
+		{
+			Option(settings, 'Health', 'healthText', { entries = HEALTH_CHOICES, width = MENU_WIDTH }),
+			Toggle(settings, 'Colored lines', 'lineColors', { tip = 'Creature names by friend or foe, guild, spec and level' }),
+		},
+		{
+			Toggle(settings, 'Target', 'showTarget', { tip = 'Who they are targeting' }),
+			Toggle(settings, 'Targeted by', 'showTargetedBy', { tip = 'Who in your group is targeting them' }),
+		},
+		{ Toggle(settings, 'Faction color', 'factionColors', { tip = 'Horde in red, Alliance in blue' }) },
+	}
+end
+
+local function ContentGroups(ui, parent, width)
+	local settings = Settings()
+	local groups = {}
+	local function Add(title, rows)
+		table.insert(groups, Group(ui, parent, width, title, rows, RefreshPreview))
+	end
+	if picked == 'player' then Add('Players', PlayerRows(settings)) end
+	if picked ~= 'item' then Add('Players and NPCs', UnitRows(settings)) end
+	Add('NPCs, items and spells', { { Toggle(settings, 'Show IDs', 'showIDs') } })
+	return groups
+end
+
+local function PlacementGroups(ui, parent, width)
+	local settings = Settings()
+	local board = Group(ui, parent, width, 'Out of combat and in combat', {})
+	for _, place in ipairs(PLACES) do
+		local db = settings.placement[place.key]
+		local left, right = board:AddHalves()
+		board:AddTools(place.label, place.tip, {
+			half = left,
+			Kit.Menu(db, 'show', SHOW_CHOICES, SHOW_WIDTH), Kit.Menu(db, 'where', place.choices, WHERE_WIDTH),
+		})
+		board:AddTools('In combat', nil, {
+			half = right,
+			Kit.Menu(db, 'combatShow', SHOW_CHOICES, SHOW_WIDTH), Kit.Menu(db, 'combatWhere', place.choices, WHERE_WIDTH),
+		})
+	end
+	return {
+		board,
+		Group(ui, parent, width, 'Distance from the cursor', {
+			{ Range(settings, 'Left or right', 'cursorOffsetX', -OFFSET, OFFSET), Range(settings, 'Up or down', 'cursorOffsetY', -OFFSET, OFFSET) },
+		}),
+	}
+end
+
+local PANES = { look = LookGroups, content = ContentGroups, placement = PlacementGroups }
+
+local function Colored(text, color)
+	return CreateColor(color[1], color[2], color[3]):WrapTextInColorCode(text)
+end
+
+local function ClassColored(text, classFile)
+	return C_ClassColor.GetClassColor(classFile):WrapTextInColorCode(text)
+end
+
+-- left and right text of every line, in the order the real one adds them
+local Lines = {}
+
+function Lines:Add(left, right, size)
+	table.insert(self, { left = left, right = right, size = size or 'fontSize' })
+end
+
+function Lines:AddPair(label, value)
+	self:Add(Colored(label, { Painter.Color('skinLabel') }), value)
+end
+
+function Lines:AddTargets(settings, target)
+	if settings.showTarget then self:AddPair('Target', target) end
+	if settings.showTargetedBy then
+		self:AddPair('Targeted by (2)', ClassColored('Anduin', 'PRIEST') .. ', ' .. ClassColored('Thrall', 'SHAMAN'))
+	end
+end
+
+local function LineColor(settings, color)
+	return settings.lineColors and color or WHITE
+end
+
+local function LevelText(settings, difficulty)
+	return TOOLTIP_UNIT_LEVEL:format(Colored(UnitLevel('player'), LineColor(settings, Tooltip.COLORS.level[difficulty])))
+end
+
+local function FactionText(settings, name)
+	local color = settings.factionColors and Tooltip.COLORS.faction[name]
+	return color and Colored(name, color) or name
+end
+
+local function PlayerName(settings, classFile)
+	local name = settings.showTitles and UnitPVPName('player') or UnitName('player')
+	if settings.classNames then name = ClassColored(name, classFile) end
+	if settings.classIcon == 'name' then
+		local size = Tooltip.INLINE_ICON_SIZE
+		name = CreateAtlasMarkup(GetClassAtlas(classFile), size, size) .. ' ' .. name
+	end
+	if settings.awayTags then name = name .. ' ' .. Colored(CHAT_FLAG_AFK, Tooltip.COLORS.away) end
+	return name
+end
+
+local function SpecText(settings, className, classFile)
+	local specIndex = C_SpecializationInfo.GetSpecialization()
+	local specName, icon, role, _
+	-- fresh characters have no spec yet
+	if specIndex then _, specName, _, icon, role = C_SpecializationInfo.GetSpecializationInfo(specIndex) end
+	local text = specName and specName .. ' ' .. className or className
+	if settings.lineColors then text = ClassColored(text, classFile) end
+	if settings.specIcon and icon then
+		local size = Tooltip.INLINE_ICON_SIZE
+		text = ('|T%s:%d:%d|t %s'):format(icon, size, size, text)
+	end
+	return text, role
+end
+
+local function ScoreText()
+	local color = C_ChallengeMode.GetDungeonScoreRarityColor(SAMPLE_SCORE)
+	return color and color:WrapTextInColorCode(tostring(SAMPLE_SCORE)) or tostring(SAMPLE_SCORE)
+end
+
+-- you, with some made up numbers
+local function PlayerSample(settings)
+	local className, classFile = UnitClass('player')
+	local lines = CreateFromMixins(Lines)
+	lines:Add(PlayerName(settings, classFile), settings.healthText == 'name' and '86%' or nil, 'titleSize')
+
+	local guildName, rankName = GetGuildInfo('player')
+	if not guildName then guildName, rankName = 'Your guild', 'Member' end
+	local rank = settings.showGuildRank and Colored(rankName, { Painter.Color('skinLabel') }) or nil
+	lines:Add(Colored(guildName, LineColor(settings, Tooltip.COLORS.guild)), rank)
+
+	lines:Add(LevelText(settings, 'difficult') .. ' ' .. UnitRace('player'))
+	local spec, role = SpecText(settings, className, classFile)
+	lines:Add(spec)
+	local _, faction = UnitFactionGroup('player')
+	lines:Add(FactionText(settings, faction))
+
+	if settings.healthText == 'bottom' then lines:AddPair('Health', '86%') end
+	if settings.showRole then lines:AddPair('Role', Tooltip.ROLE_NAMES[role or 'DAMAGER']) end
+	lines:AddTargets(settings, ClassColored('Jaina', 'MAGE'))
+	if settings.showMount then
+		local name, _, icon = C_MountJournal.GetMountInfoByID(INVINCIBLE_ID)
+		lines:AddPair('Mount', ('|T%s:0|t %s'):format(icon, name))
+	end
+	if settings.showMythicScore then lines:AddPair('Mythic+ score', ScoreText()) end
+
+	return {
+		lines = lines,
+		border = settings.classBorder and C_ClassColor.GetClassColor(classFile) or nil,
+		cornerIcon = settings.classIcon == 'corner' and GetClassAtlas(classFile) or nil,
+	}
+end
+
+local function NpcSample(settings)
+	-- pandas on the turtle have no side yet
+	local guard = GUARDS[UnitFactionGroup('player')] or GUARDS.Horde
+	local lines = CreateFromMixins(Lines)
+	lines:Add(Colored(guard.name, LineColor(settings, Tooltip.COLORS.reaction.hostile)), settings.healthText == 'name' and '62%' or nil, 'titleSize')
+	lines:Add(LevelText(settings, 'verydifficult') .. ' Elite Humanoid')
+	lines:Add(FactionText(settings, guard.faction))
+	if settings.healthText == 'bottom' then lines:AddPair('Health', '62%') end
+	lines:AddTargets(settings, 'You')
+	if settings.showIDs then lines:AddPair('NPC ID', tostring(guard.id)) end
+	return { lines = lines }
+end
+
+local function ItemSample(settings)
+	local quality = ITEM_QUALITY_COLORS[LEGENDARY]
+	local lines = CreateFromMixins(Lines)
+	lines:Add(Colored('Sulfuras, Hand of Ragnaros', { quality.r, quality.g, quality.b }), nil, 'titleSize')
+	lines:Add('Two-Hand', 'Mace')
+	lines:Add(Colored('Hurls a fiery ball', { 0, 1, 0 }))
+	lines:Add('Small print', nil, 'smallSize')
+	if settings.showIDs then lines:AddPair('Item ID', tostring(SULFURAS_ID)) end
+	return { lines = lines, border = settings.qualityBorder and quality or nil }
+end
+
+local BUILDERS = { player = PlayerSample, npc = NpcSample, item = ItemSample }
+
+local Sample = {}
+
+function Sample:NewLine(index)
+	local line = { left = self.tip:CreateFontString(nil, 'OVERLAY'), right = self.tip:CreateFontString(nil, 'OVERLAY') }
+	line.right:SetJustifyH('RIGHT')
+	self.lines[index] = line
+	return line
+end
+
+function Sample:WriteLine(index, content, settings)
+	local line = self.lines[index] or self:NewLine(index)
+	-- same split as the real one, small plain text goes blurry with slug
+	local WriteFont = settings.fontOutline and Pixel.SetFont or Pixel.SetPlainFont
+	for side, text in pairs(line) do
+		WriteFont(text, Tooltip.FontPath(), settings[content.size], settings.fontOutline and 'OUTLINE' or '')
+		text:SetText(content[side] or '')
+		text:SetTextColor(Painter.Color('skinText'))
+		text:Show()
+	end
+	return line
+end
+
+function Sample:DrawCorner()
+	local atlas = self.content.cornerIcon
+	self.corner:SetShown(atlas ~= nil)
+	self.cornerEdge:SetShown(atlas ~= nil)
+	if not atlas then return end
+
+	local pixel = Pixel.PixelSizeFor(self.tip, 1)
+	self.corner:SetAtlas(atlas)
+	self.cornerEdge:SetPoint('TOPLEFT', self.corner, -pixel, pixel)
+	self.cornerEdge:SetPoint('BOTTOMRIGHT', self.corner, pixel, -pixel)
+end
+
+function Sample:DrawBox(settings)
+	local border = self.content.border
+	local red, green, blue, alpha = Tooltip.FillColor()
+	local edgeRed, edgeGreen, edgeBlue, edgeAlpha = Tooltip.EdgeColor()
+	if border and settings.border then edgeRed, edgeGreen, edgeBlue, edgeAlpha = border.r, border.g, border.b, 1 end
+	Pixel.SetTemplate(self.tip, red, green, blue, alpha, edgeRed, edgeGreen, edgeBlue, edgeAlpha, 1)
+end
+
+function Sample:DrawText(settings)
+	local content = BUILDERS[self.key](settings)
+	self.content = content
+	local width, y = 0, TIP.padding
+	for index, entry in ipairs(content.lines) do
+		local line = self:WriteLine(index, entry, settings)
+		line.left:SetPoint('TOPLEFT', TIP.padding, -y)
+		line.right:SetPoint('TOPRIGHT', -TIP.padding, -y)
+		local rightWidth = entry.right and line.right:GetStringWidth() + TIP.columnGap or 0
+		width = math.max(width, line.left:GetStringWidth() + rightWidth)
+		y = y + line.left:GetStringHeight() + TIP.lineGap
+	end
+	for index = #content.lines + 1, #self.lines do
+		self.lines[index].left:Hide()
+		self.lines[index].right:Hide()
+	end
+	self.tip:SetSize(math.ceil(width) + TIP.padding * 2, math.ceil(y - TIP.lineGap) + TIP.padding)
+end
+
+-- only Content has one picked, the other pages change all three
+function Sample:PaintPicked()
+	local isContent = selected == 'content'
+	local isPicked = isContent and picked == self.key
+	local isHovered = self.frame:IsMouseMotionFocus()
+	self.label:SetText(isPicked and 'Editing: ' .. SAMPLE_NAMES[self.key] or SAMPLE_NAMES[self.key])
+	self.frame:SetAlpha((isPicked or isHovered or not isContent) and 1 or PREVIEW.dim)
+	self.outline:SetShown(isPicked or isHovered)
+	self.outline:SetAlpha(isPicked and 1 or PREVIEW.hoverAlpha)
+end
+
+local function PickSample(key)
+	if picked ~= key then
+		picked = key
+		rail:Rebuild('content')
+	end
+	rail:Select('content')
+end
+
+local function BuildSample(stage, ui, key)
+	local frame = CreateFrame('Button', nil, stage)
+	local sample = Mixin({ key = key, frame = frame, lines = {} }, Sample)
+	sample.label = ui.Shadowed(frame, SAMPLE_NAMES[key], 12)
+	sample.label:SetPoint('TOP')
+
+	sample.tip = CreateFrame('Frame', nil, frame, 'BackdropTemplate')
+	sample.outline = CreateFrame('Frame', nil, frame, 'BackdropTemplate')
+	sample.outline:SetPoint('TOPLEFT', sample.tip, -PREVIEW.outline, PREVIEW.outline)
+	sample.outline:SetPoint('BOTTOMRIGHT', sample.tip, PREVIEW.outline, -PREVIEW.outline)
+	Pixel.SetTemplate(sample.outline, 0, 0, 0, 0, 1, 1, 1, 1, 1)
+
+	local corner = Tooltip.CORNER_ICON
+	sample.corner = sample.tip:CreateTexture(nil, 'OVERLAY', nil, 7)
+	sample.corner:SetSize(corner.size, corner.size)
+	sample.corner:SetPoint('TOPLEFT', -corner.out, corner.out)
+	sample.cornerEdge = sample.tip:CreateTexture(nil, 'OVERLAY', nil, 6)
+	sample.cornerEdge:SetColorTexture(0, 0, 0, 1)
+
+	frame:SetScript('OnEnter', function() sample:PaintPicked() end)
+	frame:SetScript('OnLeave', function() sample:PaintPicked() end)
+	frame:SetScript('OnClick', function() PickSample(key) end)
+	return sample
+end
+
+local Preview = {}
+
+function Preview:PaintPicked()
+	for _, sample in ipairs(self.samples) do sample:PaintPicked() end
+end
+
+-- all three keep the same scale, so they shrink together when they don't fit
+function Preview:Refresh()
+	local settings = Settings()
+	local width, height = 0, 0
+	for _, sample in ipairs(self.samples) do
+		sample:DrawText(settings)
+		width = width + sample.tip:GetWidth()
+		height = math.max(height, sample.tip:GetHeight())
+	end
+
+	local gaps = PREVIEW.gap * (#self.samples - 1)
+	local roomAcross = self.width - PREVIEW.inset * 2 - gaps
+	local roomDown = PREVIEW.height - PREVIEW.inset * 2 - PREVIEW.label
+	local scale = math.min(settings.scale / 100, roomAcross / width, roomDown / height)
+	local x = (self.width - width * scale - gaps) / 2
+	local top = (PREVIEW.height - height * scale - PREVIEW.label) / 2
+	for _, sample in ipairs(self.samples) do
+		local tipWidth = sample.tip:GetWidth() * scale
+		sample.frame:SetSize(tipWidth, sample.tip:GetHeight() * scale + PREVIEW.label)
+		sample.frame:SetPoint('TOPLEFT', x, -top)
+		sample.tip:SetScale(scale)
+		sample.tip:SetPoint('BOTTOM')
+		-- thin lines depend on the scale, so these come last
+		sample:DrawBox(settings)
+		sample:DrawCorner()
+		x = x + tipWidth + PREVIEW.gap
+	end
+	self:PaintPicked()
+end
+
+local function BuildPreview(card, ui)
+	local stage = CreateFrame('Frame', nil, card)
+	stage:SetAllPoints()
+	stage:SetClipsChildren(true)
+	preview = Mixin({ width = card:GetWidth(), samples = {} }, Preview)
+	for index, key in ipairs(SAMPLES) do preview.samples[index] = BuildSample(stage, ui, key) end
+	ui.Bind(stage, RefreshPreview)
+end
+
+local function BuildPage(pageFrame)
+	local skin = Skin.GetSkinRegistry()[SKIN_ID]
+	local page = Layout.Page(pageFrame, PAGE_WIDTH)
+	rail = Layout.RailPage(page:GetTab(1), { window = Kit.Window() }, {
+		plain = true,
+		title = 'Tooltips',
+		placeholder = 'Search tooltip settings...',
+		tabs = { 'look', 'content', 'placement' },
+		disabled = function() return not Skin.IsSkinEnabled(SKIN_ID) end,
+		tools = { {
+			icon = 'enable',
+			get = function() return Skin.IsSkinEnabled(SKIN_ID) end,
+			set = function(value)
+				Skin.SetSkinEnabled(SKIN_ID, value)
+				if not value then BUI.SkinningPage.ConfirmReload(skin) end
+			end,
+		} },
+		preview = { height = PREVIEW.height, art = PREVIEW_ART, build = BuildPreview },
+		rail = { groups = RAIL_GROUPS, tall = true, selected = selected },
+		build = function(ui, _, parent, width, item) return PANES[item.id](ui, parent, width) end,
+	})
+	hooksecurefunc(rail, 'Select', function(_, id)
+		selected = id
+		preview:PaintPicked()
+	end)
+	pageFrame._page = rail.adapter
+	page:AutoRefresh()
+end
+
+BUI.PageEngine.RegisterPage(SKIN_ID, {
+	title = 'Tooltips',
+	buttonText = 'Tooltips',
+	icon = 'chat',
+	OnBuild = BuildPage,
+	-- the search opens Content expecting the player's settings
+	OnHide = function()
+		if picked == 'player' then return end
+		picked = 'player'
+		rail:Rebuild('content')
+	end,
+})
