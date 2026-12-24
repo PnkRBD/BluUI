@@ -1,112 +1,89 @@
 local BUILib = LibStub('BUILib')
-if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
 local Theme = BUILib.Theme
 local Widget = BUILib.Widget
 
 local PADDING = 12
 local TITLE_HEIGHT = 22
-local SHADOW_ALPHAS = { 0.10, 0.06 }
 
-local activePopover
+local popover, armed
 local watcher = CreateFrame('Frame')
 
-local function ClosePopover()
-	if activePopover and activePopover:IsShown() then Widget.HideMenuAnimated(activePopover) end
-	activePopover = nil
+local function Close()
+	watcher:SetScript('OnUpdate', nil)
+	if popover then Widget.HideMenuAnimated(popover) end
+	popover = nil
 end
 
-local function AddShadow(frame)
-	for layer, alpha in ipairs(SHADOW_ALPHAS) do
-		local shadow = frame:CreateTexture(nil, 'BACKGROUND', nil, -8 + layer)
-		shadow:SetTexture(Widget.WHITE)
-		shadow:SetVertexColor(0, 0, 0, alpha)
+local function WatchClicks()
+	if not popover.anchor:IsVisible() then return Close() end
 
-		local inset = 3 - layer
-		shadow:SetPoint('TOPLEFT', frame, 'TOPLEFT', -inset, inset)
-		shadow:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', inset, -inset)
+	-- the click that opened it doesn't count
+	local down = Controls.MouseDown()
+	if not armed then
+		armed = not down
+		return
 	end
+
+	if not down or popover:IsMouseOver() or popover.anchor:IsMouseOver() then return end
+	-- a dropdown in here hangs outside the box
+	if Controls.openMenus == 0 then Close() end
 end
 
-local function MouseDown()
-	return IsMouseButtonDown('LeftButton') or IsMouseButtonDown('RightButton')
+local function AddShadow(frame, outset, alpha)
+	local shadow = frame:CreateTexture(nil, 'BACKGROUND', nil, -5 - outset)
+	shadow:SetTexture(Widget.WHITE)
+	shadow:SetVertexColor(0, 0, 0, alpha)
+	shadow:SetPoint('TOPLEFT', -outset, outset)
+	shadow:SetPoint('BOTTOMRIGHT', outset, -outset)
 end
 
-local function WatchClicks(frame, anchor)
-	local armed = not MouseDown()
-
-	watcher:SetScript('OnUpdate', function()
-		if not frame:IsShown() then
-			watcher:SetScript('OnUpdate', nil)
-			return
-		end
-
-		if not anchor:IsVisible() then return ClosePopover() end
-
-		local down = MouseDown()
-		if not armed then
-			armed = not down
-			return
-		end
-
-		local clickedAway = down and not frame:IsMouseOver() and not anchor:IsMouseOver()
-		if clickedAway and (BUILib._popupCount or 0) == 0 then ClosePopover() end
-	end)
+local function Panel(frame, options)
+	local top = -(PADDING + TITLE_HEIGHT)
+	local panel = CreateFrame('Frame', nil, frame)
+	panel:SetPoint('TOPLEFT', PADDING, top)
+	panel:SetPoint('TOPRIGHT', -PADDING, top)
+	panel:SetHeight(options.height)
+	panel.width = options.width - PADDING * 2
+	options.build(panel)
 end
 
 function Controls.Popover(options)
 	local anchor = Widget.Unwrap(options.anchor)
+	local isOpen = popover and popover.anchor == anchor
+	Close()
+	if isOpen then return end
 
-	if activePopover and activePopover:IsShown() and activePopover.anchor == anchor then
-		ClosePopover()
-		return
-	end
-	ClosePopover()
-
-	local contentTop = PADDING + TITLE_HEIGHT
-	local totalHeight = contentTop + options.height + PADDING
-
-	local frame = Widget.New(UIParent, 'Frame', nil, {
-		bg = options.bg or Theme.bg.dark,
-		border = options.border or Theme.border.light,
-		size = { options.width, totalHeight },
+	local frame = Widget.New(UIParent, 'Frame', {
+		bg = options.bg,
+		border = options.border,
+		size = { options.width, options.height + TITLE_HEIGHT + PADDING * 2 },
 	}).frame
+	frame.anchor = anchor
 	Widget.LiftAbove(frame, anchor)
+	Widget.MatchScale(frame, anchor)
+	frame:SetPoint('TOPRIGHT', anchor, 'BOTTOMRIGHT', 0, -4)
 	frame:SetClampedToScreen(true)
 	frame:EnableMouse(true)
 	frame:Hide()
-	AddShadow(frame)
 
-	local title = frame:CreateFontString(nil, 'OVERLAY')
-	BUILib.WriteFont(title, BUILib.Font, 12, '')
+	AddShadow(frame, 2, 0.10)
+	AddShadow(frame, 1, 0.06)
+
+	local title = Controls.Text(frame, options.title, 12, Theme.text.muted)
 	title:SetPoint('TOPLEFT', PADDING, -PADDING)
-	title:SetText(options.title)
-	title:SetTextColor(Theme.text.muted[1], Theme.text.muted[2], Theme.text.muted[3], 1)
+	Panel(frame, options)
 
-	local panel = CreateFrame('Frame', nil, frame)
-	panel:SetPoint('TOPLEFT', PADDING, -contentTop)
-	panel:SetPoint('TOPRIGHT', -PADDING, -contentTop)
-	panel:SetHeight(options.height)
-	panel.width = options.width - PADDING * 2
-	options.build(panel)
-
-	Widget.MatchScale(frame, anchor)
-	frame:ClearAllPoints()
-	frame:SetPoint('TOPRIGHT', anchor, 'BOTTOMRIGHT', 0, -4)
-
-	frame.anchor = anchor
 	frame:SetScript('OnShow', frame.Raise)
 	frame:SetScript('OnHide', function()
-		if activePopover ~= frame then return end
+		if popover ~= frame then return end
 
 		watcher:SetScript('OnUpdate', nil)
-		activePopover = nil
+		popover = nil
 	end)
 
-	WatchClicks(frame, anchor)
-	activePopover = frame
+	popover = frame
+	armed = not Controls.MouseDown()
+	watcher:SetScript('OnUpdate', WatchClicks)
 	Widget.ShowMenuAnimated(frame)
-	return panel
 end
-
-Controls.ClosePopover = ClosePopover

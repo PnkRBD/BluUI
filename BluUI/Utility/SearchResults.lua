@@ -18,7 +18,7 @@ local scroller, pulser = CreateFrame('Frame'), CreateFrame('Frame')
 local bar, litLabel
 
 local function BuildDropdown()
-	dropdown = Widget.New(BUI.PageEngine.frame, 'Frame', nil, { bg = Theme.bg.panel, border = Theme.border.dark, size = { 300, 100 } }).frame
+	dropdown = Widget.New(BUI.PageEngine.frame, 'Frame', { bg = Theme.bg.panel, border = Theme.border.dark, size = { 300, 100 } }).frame
 	dropdown:SetFrameStrata('FULLSCREEN_DIALOG')
 	dropdown:SetFrameLevel(500)
 	dropdown:EnableKeyboard(false)

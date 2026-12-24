@@ -111,7 +111,7 @@ local function Repaint(skinned)
 end
 
 local function ToastOptions()
-	return { style = 'bar', position = 'bottom', parent = Window().frame }
+	return { style = 'bar', parent = Window().frame }
 end
 
 local function Touch(skinned)

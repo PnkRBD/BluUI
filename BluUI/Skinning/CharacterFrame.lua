@@ -1426,7 +1426,7 @@ do
 		Add('Rename', function() StaticPopup_Show('BUI_RENAME_EQUIPMENT_SET', name, nil, setID) end)
 		Add('Change Icon', function() EditSetIcon(setID, name) end)
 		Add('Delete', function() StaticPopup_Show('BUI_DELETE_EQUIPMENT_SET', name, nil, setID) end)
-		Skin.ContextMenu(items, { atCursor = true, width = 200 })
+		Skin.ContextMenu(items, { width = 200 })
 	end
 
 	local function ShowSetTip(row)

@@ -1,5 +1,4 @@
 local BUILib = LibStub('BUILib')
-if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
 local Theme = BUILib.Theme
 local Widget = BUILib.Widget
@@ -8,7 +7,7 @@ function Controls.TextBox(parent, text, onEnter, tooltip, width)
 	local container = CreateFrame('Frame', nil, Widget.Unwrap(parent))
 	container:SetSize(width, BUILib.ROW_HEIGHT)
 
-	local box = Widget.New(container, 'EditBox', nil, { raw = true }).frame
+	local box = CreateFrame('EditBox', nil, container)
 	box:SetAllPoints()
 	box:EnableMouse(true)
 	box:SetAutoFocus(false)
@@ -22,6 +21,7 @@ function Controls.TextBox(parent, text, onEnter, tooltip, width)
 
 	box:SetScript('OnEnter', function() SetHighlighted(true) end)
 	box:SetScript('OnLeave', function()
+		-- still typing, keep it lit
 		if not box:HasFocus() then SetHighlighted(false) end
 	end)
 	box:SetScript('OnEditFocusGained', function() SetHighlighted(true) end)

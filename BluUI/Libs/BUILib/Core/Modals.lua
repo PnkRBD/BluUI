@@ -1,1073 +1,727 @@
-local BUILib = LibStub("BUILib")
-if not BUILib.__loadChildren then return end
-local Widget = BUILib.Widget
+local BUILib = LibStub('BUILib')
 local Layout = BUILib.Layout
-
-local cachedTheme
-local function GetTheme() if not cachedTheme then cachedTheme = BUILib.Theme end return cachedTheme end
-
-local ipairs, select, unpack = ipairs, select, unpack
-local math_abs = math.abs
-local CreateFrame, GetCursorPosition, UIParent = CreateFrame, GetCursorPosition, UIParent
-
 local Modals = BUILib.Modals
+local Theme = BUILib.Theme
+local Widget = BUILib.Widget
 
-local SIZES = {
-	width = 440,
-	height = 190,
-	buttonHeight = 30,
-	buttonWidth = 90,
-	buttonTextPadding = 14,
-	buttonSpacing = 10,
-	buttonBottomMargin = 20,
-	titleFontSize = 15,
-	messageFontSize = 12,
-	buttonFontSize = 12,
-	padding = 24,
-	inputHeight = 34,
-	inputWidth = 300,
-}
+local DIALOG = { width = 440, height = 190, inputHeight = 210, padding = 24, titleY = -22 }
+local BUTTON = { width = 90, height = 30, gap = 10, bottom = 20 }
+local CARD = { width = 220, height = 150, gap = 16 }
+local NUMBER = { width = 520, gap = 22, rail = 4, trackHeight = 22, tick = 6 }
+local SETTINGS = { padding = 16, titleHeight = 40, buttonHeight = 56 }
 
-local OFFSETS = {
-	titleY = -22,
-	messageY = 10,
-	messageBelowTitle = -8,
-	inputY = -12,
-	labelGap = 6,
-}
+Modals.BTN_CONFIRM = { 0.3, 1, 0.3, 1 }
+Modals.BTN_CANCEL = { 1, 1, 1, 1 }
+Modals.BTN_NEUTRAL = { 0.5, 0.5, 0.5, 1 }
+Modals.BTN_PRIMARY = { 1, 1, 1, 1 }
+Modals.BTN_WARNING = { 1, 0.6, 0.3, 1 }
 
-local EDGES = {
-	{"TOPLEFT", "TOPRIGHT", "HairlineHeight"},
-	{"BOTTOMLEFT", "BOTTOMRIGHT", "HairlineHeight"},
-	{"TOPLEFT", "BOTTOMLEFT", "HairlineWidth"},
-	{"TOPRIGHT", "BOTTOMRIGHT", "HairlineWidth"},
-}
-local SOLID_HOVER = { 1, 1, 1, 0.12 }
-
-local SKIN_ROLES = {
-	card = "skinBackground",
-	rule = "skinBorder",
-	text = "skinTitle",
-	muted = "skinText",
-}
-
-Modals.BTN_CONFIRM = {0.3, 1, 0.3, 1}
-Modals.BTN_CANCEL = {1, 1, 1, 1}
-Modals.BTN_NEUTRAL = {0.5, 0.5, 0.5, 1}
-Modals.BTN_PRIMARY = {1, 1, 1, 1}
-Modals.BTN_WARNING = {1, 0.6, 0.3, 1}
-
-local OVERLAY_COLOR = {0, 0, 0, 0.6}
-
-function Modals.BodyFont()
-	local client = BUILib.GetActiveClient()
-	return (client and client.bodyFont) or BUILib.Font
-end
-
-local defaultParent = nil
-
-local function OnceGuard()
-	local fired = false
-	return function(callback, ...)
-		if fired or not callback then return end
-		fired = true
-		callback(...)
-	end
-end
+-- a pop-up outside the settings window has no window to ask, it takes the skin colors
+local SKIN_ROLES = { card = 'skinBackground', rule = 'skinBorder', text = 'skinTitle', muted = 'skinText' }
 
 local function WindowOf(frame)
-	while frame do
-		if frame.window then return frame.window end
-		frame = frame:GetParent()
-	end
+	while frame and not frame.window do frame = frame:GetParent() end
+	return frame and frame.window
 end
 
-local function HasSkinColors()
-	return BUILib.GetActiveClient().themeColor ~= nil
-end
-
-local function SkinColor(role)
-	return BUILib.GetActiveClient().themeColor(role)
-end
-
-local function Paint(dialog, role, fallback)
-	local window = dialog.window
-	if window then return window:Color(role) end
-	local skinRole = SKIN_ROLES[role]
-	if skinRole and HasSkinColors() then return SkinColor(skinRole) end
-	return fallback[1], fallback[2], fallback[3], fallback[4]
+local function Color(dialog, role)
+	if dialog.window then return dialog.window:Color(role) end
+	return BUILib.themeColor(SKIN_ROLES[role])
 end
 
 local function FontOf(dialog, tier)
-	local window = dialog.window
-	return window and window:FontPath(tier) or BUILib.Font
+	return dialog.window and dialog.window:FontPath(tier) or BUILib.Font
 end
 
-local function Edges(frame, edgeColor)
-	local edges = {}
-	for _, side in ipairs(EDGES) do
-		local edge = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
-		edge:SetTexture(Widget.WHITE)
-		edge:SetPoint(side[1])
-		edge:SetPoint(side[2])
-		Widget[side[3]](edge)
-		edge:SetVertexColor(unpack(edgeColor))
-		edges[#edges + 1] = edge
-	end
-	return edges
+local function Text(parent, font, size, flags)
+	local text = parent:CreateFontString(nil, 'OVERLAY')
+	text:SetShadowColor(0, 0, 0, 0)
+	BUILib.WriteFont(text, font, size, flags or '')
+	return text
 end
 
-local function Surface(frame, fillColor, edgeColor)
-	local fill = frame:CreateTexture(nil, "BACKGROUND")
+local function Fill(frame, layer, subLayer)
+	local fill = frame:CreateTexture(nil, layer or 'BACKGROUND', nil, subLayer)
 	fill:SetTexture(Widget.WHITE)
-	fill:SetAllPoints()
-	fill:SetVertexColor(unpack(fillColor))
-	Edges(frame, edgeColor)
 	return fill
 end
 
-local function PaintEdges(edges, red, green, blue, alpha)
-	for _, edge in ipairs(edges) do edge:SetVertexColor(red, green, blue, alpha) end
+local function Edge(frame, from, to, KeepThin)
+	local edge = Fill(frame, 'BACKGROUND', 1)
+	edge:SetPoint(from)
+	edge:SetPoint(to)
+	KeepThin(edge)
+	return edge
 end
 
-local function SkinButton(button, fill, color)
-	fill:SetVertexColor(SkinColor("skinBackground"))
-	local edges = Edges(button, { SkinColor("skinBorder") })
-	if color == Modals.BTN_WARNING then
-		button.text:SetTextColor(unpack(color))
-	else
-		button.text:SetTextColor(SkinColor("skinText"))
-	end
-	button:SetScript("OnEnter", function() PaintEdges(edges, GetTheme().GetAccent()) end)
-	button:SetScript("OnLeave", function() PaintEdges(edges, SkinColor("skinBorder")) end)
+local function Edges(frame)
+	return {
+		Edge(frame, 'TOPLEFT', 'TOPRIGHT', Widget.HairlineHeight),
+		Edge(frame, 'BOTTOMLEFT', 'BOTTOMRIGHT', Widget.HairlineHeight),
+		Edge(frame, 'TOPLEFT', 'BOTTOMLEFT', Widget.HairlineWidth),
+		Edge(frame, 'TOPRIGHT', 'BOTTOMRIGHT', Widget.HairlineWidth),
+	}
 end
 
-local function CloseOnEscape(overlay, onEscape)
-	overlay:SetScript("OnKeyDown", function(self, key)
-		local escape = key == "ESCAPE"
-		if not InCombatLockdown() then self:SetPropagateKeyboardInput(not escape) end
-		if escape then onEscape() end
+local function Divider(dialog, point, inset, y)
+	local divider = Fill(dialog, 'ARTWORK')
+	divider:SetPoint(point .. 'LEFT', inset, y)
+	divider:SetPoint(point .. 'RIGHT', -inset, y)
+	Widget.HairlineHeight(divider)
+	return divider
+end
+
+local function AccentDivider(dialog, inset, y)
+	local red, green, blue = Theme.GetAccent()
+	Divider(dialog, 'TOP', inset, y):SetVertexColor(red, green, blue, 0.25)
+end
+
+local function CloseButton(dialog, offset, Close)
+	BUILib.Controls.Icon(dialog, { preset = 'close', size = 28, onClick = Close }):SetPoint('TOPRIGHT', -offset, -offset)
+end
+
+local function OnEscape(overlay, Run)
+	overlay:SetScript('OnKeyDown', function(_, key)
+		local isEscape = key == 'ESCAPE'
+		if not InCombatLockdown() then overlay:SetPropagateKeyboardInput(not isEscape) end
+		if isEscape then Run() end
 	end)
 end
 
-function Modals.CreateBase(width, height, bounded, parent)
-	width = Widget.EvenSize(width or SIZES.width)
-	height = Widget.EvenSize(height or SIZES.height)
-	local theme = GetTheme()
+local function FadeIn(overlay)
+	local group = overlay:CreateAnimationGroup()
+	local fade = group:CreateAnimation('Alpha')
+	fade:SetFromAlpha(0)
+	fade:SetToAlpha(1)
+	fade:SetDuration(0.12)
+	fade:SetSmoothing('OUT')
+	group:Play()
+end
 
-	parent = parent or BUILib.GetActiveClient().popupParent or defaultParent
-	local anchorParent = bounded and parent or UIParent
-
-	local overlay = CreateFrame("Frame", nil, anchorParent, "BackdropTemplate")
-
-	if bounded and parent then
-		overlay:SetAllPoints(parent)
-		overlay:SetFrameStrata(parent:GetFrameStrata())
-		overlay:SetFrameLevel(parent:GetFrameLevel() + 100)
-		overlay:EnableMouse(true)
-	else
-		overlay:SetAllPoints(UIParent)
-		overlay:SetFrameStrata("FULLSCREEN_DIALOG")
-		overlay:SetFrameLevel(100)
-		overlay:EnableMouse(true)
-	end
-
+local function Overlay(host)
+	local overlay = CreateFrame('Frame', nil, host or UIParent, 'BackdropTemplate')
+	overlay:SetAllPoints(host or UIParent)
+	overlay:SetFrameStrata(host and host:GetFrameStrata() or 'FULLSCREEN_DIALOG')
+	overlay:SetFrameLevel(host and host:GetFrameLevel() + 100 or 100)
 	overlay:SetBackdrop(Widget.BACKDROP_BORDERLESS)
-	overlay:SetBackdropColor(unpack(OVERLAY_COLOR))
+	overlay:SetBackdropColor(0, 0, 0, 0.6)
+	overlay:EnableMouse(true)
+
+	-- the keyboard is off limits in combat, no escape key then
 	if not InCombatLockdown() then
 		overlay:EnableKeyboard(true)
 		overlay:SetPropagateKeyboardInput(true)
 	end
+	FadeIn(overlay)
+	return overlay
+end
 
-	local dialog = CreateFrame("Frame", nil, overlay)
-	dialog:SetSize(width, height)
-	dialog:SetPoint("CENTER")
-	dialog.window = WindowOf(parent)
-	Surface(dialog, { Paint(dialog, "card", theme.bg.panel) }, { Paint(dialog, "rule", theme.border.dark) })
+function Modals.CreateBase(width, height, bounded, parent)
+	parent = parent or BUILib.popupParent
+	local overlay = Overlay(bounded and parent)
+
+	local dialog = CreateFrame('Frame', nil, overlay)
+	dialog:SetSize(Widget.EvenSize(width), Widget.EvenSize(height))
+	dialog:SetPoint('CENTER')
 	dialog:SetFrameLevel(overlay:GetFrameLevel() + 10)
 	dialog:EnableMouse(true)
+	dialog.window = WindowOf(parent)
 
-	local closed = false
+	local fill = Fill(dialog)
+	fill:SetAllPoints()
+	fill:SetVertexColor(Color(dialog, 'card'))
+	Widget.SetRectColor(Edges(dialog), Color(dialog, 'rule'))
+
 	local function Close()
-		if closed then return end
-		closed = true
 		overlay:Hide()
 	end
-
-	CloseOnEscape(overlay, Close)
-
-	local overlayAnim = overlay:CreateAnimationGroup()
-	local fade = overlayAnim:CreateAnimation("Alpha")
-	fade:SetFromAlpha(0)
-	fade:SetToAlpha(1)
-	fade:SetDuration(0.12)
-	fade:SetSmoothing("OUT")
-	overlayAnim:Play()
-
-	overlay.dialog = dialog
-	overlay.Close = Close
-
+	OnEscape(overlay, Close)
 	return overlay, dialog, Close
 end
 
-function Modals.CreateButton(dialog, text, color, width)
-	local theme = GetTheme()
-	local primary = color == Modals.BTN_CONFIRM
-	local button = CreateFrame("Button", nil, dialog)
-	button:SetSize(width or SIZES.buttonWidth, SIZES.buttonHeight)
+local function SkinButton(button, fill, isWarning)
+	local edges = Edges(button)
+	local function Leave()
+		Widget.SetRectColor(edges, BUILib.themeColor('skinBorder'))
+	end
 
-	local fill = button:CreateTexture(nil, "BACKGROUND")
-	fill:SetTexture(Widget.WHITE)
-	fill:SetAllPoints()
-	local hover = button:CreateTexture(nil, "BACKGROUND", nil, 1)
-	hover:SetTexture(Widget.WHITE)
+	Leave()
+	fill:SetVertexColor(BUILib.themeColor('skinBackground'))
+	if isWarning then
+		button.text:SetTextColor(unpack(Modals.BTN_WARNING))
+	else
+		button.text:SetTextColor(BUILib.themeColor('skinText'))
+	end
+	button:SetScript('OnEnter', function() Widget.SetRectColor(edges, Theme.GetAccent()) end)
+	button:SetScript('OnLeave', Leave)
+end
+
+local function WindowButton(button, fill, window, color)
+	local hover = Fill(button, 'BACKGROUND', 1)
 	hover:SetAllPoints()
 	hover:Hide()
 
-	button.text = button:CreateFontString(nil, "OVERLAY")
-	BUILib.WriteFont(button.text, FontOf(dialog, "control"), SIZES.buttonFontSize, "")
-	button.text:SetShadowColor(0, 0, 0, 0)
-	button.text:SetPoint("CENTER")
-	button.text:SetText(text or "OK")
-
-	if not dialog.window and HasSkinColors() then
-		SkinButton(button, fill, color)
-		return button
-	end
-
-	if primary then
-		fill:SetVertexColor(Paint(dialog, "accent", { theme.GetAccent() }))
-		hover:SetVertexColor(unpack(SOLID_HOVER))
-		button.text:SetTextColor(Paint(dialog, "onAccent", theme.text.primary))
+	if color == Modals.BTN_CONFIRM then
+		fill:SetVertexColor(window:Color('accent'))
+		hover:SetVertexColor(1, 1, 1, 0.12)
+		button.text:SetTextColor(window:Color('onAccent'))
 	else
-		fill:SetVertexColor(Paint(dialog, "secondary", theme.button.normal))
-		hover:SetVertexColor(Paint(dialog, "hover", theme.button.hover))
-		if color == Modals.BTN_WARNING then
-			button.text:SetTextColor(Paint(dialog, "danger", color))
-		elseif color and color ~= Modals.BTN_CANCEL and color ~= Modals.BTN_NEUTRAL and color ~= Modals.BTN_PRIMARY then
-			button.text:SetTextColor(unpack(color))
-		else
-			button.text:SetTextColor(Paint(dialog, "secondaryText", theme.text.primary))
-		end
+		fill:SetVertexColor(window:Color('secondary'))
+		hover:SetVertexColor(window:Color('hover'))
+		button.text:SetTextColor(window:Color(color == Modals.BTN_WARNING and 'danger' or 'secondaryText'))
 	end
+	button:SetScript('OnEnter', function() hover:Show() end)
+	button:SetScript('OnLeave', function() hover:Hide() end)
+end
 
-	button:SetScript("OnEnter", function() hover:Show() end)
-	button:SetScript("OnLeave", function() hover:Hide() end)
+function Modals.CreateButton(dialog, text, color, width)
+	local button = CreateFrame('Button', nil, dialog)
+	button:SetSize(width or BUTTON.width, BUTTON.height)
+	local fill = Fill(button)
+	fill:SetAllPoints()
+
+	button.text = Text(button, FontOf(dialog, 'control'), 12)
+	button.text:SetPoint('CENTER')
+	button.text:SetText(text)
+
+	if dialog.window then
+		WindowButton(button, fill, dialog.window, color)
+	else
+		SkinButton(button, fill, color == Modals.BTN_WARNING)
+	end
 	return button
 end
 
-function Modals.CreateTitle(dialog, text, color, justify)
-	local theme = GetTheme()
-	local title = dialog:CreateFontString(nil, "OVERLAY")
-	BUILib.WriteFont(title, FontOf(dialog, "title"), SIZES.titleFontSize, "")
-	title:SetShadowColor(0, 0, 0, 0)
-	if justify == "CENTER" then
-		title:SetPoint("TOP", 0, OFFSETS.titleY)
-	else
-		title:SetPoint("TOPLEFT", SIZES.padding, OFFSETS.titleY)
-		title:SetPoint("TOPRIGHT", -SIZES.padding, OFFSETS.titleY)
-		title:SetJustifyH("LEFT")
-	end
-	title:SetText(text or "")
-	if color then title:SetTextColor(unpack(color)) else title:SetTextColor(Paint(dialog, "text", theme.text.primary)) end
+function Modals.CreateTitle(dialog, text)
+	local title = Text(dialog, FontOf(dialog, 'title'), 15)
+	title:SetPoint('TOPLEFT', DIALOG.padding, DIALOG.titleY)
+	title:SetPoint('TOPRIGHT', -DIALOG.padding, DIALOG.titleY)
+	title:SetJustifyH('LEFT')
+	title:SetText(text)
+	title:SetTextColor(Color(dialog, 'text'))
 	dialog.title = title
 	return title
 end
 
-function Modals.CreateMessage(dialog, text, justify, anchorTo, offsetY)
-	local theme = GetTheme()
-	local messageText = dialog:CreateFontString(nil, "OVERLAY")
-	BUILib.WriteFont(messageText, FontOf(dialog, "body"), SIZES.messageFontSize, "")
-	messageText:SetShadowColor(0, 0, 0, 0)
-	messageText:SetSpacing(4)
-	messageText:SetWidth(dialog:GetWidth() - SIZES.padding * 2)
-	messageText:SetText(text or "")
-	messageText:SetTextColor(Paint(dialog, "muted", theme.text.muted))
-
-	local above = anchorTo or dialog.title
-	if justify == "CENTER" then
-		messageText:SetJustifyH("CENTER")
-		if above then
-			messageText:SetPoint("TOP", above, "BOTTOM", 0, offsetY or OFFSETS.messageBelowTitle)
-		else
-			messageText:SetPoint("CENTER", 0, OFFSETS.messageY)
-		end
+function Modals.CreateMessage(dialog, text, justify, y)
+	local message = Text(dialog, FontOf(dialog, 'body'), 12)
+	message:SetSpacing(4)
+	message:SetWidth(dialog:GetWidth() - DIALOG.padding * 2)
+	message:SetJustifyH(justify or 'LEFT')
+	message:SetText(text or '')
+	message:SetTextColor(Color(dialog, 'muted'))
+	if justify == 'CENTER' then
+		message:SetPoint('TOP', dialog.title, 'BOTTOM', 0, y or -8)
 	else
-		messageText:SetJustifyH("LEFT")
-		if above then
-			messageText:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, offsetY or OFFSETS.messageBelowTitle)
-		else
-			messageText:SetPoint("TOPLEFT", SIZES.padding, OFFSETS.titleY)
-		end
+		message:SetPoint('TOPLEFT', dialog.title, 'BOTTOMLEFT', 0, y or -8)
 	end
-	dialog.message = messageText
-	return messageText
+	return message
 end
 
-function Modals.CreateInput(dialog, defaultText, width, height)
-	local theme = GetTheme()
-	local input = CreateFrame("EditBox", nil, dialog)
-	input:SetSize(width or SIZES.inputWidth, height or SIZES.inputHeight)
+function Modals.CreateInput(dialog, text, width, height)
+	local input = CreateFrame('EditBox', nil, dialog)
+	input:SetSize(width, height or 34)
 	input:SetAutoFocus(true)
-	BUILib.WriteFont(input, FontOf(dialog, "control"), SIZES.messageFontSize, "")
-	input:SetTextColor(Paint(dialog, "text", theme.text.primary))
+	BUILib.WriteFont(input, FontOf(dialog, 'control'), 12, '')
+	input:SetTextColor(Color(dialog, 'text'))
 	input:SetTextInsets(12, 12, 0, 0)
-	local fill = input:CreateTexture(nil, "BACKGROUND")
-	fill:SetTexture(Widget.WHITE)
+
+	local fill = Fill(input)
 	fill:SetAllPoints()
-	fill:SetVertexColor(Paint(dialog, "input", theme.bg.input))
-	input:SetText(defaultText or "")
+	if dialog.window then
+		fill:SetVertexColor(dialog.window:Color('input'))
+	else
+		fill:SetVertexColor(unpack(Theme.bg.input))
+	end
+
+	input:SetText(text or '')
 	input:HighlightText()
 	return input
 end
 
-function Modals.LayoutButtons(dialog, buttons, closeFunc, bottomMargin)
-	if not buttons or #buttons == 0 then return end
-	bottomMargin = bottomMargin or SIZES.buttonBottomMargin
-
-	local anchor
-	local totalWidth = 0
-	for index, buttonOptions in ipairs(buttons) do
-		local button = Modals.CreateButton(dialog, buttonOptions.text, buttonOptions.color, buttonOptions.width)
-		local fitted = math.ceil(button.text:GetStringWidth() + SIZES.buttonTextPadding * 2)
-		button:SetWidth(Widget.EvenSize(math.max(buttonOptions.width or SIZES.buttonWidth, fitted)))
-		if anchor then
-			button:SetPoint("RIGHT", anchor, "LEFT", -SIZES.buttonSpacing, 0)
-			totalWidth = totalWidth + SIZES.buttonSpacing
-		else
-			button:SetPoint("BOTTOMRIGHT", dialog, "BOTTOMRIGHT", -SIZES.padding, bottomMargin)
-		end
-		totalWidth = totalWidth + button:GetWidth()
-		anchor = button
-
-		if buttonOptions.onClick then
-			button:SetScript("OnClick", function() buttonOptions.onClick(closeFunc) end)
-		else
-			button:SetScript("OnClick", closeFunc)
-		end
-	end
-
-	local minimumDialogWidth = totalWidth + SIZES.padding * 2
-	if dialog:GetWidth() < minimumDialogWidth then dialog:SetWidth(minimumDialogWidth) end
-end
-
-function Modals.Confirm(options)
-	options = options or {}
-	local bounded = not options.fullscreen
-	local overlay, dialog, Close = Modals.CreateBase(options.width, options.height, bounded, options.parent)
-
-	Modals.CreateTitle(dialog, options.title)
-	Modals.CreateMessage(dialog, options.message)
-
-	local fireOnce = OnceGuard()
-
-	CloseOnEscape(overlay, function() Close(); fireOnce(options.onCancel) end)
-
-	local buttons = {
-		{text = options.confirmText or "Confirm", color = Modals.BTN_CONFIRM, width = options.buttonWidth,
-			onClick = function(close) fireOnce(options.onConfirm); close() end},
-	}
-	if options.laterText then
-		buttons[#buttons + 1] = {text = options.laterText, color = Modals.BTN_PRIMARY, width = options.buttonWidth,
-			onClick = function(close) close(); fireOnce(options.onLater) end}
-	end
-	buttons[#buttons + 1] = {text = options.cancelText or "Cancel", color = Modals.BTN_CANCEL, width = options.buttonWidth,
-		onClick = function(close) close(); fireOnce(options.onCancel) end}
-
-	Modals.LayoutButtons(dialog, buttons, Close)
-
-	overlay:Show()
-	return overlay, Close
-end
-
-function Modals.Message(options)
-	options = options or {}
-	local bounded = not options.fullscreen
-	local overlay, dialog, Close = Modals.CreateBase(options.width, options.height, bounded, options.parent)
-
-	Modals.CreateTitle(dialog, options.title, options.titleColor)
-	Modals.CreateMessage(dialog, options.message)
-
-	Modals.LayoutButtons(dialog, {
-		{text = options.buttonText or "OK", color = Modals.BTN_CONFIRM, width = options.buttonWidth},
-	}, Close)
-
-	overlay:Show()
-	return overlay, Close
-end
-
-function Modals.Input(options)
-	options = options or {}
-	local bounded = not options.fullscreen
-	local overlay, dialog, Close = Modals.CreateBase(options.width or SIZES.width, options.height or 210, bounded, options.parent)
-
-	Modals.CreateTitle(dialog, options.title, options.titleColor)
-	local messageText = Modals.CreateMessage(dialog, options.message)
-	local input = Modals.CreateInput(dialog, options.defaultText, dialog:GetWidth() - SIZES.padding * 2)
-	input:SetPoint("TOPLEFT", messageText, "BOTTOMLEFT", 0, OFFSETS.inputY)
-	if options.maxLetters then input:SetMaxLetters(options.maxLetters) end
-
-	local fireOnce = OnceGuard()
-
-	CloseOnEscape(overlay, function() Close(); fireOnce(options.onCancel) end)
-
-	input:SetScript("OnEnterPressed", function()
-		local text = input:GetText()
-		Close(); fireOnce(options.onConfirm, text)
-	end)
-	input:SetScript("OnEscapePressed", function()
-		Close(); fireOnce(options.onCancel)
-	end)
-
-	Modals.LayoutButtons(dialog, {
-		{text = options.confirmText or "OK", color = Modals.BTN_CONFIRM, width = options.buttonWidth,
-			onClick = function(close)
-				local text = input:GetText()
-				close(); fireOnce(options.onConfirm, text)
-			end},
-		{text = options.cancelText or "Cancel", color = Modals.BTN_CANCEL, width = options.buttonWidth,
-			onClick = function(close) close(); fireOnce(options.onCancel) end},
-	}, Close)
-
-	overlay:Show()
-	return overlay, Close
-end
-
-function Modals.Copy(options)
-	local bounded = not options.fullscreen
-	local overlay, dialog, Close = Modals.CreateBase(options.width or SIZES.width, options.height or 210, bounded, options.parent)
-
-	Modals.CreateTitle(dialog, options.title)
-	local messageText = Modals.CreateMessage(dialog, options.message)
-	local input = Modals.CreateInput(dialog, options.text, dialog:GetWidth() - SIZES.padding * 2)
-	input:SetPoint("TOPLEFT", messageText, "BOTTOMLEFT", 0, OFFSETS.inputY)
-	input:SetScript("OnTextChanged", function(self, userInput)
-		if userInput then
-			self:SetText(options.text)
-			self:HighlightText()
-		end
-	end)
-	input:SetScript("OnEnterPressed", function() Close() end)
-	input:SetScript("OnEscapePressed", function() Close() end)
-
-	CloseOnEscape(overlay, Close)
-
-	Modals.LayoutButtons(dialog, {
-		{text = options.buttonText or "Done", color = Modals.BTN_CONFIRM, width = options.buttonWidth},
-	}, Close)
-
-	overlay:Show()
-	return overlay, Close
-end
-
-function Modals.Custom(options)
-	options = options or {}
-	local bounded = not options.fullscreen
-	local overlay, dialog, Close = Modals.CreateBase(options.width, options.height, bounded, options.parent)
-
-	Modals.CreateTitle(dialog, options.title, options.titleColor)
-
-	if options.message then
-		local messageText = Modals.CreateMessage(dialog, options.message, options.justify)
-		if options.messageColor then messageText:SetTextColor(unpack(options.messageColor)) end
-	end
-
-	if options.buttons and #options.buttons > 0 then
-		Modals.LayoutButtons(dialog, options.buttons, Close)
-	elseif options.showClose ~= false then
-		Modals.LayoutButtons(dialog, {
-			{text = options.buttonText or "Close", color = options.buttonColor or Modals.BTN_NEUTRAL},
-		}, Close)
-	end
-
-	overlay:Show()
-	return overlay, Close
-end
-
-local CARD_SIZES = {
-	width = 220, height = 150, gap = 16,
-	iconSize = 32, badgeFontSize = 10,
-	titleFontSize = 13, descFontSize = 10,
-}
-
-local function MakeCard(parent, offsetX, cardOptions, accentRed, accentGreen, accentBlue, Close)
-	local theme = GetTheme()
-	local cardWidth, cardHeight = CARD_SIZES.width, CARD_SIZES.height
-
-	local card = CreateFrame("Button", nil, parent, "BackdropTemplate")
-	card:SetSize(cardWidth, cardHeight)
-	card:SetPoint("TOPLEFT", parent, "TOPLEFT", offsetX, 0)
-	Widget.HairlineBackdrop(card)
-	card:SetBackdropColor(unpack(theme.bg.card))
-	card:SetBackdropBorderColor(unpack(theme.border.default))
-
-	if cardOptions.recommended then
-		local badge = card:CreateFontString(nil, "OVERLAY")
-		BUILib.WriteFont(badge, BUILib.Font, CARD_SIZES.badgeFontSize, "OUTLINE")
-		badge:SetPoint("TOP", 0, -10)
-		badge:SetText("RECOMMENDED")
-		badge:SetTextColor(accentRed, accentGreen, accentBlue, 1)
-	end
-
-	if cardOptions.icon then
-		local iconFrame = CreateFrame("Frame", nil, card, "BackdropTemplate")
-		iconFrame:SetSize(CARD_SIZES.iconSize + 2, CARD_SIZES.iconSize + 2)
-		iconFrame:SetPoint("TOP", 0, -28)
-		Widget.HairlineBackdrop(iconFrame)
-		iconFrame:SetBackdropColor(0, 0, 0, 1)
-		iconFrame:SetBackdropBorderColor(0, 0, 0, 1)
-		local iconTexture = iconFrame:CreateTexture(nil, "ARTWORK")
-		iconTexture:SetSize(CARD_SIZES.iconSize, CARD_SIZES.iconSize)
-		iconTexture:SetPoint("CENTER")
-		iconTexture:SetTexture(cardOptions.icon)
-		iconTexture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	end
-
-	local title = card:CreateFontString(nil, "OVERLAY")
-	BUILib.WriteFont(title, BUILib.Font, CARD_SIZES.titleFontSize, "OUTLINE")
-	title:SetPoint("TOP", 0, -68)
-	title:SetText(cardOptions.title)
-	title:SetTextColor(unpack(theme.text.primary))
-	title:SetWidth(cardWidth - 20)
-	title:SetJustifyH("CENTER")
-
-	local description = card:CreateFontString(nil, "OVERLAY")
-	BUILib.WriteFont(description, BUILib.Font, CARD_SIZES.descFontSize, "")
-	description:SetPoint("TOP", title, "BOTTOM", 0, -6)
-	description:SetWidth(cardWidth - 24)
-	description:SetText(cardOptions.desc)
-	description:SetTextColor(unpack(theme.text.secondary))
-	description:SetJustifyH("CENTER")
-	description:SetSpacing(2)
-
-	card:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(accentRed, accentGreen, accentBlue, 1) end)
-	card:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(unpack(theme.border.default)) end)
-	card:SetScript("OnClick", function()
-		if cardOptions.onClick then cardOptions.onClick() end
-		Close()
-	end)
-end
-
-function Modals.CardPicker(options)
-	options = options or {}
-	local cards = options.cards or {}
-	local cardCount = #cards
-	if cardCount == 0 then return end
-
-	local theme = GetTheme()
-	local cardWidth = CARD_SIZES.width
-	local totalCardsWidth = cardCount * cardWidth + (cardCount - 1) * CARD_SIZES.gap
-	local modalWidth = options.width or (totalCardsWidth + 60)
-	local modalHeight = options.height or 340
-
-	local overlay, dialog, Close = Modals.CreateBase(modalWidth, modalHeight, false, options.parent)
-
-	if options.onHide then
-		local fired = false
-		overlay:HookScript("OnHide", function()
-			if fired then return end
-			fired = true
-			options.onHide()
+function Modals.LayoutButtons(dialog, buttons, Close, bottom)
+	local used = DIALOG.padding * 2 - BUTTON.gap
+	local previous
+	for _, spec in ipairs(buttons) do
+		local button = Modals.CreateButton(dialog, spec.text, spec.color)
+		local fitted = math.ceil(button.text:GetStringWidth() + 28)
+		button:SetWidth(Widget.EvenSize(math.max(spec.width or BUTTON.width, fitted)))
+		button:SetScript('OnClick', function()
+			if spec.onClick then spec.onClick(Close) else Close() end
 		end)
+
+		if previous then
+			button:SetPoint('RIGHT', previous, 'LEFT', -BUTTON.gap, 0)
+		else
+			button:SetPoint('BOTTOMRIGHT', dialog, 'BOTTOMRIGHT', -DIALOG.padding, bottom or BUTTON.bottom)
+		end
+		used = used + BUTTON.gap + button:GetWidth()
+		previous = button
 	end
+	if dialog:GetWidth() < used then dialog:SetWidth(used) end
+end
 
-	local accentRed, accentGreen, accentBlue = theme.GetAccent()
-	local title = Modals.CreateTitle(dialog, options.title, options.titleColor or {accentRed, accentGreen, accentBlue, 1}, "CENTER")
-	local messageText = Modals.CreateMessage(dialog, options.message, "CENTER", title)
+local function MessageDialog(settings, height)
+	local overlay, dialog, Close = Modals.CreateBase(settings.width or DIALOG.width, settings.height or height, not settings.fullscreen, settings.parent)
+	Modals.CreateTitle(dialog, settings.title)
+	return overlay, dialog, Close, Modals.CreateMessage(dialog, settings.message)
+end
 
-	local cardArea = CreateFrame("Frame", nil, dialog)
-	cardArea:SetSize(totalCardsWidth, CARD_SIZES.height)
-	cardArea:SetPoint("TOP", messageText, "BOTTOM", 0, -16)
+function Modals.Confirm(settings)
+	local overlay, dialog, Close = MessageDialog(settings, DIALOG.height)
 
-	for cardIndex, cardOptions in ipairs(cards) do
-		local offsetX = (cardIndex - 1) * (cardWidth + CARD_SIZES.gap)
-		MakeCard(cardArea, offsetX, cardOptions, accentRed, accentGreen, accentBlue, Close)
-	end
-
-	if options.dismissText then
-		local dismissButton = Modals.CreateButton(dialog, options.dismissText, Modals.BTN_WARNING, options.dismissWidth or 140)
-		dismissButton:SetPoint("BOTTOM", dialog, "BOTTOM", 0, SIZES.buttonBottomMargin)
-		dismissButton:SetScript("OnClick", function()
+	local function CloseThen(Run)
+		return function()
 			Close()
-			if options.onDismiss then options.onDismiss() end
-		end)
-	end
-
-	overlay:Show()
-	return overlay, Close
-end
-
-local NUMBER = {
-	width = 520,
-	padding = 24,
-	titleSize = 16,
-	messageSize = 12,
-	readoutSize = 32,
-	hintSize = 11,
-	trackHeight = 4,
-	trackHit = 22,
-	knobSize = 14,
-	fieldWidth = 200,
-	fieldHeight = 30,
-	markTick = 6,
-	markGap = 10,
-	markMerge = 0.0005,
-	markEpsilon = 0.0000005,
-	sectionGap = 22,
-	buttonArea = 68,
-}
-
-local function TrimNumber(text)
-	local whole, fraction = text:match('^(%-?%d+)%.(%d+)$')
-	if not fraction then return text end
-	fraction = fraction:gsub('0+$', '')
-	if #fraction < 2 then fraction = fraction .. string.rep('0', 2 - #fraction) end
-	return whole .. '.' .. fraction
-end
-
-function Modals.Number(options)
-	options = options or {}
-	local theme = GetTheme()
-	local minimum, maximum = options.min or 0, options.max or 1
-	local decimals = options.decimals or 2
-	local wheelStep = options.wheelStep or (maximum - minimum) / 200
-	local padding = NUMBER.padding
-	local bounded = not options.fullscreen
-	local overlay, dialog, Close = Modals.CreateBase(options.width or NUMBER.width, 400, bounded, options.parent)
-	local innerWidth = dialog:GetWidth() - padding * 2
-	local accentRed, accentGreen, accentBlue = theme.GetAccent()
-	local fireOnce = OnceGuard()
-	local value, Set, field
-
-	local function Clamp(number)
-		if number < minimum then return minimum end
-		if number > maximum then return maximum end
-		return number
-	end
-
-	local function Format(number)
-		return TrimNumber(('%.' .. decimals .. 'f'):format(number))
-	end
-
-	local function Cancel()
-		Close()
-		fireOnce(options.onCancel)
+			if Run then Run() end
+		end
 	end
 
 	local function Confirm()
+		settings.onConfirm()
 		Close()
-		fireOnce(options.onConfirm, value)
 	end
 
-	CloseOnEscape(overlay, Cancel)
+	local Cancel = CloseThen(settings.onCancel)
+	local buttons = { { text = settings.confirmText, color = Modals.BTN_CONFIRM, onClick = Confirm } }
+	if settings.laterText then
+		table.insert(buttons, { text = settings.laterText, color = Modals.BTN_PRIMARY, onClick = CloseThen(settings.onLater) })
+	end
+	table.insert(buttons, { text = settings.cancelText or 'Cancel', color = Modals.BTN_CANCEL, onClick = Cancel })
+	Modals.LayoutButtons(dialog, buttons)
+	OnEscape(overlay, Cancel)
+end
 
-	local title = dialog:CreateFontString(nil, 'OVERLAY')
-	BUILib.WriteFont(title, BUILib.Font, NUMBER.titleSize, '')
-	title:SetShadowColor(0, 0, 0, 0)
-	title:SetPoint('TOPLEFT', padding, -padding)
-	title:SetText(options.title or '')
-	title:SetTextColor(unpack(theme.text.primary))
-	local y = padding + math.ceil(title:GetStringHeight())
+function Modals.Message(settings)
+	local overlay, dialog, Close = MessageDialog(settings, DIALOG.height)
+	Modals.LayoutButtons(dialog, { { text = settings.buttonText or 'OK', color = Modals.BTN_CONFIRM } }, Close)
+	return overlay
+end
 
-	if options.message then
-		local message = dialog:CreateFontString(nil, 'OVERLAY')
-		BUILib.WriteFont(message, Modals.BodyFont(), NUMBER.messageSize, '')
-		message:SetShadowColor(0, 0, 0, 0)
-		message:SetPoint('TOPLEFT', padding, -(y + 6))
-		message:SetWidth(innerWidth - 40)
-		message:SetJustifyH('LEFT')
-		message:SetSpacing(3)
-		message:SetText(options.message)
-		message:SetTextColor(unpack(theme.text.muted))
-		y = y + 6 + math.ceil(message:GetStringHeight())
+local function InputBelow(dialog, message, text)
+	local input = Modals.CreateInput(dialog, text, dialog:GetWidth() - DIALOG.padding * 2)
+	input:SetPoint('TOPLEFT', message, 'BOTTOMLEFT', 0, -12)
+	return input
+end
+
+function Modals.Input(settings)
+	local _, dialog, Close, message = MessageDialog(settings, DIALOG.inputHeight)
+	local input = InputBelow(dialog, message, settings.defaultText)
+	if settings.maxLetters then input:SetMaxLetters(settings.maxLetters) end
+
+	local function Confirm()
+		local text = input:GetText()
+		Close()
+		settings.onConfirm(text)
 	end
 
-	local closeButton = Widget.Unwrap(BUILib.Controls.Icon(dialog, { preset = 'close', size = 28, onClick = Cancel }))
-	closeButton:SetPoint('TOPRIGHT', -10, -10)
+	input:SetScript('OnEnterPressed', Confirm)
+	input:SetScript('OnEscapePressed', Close)
+	Modals.LayoutButtons(dialog, {
+		{ text = settings.confirmText or 'OK', color = Modals.BTN_CONFIRM, onClick = Confirm },
+		{ text = settings.cancelText or 'Cancel', color = Modals.BTN_CANCEL },
+	}, Close)
+end
 
-	y = y + 18
-	local divider = dialog:CreateTexture(nil, 'ARTWORK')
-	divider:SetTexture(Widget.WHITE)
-	divider:SetPoint('TOPLEFT', padding, -y)
-	divider:SetPoint('TOPRIGHT', -padding, -y)
-	Widget.HairlineHeight(divider)
-	divider:SetVertexColor(accentRed, accentGreen, accentBlue, 0.25)
+function Modals.Copy(settings)
+	local _, dialog, Close, message = MessageDialog(settings, DIALOG.inputHeight)
+	local input = InputBelow(dialog, message, settings.text)
+	input:SetScript('OnEnterPressed', Close)
+	input:SetScript('OnEscapePressed', Close)
+	input:SetScript('OnTextChanged', function(_, isTyped)
+		if not isTyped then return end
+		input:SetText(settings.text)
+		input:HighlightText()
+	end)
+	Modals.LayoutButtons(dialog, { { text = settings.buttonText or 'Done', color = Modals.BTN_CONFIRM } }, Close)
+end
 
-	y = y + NUMBER.sectionGap
-	local readout = dialog:CreateFontString(nil, 'OVERLAY')
-	BUILib.WriteFont(readout, BUILib.Font, NUMBER.readoutSize, '')
-	readout:SetShadowColor(0, 0, 0, 0)
-	readout:SetPoint('TOP', 0, -y)
-	readout:SetTextColor(accentRed, accentGreen, accentBlue, 1)
-	y = y + NUMBER.readoutSize + 6
-	local hint = dialog:CreateFontString(nil, 'OVERLAY')
-	BUILib.WriteFont(hint, Modals.BodyFont(), NUMBER.hintSize, '')
-	hint:SetShadowColor(0, 0, 0, 0)
-	hint:SetPoint('TOP', 0, -y)
-	hint:SetTextColor(unpack(theme.text.muted))
-	y = y + NUMBER.hintSize + NUMBER.sectionGap
+local function Card(parent, spec, Close)
+	local red, green, blue = Theme.GetAccent()
+	local card = CreateFrame('Button', nil, parent, 'BackdropTemplate')
+	card:SetSize(CARD.width, CARD.height)
+	Widget.HairlineBackdrop(card)
+	card:SetBackdropColor(unpack(Theme.bg.card))
+	card:SetBackdropBorderColor(unpack(Theme.border.default))
 
+	if spec.recommended then
+		local badge = Text(card, BUILib.Font, 10, 'OUTLINE')
+		badge:SetPoint('TOP', 0, -10)
+		badge:SetText('RECOMMENDED')
+		badge:SetTextColor(red, green, blue, 1)
+	end
+	Widget.Icon(card, spec.icon, 32):SetPoint('TOP', 0, -28)
+
+	local title = Text(card, BUILib.Font, 13, 'OUTLINE')
+	title:SetPoint('TOP', 0, -68)
+	title:SetWidth(CARD.width - 20)
+	title:SetText(spec.title)
+	title:SetTextColor(unpack(Theme.text.primary))
+
+	local description = Text(card, BUILib.Font, 10)
+	description:SetPoint('TOP', title, 'BOTTOM', 0, -6)
+	description:SetWidth(CARD.width - 24)
+	description:SetSpacing(2)
+	description:SetText(spec.desc)
+	description:SetTextColor(unpack(Theme.text.secondary))
+
+	card:SetScript('OnEnter', function() card:SetBackdropBorderColor(red, green, blue, 1) end)
+	card:SetScript('OnLeave', function() card:SetBackdropBorderColor(unpack(Theme.border.default)) end)
+	card:SetScript('OnClick', function()
+		spec.onClick()
+		Close()
+	end)
+	return card
+end
+
+function Modals.CardPicker(settings)
+	local cardsWidth = #settings.cards * (CARD.width + CARD.gap) - CARD.gap
+	local overlay, dialog, Close = Modals.CreateBase(cardsWidth + 60, 340, false)
+
+	-- hiding the whole interface hides this too, so only the first time counts
+	local hasHidden = false
+	overlay:HookScript('OnHide', function()
+		if hasHidden then return end
+		hasHidden = true
+		settings.onHide()
+	end)
+
+	local title = Text(dialog, FontOf(dialog, 'title'), 15)
+	title:SetPoint('TOP', 0, DIALOG.titleY)
+	title:SetText(settings.title)
+	title:SetTextColor(Theme.GetAccent())
+	dialog.title = title
+	local message = Modals.CreateMessage(dialog, settings.message, 'CENTER')
+
+	local row = CreateFrame('Frame', nil, dialog)
+	row:SetSize(cardsWidth, CARD.height)
+	row:SetPoint('TOP', message, 'BOTTOM', 0, -16)
+	for index, spec in ipairs(settings.cards) do
+		Card(row, spec, Close):SetPoint('TOPLEFT', (index - 1) * (CARD.width + CARD.gap), 0)
+	end
+end
+
+local function SetNumber(number, value, isTyping)
+	number.value = math.clamp(value, number.min, number.max)
+	local text = number.Format(number.value)
+	local x = (number.value - number.min) / (number.max - number.min) * number.width
+
+	number.readout:SetText(text)
+	number.hint:SetText(number.Describe(number.value, number.Format))
+	number.fill:SetWidth(math.max(1, x))
+	number.knob:SetPoint('CENTER', number.track, 'LEFT', x, 0)
+	if not isTyping then number.field:SetText(text) end
+	number.PaintField(false)
+	number.PaintMarks()
+end
+
+-- at least two decimals stay, zeros after that go
+local function NumberFormatter(decimals)
+	local pattern = '%.' .. decimals .. 'f'
+	return function(value)
+		return (pattern:format(value):gsub('(%.%d%d.-)0*$', '%1'))
+	end
+end
+
+local function NumberHeader(dialog, settings, Close)
+	local title = Text(dialog, BUILib.Font, 16)
+	title:SetPoint('TOPLEFT', DIALOG.padding, -DIALOG.padding)
+	title:SetText(settings.title)
+	title:SetTextColor(unpack(Theme.text.primary))
+	local y = DIALOG.padding + math.ceil(title:GetStringHeight()) + 6
+
+	local message = Text(dialog, BUILib.bodyFont, 12)
+	message:SetPoint('TOPLEFT', DIALOG.padding, -y)
+	message:SetWidth(NUMBER.width - DIALOG.padding * 2 - 40)
+	message:SetJustifyH('LEFT')
+	message:SetSpacing(3)
+	message:SetText(settings.message)
+	message:SetTextColor(unpack(Theme.text.muted))
+	y = y + math.ceil(message:GetStringHeight()) + 18
+
+	CloseButton(dialog, 10, Close)
+	AccentDivider(dialog, DIALOG.padding, -y)
+	return y + NUMBER.gap
+end
+
+local function AddReadout(number, dialog, y)
+	local red, green, blue = Theme.GetAccent()
+	number.readout = Text(dialog, BUILib.Font, 32)
+	number.readout:SetPoint('TOP', 0, -y)
+	number.readout:SetTextColor(red, green, blue, 1)
+
+	number.hint = Text(dialog, BUILib.bodyFont, 11)
+	number.hint:SetPoint('TOP', 0, -(y + 38))
+	number.hint:SetTextColor(unpack(Theme.text.muted))
+	return y + 49 + NUMBER.gap
+end
+
+local function AddTrack(number, dialog, y)
 	local track = CreateFrame('Button', nil, dialog)
-	track:SetPoint('TOPLEFT', padding, -y)
-	track:SetSize(innerWidth, NUMBER.trackHit)
-	track:EnableMouseWheel(true)
-	local rail = track:CreateTexture(nil, 'ARTWORK')
-	rail:SetTexture(Widget.WHITE)
-	rail:SetVertexColor(unpack(theme.control.track))
+	track:SetPoint('TOPLEFT', DIALOG.padding, -y)
+	track:SetSize(number.width, NUMBER.trackHeight)
+	number.track = track
+
+	local rail = Fill(track, 'ARTWORK')
 	rail:SetPoint('LEFT')
 	rail:SetPoint('RIGHT')
-	rail:SetHeight(NUMBER.trackHeight)
-	local fill = track:CreateTexture(nil, 'ARTWORK', nil, 1)
-	fill:SetTexture(Widget.WHITE)
-	fill:SetVertexColor(accentRed, accentGreen, accentBlue, 1)
-	fill:SetPoint('LEFT')
-	fill:SetHeight(NUMBER.trackHeight)
-	local knob = track:CreateTexture(nil, 'OVERLAY')
-	knob:SetTexture(BUILib.GetLibMedia('smoothdisc'))
-	knob:SetSize(NUMBER.knobSize, NUMBER.knobSize)
-	knob:SetVertexColor(unpack(theme.text.primary))
-	y = y + NUMBER.trackHit
-	local marks = {}
-	local function PaintMarks(current)
-		for _, mark in ipairs(marks) do
-			local active = math.abs(current - mark.value) < NUMBER.markEpsilon
-			mark.tick:SetVertexColor(active and accentRed or theme.control.trackOff[1], active and accentGreen or theme.control.trackOff[2], active and accentBlue or theme.control.trackOff[3], 1)
-			if active then
-				mark.text:SetTextColor(accentRed, accentGreen, accentBlue, 1)
-			else
-				mark.text:SetTextColor(unpack(theme.text.muted))
-			end
-		end
-	end
-	if options.presets and #options.presets > 0 then
-		for _, preset in ipairs(options.presets) do
-			local presetValue = Clamp(preset.value)
-			local merged
-			for _, mark in ipairs(marks) do
-				if math.abs(mark.value - presetValue) < NUMBER.markMerge then merged = mark end
-			end
-			if merged then
-				merged.label = merged.label .. ' / ' .. preset.label
-			else
-				marks[#marks + 1] = { value = presetValue, label = preset.label, fraction = maximum > minimum and (presetValue - minimum) / (maximum - minimum) or 0 }
-			end
-		end
-		table.sort(marks, function(first, second) return first.fraction < second.fraction end)
-		for _, mark in ipairs(marks) do
-			local tick = dialog:CreateTexture(nil, 'ARTWORK')
-			tick:SetTexture(Widget.WHITE)
-			tick:SetSize(1, NUMBER.markTick)
-			tick:SetPoint('TOP', track, 'TOPLEFT', mark.fraction * innerWidth, -(NUMBER.trackHit / 2 + NUMBER.trackHeight / 2 + 2))
-			local button = CreateFrame('Button', nil, dialog)
-			local text = button:CreateFontString(nil, 'OVERLAY')
-			BUILib.WriteFont(text, Modals.BodyFont(), 10, '')
-			text:SetShadowColor(0, 0, 0, 0)
-			text:SetText(mark.label)
-			text:SetPoint('CENTER')
-			button:SetSize(math.ceil(text:GetStringWidth()) + 8, 16)
-			button:SetScript('OnClick', function()
-				Set(mark.value)
-				field:ClearFocus()
-			end)
-			button:SetScript('OnEnter', function() text:SetTextColor(unpack(theme.text.primary)) end)
-			button:SetScript('OnLeave', function() PaintMarks(value) end)
-			mark.tick, mark.button, mark.text = tick, button, text
-			mark.width = button:GetWidth()
-			mark.left = math.max(0, math.min(innerWidth - mark.width, mark.fraction * innerWidth - mark.width / 2))
-		end
-		for index = 2, #marks do
-			local previous = marks[index - 1]
-			marks[index].left = math.max(marks[index].left, previous.left + previous.width + NUMBER.markGap)
-		end
-		for index = #marks, 1, -1 do
-			local limit = index == #marks and innerWidth or (marks[index + 1].left - NUMBER.markGap)
-			marks[index].left = math.min(marks[index].left, limit - marks[index].width)
-		end
-		for _, mark in ipairs(marks) do
-			mark.button:SetPoint('TOPLEFT', padding + mark.left, -(y + NUMBER.markTick + 2))
-		end
-		y = y + NUMBER.markTick + 2 + 16
-	else
-		local lowLabel = dialog:CreateFontString(nil, 'OVERLAY')
-		BUILib.WriteFont(lowLabel, Modals.BodyFont(), 10, '')
-		lowLabel:SetShadowColor(0, 0, 0, 0)
-		lowLabel:SetPoint('TOPLEFT', padding, -(y + 4))
-		lowLabel:SetText(Format(minimum))
-		lowLabel:SetTextColor(unpack(theme.text.muted))
-		local highLabel = dialog:CreateFontString(nil, 'OVERLAY')
-		BUILib.WriteFont(highLabel, Modals.BodyFont(), 10, '')
-		highLabel:SetShadowColor(0, 0, 0, 0)
-		highLabel:SetPoint('TOPRIGHT', -padding, -(y + 4))
-		highLabel:SetText(Format(maximum))
-		highLabel:SetTextColor(unpack(theme.text.muted))
-		y = y + 16
-	end
-	y = y + NUMBER.sectionGap
+	rail:SetHeight(NUMBER.rail)
+	rail:SetVertexColor(unpack(Theme.control.track))
 
-	local fieldLabel = dialog:CreateFontString(nil, 'OVERLAY')
-	BUILib.WriteFont(fieldLabel, Modals.BodyFont(), NUMBER.messageSize, '')
-	fieldLabel:SetShadowColor(0, 0, 0, 0)
-	fieldLabel:SetPoint('TOPLEFT', padding, -(y + 8))
-	fieldLabel:SetText(options.fieldLabel or 'Exact value')
-	fieldLabel:SetTextColor(unpack(theme.text.primary))
-	field = CreateFrame('EditBox', nil, dialog)
-	field:SetSize(NUMBER.fieldWidth, NUMBER.fieldHeight)
-	field:SetPoint('TOPRIGHT', -padding, -y)
+	local red, green, blue = Theme.GetAccent()
+	number.fill = Fill(track, 'ARTWORK', 1)
+	number.fill:SetPoint('LEFT')
+	number.fill:SetHeight(NUMBER.rail)
+	number.fill:SetVertexColor(red, green, blue, 1)
+
+	number.knob = track:CreateTexture(nil, 'OVERLAY')
+	number.knob:SetTexture(BUILib.GetLibMedia('smoothdisc'))
+	number.knob:SetSize(14, 14)
+	number.knob:SetVertexColor(unpack(Theme.text.primary))
+
+	local function SetFromCursor()
+		local x = GetCursorPosition() / track:GetEffectiveScale()
+		local fraction = Saturate((x - track:GetLeft()) / track:GetWidth())
+		SetNumber(number, math.lerp(number.min, number.max, fraction))
+	end
+
+	local function Drag()
+		if IsMouseButtonDown('LeftButton') then return SetFromCursor() end
+		track:SetScript('OnUpdate', nil)
+	end
+
+	track:SetScript('OnMouseDown', function()
+		SetFromCursor()
+		number.field:ClearFocus()
+		track:SetScript('OnUpdate', Drag)
+	end)
+	track:EnableMouseWheel(true)
+	track:SetScript('OnMouseWheel', function(_, delta)
+		SetNumber(number, number.value + delta * (number.max - number.min) / 200)
+	end)
+	return y + NUMBER.trackHeight
+end
+
+local function SortedMarks(number, presets)
+	local marks = {}
+	for _, preset in ipairs(presets) do
+		local value = math.clamp(preset.value, number.min, number.max)
+		local same = FindValueInTableIf(marks, function(mark) return math.abs(mark.value - value) < 0.0005 end)
+		if same then
+			same.label = same.label .. ' / ' .. preset.label
+		else
+			table.insert(marks, { value = value, label = preset.label, x = (value - number.min) / (number.max - number.min) * number.width })
+		end
+	end
+	table.sort(marks, function(first, second) return first.value < second.value end)
+	return marks
+end
+
+-- pushed right until nothing overlaps, then back left until the last one fits
+local function SpreadMarks(marks, width)
+	local left = 0
+	for _, mark in ipairs(marks) do
+		mark.left = math.max(left, math.min(width - mark.width, mark.x - mark.width / 2))
+		left = mark.left + mark.width + 10
+	end
+
+	local right = width
+	for index = #marks, 1, -1 do
+		local mark = marks[index]
+		mark.left = math.min(mark.left, right - mark.width)
+		right = mark.left - 10
+	end
+end
+
+local function AddMark(number, dialog, mark)
+	mark.tick = Fill(dialog, 'ARTWORK')
+	mark.tick:SetSize(1, NUMBER.tick)
+	mark.tick:SetPoint('TOP', number.track, 'TOPLEFT', mark.x, -(NUMBER.trackHeight / 2 + NUMBER.rail / 2 + 2))
+
+	local button = CreateFrame('Button', nil, dialog)
+	mark.text = Text(button, BUILib.bodyFont, 10)
+	mark.text:SetPoint('CENTER')
+	mark.text:SetText(mark.label)
+	mark.width = math.ceil(mark.text:GetStringWidth()) + 8
+	mark.button = button
+	button:SetSize(mark.width, 16)
+
+	button:SetScript('OnEnter', function() mark.text:SetTextColor(unpack(Theme.text.primary)) end)
+	button:SetScript('OnLeave', number.PaintMarks)
+	button:SetScript('OnClick', function()
+		SetNumber(number, mark.value)
+		number.field:ClearFocus()
+	end)
+end
+
+local function AddMarks(number, dialog, presets, y)
+	local red, green, blue = Theme.GetAccent()
+	local marks = SortedMarks(number, presets)
+
+	function number.PaintMarks()
+		for _, mark in ipairs(marks) do
+			if math.abs(number.value - mark.value) < 0.0000005 then
+				mark.tick:SetVertexColor(red, green, blue, 1)
+				mark.text:SetTextColor(red, green, blue, 1)
+			else
+				mark.tick:SetVertexColor(unpack(Theme.control.trackOff))
+				mark.text:SetTextColor(unpack(Theme.text.muted))
+			end
+		end
+	end
+
+	for _, mark in ipairs(marks) do AddMark(number, dialog, mark) end
+	SpreadMarks(marks, number.width)
+	y = y + NUMBER.tick + 2
+	for _, mark in ipairs(marks) do mark.button:SetPoint('TOPLEFT', DIALOG.padding + mark.left, -y) end
+	return y + 16 + NUMBER.gap
+end
+
+local function AddField(number, dialog, y)
+	local label = Text(dialog, BUILib.bodyFont, 12)
+	label:SetPoint('TOPLEFT', DIALOG.padding, -(y + 8))
+	label:SetText('Exact value')
+	label:SetTextColor(unpack(Theme.text.primary))
+
+	local field = CreateFrame('EditBox', nil, dialog)
+	field:SetSize(200, 30)
+	field:SetPoint('TOPRIGHT', -DIALOG.padding, -y)
 	field:SetAutoFocus(false)
 	BUILib.WriteFont(field, BUILib.Font, 13, '')
-	field:SetTextColor(unpack(theme.text.primary))
+	field:SetTextColor(unpack(Theme.text.primary))
 	field:SetTextInsets(10, 10, 0, 0)
 	field:SetJustifyH('RIGHT')
-	BUILib.Skin.Shell(field, { fill = theme.bg.input, edge = theme.border.input })
-	y = y + NUMBER.fieldHeight
+	BUILib.Skin.Shell(field, { fill = Theme.bg.input, edge = Theme.border.input })
+	number.field = field
 
-	local fieldFocused = false
-	local function PaintField(invalid)
-		local edge = theme.border.input
-		if invalid then
-			edge = Modals.BTN_WARNING
-		elseif fieldFocused then
-			edge = { accentRed, accentGreen, accentBlue, 1 }
-		end
-		BUILib.Skin.SetShellEdges(field, edge)
+	local accent = { Theme.GetAccent() }
+	local hasFocus = false
+	function number.PaintField(isWrong)
+		local edge = hasFocus and accent or Theme.border.input
+		BUILib.Skin.SetShellEdges(field, isWrong and Modals.BTN_WARNING or edge)
 	end
 
-	function Set(newValue, source)
-		value = Clamp(newValue)
-		local fraction = maximum > minimum and (value - minimum) / (maximum - minimum) or 0
-		readout:SetText(Format(value))
-		hint:SetText(options.hint and options.hint(value, Format) or '')
-		fill:SetWidth(math.max(1, fraction * innerWidth))
-		knob:ClearAllPoints()
-		knob:SetPoint('CENTER', track, 'LEFT', fraction * innerWidth, 0)
-		if source ~= 'field' then field:SetText(Format(value)) end
-		PaintField(false)
-		PaintMarks(value)
-	end
-
-	local function ValueAtCursor()
-		local cursorX = GetCursorPosition() / track:GetEffectiveScale()
-		local fraction = (cursorX - track:GetLeft()) / track:GetWidth()
-		if fraction < 0 then fraction = 0 elseif fraction > 1 then fraction = 1 end
-		return minimum + fraction * (maximum - minimum)
-	end
-
-	track:SetScript('OnMouseDown', function(self)
-		Set(ValueAtCursor())
-		field:ClearFocus()
-		self:SetScript('OnUpdate', function(frame)
-			if IsMouseButtonDown('LeftButton') then
-				Set(ValueAtCursor())
-			else
-				frame:SetScript('OnUpdate', nil)
-			end
-		end)
-	end)
-	track:SetScript('OnMouseWheel', function(_, delta) Set(value + delta * wheelStep) end)
-
-	field:SetScript('OnTextChanged', function(self, userInput)
-		if not userInput then return end
-		local parsed = tonumber(self:GetText())
-		if parsed and parsed >= minimum and parsed <= maximum then
-			Set(parsed, 'field')
+	field:SetScript('OnTextChanged', function(_, isTyped)
+		if not isTyped then return end
+		local value = tonumber(field:GetText())
+		if value and value >= number.min and value <= number.max then
+			SetNumber(number, value, true)
 		else
-			PaintField(true)
+			number.PaintField(true)
 		end
 	end)
-	field:SetScript('OnEditFocusGained', function(self)
-		fieldFocused = true
-		PaintField(false)
-		self:HighlightText()
+	field:SetScript('OnEditFocusGained', function()
+		hasFocus = true
+		number.PaintField(false)
+		field:HighlightText()
 	end)
-	field:SetScript('OnEditFocusLost', function(self)
-		fieldFocused = false
-		self:SetText(Format(value))
-		PaintField(false)
+	field:SetScript('OnEditFocusLost', function()
+		hasFocus = false
+		field:SetText(number.Format(number.value))
+		number.PaintField(false)
 	end)
-	field:SetScript('OnEnterPressed', Confirm)
-	field:SetScript('OnEscapePressed', Cancel)
-
-	dialog:SetHeight(Widget.EvenSize(y + NUMBER.buttonArea))
-	Modals.LayoutButtons(dialog, {
-		{ text = options.confirmText or 'Apply', color = Modals.BTN_CONFIRM, width = options.buttonWidth, onClick = Confirm },
-		{ text = options.cancelText or 'Cancel', color = Modals.BTN_CANCEL, width = options.buttonWidth, onClick = Cancel },
-	}, Cancel)
-
-	Set(options.value or minimum)
-	overlay:Show()
-	return overlay, Close
+	return y + 30
 end
 
-function Modals.SetParent(parent)
-	defaultParent = parent
-end
-
-function Modals.Settings(options)
-	options = options or {}
-	local theme = GetTheme()
-	local modalWidth = options.width or 500
-	local modalHeight = options.height or 450
-	local bounded = not options.fullscreen
-	local contentPadding = options.padding or 16
-	local titleHeight = 40
-	local buttonAreaHeight = options.buttons and 56 or 0
-
-	local overlay, dialog, Close = Modals.CreateBase(modalWidth, modalHeight, bounded, options.parent)
-
-	local fireOnce = OnceGuard()
-
-	CloseOnEscape(overlay, function() Close(); fireOnce(options.onClose) end)
-
-	local accentRed, accentGreen, accentBlue = theme.GetAccent()
-
-	if not options.noTitle then
-		local titleFontString = dialog:CreateFontString(nil, "OVERLAY")
-		BUILib.WriteFont(titleFontString, BUILib.Font, SIZES.titleFontSize, "OUTLINE")
-		titleFontString:SetPoint("TOPLEFT", contentPadding, -12)
-		titleFontString:SetText(options.title or "Settings")
-		titleFontString:SetTextColor(accentRed, accentGreen, accentBlue, 1)
-
-		if options.message then
-			local subtitleFontString = dialog:CreateFontString(nil, "OVERLAY")
-			BUILib.WriteFont(subtitleFontString, BUILib.Font, 11, "")
-			subtitleFontString:SetPoint("TOPLEFT", titleFontString, "BOTTOMLEFT", 0, -4)
-			subtitleFontString:SetPoint("RIGHT", dialog, "RIGHT", -40, 0)
-			subtitleFontString:SetText(options.message)
-			subtitleFontString:SetTextColor(unpack(theme.text.muted))
-			subtitleFontString:SetJustifyH("LEFT")
-			titleHeight = titleHeight + 18
-		end
-	end
-
-	local closeButton = BUILib.Controls.Icon(dialog, { preset = "close", size = 28, onClick = function()
-		Close(); fireOnce(options.onClose)
-	end })
-	local closeButtonFrame = closeButton.frame or closeButton
-	closeButtonFrame:SetPoint("TOPRIGHT", -8, -8)
-
-	local divider = dialog:CreateTexture(nil, "ARTWORK")
-	divider:SetPoint("TOPLEFT", 1, -titleHeight)
-	divider:SetPoint("TOPRIGHT", -1, -titleHeight)
-	Widget.HairlineHeight(divider)
-	divider:SetTexture(Widget.WHITE)
-	divider:SetVertexColor(accentRed, accentGreen, accentBlue, 0.25)
-	if options.noTitle then divider:Hide() end
-
-	local scrollArea = CreateFrame("Frame", nil, dialog)
-	scrollArea:SetPoint("TOPLEFT", 0, -titleHeight - 1)
-	scrollArea:SetPoint("BOTTOMRIGHT", 0, buttonAreaHeight)
-
-	local scrollFrame = CreateFrame("ScrollFrame", nil, scrollArea)
-	scrollFrame:SetPoint("TOPLEFT", 4, -8)
-	scrollFrame:SetPoint("BOTTOMRIGHT", -14, 4)
-
-	local contentWidth = modalWidth - contentPadding * 2 - 18
-	local scrollChild = CreateFrame("Frame", nil, scrollFrame)
-	scrollChild:SetWidth(modalWidth - 24)
-	scrollChild:SetHeight(100)
-	scrollFrame:SetScrollChild(scrollChild)
-
-	local track = CreateFrame("Frame", nil, scrollArea, "BackdropTemplate")
-	track:SetPoint("TOPRIGHT", -4, -4)
-	track:SetPoint("BOTTOMRIGHT", -4, 4)
-	track:SetWidth(8)
-	track:SetBackdrop(Widget.BACKDROP_BORDERLESS)
-	track:SetBackdropColor(unpack(theme.scrollbar.track))
-	track:Hide()
-
-	local thumb = Widget.New(track, "Frame", nil, {bg = theme.scrollbar.thumb, border = theme.scrollbar.border, size = {8, 40}}).frame
-	thumb:SetPoint("TOP", track, "TOP", 0, 0)
-	thumb:EnableMouse(true)
-	thumb:Hide()
-	thumb:SetScript("OnEnter", function(self) self:SetBackdropColor(unpack(theme.scrollbar.thumbHover)) end)
-	thumb:SetScript("OnLeave", function(self) self:SetBackdropColor(unpack(theme.scrollbar.thumb)) end)
-
-	local scrollLogic = Widget.ScrollLogic(scrollFrame, scrollChild, track, thumb, {draggable = true})
-
-	local contentWrapper = CreateFrame("Frame", nil, scrollChild)
-	contentWrapper:SetPoint("TOPLEFT", contentPadding, 0)
-	contentWrapper:SetWidth(contentWidth)
-	contentWrapper:SetHeight(100)
-
-	local topAnchor = CreateFrame("Frame", nil, contentWrapper)
-	topAnchor:SetPoint("TOPLEFT", 0, 0)
-	topAnchor:SetPoint("TOPRIGHT", 0, 0)
-	topAnchor:SetHeight(1)
-
-	local content = {
-		frame = scrollArea,
-		child = contentWrapper,
-		scroll = scrollFrame,
-		scrollChild = scrollChild,
-		y = 0,
-		width = contentWidth,
-		contentWidth = contentWidth,
+function Modals.Number(settings)
+	local _, dialog, Close = Modals.CreateBase(NUMBER.width, 400, true, settings.parent)
+	local number = {
+		min = settings.min,
+		max = settings.max,
+		width = NUMBER.width - DIALOG.padding * 2,
+		Describe = settings.hint,
+		Format = NumberFormatter(settings.decimals),
 	}
 
-	function content:GetContentHeight()
+	local y = NumberHeader(dialog, settings, Close)
+	y = AddReadout(number, dialog, y)
+	y = AddTrack(number, dialog, y)
+	y = AddMarks(number, dialog, settings.presets, y)
+	y = AddField(number, dialog, y)
+	dialog:SetHeight(Widget.EvenSize(y + 68))
 
-		local childTop = self.child:GetTop()
-		if childTop then
-			local lowest = 0
-			local childCount = self.child:GetNumChildren()
-			for childIndex = 1, childCount do
-				local childFrame = select(childIndex, self.child:GetChildren())
-				if childFrame and childFrame:IsShown() and childFrame.GetBottom and (childFrame:GetHeight() or 0) > 0 then
-					local childBottom = childFrame:GetBottom()
-					if childBottom then
-						local distance = childTop - childBottom
-						if distance > lowest then lowest = distance end
-					end
-				end
-			end
-			if lowest > 0 then return lowest end
-		end
-		local fallbackHeight = math_abs(self.y)
-		if fallbackHeight < 20 then fallbackHeight = 40 end
-		return fallbackHeight
+	local function Confirm()
+		Close()
+		settings.onConfirm(number.value)
 	end
 
-	function content:Refresh()
-		local contentHeight = self:GetContentHeight() + contentPadding
-		self.child:SetHeight(contentHeight)
-		self.scrollChild:SetHeight(contentHeight)
-		scrollLogic.UpdateThumb()
-	end
+	number.field:SetScript('OnEnterPressed', Confirm)
+	number.field:SetScript('OnEscapePressed', Close)
+	Modals.LayoutButtons(dialog, {
+		{ text = settings.confirmText, color = Modals.BTN_CONFIRM, onClick = Confirm },
+		{ text = 'Cancel', color = Modals.BTN_CANCEL },
+	}, Close)
+	SetNumber(number, settings.value)
+end
 
-	Layout.ApplyContentMixin(content)
-	content.lastControl = topAnchor
+local function SettingsHeader(dialog, text, Close)
+	local red, green, blue = Theme.GetAccent()
+	local title = Text(dialog, BUILib.Font, 15, 'OUTLINE')
+	title:SetPoint('TOPLEFT', SETTINGS.padding, -12)
+	title:SetText(text)
+	title:SetTextColor(red, green, blue, 1)
+	CloseButton(dialog, 8, Close)
+	AccentDivider(dialog, 1, -SETTINGS.titleHeight)
+end
 
-	content.Close = Close
-	content.overlay = overlay
-	content.dialog = dialog
+local function SettingsContent(dialog, width)
+	local area = CreateFrame('Frame', nil, dialog)
+	area:SetPoint('TOPLEFT', 0, -SETTINGS.titleHeight - 1)
+	area:SetPoint('BOTTOMRIGHT', 0, SETTINGS.buttonHeight)
 
-	if options.buttons and #options.buttons > 0 then
-		local buttonDivider = dialog:CreateTexture(nil, "ARTWORK")
-		buttonDivider:SetPoint("BOTTOMLEFT", 1, buttonAreaHeight)
-		buttonDivider:SetPoint("BOTTOMRIGHT", -1, buttonAreaHeight)
-		Widget.HairlineHeight(buttonDivider)
-		buttonDivider:SetTexture(Widget.WHITE)
-		buttonDivider:SetVertexColor(0.12, 0.12, 0.12, 1)
-		if options.noTitle then buttonDivider:Hide() end
+	local scrollFrame = CreateFrame('ScrollFrame', nil, area)
+	scrollFrame:SetPoint('TOPLEFT', 4, -8)
+	scrollFrame:SetPoint('BOTTOMRIGHT', -14, 4)
+	local scrollChild = CreateFrame('Frame', nil, scrollFrame)
+	scrollChild:SetSize(width - 24, 100)
+	scrollFrame:SetScrollChild(scrollChild)
+	local scrollBar = Widget.ScrollBar(area, scrollFrame, scrollChild, 8)
 
-		local centeredMargin = (buttonAreaHeight - SIZES.buttonHeight) / 2
-		Modals.LayoutButtons(dialog, options.buttons, function()
-			Close(); fireOnce(options.onClose)
-		end, centeredMargin)
-	end
+	local contentWidth = width - SETTINGS.padding * 2 - 18
+	local child = CreateFrame('Frame', nil, scrollChild)
+	child:SetPoint('TOPLEFT', SETTINGS.padding, 0)
+	child:SetSize(contentWidth, 100)
 
-	overlay:Show()
+	-- the first control hangs under this one
+	local top = CreateFrame('Frame', nil, child)
+	top:SetPoint('TOPLEFT', 0, 0)
+	top:SetPoint('TOPRIGHT', 0, 0)
+	top:SetHeight(1)
 
-	local activeClient = BUILib.GetActiveClient()
-	local prevPopupStrata, prevPopupLevel, prevPopupParent = activeClient.popupStrata, activeClient.popupLevel, activeClient.popupParent
+	return Layout.ApplyContentMixin({
+		dialog = dialog,
+		child = child,
+		width = contentWidth,
+		contentWidth = contentWidth,
+		y = 0,
+		lastControl = top,
+		Refresh = function(content)
+			local height = content:GetContentHeight() + SETTINGS.padding
+			child:SetHeight(height)
+			scrollChild:SetHeight(height)
+			scrollBar.UpdateThumb()
+		end,
+	})
+end
+
+-- menus opened from this pop-up have to sit on top of it, until it closes
+local function LiftPopups(overlay, dialog)
+	local strata, level, parent = BUILib.popupStrata, BUILib.popupLevel, BUILib.popupParent
 	BUILib.SetPopupParent(dialog)
-	overlay:HookScript("OnHide", function()
-		activeClient.popupStrata, activeClient.popupLevel, activeClient.popupParent = prevPopupStrata, prevPopupLevel, prevPopupParent
+	overlay:HookScript('OnHide', function()
+		BUILib.popupStrata, BUILib.popupLevel, BUILib.popupParent = strata, level, parent
 	end)
+end
 
-	BUILib.Defer(function()
-		if content.Refresh then content:Refresh() end
-	end)
+function Modals.Settings(settings)
+	local overlay, dialog, Close = Modals.CreateBase(settings.width, settings.height, not settings.fullscreen, settings.parent)
+	SettingsHeader(dialog, settings.title, Close)
+	local content = SettingsContent(dialog, settings.width)
+	content.overlay = overlay
 
+	Divider(dialog, 'BOTTOM', 1, SETTINGS.buttonHeight):SetVertexColor(0.12, 0.12, 0.12, 1)
+	Modals.LayoutButtons(dialog, settings.buttons, Close, (SETTINGS.buttonHeight - BUTTON.height) / 2)
+	LiftPopups(overlay, dialog)
+	BUILib.Defer(function() content:Refresh() end)
 	return content, Close
 end

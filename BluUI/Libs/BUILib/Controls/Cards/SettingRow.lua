@@ -1,66 +1,57 @@
 local BUILib = LibStub('BUILib')
-if not BUILib.__loadChildren then return end
 local Controls = BUILib.Controls
 local Theme = BUILib.Theme
 local Widget = BUILib.Widget
 
-local PADDING_X = 14
-local PADDING_Y = 9
-local MIN_HEIGHT = 40
-local CONTROL_WIDTH = 96
-local HAIRLINE = { 1, 1, 1, 0.06 }
-local SWITCH = { width = 48, height = 24 }
+local PADDING = { x = 14, y = 9 }
+local LINE_COLOR = { 1, 1, 1, 0.06 }
 
-local function AddSwitch(row, config, controlCenter, hairline)
-	local switch = Widget.Unwrap(Controls.SwitchToggle(row, config.checked, config.callback, SWITCH.width, SWITCH.height))
-	switch:SetPoint('CENTER', row, 'RIGHT', -controlCenter, 0)
+local function AddSwitch(row, setting, center, line)
+	local switch = Widget.Unwrap(Controls.SwitchToggle(row, setting.checked, setting.callback, 48, 24))
+	switch:SetPoint('CENTER', row, 'RIGHT', -center, 0)
+
+	-- the whole row is the switch
 	switch.track:EnableMouse(false)
-
 	row:SetScript('OnClick', function() switch.track:Click() end)
 	row:SetScript('OnEnter', function()
 		local red, green, blue = Theme.GetAccent()
-		hairline:SetVertexColor(red, green, blue, 0.5)
+		line:SetVertexColor(red, green, blue, 0.5)
 	end)
-	row:SetScript('OnLeave', function()
-		hairline:SetVertexColor(unpack(HAIRLINE))
-	end)
+	row:SetScript('OnLeave', function() line:SetVertexColor(unpack(LINE_COLOR)) end)
 
 	function row:SetValue(value)
 		switch:SetValue(value)
 	end
 end
 
-local function AddControl(row, config, controlCenter)
-	local control = Widget.Unwrap(config.control(row))
-	local halfPixel = (math.floor(control:GetHeight() + 0.5) % 2) / 2
+local function AddControl(row, setting, center)
+	local control = Widget.Unwrap(setting.control(row))
+	-- odd heights would land between two pixels
+	local nudge = math.round(control:GetHeight()) % 2 / 2
 	control:ClearAllPoints()
-	control:SetPoint('CENTER', row, 'RIGHT', -controlCenter, halfPixel)
+	control:SetPoint('CENTER', row, 'RIGHT', -center, nudge)
 end
 
-function Controls.SettingRow(parent, config)
-	local width = config.width
-	local controlWidth = config.controlWidth or CONTROL_WIDTH
-	local controlCenter = math.floor(controlWidth / 2)
-	local textWidth = width - PADDING_X * 2 - controlWidth - 16
+function Controls.SettingRow(parent, setting)
+	local controlWidth = setting.controlWidth or 96
+	local textWidth = setting.width - PADDING.x * 2 - controlWidth - 16
+	local center = math.floor(controlWidth / 2)
 
 	local row = CreateFrame('Button', nil, Widget.Unwrap(parent))
-	row:SetWidth(width)
+	row:SetWidth(setting.width)
 
-	local hairline = row:CreateTexture(nil, 'BORDER')
-	hairline:SetTexture(Widget.WHITE)
-	hairline:SetVertexColor(unpack(HAIRLINE))
-	Widget.HairlineHeight(hairline)
-	hairline:SetPoint('BOTTOMLEFT')
-	hairline:SetPoint('BOTTOMRIGHT')
+	local line = row:CreateTexture(nil, 'BORDER')
+	line:SetTexture(Widget.WHITE)
+	line:SetVertexColor(unpack(LINE_COLOR))
+	Widget.HairlineHeight(line)
+	line:SetPoint('BOTTOMLEFT')
+	line:SetPoint('BOTTOMRIGHT')
 
-	local title = row:CreateFontString(nil, 'OVERLAY')
-	BUILib.WriteFont(title, BUILib.GetFont(), BUILib.FONT_SIZE + 1, '')
+	local title = Controls.Text(row, setting.title, BUILib.FONT_SIZE + 1, Theme.text.primary)
 	title:SetJustifyH('LEFT')
 	title:SetWidth(textWidth)
-	title:SetText(config.title)
-	title:SetTextColor(unpack(Theme.text.primary))
 
-	local description = Controls.Text(row, config.description, BUILib.FONT_SIZE + 1, Theme.text.secondary)
+	local description = Controls.Text(row, setting.description, BUILib.FONT_SIZE + 1, Theme.text.secondary)
 	description:SetJustifyH('LEFT')
 	description:SetWidth(textWidth)
 	description:SetWordWrap(true)
@@ -68,24 +59,21 @@ function Controls.SettingRow(parent, config)
 	description:SetPoint('TOPLEFT', title, 'BOTTOMLEFT', 0, -6)
 
 	local contentHeight = title:GetStringHeight() + 6 + description:GetStringHeight()
-
-	if config.extra then
-		local extra = Widget.Unwrap(config.extra(row))
+	if setting.extra then
+		local extra = Widget.Unwrap(setting.extra(row))
 		extra:ClearAllPoints()
 		extra:SetPoint('TOPLEFT', description, 'BOTTOMLEFT', 0, -10)
 		contentHeight = contentHeight + 10 + extra:GetHeight()
 	end
 
-	local height = math.max(MIN_HEIGHT, math.floor(contentHeight + PADDING_Y * 2 + 0.5))
-	if height % 2 == 1 then height = height + 1 end
-	row:SetHeight(height)
-	row.layoutHeight = height
-	title:SetPoint('TOPLEFT', PADDING_X, -math.floor((height - contentHeight) / 2))
+	row.layoutHeight = math.max(40, Widget.EvenSize(math.round(contentHeight + PADDING.y * 2)))
+	row:SetHeight(row.layoutHeight)
+	title:SetPoint('TOPLEFT', PADDING.x, -math.floor((row.layoutHeight - contentHeight) / 2))
 
-	if config.control then
-		AddControl(row, config, controlCenter)
+	if setting.control then
+		AddControl(row, setting, center)
 	else
-		AddSwitch(row, config, controlCenter, hairline)
+		AddSwitch(row, setting, center, line)
 	end
 
 	return Widget.Wrap(row)

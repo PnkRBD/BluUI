@@ -268,8 +268,8 @@ local function ShowPresetDialog(preset)
 	local window = Window()
 	local kit = Layout.TableKit(window)
 	local overlay, dialog, Close = Modals.CreateBase(DIALOG_WIDTH, DIALOG_HEIGHT, true, window.frame)
-	local title = Modals.CreateTitle(dialog, preset.title)
-	local summary = Modals.CreateMessage(dialog, '', 'LEFT', title, -6)
+	Modals.CreateTitle(dialog, preset.title)
+	local summary = Modals.CreateMessage(dialog, '', 'LEFT', -6)
 	local listWidth = DIALOG_WIDTH - DIALOG_PAD * 2
 	local boardWidth = listWidth - SCROLL_ROOM
 	local list = Controls.ScrollFrame(dialog, listWidth, DIALOG_HEIGHT - LIST_TOP - LIST_BOTTOM, boardWidth)

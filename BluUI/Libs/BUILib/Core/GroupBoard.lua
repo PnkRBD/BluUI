@@ -1,5 +1,4 @@
 local BUILib = LibStub('BUILib')
-if not BUILib.__loadChildren then return end
 local Layout = BUILib.Layout
 local Modals = BUILib.Modals
 
@@ -14,20 +13,35 @@ local TINTS = {
 }
 
 local function Tint(index)
-	local tint = TINTS[(index - 1) % #TINTS + 1]
-	return { tint[1], tint[2], tint[3] }
+	return CopyTable(TINTS[(index - 1) % #TINTS + 1])
 end
 
+local function GroupCount(layout)
+	local count = 0
+	for _, node in ipairs(layout.nodes) do
+		if type(node) == 'table' then count = count + 1 end
+	end
+	return count
+end
+
+-- the saved list can still name things that are gone
 local function Members(group, items)
 	local members = {}
-	for _, id in ipairs(group.members) do members[#members + 1] = items[id] end
+	for _, id in ipairs(group.members) do table.insert(members, items[id]) end
 	return members
 end
 
 local function MemberText(group, items, noun)
 	local count = #Members(group, items)
 	if count == 0 then return 'Empty' end
-	return count == 1 and ('1 ' .. noun[1]) or (count .. ' ' .. noun[2])
+	return count .. ' ' .. noun[count == 1 and 1 or 2]
+end
+
+local function DeleteMessage(group, count, noun)
+	if count == 1 then
+		return ('Delete "%s"? Its %s stays where it is, just out of the group.'):format(group.name, noun[1])
+	end
+	return ('Delete "%s"? Its %d %s stay where they are, just out of the group.'):format(group.name, count, noun[2])
 end
 
 local function GroupSwitch(group, items)
@@ -50,24 +64,19 @@ local function GroupSwitch(group, items)
 	}
 end
 
-local function GroupCount(layout)
-	local count = 0
-	for _, node in ipairs(layout.nodes) do
-		if type(node) == 'table' then count = count + 1 end
-	end
-	return count
-end
-
+-- anything the saved list doesn't know yet goes at the end
 local function Arrange(layout, items, order)
 	local entries, placed = {}, {}
 	local function Place(id, group)
 		if not items[id] or placed[id] then return end
+
 		placed[id] = true
-		entries[#entries + 1] = { item = items[id], group = group }
+		table.insert(entries, { item = items[id], group = group })
 	end
+
 	for _, node in ipairs(layout.nodes) do
 		if type(node) == 'table' then
-			entries[#entries + 1] = { header = node }
+			table.insert(entries, { header = node })
 			for _, id in ipairs(node.members) do Place(id, node) end
 		else
 			Place(node)
@@ -77,30 +86,26 @@ local function Arrange(layout, items, order)
 	return entries
 end
 
-local function Save(layout, board, nodeOf)
+local function Save(layout, rows, nodeOf)
 	local nodes = {}
-	for _, frame in ipairs(board:DragRows()) do
-		local node = nodeOf[frame]
-		if frame.dragGroup then
-			local members = nodeOf[frame.dragGroup].members
-			members[#members + 1] = node
-		else
-			if type(node) == 'table' then node.members = {} end
-			nodes[#nodes + 1] = node
-		end
+	for _, row in ipairs(rows) do
+		local node = nodeOf[row]
+		if row.dragHeader then node.members = {} end
+		table.insert(row.dragGroup and nodeOf[row.dragGroup].members or nodes, node)
 	end
 	layout.nodes = nodes
 end
 
 -- the new group takes the spot of the row that got dropped on
-local function Pair(layout, id, joiningID, group)
+local function Pair(layout, id, joiningID)
+	local number = GroupCount(layout) + 1
 	local nodes = {}
 	for _, node in ipairs(layout.nodes) do
 		if type(node) == 'table' then tDeleteItem(node.members, joiningID) end
 		if node == id then
-			nodes[#nodes + 1] = group
+			table.insert(nodes, { name = 'Group ' .. number, members = { id, joiningID }, tint = Tint(number) })
 		elseif node ~= joiningID then
-			nodes[#nodes + 1] = node
+			table.insert(nodes, node)
 		end
 	end
 	layout.nodes = nodes
@@ -110,110 +115,111 @@ local function Ungroup(layout, group)
 	local nodes = {}
 	for _, node in ipairs(layout.nodes) do
 		if node == group then
-			for _, id in ipairs(group.members) do nodes[#nodes + 1] = id end
+			tAppendAll(nodes, group.members)
 		else
-			nodes[#nodes + 1] = node
+			table.insert(nodes, node)
 		end
 	end
 	layout.nodes = nodes
 end
 
 local function RowTools(item)
-	local tools = {}
-	for index, tool in ipairs(item.tools) do tools[index] = tool end
-	tools[#tools + 1] = item.switch
+	local tools = CopyTable(item.tools, true)
+	table.insert(tools, item.switch)
 	return tools
 end
 
-local function DeleteMessage(group, count, noun)
-	if count == 1 then
-		return ('Delete "%s"? Its %s stays where it is, just out of the group.'):format(group.name, noun[1])
-	end
-	return ('Delete "%s"? Its %d %s stay where they are, just out of the group.'):format(group.name, count, noun[2])
+local function HeaderTools(group, groupSwitch, Delete)
+	return {
+		{
+			kind = 'swatch', label = 'Color', tooltip = 'Group color', slot = 'position',
+			get = function() return unpack(group.tint) end,
+			set = function(red, green, blue) group.tint = { red, green, blue } end,
+		},
+		{ icon = 'pencil', tooltip = 'Rename', title = 'Group', slot = 'settings', options = {
+			{
+				label = 'Name', kind = 'input', placeholder = 'Group name',
+				get = function() return group.name end,
+				set = function(text)
+					if text ~= '' then group.name = text end
+				end,
+			},
+		} },
+		{ icon = 'x', size = Layout.ERASE_SIZE, tooltip = 'Delete the group', hover = 'danger', slot = 'toggle', onClick = Delete },
+		groupSwitch,
+	}
 end
 
-Layout.TableKitExtensions[#Layout.TableKitExtensions + 1] = function(kit, window)
+Layout.ExtendKit(function(kit, window)
 	local function Repaint() window:Repaint() end
 
-	function kit.GroupBoard(parent, width, spec)
-		local layout, noun = spec.layout, spec.noun
-		local items = {}
-		for _, item in ipairs(spec.items) do items[item.id] = item end
-		local nodeOf, headers = {}, {}
-		local board
-
-		local function Delete(group)
-			Ungroup(layout, group)
+	local function DeleteGroup(spec, items, group)
+		local function Delete()
+			Ungroup(spec.layout, group)
 			spec.rebuild()
 		end
 
-		local function ConfirmDelete(group)
-			local count = #Members(group, items)
-			if count == 0 then
-				Delete(group)
-				return
-			end
-			Modals.Confirm({
-				parent = window.frame,
-				title = 'Delete ' .. group.name,
-				message = DeleteMessage(group, count, noun),
-				confirmText = 'Delete', cancelText = 'Cancel',
-				onConfirm = function() Delete(group) end,
-			})
-		end
+		local count = #Members(group, items)
+		if count == 0 then return Delete() end
 
-		local function Header(group, index)
-			group.tint = group.tint or Tint(index)
-			local row, title, count = board:AddDragHeader(group.name, MemberText(group, items, noun), {
-				{ kind = 'swatch', label = 'Color', tooltip = 'Group color', slot = 'position', get = function() return unpack(group.tint) end, set = function(red, green, blue) group.tint = { red, green, blue } end },
-				{ icon = 'pencil', tooltip = 'Rename', title = 'Group', slot = 'settings', options = {
-					{ label = 'Name', kind = 'input', placeholder = 'Group name', get = function() return group.name end, set = function(text)
-						if text ~= '' then group.name = text end
-					end },
-				} },
-				{ icon = 'x', size = Layout.ERASE_SIZE, tooltip = 'Delete the group', hover = 'danger', slot = 'toggle', onClick = function() ConfirmDelete(group) end },
-				GroupSwitch(group, items),
-			}, Repaint, function() return group.collapsed == true end, function()
-				group.collapsed = not group.collapsed or nil
-				spec.resize()
-			end, function() return unpack(group.tint) end)
-			kit.Bind(title, function() title:SetText(group.name) end)
-			kit.Bind(count, function() count:SetText(MemberText(group, items, noun)) end)
-			return row
-		end
-
-		local function NextTint() return unpack(Tint(GroupCount(layout) + 1)) end
-
-		local function PairRows(row, joining)
-			Save(layout, board, nodeOf)
-			local number = GroupCount(layout) + 1
-			local id, joiningID = nodeOf[row], nodeOf[joining]
-			Pair(layout, id, joiningID, { name = 'Group ' .. number, members = { id, joiningID }, tint = Tint(number) })
-			spec.rebuild()
-		end
-
-		board = kit.Board(parent, width, {
-			stacked = true,
-			title = spec.title,
-			description = spec.description,
+		Modals.Confirm({
+			parent = window.frame,
+			title = 'Delete ' .. group.name,
+			message = DeleteMessage(group, count, spec.noun),
+			confirmText = 'Delete', cancelText = 'Cancel',
+			onConfirm = Delete,
 		})
-		board:DragList(spec.resize, function()
-			Save(layout, board, nodeOf)
+	end
+
+	local function AddHeader(board, spec, items, group)
+		local function Fold()
+			group.collapsed = not group.collapsed or nil
 			spec.resize()
-			Repaint()
-		end, { tint = NextTint, join = PairRows })
-		local groupIndex = 0
+		end
+
+		local tools = HeaderTools(group, GroupSwitch(group, items), function() DeleteGroup(spec, items, group) end)
+		local row, title, count = board:AddDragHeader(group.name, MemberText(group, items, spec.noun), tools, Repaint,
+			function() return group.collapsed == true end, Fold, function() return unpack(group.tint) end)
+		kit.Bind(title, function() title:SetText(group.name) end)
+		kit.Bind(count, function() count:SetText(MemberText(group, items, spec.noun)) end)
+		return row
+	end
+
+	-- a list you drag into order, dropping one row on another makes a group
+	function kit.GroupBoard(parent, width, spec)
+		local layout = spec.layout
+		local board = kit.Board(parent, width, { title = spec.title, description = spec.description })
+		local items, nodeOf, headers = {}, {}, {}
+		for _, item in ipairs(spec.items) do items[item.id] = item end
+
+		local function Drop()
+			Save(layout, board.drag.rows, nodeOf)
+			spec.resize()
+			window:Repaint()
+		end
+
+		board:DragList(spec.resize, Drop, {
+			tint = function() return unpack(Tint(GroupCount(layout) + 1)) end,
+			join = function(row, joining)
+				Save(layout, board.drag.rows, nodeOf)
+				Pair(layout, nodeOf[row], nodeOf[joining])
+				spec.rebuild()
+			end,
+		})
+
+		local groupCount = 0
 		for _, entry in ipairs(Arrange(layout, items, spec.items)) do
-			if entry.header then
-				groupIndex = groupIndex + 1
-				local header = Header(entry.header, groupIndex)
-				headers[entry.header] = header
-				nodeOf[header] = entry.header
+			local group, item = entry.header, entry.item
+			if group then
+				groupCount = groupCount + 1
+				group.tint = group.tint or Tint(groupCount)
+				headers[group] = AddHeader(board, spec, items, group)
+				nodeOf[headers[group]] = group
 			else
-				local item = entry.item
-				nodeOf[board:AddDragTools(item.name, item.sub, item.icon, RowTools(item), item.after, headers[entry.group])] = item.id
+				local row = board:AddDragTools(item.name, item.sub, item.icon, RowTools(item), item.after, headers[entry.group])
+				nodeOf[row] = item.id
 			end
 		end
 		return board
 	end
-end
+end)

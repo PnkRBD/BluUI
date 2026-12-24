@@ -1385,7 +1385,7 @@ local function ShowPotionDisplayModal(CDM, itemID, storedValue, viewerSettings, 
 		idText:SetTextColor(0.42, 0.42, 0.42)
 		card.idText = idText
 
-		local tick = Widget.New(cardFrame, 'Button', nil, { bg = Theme.bg.input, border = Theme.border.input, size = { 16, 16 } }).frame
+		local tick = Widget.New(cardFrame, 'Button', { bg = Theme.bg.input, border = Theme.border.input, size = { 16, 16 } }).frame
 		tick:SetPoint('TOPRIGHT', -7, -7)
 		tick:SetFrameLevel(cardFrame:GetFrameLevel() + 6)
 		local tickMark = Widget.Create(tick, Theme.GetAccent())
