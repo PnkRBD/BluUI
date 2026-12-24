@@ -638,7 +638,6 @@ BUI.Defaults = {
 			},
 		},
 
-		datatextEnabled = true,
 		datatextBarsInit = false,
 
 		datatextBars = {},

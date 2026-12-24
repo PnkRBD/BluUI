@@ -491,8 +491,8 @@ local function PageTools()
 		{
 			icon = 'enable', get = Datatext.ModuleEnabled,
 			set = function(value)
-				BUI.GetDB().datatextEnabled = value
-				Apply()
+				BUI.SetModuleEnabled('datatext', value)
+				preview:Update()
 			end,
 		},
 	}

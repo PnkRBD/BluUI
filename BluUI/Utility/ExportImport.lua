@@ -16,7 +16,7 @@ local NAME_LIMIT = 50
 local COMPANIONS = {
 	powerBar = { 'powerScope', 'powerVariants' },
 	secondaryPower = { 'powerScope', 'powerVariants' },
-	datatextBars = { 'datatextBarsInit', 'datatextEnabled', 'datatextMinimap' },
+	datatextBars = { 'datatextBarsInit', 'datatextMinimap' },
 	skinning = { 'chatGeometry' },
 	social = {
 		'socialShowBattleTag', 'socialAdvancedView', 'socialCollapsedSections', 'socialInGameOnly', 'socialFavoritesOnly', 'socialHideApp',
@@ -261,7 +261,7 @@ function ExportImport.RefreshAllModules()
 	BUI.BuffFrames.Initialize()
 	BUI.CDAnnouncer.Initialize()
 	BUI.Markers.Refresh()
-	if On('datatext') then BUI.Datatext.Initialize() end
+	BUI.Datatext.Initialize()
 	if On('cursor') then BUI.MouseCursor.Initialize() end
 	BUI.RefreshMinimapButton()
 	BUI.MythicLoot.RefreshButton()

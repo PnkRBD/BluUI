@@ -1,6 +1,6 @@
 local _, BUI = ...
 
-local PROFILE_MIGRATION_VERSION = 45
+local PROFILE_MIGRATION_VERSION = 46
 
 local SECTIONS = { 'party', 'raid' }
 local UNITS = { 'player', 'target', 'targettarget', 'focus', 'focustarget', 'pet', 'boss', 'arena', 'party' }
@@ -783,6 +783,12 @@ Step('_oneLustDebuff', function(profile)
 		pinned[spellID] = isPinned or nil
 		hidden[spellID] = not isPinned or nil
 	end
+end)
+
+-- it had a switch on its own page and one on the modules page, now that's the same one
+Step('_oneDatatextSwitch', function(profile)
+	if profile.datatextEnabled == false then Claim(profile, 'modules').datatext = false end
+	profile.datatextEnabled = nil
 end)
 
 local function RunStep(step, profile, general)
