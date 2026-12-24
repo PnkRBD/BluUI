@@ -297,13 +297,11 @@ local function Measure(items, options)
 	local height = PADDING * 2
 	local hasIcons, hasMarks, hasRemove
 
-	for index, item in ipairs(items) do
+	for _, item in ipairs(items) do
 		if item.separator then
 			height = height + LINE.height
 		elseif item.title then
-			local nextItem = items[index + 1]
-			height = height + TITLE.height
-			if nextItem and not nextItem.separator then height = height + TITLE.gap end
+			height = height + TITLE.height + TITLE.gap
 		else
 			height = height + rowHeight
 			hasIcons = hasIcons or item.icon
