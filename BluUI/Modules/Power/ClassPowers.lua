@@ -10,6 +10,14 @@ local SPEC_POWER = {
 	[258] = PowerType.Insanity,
 	[262] = PowerType.Maelstrom,
 }
+-- protection, retribution, enhancement, warlocks, fire and frost mages, devastation and augmentation
+-- they all have mana and none of them ever look at it
+local NEVER_WATCH_MANA = {
+	[66] = true, [70] = true, [263] = true,
+	[265] = true, [266] = true, [267] = true,
+	[63] = true, [64] = true,
+	[1467] = true, [1473] = true,
+}
 local CAT, BEAR, TRAVEL, MOONKIN = 1, 5, 3, 31
 -- travel, swim and both flight forms are one, so are all the moonkin looks
 local FORMS = {
@@ -79,6 +87,16 @@ end
 function ClassPowers.GetPrimaryPowerType()
 	local source = BUI.Power.GetPrimaryDB().source
 	return type(source) == 'number' and source or ClassPowers.GetAutoPowerType()
+end
+
+-- automatic has nothing to show, picking mana by hand still does
+function ClassPowers.SkipsMana()
+	return NEVER_WATCH_MANA[ClassPowers.GetSpecID()] == true
+end
+
+function ClassPowers.IsPrimaryOff()
+	local source = BUI.Power.GetPrimaryDB().source
+	return source == 'none' or not source and ClassPowers.SkipsMana()
 end
 
 function ClassPowers.IsPrimaryHiddenForForm()
