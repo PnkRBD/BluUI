@@ -8,9 +8,13 @@ local Option = Kit.Option
 local MODULE_KEY = 'buffFrames'
 local WIDE_MENU = 200
 local GAP = 8
-local FILTER = { row = 40, heading = 44, choice = 180, rule = 110 }
+local FILTER = { choice = 180, rule = 110, plus = 22, gap = 12 }
 local FOUND = { width = 360, row = 30, icon = 20, shown = 8 }
 local BLOCKED_ALPHA = 0.35
+
+-- the beach from a loading screen, and the same map as on the Map page
+local SCENE = { height = 170, inset = 12, map = 146, icon = 32, gap = 4, most = 10, art = { file = 1864572 }, picture = 207727 }
+local PINNED_EDGE = { 1, 1, 1 }
 local LONGEST_ID = 9
 
 local TEXT_OFFSET = { min = -40, max = 40, step = 1 }
@@ -351,88 +355,81 @@ local function SearchPopup(ui, kind, onChanged)
 	return { width = FOUND.width, fromLeft = true, build = Build, onShow = Fill }
 end
 
-local function DarkRow(ui, row)
-	row:SetHeight(FILTER.row)
-	local base = ui.Fill(row, 'panel', 'BACKGROUND', 1)
-	base:SetPoint('TOPLEFT', 0, -1)
-	base:SetPoint('BOTTOMRIGHT', 0, 1)
+local function PinsOnly(list)
+	return Settings().pinnedOnly[list] and not NothingPicked(list)
 end
 
-local function DarkHalves(ui, board)
-	local left, right = board:AddHalves()
-	DarkRow(ui, left:GetParent())
-	return left, right
+local function ShowOption(kind)
+	return {
+		label = 'Show', kind = 'choice', width = FILTER.choice, choices = kind.choices, tip = kind.onlyTip,
+		get = function() return PinsOnly(kind.list) end,
+		set = function(value) Settings().pinnedOnly[kind.list] = value end,
+		disabled = function() return NothingPicked(kind.list) end,
+		disabledTip = kind.pickTip,
+	}
 end
 
-local function AddShowRow(board, kind, half)
-	local settings, list = Settings(), kind.list
-	local row = board:AddTools('Show', kind.onlyTip, {
-		half = half,
-		{
-			kind = 'choice', width = FILTER.choice, choices = kind.choices,
-			get = function() return settings.pinnedOnly[list] and not NothingPicked(list) end,
-			set = function(value) settings.pinnedOnly[list] = value end,
-		},
-	}, Apply)
-	local blocker = Layout.DisableWhen(Kit.Window(), function() return NothingPicked(list) end, row, { row })
-	blocker:SetAllPoints(row)
-	Layout.RowTip(blocker, kind.pickTip)
-	return row
+local function BuffOptions(kind)
+	return {
+		ShowOption(kind),
+		Option(Settings(), 'Hide long buffs', 'maxBuffDuration', {
+			entries = BUFF_LENGTHS, width = FILTER.choice, tip = 'Buffs with no timer hide too. Pinned ones always show.',
+		}),
+	}
 end
 
-local function AddBuffRows(ui, board, kind)
-	local left, right = DarkHalves(ui, board)
-	AddShowRow(board, kind, left)
-	board:AddTools('Hide long buffs', 'Buffs with no timer hide too. Pinned ones always show.', {
-		half = right,
-		Option(Settings(), nil, 'maxBuffDuration', { entries = BUFF_LENGTHS }),
-	}, Apply)
-end
-
-local function AddTypeSwitch(board, half, spec)
+local function TypeOption(spec)
 	local picked = Settings().debuffTypes
-	board:AddTools(spec.label, BUI.AuraRules.Description(spec.id), {
-		half = half,
-		{
-			get = function() return picked[spec.id] == true end,
-			set = function(value)
-				if value then ForgetOnly('debuff') end
-				picked[spec.id] = value or nil
-			end,
-		},
-	}, Apply)
+	return {
+		label = spec.label, tip = BUI.AuraRules.Description(spec.id),
+		get = function() return picked[spec.id] == true end,
+		set = function(value)
+			if value then ForgetOnly('debuff') end
+			picked[spec.id] = value or nil
+		end,
+	}
 end
 
-local function AddDebuffRows(ui, board, kind, onChanged)
-	DarkRow(ui, AddShowRow(board, kind))
-	-- same thing as the lust row in the list below
-	local lust = board:AddTools(LUST.name, LUST.tip, {
+local function DebuffOptions(kind, onChanged)
+	local options = {
+		ShowOption(kind),
+		-- same thing as the lust row in the list
 		{
+			label = LUST.name, tip = LUST.tip, separator = true,
 			get = function() return RuleOf('debuff', LUST.ids[1]) == 'pin' end,
 			set = function(value)
 				SetRule('debuff', LUST.ids, value and 'pin' or nil)
 				onChanged()
 			end,
 		},
-	})
-	DarkRow(ui, lust)
-
-	for index = 1, #DEBUFF_TYPES, 2 do
-		local left, right = DarkHalves(ui, board)
-		AddTypeSwitch(board, left, DEBUFF_TYPES[index])
-		AddTypeSwitch(board, right, DEBUFF_TYPES[index + 1])
-	end
+	}
+	for _, spec in ipairs(DEBUFF_TYPES) do table.insert(options, TypeOption(spec)) end
+	return options
 end
 
 local FILTERS = {
 	{
-		list = 'buff', polarity = 'HELPFUL', title = 'Buffs', add = 'Add a buff', AddRows = AddBuffRows,
+		list = 'buff', polarity = 'HELPFUL', title = 'Buffs', add = 'Add a buff', Options = BuffOptions, edge = { 0, 0, 0 },
+		-- seconds, 0 has no timer
+		samples = {
+			{ id = 21562, lasts = 3600 }, { id = 1459, lasts = 3600 }, { id = 6673, lasts = 3600 }, { id = 1126, lasts = 3600 },
+			{ id = 465, lasts = 0 }, { id = 1044, lasts = 8 }, { id = 31884, lasts = 20 },
+		},
 		choices = { { value = false, text = 'Everything' }, { value = true, text = 'Pinned only' } },
 		onlyTip = 'Pinned only leaves out every other buff and your weapon enchants',
 		pickTip = 'Pin a buff first',
 	},
 	{
-		list = 'debuff', polarity = 'HARMFUL', title = 'Debuffs', add = 'Add a debuff', AddRows = AddDebuffRows,
+		list = 'debuff', polarity = 'HARMFUL', title = 'Debuffs', add = 'Add a debuff', Options = DebuffOptions, edge = { 0.64, 0.15, 0.15 },
+		samples = {
+			{ id = LUST.ids[1] },
+			{ id = 118, types = { 'crowdControl', 'dispellable', 'anyDispellable' } },
+			{ id = 702, types = { 'dispellable', 'anyDispellable' } },
+			{ id = 240443, types = { 'bossAura', 'npcHarmful' } },
+			{ id = 2818, types = { 'anyDispellable', 'npcHarmful' } },
+			{ id = 25771, types = { 'priorityDebuff' } },
+			{ id = 26013 },
+		},
 		choices = { { value = false, text = 'Everything' }, { value = true, text = 'Picked only' } },
 		onlyTip = 'Picked only shows the types you turn on and the debuffs you pin',
 		pickTip = 'Turn on a type or pin a debuff first',
@@ -461,7 +458,6 @@ local function AddSpellRow(ui, board, kind, group, onRemoved)
 			onRemoved()
 		end },
 	}, nil, group.icon)
-	DarkRow(ui, row)
 	if group.blocked then
 		row.icon:SetDesaturated(true)
 		row.icon:SetAlpha(BLOCKED_ALPHA)
@@ -484,15 +480,16 @@ end
 local function AddSpellRows(ui, board, kind, onRemoved)
 	local groups = PickedGroups(kind)
 	for _, group in ipairs(groups) do AddSpellRow(ui, board, kind, group, onRemoved) end
-	if #groups == 0 then DarkRow(ui, (board:AddRow('Nothing here yet'))) end
+	if #groups == 0 then board:AddRow('Nothing pinned or hidden') end
 end
 
 -- a wide button looked bad up here, so it's just a plus by the name
-local function AddButton(ui, title, tip, popup)
+local function AddButton(ui, board, tip, popup)
 	local window = Kit.Window()
-	local button = CreateFrame('Button', nil, title:GetParent())
-	button:SetSize(24, 24)
-	button:SetPoint('LEFT', title, 'RIGHT', 12, 0)
+	local button = CreateFrame('Button', nil, board.frame)
+	button:SetSize(FILTER.plus, FILTER.plus)
+	button:SetPoint('LEFT', board.title, 'RIGHT', FILTER.gap, 0)
+	board.line:SetPoint('LEFT', button, 'RIGHT', FILTER.gap, 0)
 	local fill = ui.Fill(button, 'secondary')
 	fill:SetAllPoints()
 	local plus = ui.Glyph(button, 'plus', 10, 'text')
@@ -514,30 +511,134 @@ local function AddButton(ui, title, tip, popup)
 	end)
 end
 
+-- everything but the list itself is in here
+local function AddCog(ui, board, kind, onChanged)
+	local cog = ui.Tool(board.frame, { title = kind.title, options = kind.Options(kind, onChanged) }, Apply)
+	board:AddTitleLink(cog)
+	cog:ClearAllPoints()
+	cog:SetPoint('RIGHT', board.strip)
+end
+
 local function FilterBoard(ui, parent, width, kind, page)
-	local board = ui.Board(parent, width, { compact = true, striped = false })
-	local fixedRows
+	local board = ui.Board(parent, width, { compact = true, title = kind.title })
 
 	-- just the list, rebuilding the page would close the add box
 	local function Refill()
-		for _ = fixedRows + 1, #board.rows do
-			local frame = table.remove(board.rows).frame
-			frame:Hide()
-			frame:SetParent(nil)
+		for _, row in ipairs(board.rows) do
+			row.frame:Hide()
+			row.frame:SetParent(nil)
 		end
+		wipe(board.rows)
 		AddSpellRows(ui, board, kind, Refill)
 		page:Resize()
 		Kit.Repaint()
 	end
 
-	local title = ui.Text(board:AddHeading(FILTER.heading), kind.title, 18, 'text', nil, 'title')
-	title:SetPoint('LEFT')
-	AddButton(ui, title, kind.add, SearchPopup(ui, kind, Refill))
-	kind.AddRows(ui, board, kind, Refill)
-	board:AddHeading(10)
-	fixedRows = #board.rows
+	AddButton(ui, board, kind.add, SearchPopup(ui, kind, Refill))
+	AddCog(ui, board, kind, Refill)
 	AddSpellRows(ui, board, kind, Refill)
 	return board
+end
+
+local function IsPicked(sample)
+	for _, id in ipairs(sample.types or {}) do
+		if Settings().debuffTypes[id] then return true end
+	end
+	return false
+end
+
+local function IsShort(sample)
+	local longest = Settings().maxBuffDuration
+	return not sample.lasts or longest == 0 or (sample.lasts > 0 and sample.lasts <= longest)
+end
+
+local function AddSamples(shown, kind, wantsPicked)
+	for _, sample in ipairs(kind.samples) do
+		local icon = C_Spell.GetSpellTexture(sample.id)
+		if icon and not RuleOf(kind.list, sample.id) and IsShort(sample) and IsPicked(sample) == wantsPicked then
+			local name = IsLust(sample.id) and LUST.name or C_Spell.GetSpellName(sample.id)
+			table.insert(shown, { name = name, icon = icon })
+		end
+	end
+end
+
+-- your pins first, then the types you turned on, then the rest, same as the real ones
+local function ShownIcons(kind)
+	local shown = {}
+	for _, group in ipairs(PickedGroups(kind)) do
+		if not group.blocked and RuleOf(kind.list, group.ids[1]) == 'pin' then
+			table.insert(shown, { name = group.name, icon = group.icon, pinned = true })
+		end
+	end
+	AddSamples(shown, kind, true)
+	if not PinsOnly(kind.list) then AddSamples(shown, kind, false) end
+	return shown
+end
+
+local function InsetByPixel(region, pixel)
+	region:SetPoint('TOPLEFT', pixel, -pixel)
+	region:SetPoint('BOTTOMRIGHT', -pixel, pixel)
+end
+
+local function SceneTile(card, size, right, y)
+	local tile = CreateFrame('Frame', nil, card)
+	tile:SetSize(size, size)
+	tile:SetPoint('TOPRIGHT', -right, -y)
+	tile.edge = tile:CreateTexture(nil, 'BACKGROUND')
+	tile.edge:SetAllPoints()
+	tile.icon = tile:CreateTexture(nil, 'ARTWORK')
+	Widget.KeepHairline(tile.icon, InsetByPixel)
+	return tile
+end
+
+local function SceneMap(card)
+	local map = SceneTile(card, SCENE.map, SCENE.inset, SCENE.inset)
+	map.edge:SetColorTexture(0, 0, 0)
+	map.icon:SetTexture(SCENE.picture)
+end
+
+local function SceneIcon(card, position, y)
+	local tile = SceneTile(card, SCENE.icon, SCENE.inset + SCENE.map + 8 + (position - 1) * (SCENE.icon + SCENE.gap), y)
+	tile.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	Layout.RowTip(tile, function() return tile.spell end)
+	return tile
+end
+
+local function SceneLine(card, y)
+	local tiles = {}
+	for position = 1, SCENE.most do tiles[position] = SceneIcon(card, position, y) end
+	return tiles
+end
+
+local function FillLine(tiles, kind)
+	local shown = ShownIcons(kind)
+	for position, tile in ipairs(tiles) do
+		local entry = shown[position]
+		tile:SetShown(entry ~= nil)
+		if entry then
+			tile.spell = entry.name
+			tile.icon:SetTexture(entry.icon)
+			tile.edge:SetColorTexture(unpack(entry.pinned and PINNED_EDGE or kind.edge))
+		end
+	end
+end
+
+-- not your real buffs, half of those can't be read in a fight
+local function Scene(ui, parent, width)
+	local card = ui.ArtCard(parent, width, SCENE.height, SCENE.art)
+	local shade = card:CreateTexture(nil, 'BACKGROUND', nil, 2)
+	shade:SetAllPoints()
+	shade:SetColorTexture(1, 1, 1)
+	shade:SetGradient('HORIZONTAL', CreateColor(0.02, 0.02, 0.05, 0.6), CreateColor(0.02, 0.02, 0.05, 0.15))
+	ui.Shadowed(card, 'What shows with these settings', 12):SetPoint('TOPLEFT', 16, -16)
+	SceneMap(card)
+
+	local lines = {}
+	for index in ipairs(FILTERS) do lines[index] = SceneLine(card, SCENE.inset + (index - 1) * (SCENE.icon + SCENE.inset)) end
+	ui.Bind(card, function()
+		for index, kind in ipairs(FILTERS) do FillLine(lines[index], kind) end
+	end)
+	return card
 end
 
 BUI.BuffFramesPage = {
@@ -558,7 +659,7 @@ end
 function BUI.BuffFramesPage.Build(ui, parent, width, id, page)
 	if id == 'buffFrames' then return { FramesBoard(ui, parent, width) } end
 
-	local boards = {}
-	for index, kind in ipairs(FILTERS) do boards[index] = FilterBoard(ui, parent, width, kind, page) end
-	return boards
+	local sections = { Scene(ui, parent, width) }
+	for _, kind in ipairs(FILTERS) do table.insert(sections, FilterBoard(ui, parent, width, kind, page)) end
+	return sections
 end
