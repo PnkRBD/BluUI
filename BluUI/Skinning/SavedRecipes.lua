@@ -131,9 +131,10 @@ function Saved.List()
 	return global.savedRecipes
 end
 
-function Saved.Find(spellID)
+-- a recraft has the same spell as the recipe, both can be saved
+function Saved.Find(recipe)
 	for index, entry in ipairs(Saved.List()) do
-		if entry.spellID == spellID then return entry, index end
+		if entry.spellID == recipe.spellID and entry.isRecraft == recipe.isRecraft then return entry, index end
 	end
 end
 
@@ -144,59 +145,62 @@ function Saved.OnChange()
 end
 
 function Saved.Add(option)
-	if Saved.Find(option.spellID) then return end
+	if Saved.Find(option) then return end
 	table.insert(Saved.List(), {
-		spellID = option.spellID, itemID = option.itemID, name = option.itemName, quality = option.quality, icon = option.icon, lineRanks = {},
+		spellID = option.spellID, isRecraft = option.isRecraft, itemID = option.itemID, name = option.itemName,
+		quality = option.quality, icon = option.icon, lineRanks = {},
 	})
 	Saved.OnChange()
 end
 
-function Saved.Remove(spellID)
-	local _, index = Saved.Find(spellID)
+function Saved.Remove(recipe)
+	local _, index = Saved.Find(recipe)
 	if not index then return end
 	table.remove(Saved.List(), index)
 	Saved.OnChange()
 end
 
 function Saved.Toggle(option)
-	if Saved.Find(option.spellID) then
-		Saved.Remove(option.spellID)
+	if Saved.Find(option) then
+		Saved.Remove(option)
 	else
 		Saved.Add(option)
 	end
 end
 
 -- the same fields as the options in Blizzard's order list
-function Saved.OptionFor(spellID)
-	local schematic = C_TradeSkillUI.GetRecipeSchematic(spellID, false)
+function Saved.OptionFor(spellID, isRecraft)
+	local schematic = C_TradeSkillUI.GetRecipeSchematic(spellID, isRecraft)
 	if not schematic then return nil end
+	local name = isRecraft and PROFESSIONS_ORDER_RECRAFT_TITLE_FMT:format(schematic.name) or schematic.name
 	local itemID = schematic.outputItemID
 	local quality = itemID and C_Item.GetItemQualityByID(itemID)
-	return { spellID = spellID, itemID = itemID, itemName = schematic.name, quality = quality, icon = schematic.icon }
+	return { spellID = spellID, isRecraft = isRecraft or nil, itemID = itemID, itemName = name, quality = quality, icon = schematic.icon }
 end
 
 function Saved.MenuItem(entry, callback)
 	return {
-		text = entry.name, color = { RecipeColor(entry) }, spellID = entry.spellID, callback = callback,
+		text = entry.name, color = { RecipeColor(entry) }, recipe = entry, callback = callback,
 		itemID = entry.itemID, onEnter = ShowItemTip, onLeave = HideItemTip,
 	}
 end
 
-function Materials.IsWanted(slot)
+-- a recraft keeps the sparks and extras that are already in the item
+function Materials.IsWanted(slot, isRecraft)
 	if slot.orderSource == Enum.CraftingOrderReagentSource.Crafter then return false end
 	if slot.reagentType == Enum.CraftingReagentType.Basic then return true end
-	return slot.reagentType == Enum.CraftingReagentType.Modifying and slot.required
+	return not isRecraft and slot.reagentType == Enum.CraftingReagentType.Modifying and slot.required
 end
 
-function Materials.Lines(spellID)
+function Materials.Lines(entry)
 	local lines, rankCount = {}, 1
-	local schematic = C_TradeSkillUI.GetRecipeSchematic(spellID, false)
+	local schematic = C_TradeSkillUI.GetRecipeSchematic(entry.spellID, entry.isRecraft == true)
 	for _, slot in ipairs(schematic and schematic.reagentSlotSchematics or {}) do
 		local itemIDs = {}
 		for _, reagent in ipairs(slot.reagents) do
 			if reagent.itemID then table.insert(itemIDs, reagent.itemID) end
 		end
-		if Materials.IsWanted(slot) and #itemIDs > 0 then
+		if Materials.IsWanted(slot, entry.isRecraft) and #itemIDs > 0 then
 			local isRanked = slot.reagentType == Enum.CraftingReagentType.Basic and #itemIDs > 1
 			table.insert(lines, { key = slot.slotIndex, itemIDs = itemIDs, count = slot.quantityRequired, isRanked = isRanked })
 			if isRanked then rankCount = math.max(rankCount, #itemIDs) end
@@ -242,7 +246,7 @@ function Materials.View(entry, line, rankCount)
 	local itemID = line.itemIDs[rank]
 	local have = Materials.Have(line, itemID)
 	local view = {
-		key = entry.spellID .. ':' .. line.key, line = line, rank = rank, itemID = itemID,
+		key = (entry.isRecraft and 'recraft:' or '') .. entry.spellID .. ':' .. line.key, line = line, rank = rank, itemID = itemID,
 		count = line.count, have = have, missing = math.max(0, line.count - have),
 	}
 	view.standing = Materials.Standing(view)
@@ -250,7 +254,7 @@ function Materials.View(entry, line, rankCount)
 end
 
 function Materials.Views(entry)
-	local lines, rankCount = Materials.Lines(entry.spellID)
+	local lines, rankCount = Materials.Lines(entry)
 	local views = {}
 	for index, line in ipairs(lines) do views[index] = Materials.View(entry, line, rankCount) end
 	return views, rankCount
@@ -385,9 +389,8 @@ function Purchase.OnBought()
 end
 
 function Panel.Picked()
-	local entry = Saved.Find(Panel.pickedSpellID) or Saved.List()[1]
-	Panel.pickedSpellID = entry and entry.spellID
-	return entry
+	if not tContains(Saved.List(), Panel.pickedRecipe) then Panel.pickedRecipe = Saved.List()[1] end
+	return Panel.pickedRecipe
 end
 
 function Panel.PaintAfterChange()
@@ -398,11 +401,11 @@ end
 function Panel.OpenRecipeMenu(box)
 	local picked, items = Panel.Picked(), {}
 	local function Pick(item)
-		Panel.pickedSpellID = item.spellID
+		Panel.pickedRecipe = item.recipe
 		Panel.PaintAfterChange()
 	end
 	local function Remove(item)
-		Saved.Remove(item.spellID)
+		Saved.Remove(item.recipe)
 		if #Saved.List() == 0 then return false end
 		Panel.OpenRecipeMenu(box)
 		return true
@@ -1323,7 +1326,7 @@ end
 function Orders.SaveSwitch(form)
 	local switch
 	switch = Widget.Unwrap(BUILib.Controls.SwitchToggle(form, false, function(isOn)
-		if isOn then Saved.Add(switch.option) else Saved.Remove(switch.option.spellID) end
+		if isOn then Saved.Add(switch.option) else Saved.Remove(switch.option) end
 	end, SAVE_SWITCH.width, SAVE_SWITCH.height))
 	switch:SetFrameLevel(form:GetFrameLevel() + 5)
 
@@ -1335,11 +1338,11 @@ function Orders.SaveSwitch(form)
 	return switch
 end
 
--- no option means there's nothing to save, like a recraft
+-- no option means there's nothing to save, like a recraft with no item in it yet
 function Orders.PaintSwitch(switch, option)
 	switch.option = option
 	switch:SetShown(option ~= nil)
-	if option then switch:SetValue(Saved.Find(option.spellID) ~= nil) end
+	if option then switch:SetValue(Saved.Find(option) ~= nil) end
 end
 
 function Orders.AddButton(control)
@@ -1387,7 +1390,7 @@ function Orders.PaintRow(row)
 	if not option or not option.spellID then return end
 	local control = Orders.controls[row] or Orders.RowControl(row)
 	Orders.controls[row] = control
-	local isSaved = Saved.Find(option.spellID) ~= nil
+	local isSaved = Saved.Find(option) ~= nil
 	control.option = option
 	control.add:SetShown(not isSaved)
 	control.remove:SetShown(isSaved)
@@ -1399,8 +1402,8 @@ end
 
 function Orders.PaintForm()
 	local order = ProfessionsCustomerOrdersFrame.Form.order
-	local canSave = order and order.spellID and not order.isRecraft
-	Orders.PaintSwitch(Orders.formSwitch, canSave and Saved.OptionFor(order.spellID) or nil)
+	local canSave = order and order.spellID
+	Orders.PaintSwitch(Orders.formSwitch, canSave and Saved.OptionFor(order.spellID, order.isRecraft) or nil)
 end
 
 function Orders.Refresh()
@@ -1416,7 +1419,7 @@ function Orders.OpenSavedMenu(button)
 	if #Saved.List() == 0 then return end
 	local items = { { title = 'Click a recipe to remove it' } }
 	for _, entry in ipairs(Saved.List()) do
-		table.insert(items, Saved.MenuItem(entry, function() Saved.Remove(entry.spellID) end))
+		table.insert(items, Saved.MenuItem(entry, function() Saved.Remove(entry) end))
 	end
 	OpenMenu(button, Pixel.Scale(SAVED_BUTTON.menuWidth), items)
 end
@@ -1430,15 +1433,19 @@ function Orders.Install()
 	Orders.formSwitch = Orders.SaveSwitch(form)
 	Orders.formSwitch:SetPoint('TOPRIGHT', -SAVE_SWITCH.right, SAVE_SWITCH.top)
 	hooksecurefunc(form, 'Init', Orders.PaintForm)
+	-- a recraft only knows its recipe once you put the item in
+	hooksecurefunc(form, 'InitSchematic', Orders.PaintForm)
 	hooksecurefunc(Orders.scrollBox, 'Update', Orders.PaintRows)
 	Orders.Refresh()
 end
 
 function Crafting.Paint()
 	if not Crafting.switch then return end
-	local info = ProfessionsFrame.CraftingPage.SchematicForm:GetRecipeInfo()
+	local form = ProfessionsFrame.CraftingPage.SchematicForm
+	local info = form:GetRecipeInfo()
+	-- the empty recraft page counts as a recipe too, there's nothing in it to save
 	local canSave = info and info.recipeID and not info.isRecraft
-	Orders.PaintSwitch(Crafting.switch, canSave and Saved.OptionFor(info.recipeID) or nil)
+	Orders.PaintSwitch(Crafting.switch, canSave and Saved.OptionFor(info.recipeID, form.isRecraft == true) or nil)
 end
 
 function Crafting.Install()
