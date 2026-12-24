@@ -676,6 +676,8 @@ local function SettingsContent(dialog, width)
 	scrollChild:SetSize(width - 24, 100)
 	scrollFrame:SetScrollChild(scrollChild)
 	local scrollBar = Widget.ScrollBar(area, scrollFrame, scrollChild, 8)
+	area:EnableMouseWheel(true)
+	area:SetScript('OnMouseWheel', function(_, delta) scrollBar.DoScroll(delta) end)
 
 	local contentWidth = width - SETTINGS.padding * 2 - 18
 	local child = CreateFrame('Frame', nil, scrollChild)
