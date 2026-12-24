@@ -1,33 +1,28 @@
 local BUI = BluUI
-local BUILib = BluUI.BUILibClient
+local BUILib = BUI.BUILibClient
 local Layout, Modals = BUILib.Layout, BUILib.Modals
-local Section = Layout.TableSection
 local CDAnnouncer = BUI.CDAnnouncer
 local Pixel = BUI.Pixel
 local TimeFormat = BUI.TimeFormat
 
 local PAGE_WIDTH = 960
-local PREVIEW_HEIGHT = 110
 local MENU_WIDTH = 150
-local INPUT_WIDTH = 260
+local SEARCH_WIDTH = 260
 local NAME_WIDTH = 300
-local LIST_ICON_X = Layout.DRAG_TITLE_X
-local ERASE_SIZE = Layout.ERASE_SIZE
-local ERASE_INSET = 18
-local TOOL_SIZE = 22
-local SWITCH_WIDTH = 40
-local TOOL_GAP = 12
-local TOOLS_ROOM = ERASE_INSET + ERASE_SIZE + TOOL_GAP + SWITCH_WIDTH + 2 * (TOOL_GAP + TOOL_SIZE) + TOOL_GAP
-local DEFAULT_ICON = 134400
-local LOOP_SECONDS = 7
-local SEG_CD, SEG_LOW = 0.55, 0.20
+local ROW_TOOLS = { inset = 18, gap = 12, room = 174 }
+local OFFSET_X = { min = -1500, max = 1500, step = 1 }
+local OFFSET_Y = { min = -1000, max = 1000, step = 1 }
+local ICON_TIME_OFFSET = { min = -30, max = 30, step = 1 }
+
+-- one round of the preview, the parts add up to 1
+local LOOP = { seconds = 7, countdown = 0.55, low = 0.2, ready = 0.25 }
+local NEXT_PART = { countdown = LOOP.countdown, low = LOOP.countdown + LOOP.low, ready = 0 }
 local LOW_COLOR = { r = 1, g = 0.2, b = 0.2, a = 1 }
-local TEXT_GAP = 6
-local STACK_GAP = 4
-local POSITION_RANGE_X = 1500
-local POSITION_RANGE_Y = 1000
-local ICON_TIME_RANGE = 30
-local PREVIEW_SECONDS = 8
+local TEXT_SPOTS = {
+	right = { icon = 'LEFT', side = 'RIGHT', x = 6, y = 0 },
+	top = { icon = 'BOTTOM', side = 'TOP', x = 0, y = 4 },
+	bottom = { icon = 'TOP', side = 'BOTTOM', x = 0, y = -4 },
+}
 
 local GROWTH = {
 	{ value = 'center', text = 'Grow from the middle' },
@@ -49,34 +44,27 @@ local TEXT_SIDES = {
 	{ value = 'bottom', text = 'Below the icon' },
 }
 
-local selectedID
-local cachedID, cachedEntry
-local liveID
-local items = {}
-local preview
-local fonts, sounds
-
 local Kit = BUI.OptionsKit
-local Window, Repaint, RebuildPage, Option, Toggle = Kit.Window, Kit.Repaint, Kit.RebuildPage, Kit.Option, Kit.Toggle
+local Repaint, RebuildPage, Option, Toggle = Kit.Repaint, Kit.RebuildPage, Kit.Option, Kit.Toggle
+local fonts, sounds
+local selectedID, selectedEntry
+-- the one running on screen while you tune it
+local liveID
+local railItems = {}
+local preview
 
-local function Config()
+local function Settings()
 	return BUI.GetDB().cdAnnouncer
 end
 
-local function Selected()
-	if cachedID ~= selectedID then
-		cachedID, cachedEntry = selectedID, selectedID and CDAnnouncer.FindEntry(selectedID)
-	end
-	return cachedEntry
-end
-
-local function RefreshPreview()
-	if preview then preview:Update() end
+local function Pick(spellID)
+	selectedID = spellID
+	selectedEntry = spellID and CDAnnouncer.FindEntry(spellID)
 end
 
 local function Apply()
 	CDAnnouncer.Refresh()
-	RefreshPreview()
+	preview:Update()
 end
 
 local function StopLive()
@@ -85,135 +73,282 @@ local function StopLive()
 	CDAnnouncer.StopLivePreview()
 end
 
+local function KindName(entry)
+	return (entry.kind == 'item' and 'Item ' or 'Spell ') .. entry.spellID
+end
+
 local function Describe(entry)
-	local icon, name
-	if entry.kind == 'item' then icon, name = BUI.Lookup.GetItemInfo(entry.spellID) else icon, name = BUI.Lookup.GetSpellInfo(entry.spellID) end
-	return icon or DEFAULT_ICON, name or ((entry.kind == 'item' and 'Item ' or 'Spell ') .. entry.spellID)
+	local Find = entry.kind == 'item' and BUI.Lookup.GetItemInfo or BUI.Lookup.GetSpellInfo
+	local icon, name = Find(entry.spellID)
+	return icon or 134400, name or KindName(entry)
 end
 
 local function MaxCharges(entry)
-	if entry.kind == 'item' then return nil end
-	local info = C_Spell.GetSpellCharges(entry.spellID)
-	local charges = info and BUI.Tools.SafeNum(info.maxCharges)
-	return charges and charges > 1 and charges or nil
+	if entry.kind == 'item' then return end
+	local charges = C_Spell.GetSpellCharges(entry.spellID)
+	local most = charges and BUI.Tools.SafeNum(charges.maxCharges)
+	if most and most > 1 then return most end
+end
+
+local function Timing(entry)
+	local charges = MaxCharges(entry)
+	local seconds = entry.duration
+	if not seconds or seconds <= 0 then return charges and ('%d charges'):format(charges) or 'no cooldown duration yet' end
+	if charges then return ('%d charges, %gs recharge'):format(charges, seconds) end
+	return ('%gs cooldown'):format(seconds)
 end
 
 local function Subtitle(entry)
-	local kind = entry.kind == 'item' and 'Item ' or 'Spell '
-	local charges = MaxCharges(entry)
-	local hasDuration = entry.duration and entry.duration > 0
-	local timing
-	if charges then
-		timing = hasDuration and ('%d charges, %gs recharge'):format(charges, entry.duration) or ('%d charges'):format(charges)
-	else
-		timing = hasDuration and ('%gs cooldown'):format(entry.duration) or 'no cooldown duration yet'
-	end
-	local aliases = entry.aliases and #entry.aliases > 0 and (', %d extra trigger IDs'):format(#entry.aliases) or ''
-	return kind .. entry.spellID .. ', ' .. timing .. aliases
+	local subtitle = KindName(entry) .. ', ' .. Timing(entry)
+	local aliases = entry.aliases
+	if not aliases or #aliases == 0 then return subtitle end
+	return subtitle .. (', %d extra trigger IDs'):format(#aliases)
 end
 
-local function FormatAliases(list)
-	if not list then return '' end
-	return table.concat(list, ', ')
+local function IconTimeSize(entry)
+	return entry.iconTimeSize or math.max(8, math.floor(entry.iconSize * 0.45))
 end
 
-local function ParseAliases(text, selfID)
-	local list = {}
-	for part in text:gmatch('([^,%s]+)') do
-		local id = tonumber(part)
-		if id and id ~= selfID then list[#list + 1] = id end
-	end
-	return #list > 0 and list or nil
-end
-
-local function Fill(text, entry, value)
-	local _, name = Describe(entry)
-	text = text:gsub('%[spell%]', name):gsub('%[name%]', name)
-	if value then text = text:gsub('%[time%]', value) end
-	return text
-end
-
-local function Speak(entry, phrase, withTime)
-	BUI.TTS.Speak(Fill(phrase, entry, withTime and tostring(math.max(1, math.floor(entry.lowThreshold))) or nil))
-end
-
-local function EntryFont(entry)
-	if entry.font ~= BUI.C.GLOBAL_OPTION then return BUI.GetModuleFont({ font = entry.font }) end
-	return BUI.GetModuleFont(Config())
-end
-
-local function Timeline(entry)
+-- which part of the round this is, and the seconds it would say
+local function PartAt(entry, position)
 	local duration = entry.duration and entry.duration > 0 and entry.duration or 30
 	local low = math.min(entry.lowThreshold, duration)
+	if position < LOOP.countdown then return 'countdown', low + (duration - low) * (1 - position / LOOP.countdown) end
+	if position < NEXT_PART.low then return 'low', low * (1 - (position - LOOP.countdown) / LOOP.low) end
+
 	local tail = entry.readyMode == 'persist' and 2 or math.max(0.5, entry.glowDuration)
-	return duration, low, tail
+	return 'ready', tail * ((position - NEXT_PART.low) / LOOP.ready)
 end
 
-local function PhaseAt(entry, position)
-	local duration, low, tail = Timeline(entry)
-	if position < SEG_CD then return 'cd', low + (duration - low) * (1 - position / SEG_CD) end
-	if position < SEG_CD + SEG_LOW then return 'low', low * (1 - (position - SEG_CD) / SEG_LOW) end
-	return 'ready', tail * ((position - SEG_CD - SEG_LOW) / (1 - SEG_CD - SEG_LOW))
+local function IsPartOn(entry, part)
+	if part == 'ready' then return entry.readyPhase end
+	return entry.cdPhase or part == 'low' and entry.lowPhase
 end
 
-local function PhaseShown(entry, phase)
-	if phase == 'cd' then return entry.cdPhase end
-	if phase == 'low' then return entry.lowPhase or entry.cdPhase end
-	return entry.readyPhase
-end
-
-local function NextShown(entry, position)
+local function SkipOffParts(entry, position)
 	for _ = 1, 3 do
-		local phase = PhaseAt(entry, position)
-		if PhaseShown(entry, phase) then return position end
-		if phase == 'cd' then position = SEG_CD elseif phase == 'low' then position = SEG_CD + SEG_LOW else position = 0 end
+		local part = PartAt(entry, position)
+		if IsPartOn(entry, part) then return position end
+		position = NEXT_PART[part]
 	end
 	return position
 end
 
-local function Color(holder, label, key, fallback)
+local function PartColor(entry, part)
+	if part == 'ready' then return entry.readyColor or Settings().readyColor end
+	if part == 'low' and entry.lowPhase then return entry.lowColor or LOW_COLOR end
+	return entry.color or Settings().cdColor
+end
+
+local function ShownPieces(entry, part)
+	if part ~= 'ready' then return entry.showIcon, entry.showText end
+	local isFlash = entry.readyMode ~= 'persist'
+	local showIcon = entry.showIconReady and not (isFlash and entry.flashScope == 'text')
+	local showText = entry.showTextReady and not (isFlash and entry.flashScope == 'icon')
+	return showIcon, showText
+end
+
+local Preview = { position = 0 }
+
+local function Pulse(region)
+	local pulse = region:CreateAnimationGroup()
+	pulse:SetLooping('BOUNCE')
+	local fade = pulse:CreateAnimation('Alpha')
+	fade:SetFromAlpha(1)
+	fade:SetToAlpha(0.45)
+	fade:SetDuration(0.35)
+	fade:SetSmoothing('IN_OUT')
+	return pulse
+end
+
+local function RunPulse(pulse, region, isOn)
+	if isOn and not pulse:IsPlaying() then
+		pulse:Play()
+	elseif not isOn and pulse:IsPlaying() then
+		pulse:Stop()
+		region:SetAlpha(1)
+	end
+end
+
+function Preview:Build(kit)
+	local stage = CreateFrame('Frame', nil, self)
+	stage:SetPoint('CENTER')
+	stage:SetSize(10, 10)
+	self.stage = stage
+	self.icon = stage:CreateTexture(nil, 'ARTWORK')
+	self.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	self.text = stage:CreateFontString(nil, 'OVERLAY')
+	self.iconTime = stage:CreateFontString(nil, 'OVERLAY')
+	self.note = kit.Text(self, '', 12, 'muted')
+	self.note:SetPoint('CENTER')
+	self.textPulse, self.stagePulse = Pulse(self.text), Pulse(stage)
+
+	self:SetScript('OnUpdate', self.Advance)
+	self:HookScript('OnShow', self.Update)
+end
+
+-- fonts and sizes only move when a setting does, no need to do these every frame
+function Preview:Style(entry)
+	local font = BUI.GetModuleFont(entry.font ~= BUI.C.GLOBAL_OPTION and entry or Settings())
+	Pixel.ApplyFont(self.text, entry.fontSize, font, BUI.GetFontOutline())
+	self.icon:SetSize(entry.iconSize, entry.iconSize)
+	if not entry.timeInIcon then return end
+
+	Pixel.ApplyFont(self.iconTime, IconTimeSize(entry), font, BUI.GetFontOutline())
+	self.iconTime:ClearAllPoints()
+	self.iconTime:SetPoint(entry.iconTimeAnchor, self.icon, entry.iconTimeAnchor, entry.iconTimeX, entry.iconTimeY)
+end
+
+function Preview:Arrange(entry, showIcon, showText)
+	local icon, text, spot = self.icon, self.text, TEXT_SPOTS[entry.textAnchor]
+	icon:SetShown(showIcon)
+	text:SetShown(showText)
+	icon:ClearAllPoints()
+	text:ClearAllPoints()
+
+	local width = showText and text:GetStringWidth() or 0
+	local height = showText and text:GetStringHeight() or 0
+	if showIcon then
+		icon:SetPoint(spot.icon)
+		text:SetPoint(spot.icon, icon, spot.side, spot.x, spot.y)
+		local size = entry.iconSize
+		if entry.textAnchor == 'right' then
+			width, height = size + (showText and spot.x + width or 0), math.max(size, height)
+		else
+			width, height = math.max(width, size), size + (showText and height + math.abs(spot.y) or 0)
+		end
+	else
+		text:SetPoint('CENTER')
+	end
+	self.stage:SetSize(math.max(width, 10), math.max(height, 10))
+end
+
+function Preview:ShowNote(text)
+	self.stage:Hide()
+	self.note:Show()
+	self.note:SetText(text)
+end
+
+function Preview:Paint(entry)
+	local part, seconds = PartAt(entry, self.position)
+	local isReady = part == 'ready'
+	if not IsPartOn(entry, part) then
+		return self:ShowNote(isReady and 'The ready alert is off, nothing shows when it comes back up'
+			or 'The countdown is off, nothing shows while it is on cooldown')
+	end
+	self.note:Hide()
+	self.stage:Show()
+
+	local icon, name = Describe(entry)
+	local time = not isReady and TimeFormat.Format(seconds, 10) or nil
+	local color = PartColor(entry, part)
+	local showIcon, showText = ShownPieces(entry, part)
+	self.icon:SetTexture(icon)
+	self.text:SetText(CDAnnouncer.Fill(isReady and entry.readyDisplayFormat or entry.cdDisplayFormat, name, time))
+	self.text:SetTextColor(color.r, color.g, color.b, color.a or 1)
+
+	local showTime = time and entry.timeInIcon and showIcon
+	self.iconTime:SetShown(showTime)
+	if showTime then
+		self.iconTime:SetText(time)
+		self.iconTime:SetTextColor(color.r, color.g, color.b, color.a or 1)
+	end
+
+	self:Arrange(entry, showIcon, showText)
+	RunPulse(self.textPulse, self.text, part == 'low' and entry.flashLow and entry.lowPhase)
+	RunPulse(self.stagePulse, self.stage, isReady and entry.readyMode ~= 'persist')
+end
+
+function Preview:Update()
+	if selectedEntry then
+		self:Style(selectedEntry)
+		self:Paint(selectedEntry)
+	elseif #CDAnnouncer.GetSpells() > 0 then
+		self:ShowNote('Pick a cooldown from the rail to see it here')
+	else
+		self:ShowNote('Nothing here yet, add a cooldown below')
+	end
+end
+
+function Preview:Advance(elapsed)
+	local entry = selectedEntry
+	if not entry then return end
+
+	self.position = SkipOffParts(entry, (self.position + elapsed / LOOP.seconds) % 1)
+	self:Paint(entry)
+	if liveID then
+		local part, seconds = PartAt(entry, self.position)
+		CDAnnouncer.DriveLivePreview(liveID, part, seconds)
+	end
+end
+
+-- without a color of its own it follows the shared one
+local function EntryColor(entry, label, key, Shared)
 	return {
-		kind = 'swatch', label = label, tooltip = label, opacity = true,
+		kind = 'swatch',
+		label = label,
+		tooltip = label,
+		opacity = true,
 		get = function()
-			local color = holder[key] or fallback()
+			local color = entry[key] or Shared()
 			return color.r, color.g, color.b, color.a or 1
 		end,
-		set = function(red, green, blue, alpha) holder[key] = { r = red, g = green, b = blue, a = alpha } end,
+		set = function(red, green, blue, alpha) entry[key] = { r = red, g = green, b = blue, a = alpha } end,
 	}
 end
 
-local function Font(holder)
-	return { label = 'Font', entries = fonts, width = MENU_WIDTH, get = function() return holder.font end, set = function(value) holder.font = value end }
+local function Font(db)
+	return Option(db, 'Font', 'font', { entries = fonts, width = MENU_WIDTH })
 end
 
 local function Sound(entry, key)
-	return { entries = sounds, width = MENU_WIDTH, get = function() return entry[key] or 'None' end, set = function(value)
-		entry[key] = value ~= 'None' and value or nil
-		BUI.PlaySoundByName(value)
-	end }
+	return {
+		entries = sounds,
+		width = MENU_WIDTH,
+		get = function() return entry[key] or 'None' end,
+		set = function(value)
+			entry[key] = value ~= 'None' and value or nil
+			BUI.PlaySoundByName(value)
+		end,
+	}
 end
 
-local function Phrase(entry, key, placeholder)
-	return { icon = 'text', title = 'Phrase', options = {
-		{ label = 'Phrase, [spell] and [time] fill in', kind = 'input', placeholder = placeholder, get = function() return entry[key] end, set = function(text) entry[key] = text ~= '' and text or placeholder end },
-	} }
+-- emptied out, it goes back to the stock words
+local function Words(entry, label, key, stock)
+	return {
+		label = label,
+		kind = 'input',
+		placeholder = stock,
+		get = function() return entry[key] end,
+		set = function(text) entry[key] = text ~= '' and text or stock end,
+	}
 end
 
-local function Test(entry, key, withTime)
-	return { text = 'Test', onClick = function() Speak(entry, entry[key], withTime) end }
+local function SpeechTools(entry, switchKey, key, stock, saysTime)
+	local function Speak()
+		local _, name = Describe(entry)
+		local time = saysTime and tostring(math.max(1, math.floor(entry.lowThreshold))) or nil
+		BUI.TTS.Speak(CDAnnouncer.Fill(entry[key], name, time))
+	end
+	return {
+		{ icon = 'text', title = 'Phrase', options = { Words(entry, 'Phrase, [spell] and [time] fill in', key, stock) } },
+		{ text = 'Test', onClick = Speak },
+		Toggle(entry, nil, switchKey),
+	}
 end
 
 local function ConfirmDelete(entry)
 	local _, name = Describe(entry)
 	Modals.Confirm({
-		parent = Window().frame,
+		parent = Kit.Window().frame,
 		title = 'Stop announcing ' .. name,
 		message = 'Remove "' .. name .. '" and its announcement settings?',
-		confirmText = 'Remove', cancelText = 'Cancel',
+		confirmText = 'Remove',
+		cancelText = 'Cancel',
 		onConfirm = function()
 			StopLive()
 			CDAnnouncer.RemoveSpell(entry.spellID)
-			selectedID = nil
+			Pick(nil)
 			RebuildPage()
 		end,
 	})
@@ -222,80 +357,97 @@ end
 local function PromptDuplicate(entry)
 	local _, name = Describe(entry)
 	Modals.Input({
-		parent = Window().frame,
+		parent = Kit.Window().frame,
 		title = 'Duplicate ' .. name,
 		message = 'Which spell or item should announce with the same settings? Name, ID or link.',
 		confirmText = 'Duplicate',
 		onConfirm = function(text)
 			local id, isItem = BUI.Lookup.ParseSpellOrItemInput(text)
-			if not id or CDAnnouncer.FindEntry(id) then return end
-			local newID = CDAnnouncer.DuplicateSpell(entry.spellID, id, isItem)
+			local newID = id and CDAnnouncer.DuplicateSpell(entry.spellID, id, isItem)
 			if not newID then return end
-			selectedID = newID
+			Pick(newID)
 			RebuildPage()
 		end,
 	})
 end
 
-local function SpellBoard(ui, parent, width, entry)
-	local id = entry.spellID
-	local _, name = Describe(entry)
-	local board = ui.Board(parent, width, {
-		stacked = true,
-		title = name,
-		description = Subtitle(entry) .. '. The preview above cycles through the countdown, the final seconds and the ready alert.',
-		buttons = {
-			{ text = 'Duplicate', icon = 'copy', onClick = function() PromptDuplicate(entry) end },
-			{ text = 'Remove', style = 'danger', onClick = function() ConfirmDelete(entry) end },
-		},
-	})
-	board:AddTools('Announce', 'Turn this announcement on, or run it on screen while you tune it', {
-		{ icon = 'eye', tooltip = 'Run the preview on screen', get = function() return liveID == id end, set = function(value)
-			StopLive()
-			if value then liveID = id end
-			Repaint()
-		end },
-		{ get = function() return entry.enabled ~= false end, set = function(value) CDAnnouncer.SetSpellEnabled(id, value) end },
-	}, Apply)
-	local cooldown = {
-		{ label = 'Cooldown in seconds', kind = 'input', placeholder = 'Seconds', get = function() return entry.duration and tostring(entry.duration) or '' end, set = function(text)
-			local seconds = tonumber(text)
-			if seconds and seconds > 0 then entry.duration = seconds end
-		end },
-		{ label = 'Read it from the tooltip', text = 'Auto', onClick = function()
-			local seconds = CDAnnouncer.ResolveCooldownSeconds(id, entry.kind)
-			if not seconds then return end
-			entry.duration = seconds
-			Apply()
-			Repaint()
-		end },
-	}
-	if entry.kind ~= 'item' then
-		cooldown[#cooldown + 1] = { label = 'Extra trigger IDs', kind = 'input', placeholder = 'Comma separated', get = function() return FormatAliases(entry.aliases) end, set = function(text) entry.aliases = ParseAliases(text, id) end }
+local function ReadAliases(text, spellID)
+	local aliases = {}
+	for part in text:gmatch('[^,%s]+') do
+		local id = tonumber(part)
+		if id and id ~= spellID then table.insert(aliases, id) end
 	end
+	return #aliases > 0 and aliases or nil
+end
+
+local function CooldownOptions(entry)
+	local id = entry.spellID
+	local options = {
+		{
+			label = 'Cooldown in seconds',
+			kind = 'input',
+			placeholder = 'Seconds',
+			get = function() return entry.duration and tostring(entry.duration) or '' end,
+			set = function(text)
+				local seconds = tonumber(text)
+				if seconds and seconds > 0 then entry.duration = seconds end
+			end,
+		},
+		{
+			label = 'Read it from the tooltip',
+			text = 'Auto',
+			onClick = function()
+				local seconds = CDAnnouncer.ResolveCooldownSeconds(id, entry.kind)
+				if not seconds then return end
+				entry.duration = seconds
+				Apply()
+				Repaint()
+			end,
+		},
+	}
+	if entry.kind == 'item' then return options end
+
+	table.insert(options, {
+		label = 'Extra trigger IDs',
+		kind = 'input',
+		placeholder = 'Comma separated',
+		get = function() return table.concat(entry.aliases or {}, ', ') end,
+		set = function(text) entry.aliases = ReadAliases(text, id) end,
+	})
+	return options
+end
+
+local function AddCountdownRows(board, entry)
 	board:AddTools('Countdown', 'Remaining time while it is on cooldown', {
 		{ icon = 'text', title = 'Countdown', options = {
-			Color(entry, 'Countdown color', 'color', function() return Config().cdColor end),
-			{ label = 'Text, [spell] and [time] fill in', kind = 'input', placeholder = '[spell] [time]', get = function() return entry.cdDisplayFormat end, set = function(text) entry.cdDisplayFormat = text ~= '' and text or '[spell] [time]' end },
+			EntryColor(entry, 'Countdown color', 'color', function() return Settings().cdColor end),
+			Words(entry, 'Text, [spell] and [time] fill in', 'cdDisplayFormat', '[spell] [time]'),
 			Toggle(entry, 'Show text', 'showText'),
 			Toggle(entry, 'Show spell icon', 'showIcon'),
 		} },
-		{ title = 'Cooldown', options = cooldown },
+		{ title = 'Cooldown', options = CooldownOptions(entry) },
 		Toggle(entry, nil, 'cdPhase'),
 	}, Apply)
 	board:AddTools('Countdown inside icon', 'Remaining seconds drawn on the spell icon', {
 		{ icon = 'text', title = 'Countdown inside icon', options = {
-			{ label = 'Text size', min = 6, max = 40, step = 1, get = function() return entry.iconTimeSize or math.max(8, math.floor(entry.iconSize * 0.45)) end, set = function(value) entry.iconTimeSize = value end },
+			{
+				label = 'Text size',
+				min = 6,
+				max = 40,
+				step = 1,
+				get = function() return IconTimeSize(entry) end,
+				set = function(value) entry.iconTimeSize = value end,
+			},
 			Option(entry, 'Placement', 'iconTimeAnchor', { entries = BUI.C.ANCHOR_POINT_OPTIONS_SHORT }),
 		} },
 		Kit.Position({
-			Kit.Pixels(Option(entry, 'Horizontal', 'iconTimeX', { min = -ICON_TIME_RANGE, max = ICON_TIME_RANGE, step = 1 })),
-			Kit.Pixels(Option(entry, 'Vertical', 'iconTimeY', { min = -ICON_TIME_RANGE, max = ICON_TIME_RANGE, step = 1 })),
+			Kit.Pixels(Option(entry, 'Horizontal', 'iconTimeX', ICON_TIME_OFFSET)),
+			Kit.Pixels(Option(entry, 'Vertical', 'iconTimeY', ICON_TIME_OFFSET)),
 		}),
 		Toggle(entry, nil, 'timeInIcon'),
 	}, Apply)
 	board:AddTools('Final seconds', 'Recolor the countdown when it is almost ready', {
-		Color(entry, 'Final seconds color', 'lowColor', function() return LOW_COLOR end),
+		EntryColor(entry, 'Final seconds color', 'lowColor', function() return LOW_COLOR end),
 		Sound(entry, 'soundLow'),
 		{ title = 'Final seconds', options = {
 			Option(entry, 'Starts at seconds left', 'lowThreshold', { min = 1, max = 30, step = 1 }),
@@ -303,17 +455,17 @@ local function SpellBoard(ui, parent, width, entry)
 		} },
 		Toggle(entry, nil, 'lowPhase'),
 	}, Apply)
-	board:AddTools('Speak the countdown', 'Read the final seconds aloud', {
-		Phrase(entry, 'countdownText', '[spell] in [time]'),
-		Test(entry, 'countdownText', true),
-		Toggle(entry, nil, 'countdownLow'),
-	}, Apply)
+	board:AddTools('Speak the countdown', 'Read the final seconds aloud',
+		SpeechTools(entry, 'countdownLow', 'countdownText', '[spell] in [time]', true), Apply)
+end
+
+local function AddReadyRows(board, entry)
 	board:AddTools('Ready', 'The moment it is back up', {
-		{ entries = READY_MODES, width = MENU_WIDTH, get = function() return entry.readyMode end, set = function(value) entry.readyMode = value end },
+		Kit.Menu(entry, 'readyMode', READY_MODES),
 		Sound(entry, 'soundReady'),
 		{ icon = 'text', title = 'Ready', options = {
-			Color(entry, 'Ready color', 'readyColor', function() return Config().readyColor end),
-			{ label = 'Text, [spell] fills in', kind = 'input', placeholder = '[spell] Ready', get = function() return entry.readyDisplayFormat end, set = function(text) entry.readyDisplayFormat = text ~= '' and text or '[spell] Ready' end },
+			EntryColor(entry, 'Ready color', 'readyColor', function() return Settings().readyColor end),
+			Words(entry, 'Text, [spell] fills in', 'readyDisplayFormat', '[spell] Ready'),
 			Toggle(entry, 'Show text', 'showTextReady'),
 			Toggle(entry, 'Show spell icon', 'showIconReady'),
 		} },
@@ -323,11 +475,10 @@ local function SpellBoard(ui, parent, width, entry)
 		} },
 		Toggle(entry, nil, 'readyPhase'),
 	}, Apply)
-	board:AddTools('Speak when ready', 'Say a phrase when it comes off cooldown', {
-		Phrase(entry, 'ttsText', '[spell] ready'),
-		Test(entry, 'ttsText', false),
-		Toggle(entry, nil, 'tts'),
-	}, Apply)
+	board:AddTools('Speak when ready', 'Say a phrase when it comes off cooldown', SpeechTools(entry, 'tts', 'ttsText', '[spell] ready'), Apply)
+end
+
+local function AddLookRows(board, entry)
 	board:AddTools('Text and icon', 'Font, sizes and where the text sits', {
 		{ icon = 'text', title = 'Text', options = {
 			Font(entry),
@@ -341,54 +492,114 @@ local function SpellBoard(ui, parent, width, entry)
 	board:AddTools('Own position', 'Somewhere other than the shared anchor', {
 		Kit.Position({
 			Option(entry, 'Anchor', 'posAnchor', { entries = BUI.C.ANCHOR_POINT_OPTIONS }),
-			Kit.Pixels(Option(entry, 'Horizontal', 'posX', { min = -POSITION_RANGE_X, max = POSITION_RANGE_X, step = 1 })),
-			Kit.Pixels(Option(entry, 'Vertical', 'posY', { min = -POSITION_RANGE_Y, max = POSITION_RANGE_Y, step = 1 })),
+			Kit.Pixels(Option(entry, 'Horizontal', 'posX', OFFSET_X)),
+			Kit.Pixels(Option(entry, 'Vertical', 'posY', OFFSET_Y)),
 		}),
 		Toggle(entry, nil, 'useCustomPos'),
 	}, Apply)
+end
+
+local function EnabledSwitch(entry)
+	return {
+		get = function() return entry.enabled ~= false end,
+		set = function(value) CDAnnouncer.SetSpellEnabled(entry.spellID, value) end,
+	}
+end
+
+local function SpellBoard(ui, parent, width, entry)
+	local id = entry.spellID
+	local _, name = Describe(entry)
+	local board = ui.Board(parent, width, {
+		title = name,
+		description = Subtitle(entry) .. '. The preview above cycles through the countdown, the final seconds and the ready alert.',
+		buttons = {
+			{ text = 'Duplicate', icon = 'copy', onClick = function() PromptDuplicate(entry) end },
+			{ text = 'Remove', style = 'danger', onClick = function() ConfirmDelete(entry) end },
+		},
+	})
+	board:AddTools('Announce', 'Turn this announcement on, or run it on screen while you tune it', {
+		Kit.Eye('Run the preview on screen', function() return liveID == id end, function(value)
+			StopLive()
+			if value then liveID = id end
+		end),
+		EnabledSwitch(entry),
+	}, Apply)
+	AddCountdownRows(board, entry)
+	AddReadyRows(board, entry)
+	AddLookRows(board, entry)
 	return board
 end
 
 local function AnnouncerBoard(ui, parent, width)
-	local cfg = Config()
+	local db = Settings()
 	local board = ui.Board(parent, width, {
-		stacked = true,
 		title = 'Announcer',
 		description = 'Shared by every announced cooldown. Unlock the anchor with the eye in the header to drag it, right-click it to lock it again.',
 	})
-	board:AddSwitch('Hide unusable spells', function() return cfg.hideUnusable == true end, function(value)
-		cfg.hideUnusable = value
+	board:AddSwitch('Hide unusable spells', function() return db.hideUnusable == true end, function(value)
+		db.hideUnusable = value
 		Apply()
 	end, 'Skip cooldowns you cannot use right now')
 	board:AddTools('Announcements', 'Default colors, font, stacking and the shared position', {
 		{ icon = 'text', title = 'Announcements', options = {
-			Font(cfg),
-			Color(cfg, 'Countdown color', 'cdColor'),
-			Color(cfg, 'Ready color', 'readyColor'),
+			Font(db),
+			Kit.TableColor(db, 'Countdown color', 'cdColor', true),
+			Kit.TableColor(db, 'Ready color', 'readyColor', true),
 		} },
-		{ entries = GROWTH, width = MENU_WIDTH, get = function() return cfg.growth or 'center' end, set = function(value) cfg.growth = value end },
-		BUI.PositionTool(cfg, { noAnchor = true }),
+		Kit.Menu(db, 'growth', GROWTH),
+		BUI.PositionTool(db, { noAnchor = true }),
 	}, Apply)
 	return board
 end
 
-local function CooldownsBoard(ui, parent, width, page)
-	local entries = {}
-	for position, entry in ipairs(CDAnnouncer.GetSpells()) do entries[position] = entry end
-	local board = ui.Board(parent, width, {
-		stacked = true,
-		title = 'Cooldowns',
-		description = 'Announced in this order, top to bottom. Drag a row to reorder it, pick one from the rail to tune it. Type a name, paste an ID or a link, then press Enter.',
-		columns = { { 'Spell or item', LIST_ICON_X } },
-	})
-	local function Add(id, isItem)
-		if CDAnnouncer.FindEntry(id) or not CDAnnouncer.AddSpell(id, isItem) then return end
-		selectedID = id
+-- lined up with the rows you can drag
+local function PlainRow(ui, board, search, title, sub)
+	local row = Layout.TableSection.AddRow(board, search)
+	ui.RowTitle(row, title, sub, Layout.DRAG_TITLE_X, NAME_WIDTH)
+	return row
+end
+
+local function AddSearchRow(ui, board)
+	local row = PlainRow(ui, board, 'add a cooldown', 'Add a cooldown', 'Name, ID or link')
+	local search = BUI.SpellSearch(ui, row, SEARCH_WIDTH, { onPick = function(hit)
+		if not CDAnnouncer.AddSpell(hit.id, hit.isItem) then return end
+		Pick(hit.id)
 		RebuildPage()
+	end })
+	search:SetPoint('RIGHT', -ui.ROW_INSET, 0)
+end
+
+local function AddCooldownRow(ui, board, entry, page)
+	local id = entry.spellID
+	local icon, name = Describe(entry)
+	local row = board:AddDragRow(name, ROW_TOOLS.room, Subtitle(entry), icon)
+	local switch = EnabledSwitch(entry)
+	local controls = {
+		ui.IconButton(row, 'x', 'Stop announcing ' .. name, function() ConfirmDelete(entry) end, 'danger', Layout.ERASE_SIZE),
+		ui.Switch(row, switch.get, function(value)
+			switch.set(value)
+			preview:Update()
+		end),
+		ui.IconButton(row, 'eye', 'Preview it on screen', function() CDAnnouncer.PreviewSpell(id, 8) end),
+		ui.IconButton(row, 'cog', 'Tune the announcement', function() page:Select('spell' .. id) end),
+	}
+
+	local x = ROW_TOOLS.inset
+	for _, control in ipairs(controls) do
+		control:SetPoint('RIGHT', -x, 0)
+		x = x + control:GetWidth() + ROW_TOOLS.gap
 	end
-	local addRow = Section.AddRow(board, 'add a cooldown')
-	ui.RowTitle(addRow, 'Add a cooldown', 'Name, ID or link', LIST_ICON_X, NAME_WIDTH)
-	BUI.SpellSearch(ui, addRow, INPUT_WIDTH, { onPick = function(hit) Add(hit.id, hit.isItem) end }):SetPoint('RIGHT', -ui.ROW_INSET, 0)
+end
+
+local function CooldownsBoard(ui, parent, width, page)
+	local entries = CopyTable(CDAnnouncer.GetSpells(), true)
+	local board = ui.Board(parent, width, {
+		title = 'Cooldowns',
+		description = 'Announced in this order, top to bottom. Drag a row to reorder it, pick one from the rail to tune it. '
+			.. 'Type a name, paste an ID or a link, then press Enter.',
+		columns = { { 'Spell or item', Layout.DRAG_TITLE_X } },
+	})
+	AddSearchRow(ui, board)
 
 	board:DragList(function(index, delta, count)
 		Layout.ShiftBlock(entries, index, delta, count)
@@ -399,193 +610,48 @@ local function CooldownsBoard(ui, parent, width, page)
 		CDAnnouncer.ReorderSpells(ids)
 		RebuildPage()
 	end)
-	for _, entry in ipairs(entries) do
-		local id = entry.spellID
-		local iconTexture, name = Describe(entry)
-		local row = board:AddDragRow(name, TOOLS_ROOM, Subtitle(entry), iconTexture)
-		local x = ERASE_INSET
-		local function Put(control)
-			control:SetPoint('RIGHT', -x, 0)
-			x = x + control:GetWidth() + TOOL_GAP
-		end
-		Put(ui.IconButton(row, 'x', 'Stop announcing ' .. name, function() ConfirmDelete(entry) end, 'danger', ERASE_SIZE))
-		Put(ui.Switch(row, function() return entry.enabled ~= false end, function(value)
-			CDAnnouncer.SetSpellEnabled(id, value)
-			RefreshPreview()
-		end))
-		Put(ui.IconButton(row, 'eye', 'Preview it on screen', function() CDAnnouncer.PreviewSpell(id, PREVIEW_SECONDS) end))
-		Put(ui.IconButton(row, 'cog', 'Tune the announcement', function() page:Select('spell' .. id) end))
-	end
+	for _, entry in ipairs(entries) do AddCooldownRow(ui, board, entry, page) end
 	if #entries == 0 then
-		local empty = Section.AddRow(board, 'nothing announced yet')
-		ui.RowTitle(empty, 'Nothing announced yet', 'Search above to add a spell or an item', LIST_ICON_X, NAME_WIDTH)
+		PlainRow(ui, board, 'nothing announced yet', 'Nothing announced yet', 'Search above to add a spell or an item')
 	end
 	return board
 end
 
-local function BuildPreview(band, kit)
-	local stage = CreateFrame('Frame', nil, band)
-	stage:SetPoint('CENTER')
-	stage:SetSize(10, 10)
-	local icon = stage:CreateTexture(nil, 'ARTWORK')
-	icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	local text = stage:CreateFontString(nil, 'OVERLAY')
-	local iconTime = stage:CreateFontString(nil, 'OVERLAY')
-	local note = kit.Text(band, '', 12, 'muted')
-	note:SetPoint('CENTER')
+local function Pane(ui, _, parent, width, item, page)
+	if not item.spellID then return { AnnouncerBoard(ui, parent, width), CooldownsBoard(ui, parent, width, page) } end
 
-	local function Pulse(region)
-		local group = region:CreateAnimationGroup()
-		group:SetLooping('REPEAT')
-		local out = group:CreateAnimation('Alpha')
-		out:SetFromAlpha(1)
-		out:SetToAlpha(0.45)
-		out:SetDuration(0.35)
-		out:SetOrder(1)
-		out:SetSmoothing('IN_OUT')
-		local back = group:CreateAnimation('Alpha')
-		back:SetFromAlpha(0.45)
-		back:SetToAlpha(1)
-		back:SetDuration(0.35)
-		back:SetOrder(2)
-		back:SetSmoothing('IN_OUT')
-		return group
-	end
-	local textPulse, stagePulse = Pulse(text), Pulse(stage)
-	local function Run(group, region, wanted)
-		if wanted and not group:IsPlaying() then
-			group:Play()
-		elseif not wanted and group:IsPlaying() then
-			group:Stop()
-			region:SetAlpha(1)
-		end
-	end
-
-	local function Arrange(entry, showIcon, showText)
-		icon:SetShown(showIcon)
-		text:SetShown(showText)
-		local size = entry.iconSize
-		icon:SetSize(size, size)
-		local textWidth = showText and text:GetStringWidth() or 0
-		local textHeight = showText and text:GetStringHeight() or 0
-		icon:ClearAllPoints()
-		text:ClearAllPoints()
-		local width, height
-		if not showIcon then
-			text:SetPoint('CENTER')
-			width, height = textWidth, textHeight
-		elseif entry.textAnchor == 'top' then
-			icon:SetPoint('BOTTOM')
-			text:SetPoint('BOTTOM', icon, 'TOP', 0, STACK_GAP)
-			width, height = math.max(textWidth, size), size + (showText and textHeight + STACK_GAP or 0)
-		elseif entry.textAnchor == 'bottom' then
-			icon:SetPoint('TOP')
-			text:SetPoint('TOP', icon, 'BOTTOM', 0, -STACK_GAP)
-			width, height = math.max(textWidth, size), size + (showText and textHeight + STACK_GAP or 0)
-		else
-			icon:SetPoint('LEFT')
-			text:SetPoint('LEFT', icon, 'RIGHT', TEXT_GAP, 0)
-			width, height = size + (showText and TEXT_GAP + textWidth or 0), math.max(size, textHeight)
-		end
-		stage:SetSize(math.max(width, 10), math.max(height, 10))
-	end
-
-	local position = 0
-	local function Render(entry)
-		local phase, value = PhaseAt(entry, position)
-		local shown = PhaseShown(entry, phase)
-		stage:SetShown(shown)
-		note:SetShown(not shown)
-		if not shown then
-			note:SetText(phase == 'ready' and 'The ready alert is off, nothing shows when it comes back up' or 'The countdown is off, nothing shows while it is on cooldown')
-			return
-		end
-		local onCooldown = phase ~= 'ready'
-		local color, showIcon, showText, message
-		if onCooldown then
-			message = Fill(entry.cdDisplayFormat, entry, TimeFormat.Format(value, 10))
-			local low = phase == 'low' and entry.lowPhase
-			color = low and (entry.lowColor or LOW_COLOR) or (entry.color or Config().cdColor)
-			showIcon, showText = entry.showIcon, entry.showText
-		else
-			message = Fill(entry.readyDisplayFormat, entry)
-			color = entry.readyColor or Config().readyColor
-			showIcon, showText = entry.showIconReady, entry.showTextReady
-			if entry.readyMode ~= 'persist' then
-				if entry.flashScope == 'icon' then showText = false elseif entry.flashScope == 'text' then showIcon = false end
-			end
-		end
-		local font = EntryFont(entry)
-		Pixel.ApplyFont(text, entry.fontSize, font, BUI.GetFontOutline())
-		text:SetText(message)
-		text:SetTextColor(color.r, color.g, color.b, color.a or 1)
-		icon:SetTexture((Describe(entry)))
-		if onCooldown and entry.timeInIcon and showIcon then
-			Pixel.ApplyFont(iconTime, entry.iconTimeSize or math.max(8, math.floor(entry.iconSize * 0.45)), font, BUI.GetFontOutline())
-			iconTime:ClearAllPoints()
-			iconTime:SetPoint(entry.iconTimeAnchor, icon, entry.iconTimeAnchor, entry.iconTimeX, entry.iconTimeY)
-			iconTime:SetText(TimeFormat.Format(value, 10))
-			iconTime:SetTextColor(color.r, color.g, color.b, color.a or 1)
-			iconTime:Show()
-		else
-			iconTime:Hide()
-		end
-		Arrange(entry, showIcon, showText)
-		Run(textPulse, text, phase == 'low' and entry.flashLow and entry.lowPhase)
-		Run(stagePulse, stage, phase == 'ready' and entry.readyMode ~= 'persist')
-	end
-
-	function band:Update()
-		local entry = Selected()
-		if entry then return Render(entry) end
-		stage:Hide()
-		note:Show()
-		note:SetText(#CDAnnouncer.GetSpells() > 0 and 'Pick a cooldown from the rail to see it here' or 'Nothing here yet, add a cooldown below')
-	end
-	band:SetScript('OnUpdate', function(self, elapsed)
-		local entry = Selected()
-		if not entry then return end
-		position = NextShown(entry, (position + elapsed / LOOP_SECONDS) % 1)
-		Render(entry)
-		if liveID then
-			local phase, value = PhaseAt(entry, position)
-			CDAnnouncer.DriveLivePreview(liveID, phase, value)
-		end
-	end)
-	band:HookScript('OnShow', function(self) self:Update() end)
-	return band
-end
-
-local function Panes(ui, _, parent, width, item, page)
-	if item.spellID then
-		local entry = CDAnnouncer.FindEntry(item.spellID)
-		CDAnnouncer.ApplyEntryDefaults(entry)
-		return { SpellBoard(ui, parent, width, entry) }
-	end
-	return { AnnouncerBoard(ui, parent, width), CooldownsBoard(ui, parent, width, page) }
+	local entry = CDAnnouncer.FindEntry(item.spellID)
+	CDAnnouncer.ApplyEntryDefaults(entry)
+	return { SpellBoard(ui, parent, width, entry) }
 end
 
 local function RailGroups()
-	items = {}
 	local cooldowns = {}
-	for _, entry in ipairs(CDAnnouncer.GetSpells()) do
+	for index, entry in ipairs(CDAnnouncer.GetSpells()) do
 		local icon, name = Describe(entry)
-		cooldowns[#cooldowns + 1] = { id = 'spell' .. entry.spellID, label = name, texture = icon, spellID = entry.spellID }
+		cooldowns[index] = { id = 'spell' .. entry.spellID, label = name, texture = icon, spellID = entry.spellID }
 	end
 	if #cooldowns == 0 then cooldowns[1] = { id = 'none', label = 'Nothing announced yet', icon = 'sound', disabled = true } end
-	local groups = {
-		{ title = 'Settings', items = { { id = 'announcer', label = 'Announcer', icon = 'cog' } } },
+
+	local shared = { id = 'announcer', label = 'Announcer', icon = 'cog' }
+	railItems = { announcer = shared }
+	for _, item in ipairs(cooldowns) do railItems[item.id] = item end
+	return {
+		{ title = 'Settings', items = { shared } },
 		{ title = 'Cooldowns', items = cooldowns },
 	}
-	for _, group in ipairs(groups) do
-		for _, item in ipairs(group.items) do items[item.id] = item end
-	end
-	return groups
 end
 
-local function ActiveID()
-	if Selected() then return 'spell' .. selectedID end
-	return 'announcer'
+local function HeaderSwitch(icon, tooltip, key)
+	return {
+		icon = icon,
+		tooltip = tooltip,
+		get = function() return Settings()[key] == true end,
+		set = function(value)
+			Settings()[key] = value
+			Apply()
+		end,
+	}
 end
 
 BUI.PageEngine.RegisterPage('cdAnnouncer', {
@@ -597,41 +663,37 @@ BUI.PageEngine.RegisterPage('cdAnnouncer', {
 	OnBuild = function(pageFrame)
 		fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
 		sounds = BUI.BuildSoundDropdownItems()
-		cachedID = nil
-		local cfg = Config()
+		-- another profile has another list
+		Pick(selectedID)
 		local page = Layout.Page(pageFrame, PAGE_WIDTH)
-		local tab = page:GetTab(1)
-		local rail
-		rail = Layout.RailPage(tab, { window = Window() }, {
+		local rail = Layout.RailPage(page:GetTab(1), { window = Kit.Window() }, {
 			title = 'CD Announcer',
 			placeholder = 'Search announcer settings...',
 			tabs = { 'announcer' },
-			disabled = function() return cfg.enabled ~= true end,
+			disabled = function() return Settings().enabled ~= true end,
 			back = { label = 'Weaker Auras', onClick = function() BUI.PageEngine.NavigateToID('auras') end },
 			tools = {
-				{ icon = 'enable', tooltip = 'Turn the announcer on or off', get = function() return cfg.enabled == true end, set = function(value)
-					cfg.enabled = value
-					Apply()
-				end },
-				{ icon = 'eye', tooltip = 'Unlock to drag it', get = function() return cfg.showAnchor == true end, set = function(value)
-					cfg.showAnchor = value
-					Apply()
-				end },
+				HeaderSwitch('enable', 'Turn the announcer on or off', 'enabled'),
+				HeaderSwitch('eye', 'Unlock to drag it', 'showAnchor'),
 			},
-			preview = { height = PREVIEW_HEIGHT, build = function(band, kit) preview = BuildPreview(band, kit) end },
-			rail = { groups = RailGroups(), selected = ActiveID() },
-			build = Panes,
+			preview = { height = 110, build = function(band, kit)
+				preview = Mixin(band, Preview)
+				preview:Build(kit)
+			end },
+			rail = { groups = RailGroups(), selected = selectedEntry and 'spell' .. selectedID or 'announcer' },
+			build = Pane,
 		})
+
 		local Select = rail.Select
 		function rail:Select(id)
 			StopLive()
-			selectedID = items[id].spellID
+			Pick(railItems[id].spellID)
 			Select(self, id)
 			Repaint()
-			RefreshPreview()
+			preview:Update()
 		end
 		pageFrame._page = rail.adapter
-		RefreshPreview()
+		preview:Update()
 		BUI.OnModuleChange('cdAnnouncer', Repaint)
 		page:AutoRefresh()
 	end,

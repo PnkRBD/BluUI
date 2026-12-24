@@ -5,18 +5,15 @@ local Bloodlust = BUI.Bloodlust
 
 local PAGE_WIDTH = 960
 local MENU_WIDTH = 160
-
-local fonts, sounds
+local HOLD = { min = 0.5, max = 10, step = 0.5 }
+local FLASH = { min = 0.2, max = 5, step = 0.1 }
 
 local Kit = BUI.OptionsKit
-local Window, Repaint, Option = Kit.Window, Kit.Repaint, Kit.Option
+local Option = Kit.Option
+local fonts, sounds
 
-local function Config()
+local function Settings()
 	return BUI.GetDB().bloodlust
-end
-
-local function Refresh()
-	Bloodlust.Refresh()
 end
 
 local function Text(db, label, key)
@@ -24,28 +21,27 @@ local function Text(db, label, key)
 end
 
 local function Sound(db, label, key)
-	local tool = Kit.Menu(db, key, sounds, MENU_WIDTH)
-	tool.label = label
-	local set = tool.set
-	tool.set = function(value)
-		set(value)
-		if value ~= 'None' then BUI.PlaySoundByName(value) end
-	end
-	return tool
+	return Option(db, label, key, {
+		entries = sounds,
+		width = MENU_WIDTH,
+		onChange = function() BUI.PlaySoundByName(db[key]) end,
+	})
 end
 
-local function Color(db, key)
-	return Kit.Color(db, 'Text color', key)
+-- every alert has the same two in its T
+local function Wording(db, title, colorKey, textKey)
+	return { icon = 'text', title = title, options = {
+		Kit.Color(db, 'Text color', colorKey),
+		Text(db, 'Text', textKey),
+	} }
 end
 
-local function Sections(ui, _, parent, width)
-	local db = Config()
-	local display = BUI.ResetBoard(ui, ui.Board(parent, width, {
-		stacked = true,
+local function DisplayBoard(ui, parent, width, db)
+	local board = BUI.ResetBoard(ui, ui.Board(parent, width, {
 		title = 'Display',
 		description = 'Text or one icon, and where it sits. Use [spell] for the buff name and [time] for the countdown.',
 	}))
-	display:AddTools('Look', 'Text or icon, font, size and position', {
+	board:AddTools('Look', 'Text or icon, font, size and position', {
 		Kit.Menu(db, 'style', BUI.C.TEXT_OR_ICON_OPTIONS, MENU_WIDTH),
 		{ icon = 'text', title = 'Text', options = {
 			Option(db, 'Font', 'font', { entries = fonts, width = MENU_WIDTH }),
@@ -57,62 +53,54 @@ local function Sections(ui, _, parent, width)
 			Option(db, 'Icon look size', 'tileSize', { min = 24, max = 96, step = 1, separator = true }),
 		} },
 		BUI.PositionTool(db),
-	}, Refresh)
+	}, Bloodlust.Refresh)
+	return board
+end
 
-	local alerts = BUI.ResetBoard(ui, ui.Board(parent, width, {
-		stacked = true,
+local function AlertsBoard(ui, parent, width, db)
+	local board = BUI.ResetBoard(ui, ui.Board(parent, width, {
 		title = 'Alerts',
 		description = 'One-off announcements, each with its own sound.',
 	}))
-	alerts:AddTools('Used', 'When someone pops Bloodlust', {
+	board:AddTools('Used', 'When someone pops Bloodlust', {
 		Sound(db, 'Sound', 'soundOnUsed'),
-		{ icon = 'text', title = 'Used', options = {
-			Color(db, 'usedColor'),
-			Text(db, 'Text', 'usedFormat'),
-		} },
+		Wording(db, 'Used', 'usedColor', 'usedFormat'),
 		{ title = 'Used', options = {
-			Option(db, 'Hold seconds', 'usedHoldDuration', { min = 0.5, max = 10, step = 0.5 }),
+			Option(db, 'Hold seconds', 'usedHoldDuration', HOLD),
 			Option(db, 'Flash', 'flashOnUsed'),
-			Option(db, 'Flash seconds', 'flashDuration', { min = 0.2, max = 5, step = 0.1 }),
+			Option(db, 'Flash seconds', 'flashDuration', FLASH),
 			Option(db, 'Speak', 'ttsOnUsed'),
 			Text(db, 'Speak text', 'ttsUsedText'),
 		} },
-	}, Refresh)
-	alerts:AddTools('Available', 'When Bloodlust comes off cooldown', {
+	}, Bloodlust.Refresh)
+	board:AddTools('Available', 'When Bloodlust comes off cooldown', {
 		Sound(db, 'Sound', 'soundOnReady'),
-		{ icon = 'text', title = 'Available', options = {
-			Color(db, 'readyColor'),
-			Text(db, 'Text', 'readyFormat'),
-		} },
+		Wording(db, 'Available', 'readyColor', 'readyFormat'),
 		{ title = 'Available', options = {
-			Option(db, 'Hold seconds', 'readyHoldDuration', { min = 0.5, max = 10, step = 0.5 }),
+			Option(db, 'Hold seconds', 'readyHoldDuration', HOLD),
 			Option(db, 'Keep on screen', 'showWhenReady'),
 			Option(db, 'Hide in town', 'readyHideInTown'),
 			Option(db, 'Dungeons only', 'readyDungeonOnly'),
 			Option(db, 'Flash', 'flashOnReady'),
-			Option(db, 'Flash seconds', 'flashReadyDuration', { min = 0.2, max = 5, step = 0.1 }),
+			Option(db, 'Flash seconds', 'flashReadyDuration', FLASH),
 			Option(db, 'Speak', 'ttsOnReady'),
 			Text(db, 'Speak text', 'ttsReadyText'),
 		} },
-	}, Refresh)
+	}, Bloodlust.Refresh)
+	return board
+end
 
-	local countdowns = BUI.ResetBoard(ui, ui.Board(parent, width, {
-		stacked = true,
+local function CountdownsBoard(ui, parent, width, db)
+	local board = BUI.ResetBoard(ui, ui.Board(parent, width, {
 		title = 'Countdowns',
 		description = 'Live timers while the buff runs or recharges.',
 	}))
-	countdowns:AddTools('Active', 'Timer while the buff runs', {
-		{ icon = 'text', title = 'Active', options = {
-			Color(db, 'activeColor'),
-			Text(db, 'Text', 'activeFormat'),
-		} },
+	board:AddTools('Active', 'Timer while the buff runs', {
+		Wording(db, 'Active', 'activeColor', 'activeFormat'),
 		Option(db, nil, 'showWhenActive'),
-	}, Refresh)
-	countdowns:AddTools('On cooldown', 'Timer until Bloodlust is ready, with an optional warning before', {
-		{ icon = 'text', title = 'On cooldown', options = {
-			Color(db, 'cdColor'),
-			Text(db, 'Text', 'cdFormat'),
-		} },
+	}, Bloodlust.Refresh)
+	board:AddTools('On cooldown', 'Timer until Bloodlust is ready, with an optional warning before', {
+		Wording(db, 'On cooldown', 'cdColor', 'cdFormat'),
 		{ title = 'On cooldown', options = {
 			Option(db, 'Hide in town', 'cdHideInTown'),
 			Option(db, 'Dungeons only', 'cdDungeonOnly'),
@@ -122,8 +110,39 @@ local function Sections(ui, _, parent, width)
 			Text(db, 'Warning text', 'ttsWarnText'),
 		} },
 		Option(db, nil, 'showWhenCD'),
-	}, Refresh)
-	return { display, alerts, countdowns }
+	}, Bloodlust.Refresh)
+	return board
+end
+
+local function Boards(ui, _, parent, width)
+	local db = Settings()
+	return {
+		DisplayBoard(ui, parent, width, db),
+		AlertsBoard(ui, parent, width, db),
+		CountdownsBoard(ui, parent, width, db),
+	}
+end
+
+local function HeaderTools()
+	return {
+		{
+			icon = 'enable',
+			tooltip = 'Turn Bloodlust tracking on or off',
+			get = function() return Settings().enabled == true end,
+			set = function(value)
+				Settings().enabled = value
+				Bloodlust.Refresh()
+			end,
+		},
+		{
+			icon = 'eye',
+			tooltip = 'Preview the alerts',
+			get = Bloodlust.IsPreviewing,
+			set = function(value)
+				if value then Bloodlust.StartPreview() else Bloodlust.StopPreview() end
+			end,
+		},
+	}
 end
 
 BUI.PageEngine.RegisterPage('bloodlust', {
@@ -135,23 +154,15 @@ BUI.PageEngine.RegisterPage('bloodlust', {
 		fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
 		sounds = BUI.BuildSoundDropdownItems()
 		local page = Layout.Page(pageFrame, PAGE_WIDTH)
-		Layout.TablePage(page:GetTab(1), { window = Window() }, {
+		Layout.TablePage(page:GetTab(1), { window = Kit.Window() }, {
 			title = 'Bloodlust',
 			placeholder = 'Search Bloodlust settings...',
-			disabled = function() return Config().enabled ~= true end,
+			disabled = function() return Settings().enabled ~= true end,
 			back = { label = 'Weaker Auras', onClick = function() BUI.PageEngine.NavigateToID('auras') end },
-			tools = {
-				{ icon = 'enable', tooltip = 'Turn Bloodlust tracking on or off', get = function() return Config().enabled == true end, set = function(value)
-					Config().enabled = value
-					Refresh()
-				end },
-				{ icon = 'eye', tooltip = 'Preview the alerts', get = Bloodlust.IsPreviewing, set = function(value)
-					if value then Bloodlust.StartPreview() else Bloodlust.StopPreview() end
-				end },
-			},
-			tabs = { { label = 'Bloodlust', build = Sections } },
+			tools = HeaderTools(),
+			tabs = { { label = 'Bloodlust', build = Boards } },
 		})
-		BUI.OnModuleChange('bloodlust', Repaint)
+		BUI.OnModuleChange('bloodlust', Kit.Repaint)
 		pageFrame._page = page
 		page:AutoRefresh()
 	end,

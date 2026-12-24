@@ -1,1290 +1,94 @@
 local BUI = BluUI
-local BUILib = BluUI.BUILibClient
-local Controls, Layout, Modals, Motion = BUILib.Controls, BUILib.Layout, BUILib.Modals, BUILib.Motion
-local Ease = Motion.Ease
+local BUILib = BUI.BUILibClient
+local Controls, Layout, Modals, Motion, Widget = BUILib.Controls, BUILib.Layout, BUILib.Modals, BUILib.Motion, BUILib.Widget
+local CDM = BUI.CDM
 local CustomBarsPage = BUI.CustomBarsPage
+local IconEngine = BUI.IconEngine
+local Pixel, Tools = BUI.Pixel, BUI.Tools
 
 local PAGE_WIDTH = 960
-local PREVIEW_HEIGHT = 150
 local MENU_WIDTH = 150
 local SNAPSHOT_WIDTH = 220
-local TEXT_RANGE = 30
-local KEYBIND_RANGE = 20
-local OFFSET_RANGE = 40
-local MOCK_WIDTH = 620
-local MOCK_HEIGHT = 140
-local MOCK_MAX_ICONS = 40
-local MOCK_SLIDE_TIME = 0.16
-local HOST_HEIGHT = 640
-local HOST_PAD = 8
-local WHITE = 'Interface\\Buttons\\WHITE8x8'
-local DEFAULT_ICON = 134400
-local MOCK_KEYS = { 'Q', 'E', 'R', 'F', 'T', 'G', 'Z', 'X', 'C', 'V' }
-local MOCK_BARS = {
+local TEXT_OFFSET = { min = -30, max = 30, step = 1 }
+local KEYBIND_OFFSET = { min = -20, max = 20, step = 1 }
+local BAR_TEXT_OFFSET = { min = -40, max = 40, step = 1 }
+local BAR_TEXT_SIZE = { min = 6, max = 24, step = 1 }
+local BORDER_SIZE = { min = 0, max = 5, step = 1 }
+local SAMPLE = { width = 620, height = 140, icons = 40, slideTime = 0.16, menu = 230 }
+local UNKNOWN_ICON = 134400
+local WHITE = { 1, 1, 1, 1 }
+
+local SAMPLE_KEYS = { 'Q', 'E', 'R', 'F', 'T', 'G', 'Z', 'X', 'C', 'V' }
+local SAMPLE_BARS = {
 	{ name = 'Rejuvenation', duration = '12s', fill = 0.78, stacks = '3' },
 	{ name = 'Battle Shout', duration = '48s', fill = 0.52 },
 	{ name = 'Power Word: Shield', duration = '8s', fill = 0.24, stacks = '2' },
 }
-local CATEGORY_BY_VIEWER = {
+local CATEGORIES = {
 	essential = Enum.CooldownViewerCategory.Essential,
 	utility = Enum.CooldownViewerCategory.Utility,
 	buffs = Enum.CooldownViewerCategory.TrackedBuff,
 	buffBars = Enum.CooldownViewerCategory.TrackedBar,
 }
-local GLOW_TYPES = {}
-for _, glowType in ipairs(BUI.CDM.GLOW_TYPES) do GLOW_TYPES[#GLOW_TYPES + 1] = { value = glowType.id, text = glowType.name } end
-local POINTS = {}
-for _, point in ipairs({ 'TOPLEFT', 'TOP', 'TOPRIGHT', 'LEFT', 'CENTER', 'RIGHT', 'BOTTOMLEFT', 'BOTTOM', 'BOTTOMRIGHT' }) do
-	POINTS[#POINTS + 1] = { value = point, text = point:sub(1, 1) .. point:sub(2):lower():gsub('left', ' left'):gsub('right', ' right') }
-end
-local GROWTHS = { { value = 'DOWN', text = 'Down' }, { value = 'UP', text = 'Up' } }
-local STACK_ATTACH = { { value = 'ICON', text = 'The icon' }, { value = 'BAR', text = 'The bar' } }
 local VIEWERS = {
-	{ key = 'essential', title = 'Essential viewer', description = 'The Blizzard Essential viewer, reskinned.', keybinds = true, frame = 'BUI_EssentialCooldownViewer' },
-	{ key = 'utility', title = 'Utility viewer', description = 'Utility and defensive cooldowns from the Utility viewer.', keybinds = true, frame = 'BUI_UtilityCooldownViewer' },
-	{ key = 'buffs', title = 'Buff icons', description = 'Tracked buff icons from the Buff viewer.', frame = 'BUI_BuffCooldownViewer' },
+	essential = {
+		key = 'essential',
+		title = 'Essential viewer',
+		description = 'The Blizzard Essential viewer, reskinned.',
+		frame = 'BUI_EssentialCooldownViewer',
+		isCooldowns = true,
+	},
+	utility = {
+		key = 'utility',
+		title = 'Utility viewer',
+		description = 'Utility and defensive cooldowns from the Utility viewer.',
+		frame = 'BUI_UtilityCooldownViewer',
+		isCooldowns = true,
+	},
+	buffs = {
+		key = 'buffs',
+		title = 'Buff icons',
+		description = 'Tracked buff icons from the Buff viewer.',
+		frame = 'BUI_BuffCooldownViewer',
+		isCooldowns = false,
+	},
 }
-local VIEWER_BY_KEY = {}
-for _, viewer in ipairs(VIEWERS) do VIEWER_BY_KEY[viewer.key] = viewer end
-local TABS = { 'general', 'essential', 'utility', 'buffs', 'buffBars', 'layouts', 'icons', CustomBarsPage.BarID, function() return CustomBarsPage.IMPORT_ID end }
-local ALL_LAYOUTS = '__all__'
 
-local selected = 'general'
-local fixAfterCombat = false
-local snapshot
-local exportChoice = ALL_LAYOUTS
-local preview
-local fonts
-local railPage
+local GLOW_TYPES = {}
+for index, glowType in ipairs(CDM.GLOW_TYPES) do GLOW_TYPES[index] = { value = glowType.id, text = glowType.name } end
+local POINTS = {
+	{ value = 'TOPLEFT', text = 'Top left' },
+	{ value = 'TOP', text = 'Top' },
+	{ value = 'TOPRIGHT', text = 'Top right' },
+	{ value = 'LEFT', text = 'Left' },
+	{ value = 'CENTER', text = 'Center' },
+	{ value = 'RIGHT', text = 'Right' },
+	{ value = 'BOTTOMLEFT', text = 'Bottom left' },
+	{ value = 'BOTTOM', text = 'Bottom' },
+	{ value = 'BOTTOMRIGHT', text = 'Bottom right' },
+}
+local GROWTHS = {
+	{ value = 'DOWN', text = 'Down' },
+	{ value = 'UP', text = 'Up' },
+}
+local STACK_ATTACH = {
+	{ value = 'ICON', text = 'The icon' },
+	{ value = 'BAR', text = 'The bar' },
+}
 
-local Kit = BUI.OptionsKit
-local Window, Repaint, RebuildPane, Option, Toggle, Menu, Eye = Kit.Window, Kit.Repaint, Kit.RebuildPane, Kit.Option, Kit.Toggle, Kit.Menu, Kit.Eye
-
-local function DB()
-	return BUI.GetDB()
-end
-
-local function CDM()
-	return BUI.CDM
-end
-
-local function RefreshPreview()
-	if preview and preview:IsVisible() then preview:Update() end
-end
-
-local function Color(db, label, key, after, tooltip)
-	return Kit.Color(db, label, key, { tooltip = tooltip, onChange = after and function() after(db[key]) end or nil })
-end
-
-local function HookRefreshers()
-	local module = CDM()
-	if module._pageMockHooked then return end
-	module._pageMockHooked = true
-	local function Wrap(owner, name)
-		local original = owner[name]
-		owner[name] = function(...)
-			original(...)
-			RefreshPreview()
-		end
-	end
-	Wrap(module, 'RefreshSkinSettings')
-	Wrap(module, 'RefreshLayoutOnly')
-	Wrap(module, 'RefreshBuffBarSkin')
-	Wrap(module, 'RefreshCooldownStyleFlags')
-	Wrap(module.Keybinds, 'StyleViewer')
-	Wrap(module.Keybinds, 'RefreshViewer')
-end
-
-local function ViewerSpells(viewerKey)
-	local module = CDM()
-	local list, count = module.GetTrackedIcons(viewerKey)
-	if list and count > 0 then
-		local results = {}
-		for index = 1, count do
-			local icon = list[index]
-			local key = module.GetSortKey(icon)
-			local info = icon.cooldownInfo
-			local spellID = info and BUI.Tools.SafeNum(info.overrideSpellID or info.spellID)
-			if not spellID and type(key) == 'number' then spellID = key end
-			local texture = icon.Icon:GetTexture()
-			if texture and BUI.Tools.IsSecretValue(texture) then texture = nil end
-			texture = texture or (spellID and C_Spell.GetSpellTexture(spellID))
-			if texture then results[#results + 1] = { icon = texture, spellID = spellID, key = key } end
-		end
-		if #results > 0 then return results end
-	end
-	local results = {}
-	for _, cooldownID in ipairs(C_CooldownViewer.GetCooldownViewerCategorySet(CATEGORY_BY_VIEWER[viewerKey])) do
-		local info = C_CooldownViewer.GetCooldownViewerCooldownInfo(cooldownID)
-		local spellID = info and (info.overrideSpellID or info.spellID)
-		local texture = spellID and C_Spell.GetSpellTexture(spellID)
-		if texture then results[#results + 1] = { icon = texture, spellID = spellID } end
-	end
-	if #results == 0 then return nil end
-	return results
-end
-
-local function LiveIcons(viewerKey, viewerSettings)
-	local module = CDM()
-	local icons = module.GetViewerIcons(viewerKey)
-	if #icons == 0 then return nil end
-	local hiddenIcons = module.GetHiddenIcons(viewerSettings)
-	local results = {}
-	for _, icon in ipairs(icons) do
-		if not module.IsIconHiddenByUser(viewerKey, hiddenIcons, icon) then
-			local info = icon.cooldownInfo
-			local spellID = info and BUI.Tools.SafeNum(info.overrideSpellID or info.spellID)
-			local frameData = module.FrameData[icon]
-			results[#results + 1] = {
-				tex = icon.Icon:GetTexture() or (spellID and C_Spell.GetSpellTexture(spellID)) or DEFAULT_ICON,
-				key = module.GetSortKey(icon),
-				spellID = spellID,
-				itemID = frameData and frameData.itemID,
-			}
-		end
-	end
-	if #results == 0 then return nil end
-	return results
-end
-
-local function HiddenKeyLabel(key)
-	if type(key) == 'number' then return C_Spell.GetSpellName(key) or ('Spell ' .. key) end
-	local IconEngine = BUI.IconEngine
-	local itemID = IconEngine.GetItemEntryID(key)
-	if itemID then return C_Item.GetItemNameByID(itemID) or ('Item ' .. itemID) end
-	local customID = IconEngine.GetCustomKeyID(key)
-	if customID then
-		if not C_SpellBook.IsSpellKnown(customID) and C_Item.GetItemInfoInstant(customID) then
-			return C_Item.GetItemNameByID(customID) or ('Item ' .. customID)
-		end
-		return C_Spell.GetSpellName(customID) or ('Custom ' .. customID)
-	end
-	local trinketSlot = IconEngine.GetTrinketSlotNumber(key)
-	if trinketSlot then return 'Trinket slot ' .. trinketSlot end
-	if IconEngine.GetRacialSlotNumber(key) then return 'Racial' end
-	return tostring(key)
-end
-
-local function CreateViewerMock(stage, withKeybinds)
-	local holder = CreateFrame('Frame', nil, stage)
-	holder:SetPoint('CENTER')
-	local cells = {}
-	local dragState, ghost
-
-	local function CellName(cell)
-		local entry = cell.entry
-		if not entry then return '' end
-		if entry.itemID then
-			local itemName = C_Item.GetItemNameByID(entry.itemID)
-			if itemName then return itemName end
-		end
-		if entry.spellID then
-			local spellName = C_Spell.GetSpellName(entry.spellID)
-			if spellName then return spellName end
-		end
-		if entry.key ~= nil then return HiddenKeyLabel(entry.key) end
-		return ''
-	end
-
-	local function Relayout()
-		CDM().RefreshLayoutOnly()
-	end
-
-	local function RestoreMenu(viewerSettings, hiddenList)
-		local items = { { title = true, text = 'Restore' } }
-		local labelled = {}
-		for _, hiddenKey in ipairs(hiddenList) do labelled[#labelled + 1] = { key = hiddenKey, label = HiddenKeyLabel(hiddenKey) } end
-		table.sort(labelled, function(left, right) return left.label < right.label end)
-		for _, entry in ipairs(labelled) do
-			items[#items + 1] = { text = entry.label, callback = function()
-				CDM().SetHiddenIcon(viewerSettings, entry.key, false)
-				Relayout()
-			end }
-		end
-		if #hiddenList > 1 then
-			items[#items + 1] = { separator = true }
-			items[#items + 1] = { text = 'Restore all', callback = function()
-				for _, hiddenKey in ipairs(hiddenList) do CDM().SetHiddenIcon(viewerSettings, hiddenKey, false) end
-				Relayout()
-			end }
-		end
-		Controls.ContextMenu(items, { width = 230, window = Window() })
-	end
-
-	local function CellMenu(cell)
-		local module = CDM()
-		local entry = cell.entry
-		if not (entry and entry.key and holder.viewerSettings) then return end
-		local viewerSettings = holder.viewerSettings
-		local name = CellName(cell)
-		local items = { { title = true, text = name ~= '' and name or 'Icon' } }
-		local spellID = type(entry.key) == 'number' and entry.key or entry.spellID
-		if spellID then
-			local procConfig = module.GetProcConfig(spellID)
-			items[#items + 1] = { text = procConfig and 'Alert settings, active' or 'Alert settings', callback = function() BUI.ShowCDMProcModal(module, spellID, Relayout, nil, viewerSettings) end }
-			local overrides = module.GetIconOverrides(viewerSettings)
-			items[#items + 1] = { text = overrides and overrides[spellID] and 'Change the icon, custom' or 'Change the icon', callback = function() BUI.ShowCDMIconOverrideModal(module, spellID, viewerSettings, Relayout) end }
-		end
-		local potionValue, potionItemID
-		local list, count = module.GetTrackedIcons(holder.viewerKey)
-		for index = 1, count do
-			local frameData = module.FrameData[list[index]]
-			if frameData and frameData.customIcon and module.GetSortKey(list[index]) == entry.key then
-				if frameData.iconType == 'consumable' and module.Custom.IsPotionItem(frameData.itemID or frameData.customSpellID) then
-					potionValue = frameData.storedValue
-					potionItemID = frameData.itemID or frameData.customSpellID
-				end
-				break
-			end
-		end
-		if potionValue then
-			local label = 'Potion display'
-			local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(potionItemID)
-			if classID == Enum.ItemClass.Consumable and subclassID == Enum.ItemConsumableSubclass.Flasksphials then label = 'Flask display' end
-			if module.GetPotionPrioFor(potionValue) then label = label .. ', custom' end
-			items[#items + 1] = { text = label, callback = function() BUI.ShowCDMPotionModal(module, potionItemID, potionValue, viewerSettings, holder.viewerKey, Relayout) end }
-		end
-		if holder.viewerKey ~= 'buffs' then
-			items[#items + 1] = { text = 'Show only on cooldown', checked = module.IsShowOnlyOnCD(viewerSettings, entry.key) == true, callback = function()
-				module.SetShowOnlyOnCD(viewerSettings, entry.key, not module.IsShowOnlyOnCD(viewerSettings, entry.key))
-				module.UpdateShowOnlyOnCDWatcher()
-				Relayout()
-			end }
-		end
-		items[#items + 1] = { text = '|cffff6060Remove from the viewer|r', callback = function()
-			module.SetHiddenIcon(viewerSettings, entry.key, true)
-			Relayout()
-			BUILib.Toast.Info('Icon removed', 'Click any icon and pick Restore icons to bring it back.')
-		end }
-		items[#items + 1] = { separator = true }
-		local hiddenList = {}
-		for hiddenKey, hidden in pairs(module.GetHiddenIcons(viewerSettings)) do
-			if hidden == true then hiddenList[#hiddenList + 1] = hiddenKey end
-		end
-		if #hiddenList > 0 then
-			items[#items + 1] = { text = ('Restore icons, %d'):format(#hiddenList), callback = function()
-				RestoreMenu(viewerSettings, hiddenList)
-				return true
-			end }
-		end
-		items[#items + 1] = { text = 'Manage icons', callback = function() railPage:Select('icons') end }
-		Controls.ContextMenu(items, { width = 230, window = Window() })
-	end
-
-	local function Ghost()
-		if ghost then return ghost end
-		ghost = CreateFrame('Frame', nil, UIParent)
-		ghost:SetFrameStrata(BUILib.GetPopupStrata())
-		ghost:SetFrameLevel(BUILib.GetPopupLevel() + 20)
-		ghost.texture = ghost:CreateTexture(nil, 'OVERLAY')
-		ghost.texture:SetAllPoints()
-		ghost.texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		ghost:Hide()
-		return ghost
-	end
-
-	local function SlotUnderCursor()
-		local rects = holder.slotRects
-		if not rects then return nil end
-		local cursorX, cursorY = GetCursorPosition()
-		local scale = holder:GetEffectiveScale()
-		local localX = cursorX / scale - (holder:GetLeft() or 0)
-		local localY = (holder:GetTop() or 0) - cursorY / scale
-		for index, rect in ipairs(rects) do
-			if localX >= rect.x and localX <= rect.x + rect.w and localY >= rect.y and localY <= rect.y + rect.h then return index end
-		end
-	end
-
-	local function TargetSlot(index, source, hover)
-		if index == source then return hover end
-		if source < hover then
-			if index > source and index <= hover then return index - 1 end
-		elseif source > hover then
-			if index >= hover and index < source then return index + 1 end
-		end
-		return index
-	end
-
-	local function Slide(state)
-		local rects = holder.slotRects
-		for index = 1, #rects do
-			local target = rects[TargetSlot(index, state.source, state.hover)]
-			if target then
-				Motion.To(cells[index].frame, 'x', target.x, MOCK_SLIDE_TIME, { easing = Ease.outCubic })
-				Motion.To(cells[index].frame, 'y', -target.y, MOCK_SLIDE_TIME, { easing = Ease.outCubic })
-			end
-		end
-	end
-
-	local function BeginDrag(cell)
-		local entry = cell.entry
-		if not (entry and entry.key and holder.viewerSettings) or not IsControlKeyDown() then return end
-		dragState = { source = cell.slot, cell = cell, hover = cell.slot }
-		cell.frame:SetAlpha(0)
-		local ghostFrame = Ghost()
-		local scale = cell.frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
-		ghostFrame:SetSize(cell.frame:GetWidth() * scale, cell.frame:GetHeight() * scale)
-		ghostFrame.texture:SetTexture(entry.tex)
-		ghostFrame:Show()
-		ghostFrame:SetScript('OnUpdate', function(self)
-			local cursorX, cursorY = GetCursorPosition()
-			local uiScale = UIParent:GetEffectiveScale()
-			self:ClearAllPoints()
-			self:SetPoint('CENTER', UIParent, 'BOTTOMLEFT', cursorX / uiScale, cursorY / uiScale)
-			local hovered = SlotUnderCursor()
-			if hovered and hovered ~= dragState.hover then
-				dragState.hover = hovered
-				Slide(dragState)
-			end
-		end)
-	end
-
-	local function EndDrag(cell)
-		if ghost then
-			ghost:Hide()
-			ghost:SetScript('OnUpdate', nil)
-		end
-		cell.frame:SetAlpha(1)
-		local state = dragState
-		dragState = nil
-		if not state or state.cell ~= cell then return end
-		for _, other in ipairs(cells) do
-			Motion.Finish(other.frame, 'x')
-			Motion.Finish(other.frame, 'y')
-		end
-		local viewerSettings, entries = holder.viewerSettings, holder.entries
-		if not (viewerSettings and entries) then return end
-		local target = state.hover
-		if not target or target == state.source or not entries[state.source] or not entries[target] then return holder:Render(holder.viewerKey) end
-		local moved = table.remove(entries, state.source)
-		table.insert(entries, target, moved)
-		local order = {}
-		for _, entry in ipairs(entries) do
-			if entry.key then order[#order + 1] = entry.key end
-		end
-		if #order == 0 then return holder:Render(holder.viewerKey) end
-		CDM().SetIconOrder(viewerSettings, order)
-		Relayout()
-	end
-
-	local function Cell(index)
-		if not cells[index] then
-			local cell = {}
-			local button = CreateFrame('Button', nil, holder)
-			button:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
-			button:RegisterForDrag('LeftButton')
-			cell.frame = button
-			cell.border = button:CreateTexture(nil, 'BACKGROUND')
-			cell.border:SetTexture(WHITE)
-			cell.border:SetAllPoints(button)
-			cell.icon = button:CreateTexture(nil, 'ARTWORK')
-			cell.swipe = button:CreateTexture(nil, 'ARTWORK', nil, 1)
-			cell.swipe:SetTexture(WHITE)
-			cell.cooldown = button:CreateFontString(nil, 'OVERLAY')
-			cell.stack = button:CreateFontString(nil, 'OVERLAY')
-			cell.keybind = button:CreateFontString(nil, 'OVERLAY')
-			button:SetScript('OnClick', function() CellMenu(cell) end)
-			button:SetScript('OnDragStart', function() BeginDrag(cell) end)
-			button:SetScript('OnDragStop', function() EndDrag(cell) end)
-			button:SetScript('OnEnter', function(self)
-				local entry = cell.entry
-				if not (entry and entry.key) then return end
-				local name = CellName(cell)
-				BUILib.Widget.ShowTip(self, (name ~= '' and name or 'Icon') .. '|n|cff888888Ctrl drag to reorder, click for options|r')
-			end)
-			button:SetScript('OnLeave', function() BUILib.Widget.HideTip() end)
-			cells[index] = cell
-		end
-		return cells[index]
-	end
-
-	function holder:Render(viewerKey)
-		local module = CDM()
-		local viewerSettings = DB().cdm[viewerKey]
-		local iconWidth, iconHeight = viewerSettings.iconWidth, viewerSettings.iconHeight
-		local spacing = viewerSettings.spacing
-		local borderSize = viewerSettings.borderSize
-		local borderColor = viewerSettings.borderColor
-		local swipeColor = viewerSettings.swipeColor
-		local font = BUI.GetGlobalFont()
-
-		local list = LiveIcons(viewerKey, viewerSettings)
-		if not list then
-			local spells = ViewerSpells(viewerKey)
-			if spells then
-				local hiddenIcons = module.GetHiddenIcons(viewerSettings)
-				list = {}
-				for _, spell in ipairs(spells) do
-					local key = spell.key or spell.spellID
-					local hidden = (key ~= nil and hiddenIcons[key]) or (spell.spellID and hiddenIcons[spell.spellID])
-					if not hidden then list[#list + 1] = { tex = spell.icon, spellID = spell.spellID, key = key } end
-				end
-				local order = module.GetIconOrder(viewerSettings)
-				if order and #order > 0 then
-					local rank = {}
-					for index, key in ipairs(order) do rank[key] = index end
-					table.sort(list, function(left, right)
-						local rankLeft, rankRight = rank[left.key], rank[right.key]
-						if rankLeft and rankRight then return rankLeft < rankRight end
-						if rankLeft or rankRight then return rankLeft ~= nil end
-						return tostring(left.key) < tostring(right.key)
-					end)
-				end
-				if #list == 0 then list = nil end
-			end
-		end
-		if not list then return self:Hide() end
-		local count = math.min(#list, MOCK_MAX_ICONS)
-		self.entries, self.viewerKey, self.viewerSettings = list, viewerKey, viewerSettings
-		local slotRects = {}
-		self.slotRects = slotRects
-
-		local perRow = viewerSettings.iconsPerRow > 0 and viewerSettings.iconsPerRow or count
-		local numRows, maxCols = module.RowMetrics(count, perRow, viewerSettings.row2Count, viewerSettings.row3Count)
-		if numRows < 1 or maxCols < 1 then return self:Hide() end
-
-		local stepX, stepY = iconWidth + spacing, iconHeight + spacing
-		local totalWidth, totalHeight
-		if viewerSettings.vertical then
-			totalWidth = numRows * iconWidth + (numRows - 1) * spacing
-			totalHeight = maxCols * iconHeight + (maxCols - 1) * spacing
-		else
-			totalWidth = maxCols * iconWidth + (maxCols - 1) * spacing
-			totalHeight = numRows * iconHeight + (numRows - 1) * spacing
-		end
-		self:SetSize(totalWidth, totalHeight)
-		self:SetScale(math.min(1, MOCK_WIDTH / totalWidth, MOCK_HEIGHT / totalHeight))
-
-		local growUp = viewerSettings.rowGrowth == 'Up'
-		local iconIndex, remaining = 0, count
-		for row = 1, numRows do
-			local rowCount = module.NextRowSize(row, remaining, perRow, viewerSettings.row2Count, viewerSettings.row3Count)
-			if rowCount <= 0 then break end
-			remaining = remaining - rowCount
-			local slot = growUp and (numRows - row) or (row - 1)
-			for column = 0, rowCount - 1 do
-				iconIndex = iconIndex + 1
-				local cell = Cell(iconIndex)
-				local x, y
-				if viewerSettings.vertical then
-					local columnHeight = rowCount * iconHeight + (rowCount - 1) * spacing
-					local within = growUp and (rowCount - 1 - column) or column
-					x = (row - 1) * stepX
-					y = (totalHeight - columnHeight) / 2 + within * stepY
-				else
-					local rowWidth = rowCount * iconWidth + (rowCount - 1) * spacing
-					local rowLeft = (totalWidth - rowWidth) / 2
-					if row == numRows and numRows > 1 and viewerSettings.centerLastRow == false then rowLeft = 0 end
-					x = rowLeft + column * stepX
-					y = slot * stepY
-				end
-				local button = cell.frame
-				cell.slot, cell.entry = iconIndex, list[iconIndex]
-				slotRects[iconIndex] = { x = x, y = y, w = iconWidth, h = iconHeight }
-				button:ClearAllPoints()
-				button:SetSize(iconWidth, iconHeight)
-				button:SetPoint('TOPLEFT', self, 'TOPLEFT', x, -y)
-				button:SetAlpha(1)
-				button:Show()
-				cell.border:SetVertexColor(borderColor[1], borderColor[2], borderColor[3], borderSize > 0 and borderColor[4] or 0)
-				cell.icon:ClearAllPoints()
-				cell.icon:SetPoint('TOPLEFT', button, 'TOPLEFT', borderSize, -borderSize)
-				cell.icon:SetPoint('BOTTOMRIGHT', button, 'BOTTOMRIGHT', -borderSize, borderSize)
-				cell.icon:SetTexture(list[iconIndex].tex)
-				cell.icon:SetTexCoord(module.GetAspectTexCoords(viewerSettings.zoom, iconWidth, iconHeight, viewerSettings.keepAspectRatio))
-				cell.icon:Show()
-				cell.border:Show()
-
-				if iconIndex % 3 == 2 then
-					cell.swipe:ClearAllPoints()
-					cell.swipe:SetSize(math.max(1, iconWidth - borderSize * 2), math.max(1, (iconHeight - borderSize * 2) * 0.55))
-					local edge = viewerSettings.reverseSwipe and 'TOP' or 'BOTTOM'
-					cell.swipe:SetPoint(edge, cell.icon, edge, 0, 0)
-					cell.swipe:SetVertexColor(swipeColor[1], swipeColor[2], swipeColor[3], swipeColor[4])
-					cell.swipe:Show()
-					local cooldownColor = viewerSettings.cooldownTextColor
-					BUI.Pixel.ApplyFont(cell.cooldown, viewerSettings.cooldownTextSize, font, 'OUTLINE')
-					cell.cooldown:SetText(tostring(2 + iconIndex))
-					cell.cooldown:ClearAllPoints()
-					local point = viewerSettings.cooldownTextPosition
-					local offsetY = viewerSettings.cooldownTextOffsetY
-					if point == 'CENTER' and viewerSettings.cooldownTextSize > 0 then offsetY = offsetY - BUI.Tools.CooldownTextCenterDrop(viewerSettings.cooldownTextSize) end
-					cell.cooldown:SetPoint(point, cell.icon, point, viewerSettings.cooldownTextOffsetX, offsetY)
-					cell.cooldown:SetTextColor(cooldownColor[1], cooldownColor[2], cooldownColor[3], cooldownColor[4])
-					cell.cooldown:Show()
-				else
-					cell.swipe:Hide()
-					cell.cooldown:Hide()
-				end
-
-				if iconIndex % 4 == 3 then
-					local stackColor = viewerSettings.textColor
-					BUI.Pixel.ApplyFont(cell.stack, viewerSettings.textSize, font, 'OUTLINE')
-					cell.stack:SetText('2')
-					cell.stack:ClearAllPoints()
-					local point = viewerSettings.textPosition
-					cell.stack:SetPoint(point, cell.icon, point, viewerSettings.textOffsetX, viewerSettings.textOffsetY)
-					cell.stack:SetTextColor(stackColor[1], stackColor[2], stackColor[3], stackColor[4])
-					cell.stack:Show()
-				else
-					cell.stack:Hide()
-				end
-
-				if withKeybinds and viewerSettings.showKeybinds then
-					local keybindColor = viewerSettings.keybindColor
-					BUI.Pixel.ApplyFont(cell.keybind, viewerSettings.keybindFontSize, BUI.GetFontByName(viewerSettings.keybindFont), 'OUTLINE')
-					cell.keybind:SetText(MOCK_KEYS[(iconIndex - 1) % #MOCK_KEYS + 1])
-					cell.keybind:ClearAllPoints()
-					local point = viewerSettings.keybindAnchor
-					cell.keybind:SetPoint(point, cell.icon, point, viewerSettings.keybindOffsetX, viewerSettings.keybindOffsetY)
-					cell.keybind:SetTextColor(keybindColor[1], keybindColor[2], keybindColor[3], keybindColor[4])
-					cell.keybind:Show()
-				else
-					cell.keybind:Hide()
-				end
-			end
-		end
-		for index = iconIndex + 1, #cells do
-			cells[index].frame:Hide()
-			cells[index].entry = nil
-		end
-		self:Show()
-	end
-	return holder
-end
-
-local function CreateBuffBarMock(stage)
-	local holder = CreateFrame('Frame', nil, stage)
-	holder:SetPoint('CENTER')
-	local bars = {}
-
-	local function Bar(index)
-		if not bars[index] then
-			local bar = {}
-			bar.border = holder:CreateTexture(nil, 'BACKGROUND')
-			bar.border:SetTexture(WHITE)
-			bar.background = holder:CreateTexture(nil, 'BORDER')
-			bar.background:SetTexture(WHITE)
-			bar.fill = holder:CreateTexture(nil, 'ARTWORK')
-			bar.iconBorder = holder:CreateTexture(nil, 'BACKGROUND')
-			bar.iconBorder:SetTexture(WHITE)
-			bar.icon = holder:CreateTexture(nil, 'ARTWORK')
-			bar.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-			bar.name = holder:CreateFontString(nil, 'OVERLAY')
-			bar.duration = holder:CreateFontString(nil, 'OVERLAY')
-			bar.stacks = holder:CreateFontString(nil, 'OVERLAY', nil, 1)
-			bar.hit = CreateFrame('Button', nil, holder)
-			bar.hit:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
-			bar.hit:SetScript('OnClick', function(self)
-				if not self.spellID then return end
-				local procConfig = CDM().GetProcConfig(self.spellID)
-				Controls.ContextMenu({
-					{ title = true, text = self.name or 'Buff bar' },
-					{ text = procConfig and 'Alert settings, active' or 'Alert settings', callback = function() BUI.ShowCDMProcModal(CDM(), self.spellID, function() holder:Render() end) end },
-				}, { width = 230, window = Window() })
-			end)
-			bar.hit:SetScript('OnEnter', function(self)
-				if not self.spellID then return end
-				BUILib.Widget.ShowTip(self, (self.name or 'Buff bar') .. '|n|cff888888Click for options|r')
-			end)
-			bar.hit:SetScript('OnLeave', function() BUILib.Widget.HideTip() end)
-			bars[index] = bar
-		end
-		return bars[index]
-	end
-
-	function holder:Render()
-		local config = DB().cdm.buffBars
-		local barWidth, barHeight, iconSize = config.barWidth, config.barHeight, config.iconSize
-		local showIcon = config.showIcon
-		local spacing, borderSize = config.spacing, config.borderSize
-		local borderColor, backgroundColor = config.borderColor, config.bgColor
-		local fillColor = config.barColor
-		if config.useClassColor then
-			local _, class = UnitClass('player')
-			local classColor = class and RAID_CLASS_COLORS[class]
-			if classColor then fillColor = { classColor.r, classColor.g, classColor.b, 1 } end
-		end
-		local barTexture = BUI.GetGlobalTexture()
-		local font = BUI.GetGlobalFont()
-		local live = ViewerSpells('buffBars')
-		if not live or #live == 0 then return self:Hide() end
-		local rowHeight = math.max(barHeight, showIcon and iconSize or 0)
-		local totalWidth = barWidth + (showIcon and (iconSize + 2) or 0)
-		local barCount = math.min(#live, 3)
-		local totalHeight = barCount * rowHeight + (barCount - 1) * spacing
-		self:SetSize(totalWidth, totalHeight)
-		self:SetScale(math.min(1, MOCK_WIDTH / totalWidth, MOCK_HEIGHT / totalHeight))
-		for index = 1, barCount do
-			local sample = MOCK_BARS[(index - 1) % #MOCK_BARS + 1]
-			local entry = live[index]
-			local name = C_Spell.GetSpellName(entry.spellID) or sample.name
-			local bar = Bar(index)
-			local slot = config.growDirection == 'UP' and (barCount - index + 1) or index
-			local y = (slot - 1) * (rowHeight + spacing)
-			local x = 0
-			if showIcon then
-				local iconY = y + (rowHeight - iconSize) / 2
-				bar.iconBorder:ClearAllPoints()
-				bar.iconBorder:SetSize(iconSize + borderSize * 2, iconSize + borderSize * 2)
-				bar.iconBorder:SetPoint('TOPLEFT', self, 'TOPLEFT', -borderSize, -iconY + borderSize)
-				bar.iconBorder:SetVertexColor(borderColor[1], borderColor[2], borderColor[3], borderSize > 0 and borderColor[4] or 0)
-				bar.icon:ClearAllPoints()
-				bar.icon:SetSize(iconSize, iconSize)
-				bar.icon:SetPoint('TOPLEFT', self, 'TOPLEFT', 0, -iconY)
-				bar.icon:SetTexture(entry.icon)
-				bar.icon:Show()
-				bar.iconBorder:Show()
-				x = iconSize + 2
-			else
-				bar.icon:Hide()
-				bar.iconBorder:Hide()
-			end
-			local barY = y + (rowHeight - barHeight) / 2
-			bar.border:ClearAllPoints()
-			bar.border:SetSize(barWidth + borderSize * 2, barHeight + borderSize * 2)
-			bar.border:SetPoint('TOPLEFT', self, 'TOPLEFT', x - borderSize, -barY + borderSize)
-			bar.border:SetVertexColor(borderColor[1], borderColor[2], borderColor[3], borderSize > 0 and borderColor[4] or 0)
-			bar.background:ClearAllPoints()
-			bar.background:SetSize(barWidth, barHeight)
-			bar.background:SetPoint('TOPLEFT', self, 'TOPLEFT', x, -barY)
-			bar.background:SetVertexColor(backgroundColor[1], backgroundColor[2], backgroundColor[3], backgroundColor[4])
-			bar.fill:SetTexture(barTexture)
-			bar.fill:ClearAllPoints()
-			bar.fill:SetSize(math.max(1, barWidth * sample.fill), barHeight)
-			bar.fill:SetPoint('TOPLEFT', self, 'TOPLEFT', x, -barY)
-			bar.fill:SetVertexColor(fillColor[1], fillColor[2], fillColor[3], fillColor[4])
-			bar.background:Show()
-			bar.fill:Show()
-			bar.border:Show()
-			if config.showName then
-				BUI.Pixel.ApplyFont(bar.name, config.nameSize, font)
-				bar.name:SetText(name)
-				bar.name:ClearAllPoints()
-				bar.name:SetPoint('LEFT', bar.background, 'LEFT', 4, 0)
-				bar.name:SetTextColor(1, 1, 1, 1)
-				bar.name:Show()
-			else
-				bar.name:Hide()
-			end
-			if config.showDuration then
-				BUI.Pixel.ApplyFont(bar.duration, config.durationSize, font)
-				bar.duration:SetText(sample.duration)
-				bar.duration:ClearAllPoints()
-				bar.duration:SetPoint(config.durationPoint, bar.background, config.durationPoint, config.durationOffsetX, config.durationOffsetY)
-				bar.duration:SetTextColor(1, 1, 1, 1)
-				bar.duration:Show()
-			else
-				bar.duration:Hide()
-			end
-			if config.showStacks and sample.stacks then
-				local point = config.stackPoint
-				BUI.Pixel.ApplyFont(bar.stacks, config.stackSize, font, 'OUTLINE')
-				bar.stacks:SetText(sample.stacks)
-				bar.stacks:ClearAllPoints()
-				bar.stacks:SetPoint(point, (showIcon and config.stackAttach == 'ICON') and bar.icon or bar.background, point, config.stackOffsetX, config.stackOffsetY)
-				local stackColor = config.stackColor
-				bar.stacks:SetTextColor(stackColor[1], stackColor[2], stackColor[3], stackColor[4])
-				bar.stacks:Show()
-			else
-				bar.stacks:Hide()
-			end
-			bar.hit.spellID, bar.hit.name = entry.spellID, name
-			bar.hit:ClearAllPoints()
-			bar.hit:SetPoint('TOPLEFT', self, 'TOPLEFT', -borderSize, -y)
-			bar.hit:SetSize(totalWidth + borderSize * 2, rowHeight)
-			bar.hit:Show()
-		end
-		for index = barCount + 1, #bars do
-			local bar = bars[index]
-			for _, region in ipairs({ bar.border, bar.background, bar.fill, bar.iconBorder, bar.icon, bar.name, bar.duration, bar.stacks, bar.hit }) do region:Hide() end
-		end
-		self:Show()
-	end
-	return holder
-end
-
-local function BuildPreview(band, kit)
-	local stage = CreateFrame('Frame', nil, band)
-	stage:SetAllPoints()
-	stage:SetClipsChildren(true)
-	local mocks = {}
-	for _, viewer in ipairs(VIEWERS) do mocks[viewer.key] = CreateViewerMock(stage, viewer.keybinds) end
-	mocks.buffBars = CreateBuffBarMock(stage)
-	local customBars = CustomBarsPage.BuildPreview(band, kit)
-	local note = kit.Text(band, 'Nothing tracked in this viewer yet', 12, 'muted')
-	note:SetPoint('CENTER')
-	function band:Update()
-		for _, mock in pairs(mocks) do mock:Hide() end
-		local custom = CustomBarsPage.Owns(selected)
-		customBars:SetShown(custom)
-		if custom then
-			note:Hide()
-			customBars:Update()
-			return
-		end
-		local viewerKey = mocks[selected] and selected or 'essential'
-		local mock = mocks[viewerKey]
-		if viewerKey == 'buffBars' then mock:Render() else mock:Render(viewerKey) end
-		note:SetShown(not mock:IsShown())
-	end
-	band:HookScript('OnShow', function(self) self:Update() end)
-	return band
-end
-
-local function GeneralBoards(ui, parent, width, page)
-	local db = DB()
-	local module = CDM()
-	local cdm = db.cdm
-	local setup = BUI.ResetBoard(ui, ui.Board(parent, width, {
-		stacked = true,
-		title = 'Cooldown Manager',
-		description = 'Skin, arrange and extend the Blizzard Cooldown Manager.',
-	}))
-	local EditModeLock = module.EditModeLock
-	local systems = Enum.EditModeCooldownViewerSystemIndices
-	local settingsEnum = Enum.EditModeCooldownViewerSetting
-	local viewerNames = { [systems.Essential] = 'Essential', [systems.Utility] = 'Utility', [systems.BuffIcon] = 'Buff icons', [systems.BuffBar] = 'Buff bars' }
-	local settingNames = { [settingsEnum.VisibleSetting] = 'Always visible', [settingsEnum.ShowTimer] = 'Show timer', [settingsEnum.HideWhenInactive] = 'Hide when inactive' }
-	local compliance = EditModeLock.GetCompliance()
-	local function Mismatches()
-		local byViewer = {}
-		for _, mismatch in ipairs(compliance.mismatches) do
-			byViewer[mismatch.systemIndex] = byViewer[mismatch.systemIndex] or {}
-			table.insert(byViewer[mismatch.systemIndex], settingNames[mismatch.setting])
-		end
-		local parts = {}
-		for _, systemIndex in ipairs({ systems.Essential, systems.Utility, systems.BuffIcon, systems.BuffBar }) do
-			if byViewer[systemIndex] then parts[#parts + 1] = viewerNames[systemIndex] .. ': ' .. table.concat(byViewer[systemIndex], ', ') end
-		end
-		return 'Edit Mode needs these: ' .. table.concat(parts, '. ')
-	end
-	local status = 'Edit Mode is set up'
-	if not compliance.isReady then status = 'Reload to load Edit Mode'
-	elseif compliance.isPreset then status = 'Make a custom Edit Mode layout'
-	elseif fixAfterCombat then status = 'Edit Mode fix applies after combat'
-	elseif not compliance.isCompliant then status = 'Edit Mode needs a fix' end
-	local blizzard = {}
-	if compliance.isReady and not compliance.isPreset and not compliance.isCompliant then
-		blizzard[#blizzard + 1] = { text = 'Apply fix', tooltip = Mismatches(), onClick = function()
-			if EditModeLock.ApplyRecommendedSettings() == 'in_combat' and not fixAfterCombat then
-				fixAfterCombat = true
-				BUI.Events:AfterCombat(function()
-					fixAfterCombat = false
-					EditModeLock.ApplyRecommendedSettings()
-					module._emStatusRefresh()
-				end, 'CDM.ApplyEditModeFix')
-			end
-			module._emStatusRefresh()
-		end }
-	end
-	blizzard[#blizzard + 1] = { text = 'Advanced CDM', onClick = BUI.ToggleCooldownSettings }
-	blizzard[#blizzard + 1] = { key = 'editMode', text = 'Edit Mode', onClick = SLASH_EDITMODE1 and nop or BUI.ToggleEditMode }
-	blizzard[#blizzard + 1] = { title = 'Advanced CDM', options = {
-		Toggle(cdm, 'BluUI overlay on the panel', 'showBlizzardOverlay'),
-	} }
-	local blizzardRow = setup:AddTools('Blizzard settings', status, blizzard)
-	BUI.SecureRelay.Attach(blizzardRow.controls.editMode, { action = function() return BUI.SecureRelay.Slash('EDITMODE') end })
-	module._emStatusRefresh = function()
-		if selected == 'general' then RebuildPane(page) end
-	end
-
-	local behavior = BUI.ResetBoard(ui, ui.Board(parent, width, {
-		stacked = true,
-		title = 'Behavior',
-		description = 'How the viewers act and what they show.',
-	}))
-	behavior:AddSwitch('Sync settings', function() return cdm.syncViewers == true end, function(value) cdm.syncViewers = value end, 'Essential and Utility share their look')
-	behavior:AddSwitch('Tooltips', function() return cdm.showTooltips ~= false end, function(value)
-		cdm.showTooltips = value
-		module.MarkAllDirty()
-	end, 'Spell tooltips on hover')
-	behavior:AddSwitch('Buff time on cooldowns', function() return cdm.showBuffDuration == true end, module.SetShowBuffDuration, 'Off shows the cooldown instead')
-	behavior:AddTools('Font', 'Timer and stack text', {
-		{ entries = fonts, width = MENU_WIDTH, get = function() return db.general.cdmFont or BUI.C.GLOBAL_OPTION end, set = function(value) db.general.cdmFont = value ~= BUI.C.GLOBAL_OPTION and value or nil end, default = function() return BUI.FactoryOf(db.general).cdmFont or BUI.C.GLOBAL_OPTION end },
-	}, module.RefreshSkinSettings)
-
-	local effects = BUI.ResetBoard(ui, ui.Board(parent, width, {
-		stacked = true,
-		title = 'Glow and highlights',
-		description = 'Procs, the assisted rotation marker and key presses.',
-	}))
-	local glow = cdm.glow
-	effects:AddTools('Custom glows', 'Proc glow on the icons', {
-		Color(glow, 'Glow color', 'color', module.RefreshGlowPreview),
-		Menu(glow, 'type', GLOW_TYPES),
-		{ title = 'Glow shape', options = {
-			Option(glow, 'Speed %', 'speed', { min = 25, max = 400, step = 25 }),
-			Option(glow, 'Lines, pixel style', 'lines', { min = 4, max = 16, step = 1 }),
-			Option(glow, 'Thickness, pixel style', 'thickness', { min = 1, max = 5, step = 1 }),
-		} },
-		Eye('Preview the glow', function() return module.glowPreview ~= nil and module.glowPreview:IsShown() end, function(value)
-			if value then module.ShowGlowPreview() else module.HideGlowPreview() end
-		end),
-		{ get = function() return glow.enabled == true end, set = function(value)
-			glow.enabled = value
-			module.RefreshSkinSettings()
-		end, default = function() return BUI.FactoryOf(glow).enabled == true end },
-	}, module.RefreshActiveGlows)
-	effects:AddTools('Assisted highlight', 'Blizzard\'s next-spell marker', {
-		Color(cdm.assist, 'Highlight color', 'color'),
-		{ get = function() return GetCVarBool('assistedCombatHighlight') end, set = function(value)
-			if InCombatLockdown() then
-				Repaint()
-				return
-			end
-			SetCVar('assistedCombatHighlight', value and '1' or '0')
-		end },
-	}, module.RefreshAssistHighlight)
-	local press = cdm.pressHighlight
-	effects:AddTools('Keypress highlight', 'Flash the icon when its key is pressed', {
-		Color(press, 'Tint color', 'tintColor'),
-		Menu(press, 'overlayStyle', module.PressHighlight.OVERLAY_STYLES),
-		{ title = 'Keypress highlight', options = {
-			Toggle(press, 'Tint the icon', 'showTint'),
-			Toggle(press, 'Show the border', 'showBorder'),
-			Color(press, 'Border color', 'borderColor'),
-		} },
-		Toggle(press, nil, 'enabled'),
-	}, module.PressHighlight.Refresh)
-	return { setup, behavior, effects }
-end
-
-local function ViewerBoards(ui, parent, width, viewer)
-	local db = DB()
-	local module = CDM()
-	local viewerKey = viewer.key
-	local viewerSettings = db.cdm[viewerKey]
-	local canSync = viewerKey ~= 'buffs'
-	local function Sync(key)
-		return function(value)
-			if canSync and module.SyncSetting(key, value) then return end
-			if module.SIZE_SETTINGS[key] then module.RefreshSizeSettings() else module.RefreshSkinSettings() end
-		end
-	end
-	local function SyncLayout(key)
-		return function(value)
-			if canSync and module.SyncSettingLayout(key, value) then return end
-			module.RefreshLayoutOnly()
-		end
-	end
-	local function Synced(label, key, extra, layout)
-		local option = Option(viewerSettings, label, key, extra)
-		local after = layout and SyncLayout(key) or Sync(key)
-		option.set = function(value)
-			viewerSettings[key] = value
-			after(value)
-		end
-		return option
-	end
-	local shipped = BUI.FactoryOf(viewerSettings)
-	local function SyncedToggle(label, key, layout)
-		local after = layout and SyncLayout(key) or Sync(key)
-		return { label = label, get = function() return viewerSettings[key] == true end, set = function(value)
-			viewerSettings[key] = value
-			after(value)
-		end, default = function() return shipped[key] == true end }
-	end
-	local function SyncedColor(label, key, tooltip)
-		return Color(viewerSettings, label, key, Sync(key), tooltip)
-	end
-
-	local board = BUI.ResetBoard(ui, ui.Board(parent, width, {
-		stacked = true,
-		title = viewer.title,
-		description = viewer.description .. ' Turning the skin on or off needs a reload.',
-	}))
-	local frames = {}
-	for _, entry in ipairs(BUI.C.ANCHOR_FRAMES) do
-		if entry.tag ~= viewer.frame then frames[#frames + 1] = entry end
-	end
-	local position = setmetatable({}, {
-		__index = function(_, key) return viewerSettings[key] end,
-		__newindex = function(_, key, value)
-			if key == 'centerHorizontally' then
-				if canSync then module.SyncSetting('centerHorizontally', value) end
-				module.OnCenterHorizontallyChanged(viewerKey, value)
-			else
-				viewerSettings[key] = value
-			end
-		end,
-	})
-	local tools = { BUI.PositionTool(position, { fields = { posX = 'positionX', posY = 'positionY' }, frames = frames }) }
-	if viewerKey == 'buffs' then
-		tools[#tools + 1] = Eye('Show a movable preview of the buff icons', function() return module.state.buffsPreview ~= nil and module.state.buffsPreview:IsShown() end, function(value)
-			if value then module.ShowBuffsPreview() else module.HideBuffsPreview() end
-		end)
-	end
-	tools[#tools + 1] = { get = function() return viewerSettings.enabled == true end, set = function(value)
-		Modals.Confirm({
-			parent = Window().frame,
-			title = viewer.title .. (value and ' skin on' or ' skin off'),
-			message = 'This needs a reload of the interface to take effect.',
-			confirmText = 'Reload now', laterText = 'Later', cancelText = 'Cancel',
-			onConfirm = function()
-				viewerSettings.enabled = value
-				BUI.Reload()
-			end,
-			onLater = function() viewerSettings.enabled = value end,
-			onCancel = Repaint,
-		})
-	end }
-	board:AddTools('Viewer', 'Position, preview and the skin on or off', tools, function()
-		module.ApplyPosition(viewerKey)
-		module.RefreshLayoutOnly()
-	end)
-	local rows = {
-		Synced('Row growth', 'rowGrowth', { entries = BUI.C.ROW_GROWTH_OPTIONS }, true),
-		Synced('Row 1 count', 'iconsPerRow', { min = 0, max = 20, step = 1 }, true),
-		Synced('Row 2 count', 'row2Count', { min = 0, max = 20, step = 1 }, true),
-	}
-	if canSync then rows[#rows + 1] = Synced('Row 3 count', 'row3Count', { min = 0, max = 20, step = 1 }, true) end
-	rows[#rows + 1] = SyncedToggle('Hide icons past the last row', 'capRows', true)
-	if canSync then
-		rows[#rows + 1] = { label = 'Center the last row', get = function() return viewerSettings.centerLastRow == true end, set = function(value)
-			viewerSettings.centerLastRow = value
-			module.RefreshLayoutOnly()
-		end, default = function() return shipped.centerLastRow == true end }
-	end
-	rows[#rows + 1] = SyncedToggle('Vertical', 'vertical', true)
-	board:AddTools('Rows', 'Growth, counts and direction', {
-		{ title = 'Icon rows', options = rows },
-	})
-	board:AddTools('Icons', 'Size, spacing and zoom', {
-		{ icon = 'resize', title = 'Icons', options = {
-			Synced('Width', 'iconWidth', { min = 20, max = 100, step = 1 }),
-			Synced('Height', 'iconHeight', { min = 10, max = 100, step = 1 }),
-			Synced('Spacing', 'spacing', { min = -20, max = 20, step = 1 }, true),
-			{ label = 'Zoom %', min = 0, max = 20, step = 1, get = function() return viewerSettings.zoom * 100 end, set = function(value)
-				viewerSettings.zoom = value / 100
-				Sync('zoom')(viewerSettings.zoom)
-			end, default = function() return shipped.zoom * 100 end },
-			{ label = 'Keep the aspect ratio', get = function() return viewerSettings.keepAspectRatio == true end, set = function(value)
-				viewerSettings.keepAspectRatio = value or nil
-				Sync('keepAspectRatio')(viewerSettings.keepAspectRatio)
-			end, default = function() return shipped.keepAspectRatio == true end },
-		} },
-	})
-	board:AddTools('Border', 'Outline around each icon', {
-		SyncedColor('Border color', 'borderColor'),
-		{ title = 'Border', options = { Synced('Thickness', 'borderSize', { min = 0, max = 5, step = 1 }) } },
-	})
-	local function SweepFlag(label, key)
-		return { label = label, get = function() return viewerSettings[key] == true end, set = function(value)
-			viewerSettings[key] = value
-			if canSync then module.SyncSetting(key, value) end
-			module.RefreshCooldownStyleFlags()
-		end, default = function() return shipped[key] == true end }
-	end
-	board:AddTools('Swipe', 'Color, edge, flash and direction', {
-		SyncedColor('Swipe color', 'swipeColor'),
-		{ title = 'Swipe', options = {
-			SweepFlag('Bright edge', 'showEdge'),
-			SweepFlag('Flash when ready', 'showFlash'),
-			SyncedToggle('Reverse the sweep', 'reverseSwipe'),
-		} },
-	})
-
-	local text = BUI.ResetBoard(ui, ui.Board(parent, width, {
-		stacked = true,
-		title = 'Text',
-		description = 'Countdown, stacks and keybinds on each icon.',
-	}))
-	text:AddTools('Cooldown text', 'Remaining time on each icon', {
-		{ icon = 'text', title = 'Cooldown text', options = {
-			SyncedColor('Text color', 'cooldownTextColor'),
-			Synced('Position', 'cooldownTextPosition', { entries = POINTS }),
-			Synced('Size', 'cooldownTextSize', { min = 1, max = 30, step = 1 }),
-			Kit.Pixels(Synced('Horizontal', 'cooldownTextOffsetX', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
-			Kit.Pixels(Synced('Vertical', 'cooldownTextOffsetY', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
-			SyncedToggle('Decimals', 'showCooldownDecimals'),
-			Synced('Decimals under seconds', 'cooldownDecimalThreshold', { min = 1, max = 30, step = 1 }),
-			Synced('Warning under seconds', 'cooldownWarnSeconds', { min = 0, max = 10, step = 1 }),
-			SyncedColor('Warning color', 'cooldownWarnColor', 'Countdown color inside the warning window'),
-		} },
-	})
-	text:AddTools('Stack text', 'Charge and stack counts on each icon', {
-		{ icon = 'text', title = 'Stack text', options = {
-			SyncedColor('Text color', 'textColor'),
-			Synced('Position', 'textPosition', { entries = POINTS }),
-			Synced('Size', 'textSize', { min = 1, max = 30, step = 1 }),
-			Kit.Pixels(Synced('Horizontal', 'textOffsetX', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
-			Kit.Pixels(Synced('Vertical', 'textOffsetY', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
-		} },
-	})
-	if viewer.keybinds then
-		local function Style() module.Keybinds.StyleViewer(viewerKey) end
-		text:AddTools('Keybind text', 'Key labels on each icon, read from your action bars', {
-			{ icon = 'text', title = 'Keybind text', options = {
-				Option(viewerSettings, 'Font', 'keybindFont', { entries = fonts, width = MENU_WIDTH }),
-				Color(viewerSettings, 'Text color', 'keybindColor'),
-				Option(viewerSettings, 'Anchor', 'keybindAnchor', { entries = POINTS }),
-				Option(viewerSettings, 'Size', 'keybindFontSize', { min = 8, max = 24, step = 1 }),
-				Kit.Pixels(Option(viewerSettings, 'Horizontal', 'keybindOffsetX', { min = -KEYBIND_RANGE, max = KEYBIND_RANGE, step = 1 })),
-				Kit.Pixels(Option(viewerSettings, 'Vertical', 'keybindOffsetY', { min = -KEYBIND_RANGE, max = KEYBIND_RANGE, step = 1 })),
-			} },
-			{ get = function() return viewerSettings.showKeybinds == true end, set = function(value)
-				viewerSettings.showKeybinds = value
-				module.Keybinds.RefreshViewer(viewerKey)
-			end, default = function() return shipped.showKeybinds == true end },
-		}, Style)
-	end
-	return { board, text }
-end
-
-local function BuffBarBoards(ui, parent, width)
-	local module = CDM()
-	local config = DB().cdm.buffBars
-	local Refresh = module.RefreshBuffBarSkin
-	local function Reposition()
-		module.RepositionBuffBarRack()
-		Refresh()
-	end
-	local board = BUI.ResetBoard(ui, ui.Board(parent, width, {
-		stacked = true,
-		title = 'Buff bars',
-		description = 'The Blizzard buff bar viewer, reskinned as compact bars.',
-	}))
-	board:AddTools('Bars', 'Position, growth, preview and the skin on or off', {
-		BUI.PositionTool(config, { fields = { posX = 'positionX', posY = 'positionY' }, matchWidth = true }),
-		Menu(config, 'growDirection', GROWTHS),
-		Eye('Show a preview of the buff bars', module.IsBuffBarPreviewShown, function(value)
-			if value then module.ShowBuffBarPreview() else module.HideBuffBarPreview() end
-		end),
-		{ get = function() return config.skinEnabled == true end, set = function(value)
-			if value then
-				config.skinEnabled = true
-				Reposition()
-				return
-			end
-			Modals.Confirm({
-				parent = Window().frame,
-				title = 'Buff bar skin off',
-				message = 'The bars keep their look until the interface reloads.',
-				confirmText = 'Reload now', laterText = 'Later', cancelText = 'Cancel',
-				onConfirm = function()
-					config.skinEnabled = false
-					BUI.Reload()
-				end,
-				onLater = function()
-					config.skinEnabled = false
-					Reposition()
-				end,
-				onCancel = Repaint,
-			})
-		end, default = function() return BUI.FactoryOf(config).skinEnabled == true end },
-	}, Reposition)
-	board:AddTools('Size', 'Width, height and spacing', {
-		{ icon = 'resize', title = 'Bars', options = {
-			Option(config, 'Width', 'barWidth', { min = 80, max = 400, step = 1 }),
-			Option(config, 'Height', 'barHeight', { min = 10, max = 50, step = 1 }),
-			Option(config, 'Spacing', 'spacing', { min = 0, max = 30, step = 1 }),
-		} },
-	}, Refresh)
-	board:AddTools('Icon', 'Buff icon beside each bar', {
-		{ icon = 'resize', title = 'Icon', options = { Option(config, 'Icon size', 'iconSize', { min = 12, max = 64, step = 1 }) } },
-		Toggle(config, nil, 'showIcon'),
-	}, Reposition)
-	board:AddTools('Colors', 'Bar, background and border', {
-		Color(config, 'Bar color', 'barColor'),
-		Color(config, 'Background', 'bgColor'),
-		Color(config, 'Border', 'borderColor'),
-		{ title = 'Colors', options = { Option(config, 'Border size', 'borderSize', { min = 0, max = 5, step = 1 }) } },
-	}, Refresh)
-	board:AddSwitch('Class color bar', function() return config.useClassColor == true end, function(value)
-		config.useClassColor = value
-		Refresh()
-	end, 'Fill the bars with your class color')
-
-	local text = BUI.ResetBoard(ui, ui.Board(parent, width, {
-		stacked = true,
-		title = 'Text',
-		description = 'Name, duration and stacks on each bar.',
-	}))
-	text:AddTools('Name', 'Buff name on each bar', {
-		{ icon = 'text', title = 'Name', options = { Option(config, 'Size', 'nameSize', { min = 6, max = 24, step = 1 }) } },
-		Toggle(config, nil, 'showName'),
-	}, Refresh)
-	text:AddTools('Duration', 'Remaining time on each bar', {
-		{ icon = 'text', title = 'Duration', options = {
-			Option(config, 'Position', 'durationPoint', { entries = POINTS }),
-			Option(config, 'Size', 'durationSize', { min = 6, max = 24, step = 1 }),
-			Kit.Pixels(Option(config, 'Horizontal', 'durationOffsetX', { min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1 })),
-			Kit.Pixels(Option(config, 'Vertical', 'durationOffsetY', { min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1 })),
-		} },
-		Toggle(config, nil, 'showDuration'),
-	}, Refresh)
-	text:AddTools('Stacks', 'Stack count on each bar', {
-		{ icon = 'text', title = 'Stacks', options = {
-			Color(config, 'Stack color', 'stackColor'),
-			Option(config, 'Attach to', 'stackAttach', { entries = STACK_ATTACH }),
-			Option(config, 'Position', 'stackPoint', { entries = POINTS }),
-			Option(config, 'Size', 'stackSize', { min = 6, max = 24, step = 1 }),
-			Kit.Pixels(Option(config, 'Horizontal', 'stackOffsetX', { min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1 })),
-			Kit.Pixels(Option(config, 'Vertical', 'stackOffsetY', { min = -OFFSET_RANGE, max = OFFSET_RANGE, step = 1 })),
-		} },
-		Toggle(config, nil, 'showStacks'),
-	}, Refresh)
-	return { board, text }
-end
-
-local function Failed(title, message)
-	Modals.Message({ parent = Window().frame, title = title, message = message })
-end
-
-local function LayoutBoards(ui, parent, width, page)
-	local Profiles = CDM().Profiles
-	local board = ui.Board(parent, width, {
-		stacked = true,
-		title = 'Layouts',
-		description = 'Save, restore and share your Cooldown Manager setup.',
-	})
-	local snapshots = {}
-	for _, saved in ipairs(Profiles.GetSnapshots()) do
-		snapshots[#snapshots + 1] = { value = saved.name, text = saved.class and (saved.name .. ', ' .. saved.class) or saved.name }
-	end
-	table.sort(snapshots, function(left, right) return left.value < right.value end)
-	if not snapshot or not Profiles.FindSnapshot(snapshot) then snapshot = snapshots[1] and snapshots[1].value end
-	local function Save(name)
-		name = name:gsub('^%s+', ''):gsub('%s+$', '')
-		if name == '' then return end
-		local function Commit()
-			local ok, result = Profiles.SaveSnapshot(name)
-			if not ok then return Failed('Snapshot not saved', result) end
-			snapshot = result
-			RebuildPane(page)
-		end
-		if Profiles.FindSnapshot(name) then
-			Modals.Confirm({ parent = Window().frame, title = 'Overwrite the snapshot', message = name .. ' already exists. Overwrite it with your current setup?', confirmText = 'Overwrite', cancelText = 'Cancel', onConfirm = Commit })
-		else
-			Commit()
-		end
-	end
-	board:AddTools('New snapshot', 'Save your current layouts under a name, then press Enter', {
-		{ kind = 'input', width = SNAPSHOT_WIDTH, placeholder = 'Snapshot name', get = function() return '' end, set = Save },
-	})
-	if snapshot then
-		board:AddTools('Saved snapshots', 'Apply a saved snapshot, or delete it', {
-			{ entries = snapshots, width = SNAPSHOT_WIDTH, get = function() return snapshot end, set = function(value) snapshot = value end },
-			{ text = 'Apply', onClick = function()
-				local name = snapshot
-				Modals.Confirm({
-					parent = Window().frame,
-					title = 'Apply the snapshot',
-					message = 'Replace your current Cooldown Manager layouts with ' .. name .. '? A backup snapshot of the current layouts is saved first, and a reload is needed afterwards.',
-					confirmText = 'Apply', cancelText = 'Cancel',
-					onConfirm = function()
-						local backed, backupName = Profiles.AutoBackupSnapshot()
-						local ok, err = Profiles.ApplySnapshot(name)
-						if not ok then return Failed('Snapshot not applied', err) end
-						RebuildPane(page)
-						Modals.Confirm({
-							parent = Window().frame,
-							title = 'Snapshot applied',
-							message = backed and (name .. ' is applied and the previous layouts were saved as ' .. backupName .. '. Reload now to finish?') or (name .. ' is applied. Reload now to finish?'),
-							confirmText = 'Reload', cancelText = 'Later',
-							onConfirm = BUI.Reload,
-						})
-					end,
-				})
-			end },
-			{ slot = 'erase', icon = 'x', size = Layout.ERASE_SIZE, hover = 'danger', tooltip = 'Delete this snapshot', onClick = function()
-				local name = snapshot
-				Modals.Confirm({
-					parent = Window().frame,
-					title = 'Delete the snapshot',
-					message = 'Delete ' .. name .. '?',
-					confirmText = 'Delete', cancelText = 'Cancel',
-					onConfirm = function()
-						local ok, err = Profiles.DeleteSnapshot(name)
-						if not ok then return Failed('Snapshot not deleted', err) end
-						snapshot = nil
-						RebuildPane(page)
-					end,
-				})
-			end },
-		})
-	else
-		board:AddRow('Saved snapshots', 'Nothing saved yet')
-	end
-
-	local share = ui.Board(parent, width, {
-		stacked = true,
-		title = 'Share',
-		description = 'Copy your setup as a string, or import one someone sent you.',
-	})
-	local exports = { { value = ALL_LAYOUTS, text = 'Everything' } }
-	for _, layout in ipairs(Profiles.GetBlizzardLayouts()) do
-		if not layout.isDefault then exports[#exports + 1] = { value = layout.id, text = 'Only ' .. layout.name } end
-	end
-	local known = false
-	for _, entry in ipairs(exports) do
-		if entry.value == exportChoice then known = true end
-	end
-	if not known then exportChoice = ALL_LAYOUTS end
-	share:AddTools('Export', 'Which layouts go into the string', {
-		{ entries = exports, width = SNAPSHOT_WIDTH, get = function() return exportChoice end, set = function(value) exportChoice = value end },
-		{ text = 'Export', onClick = function()
-			local exportString, err
-			if exportChoice == ALL_LAYOUTS then exportString, err = Profiles.ExportCurrent() else exportString, err = Profiles.ExportLayout(exportChoice) end
-			if not exportString then return Failed('Nothing to export', err) end
-			Modals.Copy({ parent = Window().frame, title = 'Layout string', text = exportString })
-		end },
-	})
-	share:AddTools('Import', 'Paste a layout string to add its layouts, or replace your whole setup with them', {
-		{ text = 'Import', onClick = function()
-			Modals.Input({
-				parent = Window().frame,
-				title = 'Import layouts',
-				message = 'Paste the layout string.',
-				confirmText = 'Next',
-				onConfirm = function(text)
-					local valid, layoutString = Profiles.IsLayoutString(text)
-					if not valid then return Failed('Not a layout string', 'That is not a Cooldown Manager layout string.') end
-					Modals.Confirm({
-						parent = Window().frame,
-						title = 'Import layouts',
-						message = 'Add the pasted layouts next to your current ones, or replace your whole setup with them? Replacing saves a backup snapshot first.',
-						confirmText = 'Add to mine', laterText = 'Replace everything', cancelText = 'Cancel',
-						onConfirm = function()
-							local ok, result = Profiles.ImportLayoutString(layoutString)
-							if not ok then return Failed('Layouts not added', result) end
-							RebuildPane(page)
-							Modals.Confirm({ parent = Window().frame, title = 'Layouts added', message = 'Added ' .. result .. ' layouts. Reload so everything picks them up?', confirmText = 'Reload', cancelText = 'Later', onConfirm = BUI.Reload })
-						end,
-						onLater = function()
-							local backed, backupName = Profiles.AutoBackupSnapshot()
-							local ok, err = Profiles.ApplyLayoutData(layoutString)
-							if not ok then return Failed('Setup not replaced', err) end
-							RebuildPane(page)
-							Modals.Confirm({ parent = Window().frame, title = 'Setup replaced', message = backed and ('Done, the previous layouts were saved as ' .. backupName .. '. Reload now to finish?') or 'Done. Reload now to finish?', confirmText = 'Reload', cancelText = 'Later', onConfirm = BUI.Reload })
-						end,
-					})
-				end,
-			})
-		end },
-	})
-	return { board, share }
-end
-
-local function IconManagementHost(parent, width)
-	local wrapper = CreateFrame('Frame', nil, parent)
-	wrapper:SetSize(width, HOST_HEIGHT)
-	local host = Layout.ApplyContentMixin({ frame = wrapper, child = wrapper, width = width - Layout.DEFAULT_PADDING * 2, y = 0, topPadding = 0 })
-	BUI.BuildCDMIconManagementTab(host, DB())
-	wrapper:SetScript('OnSizeChanged', nil)
-	wrapper:SetHeight(math.abs(host.y) + HOST_PAD)
-	return wrapper
-end
-
-local function Panes(ui, shell, parent, width, item, page)
-	if CustomBarsPage.Owns(item.id) then return CustomBarsPage.Panes(ui, shell, parent, width, item, page) end
-	if item.id == 'general' then return GeneralBoards(ui, parent, width, page) end
-	if item.id == 'buffBars' then return BuffBarBoards(ui, parent, width) end
-	if item.id == 'layouts' then return LayoutBoards(ui, parent, width, page) end
-	if item.id == 'icons' then return { IconManagementHost(parent, width) } end
-	return ViewerBoards(ui, parent, width, VIEWER_BY_KEY[item.id])
-end
+local EDIT_SYSTEMS = Enum.EditModeCooldownViewerSystemIndices
+local EDIT_SETTINGS = Enum.EditModeCooldownViewerSetting
+local EDIT_VIEWERS = {
+	{ index = EDIT_SYSTEMS.Essential, name = 'Essential' },
+	{ index = EDIT_SYSTEMS.Utility, name = 'Utility' },
+	{ index = EDIT_SYSTEMS.BuffIcon, name = 'Buff icons' },
+	{ index = EDIT_SYSTEMS.BuffBar, name = 'Buff bars' },
+}
+local EDIT_SETTING_NAMES = {
+	[EDIT_SETTINGS.VisibleSetting] = 'Always visible',
+	[EDIT_SETTINGS.ShowTimer] = 'Show timer',
+	[EDIT_SETTINGS.HideWhenInactive] = 'Hide when inactive',
+}
 
 local RAIL_GROUPS = {
 	{ title = 'Settings', items = {
@@ -1299,9 +103,1406 @@ local RAIL_GROUPS = {
 		{ id = 'buffBars', label = 'Buff bars', icon = 'pill' },
 	} },
 }
+-- the search results count these, don't move them around
+local TABS = {
+	'general', 'essential', 'utility', 'buffs', 'buffBars', 'layouts', 'icons',
+	CustomBarsPage.BarID,
+	function() return CustomBarsPage.IMPORT_ID end,
+}
+local ALL_LAYOUTS = '__all__'
+local COUNT = { min = 0, max = 20, step = 1 }
+local TEXT_SIZE = { min = 1, max = 30, step = 1 }
 
-local function RailGroups(enabled)
-	return { RAIL_GROUPS[1], RAIL_GROUPS[2], CustomBarsPage.RailGroup(enabled) }
+local Kit = BUI.OptionsKit
+local Repaint, RebuildPane, Option, Toggle, Menu, Eye = Kit.Repaint, Kit.RebuildPane, Kit.Option, Kit.Toggle, Kit.Menu, Kit.Eye
+local fonts
+local selected = 'general'
+local rail, preview
+local isHooked = false
+local fixAfterCombat = false
+local snapshot
+local exportChoice = ALL_LAYOUTS
+
+local function Settings()
+	return BUI.GetDB().cdm
+end
+
+local function RefreshPreview()
+	if preview:IsVisible() then preview:Update() end
+end
+
+-- whatever changes the icons in the game changes the sample ones too
+local function HookRefreshers()
+	if isHooked then return end
+	isHooked = true
+	local function Hook(owner, name)
+		hooksecurefunc(owner, name, RefreshPreview)
+	end
+	Hook(CDM, 'RefreshSkinSettings')
+	Hook(CDM, 'RefreshLayoutOnly')
+	Hook(CDM, 'RefreshBuffBarSkin')
+	Hook(CDM, 'RefreshCooldownStyleFlags')
+	Hook(CDM.Keybinds, 'StyleViewer')
+	Hook(CDM.Keybinds, 'RefreshViewer')
+end
+
+local function SpellOf(icon)
+	local cooldown = icon.cooldownInfo
+	return cooldown and Tools.SafeNum(cooldown.overrideSpellID or cooldown.spellID)
+end
+
+local function TrackedSpells(viewerKey)
+	local spells = {}
+	local icons, count = CDM.GetTrackedIcons(viewerKey)
+	-- nobody counts the buff bars
+	for index = 1, count or 0 do
+		local icon = icons[index]
+		local key, spellID = CDM.GetSortKey(icon), SpellOf(icon)
+		if not spellID and type(key) == 'number' then spellID = key end
+
+		local texture = icon.Icon:GetTexture()
+		if Tools.IsSecretValue(texture) then texture = nil end
+		texture = texture or spellID and C_Spell.GetSpellTexture(spellID)
+		if texture then table.insert(spells, { texture = texture, spellID = spellID, key = key }) end
+	end
+	return spells
+end
+
+local function CategorySpells(viewerKey)
+	local spells = {}
+	for _, cooldownID in ipairs(C_CooldownViewer.GetCooldownViewerCategorySet(CATEGORIES[viewerKey])) do
+		local cooldown = C_CooldownViewer.GetCooldownViewerCooldownInfo(cooldownID)
+		local spellID = cooldown and (cooldown.overrideSpellID or cooldown.spellID)
+		local texture = spellID and C_Spell.GetSpellTexture(spellID)
+		if texture then table.insert(spells, { texture = texture, spellID = spellID, key = spellID }) end
+	end
+	return spells
+end
+
+local function ViewerSpells(viewerKey)
+	local spells = TrackedSpells(viewerKey)
+	return #spells > 0 and spells or CategorySpells(viewerKey)
+end
+
+local function LiveIcons(viewerKey, settings)
+	local entries, hidden = {}, CDM.GetHiddenIcons(settings)
+	for _, icon in ipairs(CDM.GetViewerIcons(viewerKey)) do
+		if not CDM.IsIconHiddenByUser(viewerKey, hidden, icon) then
+			local spellID, frameData = SpellOf(icon), CDM.FrameData[icon]
+			table.insert(entries, {
+				texture = icon.Icon:GetTexture() or spellID and C_Spell.GetSpellTexture(spellID) or UNKNOWN_ICON,
+				key = CDM.GetSortKey(icon),
+				spellID = spellID,
+				itemID = frameData and frameData.itemID,
+			})
+		end
+	end
+	return entries
+end
+
+local function SortByOrder(entries, order)
+	local rank = tInvert(order)
+	table.sort(entries, function(left, right)
+		local leftRank, rightRank = rank[left.key], rank[right.key]
+		if leftRank and rightRank then return leftRank < rightRank end
+		if leftRank or rightRank then return leftRank ~= nil end
+		return tostring(left.key) < tostring(right.key)
+	end)
+end
+
+-- nothing on screen yet, go by what the viewer could show
+local function PossibleIcons(viewerKey, settings)
+	local entries, hidden = {}, CDM.GetHiddenIcons(settings)
+	for _, spell in ipairs(ViewerSpells(viewerKey)) do
+		spell.key = spell.key or spell.spellID
+		local isHidden = spell.key and hidden[spell.key] or spell.spellID and hidden[spell.spellID]
+		if not isHidden then table.insert(entries, spell) end
+	end
+
+	local order = CDM.GetIconOrder(settings)
+	if order and #order > 0 then SortByOrder(entries, order) end
+	return entries
+end
+
+local function ItemName(itemID)
+	return C_Item.GetItemNameByID(itemID) or ('Item ' .. itemID)
+end
+
+local function KeyName(key)
+	if type(key) == 'number' then return C_Spell.GetSpellName(key) or ('Spell ' .. key) end
+
+	local itemID = IconEngine.GetItemEntryID(key)
+	if itemID then return ItemName(itemID) end
+	local customID = IconEngine.GetCustomKeyID(key)
+	if customID then
+		local isItem = not C_SpellBook.IsSpellKnown(customID) and C_Item.GetItemInfoInstant(customID)
+		return isItem and ItemName(customID) or C_Spell.GetSpellName(customID) or ('Custom ' .. customID)
+	end
+	local slot = IconEngine.GetTrinketSlotNumber(key)
+	if slot then return 'Trinket slot ' .. slot end
+	if IconEngine.GetRacialSlotNumber(key) then return 'Racial' end
+	return tostring(key)
+end
+
+local function EntryName(entry)
+	local name = entry.itemID and C_Item.GetItemNameByID(entry.itemID) or entry.spellID and C_Spell.GetSpellName(entry.spellID)
+	return name or entry.key and KeyName(entry.key) or 'Icon'
+end
+
+local function OpenMenu(items)
+	Controls.ContextMenu(items, { width = SAMPLE.menu, window = Kit.Window() })
+end
+
+local function WriteText(label, text, size, font, color, outline)
+	Pixel.ApplyFont(label, size, font, outline)
+	label:SetText(text)
+	label:SetTextColor(unpack(color))
+end
+
+local function Pin(region, anchor, point, x, y)
+	region:ClearAllPoints()
+	region:SetPoint(point, anchor, point, x, y)
+end
+
+local function Show(settings, key)
+	CDM.SetHiddenIcon(settings, key, false)
+end
+
+local function OpenRestoreMenu(settings, keys)
+	local hidden = {}
+	for index, key in ipairs(keys) do hidden[index] = { key = key, name = KeyName(key) } end
+	table.sort(hidden, function(left, right) return left.name < right.name end)
+
+	local items = { { title = true, text = 'Restore' } }
+	for _, entry in ipairs(hidden) do
+		table.insert(items, { text = entry.name, callback = function()
+			Show(settings, entry.key)
+			CDM.RefreshLayoutOnly()
+		end })
+	end
+	if #keys > 1 then
+		table.insert(items, { separator = true })
+		table.insert(items, { text = 'Restore all', callback = function()
+			for _, key in ipairs(keys) do Show(settings, key) end
+			CDM.RefreshLayoutOnly()
+		end })
+	end
+	OpenMenu(items)
+end
+
+local function HiddenKeys(settings)
+	local keys = {}
+	for key, isHidden in pairs(CDM.GetHiddenIcons(settings)) do
+		if isHidden == true then table.insert(keys, key) end
+	end
+	return keys
+end
+
+local function SpellMenuItems(settings, spellID)
+	return {
+		{
+			text = CDM.GetProcConfig(spellID) and 'Alert settings, active' or 'Alert settings',
+			callback = function() BUI.ShowCDMProcModal(spellID, CDM.RefreshLayoutOnly, settings) end,
+		},
+		{
+			text = CDM.GetIconOverrides(settings)[spellID] and 'Change the icon, custom' or 'Change the icon',
+			callback = function() BUI.ShowCDMIconOverrideModal(spellID, settings, CDM.RefreshLayoutOnly) end,
+		},
+	}
+end
+
+-- potions come with several ranks, that one has settings of its own
+local function PotionMenuItem(viewerKey, settings, key)
+	local icons, count = CDM.GetTrackedIcons(viewerKey)
+	for index = 1, count do
+		local frameData = CDM.FrameData[icons[index]]
+		if frameData and frameData.customIcon and CDM.GetSortKey(icons[index]) == key then
+			local itemID, stored = frameData.itemID or frameData.customSpellID, frameData.storedValue
+			if frameData.iconType ~= 'consumable' or not CDM.Custom.IsPotionItem(itemID) or not stored then return end
+			return {
+				text = BUI.CDMPotionTitle(itemID) .. (CDM.GetPotionPrioFor(stored) and ', custom' or ''),
+				callback = function() BUI.ShowCDMPotionModal(itemID, stored, false, CDM.RefreshLayoutOnly) end,
+			}
+		end
+	end
+end
+
+local function OnlyOnCooldownItem(settings, key)
+	local isOn = CDM.IsShowOnlyOnCD(settings, key)
+	return { text = 'Show only on cooldown', checked = isOn, callback = function()
+		CDM.SetShowOnlyOnCD(settings, key, not isOn)
+		CDM.UpdateShowOnlyOnCDWatcher()
+		CDM.RefreshLayoutOnly()
+	end }
+end
+
+local function OpenIconMenu(viewerKey, settings, entry)
+	local key = entry.key
+	if not key then return end
+
+	local items = { { title = true, text = EntryName(entry) } }
+	local spellID = type(key) == 'number' and key or entry.spellID
+	if spellID then tAppendAll(items, SpellMenuItems(settings, spellID)) end
+	local potion = PotionMenuItem(viewerKey, settings, key)
+	if potion then table.insert(items, potion) end
+	if viewerKey ~= 'buffs' then table.insert(items, OnlyOnCooldownItem(settings, key)) end
+	table.insert(items, { text = '|cffff6060Remove from the viewer|r', callback = function()
+		CDM.SetHiddenIcon(settings, key, true)
+		CDM.RefreshLayoutOnly()
+		BUILib.Toast.Info('Icon removed', 'Click any icon and pick Restore icons to bring it back.')
+	end })
+
+	table.insert(items, { separator = true })
+	local hidden = HiddenKeys(settings)
+	if #hidden > 0 then
+		table.insert(items, { text = ('Restore icons, %d'):format(#hidden), callback = function()
+			OpenRestoreMenu(settings, hidden)
+			return true
+		end })
+	end
+	table.insert(items, { text = 'Manage icons', callback = function() rail:Select('icons') end })
+	OpenMenu(items)
+end
+
+-- where every sample icon sits, plus the room they take together
+local function IconSlots(settings, count)
+	local width, height, spacing = settings.iconWidth, settings.iconHeight, settings.spacing
+	local perRow = settings.iconsPerRow > 0 and settings.iconsPerRow or count
+	local rows, columns = CDM.RowMetrics(count, perRow, settings.row2Count, settings.row3Count)
+	local growsUp = settings.rowGrowth == 'Up'
+	local function Span(icons, size)
+		return icons * size + (icons - 1) * spacing
+	end
+
+	local across, down = columns, rows
+	if settings.vertical then across, down = rows, columns end
+	local slots = { width = Span(across, width), height = Span(down, height) }
+	local left = count
+	for row = 1, rows do
+		local size = CDM.NextRowSize(row, left, perRow, settings.row2Count, settings.row3Count)
+		local isPushedLeft = row == rows and rows > 1 and settings.centerLastRow == false
+		left = left - size
+		for column = 0, size - 1 do
+			local slot = {}
+			if settings.vertical then
+				local place = growsUp and size - 1 - column or column
+				slot.x = (row - 1) * (width + spacing)
+				slot.y = (slots.height - Span(size, height)) / 2 + place * (height + spacing)
+			else
+				local place = growsUp and rows - row or row - 1
+				slot.x = (isPushedLeft and 0 or (slots.width - Span(size, width)) / 2) + column * (width + spacing)
+				slot.y = place * (height + spacing)
+			end
+			table.insert(slots, slot)
+		end
+	end
+	return slots
+end
+
+local function FitSample(frame, width, height)
+	frame:SetSize(width, height)
+	frame:SetScale(math.min(1, SAMPLE.width / width, SAMPLE.height / height))
+end
+
+local drag, ghost
+local IconSample = {}
+
+local function FollowMouse()
+	local x, y = GetCursorPosition()
+	local scale = UIParent:GetEffectiveScale()
+	ghost:ClearAllPoints()
+	ghost:SetPoint('CENTER', UIParent, 'BOTTOMLEFT', x / scale, y / scale)
+	drag.sample:DragOver()
+end
+
+local function Ghost()
+	if ghost then return ghost end
+	ghost = CreateFrame('Frame', nil, UIParent)
+	ghost:SetFrameStrata(BUILib.GetPopupStrata())
+	ghost:SetFrameLevel(BUILib.GetPopupLevel() + 20)
+	ghost.texture = ghost:CreateTexture(nil, 'OVERLAY')
+	ghost.texture:SetAllPoints()
+	ghost.texture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	ghost:SetScript('OnUpdate', FollowMouse)
+	ghost:Hide()
+	return ghost
+end
+
+function IconSample:SlotUnderMouse()
+	local x, y = GetCursorPosition()
+	local scale = self:GetEffectiveScale()
+	x, y = x / scale - self:GetLeft(), self:GetTop() - y / scale
+	for index, slot in ipairs(self.slots) do
+		local right, bottom = slot.x + self.settings.iconWidth, slot.y + self.settings.iconHeight
+		if x >= slot.x and x <= right and y >= slot.y and y <= bottom then return index end
+	end
+end
+
+local function SlotWhileDragging(index, from, to)
+	if index == from then return to end
+	if from < index and index <= to then return index - 1 end
+	if to <= index and index < from then return index + 1 end
+	return index
+end
+
+function IconSample:DragOver()
+	local over = self:SlotUnderMouse()
+	if not over or over == drag.to then return end
+
+	drag.to = over
+	for index in ipairs(self.slots) do
+		local slot = self.slots[SlotWhileDragging(index, drag.from, over)]
+		Motion.To(self.cells[index], 'x', slot.x, SAMPLE.slideTime, { easing = Motion.Ease.outCubic })
+		Motion.To(self.cells[index], 'y', -slot.y, SAMPLE.slideTime, { easing = Motion.Ease.outCubic })
+	end
+end
+
+function IconSample:StartDrag(cell)
+	if not cell.entry.key or not IsControlKeyDown() then return end
+
+	drag = { sample = self, from = cell.slot, to = cell.slot }
+	cell:SetAlpha(0)
+	local scale = cell:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	local picture = Ghost()
+	picture:SetSize(cell:GetWidth() * scale, cell:GetHeight() * scale)
+	picture.texture:SetTexture(cell.entry.texture)
+	picture:Show()
+end
+
+function IconSample:StopDrag(cell)
+	cell:SetAlpha(1)
+	if not drag then return end
+
+	local from, to = drag.from, drag.to
+	drag = nil
+	ghost:Hide()
+	for _, other in ipairs(self.cells) do
+		Motion.Finish(other, 'x')
+		Motion.Finish(other, 'y')
+	end
+	-- the icons can change under you while you hold one
+	local entries = self.entries
+	if to == from or not entries[from] or not entries[to] then return self:Update() end
+
+	table.insert(entries, to, table.remove(entries, from))
+	local order = {}
+	for _, entry in ipairs(entries) do
+		if entry.key then table.insert(order, entry.key) end
+	end
+	CDM.SetIconOrder(self.settings, order)
+	CDM.RefreshLayoutOnly()
+end
+
+function IconSample:Cell(index)
+	if self.cells[index] then return self.cells[index] end
+
+	local cell = CreateFrame('Button', nil, self)
+	cell:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
+	cell:RegisterForDrag('LeftButton')
+	cell.border = cell:CreateTexture(nil, 'BACKGROUND')
+	cell.border:SetTexture(Widget.WHITE)
+	cell.border:SetAllPoints()
+	cell.icon = cell:CreateTexture(nil, 'ARTWORK')
+	cell.swipe = cell:CreateTexture(nil, 'ARTWORK', nil, 1)
+	cell.swipe:SetTexture(Widget.WHITE)
+	cell.cooldown = cell:CreateFontString(nil, 'OVERLAY')
+	cell.stack = cell:CreateFontString(nil, 'OVERLAY')
+	cell.keybind = cell:CreateFontString(nil, 'OVERLAY')
+
+	cell:SetScript('OnClick', function() OpenIconMenu(self.viewer.key, self.settings, cell.entry) end)
+	cell:SetScript('OnDragStart', function() self:StartDrag(cell) end)
+	cell:SetScript('OnDragStop', function() self:StopDrag(cell) end)
+	cell:SetScript('OnLeave', Widget.HideTip)
+	cell:SetScript('OnEnter', function()
+		if not cell.entry.key then return end
+		Widget.ShowTip(cell, EntryName(cell.entry) .. '|n|cff888888Ctrl drag to reorder, click for options|r')
+	end)
+	self.cells[index] = cell
+	return cell
+end
+
+function IconSample:PaintIcon(cell)
+	local settings, size = self.settings, self.settings.borderSize
+	local red, green, blue, alpha = unpack(settings.borderColor)
+	cell.border:SetVertexColor(red, green, blue, size > 0 and alpha or 0)
+	cell.icon:ClearAllPoints()
+	cell.icon:SetPoint('TOPLEFT', size, -size)
+	cell.icon:SetPoint('BOTTOMRIGHT', -size, size)
+	cell.icon:SetTexture(cell.entry.texture)
+	cell.icon:SetTexCoord(CDM.GetAspectTexCoords(settings.zoom, settings.iconWidth, settings.iconHeight, settings.keepAspectRatio))
+end
+
+function IconSample:PaintCooldown(cell)
+	local settings = self.settings
+	-- a few of them, or you can't tell what the swipe looks like
+	local isRunning = cell.slot % 3 == 2
+	cell.swipe:SetShown(isRunning)
+	cell.cooldown:SetShown(isRunning)
+	if not isRunning then return end
+
+	local edge, inset = settings.reverseSwipe and 'TOP' or 'BOTTOM', settings.borderSize * 2
+	cell.swipe:SetSize(math.max(1, settings.iconWidth - inset), math.max(1, (settings.iconHeight - inset) * 0.55))
+	Pin(cell.swipe, cell.icon, edge, 0, 0)
+	cell.swipe:SetVertexColor(unpack(settings.swipeColor))
+
+	local point, size, offsetY = settings.cooldownTextPosition, settings.cooldownTextSize, settings.cooldownTextOffsetY
+	if point == 'CENTER' then offsetY = offsetY - Tools.CooldownTextCenterDrop(size) end
+	WriteText(cell.cooldown, tostring(2 + cell.slot), size, BUI.GetGlobalFont(), settings.cooldownTextColor, 'OUTLINE')
+	Pin(cell.cooldown, cell.icon, point, settings.cooldownTextOffsetX, offsetY)
+end
+
+function IconSample:PaintStack(cell)
+	local settings, hasStacks = self.settings, cell.slot % 4 == 3
+	cell.stack:SetShown(hasStacks)
+	if not hasStacks then return end
+
+	WriteText(cell.stack, '2', settings.textSize, BUI.GetGlobalFont(), settings.textColor, 'OUTLINE')
+	Pin(cell.stack, cell.icon, settings.textPosition, settings.textOffsetX, settings.textOffsetY)
+end
+
+function IconSample:PaintKeybind(cell)
+	local settings = self.settings
+	local isShown = self.viewer.isCooldowns and settings.showKeybinds
+	cell.keybind:SetShown(isShown)
+	if not isShown then return end
+
+	local key = SAMPLE_KEYS[(cell.slot - 1) % #SAMPLE_KEYS + 1]
+	WriteText(cell.keybind, key, settings.keybindFontSize, BUI.GetFontByName(settings.keybindFont), settings.keybindColor, 'OUTLINE')
+	Pin(cell.keybind, cell.icon, settings.keybindAnchor, settings.keybindOffsetX, settings.keybindOffsetY)
+end
+
+function IconSample:Update()
+	local settings = Settings()[self.viewer.key]
+	local entries = LiveIcons(self.viewer.key, settings)
+	if #entries == 0 then entries = PossibleIcons(self.viewer.key, settings) end
+	if #entries == 0 then return self:Hide() end
+
+	local slots = IconSlots(settings, math.min(#entries, SAMPLE.icons))
+	self.settings, self.entries, self.slots = settings, entries, slots
+	FitSample(self, slots.width, slots.height)
+	for index, slot in ipairs(slots) do
+		local cell = self:Cell(index)
+		cell.slot, cell.entry = index, entries[index]
+		cell:ClearAllPoints()
+		cell:SetPoint('TOPLEFT', slot.x, -slot.y)
+		cell:SetSize(settings.iconWidth, settings.iconHeight)
+		cell:SetAlpha(1)
+		cell:Show()
+		self:PaintIcon(cell)
+		self:PaintCooldown(cell)
+		self:PaintStack(cell)
+		self:PaintKeybind(cell)
+	end
+	for index = #slots + 1, #self.cells do self.cells[index]:Hide() end
+	self:Show()
+end
+
+local BarSample = {}
+
+function BarSample:OpenBarMenu(bar)
+	OpenMenu({
+		{ title = true, text = bar.spellName },
+		{
+			text = CDM.GetProcConfig(bar.spellID) and 'Alert settings, active' or 'Alert settings',
+			callback = function() BUI.ShowCDMProcModal(bar.spellID, function() self:Update() end) end,
+		},
+	})
+end
+
+function BarSample:Fill(layer)
+	local fill = self:CreateTexture(nil, layer)
+	fill:SetTexture(Widget.WHITE)
+	return fill
+end
+
+function BarSample:Bar(index)
+	if self.bars[index] then return self.bars[index] end
+
+	-- all on one frame, or the borders of two bars cover each other
+	local bar = {
+		border = self:Fill('BACKGROUND'),
+		background = self:Fill('BORDER'),
+		fill = self:CreateTexture(nil, 'ARTWORK'),
+		iconBorder = self:Fill('BACKGROUND'),
+		icon = self:CreateTexture(nil, 'ARTWORK'),
+		name = self:CreateFontString(nil, 'OVERLAY'),
+		duration = self:CreateFontString(nil, 'OVERLAY'),
+		stacks = self:CreateFontString(nil, 'OVERLAY', nil, 1),
+		button = CreateFrame('Button', nil, self),
+	}
+	bar.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+	local button = bar.button
+	button:RegisterForClicks('LeftButtonUp', 'RightButtonUp')
+	button:SetScript('OnClick', function() self:OpenBarMenu(button) end)
+	button:SetScript('OnLeave', Widget.HideTip)
+	button:SetScript('OnEnter', function()
+		Widget.ShowTip(button, button.spellName .. '|n|cff888888Click for options|r')
+	end)
+	self.bars[index] = bar
+	return bar
+end
+
+local function BarColor(settings)
+	if not settings.useClassColor then return unpack(settings.barColor) end
+	return RAID_CLASS_COLORS[UnitClassBase('player')]:GetRGB()
+end
+
+local function PlaceBox(region, x, y, width, height)
+	region:ClearAllPoints()
+	region:SetPoint('TOPLEFT', x, -y)
+	region:SetSize(width, height)
+end
+
+function BarSample:PaintBorder(border, x, y, width, height)
+	local size = self.settings.borderSize
+	local red, green, blue, alpha = unpack(self.settings.borderColor)
+	PlaceBox(border, x - size, y - size, width + size * 2, height + size * 2)
+	border:SetVertexColor(red, green, blue, size > 0 and alpha or 0)
+end
+
+function BarSample:PaintIcon(bar, y, texture)
+	local settings = self.settings
+	bar.icon:SetShown(settings.showIcon)
+	bar.iconBorder:SetShown(settings.showIcon)
+	if not settings.showIcon then return end
+
+	local size = settings.iconSize
+	PlaceBox(bar.icon, 0, y, size, size)
+	bar.icon:SetTexture(texture)
+	self:PaintBorder(bar.iconBorder, 0, y, size, size)
+end
+
+function BarSample:PaintBar(bar, x, y, fill)
+	local width, height = self.settings.barWidth, self.settings.barHeight
+	self:PaintBorder(bar.border, x, y, width, height)
+	PlaceBox(bar.background, x, y, width, height)
+	bar.background:SetVertexColor(unpack(self.settings.bgColor))
+	PlaceBox(bar.fill, x, y, math.max(1, width * fill), height)
+	bar.fill:SetTexture(BUI.GetGlobalTexture())
+	bar.fill:SetVertexColor(BarColor(self.settings))
+	bar.border:Show()
+	bar.background:Show()
+	bar.fill:Show()
+end
+
+function BarSample:PaintTexts(bar, name, sample)
+	local settings, font = self.settings, BUI.GetGlobalFont()
+	bar.name:SetShown(settings.showName)
+	if settings.showName then
+		WriteText(bar.name, name, settings.nameSize, font, WHITE)
+		Pin(bar.name, bar.background, 'LEFT', 4, 0)
+	end
+
+	bar.duration:SetShown(settings.showDuration)
+	if settings.showDuration then
+		WriteText(bar.duration, sample.duration, settings.durationSize, font, WHITE)
+		Pin(bar.duration, bar.background, settings.durationPoint, settings.durationOffsetX, settings.durationOffsetY)
+	end
+
+	local hasStacks = settings.showStacks and sample.stacks ~= nil
+	bar.stacks:SetShown(hasStacks)
+	if hasStacks then
+		local anchor = settings.showIcon and settings.stackAttach == 'ICON' and bar.icon or bar.background
+		WriteText(bar.stacks, sample.stacks, settings.stackSize, font, settings.stackColor, 'OUTLINE')
+		Pin(bar.stacks, anchor, settings.stackPoint, settings.stackOffsetX, settings.stackOffsetY)
+	end
+end
+
+function BarSample:Update()
+	local settings, spells = Settings().buffBars, ViewerSpells('buffBars')
+	local count = math.min(#spells, #SAMPLE_BARS)
+	if count == 0 then return self:Hide() end
+
+	self.settings = settings
+	local iconSize, barLeft = 0, 0
+	if settings.showIcon then iconSize, barLeft = settings.iconSize, settings.iconSize + 2 end
+	local rowHeight, width = math.max(settings.barHeight, iconSize), barLeft + settings.barWidth
+	FitSample(self, width, count * rowHeight + (count - 1) * settings.spacing)
+
+	for index, sample in ipairs(SAMPLE_BARS) do
+		local spell = spells[index]
+		if spell then
+			local bar, border = self:Bar(index), settings.borderSize
+			local name = C_Spell.GetSpellName(spell.spellID) or sample.name
+			local top = (settings.growDirection == 'UP' and count - index or index - 1) * (rowHeight + settings.spacing)
+			self:PaintIcon(bar, top + (rowHeight - iconSize) / 2, spell.texture)
+			self:PaintBar(bar, barLeft, top + (rowHeight - settings.barHeight) / 2, sample.fill)
+			self:PaintTexts(bar, name, sample)
+			bar.button.spellID, bar.button.spellName = spell.spellID, name
+			PlaceBox(bar.button, -border, top, width + border * 2, rowHeight)
+			bar.button:Show()
+		elseif self.bars[index] then
+			for _, region in pairs(self.bars[index]) do region:Hide() end
+		end
+	end
+	self:Show()
+end
+
+local Preview = {}
+
+function Preview:Update()
+	for _, sample in pairs(self.samples) do sample:Hide() end
+	local isCustomBar = CustomBarsPage.Owns(selected)
+	self.customBars:SetShown(isCustomBar)
+	if isCustomBar then
+		self.note:Hide()
+		return self.customBars:Update()
+	end
+
+	local sample = self.samples[selected] or self.samples.essential
+	sample:Update()
+	self.note:SetShown(not sample:IsShown())
+end
+
+local function NewSample(stage, methods, key)
+	local sample = Mixin(CreateFrame('Frame', nil, stage), methods)
+	sample:SetPoint('CENTER')
+	sample.viewer = VIEWERS[key]
+	sample.cells, sample.bars = {}, {}
+	return sample
+end
+
+local function BuildPreview(band, kit)
+	local stage = CreateFrame('Frame', nil, band)
+	stage:SetAllPoints()
+	stage:SetClipsChildren(true)
+
+	preview = Mixin(band, Preview)
+	preview.samples = {
+		essential = NewSample(stage, IconSample, 'essential'),
+		utility = NewSample(stage, IconSample, 'utility'),
+		buffs = NewSample(stage, IconSample, 'buffs'),
+		buffBars = NewSample(stage, BarSample),
+	}
+	preview.customBars = CustomBarsPage.PreviewStage(band, kit)
+	preview.note = kit.Text(band, 'Nothing tracked in this viewer yet', 12, 'muted')
+	preview.note:SetPoint('CENTER')
+	preview:HookScript('OnShow', preview.Update)
+end
+
+local function Confirm(question)
+	question.parent = Kit.Window().frame
+	Modals.Confirm(question)
+end
+
+local function Failed(title, message)
+	Modals.Message({ parent = Kit.Window().frame, title = title, message = message })
+end
+
+local function ConfirmSkin(title, message, apply, later)
+	Confirm({
+		title = title,
+		message = message,
+		confirmText = 'Reload now',
+		laterText = 'Later',
+		cancelText = 'Cancel',
+		onConfirm = function()
+			apply()
+			BUI.Reload()
+		end,
+		onLater = later,
+		onCancel = Repaint,
+	})
+end
+
+local function OfferReload(title, message)
+	Confirm({ title = title, message = message, confirmText = 'Reload', cancelText = 'Later', onConfirm = BUI.Reload })
+end
+
+local function NewBoard(ui, parent, width, title, description)
+	return BUI.ResetBoard(ui, ui.Board(parent, width, { title = title, description = description }))
+end
+
+local function RefreshEditMode()
+	if selected == 'general' then RebuildPane(rail) end
+end
+
+local function NeedsFix(check)
+	return check.isReady and not check.isPreset and not check.isCompliant
+end
+
+local function EditModeStatus(check)
+	if not check.isReady then return 'Reload to load Edit Mode' end
+	if check.isPreset then return 'Make a custom Edit Mode layout' end
+	if fixAfterCombat then return 'Edit Mode fix applies after combat' end
+	return check.isCompliant and 'Edit Mode is set up' or 'Edit Mode needs a fix'
+end
+
+local function MissingSettings(check)
+	local missing, parts = {}, {}
+	for _, mismatch in ipairs(check.mismatches) do
+		table.insert(GetOrCreateTableEntry(missing, mismatch.systemIndex), EDIT_SETTING_NAMES[mismatch.setting])
+	end
+	for _, viewer in ipairs(EDIT_VIEWERS) do
+		local names = missing[viewer.index]
+		if names then table.insert(parts, viewer.name .. ': ' .. table.concat(names, ', ')) end
+	end
+	return 'Edit Mode needs these: ' .. table.concat(parts, '. ')
+end
+
+local function ApplyEditModeFix()
+	local EditModeLock = CDM.EditModeLock
+	if EditModeLock.ApplyRecommendedSettings() == 'in_combat' and not fixAfterCombat then
+		fixAfterCombat = true
+		BUI.Events:AfterCombat(function()
+			fixAfterCombat = false
+			EditModeLock.ApplyRecommendedSettings()
+			RefreshEditMode()
+		end, 'CDM.ApplyEditModeFix')
+	end
+	RefreshEditMode()
+end
+
+local function SetupBoard(ui, parent, width)
+	local board = NewBoard(ui, parent, width, 'Cooldown Manager', 'Skin, arrange and extend the Blizzard Cooldown Manager.')
+	local check = CDM.EditModeLock.GetCompliance()
+	local tools = {
+		{ text = 'Advanced CDM', onClick = BUI.ToggleCooldownSettings },
+		{ key = 'editMode', text = 'Edit Mode', onClick = SLASH_EDITMODE1 and nop or BUI.ToggleEditMode },
+		{ title = 'Advanced CDM', options = { Toggle(Settings(), 'BluUI overlay on the panel', 'showBlizzardOverlay') } },
+	}
+	if NeedsFix(check) then
+		table.insert(tools, 1, { text = 'Apply fix', tooltip = MissingSettings(check), onClick = ApplyEditModeFix })
+	end
+
+	local row = board:AddTools('Blizzard settings', EditModeStatus(check), tools)
+	BUI.SecureRelay.Attach(row.controls.editMode, { action = function() return BUI.SecureRelay.Slash('EDITMODE') end })
+	return board
+end
+
+local function FontMenu()
+	local general, GLOBAL = BUI.GetDB().general, BUI.C.GLOBAL_OPTION
+	return {
+		entries = fonts,
+		width = MENU_WIDTH,
+		get = function() return general.cdmFont or GLOBAL end,
+		default = function() return BUI.FactoryOf(general).cdmFont or GLOBAL end,
+		set = function(font)
+			general.cdmFont = font ~= GLOBAL and font or nil
+		end,
+	}
+end
+
+local function BehaviorBoard(ui, parent, width)
+	local settings = Settings()
+	local board = NewBoard(ui, parent, width, 'Behavior', 'How the viewers act and what they show.')
+	board:AddSwitch('Sync settings', function() return settings.syncViewers end, function(isOn)
+		settings.syncViewers = isOn
+	end, 'Essential and Utility share their look')
+	board:AddSwitch('Tooltips', function() return settings.showTooltips end, function(isOn)
+		settings.showTooltips = isOn
+		CDM.MarkAllDirty()
+	end, 'Spell tooltips on hover')
+	board:AddSwitch('Buff time on cooldowns', function() return settings.showBuffDuration end, CDM.SetShowBuffDuration, 'Off shows the cooldown instead')
+	board:AddTools('Font', 'Timer and stack text', { FontMenu() }, CDM.RefreshSkinSettings)
+	return board
+end
+
+local function IsGlowShown()
+	return CDM.glowPreview ~= nil and CDM.glowPreview:IsShown()
+end
+
+local function AddGlowRow(board)
+	local glow = Settings().glow
+	board:AddTools('Custom glows', 'Proc glow on the icons', {
+		Kit.Color(glow, 'Glow color', 'color', { onChange = CDM.RefreshGlowPreview }),
+		Menu(glow, 'type', GLOW_TYPES),
+		{ title = 'Glow shape', options = {
+			Option(glow, 'Speed %', 'speed', { min = 25, max = 400, step = 25 }),
+			Option(glow, 'Lines, pixel style', 'lines', { min = 4, max = 16, step = 1 }),
+			Option(glow, 'Thickness, pixel style', 'thickness', { min = 1, max = 5, step = 1 }),
+		} },
+		Eye('Preview the glow', IsGlowShown, function(isOn)
+			if isOn then CDM.ShowGlowPreview() else CDM.HideGlowPreview() end
+		end),
+		Toggle(glow, nil, 'enabled', { onChange = CDM.RefreshSkinSettings }),
+	}, CDM.RefreshActiveGlows)
+end
+
+local function AddAssistRow(board)
+	board:AddTools('Assisted highlight', 'Blizzard\'s next-spell marker', {
+		Kit.Color(Settings().assist, 'Highlight color', 'color'),
+		{ get = function() return GetCVarBool('assistedCombatHighlight') end, set = function(isOn)
+			if InCombatLockdown() then return Repaint() end
+			SetCVar('assistedCombatHighlight', isOn and '1' or '0')
+		end },
+	}, CDM.RefreshAssistHighlight)
+end
+
+local function AddPressRow(board)
+	local press = Settings().pressHighlight
+	board:AddTools('Keypress highlight', 'Flash the icon when its key is pressed', {
+		Kit.Color(press, 'Tint color', 'tintColor'),
+		Menu(press, 'overlayStyle', CDM.PressHighlight.OVERLAY_STYLES),
+		{ title = 'Keypress highlight', options = {
+			Toggle(press, 'Tint the icon', 'showTint'),
+			Toggle(press, 'Show the border', 'showBorder'),
+			Kit.Color(press, 'Border color', 'borderColor'),
+		} },
+		Toggle(press, nil, 'enabled'),
+	}, CDM.PressHighlight.Refresh)
+end
+
+local function EffectsBoard(ui, parent, width)
+	local board = NewBoard(ui, parent, width, 'Glow and highlights', 'Procs, the assisted rotation marker and key presses.')
+	AddGlowRow(board)
+	AddAssistRow(board)
+	AddPressRow(board)
+	return board
+end
+
+local function GeneralPane(ui, parent, width)
+	return {
+		SetupBoard(ui, parent, width),
+		BehaviorBoard(ui, parent, width),
+		EffectsBoard(ui, parent, width),
+	}
+end
+
+-- synced settings go to essential and utility, the module refreshes those itself
+local function RefreshLook(viewer, key)
+	if viewer.isCooldowns and CDM.SyncSetting(key, Settings()[viewer.key][key]) then return end
+	if CDM.SIZE_SETTINGS[key] then CDM.RefreshSizeSettings() else CDM.RefreshSkinSettings() end
+end
+
+local function RefreshRows(viewer, key)
+	if viewer.isCooldowns and CDM.SyncSettingLayout(key, Settings()[viewer.key][key]) then return end
+	CDM.RefreshLayoutOnly()
+end
+
+local function RefreshSwipe(viewer, key)
+	if viewer.isCooldowns then CDM.SyncSetting(key, Settings()[viewer.key][key]) end
+	CDM.RefreshCooldownStyleFlags()
+end
+
+local function ViewerOption(refresh, viewer, make, label, key, extra)
+	local option = make(Settings()[viewer.key], label, key, extra)
+	option.onChange = function() refresh(viewer, key) end
+	return option
+end
+
+local function Look(...) return ViewerOption(RefreshLook, ...) end
+local function Rows(...) return ViewerOption(RefreshRows, ...) end
+local function Swipe(...) return ViewerOption(RefreshSwipe, ...) end
+
+-- centering moves the viewer right away, the rest is just saved
+local function PositionSettings(viewer, settings)
+	return setmetatable({}, {
+		__index = settings,
+		__newindex = function(_, key, value)
+			if key ~= 'centerHorizontally' then
+				settings[key] = value
+				return
+			end
+			if viewer.isCooldowns then CDM.SyncSetting(key, value) end
+			CDM.OnCenterHorizontallyChanged(viewer.key, value)
+		end,
+	})
+end
+
+local function IsBuffsPreviewShown()
+	local buffs = CDM.state.buffsPreview
+	return buffs ~= nil and buffs:IsShown()
+end
+
+local function SkinSwitch(viewer, settings)
+	return { get = function() return settings.enabled end, set = function(isOn)
+		local function Apply()
+			settings.enabled = isOn
+		end
+		local title = viewer.title .. (isOn and ' skin on' or ' skin off')
+		ConfirmSkin(title, 'This needs a reload of the interface to take effect.', Apply, Apply)
+	end }
+end
+
+local function AddViewerRow(board, viewer, settings)
+	local tools = { BUI.PositionTool(PositionSettings(viewer, settings), {
+		fields = { posX = 'positionX', posY = 'positionY' },
+		selfTag = viewer.frame,
+	}) }
+	if viewer.key == 'buffs' then
+		table.insert(tools, Eye('Show a movable preview of the buff icons', IsBuffsPreviewShown, function(isOn)
+			if isOn then CDM.ShowBuffsPreview() else CDM.HideBuffsPreview() end
+		end))
+	end
+	table.insert(tools, SkinSwitch(viewer, settings))
+	board:AddTools('Viewer', 'Position, preview and the skin on or off', tools, function()
+		CDM.ApplyPosition(viewer.key)
+		CDM.RefreshLayoutOnly()
+	end)
+end
+
+local function AddRowsRow(board, viewer, settings)
+	local options = {
+		Rows(viewer, Option, 'Row growth', 'rowGrowth', { entries = BUI.C.ROW_GROWTH_OPTIONS }),
+		Rows(viewer, Option, 'Row 1 count', 'iconsPerRow', COUNT),
+		Rows(viewer, Option, 'Row 2 count', 'row2Count', COUNT),
+	}
+	if viewer.isCooldowns then table.insert(options, Rows(viewer, Option, 'Row 3 count', 'row3Count', COUNT)) end
+	table.insert(options, Rows(viewer, Toggle, 'Hide icons past the last row', 'capRows'))
+	if viewer.isCooldowns then
+		table.insert(options, Toggle(settings, 'Center the last row', 'centerLastRow', { onChange = CDM.RefreshLayoutOnly }))
+	end
+	table.insert(options, Rows(viewer, Toggle, 'Vertical', 'vertical'))
+	board:AddTools('Rows', 'Growth, counts and direction', { { title = 'Icon rows', options = options } })
+end
+
+local function ZoomOption(viewer, settings)
+	local shipped = BUI.FactoryOf(settings)
+	return {
+		label = 'Zoom %',
+		min = 0,
+		max = 20,
+		step = 1,
+		get = function() return settings.zoom * 100 end,
+		default = function() return shipped.zoom * 100 end,
+		set = function(percent)
+			settings.zoom = percent / 100
+			RefreshLook(viewer, 'zoom')
+		end,
+	}
+end
+
+local function AspectOption(viewer, settings)
+	local option = Toggle(settings, 'Keep the aspect ratio', 'keepAspectRatio')
+	option.set = function(isOn)
+		settings.keepAspectRatio = isOn or nil
+		RefreshLook(viewer, 'keepAspectRatio')
+	end
+	return option
+end
+
+local function IconsBoard(ui, parent, width, viewer, settings)
+	local board = NewBoard(ui, parent, width, viewer.title, viewer.description .. ' Turning the skin on or off needs a reload.')
+	AddViewerRow(board, viewer, settings)
+	AddRowsRow(board, viewer, settings)
+	board:AddTools('Icons', 'Size, spacing and zoom', { { icon = 'resize', title = 'Icons', options = {
+		Look(viewer, Option, 'Width', 'iconWidth', { min = 20, max = 100, step = 1 }),
+		Look(viewer, Option, 'Height', 'iconHeight', { min = 10, max = 100, step = 1 }),
+		Rows(viewer, Option, 'Spacing', 'spacing', { min = -20, max = 20, step = 1 }),
+		ZoomOption(viewer, settings),
+		AspectOption(viewer, settings),
+	} } })
+	board:AddTools('Border', 'Outline around each icon', {
+		Look(viewer, Kit.Color, 'Border color', 'borderColor'),
+		{ title = 'Border', options = { Look(viewer, Option, 'Thickness', 'borderSize', BORDER_SIZE) } },
+	})
+	board:AddTools('Swipe', 'Color, edge, flash and direction', {
+		Look(viewer, Kit.Color, 'Swipe color', 'swipeColor'),
+		{ title = 'Swipe', options = {
+			Swipe(viewer, Toggle, 'Bright edge', 'showEdge'),
+			Swipe(viewer, Toggle, 'Flash when ready', 'showFlash'),
+			Look(viewer, Toggle, 'Reverse the sweep', 'reverseSwipe'),
+		} },
+	})
+	return board
+end
+
+local function AddKeybindRow(board, viewer, settings)
+	board:AddTools('Keybind text', 'Key labels on each icon, read from your action bars', {
+		{ icon = 'text', title = 'Keybind text', options = {
+			Option(settings, 'Font', 'keybindFont', { entries = fonts, width = MENU_WIDTH }),
+			Kit.Color(settings, 'Text color', 'keybindColor'),
+			Option(settings, 'Anchor', 'keybindAnchor', { entries = POINTS }),
+			Option(settings, 'Size', 'keybindFontSize', { min = 8, max = 24, step = 1 }),
+			Kit.Pixels(Option(settings, 'Horizontal', 'keybindOffsetX', KEYBIND_OFFSET)),
+			Kit.Pixels(Option(settings, 'Vertical', 'keybindOffsetY', KEYBIND_OFFSET)),
+		} },
+		Toggle(settings, nil, 'showKeybinds', { onChange = function() CDM.Keybinds.RefreshViewer(viewer.key) end }),
+	}, function() CDM.Keybinds.StyleViewer(viewer.key) end)
+end
+
+local function IconTextBoard(ui, parent, width, viewer, settings)
+	local board = NewBoard(ui, parent, width, 'Text', 'Countdown, stacks and keybinds on each icon.')
+	board:AddTools('Cooldown text', 'Remaining time on each icon', { { icon = 'text', title = 'Cooldown text', options = {
+		Look(viewer, Kit.Color, 'Text color', 'cooldownTextColor'),
+		Look(viewer, Option, 'Position', 'cooldownTextPosition', { entries = POINTS }),
+		Look(viewer, Option, 'Size', 'cooldownTextSize', TEXT_SIZE),
+		Kit.Pixels(Look(viewer, Option, 'Horizontal', 'cooldownTextOffsetX', TEXT_OFFSET)),
+		Kit.Pixels(Look(viewer, Option, 'Vertical', 'cooldownTextOffsetY', TEXT_OFFSET)),
+		Look(viewer, Toggle, 'Decimals', 'showCooldownDecimals'),
+		Look(viewer, Option, 'Decimals under seconds', 'cooldownDecimalThreshold', TEXT_SIZE),
+		Look(viewer, Option, 'Warning under seconds', 'cooldownWarnSeconds', { min = 0, max = 10, step = 1 }),
+		Look(viewer, Kit.Color, 'Warning color', 'cooldownWarnColor', { tooltip = 'Countdown color inside the warning window' }),
+	} } })
+	board:AddTools('Stack text', 'Charge and stack counts on each icon', { { icon = 'text', title = 'Stack text', options = {
+		Look(viewer, Kit.Color, 'Text color', 'textColor'),
+		Look(viewer, Option, 'Position', 'textPosition', { entries = POINTS }),
+		Look(viewer, Option, 'Size', 'textSize', TEXT_SIZE),
+		Kit.Pixels(Look(viewer, Option, 'Horizontal', 'textOffsetX', TEXT_OFFSET)),
+		Kit.Pixels(Look(viewer, Option, 'Vertical', 'textOffsetY', TEXT_OFFSET)),
+	} } })
+	if viewer.isCooldowns then AddKeybindRow(board, viewer, settings) end
+	return board
+end
+
+local function ViewerPane(ui, parent, width, viewer)
+	local settings = Settings()[viewer.key]
+	return {
+		IconsBoard(ui, parent, width, viewer, settings),
+		IconTextBoard(ui, parent, width, viewer, settings),
+	}
+end
+
+local function MoveBars()
+	CDM.RepositionBuffBarRack()
+	CDM.RefreshBuffBarSkin()
+end
+
+local function BarSkinSwitch(settings)
+	local switch = Toggle(settings, nil, 'skinEnabled')
+	switch.set = function(isOn)
+		if isOn then
+			settings.skinEnabled = true
+			return MoveBars()
+		end
+		local function TurnOff()
+			settings.skinEnabled = false
+		end
+		ConfirmSkin('Buff bar skin off', 'The bars keep their look until the interface reloads.', TurnOff, function()
+			TurnOff()
+			MoveBars()
+		end)
+	end
+	return switch
+end
+
+local function BarsBoard(ui, parent, width, settings)
+	local board = NewBoard(ui, parent, width, 'Buff bars', 'The Blizzard buff bar viewer, reskinned as compact bars.')
+	board:AddTools('Bars', 'Position, growth, preview and the skin on or off', {
+		BUI.PositionTool(settings, { fields = { posX = 'positionX', posY = 'positionY' }, matchWidth = true }),
+		Menu(settings, 'growDirection', GROWTHS),
+		Eye('Show a preview of the buff bars', CDM.IsBuffBarPreviewShown, function(isOn)
+			if isOn then CDM.ShowBuffBarPreview() else CDM.HideBuffBarPreview() end
+		end),
+		BarSkinSwitch(settings),
+	}, MoveBars)
+	board:AddTools('Size', 'Width, height and spacing', { { icon = 'resize', title = 'Bars', options = {
+		Option(settings, 'Width', 'barWidth', { min = 80, max = 400, step = 1 }),
+		Option(settings, 'Height', 'barHeight', { min = 10, max = 50, step = 1 }),
+		Option(settings, 'Spacing', 'spacing', { min = 0, max = 30, step = 1 }),
+	} } }, CDM.RefreshBuffBarSkin)
+	board:AddTools('Icon', 'Buff icon beside each bar', {
+		{ icon = 'resize', title = 'Icon', options = { Option(settings, 'Icon size', 'iconSize', { min = 12, max = 64, step = 1 }) } },
+		Toggle(settings, nil, 'showIcon'),
+	}, MoveBars)
+	board:AddTools('Colors', 'Bar, background and border', {
+		Kit.Color(settings, 'Bar color', 'barColor'),
+		Kit.Color(settings, 'Background', 'bgColor'),
+		Kit.Color(settings, 'Border', 'borderColor'),
+		{ title = 'Colors', options = { Option(settings, 'Border size', 'borderSize', BORDER_SIZE) } },
+	}, CDM.RefreshBuffBarSkin)
+	board:AddSwitch('Class color bar', function() return settings.useClassColor end, function(isOn)
+		settings.useClassColor = isOn
+		CDM.RefreshBuffBarSkin()
+	end, 'Fill the bars with your class color')
+	return board
+end
+
+local function BarTextBoard(ui, parent, width, settings)
+	local board = NewBoard(ui, parent, width, 'Text', 'Name, duration and stacks on each bar.')
+	board:AddTools('Name', 'Buff name on each bar', {
+		{ icon = 'text', title = 'Name', options = { Option(settings, 'Size', 'nameSize', BAR_TEXT_SIZE) } },
+		Toggle(settings, nil, 'showName'),
+	}, CDM.RefreshBuffBarSkin)
+	board:AddTools('Duration', 'Remaining time on each bar', {
+		{ icon = 'text', title = 'Duration', options = {
+			Option(settings, 'Position', 'durationPoint', { entries = POINTS }),
+			Option(settings, 'Size', 'durationSize', BAR_TEXT_SIZE),
+			Kit.Pixels(Option(settings, 'Horizontal', 'durationOffsetX', BAR_TEXT_OFFSET)),
+			Kit.Pixels(Option(settings, 'Vertical', 'durationOffsetY', BAR_TEXT_OFFSET)),
+		} },
+		Toggle(settings, nil, 'showDuration'),
+	}, CDM.RefreshBuffBarSkin)
+	board:AddTools('Stacks', 'Stack count on each bar', {
+		{ icon = 'text', title = 'Stacks', options = {
+			Kit.Color(settings, 'Stack color', 'stackColor'),
+			Option(settings, 'Attach to', 'stackAttach', { entries = STACK_ATTACH }),
+			Option(settings, 'Position', 'stackPoint', { entries = POINTS }),
+			Option(settings, 'Size', 'stackSize', BAR_TEXT_SIZE),
+			Kit.Pixels(Option(settings, 'Horizontal', 'stackOffsetX', BAR_TEXT_OFFSET)),
+			Kit.Pixels(Option(settings, 'Vertical', 'stackOffsetY', BAR_TEXT_OFFSET)),
+		} },
+		Toggle(settings, nil, 'showStacks'),
+	}, CDM.RefreshBuffBarSkin)
+	return board
+end
+
+local function BuffBarPane(ui, parent, width)
+	local settings = Settings().buffBars
+	return {
+		BarsBoard(ui, parent, width, settings),
+		BarTextBoard(ui, parent, width, settings),
+	}
+end
+
+local function WriteSnapshot(name)
+	local isSaved, result = CDM.Profiles.SaveSnapshot(name)
+	if not isSaved then return Failed('Snapshot not saved', result) end
+	snapshot = result
+	RebuildPane(rail)
+end
+
+local function SaveSnapshot(text)
+	local name = strtrim(text)
+	if name == '' then return end
+	if not CDM.Profiles.FindSnapshot(name) then return WriteSnapshot(name) end
+	Confirm({
+		title = 'Overwrite the snapshot',
+		message = name .. ' already exists. Overwrite it with your current setup?',
+		confirmText = 'Overwrite',
+		cancelText = 'Cancel',
+		onConfirm = function() WriteSnapshot(name) end,
+	})
+end
+
+local function ApplySnapshot(name)
+	local isBacked, backup = CDM.Profiles.AutoBackupSnapshot()
+	local isApplied, reason = CDM.Profiles.ApplySnapshot(name)
+	if not isApplied then return Failed('Snapshot not applied', reason) end
+	RebuildPane(rail)
+
+	local message = name .. ' is applied'
+	if isBacked then message = message .. ' and the previous layouts were saved as ' .. backup end
+	OfferReload('Snapshot applied', message .. '. Reload now to finish?')
+end
+
+local function ConfirmApply()
+	local name = snapshot
+	Confirm({
+		title = 'Apply the snapshot',
+		message = 'Replace your current Cooldown Manager layouts with ' .. name
+			.. '? A backup snapshot of the current layouts is saved first, and a reload is needed afterwards.',
+		confirmText = 'Apply',
+		cancelText = 'Cancel',
+		onConfirm = function() ApplySnapshot(name) end,
+	})
+end
+
+local function ConfirmDelete()
+	local name = snapshot
+	Confirm({
+		title = 'Delete the snapshot',
+		message = 'Delete ' .. name .. '?',
+		confirmText = 'Delete',
+		cancelText = 'Cancel',
+		onConfirm = function()
+			local isDeleted, reason = CDM.Profiles.DeleteSnapshot(name)
+			if not isDeleted then return Failed('Snapshot not deleted', reason) end
+			snapshot = nil
+			RebuildPane(rail)
+		end,
+	})
+end
+
+local function SnapshotEntries()
+	local entries = {}
+	for _, saved in ipairs(CDM.Profiles.GetSnapshots()) do
+		table.insert(entries, { value = saved.name, text = saved.class and saved.name .. ', ' .. saved.class or saved.name })
+	end
+	table.sort(entries, function(left, right) return left.value < right.value end)
+	return entries
+end
+
+local function SnapshotBoard(ui, parent, width)
+	local board = ui.Board(parent, width, {
+		title = 'Layouts',
+		description = 'Save, restore and share your Cooldown Manager setup.',
+	})
+	board:AddTools('New snapshot', 'Save your current layouts under a name, then press Enter', { {
+		kind = 'input',
+		width = SNAPSHOT_WIDTH,
+		placeholder = 'Snapshot name',
+		get = function() return '' end,
+		set = SaveSnapshot,
+	} })
+
+	local entries = SnapshotEntries()
+	if #entries == 0 then
+		board:AddRow('Saved snapshots', 'Nothing saved yet')
+		return board
+	end
+	if not snapshot or not CDM.Profiles.FindSnapshot(snapshot) then snapshot = entries[1].value end
+	board:AddTools('Saved snapshots', 'Apply a saved snapshot, or delete it', {
+		{ entries = entries, width = SNAPSHOT_WIDTH, get = function() return snapshot end, set = function(name) snapshot = name end },
+		{ text = 'Apply', onClick = ConfirmApply },
+		{
+			slot = 'erase',
+			icon = 'x',
+			size = Layout.ERASE_SIZE,
+			hover = 'danger',
+			tooltip = 'Delete this snapshot',
+			onClick = ConfirmDelete,
+		},
+	})
+	return board
+end
+
+local function AddLayouts(layoutString)
+	local isAdded, result = CDM.Profiles.ImportLayoutString(layoutString)
+	if not isAdded then return Failed('Layouts not added', result) end
+	RebuildPane(rail)
+	OfferReload('Layouts added', 'Added ' .. result .. ' layouts. Reload so everything picks them up?')
+end
+
+local function ReplaceLayouts(layoutString)
+	local isBacked, backup = CDM.Profiles.AutoBackupSnapshot()
+	local isReplaced, reason = CDM.Profiles.ApplyLayoutData(layoutString)
+	if not isReplaced then return Failed('Setup not replaced', reason) end
+	RebuildPane(rail)
+
+	local message = isBacked and 'Done, the previous layouts were saved as ' .. backup or 'Done'
+	OfferReload('Setup replaced', message .. '. Reload now to finish?')
+end
+
+local function ImportText(text)
+	local isValid, layoutString = CDM.Profiles.IsLayoutString(text)
+	if not isValid then return Failed('Not a layout string', 'That is not a Cooldown Manager layout string.') end
+	Confirm({
+		title = 'Import layouts',
+		message = 'Add the pasted layouts next to your current ones, or replace your whole setup with them?'
+			.. ' Replacing saves a backup snapshot first.',
+		confirmText = 'Add to mine',
+		laterText = 'Replace everything',
+		cancelText = 'Cancel',
+		onConfirm = function() AddLayouts(layoutString) end,
+		onLater = function() ReplaceLayouts(layoutString) end,
+	})
+end
+
+local function AskForImport()
+	Modals.Input({
+		parent = Kit.Window().frame,
+		title = 'Import layouts',
+		message = 'Paste the layout string.',
+		confirmText = 'Next',
+		onConfirm = ImportText,
+	})
+end
+
+local function ExportLayouts()
+	local text, reason
+	if exportChoice == ALL_LAYOUTS then
+		text, reason = CDM.Profiles.ExportCurrent()
+	else
+		text, reason = CDM.Profiles.ExportLayout(exportChoice)
+	end
+	if not text then return Failed('Nothing to export', reason) end
+	Modals.Copy({ parent = Kit.Window().frame, title = 'Layout string', text = text })
+end
+
+local function ExportEntries()
+	local entries, isKnown = { { value = ALL_LAYOUTS, text = 'Everything' } }, false
+	for _, layout in ipairs(CDM.Profiles.GetBlizzardLayouts()) do
+		if not layout.isDefault then
+			table.insert(entries, { value = layout.id, text = 'Only ' .. layout.name })
+			isKnown = isKnown or layout.id == exportChoice
+		end
+	end
+	if not isKnown then exportChoice = ALL_LAYOUTS end
+	return entries
+end
+
+local function ShareBoard(ui, parent, width)
+	local board = ui.Board(parent, width, {
+		title = 'Share',
+		description = 'Copy your setup as a string, or import one someone sent you.',
+	})
+	board:AddTools('Export', 'Which layouts go into the string', {
+		{
+			entries = ExportEntries(),
+			width = SNAPSHOT_WIDTH,
+			get = function() return exportChoice end,
+			set = function(layoutID) exportChoice = layoutID end,
+		},
+		{ text = 'Export', onClick = ExportLayouts },
+	})
+	board:AddTools('Import', 'Paste a layout string to add its layouts, or replace your whole setup with them', {
+		{ text = 'Import', onClick = AskForImport },
+	})
+	return board
+end
+
+local function LayoutsPane(ui, parent, width)
+	return {
+		SnapshotBoard(ui, parent, width),
+		ShareBoard(ui, parent, width),
+	}
+end
+
+local function IconsPane(_, parent, width)
+	local holder = CreateFrame('Frame', nil, parent)
+	holder:SetWidth(width)
+	local tab = Layout.ApplyContentMixin({
+		frame = holder,
+		child = holder,
+		width = width - Layout.DEFAULT_PADDING * 2,
+		y = 0,
+		topPadding = 0,
+	})
+	BUI.BuildCDMIconManagementTab(tab)
+	holder:SetHeight(math.abs(tab.y) + 8)
+	return { holder }
+end
+
+local PANES = {
+	general = GeneralPane,
+	layouts = LayoutsPane,
+	icons = IconsPane,
+	buffBars = BuffBarPane,
+}
+
+local function BuildPane(ui, _, parent, width, item, page)
+	if CustomBarsPage.Owns(item.id) then return CustomBarsPage.Pane(ui, parent, width, item, page) end
+	if PANES[item.id] then return PANES[item.id](ui, parent, width) end
+	return ViewerPane(ui, parent, width, VIEWERS[item.id])
+end
+
+local function WarnIfTurnedOff()
+	if GetCVar('cooldownViewerEnabled') == '1' then return end
+	local function TurnOn()
+		SetCVar('cooldownViewerEnabled', '1')
+	end
+	Confirm({
+		title = 'Cooldown Manager disabled',
+		message = 'The Blizzard Cooldown Manager is turned off and BluUI needs it. Enable it and reload?',
+		confirmText = 'Enable and reload',
+		laterText = 'Enable later',
+		cancelText = 'Close',
+		onLater = TurnOn,
+		onConfirm = function()
+			TurnOn()
+			BUI.Reload()
+		end,
+	})
+end
+
+local function BuildRail(tab, isEnabled)
+	local spec = {
+		title = 'Cooldown Manager',
+		placeholder = 'Search cooldown manager...',
+		tabs = TABS,
+		rail = { groups = { RAIL_GROUPS[1], RAIL_GROUPS[2], CustomBarsPage.RailGroup(isEnabled) }, selected = selected },
+		disabled = function() return not isEnabled end,
+		build = BuildPane,
+		tools = { {
+			icon = 'enable',
+			tooltip = 'Turn the cooldown manager module on or off, needs a reload',
+			get = function() return BUI.IsModuleEnabled('cdm') end,
+			set = function(isOn) BUI.ModulesPage.ConfirmReload('cdm', isOn, Repaint) end,
+		} },
+	}
+	if isEnabled then spec.preview = { height = 150, build = BuildPreview } end
+	return Layout.RailPage(tab, { window = Kit.Window() }, spec)
+end
+
+local function SelectPane(self, id)
+	selected = id
+	if CustomBarsPage.Owns(id) then CustomBarsPage.Select(id) end
+	self:ShowPane(id)
+	Repaint()
+	RefreshPreview()
 end
 
 BUI.PageEngine.RegisterPage('cdm', {
@@ -1309,77 +1510,37 @@ BUI.PageEngine.RegisterPage('cdm', {
 	buttonText = 'CDM',
 	icon = 'wheel',
 	OnBuild = function(pageFrame)
+		local page, isEnabled = Layout.Page(pageFrame, PAGE_WIDTH), BUI.IsModuleEnabled('cdm')
 		fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
-		local page = Layout.Page(pageFrame, PAGE_WIDTH)
-		local tab = page:GetTab(1)
-		local enabled = BUI.IsModuleEnabled('cdm')
 		CustomBarsPage.Prepare(fonts)
-		if enabled then
-			CDM().Initialize()
+		if isEnabled then
+			CDM.Initialize()
 			HookRefreshers()
 		end
+
 		if CustomBarsPage.Owns(selected) then selected = CustomBarsPage.ActiveID() end
-		local rail
-		rail = Layout.RailPage(tab, { window = Window() }, {
-			title = 'Cooldown Manager',
-			placeholder = 'Search cooldown manager...',
-			tabs = TABS,
-			tools = {
-				{ icon = 'enable', tooltip = 'Turn the cooldown manager module on or off, needs a reload', get = function() return BUI.IsModuleEnabled('cdm') end, set = function(value)
-					BUI.ModulesPage.ConfirmReload('cdm', value, Repaint)
-				end },
-			},
-			preview = enabled and { height = PREVIEW_HEIGHT, build = function(band, kit) preview = BuildPreview(band, kit) end } or nil,
-			rail = { groups = RailGroups(enabled), selected = selected },
-			disabled = function() return not enabled end,
-			build = Panes,
-		})
-		if not enabled then
-			page:AutoRefresh()
-			return
-		end
-		railPage = rail
-		local Select = rail.Select
-		function rail:Select(id)
-			selected = id
-			if CustomBarsPage.Owns(id) then CustomBarsPage.Select(id) end
-			Select(self, id)
-			Repaint()
+		rail = BuildRail(page:GetTab(1), isEnabled)
+		if isEnabled then
+			rail.ShowPane, rail.Select = rail.Select, SelectPane
+			pageFrame._page = rail.adapter
+			BUI.OnModuleChange('cdmBuffsPreview', Repaint)
+			BUI.OnModuleChange('cdmGlowPreview', Repaint)
+			WarnIfTurnedOff()
 			RefreshPreview()
 		end
-		pageFrame._page = rail.adapter
-		BUI.OnModuleChange('cdmBuffsPreview', Repaint)
-		BUI.OnModuleChange('cdmGlowPreview', Repaint)
-		if GetCVar('cooldownViewerEnabled') ~= '1' then
-			Modals.Confirm({
-				parent = Window().frame,
-				title = 'Cooldown Manager disabled',
-				message = 'The Blizzard Cooldown Manager is turned off and BluUI needs it. Enable it and reload?',
-				confirmText = 'Enable and reload', laterText = 'Enable later', cancelText = 'Close',
-				onConfirm = function()
-					SetCVar('cooldownViewerEnabled', '1')
-					BUI.Reload()
-				end,
-				onLater = function() SetCVar('cooldownViewerEnabled', '1') end,
-			})
-		end
-		RefreshPreview()
 		page:AutoRefresh()
 	end,
 	OnHide = function()
-		local module = BUI.CDM
-		if module.state.buffsPreview and module.state.buffsPreview:IsShown() then module.HideBuffsPreview() end
-		if module.glowPreview and module.glowPreview:IsShown() then module.HideGlowPreview() end
-		if module.IsBuffBarPreviewShown() then module.HideBuffBarPreview() end
+		CDM.HideBuffsPreview()
+		if IsGlowShown() then CDM.HideGlowPreview() end
+		CDM.HideBuffBarPreview()
 	end,
 })
 
 local function RefreshIfOpen()
 	if BUI.PageEngine.GetCurrentPage() ~= 'cdm' then return end
-	local module = BUI.CDM
-	if module._emStatusRefresh then module._emStatusRefresh() end
-	if not module._iconListRefreshers then return end
-	for _, callback in pairs(module._iconListRefreshers) do callback() end
+	RefreshEditMode()
+	BUI.RefreshCDMIconLists()
 end
 
 local RefreshSoon = BUI.Dispatcher.NewDelayed(RefreshIfOpen, 0.3)
