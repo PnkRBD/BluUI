@@ -170,7 +170,8 @@ local ENTRIES = {
 
 	{ label = 'Cursor size', page = 'cursor', keywords = 'cursor ring circle enable size diameter' },
 	{ label = 'Show the rings', page = 'cursor', keywords = 'cursor visibility only in combat always hide show' },
-	{ label = 'Rings', page = 'cursor', panel = 'Rings', keywords = 'cursor ring main inner outer behavior color size offset layer click gcd cast' },
+	{ label = 'Rings', page = 'cursor', panel = 'Rings', keywords = 'cursor ring main inner outer behavior color size offset layer click gcd cast shape line brackets dashes double fade thickness thin thick' },
+	{ label = 'Rings touch', page = 'cursor', keywords = 'cursor ring touching gap overlap against main inner outer pixel perfect' },
 
 	{ label = 'Cooldown Announcer', page = 'auras', tab = 1, panel = 'General', keywords = 'cd announcer cooldown countdown ready alert tts speak' },
 	{ label = 'Announcements', page = 'cdAnnouncer', tab = 1, panel = 'Announcer', keywords = 'cooldown announcer font growth position color anchor' },
