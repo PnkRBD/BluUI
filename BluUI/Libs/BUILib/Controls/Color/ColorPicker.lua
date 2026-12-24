@@ -725,6 +725,7 @@ end
 
 local function BuildPicker()
 	picker = Mixin(CreateFrame('Frame', 'BUILibColorPicker', UIParent), Picker)
+	BUILib.Float(picker)
 	picker.valueBoxes = {}
 	picker.sections = {}
 	picker:SetWidth(WIDTH)

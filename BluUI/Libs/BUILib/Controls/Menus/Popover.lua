@@ -59,6 +59,7 @@ function Controls.Popover(options)
 		border = options.border,
 		size = { options.width, options.height + TITLE_HEIGHT + PADDING * 2 },
 	}).frame
+	BUILib.Float(frame)
 	frame.anchor = anchor
 	Widget.LiftAbove(frame, anchor)
 	Widget.MatchScale(frame, anchor)

@@ -42,6 +42,27 @@ function BUILib.ShadowText(region, offset, alpha)
 	BUILib.WriteFont(region, region:GetFont())
 end
 
+-- photo mode moves these somewhere the hidden interface can't take them along
+local floating = setmetatable({}, { __mode = 'k' })
+local screen = UIParent
+
+local function MoveToScreen(frame)
+	local strata, level = frame:GetFrameStrata(), frame:GetFrameLevel()
+	frame:SetParent(screen)
+	frame:SetFrameStrata(strata)
+	frame:SetFrameLevel(level)
+end
+
+function BUILib.Float(frame)
+	floating[frame] = true
+	if screen ~= UIParent then MoveToScreen(frame) end
+end
+
+function BUILib.SetScreen(parent)
+	screen = parent
+	for frame in pairs(floating) do MoveToScreen(frame) end
+end
+
 function BUILib.SetPopupParent(frame)
 	BUILib.popupStrata = frame:GetFrameStrata()
 	BUILib.popupLevel = frame:GetFrameLevel()
