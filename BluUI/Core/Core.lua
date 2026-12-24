@@ -229,7 +229,6 @@ function Addon:OnEnable()
 	BUI.Pixel.Sync()
 	BUI.ApplyScale()
 	BUI.BUILibClient.SetFont(BUI.WindowFont())
-	BUI.BUILibClient.bodyFont = BUI.GetGlobalFont()
 
 	StartModules()
 	BUI.ReassertBUILib()

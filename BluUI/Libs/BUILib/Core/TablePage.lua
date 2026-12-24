@@ -567,7 +567,7 @@ Layout.ExtendKit(function(kit, window)
 	function kit.EditBox(parent)
 		local edit = CreateFrame('EditBox', nil, parent)
 		edit:SetAutoFocus(false)
-		BUILib.WriteFont(edit, window.font, 12, '')
+		BUILib.WriteFont(edit, BUILib.Font, 12, '')
 		window:Paint(edit, 'text')
 		return window:SetFontRole(edit, 'control')
 	end
