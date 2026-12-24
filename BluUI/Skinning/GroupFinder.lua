@@ -65,9 +65,18 @@ local function ShellBox(box)
 	Shell(box)
 end
 
+local function NoticeText(popup)
+	for _, region in ipairs({ popup:GetRegions() }) do
+		if region:IsObjectType('FontString') then Painter.Text(region, 'skinTitle') end
+	end
+end
+
+-- Blizzard's text is black for the parchment, and the page shows through our normal fill
 local function Notice(popup)
 	FadeRegions(popup)
 	Shell(popup)
+	BUILib.Skin.SetShellFill(popup, Skin.PALETTE.menu)
+	NoticeText(popup)
 	Button(popup.Leave)
 end
 
@@ -607,6 +616,8 @@ local function InstallPvp()
 	Hook('HonorFrameSpecificList_Update', function() BattlegroundRows(HonorFrame.SpecificScrollBox) end)
 	Hook('PVPQueueFrame_SelectButton', OnPvpButtonPicked)
 	Hook(PVPSpecificTrainingGroundButtonMixin, 'Initialize', BattlegroundRow)
+	-- the description lines only get made on show
+	PVPQueueFrame.NewSeasonPopup:HookScript('OnShow', context.Guard(NoticeText))
 end
 
 local function DungeonIconArt(dungeon)
@@ -657,6 +668,7 @@ local function SkinChallenges(frame)
 	FadeArt(ChallengesFrameInset)
 	OnChallengesUpdated(frame)
 	Notice(frame.SeasonChangeNoticeFrame)
+	frame.SeasonChangeNoticeFrame:SetAllPoints(ChallengesFrameInset)
 	if ChallengesKeystoneFrame:IsShown() then Keystone(ChallengesKeystoneFrame) end
 end
 
