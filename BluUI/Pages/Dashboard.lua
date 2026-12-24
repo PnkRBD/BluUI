@@ -1274,7 +1274,9 @@ local function BuildTop(pageFrame, characters, OnSelect, OpenPainting)
 	tabs[2]:SetPoint('RIGHT', optionsCog, 'LEFT', -TOP.gap, 0)
 	tabs[1]:SetPoint('RIGHT', tabs[2], 'LEFT', -TOP.gap, 0)
 	ApplySettings()
-	Select(GetSettings().startPage)
+
+	-- every time the page opens, not just the first
+	return function() Select(GetSettings().startPage) end
 end
 
 local pending = {}
@@ -1295,7 +1297,7 @@ local function BuildDashboard(pageFrame)
 	characters:Hide()
 	characters:SetPoint('TOPLEFT', 0, -TOP.height)
 	characters:SetPoint('BOTTOMRIGHT')
-	BuildTop(pageFrame, characters, function(index)
+	local OpenStartPage = BuildTop(pageFrame, characters, function(index)
 		overview:SetShown(index == 1)
 		characters:SetShown(index == 2)
 	end, function(key) overview:Open(overview[key]) end)
@@ -1320,6 +1322,7 @@ local function BuildDashboard(pageFrame)
 
 	local sessionTicker
 	pageFrame:SetScript('OnShow', function(self)
+		OpenStartPage()
 		for event in pairs(refreshes) do self:RegisterEvent(event) end
 		C_MythicPlus.RequestMapInfo()
 		RequestRaidInfo()
