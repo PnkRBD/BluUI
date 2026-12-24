@@ -90,13 +90,9 @@ local function WriteTheme(profile, look)
 	for index, place in ipairs(LookPlaces(profile)) do place[1][place[2]] = CopyValue(look[index]) end
 end
 
-local function WriteScale(profile, look)
-	if look.scale then profile.uiScale.scale = look.scale end
-end
-
 local function RestoreLook()
 	WriteTheme(BUI.GetDB(), session.openingLook)
-	WriteScale(BUI.GetDB(), session.openingLook)
+	BUI.GetDB().uiScale.scale = session.openingLook.scale
 end
 
 local function ProfileExists(name)
@@ -118,7 +114,7 @@ local function CommitProfile()
 	BUI._suppressProfileCallback = nil
 
 	if session.visited.theme then WriteTheme(BUI.GetDB(), look) end
-	if session.visited.scale then WriteScale(BUI.GetDB(), look) end
+	if session.visited.scale and look.scale then BUI.GetDB().uiScale.scale = look.scale end
 end
 
 local function RestoreOpeningLook()
