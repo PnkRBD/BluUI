@@ -953,8 +953,6 @@ end
 Layout.ExtendKit(function(kit)
 	function kit.Board(parent, width, spec)
 		local board = setmetatable(kit.Section(parent, width, spec), Board)
-		-- the reset links ask for it
-		board.stacked = true
 		board.compact = spec.compact
 		board.striped = spec.striped ~= false
 		board.dragRow = spec.dragRow or (spec.compact and ROW.compact or ROW.height)

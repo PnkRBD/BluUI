@@ -1887,7 +1887,7 @@ do
 	end
 
 	local function PanelBoard(ui, parent, width)
-		local board = ui.Board(parent, width, { stacked = true, title = 'Panel', description = 'The panel behind the chat dock: font, background, border, edit box and where it sits.' })
+		local board = ui.Board(parent, width, { title = 'Panel', description = 'The panel behind the chat dock: font, background, border, edit box and where it sits.' })
 		board:AddTools('Font', 'Typeface, message and edit box size, outline and shadow', {
 			Choice(nil, 'font', BUI.BuildFontDropdownItems(GLOBAL_OPTION)),
 			Cog('Sizes, outline and shadow', 'Font', {
@@ -1918,7 +1918,7 @@ do
 	end
 
 	local function TabsBoard(ui, parent, width)
-		local board = ui.Board(parent, width, { stacked = true, title = 'Tabs', description = 'The chat tabs along the top of the panel.' })
+		local board = ui.Board(parent, width, { title = 'Tabs', description = 'The chat tabs along the top of the panel.' })
 		board:AddTools('Style', 'Tab look, font and names', {
 			Choice(nil, 'tabStyle', TAB_STYLES),
 			Cog('Font and names', 'Tabs', {
@@ -1944,7 +1944,7 @@ do
 	end
 
 	local function ButtonsBoard(ui, parent, width)
-		local board = ui.Board(parent, width, { stacked = true, title = 'Chat buttons', description = 'Settings, copy, lock and the ones the game adds.' })
+		local board = ui.Board(parent, width, { title = 'Chat buttons', description = 'Settings, copy, lock and the ones the game adds.' })
 		board:AddTools('Button spot', 'Where the chat buttons sit', { Choice(nil, 'buttonSpot', BUTTON_SPOTS) }, ApplySettings)
 		board:AddSwitch('Copy chat button', Reader('showCopyButton'), WriterAndApply('showCopyButton'))
 		board:AddSwitch('Hide menu and social buttons', Reader('hideButtons'), WriterAndApply('hideButtons'))
@@ -1967,7 +1967,7 @@ do
 	end
 
 	local function MessagesBoard(ui, parent, width)
-		local board = ui.Board(parent, width, { stacked = true, title = 'Messages', description = 'What each line shows, fading and history.' })
+		local board = ui.Board(parent, width, { title = 'Messages', description = 'What each line shows, fading and history.' })
 		board:AddSwitch('Timestamps', Reader('timestamps'), WriterAndApply('timestamps'), 'The time in front of each line')
 		board:AddSwitch('Clickable links', Reader('urlCopy'), Writer('urlCopy'), 'Turn web addresses into links you can copy')
 		board:AddSwitch('Link tooltips', Reader('hoverTooltips'), Writer('hoverTooltips'), 'Tooltips when hovering links')
