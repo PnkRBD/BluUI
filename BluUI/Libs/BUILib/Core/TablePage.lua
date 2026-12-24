@@ -796,7 +796,7 @@ function Section:AddTitleLink(link)
 	if self.buttons[1] then
 		link:SetPoint('RIGHT', self.buttons[1], 'LEFT', -SECTION.buttonGap, 0)
 	else
-		link:SetPoint('TOPRIGHT', 0, -(SECTION.pad + SECTION.titleDrop))
+		link:SetPoint('RIGHT', self.strip)
 	end
 	link:HookScript('OnShow', function() EndTitleLine(self) end)
 	link:HookScript('OnHide', function() EndTitleLine(self) end)
