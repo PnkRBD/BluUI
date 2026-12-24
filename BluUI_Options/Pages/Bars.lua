@@ -1,20 +1,16 @@
 local BUI = BluUI
-local BUILib = BluUI.BUILibClient
+local BUILib = BUI.BUILibClient
 local Layout, Theme = BUILib.Layout, BUILib.Theme
 local CastBar = BUI.CastBar
 local Pixel = BUI.Pixel
 
 local PAGE_WIDTH = 960
-local PREVIEW_HEIGHT = 110
-local PREVIEW_ROOM = 120
 local MENU_WIDTH = 160
-local ICON_SIZE = 24
 local NAME_WIDTH = 300
-local INPUT_WIDTH = 260
-local ERASE_SIZE = BUILib.Layout.ERASE_SIZE
+local SEARCH_WIDTH = 260
 local ERASE_INSET = 18
-local TOOL_GAP = 12
-local TEXT_OFFSET_RANGE = 100
+local TEXT_OFFSET = { min = -100, max = 100, step = 1 }
+local LINE_WIDTH = { min = 1, max = 6, step = 1 }
 
 local UNITS = { 'player', 'target', 'focus' }
 local RAIL_GROUPS = {
@@ -30,33 +26,104 @@ local STAGE_LAYERS = {
 	{ value = 'foreground', text = 'Bar fill' },
 }
 
+local Kit = BUI.OptionsKit
+local Option, Toggle, OnUnlessOff, Color = Kit.Option, Kit.Toggle, Kit.OnUnlessOff, Kit.Color
 local selectedUnit = 'player'
 local preview
 local fonts, textures
 
-local Kit = BUI.OptionsKit
-local Window, Repaint, Option, Toggle, OnUnlessOff, Color = Kit.Window, Kit.Repaint, Kit.Option, Kit.Toggle, Kit.OnUnlessOff, Kit.Color
+local function Selected()
+	return CastBar.GetSettings(selectedUnit)
+end
 
-local function Settings(unit)
-	return CastBar.GetSettings(unit or selectedUnit)
+local function PreviewBar(band)
+	local stage = CreateFrame('Frame', nil, band)
+	stage:SetAllPoints()
+	stage:SetClipsChildren(true)
+
+	local bar = CreateFrame('StatusBar', nil, stage)
+	bar:SetPoint('CENTER')
+	bar:SetMinMaxValues(0, 1)
+	bar:SetValue(0.65)
+	bar.background = bar:CreateTexture(nil, 'BACKGROUND')
+	bar.background:SetAllPoints()
+
+	bar.iconBox = CreateFrame('Frame', nil, stage)
+	bar.iconBox:SetPoint('RIGHT', bar, 'LEFT', -2, 0)
+	local icon = bar.iconBox:CreateTexture(nil, 'ARTWORK')
+	icon:SetAllPoints()
+	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	icon:SetTexture(136048)
+
+	bar.name = bar:CreateFontString(nil, 'OVERLAY')
+	bar.time = bar:CreateFontString(nil, 'OVERLAY')
+	return bar
+end
+
+local function PaintPreviewBar(settings)
+	local texture = BUI.Tools.ResolveBarTexture(settings.texture)
+	preview:SetStatusBarTexture(texture)
+	preview.background:SetTexture(texture)
+	preview:SetSize(math.min(settings.width, PAGE_WIDTH - 120), settings.height)
+
+	local red, green, blue
+	if settings.useClassColor then red, green, blue = BUI.Tools.GetUnitClassColor('player') end
+	if red then
+		preview:SetStatusBarColor(red, green, blue, 1)
+	else
+		preview:SetStatusBarColor(unpack(settings.barColor))
+	end
+	preview.background:SetVertexColor(unpack(settings.bgColor))
+
+	local border = settings.borderColor
+	Pixel.ApplyBorder(preview, settings.borderSize, border[1], border[2], border[3], border[4] or 1)
 end
 
 local function RefreshPreview()
-	if preview then preview:Update() end
+	local settings = Selected()
+	PaintPreviewBar(settings)
+
+	local iconBox = preview.iconBox
+	iconBox:SetShown(settings.showIcon == true)
+	iconBox:SetSize(settings.height, settings.height)
+
+	-- it sets the fonts, so this goes before any text
+	CastBar.StyleText(preview, preview.name, preview.time, settings)
+	preview.name:SetText('Bloodlust')
+	preview.time:SetText('1.4')
+	preview.name:SetShown(settings.showSpellName)
+	preview.time:SetShown(settings.showTimer)
 end
 
 local function Apply()
-	local unitFrames = BUI.UnitFrames
 	for _, unit in ipairs(UNITS) do
-		local frame = unitFrames[unit]
+		local frame = BUI.UnitFrames[unit]
 		if frame then CastBar.Apply(frame) end
 	end
 	RefreshPreview()
 end
 
-local function TextTools(settings, unit)
+local function Switch(board, settings, label, key, tip)
+	board:AddSwitch(label, function() return settings[key] == true end, function(value)
+		settings[key] = value
+		Apply()
+	end, tip)
+end
+
+local function NameLength(settings)
+	return {
+		label = 'Name length, 0 for no limit',
+		min = 0,
+		max = 30,
+		step = 1,
+		get = function() return settings.spellNameMaxLength or 0 end,
+		set = function(value) settings.spellNameMaxLength = value > 0 and value or nil end,
+	}
+end
+
+local function TextOptions(settings, unit)
 	local options = {
-		{ label = 'Font', entries = fonts, width = MENU_WIDTH, get = function() return settings.font end, set = function(value) settings.font = value end },
+		Option(settings, 'Font', 'font', { entries = fonts, width = MENU_WIDTH }),
 		Color(settings, 'Text color', 'textColor'),
 		Option(settings, 'Text size', 'textSize', { min = 8, max = 24, step = 1 }),
 		Toggle(settings, 'Show timer', 'showTimer'),
@@ -64,42 +131,29 @@ local function TextTools(settings, unit)
 		OnUnlessOff(settings, 'Countdown', 'countdown'),
 		Toggle(settings, 'Show spell name', 'showSpellName'),
 		Toggle(settings, 'Show cast target', 'showCastTarget'),
-		{ label = 'Name length, 0 for no limit', min = 0, max = 30, step = 1, get = function() return settings.spellNameMaxLength or 0 end, set = function(value) settings.spellNameMaxLength = value > 0 and value or nil end },
+		NameLength(settings),
 		Option(settings, 'Text strata', 'textStrata', { entries = BUI.C.STRATA_OPTIONS }),
 	}
 	if unit == 'player' then
-		options[#options + 1] = Toggle(settings, 'Show latency', 'showLatency')
-		options[#options + 1] = Color(settings, 'Latency color', 'latencyColor')
+		table.insert(options, Toggle(settings, 'Show latency', 'showLatency'))
+		table.insert(options, Color(settings, 'Latency color', 'latencyColor'))
 	end
-	return {
-		Kit.Position({
-			Kit.Pixels(Option(settings, 'Horizontal', 'textOffsetX', { min = -TEXT_OFFSET_RANGE, max = TEXT_OFFSET_RANGE, step = 1 })),
-			Kit.Pixels(Option(settings, 'Vertical', 'textOffsetY', { min = -TEXT_OFFSET_RANGE, max = TEXT_OFFSET_RANGE, step = 1 })),
-		}),
-		{ icon = 'text', title = 'Text', options = options },
-	}
+	return options
 end
 
 local function BarBoard(ui, parent, width, unit)
-	local settings = Settings(unit)
+	local settings = CastBar.GetSettings(unit)
 	local board = ui.Board(parent, width, {
-		stacked = true,
 		title = TITLES[unit],
 		description = 'Size, colors, texture and text. Unlock it with the eye in the header to drag it, right-click it to lock it again.',
 	})
-	board:AddSwitch('Class color', function() return settings.useClassColor == true end, function(value)
-		settings.useClassColor = value
-		Apply()
-	end, 'Color the bar by your class instead of the bar color')
-	board:AddSwitch('Spell icon', function() return settings.showIcon == true end, function(value)
-		settings.showIcon = value
-		Apply()
-	end, 'The spell icon beside the bar')
+	Switch(board, settings, 'Class color', 'useClassColor', 'Color the bar by your class instead of the bar color')
+	Switch(board, settings, 'Spell icon', 'showIcon', 'The spell icon beside the bar')
 	board:AddTools('Bar', 'Colors, texture, size and position', {
 		Color(settings, 'Bar color', 'barColor'),
 		Color(settings, 'Border color', 'borderColor'),
 		Color(settings, 'Background color', 'bgColor'),
-		{ entries = textures, width = MENU_WIDTH, get = function() return settings.texture end, set = function(value) settings.texture = value end },
+		Kit.Menu(settings, 'texture', textures, MENU_WIDTH),
 		{ title = 'Bar', options = {
 			Option(settings, 'Width', 'width', { min = 100, max = 500, step = 1 }),
 			Option(settings, 'Height', 'height', { min = 4, max = 50, step = 1 }),
@@ -108,26 +162,42 @@ local function BarBoard(ui, parent, width, unit)
 		} },
 		BUI.PositionTool(settings, { matchWidth = true }),
 	}, Apply)
-	board:AddTools('Text', 'Font, color and what the bar shows', TextTools(settings, unit), Apply)
+	board:AddTools('Text', 'Font, color and what the bar shows', {
+		Kit.Position({
+			Kit.Pixels(Option(settings, 'Horizontal', 'textOffsetX', TEXT_OFFSET)),
+			Kit.Pixels(Option(settings, 'Vertical', 'textOffsetY', TEXT_OFFSET)),
+		}),
+		{ icon = 'text', title = 'Text', options = TextOptions(settings, unit) },
+	}, Apply)
 	board:AddTools('Channel ticks', 'Tick marks on channeled casts', {
 		Color(settings, 'Tick color', 'channelTickColor'),
-		{ title = 'Channel ticks', options = { Option(settings, 'Tick width', 'channelTickWidth', { min = 1, max = 6, step = 1 }) } },
+		{ title = 'Channel ticks', options = { Option(settings, 'Tick width', 'channelTickWidth', LINE_WIDTH) } },
 		Toggle(settings, nil, 'channelTicks'),
 	}, Apply)
 	return board
 end
 
 local function PreviewEye(unit)
-	return { icon = 'eye', tooltip = 'Preview the ready line and the voice lines', get = function() return CastBar.IsPreviewingInterrupt(unit) end, set = function(value)
+	return Kit.Eye('Preview the ready line and the voice lines', function()
+		return CastBar.IsPreviewingInterrupt(unit)
+	end, function(value)
 		if value then CastBar.PreviewInterrupt(unit) else CastBar.StopInterruptPreview(unit) end
-		Repaint()
-	end }
+	end)
+end
+
+local function SpokenText(settings, label, key, words)
+	return {
+		label = label,
+		kind = 'input',
+		placeholder = words,
+		get = function() return settings[key] end,
+		set = function(text) settings[key] = text ~= '' and text or words end,
+	}
 end
 
 local function InterruptsBoard(ui, parent, width, unit)
-	local settings = Settings(unit)
+	local settings = CastBar.GetSettings(unit)
 	local board = ui.Board(parent, width, {
-		stacked = true,
 		title = 'Interrupts',
 		description = 'Color the bar by whether you can kick the cast, mark when your kick is back, and hear about it.',
 	})
@@ -140,7 +210,7 @@ local function InterruptsBoard(ui, parent, width, unit)
 	board:AddTools('Ready line', 'Line marking when your kick is back up', {
 		Color(settings, 'Line color', 'interruptTickColor'),
 		{ title = 'Ready line', options = {
-			Option(settings, 'Line width', 'interruptTickWidth', { min = 1, max = 6, step = 1 }),
+			Option(settings, 'Line width', 'interruptTickWidth', LINE_WIDTH),
 			OnUnlessOff(settings, 'Show interrupt window', 'interruptWindow'),
 		} },
 		PreviewEye(unit),
@@ -149,9 +219,9 @@ local function InterruptsBoard(ui, parent, width, unit)
 	board:AddTools('Interrupt voice', 'Spoken alerts when your kick is ready, or will be before the cast ends', {
 		{ title = 'Interrupt voice', options = {
 			Toggle(settings, 'Kick ready', 'interruptTTS'),
-			{ label = 'Ready text', kind = 'input', placeholder = 'Kick', get = function() return settings.interruptTTSText end, set = function(text) settings.interruptTTSText = text ~= '' and text or 'Kick' end },
+			SpokenText(settings, 'Ready text', 'interruptTTSText', 'Kick'),
 			Toggle(settings, 'Kick soon', 'interruptTTSSoon'),
-			{ label = 'Soon text', kind = 'input', placeholder = 'Kick soon', get = function() return settings.interruptTTSSoonText end, set = function(text) settings.interruptTTSSoonText = text ~= '' and text or 'Kick soon' end },
+			SpokenText(settings, 'Soon text', 'interruptTTSSoonText', 'Kick soon'),
 			Option(settings, 'Soon lead in seconds', 'interruptTTSSoonWindow', { min = 1, max = 10, step = 0.5 }),
 		} },
 		PreviewEye(unit),
@@ -159,157 +229,134 @@ local function InterruptsBoard(ui, parent, width, unit)
 	return board
 end
 
-local function EmpowerBoard(ui, parent, width)
-	local settings = Settings('player')
-	local base = settings.barColor
+local function StageTools(settings)
+	-- nobody has any until they come here
+	local colors, tools = settings.stageColors, {}
 	for stage = 1, 4 do
-		settings.stageColors[stage] = settings.stageColors[stage] or { base[1], base[2], base[3], base[4] }
+		colors[stage] = colors[stage] or CopyTable(settings.barColor)
+		tools[stage] = Color(colors, nil, stage, { tooltip = 'Stage ' .. stage })
 	end
+
+	table.insert(tools, {
+		entries = STAGE_LAYERS,
+		width = MENU_WIDTH,
+		get = function() return settings.stageColorBackground ~= false and 'background' or 'foreground' end,
+		set = function(value) settings.stageColorBackground = value == 'background' end,
+	})
+	table.insert(tools, Toggle(settings, nil, 'stageColorsEnabled'))
+	return tools
+end
+
+local function EmpowerBoard(ui, parent, width)
+	local settings = CastBar.GetSettings('player')
 	local board = ui.Board(parent, width, {
-		stacked = true,
 		title = 'Empowered casts',
 		description = 'Stage lines and per-stage tints for empowered spells.',
 	})
 	board:AddTools('Stage pips', 'Lines splitting the empower stages', {
 		Color(settings, 'Pip color', 'pipColor'),
 		{ title = 'Stage pips', options = {
-			Option(settings, 'Line width', 'pipWidth', { min = 1, max = 6, step = 1 }),
+			Option(settings, 'Line width', 'pipWidth', LINE_WIDTH),
 			OnUnlessOff(settings, 'Glow', 'pipGlow'),
 		} },
 	}, Apply)
-	local stages = {}
-	for stage = 1, 4 do
-		stages[stage] = {
-			kind = 'swatch', tooltip = 'Stage ' .. stage, opacity = true,
-			get = function()
-				local color = settings.stageColors[stage]
-				return color[1], color[2], color[3], color[4] or 1
-			end,
-			set = function(red, green, blue, alpha) settings.stageColors[stage] = { red, green, blue, alpha } end,
-		}
-	end
-	stages[#stages + 1] = { entries = STAGE_LAYERS, width = MENU_WIDTH,
-		get = function() return settings.stageColorBackground ~= false and 'background' or 'foreground' end,
-		set = function(value) settings.stageColorBackground = value == 'background' end }
-	stages[#stages + 1] = Toggle(settings, nil, 'stageColorsEnabled')
-	board:AddTools('Stage colors', 'Tint the bar per empower stage', stages, Apply)
+	board:AddTools('Stage colors', 'Tint the bar per empower stage', StageTools(settings), Apply)
 	return board
 end
 
+local function ColoredSpells(settings)
+	local spells = {}
+	for spellID in pairs(settings.spellColors) do
+		local icon, name = BUI.Lookup.GetSpellInfo(spellID)
+		table.insert(spells, { id = spellID, icon = icon, name = name or ('Spell ' .. spellID) })
+	end
+	table.sort(spells, function(left, right) return left.name < right.name end)
+	return spells
+end
+
+local function SpellRow(ui, section, colors, spell, page)
+	local row = section:AddRow(spell.name)
+	local icon = row:CreateTexture(nil, 'ARTWORK')
+	icon:SetSize(24, 24)
+	icon:SetPoint('LEFT', ui.AVATAR_X, 0)
+	icon:SetTexture(spell.icon)
+	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	ui.RowTitle(row, spell.name, 'Spell ' .. spell.id, ui.NAME_X, NAME_WIDTH)
+
+	local remove = ui.IconButton(row, 'x', 'Remove ' .. spell.name, function()
+		colors[spell.id] = nil
+		Apply()
+		page:RebuildCurrent()
+	end, 'danger', Layout.ERASE_SIZE)
+	remove:SetPoint('RIGHT', -ERASE_INSET, 0)
+
+	local swatch = ui.Tool(row, Color(colors, nil, spell.id, { tooltip = 'Bar color for ' .. spell.name }), Apply)
+	swatch:SetPoint('RIGHT', -(ERASE_INSET + Layout.ERASE_SIZE + 12), 0)
+end
+
 local function SpellColorsSection(ui, parent, width, unit, page)
-	local settings = Settings(unit)
+	local settings = CastBar.GetSettings(unit)
 	local section = ui.Section(parent, width, {
-		stacked = true,
 		title = 'Custom spell colors',
 		description = 'Give particular spells their own bar color. Type a name, paste an ID or a link, then press Enter.',
 		columns = { { 'Spell', ui.AVATAR_X } },
 	})
-	local function Add(spellID)
-		local red, green, blue = Theme.GetAccent()
-		settings.spellColors[spellID] = settings.spellColors[spellID] or { red, green, blue, 1 }
-		Apply()
-		page:RebuildCurrent()
-	end
-	local toggleRow = section:AddRow('use custom spell colors')
-	ui.RowTitle(toggleRow, 'Use custom colors', 'Off keeps every cast on the bar color', ui.AVATAR_X, NAME_WIDTH)
-	ui.Switch(toggleRow, function() return settings.useSpellColors == true end, function(value)
+
+	local switchRow = section:AddRow('use custom spell colors')
+	ui.RowTitle(switchRow, 'Use custom colors', 'Off keeps every cast on the bar color', ui.AVATAR_X, NAME_WIDTH)
+	local switch = ui.Switch(switchRow, function() return settings.useSpellColors == true end, function(value)
 		settings.useSpellColors = value
 		Apply()
-	end):SetPoint('RIGHT', -ui.ROW_INSET, 0)
+	end)
+	switch:SetPoint('RIGHT', -ui.ROW_INSET, 0)
+
 	local addRow = section:AddRow('add a spell')
 	ui.RowTitle(addRow, 'Add a spell', 'Name, ID or spell link', ui.AVATAR_X, NAME_WIDTH)
-	BUI.SpellSearch(ui, addRow, INPUT_WIDTH, { spellsOnly = true, onPick = function(hit) Add(hit.id) end }):SetPoint('RIGHT', -ui.ROW_INSET, 0)
-	local spells = {}
-	for spellID in pairs(settings.spellColors) do
-		local icon, name = BUI.Lookup.GetSpellInfo(spellID)
-		spells[#spells + 1] = { id = spellID, icon = icon, name = name or ('Spell ' .. spellID) }
-	end
-	table.sort(spells, function(left, right) return left.name < right.name end)
-	for _, spell in ipairs(spells) do
-		local row = section:AddRow(spell.name)
-		local icon = row:CreateTexture(nil, 'ARTWORK')
-		icon:SetSize(ICON_SIZE, ICON_SIZE)
-		icon:SetPoint('LEFT', ui.AVATAR_X, 0)
-		icon:SetTexture(spell.icon)
-		icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		ui.RowTitle(row, spell.name, 'Spell ' .. spell.id, ui.NAME_X, NAME_WIDTH)
-		ui.IconButton(row, 'x', 'Remove ' .. spell.name, function()
-			settings.spellColors[spell.id] = nil
-			Apply()
-			page:RebuildCurrent()
-		end, 'danger', ERASE_SIZE):SetPoint('RIGHT', -ERASE_INSET, 0)
-		ui.Tool(row, {
-			kind = 'swatch', tooltip = 'Bar color for ' .. spell.name, opacity = true,
-			get = function()
-				local color = settings.spellColors[spell.id]
-				return color[1], color[2], color[3], color[4] or 1
-			end,
-			set = function(red, green, blue, alpha) settings.spellColors[spell.id] = { red, green, blue, alpha } end,
-		}, Apply):SetPoint('RIGHT', -(ERASE_INSET + ERASE_SIZE + TOOL_GAP), 0)
-	end
+	local search = BUI.SpellSearch(ui, addRow, SEARCH_WIDTH, { spellsOnly = true, onPick = function(hit)
+		local red, green, blue = Theme.GetAccent()
+		settings.spellColors[hit.id] = settings.spellColors[hit.id] or { red, green, blue, 1 }
+		Apply()
+		page:RebuildCurrent()
+	end })
+	search:SetPoint('RIGHT', -ui.ROW_INSET, 0)
+
+	for _, spell in ipairs(ColoredSpells(settings)) do SpellRow(ui, section, settings.spellColors, spell, page) end
 	return section
 end
 
-local function Panes(ui, _, parent, width, item, page)
+local function Pane(ui, _, parent, width, item, page)
 	local unit = item.id
 	local sections = { BarBoard(ui, parent, width, unit) }
-	if unit == 'player' then
-		if BUI.Tools.PlayerCanEmpower() then sections[#sections + 1] = EmpowerBoard(ui, parent, width) end
-	else
-		sections[#sections + 1] = InterruptsBoard(ui, parent, width, unit)
+	if unit ~= 'player' then
+		table.insert(sections, InterruptsBoard(ui, parent, width, unit))
+	elseif BUI.Tools.PlayerCanEmpower() then
+		table.insert(sections, EmpowerBoard(ui, parent, width))
 	end
-	sections[#sections + 1] = SpellColorsSection(ui, parent, width, unit, page)
+	table.insert(sections, SpellColorsSection(ui, parent, width, unit, page))
 	return sections
 end
 
-local function BuildPreview(band)
-	local stage = CreateFrame('Frame', nil, band)
-	stage:SetAllPoints()
-	stage:SetClipsChildren(true)
-
-	local bar = CreateFrame('StatusBar', nil, stage)
-	bar:SetPoint('CENTER')
-	bar:SetMinMaxValues(0, 1)
-	bar:SetValue(0.65)
-	local background = bar:CreateTexture(nil, 'BACKGROUND')
-	background:SetAllPoints()
-
-	local iconHost = CreateFrame('Frame', nil, stage)
-	local icon = iconHost:CreateTexture(nil, 'ARTWORK')
-	icon:SetAllPoints()
-	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	icon:SetTexture(136048)
-
-	local name = bar:CreateFontString(nil, 'OVERLAY')
-	local time = bar:CreateFontString(nil, 'OVERLAY')
-
-	function band:Update()
-		local settings = Settings()
-		local texture = BUI.Tools.ResolveBarTexture(settings.texture)
-		bar:SetStatusBarTexture(texture)
-		background:SetTexture(texture)
-		local barWidth = math.min(settings.width, PAGE_WIDTH - PREVIEW_ROOM)
-		bar:SetSize(barWidth, settings.height)
-		local red, green, blue
-		if settings.useClassColor then red, green, blue = BUI.Tools.GetUnitClassColor('player') end
-		if red then bar:SetStatusBarColor(red, green, blue, 1) else bar:SetStatusBarColor(unpack(settings.barColor)) end
-		local backgroundColor = settings.bgColor
-		background:SetVertexColor(backgroundColor[1], backgroundColor[2], backgroundColor[3], backgroundColor[4] or 1)
-		local borderColor = settings.borderColor
-		Pixel.ApplyBorder(bar, settings.borderSize, borderColor[1], borderColor[2], borderColor[3], borderColor[4] or 1)
-		iconHost:SetShown(settings.showIcon == true)
-		iconHost:SetSize(settings.height, settings.height)
-		iconHost:ClearAllPoints()
-		iconHost:SetPoint('RIGHT', bar, 'LEFT', -2, 0)
-		CastBar.StyleText(bar, name, time, settings)
-		name:SetText('Bloodlust')
-		time:SetText('1.4')
-		name:SetShown(settings.showSpellName)
-		time:SetShown(settings.showTimer)
-	end
-	band:HookScript('OnShow', function(self) self:Update() end)
-	band:Update()
-	return band
+local function HeaderTools()
+	return {
+		{
+			icon = 'enable',
+			tooltip = 'Turn this cast bar on or off',
+			get = function() return Selected().enabled == true end,
+			set = function(value)
+				Selected().enabled = value
+				Apply()
+			end,
+		},
+		{
+			icon = 'eye',
+			tooltip = 'Unlock to drag it',
+			get = function() return not Selected().locked end,
+			set = function(value)
+				Selected().locked = not value
+				Apply()
+			end,
+		},
+	}
 end
 
 BUI.PageEngine.RegisterPage('castbars', {
@@ -320,36 +367,30 @@ BUI.PageEngine.RegisterPage('castbars', {
 		fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
 		textures = BUI.BuildTextureDropdownItems(BUI.C.GLOBAL_OPTION)
 		local page = Layout.Page(pageFrame, PAGE_WIDTH)
-		local tab = page:GetTab(1)
-		local rail
-		rail = Layout.RailPage(tab, { window = Window() }, {
+		local rail = Layout.RailPage(page:GetTab(1), { window = Kit.Window() }, {
 			title = 'Cast Bars',
 			placeholder = 'Search cast bar settings...',
 			tabs = UNITS,
-			disabled = function() return Settings().enabled ~= true end,
-			tools = {
-				{ icon = 'enable', tooltip = 'Turn this cast bar on or off', get = function() return Settings().enabled == true end, set = function(value)
-					Settings().enabled = value
-					Apply()
-				end },
-				{ icon = 'eye', tooltip = 'Unlock to drag it', get = function() return not Settings().locked end, set = function(value)
-					Settings().locked = not value
-					Apply()
-				end },
-			},
-			preview = { height = PREVIEW_HEIGHT, build = function(band) preview = BuildPreview(band) end },
+			disabled = function() return Selected().enabled ~= true end,
+			tools = HeaderTools(),
+			preview = { height = 110, build = function(band)
+				preview = PreviewBar(band)
+				band:HookScript('OnShow', RefreshPreview)
+				RefreshPreview()
+			end },
 			rail = { groups = RAIL_GROUPS, selected = selectedUnit },
-			build = Panes,
+			build = Pane,
 		})
+
 		local Select = rail.Select
 		function rail:Select(id)
 			selectedUnit = id
 			Select(self, id)
-			Repaint()
+			Kit.Repaint()
 			RefreshPreview()
 		end
 		pageFrame._page = rail.adapter
-		BUI.OnModuleChange('castBar', Repaint)
+		BUI.OnModuleChange('castBar', Kit.Repaint)
 		page:AutoRefresh()
 	end,
 	OnHide = function()

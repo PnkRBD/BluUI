@@ -1,626 +1,36 @@
 local BUI = BluUI
-
-local BUILib = BluUI.BUILibClient
-local Controls, Layout, Modals, Widget = BUILib.Controls, BUILib.Layout, BUILib.Modals, BUILib.Widget
-local Pixel = BUI.Pixel
-local IconEngine = BUI.IconEngine
+local BUILib = BUI.BUILibClient
+local Controls, Layout, Modals, Theme, Widget = BUILib.Controls, BUILib.Layout, BUILib.Modals, BUILib.Theme, BUILib.Widget
+local CDM, IconEngine, Lookup = BUI.CDM, BUI.IconEngine, BUI.Lookup
+local Pixel, Tools = BUI.Pixel, BUI.Tools
 
 local GetCooldownInfo = C_CooldownViewer.GetCooldownViewerCooldownInfo
 local GetCategorySet = C_CooldownViewer.GetCooldownViewerCategorySet
 
-local COLOR_BLUE   = '|cff5599dd'
-local COLOR_GREY   = '|cff888888'
-local COLOR_YELLOW = '|cffffff00'
-local COLOR_GREEN  = '|cff00ff00'
-local COLOR_ORANGE = '|cffff8800'
-local COLOR_END    = '|r'
-local FALLBACK_TEX = 134400
-local HINT_HEIGHT = 14
-local HINT_GAP = 6
-local ROW_ICON_BOX = 18
+local UNKNOWN_ICON = 134400
+local LIST_HEIGHT = 370
+local ROW_ICON = 18
+local ICON_CROP = { 0.07, 0.93, 0.07, 0.93 }
+local WINDOW = { width = 560, padding = 24, headerTop = 46, bodyTop = 96 }
 
-local BUFF_CATEGORIES = { Enum.CooldownViewerCategory.TrackedBuff, Enum.CooldownViewerCategory.TrackedBar }
-local BUFF_VIEWERS = { 'BuffIconCooldownViewer', 'BuffBarCooldownViewer' }
-local CLASS_CATEGORIES = { Enum.CooldownViewerCategory.Essential, Enum.CooldownViewerCategory.Utility }
+local WHITE = { 1, 1, 1 }
+local GOLD = { 1, 0.82, 0 }
+local LABEL = { 0.7, 0.7, 0.7 }
+local MUTED = { 0.55, 0.55, 0.55 }
+local DIM = { 0.5, 0.5, 0.5 }
 
-local function HideKeyFor(id, isCustom)
-	if isCustom then return IconEngine.EntryKey(id) end
-	return id
-end
-
-local function PlaceRowTail(frame, idRight)
-	local close = Widget.Unwrap(frame.xBtn)
-	close:ClearAllPoints()
-	close:SetPoint('RIGHT', -4, 0)
-	frame.id:ClearAllPoints()
-	frame.id:SetPoint('RIGHT', idRight or -28, 0)
-	frame.name:SetPoint('RIGHT', frame.id, 'LEFT', -8, 0)
-end
-
-local function PlaceCogAfterID(frame, hasClose)
-	local cog = frame._cogBtn
-	cog:ClearAllPoints()
-	if not hasClose then
-		cog:SetPoint('RIGHT', frame, 'RIGHT', Pixel.Scale(-6), 0)
-		PlaceRowTail(frame)
-		return
-	end
-	cog:SetPoint('RIGHT', frame, 'RIGHT', -30, 0)
-	PlaceRowTail(frame, -30 - cog:GetWidth() - 4)
-end
-
-local function ProcSpellIDFor(id)
-	if type(id) == 'number' then return id end
-	return tonumber(id:match('^%d+$'))
-end
-
-local function ReadTrackedSpells(CDM, viewerKey)
-	local set = {}
-	local list, count = CDM.GetTrackedIcons(viewerKey)
-	for iconIndex = 1, count do
-		local cooldownInfo = list[iconIndex].cooldownInfo
-		if cooldownInfo then
-			if cooldownInfo.spellID then set[cooldownInfo.spellID] = true end
-			if cooldownInfo.overrideSpellID then set[cooldownInfo.overrideSpellID] = true end
-			if cooldownInfo.linkedSpellIDs then
-				for _, linkedID in ipairs(cooldownInfo.linkedSpellIDs) do
-					set[linkedID] = true
-				end
-			end
-		end
-	end
-	return set
-end
-
-local function IsInSet(set, spellID, linkedSpellIDs)
-	if set[spellID] then return true end
-	if linkedSpellIDs then
-		for _, linkedID in ipairs(linkedSpellIDs) do
-			if set[linkedID] then return true end
-		end
-	end
-	return false
-end
-
-local function MarkLinkedSeen(seenSet, linkedSpellIDs)
-	if not linkedSpellIDs then return end
-	for _, linkedID in ipairs(linkedSpellIDs) do
-		seenSet[linkedID] = true
-	end
-end
-
-local function BuildTag(inOther, otherLabel, notLearned)
-	local parts = {}
-	if inOther then
-		parts[#parts + 1] = COLOR_BLUE .. otherLabel .. COLOR_END
-	end
-	if notLearned then
-		parts[#parts + 1] = COLOR_GREY .. 'Not Learned' .. COLOR_END
-	end
-	if #parts == 0 then return nil end
-	return table.concat(parts, ' + ')
-end
-
-local CDM_SECTION_VIEWERS = {
-	{ frameName = 'EssentialCooldownViewer', label = 'Essential' },
-	{ frameName = 'UtilityCooldownViewer',   label = 'Utility' },
-	{ frameName = 'BuffIconCooldownViewer',  label = 'Buffs' },
-	{ frameName = 'BuffBarCooldownViewer',   label = 'Bars' },
+local CATEGORY = Enum.CooldownViewerCategory
+local BUFF_CATEGORIES = { CATEGORY.TrackedBuff, CATEGORY.TrackedBar }
+local COOLDOWN_CATEGORIES = { CATEGORY.Essential, CATEGORY.Utility }
+local ALL_CATEGORIES = { CATEGORY.Essential, CATEGORY.Utility, CATEGORY.TrackedBuff, CATEGORY.TrackedBar }
+local GAME_VIEWERS = {
+	{ frame = 'EssentialCooldownViewer', label = 'Essential' },
+	{ frame = 'UtilityCooldownViewer', label = 'Utility' },
+	{ frame = 'BuffIconCooldownViewer', label = 'Buffs' },
+	{ frame = 'BuffBarCooldownViewer', label = 'Bars' },
 }
 
-local CDM_SECTION_CATEGORIES = {
-	Enum.CooldownViewerCategory.Essential,
-	Enum.CooldownViewerCategory.Utility,
-	Enum.CooldownViewerCategory.TrackedBuff,
-	Enum.CooldownViewerCategory.TrackedBar,
-}
-
-local function MapCooldownInfo(map, info, label, displayed)
-	local record = map[info.spellID]
-	if record then
-		if label then record.labels[label] = true end
-		if displayed then record.displayed = true end
-	else
-		record = { labels = {}, displayed = displayed or false }
-		if label then record.labels[label] = true end
-		map[info.spellID] = record
-	end
-	if info.linkedSpellIDs then
-		for _, linkedID in ipairs(info.linkedSpellIDs) do
-			if not map[linkedID] then map[linkedID] = record end
-		end
-	end
-end
-
-local function BuildCDMSectionMap()
-	local map = {}
-	for _, entry in ipairs(CDM_SECTION_VIEWERS) do
-		local viewer = _G[entry.frameName]
-		local pool = viewer and viewer.itemFramePool
-		if pool then
-			for frame in pool:EnumerateActive() do
-				local info = frame.cooldownInfo
-				if info and info.spellID then
-					MapCooldownInfo(map, info, entry.label, true)
-				end
-			end
-		end
-	end
-	if not next(map) then return map end
-
-	for _, category in ipairs(CDM_SECTION_CATEGORIES) do
-		local allIDs = GetCategorySet(category, true)
-		if allIDs then
-			for _, cdID in ipairs(allIDs) do
-				local info = GetCooldownInfo(cdID)
-				local spellID = info and info.spellID
-				if spellID and not map[spellID] then
-					local linkedHit = false
-					if info.linkedSpellIDs then
-						for _, lid in ipairs(info.linkedSpellIDs) do
-							if map[lid] then linkedHit = true; break end
-						end
-					end
-					if not linkedHit and info.isKnown then
-						MapCooldownInfo(map, info, nil, false)
-					end
-				end
-			end
-		end
-	end
-	return map
-end
-
-local function CollectTrackedIcons(CDM, viewerKey, viewerSettings, icons, seen, customSeen)
-	local list, count = CDM.GetTrackedIcons(viewerKey)
-	local overrides = CDM.GetIconOverrides(viewerSettings)
-
-	for i = 1, count do
-		local icon = list[i]
-		local frameData = CDM.FrameData[icon]
-		if icon:IsShown() and not (frameData and frameData.customIcon) then
-			local cooldownInfo = icon.cooldownInfo
-			local spellID = cooldownInfo and cooldownInfo.spellID
-			if spellID and (not seen[spellID] or customSeen[spellID]) and not seen['blizz:'..spellID] then
-				seen['blizz:'..spellID] = true
-				local displayID = cooldownInfo.overrideSpellID or spellID
-				icons[#icons + 1] = {
-					id = spellID,
-					name = C_Spell.GetSpellName(displayID) or C_Spell.GetSpellName(spellID) or ('Spell ' .. spellID),
-					icon = overrides[spellID] or C_Spell.GetSpellTexture(displayID) or C_Spell.GetSpellTexture(spellID) or FALLBACK_TEX,
-					isCustom = false,
-					layoutIndex = icon.layoutIndex or 99999,
-				}
-			end
-		end
-	end
-end
-
-local function BuildRacialSlotEntry(slotNum, CDM, viewerSettings)
-	local resolvedID = CDM.ResolveRacialSlot(slotNum)
-	local stored = IconEngine.RacialEntry(slotNum)
-	local displayName, displayIcon
-	local isBlacklisted = false
-	if resolvedID then
-		displayName = (C_Spell.GetSpellName(resolvedID) or ('Spell ' .. resolvedID)) .. ' [Racial]'
-		displayIcon = C_Spell.GetSpellTexture(resolvedID) or FALLBACK_TEX
-		isBlacklisted = CDM.IsRacialBlacklisted(viewerSettings, resolvedID)
-	else
-		displayName = 'Racial [None]'
-		displayIcon = FALLBACK_TEX
-	end
-	return {
-		id = stored,
-		numericId = resolvedID,
-		name = displayName,
-		icon = displayIcon,
-		isCustom = true,
-		isItem = false,
-		isPermanent = true,
-		isBlacklisted = isBlacklisted,
-		unavailableTag = (not isBlacklisted) and CDM.GetUnavailableTag(stored, false) or nil,
-		layoutIndex = 190009 + slotNum,
-	}
-end
-
-local function BuildTrinketSlotEntry(slotNum, CDM, viewerSettings)
-	local resolvedID = IconEngine.ResolveTrinketSlot(slotNum)
-	local stored = IconEngine.TrinketEntry(slotNum)
-	local slotLabel = 'Trinket Slot ' .. slotNum
-	local displayName, displayIcon
-	local isBlacklisted = false
-	local isHiddenPassive = false
-	if resolvedID then
-		local itemIcon, itemName = BUI.Lookup.GetItemInfo(resolvedID)
-		displayName = (itemName or 'Item ' .. resolvedID) .. ' [' .. slotLabel .. ']'
-		displayIcon = itemIcon or FALLBACK_TEX
-		isBlacklisted = CDM.IsTrinketBlacklisted(viewerSettings, resolvedID)
-		isHiddenPassive = not IconEngine.IsOnUseTrinketSlot(slotNum)
-	else
-		displayName = slotLabel .. ' [Empty]'
-		displayIcon = FALLBACK_TEX
-	end
-	return {
-		id = stored,
-		numericId = resolvedID,
-		name = displayName,
-		icon = displayIcon,
-		isCustom = true,
-		isItem = true,
-		isPermanent = true,
-		isBlacklisted = isBlacklisted,
-		isHiddenPassive = isHiddenPassive,
-		unavailableTag = (not isBlacklisted) and CDM.GetUnavailableTag(stored, true) or nil,
-		layoutIndex = 190000 + slotNum,
-	}
-end
-
-local function CollectCustomIcons(CDM, viewerSettings, icons, seen, customSeen, viewerKey)
-	local customSpells = CDM.GetCustomSpells(viewerSettings)
-	local overrides = CDM.GetIconOverrides(viewerSettings)
-
-	if viewerKey == 'essential' then
-		icons[#icons + 1] = BuildTrinketSlotEntry(1, CDM, viewerSettings)
-		icons[#icons + 1] = BuildTrinketSlotEntry(2, CDM, viewerSettings)
-		seen[IconEngine.TrinketEntry(1)] = true
-		seen[IconEngine.TrinketEntry(2)] = true
-	end
-
-	if viewerKey == 'essential' or viewerKey == 'utility' then
-		icons[#icons + 1] = BuildRacialSlotEntry(1, CDM, viewerSettings)
-		seen[IconEngine.RacialEntry(1)] = true
-	end
-
-	for i, stored in ipairs(customSpells) do
-		if not seen[stored] then
-			seen[stored] = true
-
-			local itemEntryID = IconEngine.GetItemEntryID(stored)
-			local isItemPrefix = itemEntryID ~= nil
-			local id = itemEntryID or tonumber(stored)
-
-			if id then
-				customSeen[id] = true
-				local overrideIcon = overrides[stored] or overrides[id]
-				local isItem = isItemPrefix
-				local itemName, itemIcon
-
-				if isItemPrefix then
-					itemIcon, itemName = BUI.Lookup.GetItemInfo(id)
-				elseif viewerKey ~= 'buffs' and not C_SpellBook.IsSpellKnown(id) then
-					local name, _, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(id)
-					itemName, itemIcon = name, icon
-					isItem = itemName and (C_Item.GetItemCount(id, true) > 0 or C_Item.IsEquippedItem(id))
-				end
-
-				local rank = itemName and BUI.Lookup.CraftedQuality(id) or 0
-				local rankTag = rank > 0 and (' R' .. rank) or ''
-
-				local displayID = id
-				if viewerKey ~= 'buffs' and not isItem then
-					local activeID = BUI.Tools.GetActiveChoice(id)
-					if activeID ~= id and C_SpellBook.IsSpellKnown(activeID) then
-						displayID = activeID
-					end
-				end
-
-				local displayName, displayIcon
-				if isItem and itemName then
-					displayName = itemName .. ' [Item' .. rankTag .. ']'
-					displayIcon = overrideIcon or itemIcon or FALLBACK_TEX
-				elseif isItem then
-					displayName = 'Item ' .. id .. ' [Item' .. rankTag .. ']'
-					displayIcon = overrideIcon or FALLBACK_TEX
-				else
-					local spellName = C_Spell.GetSpellName(displayID) or C_Spell.GetSpellName(id) or ('Spell ' .. id)
-					displayName = spellName .. ' [Spell]'
-					displayIcon = overrideIcon or C_Spell.GetSpellTexture(displayID) or C_Spell.GetSpellTexture(id) or FALLBACK_TEX
-				end
-
-				icons[#icons + 1] = {
-					id = stored,
-					numericId = id,
-					name = displayName,
-					icon = displayIcon,
-					isCustom = true,
-					isItem = isItem,
-					unavailableTag = viewerKey ~= 'buffs' and CDM.GetUnavailableTag(stored, isItem) or nil,
-					layoutIndex = 100000 + i,
-				}
-			end
-		end
-	end
-end
-
-local function BlizzardTrackedBuffs()
-	local tracked = {}
-	for _, name in ipairs(BUFF_VIEWERS) do
-		local viewer = _G[name]
-		if viewer and viewer.itemFramePool then
-			for itemFrame in viewer.itemFramePool:EnumerateActive() do
-				local cooldownID = itemFrame.cooldownID
-				if cooldownID and not issecretvalue(cooldownID) then tracked[cooldownID] = true end
-			end
-		end
-	end
-	return tracked
-end
-
-local function CollectCooldownViewerSpells(CDM, viewerKey, icons)
-	local seenNumeric = {}
-	for _, entry in ipairs(icons) do
-		if not entry.isCustom then
-			seenNumeric[entry.id] = true
-		end
-	end
-
-	if viewerKey == 'buffs' then
-		local catSeen = {}
-		local tracked = BlizzardTrackedBuffs()
-		for _, cat in ipairs(BUFF_CATEGORIES) do
-			local allIDs = GetCategorySet(cat, true)
-			if allIDs then
-				local enabledSet = {}
-				local enabledIDs = GetCategorySet(cat, false)
-				if enabledIDs then for _, cdID in ipairs(enabledIDs) do enabledSet[cdID] = true end end
-
-				for _, cdID in ipairs(allIDs) do
-					local info = GetCooldownInfo(cdID)
-					if info and info.spellID then
-						local spellID = info.spellID
-						local linkedCollision = false
-						if info.linkedSpellIDs then
-							for _, lid in ipairs(info.linkedSpellIDs) do
-								if catSeen[lid] then linkedCollision = true; break end
-							end
-						end
-						MarkLinkedSeen(catSeen, info.linkedSpellIDs)
-
-						if not seenNumeric[spellID] and not catSeen[spellID] and not linkedCollision then
-							seenNumeric[spellID] = true
-							catSeen[spellID] = true
-							local known = info.isKnown or tracked[cdID] == true
-
-							icons[#icons + 1] = {
-								id = spellID,
-								name = C_Spell.GetSpellName(spellID) or ('Spell ' .. spellID),
-								icon = C_Spell.GetSpellTexture(spellID) or FALLBACK_TEX,
-								isCustom = false,
-								isUnlearned = not known,
-								isNotDisplayed = known and not enabledSet[cdID] and not tracked[cdID],
-								unavailableTag = BuildTag(false, nil, not known),
-								layoutIndex = 200000 + cdID,
-							}
-						end
-					end
-				end
-			end
-		end
-		return
-	end
-
-	local otherKey, otherLabel
-	if viewerKey == 'essential' then
-		otherKey = 'utility'
-		otherLabel = 'In Utility'
-	else
-		otherKey = 'essential'
-		otherLabel = 'In Essentials'
-	end
-
-	local ownPool = ReadTrackedSpells(CDM, viewerKey)
-	local otherPool = ReadTrackedSpells(CDM, otherKey)
-
-	local classCdIDs = {}
-	for _, cat in ipairs(CLASS_CATEGORIES) do
-		local ids = GetCategorySet(cat, true)
-		if ids then
-			for _, cdID in ipairs(ids) do
-				classCdIDs[cdID] = true
-			end
-		end
-	end
-
-	for cdID in pairs(classCdIDs) do
-		local info = GetCooldownInfo(cdID)
-		if info and info.spellID then
-			local spellID = info.spellID
-			local linkedCollision = false
-			if info.linkedSpellIDs then
-				for _, lid in ipairs(info.linkedSpellIDs) do
-					if seenNumeric[lid] then linkedCollision = true; break end
-				end
-			end
-			MarkLinkedSeen(seenNumeric, info.linkedSpellIDs)
-
-			if not seenNumeric[spellID] and not linkedCollision then
-				seenNumeric[spellID] = true
-
-				local known = C_SpellBook.IsSpellKnown(spellID)
-				local inOwnPool = IsInSet(ownPool, spellID, info.linkedSpellIDs)
-				local inOther = IsInSet(otherPool, spellID, info.linkedSpellIDs)
-
-				icons[#icons + 1] = {
-					id = spellID,
-					name = C_Spell.GetSpellName(spellID) or ('Spell ' .. spellID),
-					icon = C_Spell.GetSpellTexture(spellID) or FALLBACK_TEX,
-					isCustom = false,
-					isUnlearned = not known,
-					isInOtherViewer = inOther,
-					isNotDisplayed = known and not inOwnPool and not inOther,
-					unavailableTag = BuildTag(inOther, otherLabel, not known),
-					layoutIndex = 200000 + cdID,
-				}
-			end
-		end
-	end
-end
-
-local function GetDataSortKey(data)
-	if data.isCustom and not data.isPermanent then
-		return IconEngine.CustomKey(data.numericId)
-	end
-	return data.id
-end
-
-local function SortIcons(CDM, viewerSettings, icons)
-	local order = CDM.GetIconOrder(viewerSettings) or {}
-	if #order == 0 then
-		table.sort(icons, function(a, b) return a.layoutIndex < b.layoutIndex end)
-		return
-	end
-	local pos = {}
-	for i, key in ipairs(order) do pos[key] = i end
-	table.sort(icons, function(a, b)
-		local posA = pos[GetDataSortKey(a)] or pos[a.id] or 99999
-		local posB = pos[GetDataSortKey(b)] or pos[b.id] or 99999
-		if posA ~= posB then return posA < posB end
-		return a.layoutIndex < b.layoutIndex
-	end)
-end
-
-local function ParseDurationFromText(text)
-	if not text or text == '' then return nil end
-	local sec = text:match('for (%d+%.?%d*) sec')
-		or text:match('lasting (%d+%.?%d*) sec')
-		or text:match('(%d+%.?%d*) sec duration')
-		or text:match('(%d+%.?%d*) sec%.')
-	return sec and tonumber(sec) or nil
-end
-
-local SCANNER_NAME = 'BUI_DurScanner'
-local durationScanner
-
-local function ParseDurationFromDescription(spellID)
-	local isItem = IconEngine.GetItemEntryID(spellID) ~= nil
-	local numID = IconEngine.EntryNumber(spellID)
-	if not numID then return nil end
-
-	local desc = C_Spell.GetSpellDescription(numID)
-	local dur = ParseDurationFromText(desc)
-	if dur then return dur end
-
-	if isItem or not C_SpellBook.IsSpellKnown(numID) then
-		local _, sid = C_Item.GetItemSpell(numID)
-		if sid then
-			desc = C_Spell.GetSpellDescription(sid)
-			dur = ParseDurationFromText(desc)
-			if dur then return dur end
-		end
-		if not durationScanner then
-			durationScanner = CreateFrame('GameTooltip', SCANNER_NAME, nil, 'GameTooltipTemplate')
-			durationScanner:SetOwner(UIParent, 'ANCHOR_NONE')
-		end
-		durationScanner:ClearLines()
-		durationScanner:SetItemByID(numID)
-		for i = 1, durationScanner:NumLines() do
-			local line = _G[SCANNER_NAME .. 'TextLeft' .. i]
-			local text = line and line:GetText()
-			dur = ParseDurationFromText(text)
-			if dur then return dur end
-		end
-	end
-
-	return nil
-end
-
-local function ShowSlotBlacklistModal(CDM, viewerKey, RefreshIconList, spec)
-	local _, dialog, Close = Modals.CreateBase(400, 360, true, BUI.PageEngine.window.frame)
-	Modals.CreateTitle(dialog, spec.title)
-
-	local info = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(info, BUILib.Font, 12, '')
-	info:SetPoint('TOPLEFT', dialog, 'TOPLEFT', Pixel.Scale(30), Pixel.Scale(-52))
-	info:SetText('|cffaaaaaaCurrent:|r ' .. spec.currentName)
-
-	local blHeader = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(blHeader, BUILib.Font, 13, 'OUTLINE')
-	blHeader:SetText('Blacklist')
-	blHeader:SetPoint('TOPLEFT', info, 'BOTTOMLEFT', 0, Pixel.Scale(-16))
-
-	local blHint = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(blHint, BUILib.Font, 10, '')
-	blHint:SetTextColor(0.55, 0.55, 0.55)
-	blHint:SetText(spec.hint)
-	blHint:SetPoint('TOPLEFT', blHeader, 'BOTTOMLEFT', 0, Pixel.Scale(-4))
-
-	local blList
-	local function RebuildBlList()
-		blList:ClearItems()
-		for id in pairs(spec.GetBlacklist()) do
-			local icon, name = spec.Describe(id)
-			blList:AddItem(icon, name, id, true, true)
-		end
-	end
-
-	local function SetBlacklisted(id, enabled)
-		spec.SetBlacklisted(id, enabled)
-		RebuildBlList()
-		CDM.Custom.Refresh(viewerKey)
-		RefreshIconList()
-	end
-
-	local curBtn = Controls.Button(dialog, spec.currentID and spec.blacklistLabel or spec.emptyLabel, 200, function()
-		SetBlacklisted(spec.currentID, true)
-	end)
-	local curBtnFrame = curBtn.frame
-	curBtnFrame:SetPoint('TOPLEFT', blHint, 'BOTTOMLEFT', 0, Pixel.Scale(-8))
-	if not spec.currentID then curBtnFrame:SetEnabled(false) end
-
-	blList = Controls.ItemList(dialog, {
-		width = 340,
-		height = 140,
-		onRemove = function(row) SetBlacklisted(row.id, nil) end,
-	})
-	blList.frame:SetPoint('TOPLEFT', curBtnFrame, 'BOTTOMLEFT', 0, Pixel.Scale(-8))
-	RebuildBlList()
-
-	Modals.LayoutButtons(dialog, {
-		{ text = 'Close', color = Modals.BTN_CONFIRM, onClick = function(close)
-			close()
-			RefreshIconList()
-		end },
-	}, Close)
-end
-
-local function ShowTrinketSlotModal(CDM, viewerSettings, viewerKey, storedValue, RefreshIconList)
-	local slotNum = IconEngine.GetTrinketSlotNumber(storedValue)
-	local equippedID = IconEngine.ResolveTrinketSlot(slotNum)
-	ShowSlotBlacklistModal(CDM, viewerKey, RefreshIconList, {
-		title = 'Trinket Slot ' .. slotNum,
-		currentID = equippedID,
-		currentName = equippedID and C_Item.GetItemNameByID(equippedID) or 'Empty',
-		hint = 'Blacklisted trinkets are ignored when equipped in this slot.',
-		blacklistLabel = 'Blacklist Current Trinket',
-		emptyLabel = 'No Trinket Equipped',
-		GetBlacklist = function() return CDM.GetTrinketBlacklist(viewerSettings) end,
-		SetBlacklisted = function(id, enabled) CDM.SetTrinketBlacklisted(viewerSettings, id, enabled) end,
-		Describe = function(id)
-			local icon, name = BUI.Lookup.GetItemInfo(id)
-			return icon or FALLBACK_TEX, name or ('Item ' .. id)
-		end,
-	})
-end
-
-local function ShowRacialSlotModal(CDM, viewerSettings, viewerKey, storedValue, RefreshIconList)
-	local slotNum = IconEngine.GetRacialSlotNumber(storedValue)
-	local resolvedID = CDM.ResolveRacialSlot(slotNum)
-	ShowSlotBlacklistModal(CDM, viewerKey, RefreshIconList, {
-		title = 'Racial Slot',
-		currentID = resolvedID,
-		currentName = resolvedID and C_Spell.GetSpellName(resolvedID) or 'None',
-		hint = 'Blacklisted racials are ignored in this viewer.',
-		blacklistLabel = 'Blacklist Current Racial',
-		emptyLabel = 'No Racial Known',
-		GetBlacklist = function() return CDM.GetRacialBlacklist(viewerSettings) end,
-		SetBlacklisted = function(id, enabled) CDM.SetRacialBlacklisted(viewerSettings, id, enabled) end,
-		Describe = function(id)
-			return C_Spell.GetSpellTexture(id) or FALLBACK_TEX, C_Spell.GetSpellName(id) or ('Spell ' .. id)
-		end,
-	})
-end
-
-local SOUND_OPTIONS = {
+local SOUNDS = {
 	{ value = 0, text = 'None' },
 	{ value = 8959, text = 'Raid Warning' },
 	{ value = 12889, text = 'Alarm Clock' },
@@ -631,2480 +41,2372 @@ local SOUND_OPTIONS = {
 	{ value = 12867, text = 'Power Aura' },
 }
 
-local function ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, RefreshIconList, onCommit)
-	local existingData, existingScope = CDM.GetManualBuffScope(viewerSettings, spellID)
-	local existing = existingData or {}
-	local saveGlobally = existingScope == 'global'
-	local raw = tostring(spellID)
-	local isItem = IconEngine.GetItemEntryID(spellID) ~= nil
-	local numID = IconEngine.EntryNumber(spellID)
-	local spellName, defaultIcon
-	if isItem and numID then
-		spellName = C_Item.GetItemNameByID(numID) or C_Spell.GetSpellName(numID) or raw
-		local _, _, _, _, icon = C_Item.GetItemInfoInstant(numID)
-		defaultIcon = icon or C_Spell.GetSpellTexture(numID) or FALLBACK_TEX
-	else
-		spellName = numID and C_Spell.GetSpellName(numID) or raw
-		defaultIcon = numID and C_Spell.GetSpellTexture(numID) or FALLBACK_TEX
-	end
-
-	local autoDur = ParseDurationFromDescription(spellID)
-	local defaultDur = existing.duration or autoDur
-
-	local _, dialog, Close = Modals.CreateBase(400, 500, true, BUI.PageEngine.window.frame)
-	Modals.CreateTitle(dialog, 'Manual Buff')
-
-	local PAD = 30
-	local inputW = dialog:GetWidth() - PAD * 2
-	local halfW = (inputW - 10) / 2
-	local SECTION_GAP = 18
-	local ITEM_GAP = 6
-	local LABEL_GAP = 4
-	local FOOTER_ROOM = 72
-
-	local preview = dialog:CreateTexture(nil, 'ARTWORK')
-	preview:SetSize(36, 36)
-	preview:SetPoint('TOPLEFT', dialog, 'TOPLEFT', PAD, -52)
-	preview:SetTexture(existing.icon or defaultIcon)
-	preview:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-
-	local previewBorder = CreateFrame('Frame', nil, dialog, 'BackdropTemplate')
-	Widget.PixelPoint(previewBorder, 'TOPLEFT', preview, 'TOPLEFT', -1, 1)
-	Widget.PixelPoint(previewBorder, 'BOTTOMRIGHT', preview, 'BOTTOMRIGHT', 1, -1)
-	Widget.HairlineEdge(previewBorder)
-	previewBorder:SetBackdropBorderColor(BUI.ThemeColor('cardEdge'))
-
-	local nameText = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(nameText, BUILib.Font, 14, '')
-	nameText:SetPoint('TOPLEFT', preview, 'TOPRIGHT', 12, -2)
-	nameText:SetText(spellName)
-	nameText:SetTextColor(1, 0.82, 0)
-
-	local idText = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(idText, BUILib.Font, 11, '')
-	idText:SetPoint('TOPLEFT', nameText, 'BOTTOMLEFT', 0, -2)
-	idText:SetText('|cff888888ID: ' .. tostring(spellID) .. '|r')
-
-	local lastAnchor = preview
-	if numID and not isItem then
-		local overrideID = BUI.Tools.GetOverrideSpell(numID)
-		if overrideID ~= numID then
-			local ovName = C_Spell.GetSpellName(overrideID) or tostring(overrideID)
-			local ovIcon = C_Spell.GetSpellTexture(overrideID)
-
-			local ovText = dialog:CreateFontString(nil, 'OVERLAY')
-			BUI.SetFont(ovText, BUILib.Font, 10, '')
-			ovText:SetPoint('TOPLEFT', idText, 'BOTTOMLEFT', 0, -4)
-			ovText:SetText('|cff55bbffOverrides to:|r')
-
-			local ovPreview = dialog:CreateTexture(nil, 'ARTWORK')
-			ovPreview:SetSize(20, 20)
-			ovPreview:SetPoint('LEFT', ovText, 'RIGHT', 6, 0)
-			ovPreview:SetTexture(ovIcon or FALLBACK_TEX)
-			ovPreview:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-
-			local ovNameText = dialog:CreateFontString(nil, 'OVERLAY')
-			BUI.SetFont(ovNameText, BUILib.Font, 10, '')
-			ovNameText:SetPoint('LEFT', ovPreview, 'RIGHT', 4, 0)
-			ovNameText:SetText('|cffffffff' .. ovName .. '|r |cff888888(' .. overrideID .. ')|r')
-
-			lastAnchor = ovText
-		end
-	end
-
-	local durLabel = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(durLabel, BUILib.Font, 11, '')
-	durLabel:SetPoint('TOPLEFT', lastAnchor == preview and preview or lastAnchor, 'BOTTOMLEFT', lastAnchor == preview and 0 or -12, lastAnchor == preview and -SECTION_GAP or -12)
-	durLabel:SetText('Duration (sec)')
-	durLabel:SetTextColor(0.7, 0.7, 0.7)
-
-	local durInput = Modals.CreateInput(dialog, defaultDur and tostring(defaultDur) or '', halfW)
-	durInput:SetPoint('TOPLEFT', durLabel, 'BOTTOMLEFT', 0, -LABEL_GAP)
-	durInput:SetNumeric(true)
-
-	if autoDur and not existing.duration then
-		local hint = dialog:CreateFontString(nil, 'OVERLAY')
-		BUI.SetFont(hint, BUILib.Font, 9, '')
-		hint:SetPoint('BOTTOMRIGHT', durInput, 'TOPRIGHT', 0, 2)
-		hint:SetText('|cff00ff00auto-detected|r')
-	end
-
-	local iconLabel = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(iconLabel, BUILib.Font, 11, '')
-	iconLabel:SetPoint('TOPLEFT', durLabel, 'TOPLEFT', halfW + 10, 0)
-	iconLabel:SetText('Icon ID (optional)')
-	iconLabel:SetTextColor(0.7, 0.7, 0.7)
-
-	local iconInput = Modals.CreateInput(dialog, existing.icon and tostring(existing.icon) or '', halfW)
-	iconInput:SetPoint('TOPLEFT', iconLabel, 'BOTTOMLEFT', 0, -LABEL_GAP)
-	iconInput:SetAutoFocus(false)
-
-	iconInput:SetScript('OnTextChanged', function(self)
-		preview:SetTexture(tonumber(self:GetText()) or defaultIcon)
-	end)
-
-	local existingGlow = existing.glow or {}
-	local globalGlow = BUI.GetDB().cdm.glow
-	local glowEnabled = existingGlow.enabled ~= false
-	local glowMode = existingGlow.mode or 'always'
-	local glowThreshold = existingGlow.threshold or 5
-	local glowColor = existingGlow.color
-	local glowStyle = existingGlow.style or globalGlow.type
-
-	local glowCB = Controls.StampCheckbox(dialog, 'Enable Glow', glowEnabled, function(val) glowEnabled = val end)
-	local glowCBFrame = glowCB.frame
-	glowCBFrame:SetPoint('TOPLEFT', durInput, 'BOTTOMLEFT', 0, -SECTION_GAP)
-
-	local cr, cg, cb, ca = 0.95, 0.95, 0.32, 1
-	if glowColor then cr, cg, cb, ca = glowColor[1], glowColor[2], glowColor[3], glowColor[4] or 1 end
-	local colorLabel = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(colorLabel, BUILib.Font, 10, '')
-	colorLabel:SetText('Color')
-	colorLabel:SetTextColor(0.5, 0.5, 0.5)
-	colorLabel:SetPoint('LEFT', glowCBFrame, 'RIGHT', 10, 0)
-
-	local colorSwatch = Controls.ColorSwatch(dialog, {
-		r = cr, g = cg, b = cb, a = ca,
-		callback = function(r, g, b, a)
-			glowColor = { r, g, b, a }
-		end,
-	})
-	local colorSwatchFrame = colorSwatch.frame
-	colorSwatchFrame:SetPoint('LEFT', colorLabel, 'RIGHT', 4, 0)
-
-	local threshInput = Modals.CreateInput(dialog, tostring(glowThreshold), 40)
-	threshInput:SetAutoFocus(false)
-	threshInput:SetNumeric(true)
-
-	local secLabel = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(secLabel, BUILib.Font, 11, '')
-	secLabel:SetText('sec')
-	secLabel:SetTextColor(0.5, 0.5, 0.5)
-
-	local warnCBFrame
-	local glowModeDDFrame
-	local FitHeight
-	local function UpdateThresholdVisibility()
-		local show = glowMode ~= 'always'
-		threshInput:SetShown(show)
-		secLabel:SetShown(show)
-		warnCBFrame:ClearAllPoints()
-		if show then
-			warnCBFrame:SetPoint('TOPLEFT', threshInput, 'BOTTOMLEFT', 0, -SECTION_GAP)
-		else
-			warnCBFrame:SetPoint('TOPLEFT', glowModeDDFrame, 'BOTTOMLEFT', 0, -SECTION_GAP)
-		end
-		FitHeight()
-	end
-
-	local glowModeDD = Controls.Dropdown(dialog, {
-		{ value = 'always', text = 'Whole Buff' },
-		{ value = 'below', text = 'Only While Expiring' },
-		{ value = 'above', text = 'Only While Fresh' },
-	}, glowMode, function(val)
-		glowMode = val
-		UpdateThresholdVisibility()
-	end, nil, halfW)
-	glowModeDDFrame = glowModeDD.frame
-	glowModeDDFrame:SetPoint('TOPLEFT', glowCBFrame, 'BOTTOMLEFT', 0, -ITEM_GAP)
-
-	local glowStyleOptions = {}
-	for _, def in ipairs(CDM.GLOW_TYPES) do
-		table.insert(glowStyleOptions, { value = def.id, text = def.name })
-	end
-	local glowStyleDD = Controls.Dropdown(dialog, glowStyleOptions, glowStyle, function(val)
-		glowStyle = val
-	end, nil, halfW)
-	local glowStyleDDFrame = glowStyleDD.frame
-	glowStyleDDFrame:SetPoint('LEFT', glowModeDDFrame, 'RIGHT', 10, 0)
-
-	threshInput:SetPoint('TOPLEFT', glowModeDDFrame, 'BOTTOMLEFT', 0, -ITEM_GAP)
-	secLabel:SetPoint('LEFT', threshInput, 'RIGHT', 4, 0)
-
-	local existingWarning = existingGlow.warning or {}
-	local warningEnabled = existingWarning.enabled or false
-	local warningText = existingWarning.text or (spellName .. ' EXPIRING!')
-
-	local warnCB = Controls.StampCheckbox(dialog, 'Show Warning Text', warningEnabled, function(val) warningEnabled = val end)
-	warnCBFrame = warnCB.frame
-
-	local warningColor = existingWarning.color
-	local wcr, wcg, wcb, wca = 1, 0.2, 0.2, 1
-	if warningColor then wcr, wcg, wcb, wca = warningColor[1], warningColor[2], warningColor[3], warningColor[4] or 1 end
-
-	local warnColorLabel = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(warnColorLabel, BUILib.Font, 10, '')
-	warnColorLabel:SetText('Color')
-	warnColorLabel:SetTextColor(0.5, 0.5, 0.5)
-	warnColorLabel:SetPoint('LEFT', warnCBFrame, 'RIGHT', 10, 0)
-
-	local warnColorSwatch = Controls.ColorSwatch(dialog, {
-		r = wcr, g = wcg, b = wcb, a = wca,
-		callback = function(r, g, b, a)
-			warningColor = { r, g, b, a }
-		end,
-	})
-	local warnSwatchFrame = warnColorSwatch.frame
-	warnSwatchFrame:SetPoint('LEFT', warnColorLabel, 'RIGHT', 4, 0)
-
-	local warnInput = Modals.CreateInput(dialog, warningText, inputW)
-	warnInput:SetPoint('TOPLEFT', warnCBFrame, 'BOTTOMLEFT', 0, -LABEL_GAP)
-	warnInput:SetAutoFocus(false)
-
-	local hintText = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(hintText, BUILib.Font, 9, '')
-	hintText:SetPoint('TOPLEFT', warnInput, 'BOTTOMLEFT', 0, -2)
-	hintText:SetText('|cff888888Tags: [time] = countdown, [name] = spell name|r')
-
-	local warningFont = existingWarning.font
-	local gridTop = hintText
-
-	local fontLabel = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(fontLabel, BUILib.Font, 10, '')
-	fontLabel:SetText('Font')
-	fontLabel:SetTextColor(0.5, 0.5, 0.5)
-	fontLabel:SetPoint('TOPLEFT', gridTop, 'BOTTOMLEFT', 0, -12)
-
-	local soundLabel = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(soundLabel, BUILib.Font, 10, '')
-	soundLabel:SetText('Sound')
-	soundLabel:SetTextColor(0.5, 0.5, 0.5)
-	soundLabel:SetPoint('LEFT', fontLabel, 'LEFT', halfW + 10, 0)
-
-	local warnFontDD = Controls.Dropdown(dialog, BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION), warningFont or BUI.C.GLOBAL_OPTION, function(val)
-		warningFont = val ~= BUI.C.GLOBAL_OPTION and val or nil
-	end, nil, halfW)
-	local warnFontDDFrame = warnFontDD.frame
-	warnFontDDFrame:SetPoint('TOPLEFT', fontLabel, 'BOTTOMLEFT', 0, -2)
-
-	local warningSound = existingWarning.sound
-	local warnSoundDD = Controls.Dropdown(dialog, SOUND_OPTIONS, warningSound or 0, function(val)
-		warningSound = val ~= 0 and val or nil
-		if val and val ~= 0 then PlaySound(val, 'Master') end
-	end, nil, halfW)
-	local warnSoundDDFrame = warnSoundDD.frame
-	warnSoundDDFrame:SetPoint('TOPLEFT', soundLabel, 'BOTTOMLEFT', 0, -2)
-
-	local scopeDivider = dialog:CreateTexture(nil, 'BACKGROUND')
-	scopeDivider:SetSize(inputW, 1)
-	scopeDivider:SetColorTexture(0.3, 0.3, 0.3, 1)
-	scopeDivider:SetPoint('TOPLEFT', warnFontDDFrame, 'BOTTOMLEFT', 0, -14)
-
-	local scopeHeader = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(scopeHeader, BUILib.Font, 13, 'OUTLINE')
-	scopeHeader:SetText('Save Scope')
-	scopeHeader:SetTextColor(1, 1, 1)
-	scopeHeader:SetPoint('TOPLEFT', scopeDivider, 'BOTTOMLEFT', 0, -8)
-
-	local perSpecCB, globalCB
-	perSpecCB = Controls.StampCheckbox(dialog, 'Per Spec', not saveGlobally, function(val)
-		if val then
-			saveGlobally = false
-			globalCB:SetValue(false)
-		else
-			perSpecCB:SetValue(true)
-		end
-	end)
-	local perSpecCBFrame = perSpecCB.frame
-	perSpecCBFrame:SetPoint('TOPLEFT', scopeHeader, 'BOTTOMLEFT', 0, -6)
-
-	globalCB = Controls.StampCheckbox(dialog, 'Global (all specs)', saveGlobally, function(val)
-		if val then
-			saveGlobally = true
-			perSpecCB:SetValue(false)
-		else
-			globalCB:SetValue(true)
-		end
-	end)
-	local globalCBFrame = globalCB.frame
-	globalCBFrame:SetPoint('LEFT', perSpecCBFrame, 'RIGHT', 110, 0)
-
-	function FitHeight()
-		dialog:SetHeight(math.ceil(dialog:GetTop() - perSpecCBFrame:GetBottom()) + FOOTER_ROOM)
-	end
-	UpdateThresholdVisibility()
-
-	local fired = false
-	local function PerformSave()
-		fired = true
-		local iconID = tonumber(iconInput:GetText())
-		local thresh = tonumber(threshInput:GetText()) or 5
-		local warnTxt = warnInput:GetText()
-
-		if iconID then
-			CDM.SetIconOverride(viewerSettings, spellID, iconID)
-		else
-			local existingOverrides = CDM.GetIconOverrides(viewerSettings)
-			if existingOverrides[spellID] then
-				CDM.SetIconOverride(viewerSettings, spellID, nil)
-			end
-			local pinned = BUI.Tools.GetStableSpellTexture(spellID)
-			if pinned then CDM.SetIconOverride(viewerSettings, spellID, pinned) end
-		end
-
-		CDM.SetManualBuff(viewerSettings, spellID, {
-			duration = tonumber(durInput:GetText()),
-			icon = iconID,
-			glow = {
-				enabled = glowEnabled,
-				mode = glowMode,
-				color = glowColor,
-				style = glowStyle,
-				threshold = thresh,
-				warning = {
-					enabled = warningEnabled,
-					text = warnTxt ~= '' and warnTxt or nil,
-					color = warningColor,
-					font = warningFont,
-					sound = warningSound,
-				},
-			},
-		}, saveGlobally)
-		Close()
-		if onCommit then
-			onCommit()
-		else
-			CDM.Custom.Refresh(viewerKey)
-			RefreshIconList()
-		end
-	end
-
-	local function DoConfirm()
-		if fired then return end
-		local dur = tonumber(durInput:GetText())
-		if not dur or dur <= 0 then
-			durInput:SetFocus()
-			durInput:SetTextColor(1, 0.3, 0.3)
-			C_Timer.After(0.8, function()
-				durInput:SetTextColor(1, 1, 1)
-			end)
-			return
-		end
-
-		if existingScope == 'global' and not saveGlobally then
-			Modals.Confirm({
-				parent = dialog,
-				title = 'Convert to Per Spec?',
-				message = 'This buff is currently saved globally. Saving as Per Spec will remove it from all other specs.',
-				confirmText = 'Convert', cancelText = 'Cancel',
-				onConfirm = PerformSave,
-			})
-			return
-		end
-
-		PerformSave()
-	end
-
-	durInput:SetScript('OnEnterPressed', DoConfirm)
-	iconInput:SetScript('OnEnterPressed', DoConfirm)
-	Modals.LayoutButtons(dialog, {
-		{ text = 'Save', color = Modals.BTN_CONFIRM, onClick = function() DoConfirm() end },
-		{ text = 'Cancel', color = Modals.BTN_CANCEL, onClick = function(close) close() end },
-	}, Close)
+local function Text(parent, text, size, color, outline)
+	local label = parent:CreateFontString(nil, 'OVERLAY')
+	BUI.SetFont(label, BUILib.Font, size, outline or '')
+	label:SetText(text)
+	if color then label:SetTextColor(unpack(color)) end
+	return label
 end
 
-local function ParseIconValue(text)
-	text = (text or ''):gsub('^%s+', ''):gsub('%s+$', '')
+local function AddPicture(parent, size, x, y, texture)
+	local picture = parent:CreateTexture(nil, 'ARTWORK')
+	picture:SetSize(size, size)
+	picture:SetPoint('TOPLEFT', x, y)
+	picture:SetTexture(texture)
+	picture:SetTexCoord(unpack(ICON_CROP))
+
+	local border = CreateFrame('Frame', nil, parent, 'BackdropTemplate')
+	Widget.PixelPoint(border, 'TOPLEFT', picture, 'TOPLEFT', -1, 1)
+	Widget.PixelPoint(border, 'BOTTOMRIGHT', picture, 'BOTTOMRIGHT', 1, -1)
+	Widget.HairlineEdge(border)
+	border:SetBackdropBorderColor(BUI.ThemeColor('cardEdge'))
+	return picture
+end
+
+local function AddHeading(parent, picture, name, detail, gap)
+	local title = Text(parent, name, 14, GOLD)
+	title:SetPoint('TOPLEFT', picture, 'TOPRIGHT', 12, -gap)
+	local line = Text(parent, detail, 11)
+	line:SetPoint('TOPLEFT', title, 'BOTTOMLEFT', 0, -gap)
+	return line
+end
+
+local function OpenWindow(width, height, title)
+	local _, dialog, Close = Modals.CreateBase(width, height, true, BUI.PageEngine.window.frame)
+	Modals.CreateTitle(dialog, title)
+	return dialog, Close
+end
+
+local function GrayID(id)
+	return '|cff888888ID: ' .. id .. '|r'
+end
+
+local function SpellName(spellID)
+	return C_Spell.GetSpellName(spellID) or 'Spell ' .. spellID
+end
+
+local function SpellIcon(spellID)
+	return C_Spell.GetSpellTexture(spellID) or UNKNOWN_ICON
+end
+
+local function PlayPicked(soundID)
+	if soundID ~= 0 then PlaySound(soundID, 'Master') end
+end
+
+local function GlowStyles(first)
+	local entries = { first }
+	for _, glowType in ipairs(CDM.GLOW_TYPES) do table.insert(entries, { value = glowType.id, text = glowType.name }) end
+	return entries
+end
+
+-- a number, a path, or just the name of an icon
+local function TypedIcon(text)
+	text = strtrim(text)
 	if text == '' then return nil end
-	local num = tonumber(text)
-	if num then return num end
-	if text:find('[\\/]') then return text end
-	return 'Interface\\Icons\\' .. text
+	return tonumber(text) or text:find('[\\/]') and text or 'Interface\\Icons\\' .. text
 end
 
-local function ShowIconOverrideModal(CDM, spellID, viewerSettings, onSaved)
-	local spellName = C_Spell.GetSpellName(spellID) or ('Spell ' .. tostring(spellID))
-	local defaultIcon = C_Spell.GetSpellTexture(spellID) or FALLBACK_TEX
-	local overrides = CDM.GetIconOverrides(viewerSettings)
-	local current = overrides[spellID]
+local function PreviewTyped(picture, text, stockIcon)
+	local number = tonumber(text)
+	if text == '' then
+		picture:SetTexture(stockIcon)
+	elseif number then
+		picture:SetTexture(number)
+	elseif text:find('[\\/]') and not picture:SetTexture(text) then
+		picture:SetTexture(stockIcon)
+	end
+end
 
-	local _, dialog, Close = Modals.CreateBase(560, 380, true, BUI.PageEngine.window.frame)
-	Modals.CreateTitle(dialog, 'Change Icon')
-
-	BUI.IconSearch.EnsureIndex()
-
-	local PAD = 24
-	local inputW = dialog:GetWidth() - PAD * 2
-
-	local preview = dialog:CreateTexture(nil, 'ARTWORK')
-	preview:SetSize(36, 36)
-	preview:SetPoint('TOPLEFT', dialog, 'TOPLEFT', PAD, -46)
-	preview:SetTexture(current or defaultIcon)
-	preview:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-
-	local previewBorder = CreateFrame('Frame', nil, dialog, 'BackdropTemplate')
-	Widget.PixelPoint(previewBorder, 'TOPLEFT', preview, 'TOPLEFT', -1, 1)
-	Widget.PixelPoint(previewBorder, 'BOTTOMRIGHT', preview, 'BOTTOMRIGHT', 1, -1)
-	Widget.HairlineEdge(previewBorder)
-	previewBorder:SetBackdropBorderColor(BUI.ThemeColor('cardEdge'))
-
-	local nameText = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(nameText, BUILib.Font, 14, '')
-	nameText:SetPoint('TOPLEFT', preview, 'TOPRIGHT', 12, -2)
-	nameText:SetText(spellName)
-	nameText:SetTextColor(1, 0.82, 0)
-
-	local idText = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(idText, BUILib.Font, 11, '')
-	idText:SetPoint('TOPLEFT', nameText, 'BOTTOMLEFT', 0, -2)
-	idText:SetText('|cff888888ID: ' .. tostring(spellID) .. '|r')
-
-	local input, statusFS, gridHost
-	local resultButtons = {}
-	local GRID_COLS, GRID_MAX = 12, 24
-
-	local function ResultButton(i)
-		local btn = resultButtons[i]
-		if not btn then
-			btn = CreateFrame('Button', nil, gridHost, 'BackdropTemplate')
-			btn:SetSize(30, 30)
-			local col = (i - 1) % GRID_COLS
-			local line = math.floor((i - 1) / GRID_COLS)
-			btn:SetPoint('TOPLEFT', gridHost, 'TOPLEFT', col * 34, -(20 + line * 34))
-			btn.tex = btn:CreateTexture(nil, 'ARTWORK')
-			btn.tex:SetAllPoints()
-			btn.tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-			Widget.HairlineEdge(btn)
-			btn:SetBackdropBorderColor(BUI.ThemeColor('cardEdge'))
-			btn:SetScript('OnEnter', function(self)
-				self:SetBackdropBorderColor(1, 0.82, 0, 1)
-				if self._name then Widget.ShowTip(self, self._name) end
-			end)
-			btn:SetScript('OnLeave', function(self)
-				self:SetBackdropBorderColor(BUI.ThemeColor('cardEdge'))
-				Widget.HideTip()
-			end)
-			btn:SetScript('OnClick', function(self)
-				if self._tex then input:SetText(tostring(self._tex)) end
-			end)
-			resultButtons[i] = btn
+local function Cooldowns(categories)
+	local found = {}
+	for _, category in ipairs(categories) do
+		for _, cooldownID in ipairs(GetCategorySet(category, true)) do
+			local cooldown = GetCooldownInfo(cooldownID)
+			if cooldown and cooldown.spellID then table.insert(found, cooldown) end
 		end
-		return btn
+	end
+	return found
+end
+
+local function HasAny(set, spellIDs)
+	for _, spellID in ipairs(spellIDs) do
+		if set[spellID] then return true end
+	end
+	return false
+end
+
+local function AddAll(set, spellIDs)
+	for _, spellID in ipairs(spellIDs) do set[spellID] = true end
+end
+
+local function SecondsIn(text)
+	return text and tonumber(text:match('for (%d+%.?%d*) sec')
+		or text:match('lasting (%d+%.?%d*) sec')
+		or text:match('(%d+%.?%d*) sec duration')
+		or text:match('(%d+%.?%d*) sec%.'))
+end
+
+-- nobody tells us how long a buff lasts, but it's usually in the tooltip
+local function ReadDuration(entryID)
+	local id = IconEngine.EntryNumber(entryID)
+	local seconds = SecondsIn(C_Spell.GetSpellDescription(id))
+	if seconds or not IconEngine.GetItemEntryID(entryID) and C_SpellBook.IsSpellKnown(id) then return seconds end
+
+	local _, useSpell = C_Item.GetItemSpell(id)
+	seconds = useSpell and SecondsIn(C_Spell.GetSpellDescription(useSpell))
+	if seconds then return seconds end
+
+	local tooltip = C_TooltipInfo.GetItemByID(id)
+	for _, line in ipairs(tooltip and tooltip.lines or {}) do
+		seconds = SecondsIn(line.leftText)
+		if seconds then return seconds end
+	end
+end
+
+local function TrinketSlot(settings, slot)
+	local itemID = IconEngine.ResolveTrinketSlot(slot)
+	return {
+		settings = settings,
+		title = 'Trinket Slot ' .. slot,
+		currentID = itemID,
+		currentName = itemID and C_Item.GetItemNameByID(itemID) or 'Empty',
+		hint = 'Blacklisted trinkets are ignored when equipped in this slot.',
+		buttonText = itemID and 'Blacklist Current Trinket' or 'No Trinket Equipped',
+		menuText = 'Equipped Trinket',
+		editText = 'Edit Trinket Slot...',
+		GetBlacklist = CDM.GetTrinketBlacklist,
+		IsBlacklisted = CDM.IsTrinketBlacklisted,
+		SetBlacklisted = CDM.SetTrinketBlacklisted,
+		Describe = function(id)
+			local icon, name = Lookup.GetItemInfo(id)
+			return icon or UNKNOWN_ICON, name or 'Item ' .. id
+		end,
+	}
+end
+
+local function RacialSlot(settings, slot)
+	local spellID = CDM.ResolveRacialSlot(slot)
+	return {
+		settings = settings,
+		title = 'Racial Slot',
+		currentID = spellID,
+		currentName = spellID and C_Spell.GetSpellName(spellID) or 'None',
+		hint = 'Blacklisted racials are ignored in this viewer.',
+		buttonText = spellID and 'Blacklist Current Racial' or 'No Racial Known',
+		menuText = 'Current Racial',
+		editText = 'Edit Racial Slot...',
+		GetBlacklist = CDM.GetRacialBlacklist,
+		IsBlacklisted = CDM.IsRacialBlacklisted,
+		SetBlacklisted = CDM.SetRacialBlacklisted,
+		Describe = function(id) return SpellIcon(id), SpellName(id) end,
+	}
+end
+
+local function SlotOf(settings, entryID)
+	local trinket, racial = IconEngine.GetTrinketSlotNumber(entryID), IconEngine.GetRacialSlotNumber(entryID)
+	if trinket then return TrinketSlot(settings, trinket) end
+	return racial and RacialSlot(settings, racial)
+end
+
+local function ShowSlotWindow(slot, onChange)
+	local dialog, Close = OpenWindow(400, 360, slot.title)
+	local current = Text(dialog, '|cffaaaaaaCurrent:|r ' .. slot.currentName, 12)
+	current:SetPoint('TOPLEFT', Pixel.Scale(30), Pixel.Scale(-52))
+	local title = Text(dialog, 'Blacklist', 13, nil, 'OUTLINE')
+	title:SetPoint('TOPLEFT', current, 'BOTTOMLEFT', 0, Pixel.Scale(-16))
+	local hint = Text(dialog, slot.hint, 10, MUTED)
+	hint:SetPoint('TOPLEFT', title, 'BOTTOMLEFT', 0, Pixel.Scale(-4))
+
+	local list
+	local function Fill()
+		list:ClearItems()
+		for id in pairs(slot.GetBlacklist(slot.settings)) do
+			local icon, name = slot.Describe(id)
+			list:AddItem(icon, name, id, true, true)
+		end
+	end
+	local function SetBlacklisted(id, isBlacklisted)
+		slot.SetBlacklisted(slot.settings, id, isBlacklisted)
+		Fill()
+		onChange()
 	end
 
-	local function ClearResults(fromIndex)
-		for i = fromIndex, #resultButtons do resultButtons[i]:Hide() end
+	local button = Controls.Button(dialog, slot.buttonText, 200, function() SetBlacklisted(slot.currentID, true) end)
+	button:SetPoint('TOPLEFT', hint, 'BOTTOMLEFT', 0, Pixel.Scale(-8))
+	button:SetEnabled(slot.currentID ~= nil)
+	list = Controls.ItemList(dialog, {
+		width = 340,
+		height = 140,
+		onRemove = function(entry) SetBlacklisted(entry.id, nil) end,
+	})
+	list:SetPoint('TOPLEFT', button, 'BOTTOMLEFT', 0, Pixel.Scale(-8))
+	Fill()
+	Modals.LayoutButtons(dialog, { { text = 'Close', color = Modals.BTN_CONFIRM } }, Close)
+end
+
+local MANUAL = { width = 400, padding = 30, sectionGap = 18, gap = 6, labelGap = 4, footer = 72 }
+local GLOW_TIMES = {
+	{ value = 'always', text = 'Whole Buff' },
+	{ value = 'below', text = 'Only While Expiring' },
+	{ value = 'above', text = 'Only While Fresh' },
+}
+local ManualBuff = {}
+
+local function EntryNameAndIcon(entryID)
+	local id = IconEngine.EntryNumber(entryID)
+	local name, icon = C_Spell.GetSpellName(id), C_Spell.GetSpellTexture(id)
+	if IconEngine.GetItemEntryID(entryID) then
+		name = C_Item.GetItemNameByID(id) or name
+		icon = select(5, C_Item.GetItemInfoInstant(id)) or icon
+	end
+	return name or tostring(entryID), icon or UNKNOWN_ICON
+end
+
+function ManualBuff:Label(text, size, color)
+	return Text(self.dialog, text, size, color or DIM)
+end
+
+function ManualBuff:Input(text, width)
+	local input = Modals.CreateInput(self.dialog, text, width)
+	input:SetAutoFocus(false)
+	return input
+end
+
+function ManualBuff:Swatch(anchor, color, onPick)
+	local label = self:Label('Color', 10)
+	label:SetPoint('LEFT', anchor.frame, 'RIGHT', 10, 0)
+	local swatch = Controls.ColorSwatch(self.dialog, {
+		r = color[1],
+		g = color[2],
+		b = color[3],
+		a = color[4] or 1,
+		callback = function(red, green, blue, alpha) onPick({ red, green, blue, alpha }) end,
+	})
+	swatch:SetPoint('LEFT', label, 'RIGHT', 4, 0)
+end
+
+-- the buff can be another spell than the one you press
+function ManualBuff:AddOverride(spellID, line)
+	local overrideID = Tools.GetOverrideSpell(spellID)
+	if overrideID == spellID then return end
+
+	local dialog = self.dialog
+	local label = Text(dialog, '|cff55bbffOverrides to:|r', 10)
+	label:SetPoint('TOPLEFT', line, 'BOTTOMLEFT', 0, -4)
+	local icon = dialog:CreateTexture(nil, 'ARTWORK')
+	icon:SetSize(20, 20)
+	icon:SetPoint('LEFT', label, 'RIGHT', 6, 0)
+	icon:SetTexture(SpellIcon(overrideID))
+	icon:SetTexCoord(unpack(ICON_CROP))
+	local name = C_Spell.GetSpellName(overrideID) or tostring(overrideID)
+	local text = Text(dialog, '|cffffffff' .. name .. '|r |cff888888(' .. overrideID .. ')|r', 10)
+	text:SetPoint('LEFT', icon, 'RIGHT', 4, 0)
+	return label
+end
+
+function ManualBuff:AddHeader(saved)
+	self.preview = AddPicture(self.dialog, 36, MANUAL.padding, -52, saved.icon or self.icon)
+	local line = AddHeading(self.dialog, self.preview, self.name, GrayID(self.id), 2)
+	if not IconEngine.GetItemEntryID(self.id) then
+		self.override = self:AddOverride(IconEngine.EntryNumber(self.id), line)
+	end
+end
+
+function ManualBuff:AddDuration(saved)
+	local label, read = self:Label('Duration (sec)', 11, LABEL), ReadDuration(self.id)
+	if self.override then
+		label:SetPoint('TOPLEFT', self.override, 'BOTTOMLEFT', -12, -12)
+	else
+		label:SetPoint('TOPLEFT', self.preview, 'BOTTOMLEFT', 0, -MANUAL.sectionGap)
 	end
 
-	local IDLE_HINT = 'Type a spell name and click an icon, e.g. aimed'
-	local pendingQuery
+	local seconds = saved.duration or read
+	self.duration = Modals.CreateInput(self.dialog, seconds and tostring(seconds) or '', self.half)
+	self.duration:SetPoint('TOPLEFT', label, 'BOTTOMLEFT', 0, -MANUAL.labelGap)
+	self.duration:SetNumeric(true)
+	self.duration:SetScript('OnEnterPressed', function() self:Confirm() end)
+	if read and not saved.duration then
+		local note = Text(self.dialog, '|cff00ff00auto-detected|r', 9)
+		note:SetPoint('BOTTOMRIGHT', self.duration, 'TOPRIGHT', 0, 2)
+	end
+	self:AddIcon(saved, label)
+end
 
-	local function RunSearch(text)
-		local hits, seen = {}, {}
-		local quick = BUI.Lookup.SearchSpellsAndItems(text, 40)
-		for _, hit in ipairs(quick) do
-			if hit.icon and not seen[hit.icon] then
+function ManualBuff:AddIcon(saved, durationLabel)
+	local label = self:Label('Icon ID (optional)', 11, LABEL)
+	label:SetPoint('TOPLEFT', durationLabel, 'TOPLEFT', self.half + 10, 0)
+	self.iconID = self:Input(saved.icon and tostring(saved.icon) or '', self.half)
+	self.iconID:SetPoint('TOPLEFT', label, 'BOTTOMLEFT', 0, -MANUAL.labelGap)
+	self.iconID:SetScript('OnEnterPressed', function() self:Confirm() end)
+	self.iconID:SetScript('OnTextChanged', function()
+		self.preview:SetTexture(tonumber(self.iconID:GetText()) or self.icon)
+	end)
+end
+
+function ManualBuff:AddGlow()
+	local dialog, glow = self.dialog, self.glow
+	local check = Controls.StampCheckbox(dialog, 'Enable Glow', glow.enabled, function(isOn) glow.enabled = isOn end)
+	check:SetPoint('TOPLEFT', self.duration, 'BOTTOMLEFT', 0, -MANUAL.sectionGap)
+	self:Swatch(check, glow.color or { 0.95, 0.95, 0.32 }, function(color) glow.color = color end)
+
+	self.threshold = self:Input(tostring(glow.threshold), 40)
+	self.threshold:SetNumeric(true)
+	self.seconds = self:Label('sec', 11)
+	self.seconds:SetPoint('LEFT', self.threshold, 'RIGHT', 4, 0)
+
+	self.mode = Controls.Dropdown(dialog, GLOW_TIMES, glow.mode, function(mode)
+		glow.mode = mode
+		self:Arrange()
+	end, nil, self.half)
+	self.mode:SetPoint('TOPLEFT', check, 'BOTTOMLEFT', 0, -MANUAL.gap)
+	self.threshold:SetPoint('TOPLEFT', self.mode.frame, 'BOTTOMLEFT', 0, -MANUAL.gap)
+	local style = Controls.Dropdown(dialog, GlowStyles(), glow.style, function(value) glow.style = value end, nil, self.half)
+	style:SetPoint('LEFT', self.mode, 'RIGHT', 10, 0)
+end
+
+function ManualBuff:AddWarning()
+	local warning = self.glow.warning
+	self.warning = Controls.StampCheckbox(self.dialog, 'Show Warning Text', warning.enabled, function(isOn) warning.enabled = isOn end)
+	self:Swatch(self.warning, warning.color or { 1, 0.2, 0.2 }, function(color) warning.color = color end)
+	self.text = self:Input(warning.text or self.name .. ' EXPIRING!', self.width)
+	self.text:SetPoint('TOPLEFT', self.warning.frame, 'BOTTOMLEFT', 0, -MANUAL.labelGap)
+	local hint = Text(self.dialog, '|cff888888Tags: [time] = countdown, [name] = spell name|r', 9)
+	hint:SetPoint('TOPLEFT', self.text, 'BOTTOMLEFT', 0, -2)
+
+	local fontLabel, soundLabel = self:Label('Font', 10), self:Label('Sound', 10)
+	fontLabel:SetPoint('TOPLEFT', hint, 'BOTTOMLEFT', 0, -12)
+	soundLabel:SetPoint('LEFT', fontLabel, 'LEFT', self.half + 10, 0)
+
+	local GLOBAL = BUI.C.GLOBAL_OPTION
+	self.font = Controls.Dropdown(self.dialog, BUI.BuildFontDropdownItems(GLOBAL), warning.font or GLOBAL, function(font)
+		warning.font = font ~= GLOBAL and font or nil
+	end, nil, self.half)
+	self.font:SetPoint('TOPLEFT', fontLabel, 'BOTTOMLEFT', 0, -2)
+	local sound = Controls.Dropdown(self.dialog, SOUNDS, warning.sound or 0, function(soundID)
+		warning.sound = soundID ~= 0 and soundID or nil
+		PlayPicked(soundID)
+	end, nil, self.half)
+	sound:SetPoint('TOPLEFT', soundLabel, 'BOTTOMLEFT', 0, -2)
+end
+
+function ManualBuff:AddScope()
+	local dialog = self.dialog
+	local line = dialog:CreateTexture(nil, 'BACKGROUND')
+	line:SetSize(self.width, 1)
+	line:SetColorTexture(0.3, 0.3, 0.3, 1)
+	line:SetPoint('TOPLEFT', self.font.frame, 'BOTTOMLEFT', 0, -14)
+	local title = Text(dialog, 'Save Scope', 13, WHITE, 'OUTLINE')
+	title:SetPoint('TOPLEFT', line, 'BOTTOMLEFT', 0, -8)
+
+	local allSpecs
+	local function Pick(isGlobal)
+		self.isGlobal = isGlobal
+		self.oneSpec:SetValue(not isGlobal)
+		allSpecs:SetValue(isGlobal)
+	end
+	self.oneSpec = Controls.StampCheckbox(dialog, 'Per Spec', not self.isGlobal, function() Pick(false) end)
+	self.oneSpec:SetPoint('TOPLEFT', title, 'BOTTOMLEFT', 0, -6)
+	allSpecs = Controls.StampCheckbox(dialog, 'Global (all specs)', self.isGlobal, function() Pick(true) end)
+	allSpecs:SetPoint('LEFT', self.oneSpec, 'RIGHT', 110, 0)
+end
+
+function ManualBuff:Arrange()
+	local isTimed = self.glow.mode ~= 'always'
+	self.threshold:SetShown(isTimed)
+	self.seconds:SetShown(isTimed)
+	self.warning:ClearAllPoints()
+	self.warning:SetPoint('TOPLEFT', isTimed and self.threshold or self.mode, 'BOTTOMLEFT', 0, -MANUAL.sectionGap)
+	self.dialog:SetHeight(math.ceil(self.dialog:GetTop() - self.oneSpec:GetBottom()) + MANUAL.footer)
+end
+
+function ManualBuff:Save()
+	local iconID, text = tonumber(self.iconID:GetText()), self.text:GetText()
+	self.glow.threshold = tonumber(self.threshold:GetText()) or 5
+	self.glow.warning.text = text ~= '' and text or nil
+	CDM.SetIconOverride(self.settings, self.id, iconID or Tools.GetStableSpellTexture(self.id))
+	CDM.SetManualBuff(self.settings, self.id, {
+		duration = tonumber(self.duration:GetText()),
+		icon = iconID,
+		glow = self.glow,
+	}, self.isGlobal)
+	self.Close()
+	self.onSaved()
+end
+
+function ManualBuff:Confirm()
+	local seconds = tonumber(self.duration:GetText())
+	if not seconds or seconds <= 0 then
+		self.duration:SetFocus()
+		self.duration:SetTextColor(1, 0.3, 0.3)
+		C_Timer.After(0.8, function() self.duration:SetTextColor(1, 1, 1) end)
+	elseif self.wasGlobal and not self.isGlobal then
+		Modals.Confirm({
+			parent = self.dialog,
+			title = 'Convert to Per Spec?',
+			message = 'This buff is currently saved globally. Saving as Per Spec will remove it from all other specs.',
+			confirmText = 'Convert',
+			cancelText = 'Cancel',
+			onConfirm = function() self:Save() end,
+		})
+	else
+		self:Save()
+	end
+end
+
+-- a copy to change, the saved one stays until you hit save
+local function EditableGlow(saved)
+	local warning = saved.warning or {}
+	return {
+		enabled = saved.enabled ~= false,
+		mode = saved.mode or 'always',
+		color = saved.color,
+		style = saved.style or BUI.GetDB().cdm.glow.type,
+		threshold = saved.threshold or 5,
+		warning = {
+			enabled = warning.enabled or false,
+			text = warning.text,
+			color = warning.color,
+			font = warning.font,
+			sound = warning.sound,
+		},
+	}
+end
+
+local function ShowManualBuffWindow(settings, entryID, onSaved)
+	local saved, scope = CDM.GetManualBuffScope(settings, entryID)
+	saved = saved or {}
+	local window = Mixin({ settings = settings, id = entryID, onSaved = onSaved }, ManualBuff)
+	window.name, window.icon = EntryNameAndIcon(entryID)
+	window.wasGlobal, window.isGlobal = scope == 'global', scope == 'global'
+	window.glow = EditableGlow(saved.glow or {})
+	window.dialog, window.Close = OpenWindow(MANUAL.width, 500, 'Manual Buff')
+	window.width = window.dialog:GetWidth() - MANUAL.padding * 2
+	window.half = (window.width - 10) / 2
+
+	window:AddHeader(saved)
+	window:AddDuration(saved)
+	window:AddGlow()
+	window:AddWarning()
+	window:AddScope()
+	window:Arrange()
+	Modals.LayoutButtons(window.dialog, {
+		{ text = 'Save', color = Modals.BTN_CONFIRM, onClick = function() window:Confirm() end },
+		{ text = 'Cancel', color = Modals.BTN_CANCEL },
+	}, window.Close)
+end
+
+local GRID = { columns = 12, most = 24, size = 30, step = 34, top = 20, height = 92 }
+local SEARCH_HINT = 'Type a spell name and click an icon, e.g. aimed'
+local IconPicker = {}
+
+function IconPicker:Tile(index)
+	if self.tiles[index] then return self.tiles[index] end
+
+	local column, row = (index - 1) % GRID.columns, math.floor((index - 1) / GRID.columns)
+	local tile = CreateFrame('Button', nil, self.grid, 'BackdropTemplate')
+	tile:SetSize(GRID.size, GRID.size)
+	tile:SetPoint('TOPLEFT', column * GRID.step, -(GRID.top + row * GRID.step))
+	tile.icon = tile:CreateTexture(nil, 'ARTWORK')
+	tile.icon:SetAllPoints()
+	tile.icon:SetTexCoord(unpack(ICON_CROP))
+	Widget.HairlineEdge(tile)
+	tile:SetBackdropBorderColor(BUI.ThemeColor('cardEdge'))
+
+	tile:SetScript('OnClick', function() self.input:SetText(tostring(tile.hit.icon)) end)
+	tile:SetScript('OnEnter', function()
+		tile:SetBackdropBorderColor(1, 0.82, 0, 1)
+		if tile.hit.name then Widget.ShowTip(tile, tile.hit.name) end
+	end)
+	tile:SetScript('OnLeave', function()
+		tile:SetBackdropBorderColor(BUI.ThemeColor('cardEdge'))
+		Widget.HideTip()
+	end)
+	self.tiles[index] = tile
+	return tile
+end
+
+function IconPicker:ShowHits(hits)
+	for index, hit in ipairs(hits) do
+		local tile = self:Tile(index)
+		tile.hit = hit
+		tile.icon:SetTexture(hit.icon)
+		tile:Show()
+	end
+	for index = #hits + 1, #self.tiles do self.tiles[index]:Hide() end
+end
+
+function IconPicker:Search()
+	local hits, seen, IconSearch = {}, {}, BUI.IconSearch
+	local function Take(found)
+		for _, hit in ipairs(found) do
+			if #hits < GRID.most and hit.icon and not seen[hit.icon] then
 				seen[hit.icon] = true
-				hits[#hits + 1] = { icon = hit.icon, name = hit.name }
+				table.insert(hits, hit)
 			end
 		end
-
-		local Idx = BUI.IconSearch
-		if Idx.Ready() then
-			for _, hit in ipairs(Idx.Search(text, GRID_MAX)) do
-				if #hits >= GRID_MAX then break end
-				if not seen[hit.icon] then
-					seen[hit.icon] = true
-					hits[#hits + 1] = hit
-				end
-			end
-			statusFS:SetText(#hits > 0 and 'Click an icon to use it' or 'No matching icons found')
-		else
-			statusFS:SetText(('Building icon index... %d%%'):format(Idx.Progress() * 100))
-			Idx.EnsureIndex(function()
-				if pendingQuery then RunSearch(pendingQuery) end
-			end)
-		end
-
-		local shown = 0
-		for _, hit in ipairs(hits) do
-			if shown >= GRID_MAX then break end
-			shown = shown + 1
-			local btn = ResultButton(shown)
-			btn.tex:SetTexture(hit.icon)
-			btn._tex = hit.icon
-			btn._name = hit.name
-			btn:Show()
-		end
-		ClearResults(shown + 1)
 	end
 
-	local function RefreshResults(text)
-		if #text < 2 or tonumber(text) or text:find('[\\/]') then
-			pendingQuery = nil
-			ClearResults(1)
-			statusFS:SetText(#text == 1 and 'Keep typing...' or IDLE_HINT)
-			return
-		end
-		pendingQuery = text
-		C_Timer.After(0.15, function()
-			if pendingQuery == text then RunSearch(text) end
+	Take(Lookup.SearchSpellsAndItems(self.query, 40))
+	if IconSearch.Ready() then
+		Take(IconSearch.Search(self.query, GRID.most))
+		self.status:SetText(#hits > 0 and 'Click an icon to use it' or 'No matching icons found')
+	else
+		self.status:SetText(('Building icon index... %d%%'):format(IconSearch.Progress() * 100))
+		IconSearch.EnsureIndex(function()
+			if self.query then self:Search() end
 		end)
 	end
+	self:ShowHits(hits)
+end
 
-	local row = Controls.SettingRow(dialog, {
-		width = inputW,
+function IconPicker:TextChanged()
+	local text = strtrim(self.input:GetText())
+	PreviewTyped(self.preview, text, self.stockIcon)
+	if #text < 2 or tonumber(text) or text:find('[\\/]') then
+		self.query = nil
+		self:ShowHits({})
+		self.status:SetText(#text == 1 and 'Keep typing...' or SEARCH_HINT)
+		return
+	end
+
+	self.query = text
+	C_Timer.After(0.15, function()
+		if self.query == text then self:Search() end
+	end)
+end
+
+function IconPicker:AddRow(width, current)
+	local row = Controls.SettingRow(self.dialog, {
+		width = width,
 		title = 'Custom Icon',
 		description = 'Pick a search result, or type a texture ID directly.',
 		controlWidth = 210,
-		control = function(r)
-			input = Modals.CreateInput(r, current and tostring(current) or '', 190, 24)
-			input:SetAutoFocus(false)
-			return input
+		control = function(parent)
+			self.input = Modals.CreateInput(parent, current and tostring(current) or '', 190, 24)
+			self.input:SetAutoFocus(false)
+			return self.input
 		end,
-		extra = function(r)
-			gridHost = CreateFrame('Frame', nil, r)
-			gridHost:SetSize(inputW - 40, 92)
-			statusFS = gridHost:CreateFontString(nil, 'OVERLAY')
-			BUI.SetFont(statusFS, BUILib.Font, 10, '')
-			statusFS:SetTextColor(0.55, 0.55, 0.58, 1)
-			statusFS:SetPoint('TOPLEFT', 0, -2)
-			statusFS:SetText(IDLE_HINT)
-			return gridHost
+		extra = function(parent)
+			self.grid = CreateFrame('Frame', nil, parent)
+			self.grid:SetSize(width - 40, GRID.height)
+			self.status = Text(self.grid, SEARCH_HINT, 10, { 0.55, 0.55, 0.58 })
+			self.status:SetPoint('TOPLEFT', 0, -2)
+			return self.grid
 		end,
 	})
-	local rowFrame = row.frame
-	rowFrame:ClearAllPoints()
-	rowFrame:SetPoint('TOPLEFT', dialog, 'TOPLEFT', PAD, -96)
-	dialog:SetHeight(96 + (rowFrame.layoutHeight or rowFrame:GetHeight()) + 70)
-
-	input:SetScript('OnTextChanged', function(self)
-		local text = self:GetText():gsub('^%s+', ''):gsub('%s+$', '')
-		if text == '' then
-			preview:SetTexture(defaultIcon)
-		elseif tonumber(text) then
-			preview:SetTexture(tonumber(text))
-		elseif text:find('[\\/]') then
-			if not preview:SetTexture(text) then preview:SetTexture(defaultIcon) end
-		end
-		RefreshResults(text)
-	end)
-
-	local function DoSave()
-		CDM.SetIconOverride(viewerSettings, spellID, ParseIconValue(input:GetText()))
-		CDM.RefreshIconOverrideForSpell(spellID)
-		CDM.Custom.Refresh()
-		Close()
-		if onSaved then onSaved() end
-	end
-
-	input:SetScript('OnEnterPressed', DoSave)
-	Modals.LayoutButtons(dialog, {
-		{ text = 'Save', color = Modals.BTN_CONFIRM, onClick = DoSave },
-		{ text = 'Cancel', color = Modals.BTN_CANCEL, onClick = function(close) close() end },
-	}, Close)
+	row:SetPoint('TOPLEFT', WINDOW.padding, -WINDOW.bodyTop)
+	self.dialog:SetHeight(WINDOW.bodyTop + row.layoutHeight + 70)
 end
 
-local function ShowPotionDisplayModal(CDM, itemID, storedValue, viewerSettings, viewerKey, onChanged)
-	local itemIcon, itemName = BUI.Lookup.GetItemInfo(itemID)
-	itemName = itemName or ('Item ' .. itemID)
+function IconPicker:Save()
+	CDM.SetIconOverride(self.settings, self.spellID, TypedIcon(self.input:GetText()))
+	CDM.RefreshIconOverrideForSpell(self.spellID)
+	CDM.Custom.Refresh()
+	self.Close()
+	self.onSaved()
+end
 
-	local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(itemID)
-	local isFlask = classID == Enum.ItemClass.Consumable and subclassID == Enum.ItemConsumableSubclass.Flasksphials
-	local kindWord = isFlask and 'flask' or 'potion'
+function BUI.ShowCDMIconOverrideModal(spellID, settings, onSaved)
+	local current = CDM.GetIconOverrides(settings)[spellID]
+	local picker = Mixin({ spellID = spellID, settings = settings, onSaved = onSaved, tiles = {} }, IconPicker)
+	picker.stockIcon = SpellIcon(spellID)
+	picker.dialog, picker.Close = OpenWindow(WINDOW.width, 380, 'Change Icon')
+	BUI.IconSearch.EnsureIndex()
 
-	local _, dialog, Close = Modals.CreateBase(560, 300, true, BUI.PageEngine.window.frame)
-	Modals.CreateTitle(dialog, isFlask and 'Flask Display' or 'Potion Display')
+	picker.preview = AddPicture(picker.dialog, 36, WINDOW.padding, -WINDOW.headerTop, current or picker.stockIcon)
+	AddHeading(picker.dialog, picker.preview, SpellName(spellID), GrayID(spellID), 2)
+	picker:AddRow(picker.dialog:GetWidth() - WINDOW.padding * 2, current)
+	picker.input:SetScript('OnTextChanged', function() picker:TextChanged() end)
 
-	local PAD = 24
-	local inputW = dialog:GetWidth() - PAD * 2
+	local function Save()
+		picker:Save()
+	end
+	picker.input:SetScript('OnEnterPressed', Save)
+	Modals.LayoutButtons(picker.dialog, {
+		{ text = 'Save', color = Modals.BTN_CONFIRM, onClick = Save },
+		{ text = 'Cancel', color = Modals.BTN_CANCEL },
+	}, picker.Close)
+end
 
-	local preview = dialog:CreateTexture(nil, 'ARTWORK')
-	preview:SetSize(36, 36)
-	preview:SetPoint('TOPLEFT', dialog, 'TOPLEFT', PAD, -46)
-	preview:SetTexture(itemIcon or FALLBACK_TEX)
-	preview:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+local CARD = { width = 118, height = 116, gap = 13, columns = 4, icon = 44, edge = { 0.20, 0.22, 0.26, 0.55 } }
+local TIER_WORDS = { 'Silver', 'Gold' }
+local POTION_HELP = 'Drag cards to set the order - the icon shows the first version you still carry, and when it runs out the next one '
+	.. 'takes over. Untick a card to ignore that version completely.'
+local Potion, Card = {}, {}
 
-	local previewBorder = CreateFrame('Frame', nil, dialog, 'BackdropTemplate')
-	Widget.PixelPoint(previewBorder, 'TOPLEFT', preview, 'TOPLEFT', -1, 1)
-	Widget.PixelPoint(previewBorder, 'BOTTOMRIGHT', preview, 'BOTTOMRIGHT', 1, -1)
-	Widget.HairlineEdge(previewBorder)
-	previewBorder:SetBackdropBorderColor(BUI.ThemeColor('cardEdge'))
+local function IsFlask(itemID)
+	local class, subclass = select(6, C_Item.GetItemInfoInstant(itemID))
+	return class == Enum.ItemClass.Consumable and subclass == Enum.ItemConsumableSubclass.Flasksphials
+end
 
-	local nameText = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(nameText, BUILib.Font, 14, '')
-	nameText:SetPoint('TOPLEFT', preview, 'TOPRIGHT', 12, -2)
-	nameText:SetText(itemName)
-	nameText:SetTextColor(1, 0.82, 0)
+function BUI.CDMPotionTitle(itemID)
+	return IsFlask(itemID) and 'Flask display' or 'Potion display'
+end
 
-	local idText = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(idText, BUILib.Font, 11, '')
-	idText:SetPoint('TOPLEFT', nameText, 'BOTTOMLEFT', 0, -2)
-	idText:SetText('|cff888888ID: ' .. itemID .. '|r')
+local function PlainItemName(name)
+	return strtrim((name:gsub('|[AT][^|]-|[at]', '')))
+end
 
-	local help = dialog:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(help, BUILib.Font, 12, '')
-	help:SetPoint('TOPLEFT', dialog, 'TOPLEFT', PAD, -96)
-	help:SetWidth(inputW)
+-- only what sets it apart, the icon already says which potion it is
+local function VersionName(name, root, quality, hasBadge)
+	local first, last = name:find(root, 1, true)
+	local extra = first and strtrim(name:sub(1, first - 1) .. name:sub(last + 1)) or name
+	if hasBadge then return extra end
+
+	local tier = TIER_WORDS[quality] or quality > 0 and 'Tier ' .. quality
+	if extra == '' then return tier or name end
+	return tier and extra .. ' ' .. tier or extra
+end
+
+-- the card you drag is a second one with the same face
+local function AddFace(card)
+	card.icon = card:CreateTexture(nil, 'ARTWORK', nil, 2)
+	card.icon:SetSize(CARD.icon, CARD.icon)
+	card.icon:SetPoint('TOP', 0, -14)
+	card.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	card.badge = card:CreateTexture(nil, 'OVERLAY')
+	card.badge:SetSize(20, 20)
+	card.badge:SetPoint('TOPRIGHT', card.icon, 'TOPRIGHT', 7, 5)
+
+	card.name = Text(card, '', 11, { 0.9, 0.9, 0.9 })
+	card.name:SetPoint('TOPLEFT', 6, -64)
+	card.name:SetPoint('TOPRIGHT', -6, -64)
+	card.name:SetHeight(24)
+	card.name:SetJustifyH('CENTER')
+	card.name:SetJustifyV('TOP')
+	card.name:SetWordWrap(true)
+	card.number = Text(card, '', 10, { 0.42, 0.42, 0.42 })
+	card.number:SetPoint('BOTTOM', 0, 8)
+end
+
+local function ShowBadge(card, atlas)
+	card.badge:SetShown(atlas ~= nil)
+	if atlas then card.badge:SetAtlas(atlas) end
+end
+
+function Card:Paint()
+	local isOn, shade = self.isOn, self.isOn and 0.9 or 0.45
+	for _, texture in ipairs({ self.icon, self.badge }) do
+		texture:SetDesaturated(not isOn)
+		texture:SetAlpha(isOn and 1 or 0.4)
+	end
+	self.name:SetTextColor(shade, shade, shade)
+	self.mark:SetShown(isOn)
+end
+
+function Card:Fill(version)
+	self.id, self.isOn, self.atlas = version.id, version.isOn, version.atlas
+	self.icon:SetTexture(select(5, C_Item.GetItemInfoInstant(version.id)) or UNKNOWN_ICON)
+	ShowBadge(self, version.atlas)
+	self.name:SetText(version.name)
+	self.number:SetText(version.id)
+
+	local shade = version.count > 0 and 1 or 0.45
+	self.count:SetText('x' .. version.count)
+	self.count:SetTextColor(shade, shade, shade)
+	Widget.SetRectColor(self.edge, unpack(CARD.edge))
+	self:Paint()
+	self:Show()
+end
+
+function Card:Hover()
+	local red, green, blue = Theme.GetAccent()
+	Widget.SetRectColor(self.edge, red, green, blue, 0.6)
+	GameTooltip:SetOwner(self, 'ANCHOR_RIGHT')
+	GameTooltip:SetItemByID(self.id)
+	GameTooltip:Show()
+end
+
+function Card:Leave()
+	if self:IsMouseOver() then return end
+	Widget.SetRectColor(self.edge, unpack(CARD.edge))
+	GameTooltip:Hide()
+end
+
+function Card:AddTick(onClick)
+	local tick = Widget.New(self, 'Button', { bg = Theme.bg.input, border = Theme.border.input, size = { 16, 16 } }).frame
+	tick:SetPoint('TOPRIGHT', -7, -7)
+	tick:SetFrameLevel(self:GetFrameLevel() + 6)
+	self.mark = Widget.Create(tick, Theme.GetAccent())
+	self.mark:SetSize(10, 10)
+	self.mark:SetPoint('CENTER')
+	tick:SetScript('OnEnter', function() self:Hover() end)
+	tick:SetScript('OnLeave', function() self:Leave() end)
+	tick:SetScript('OnClick', function()
+		self.isOn = not self.isOn
+		self:Paint()
+		onClick()
+	end)
+end
+
+function Potion:NewCard()
+	local card = Mixin(CreateFrame('Frame', nil, self.grid), Card)
+	card:SetSize(CARD.width, CARD.height)
+	card.edge = Widget.DrawRoundedRect(card, 8, CARD.edge, 'BACKGROUND', 0, 0)
+	Widget.DrawRoundedRect(card, 7, Theme.bg.card, 'BACKGROUND', 1, 1)
+	AddFace(card)
+	card.count = Text(card, '', 12, nil, 'OUTLINE')
+	card.count:SetPoint('BOTTOMRIGHT', card.icon, 'BOTTOMRIGHT', 5, -3)
+	card.place = Text(card, '', 11, DIM)
+	card.place:SetPoint('TOPLEFT', 8, -8)
+	card:AddTick(function() self:Save() end)
+
+	card:EnableMouse(true)
+	card:RegisterForDrag('LeftButton')
+	card:SetScript('OnEnter', card.Hover)
+	card:SetScript('OnLeave', card.Leave)
+	card:SetScript('OnDragStart', function() self:StartDrag(card) end)
+	card:SetScript('OnDragStop', function() self:StopDrag() end)
+	return card
+end
+
+function Potion:AddGhost()
+	local dialog = self.dialog
+	local ghost = CreateFrame('Frame', nil, dialog)
+	local red, green, blue = Theme.GetAccent()
+	ghost:SetSize(CARD.width, CARD.height)
+	ghost:SetFrameLevel(dialog:GetFrameLevel() + 50)
+	Widget.DrawRoundedRect(ghost, 8, { red, green, blue, 0.9 }, 'BACKGROUND', 0, 0)
+	Widget.DrawRoundedRect(ghost, 7, Theme.bg.card, 'BACKGROUND', 1, 1)
+	ghost:SetAlpha(0.92)
+	ghost:Hide()
+	AddFace(ghost)
+	self.ghost = ghost
+end
+
+function Potion:PlaceCards()
+	local cards, stepX, stepY = self.cards, CARD.width + CARD.gap, CARD.height + CARD.gap
+	local left = 0
+	if #cards > 0 and #cards < CARD.columns then left = math.floor((self.width - (#cards * stepX - CARD.gap)) / 2) end
+
+	for index, card in ipairs(cards) do
+		local column, row = (index - 1) % CARD.columns, math.floor((index - 1) / CARD.columns)
+		card:ClearAllPoints()
+		card:SetPoint('TOPLEFT', left + column * stepX, -row * stepY)
+		card.place:SetText('#' .. index)
+		card:SetAlpha(card == self.dragged and 0.3 or 1)
+	end
+	local rows = math.max(1, math.ceil(#cards / CARD.columns))
+	self.grid:SetHeight(rows * stepY - CARD.gap)
+end
+
+function Potion:StartDrag(card)
+	self.dragged = card
+	self.ghost.icon:SetTexture(card.icon:GetTexture())
+	self.ghost.name:SetText(card.name:GetText())
+	self.ghost.number:SetText(card.number:GetText())
+	ShowBadge(self.ghost, card.atlas)
+	self.ghost:Show()
+	self.grid:SetScript('OnUpdate', function() self:FollowMouse() end)
+end
+
+function Potion:FollowMouse()
+	local x, y = GetCursorPosition()
+	local scale = UIParent:GetEffectiveScale()
+	x, y = x / scale, y / scale
+	self.ghost:ClearAllPoints()
+	self.ghost:SetPoint('CENTER', UIParent, 'BOTTOMLEFT', x, y)
+
+	for index, card in ipairs(self.cards) do
+		local left, bottom = card:GetLeft(), card:GetBottom()
+		if x >= left and x <= left + CARD.width and y >= bottom and y <= bottom + CARD.height then
+			if card == self.dragged then return end
+			tDeleteItem(self.cards, self.dragged)
+			table.insert(self.cards, index, self.dragged)
+			return self:PlaceCards()
+		end
+	end
+end
+
+function Potion:StopDrag()
+	self.dragged = nil
+	self.ghost:Hide()
+	self.grid:SetScript('OnUpdate', nil)
+	self:PlaceCards()
+	self:Save()
+end
+
+function Potion:Changed()
+	CDM.Custom.Refresh()
+	BUI.CustomBars.RefreshAllBars()
+	self.onChanged()
+end
+
+function Potion:Save()
+	local order, off = {}, {}
+	for index, card in ipairs(self.cards) do
+		order[index] = card.id
+		if not card.isOn then off[card.id] = true end
+	end
+	CDM.SetSharedPotionPrio(self.stored, { order = order, off = next(off) and off, combine = self.isCombined or nil })
+	self:Changed()
+end
+
+-- your own order first, then the ones it doesn't know yet
+function Potion:Versions()
+	local saved = CDM.GetPotionPrioFor(self.stored) or {}
+	local carried, pending = CDM.Custom.GetPotionVersions(self.itemID, self.isForBars)
+	local counts, listed, versions = {}, {}, {}
+	pending = pending or {}
+	local function Add(id)
+		if listed[id] then return end
+		listed[id] = true
+		table.insert(versions, { id = id, isOn = not (saved.off and saved.off[id]) })
+	end
+	for _, id in ipairs(saved.order or {}) do Add(id) end
+	for _, version in ipairs(carried) do
+		counts[version.id] = version.count
+		Add(version.id)
+	end
+
+	local root
+	for _, version in ipairs(versions) do
+		local name = C_Item.GetItemInfo(version.id)
+		version.count = counts[version.id] or 0
+		if name then
+			version.fullName = PlainItemName(name)
+			version.quality, version.atlas = CDM.Custom.GetCraftedQualityInfo(version.id)
+			if not root or #version.fullName < #root then root = version.fullName end
+		else
+			table.insert(pending, version.id)
+		end
+	end
+	for _, version in ipairs(versions) do
+		version.name = version.fullName and VersionName(version.fullName, root, version.quality or 0, version.atlas) or 'Item ' .. version.id
+	end
+	return versions, pending
+end
+
+function Potion:Refresh()
+	local versions, pending = self:Versions()
+	for _, card in ipairs(self.cards) do
+		card:Hide()
+		table.insert(self.spare, card)
+	end
+	wipe(self.cards)
+	for index, version in ipairs(versions) do
+		local card = table.remove(self.spare) or self:NewCard()
+		card:Fill(version)
+		self.cards[index] = card
+	end
+	self:PlaceCards()
+
+	local top = WINDOW.bodyTop + self.helpHeight + 14
+	self.grid:SetPoint('TOPLEFT', WINDOW.padding, -top)
+	top = top + self.grid:GetHeight() + 16
+	self.combine:SetPoint('TOPLEFT', WINDOW.padding, -top)
+	self.dialog:SetHeight(top + self.combine.layoutHeight + 92)
+	self:WaitFor(pending)
+end
+
+function Potion:WaitFor(itemIDs)
+	for _, itemID in ipairs(itemIDs) do
+		if not self.awaited[itemID] then
+			self.awaited[itemID] = true
+			Item:CreateFromItemID(itemID):ContinueOnItemLoad(function()
+				if self.dialog:IsShown() then self:Refresh() end
+			end)
+		end
+	end
+end
+
+function Potion:Reset()
+	CDM.SetSharedPotionPrio(self.stored, nil)
+	self.isCombined = false
+	self.combine:SetValue(false)
+	self:Changed()
+	self:Refresh()
+end
+
+function Potion:AddBody()
+	local dialog = self.dialog
+	local help = Text(dialog, '', 12, { 0.65, 0.65, 0.65 })
+	help:SetPoint('TOPLEFT', WINDOW.padding, -WINDOW.bodyTop)
+	help:SetWidth(self.width)
 	help:SetJustifyH('LEFT')
 	help:SetWordWrap(true)
 	help:SetSpacing(2)
-	help:SetTextColor(0.65, 0.65, 0.65)
-	help:SetText('Drag cards to set the order - the icon shows the first version you still carry, and when it runs out the next one takes over. Untick a card to ignore that version completely.')
+	help:SetText(POTION_HELP)
+	self.helpHeight = math.ceil(help:GetStringHeight())
 
-	local combine = false
-	do
-		local prio = CDM.GetPotionPrioFor(storedValue)
-		combine = prio and prio.combine or false
-	end
-
-	local Theme = BUILib.Theme
-	local cards, freeCards = {}, {}
-	local dragIndex
-
-	local function SaveNow()
-		local order, off = {}, nil
-		for _, card in ipairs(cards) do
-			order[#order + 1] = card.id
-			if not card.enabled then
-				off = off or {}
-				off[card.id] = true
-			end
-		end
-		CDM.SetSharedPotionPrio(storedValue, { order = order, off = off, combine = combine or nil })
-		CDM.Custom.Refresh()
-		BUI.CustomBars.RefreshAllBars()
-		if onChanged then onChanged() end
-	end
-
-	local COLS, CARD_W, CARD_H, CARD_GAP = 4, 118, 116, 13
-	local RING_COLOR = { 0.20, 0.22, 0.26, 0.55 }
-	local gridFrame = CreateFrame('Frame', nil, dialog)
-	gridFrame:SetSize(inputW, CARD_H)
-
-	local ghost = CreateFrame('Frame', nil, dialog)
-	ghost:SetSize(CARD_W, CARD_H)
-	ghost:SetFrameLevel(dialog:GetFrameLevel() + 50)
-	do
-		local r, g, b = Theme.GetAccent()
-		Widget.DrawRoundedRect(ghost, 8, { r, g, b, 0.9 }, 'BACKGROUND', 0, 0)
-		Widget.DrawRoundedRect(ghost, 7, Theme.bg.card, 'BACKGROUND', 1, 1)
-	end
-	ghost:SetAlpha(0.92)
-	ghost:Hide()
-	local ghostIcon = ghost:CreateTexture(nil, 'ARTWORK', nil, 2)
-	ghostIcon:SetSize(44, 44)
-	ghostIcon:SetPoint('TOP', 0, -14)
-	ghostIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	local ghostBadge = ghost:CreateTexture(nil, 'OVERLAY')
-	ghostBadge:SetSize(20, 20)
-	ghostBadge:SetPoint('TOPRIGHT', ghostIcon, 'TOPRIGHT', 7, 5)
-	local ghostLabel = ghost:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(ghostLabel, BUILib.Font, 11, '')
-	ghostLabel:SetPoint('TOPLEFT', 6, -64)
-	ghostLabel:SetPoint('TOPRIGHT', -6, -64)
-	ghostLabel:SetHeight(24)
-	ghostLabel:SetJustifyH('CENTER')
-	ghostLabel:SetJustifyV('TOP')
-	ghostLabel:SetWordWrap(true)
-	ghostLabel:SetTextColor(0.9, 0.9, 0.9)
-	local ghostID = ghost:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(ghostID, BUILib.Font, 10, '')
-	ghostID:SetPoint('BOTTOM', 0, 8)
-	ghostID:SetTextColor(0.42, 0.42, 0.42)
-
-	local function LayoutCards()
-		local cardCount = #cards
-		local xBase = 0
-		if cardCount > 0 and cardCount < COLS then
-			xBase = math.floor((inputW - (cardCount * (CARD_W + CARD_GAP) - CARD_GAP)) / 2)
-		end
-		for i, card in ipairs(cards) do
-			local col = (i - 1) % COLS
-			local row = math.floor((i - 1) / COLS)
-			card.frame:ClearAllPoints()
-			card.frame:SetPoint('TOPLEFT', gridFrame, 'TOPLEFT', xBase + col * (CARD_W + CARD_GAP), -row * (CARD_H + CARD_GAP))
-			card.index = i
-			card.prioText:SetText('#' .. i)
-			card.frame:SetAlpha(dragIndex == i and 0.3 or 1)
-		end
-		local rowCount = math.max(1, math.ceil(cardCount / COLS))
-		gridFrame:SetHeight(rowCount * CARD_H + (rowCount - 1) * CARD_GAP)
-	end
-
-	local function ApplyEnabledVisual(card)
-		if card.enabled then
-			card.icon:SetDesaturated(false)
-			card.icon:SetAlpha(1)
-			card.qBadge:SetDesaturated(false)
-			card.qBadge:SetAlpha(1)
-			card.label:SetTextColor(0.9, 0.9, 0.9)
-			card.tickMark:Show()
-		else
-			card.icon:SetDesaturated(true)
-			card.icon:SetAlpha(0.4)
-			card.qBadge:SetDesaturated(true)
-			card.qBadge:SetAlpha(0.4)
-			card.label:SetTextColor(0.45, 0.45, 0.45)
-			card.tickMark:Hide()
-		end
-	end
-
-	local function CreateCard()
-		local cardFrame = CreateFrame('Frame', nil, gridFrame)
-		cardFrame:SetSize(CARD_W, CARD_H)
-		local ring = Widget.DrawRoundedRect(cardFrame, 8, RING_COLOR, 'BACKGROUND', 0, 0)
-		Widget.DrawRoundedRect(cardFrame, 7, Theme.bg.card, 'BACKGROUND', 1, 1)
-		local card = { frame = cardFrame, ring = ring }
-
-		local icon = cardFrame:CreateTexture(nil, 'ARTWORK', nil, 2)
-		icon:SetSize(44, 44)
-		icon:SetPoint('TOP', 0, -14)
-		icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		card.icon = icon
-
-		local qBadge = cardFrame:CreateTexture(nil, 'OVERLAY')
-		qBadge:SetSize(20, 20)
-		qBadge:SetPoint('TOPRIGHT', icon, 'TOPRIGHT', 7, 5)
-		card.qBadge = qBadge
-
-		local countText = cardFrame:CreateFontString(nil, 'OVERLAY')
-		BUI.SetFont(countText, BUILib.Font, 12, 'OUTLINE')
-		countText:SetPoint('BOTTOMRIGHT', icon, 'BOTTOMRIGHT', 5, -3)
-		card.countText = countText
-
-		local prioText = cardFrame:CreateFontString(nil, 'OVERLAY')
-		BUI.SetFont(prioText, BUILib.Font, 11, '')
-		prioText:SetPoint('TOPLEFT', 8, -8)
-		prioText:SetTextColor(0.5, 0.5, 0.5)
-		card.prioText = prioText
-
-		local label = cardFrame:CreateFontString(nil, 'OVERLAY')
-		BUI.SetFont(label, BUILib.Font, 11, '')
-		label:SetPoint('TOPLEFT', 6, -64)
-		label:SetPoint('TOPRIGHT', -6, -64)
-		label:SetHeight(24)
-		label:SetJustifyH('CENTER')
-		label:SetJustifyV('TOP')
-		label:SetWordWrap(true)
-		card.label = label
-
-		local idText = cardFrame:CreateFontString(nil, 'OVERLAY')
-		BUI.SetFont(idText, BUILib.Font, 10, '')
-		idText:SetPoint('BOTTOM', 0, 8)
-		idText:SetTextColor(0.42, 0.42, 0.42)
-		card.idText = idText
-
-		local tick = Widget.New(cardFrame, 'Button', { bg = Theme.bg.input, border = Theme.border.input, size = { 16, 16 } }).frame
-		tick:SetPoint('TOPRIGHT', -7, -7)
-		tick:SetFrameLevel(cardFrame:GetFrameLevel() + 6)
-		local tickMark = Widget.Create(tick, Theme.GetAccent())
-		tickMark:SetSize(10, 10)
-		tickMark:SetPoint('CENTER')
-		card.tickMark = tickMark
-		tick:SetScript('OnClick', function()
-			card.enabled = not card.enabled
-			ApplyEnabledVisual(card)
-			SaveNow()
-		end)
-
-		local function ShowHover()
-			local r, g, b = Theme.GetAccent()
-			Widget.SetRectColor(ring, r, g, b, 0.6)
-			if card.id then
-				GameTooltip:SetOwner(cardFrame, 'ANCHOR_RIGHT')
-				GameTooltip:SetItemByID(card.id)
-				GameTooltip:Show()
-			end
-		end
-		local function HideHover()
-			if cardFrame:IsMouseOver() then return end
-			Widget.SetRectColor(ring, unpack(RING_COLOR))
-			GameTooltip:Hide()
-		end
-
-		cardFrame:EnableMouse(true)
-		cardFrame:RegisterForDrag('LeftButton')
-		cardFrame:SetScript('OnEnter', ShowHover)
-		cardFrame:SetScript('OnLeave', HideHover)
-		tick:SetScript('OnEnter', ShowHover)
-		tick:SetScript('OnLeave', HideHover)
-		cardFrame:SetScript('OnDragStart', function()
-			dragIndex = card.index
-			ghostIcon:SetTexture(icon:GetTexture())
-			ghostLabel:SetText(label:GetText())
-			ghostID:SetText(idText:GetText())
-			if qBadge:IsShown() and qBadge:GetAtlas() then
-				ghostBadge:SetAtlas(qBadge:GetAtlas())
-				ghostBadge:Show()
-			else
-				ghostBadge:Hide()
-			end
-			ghost:Show()
-			gridFrame:SetScript('OnUpdate', function()
-				local cx, cy = GetCursorPosition()
-				local scale = UIParent:GetEffectiveScale()
-				cx, cy = cx / scale, cy / scale
-				ghost:ClearAllPoints()
-				ghost:SetPoint('CENTER', UIParent, 'BOTTOMLEFT', cx, cy)
-				for i, other in ipairs(cards) do
-					local l, b = other.frame:GetLeft(), other.frame:GetBottom()
-					if l and b and cx >= l and cx <= l + CARD_W and cy >= b and cy <= b + CARD_H then
-						if i ~= dragIndex then
-							table.insert(cards, i, table.remove(cards, dragIndex))
-							dragIndex = i
-							LayoutCards()
-						end
-						break
-					end
-				end
-			end)
-		end)
-		cardFrame:SetScript('OnDragStop', function()
-			dragIndex = nil
-			ghost:Hide()
-			gridFrame:SetScript('OnUpdate', nil)
-			LayoutCards()
-			SaveNow()
-		end)
-		return card
-	end
-
-	local combineRow = Controls.SettingRow(dialog, {
-		width = inputW,
+	self.grid = CreateFrame('Frame', nil, dialog)
+	self.grid:SetSize(self.width, CARD.height)
+	self:AddGhost()
+	self.combine = Controls.SettingRow(dialog, {
+		width = self.width,
 		title = 'Combined Count',
-		description = ('The count adds up every ticked version instead of just the %s on display.'):format(kindWord),
-		checked = combine,
-		callback = function(v)
-			combine = v
-			SaveNow()
+		description = ('The count adds up every ticked version instead of just the %s on display.'):format(IsFlask(self.itemID) and 'flask' or 'potion'),
+		checked = self.isCombined,
+		callback = function(isOn)
+			self.isCombined = isOn
+			self:Save()
 		end,
 	})
-	local combineFrame = combineRow.frame
-	local helpH = math.ceil(help:GetStringHeight())
-	local TIER_WORD = { 'Silver', 'Gold' }
+end
 
-	local function Rebuild()
-		local prio = CDM.GetPotionPrioFor(storedValue)
-		local versions, pending = CDM.Custom.GetPotionVersions(itemID, not viewerKey)
-		local countByID = {}
-		for _, v in ipairs(versions) do
-			countByID[v.id] = v.count
-		end
+function BUI.ShowCDMPotionModal(itemID, stored, isForBars, onChanged)
+	local icon, name = Lookup.GetItemInfo(itemID)
+	local saved = CDM.GetPotionPrioFor(stored)
+	local window = Mixin({ itemID = itemID, stored = stored, isForBars = isForBars, onChanged = onChanged }, Potion)
+	window.cards, window.spare, window.awaited = {}, {}, {}
+	window.isCombined = saved and saved.combine or false
 
-		local cardIDs, added = {}, {}
-		if prio and prio.order then
-			for _, id in ipairs(prio.order) do
-				if not added[id] then
-					added[id] = true
-					cardIDs[#cardIDs + 1] = id
-				end
-			end
-		end
-		for _, v in ipairs(versions) do
-			if not added[v.id] then
-				added[v.id] = true
-				cardIDs[#cardIDs + 1] = v.id
-			end
-		end
-
-		local names, qualities, badgeAtlases, rootName = {}, {}, {}, nil
-		for _, id in ipairs(cardIDs) do
-			local raw = C_Item.GetItemInfo(id)
-			if not raw then
-				pending = pending or {}
-				pending[#pending + 1] = id
-			else
-				local name = raw:gsub('|[AT][^|]-|[at]', ''):gsub('^%s+', ''):gsub('%s+$', '')
-				names[id] = name
-				local tier, tierAtlas = CDM.Custom.GetCraftedQualityInfo(id)
-				qualities[id] = tier
-				badgeAtlases[id] = tierAtlas
-				if not rootName or #name < #rootName then rootName = name end
-			end
-		end
-
-		for _, card in ipairs(cards) do
-			card.frame:Hide()
-			freeCards[#freeCards + 1] = card
-		end
-		wipe(cards)
-
-		for _, id in ipairs(cardIDs) do
-			local card = table.remove(freeCards) or CreateCard()
-			card.id = id
-			card.enabled = not (prio and prio.off and prio.off[id])
-
-			local _, _, _, _, iconTex = C_Item.GetItemInfoInstant(id)
-			card.icon:SetTexture(iconTex or FALLBACK_TEX)
-
-			local quality = qualities[id] or 0
-			local atlas = badgeAtlases[id]
-			if atlas then
-				card.qBadge:SetAtlas(atlas)
-				card.qBadge:Show()
-			else
-				card.qBadge:Hide()
-			end
-
-			local name = names[id]
-			local labelText
-			if name then
-				local prefix = name
-				if rootName then
-					local pos = name:find(rootName, 1, true)
-					if pos then
-						prefix = (name:sub(1, pos - 1) .. name:sub(pos + #rootName)):gsub('^%s+', ''):gsub('%s+$', '')
-					end
-				end
-				if atlas then
-					labelText = prefix
-				else
-					local tierWord = TIER_WORD[quality] or (quality > 0 and ('Tier ' .. quality) or nil)
-					if prefix == '' then
-						labelText = tierWord or name
-					elseif tierWord then
-						labelText = prefix .. ' ' .. tierWord
-					else
-						labelText = prefix
-					end
-				end
-			else
-				labelText = 'Item ' .. id
-			end
-			card.label:SetText(labelText)
-			card.idText:SetText(id)
-
-			local count = countByID[id] or 0
-			card.countText:SetText('x' .. count)
-			if count > 0 then
-				card.countText:SetTextColor(1, 1, 1)
-			else
-				card.countText:SetTextColor(0.45, 0.45, 0.45)
-			end
-
-			Widget.SetRectColor(card.ring, unpack(RING_COLOR))
-			ApplyEnabledVisual(card)
-			card.frame:Show()
-			cards[#cards + 1] = card
-		end
-		LayoutCards()
-
-		local gridTop = 96 + helpH + 14
-		gridFrame:ClearAllPoints()
-		gridFrame:SetPoint('TOPLEFT', dialog, 'TOPLEFT', PAD, -gridTop)
-		local combineTop = gridTop + gridFrame:GetHeight() + 16
-		combineFrame:ClearAllPoints()
-		combineFrame:SetPoint('TOPLEFT', dialog, 'TOPLEFT', PAD, -combineTop)
-		dialog:SetHeight(combineTop + (combineFrame.layoutHeight or combineFrame:GetHeight()) + 92)
-		return pending
-	end
-
-	local watched = {}
-	local function WatchPending(pending)
-		if not pending then return end
-		for _, pid in ipairs(pending) do
-			if not watched[pid] then
-				watched[pid] = true
-				Item:CreateFromItemID(pid):ContinueOnItemLoad(function()
-					if dialog:IsShown() then
-						WatchPending(Rebuild())
-					end
-				end)
-			end
-		end
-	end
-	WatchPending(Rebuild())
-
+	local dialog, Close = OpenWindow(WINDOW.width, 300, IsFlask(itemID) and 'Flask Display' or 'Potion Display')
+	window.dialog, window.width = dialog, dialog:GetWidth() - WINDOW.padding * 2
+	local picture = AddPicture(dialog, 36, WINDOW.padding, -WINDOW.headerTop, icon or UNKNOWN_ICON)
+	AddHeading(dialog, picture, name or 'Item ' .. itemID, GrayID(itemID), 2)
+	window:AddBody()
+	window:Refresh()
 	Modals.LayoutButtons(dialog, {
-		{ text = 'Done', color = Modals.BTN_CONFIRM, onClick = function(close) close() end },
-		{ text = 'Reset', color = Modals.BTN_CANCEL, onClick = function()
-			CDM.SetSharedPotionPrio(storedValue, nil)
-			combine = false
-			combineRow:SetValue(false)
-			CDM.Custom.Refresh()
-			BUI.CustomBars.RefreshAllBars()
-			if onChanged then onChanged() end
-			WatchPending(Rebuild())
-		end },
+		{ text = 'Done', color = Modals.BTN_CONFIRM },
+		{ text = 'Reset', color = Modals.BTN_CANCEL, onClick = function() window:Reset() end },
 	}, Close)
 end
 
-local function ShowProcModal(CDM, spellID, RefreshIconList, backTo, viewerSettings)
-	if not viewerSettings then
-		CDM.ForAllIcons(function(icon, key)
-			if viewerSettings then return end
-			local info = icon.cooldownInfo
-			if not info then return end
-			if BUI.Tools.SafeNum(info.spellID) == spellID or BUI.Tools.SafeNum(info.overrideSpellID) == spellID then
-				viewerSettings = BUI.GetDB().cdm[key]
-			end
-		end)
+local ALERT = { label = 120, row = 30, preview = 40 }
+local TRIGGERS = {
+	{ value = 'proc', text = 'It procs' },
+	{ value = 'appear', text = 'Its own buff is active' },
+	{ value = 'watch', text = 'Another buff is active' },
+	{ value = 'both', text = 'It procs, or its own buff is active' },
+}
+local BUFF_TIMES = {
+	{ value = 'always', text = 'The buff is up' },
+	{ value = 'below', text = 'The buff is expiring' },
+	{ value = 'above', text = 'The buff is fresh' },
+}
+local Row, Alert = {}, {}
+
+function Row:Place(control, width, gap)
+	local frame = Widget.Unwrap(control)
+	frame:ClearAllPoints()
+	frame:SetPoint('LEFT', self.x, 0)
+	self.x = self.x + width + (gap or 12)
+end
+
+function Row:Words(text, gap)
+	local words = Text(self, text, 10, { 0.6, 0.62, 0.66 })
+	words:SetPoint('LEFT', self.x, 0)
+	self.x = self.x + math.ceil(words:GetStringWidth()) + (gap or 6)
+end
+
+function Row:Menu(settings, key, entries, width, onChange)
+	self:Place(Controls.Dropdown(self, entries, settings[key], function(value)
+		settings[key] = value
+		if onChange then onChange(value) end
+	end, nil, width), width)
+end
+
+function Row:Stepper(settings, key, range, width, gap, onChange)
+	self:Place(Controls.Stepper(self, settings[key], range[1], range[2], range[3], function(value)
+		settings[key] = value
+		if onChange then onChange() end
+	end, width, 24), width, gap)
+end
+
+function Row:Switch(settings, key, onChange)
+	local switch = Controls.SwitchToggle(self, settings[key], function(isOn)
+		settings[key] = isOn
+		if onChange then onChange() end
+	end, 40, 22)
+	self:Place(switch, 40, 10)
+	return switch
+end
+
+function Row:TextBox(text, tooltip)
+	local box = Controls.TextBox(self, text, nil, tooltip, 300)
+	self:Place(box, 300)
+	return box
+end
+
+-- picking a color ticks the box, unticking it gives the old color back
+function Row:Color(tooltip, color, isCustom, onPick, onTick)
+	local check
+	local swatch = Controls.ColorSwatch(self, {
+		r = color[1],
+		g = color[2],
+		b = color[3],
+		a = color[4] or 1,
+		tooltip = tooltip,
+		callback = function(red, green, blue, alpha, isCancelled)
+			if isCancelled then return end
+			check:SetValue(true)
+			onPick({ red, green, blue, alpha })
+		end,
+	})
+	self:Place(swatch, 18, 8)
+	check = Controls.StampCheckbox(self, 'Custom color', isCustom, function(isOn)
+		local red, green, blue, alpha = unpack(onTick(isOn))
+		swatch:SetColor(red, green, blue, alpha or 1)
+	end)
+	self:Place(check, check:GetWidth())
+end
+
+-- one of the two spells is the one you cast, the other is the buff it gives
+local function RelatedSpells(spellID, openedFrom)
+	local applied, sources, seen = {}, {}, { [spellID] = true }
+	if openedFrom then seen[openedFrom] = true end
+	local isCast = C_SpellBook.IsSpellKnown(spellID)
+	local function Add(otherID, isApplied)
+		if seen[otherID] or not C_Spell.GetSpellName(otherID) then return end
+		seen[otherID] = true
+		if C_SpellBook.IsSpellKnown(otherID) ~= isCast then isApplied = isCast end
+		table.insert(isApplied and applied or sources, otherID)
 	end
 
-	local existing = CDM.GetProcConfig(spellID) or {}
-	local hasSaved = next(existing) ~= nil
-	local spellName = C_Spell.GetSpellName(spellID) or tostring(spellID)
-	local defaultIcon = C_Spell.GetSpellTexture(spellID) or FALLBACK_TEX
-	local globalGlow = BUI.GetDB().cdm.glow
-	local openedFromBuffs = viewerSettings ~= nil and viewerSettings == CDM.GetSettings('buffs')
-
-	local appliesSpells, sourceSpells = {}, {}
-	do
-		local seen = {}
-		local selfCast = C_SpellBook.IsSpellKnown(spellID)
-		local function AddRelated(relID, entrySaysApplies)
-			if relID == spellID or seen[relID] or not C_Spell.GetSpellName(relID) then return end
-			seen[relID] = true
-			local relCast = C_SpellBook.IsSpellKnown(relID)
-			local applies
-			if selfCast and not relCast then
-				applies = true
-			elseif relCast and not selfCast then
-				applies = false
-			else
-				applies = entrySaysApplies
-			end
-			if applies then
-				appliesSpells[#appliesSpells + 1] = relID
-			else
-				sourceSpells[#sourceSpells + 1] = relID
-			end
+	for _, cooldown in ipairs(Cooldowns(BUFF_CATEGORIES)) do
+		local baseID, overrideID, linked = cooldown.spellID, cooldown.overrideSpellID, cooldown.linkedSpellIDs
+		if baseID == spellID then
+			if overrideID then Add(overrideID, true) end
+			for _, linkedID in ipairs(linked) do Add(linkedID, true) end
+		elseif overrideID == spellID then
+			Add(baseID, false)
 		end
-		for _, cat in ipairs(BUFF_CATEGORIES) do
-			local ids = GetCategorySet(cat, true)
-			if ids then
-				for _, cdID in ipairs(ids) do
-					local info = GetCooldownInfo(cdID)
-					if info and info.spellID then
-						if info.overrideSpellID and info.overrideSpellID ~= spellID and info.spellID == spellID then
-							AddRelated(info.overrideSpellID, true)
-						end
-						if info.overrideSpellID == spellID and info.spellID ~= spellID then
-							AddRelated(info.spellID, false)
-						end
-						if info.linkedSpellIDs then
-							if info.spellID == spellID then
-								for _, lid in ipairs(info.linkedSpellIDs) do
-									AddRelated(lid, true)
-								end
-							else
-								for _, lid in ipairs(info.linkedSpellIDs) do
-									if lid == spellID then
-										AddRelated(info.spellID, false)
-										if info.overrideSpellID then AddRelated(info.overrideSpellID, true) end
-										break
-									end
-								end
-							end
-						end
-					end
-				end
-			end
+		if baseID ~= spellID and tContains(linked, spellID) then
+			Add(baseID, false)
+			if overrideID then Add(overrideID, true) end
 		end
 	end
-	if backTo then
-		for _, list in ipairs({ appliesSpells, sourceSpells }) do
-			for i = #list, 1, -1 do
-				if list[i] == backTo then table.remove(list, i) end
-			end
-		end
-	end
-	local famGroups = {}
-	if #appliesSpells > 0 then famGroups[#famGroups + 1] = { label = 'Applies buff:', ids = appliesSpells } end
-	if #sourceSpells > 0 then famGroups[#famGroups + 1] = { label = 'Applied by:', ids = sourceSpells } end
-	local famIDs = {}
-	for _, id in ipairs(appliesSpells) do famIDs[#famIDs + 1] = id end
-	for _, id in ipairs(sourceSpells) do famIDs[#famIDs + 1] = id end
-	local famCfgCount = 0
-	for _, id in ipairs(famIDs) do
-		if CDM.GetProcConfig(id) then famCfgCount = famCfgCount + 1 end
-	end
+	return applied, sources
+end
 
-	local buffSource = CDM.FindTrackedBuffSource(spellID)
-	local ownBuff = buffSource ~= nil and not buffSource.viaSpellID
-
-	local trigVal, glowTargetVal, watchID, legacyRide
-	if hasSaved then
-		trigVal = existing.trigger or (existing.glowTargetSpell and 'appear') or 'proc'
-		glowTargetVal = existing.glowTarget or ''
-		if existing.watchSpell then
-			trigVal = 'watch'
-			watchID = existing.watchSpell
-		elseif trigVal ~= 'proc' and existing.glowTargetSpell and not ownBuff then
-			trigVal = 'watch'
-			watchID = existing.glowTargetSpell
-			legacyRide = true
+local function SettingsFor(spellID)
+	local found
+	CDM.ForAllIcons(function(icon, viewerKey)
+		local cooldown = icon.cooldownInfo
+		if found or not cooldown then return end
+		if Tools.SafeNum(cooldown.spellID) == spellID or Tools.SafeNum(cooldown.overrideSpellID) == spellID then
+			found = CDM.GetSettings(viewerKey)
 		end
+	end)
+	return found
+end
+
+-- the watched spell comes second, third means it's an old alert that had it stored somewhere else
+local function SavedTrigger(saved, hasOwnBuff)
+	if saved.watchSpell then return 'watch', saved.watchSpell end
+	local trigger = saved.trigger or saved.glowTargetSpell and 'appear' or 'proc'
+	if trigger ~= 'proc' and saved.glowTargetSpell and not hasOwnBuff then return 'watch', saved.glowTargetSpell, true end
+	return trigger
+end
+
+function Alert:LikelyTrigger(hasOwnBuff)
+	if hasOwnBuff then return 'appear' end
+	if self.source then return 'watch', self.source.viaSpellID end
+	if #self.applied == 1 then return 'watch', self.applied[1] end
+	return #self.sources > 0 and 'appear' or 'proc'
+end
+
+local function Labeled(spellID, name)
+	return (name or C_Spell.GetSpellName(spellID) or 'Spell') .. ' (' .. spellID .. ')'
+end
+
+function Alert:NewDraft(saved)
+	local hasOwnBuff = self.source ~= nil and not self.source.viaSpellID
+	local trigger, watchID, isOldWatch, glowTarget
+	if self.isSaved then
+		trigger, watchID, isOldWatch = SavedTrigger(saved, hasOwnBuff)
+		glowTarget = saved.glowTarget or ''
 	else
-		if ownBuff then
-			trigVal = 'appear'
-		elseif buffSource then
-			trigVal = 'watch'
-			watchID = buffSource.viaSpellID
-		elseif #appliesSpells == 1 then
-			trigVal = 'watch'
-			watchID = appliesSpells[1]
-		elseif #sourceSpells > 0 then
-			trigVal = 'appear'
-		else
-			trigVal = 'proc'
-		end
-		glowTargetVal = (trigVal ~= 'proc' and not openedFromBuffs) and 'cooldown' or ''
-	end
-	local legacyTargetID = (not legacyRide) and existing.glowTargetSpell or nil
-	local glowModeVal = existing.glowMode or 'always'
-	local glowThreshVal = existing.glowThreshold or 5
-	local autoDur = ParseDurationFromDescription(spellID)
-	local durVal = existing.duration or autoDur or 0
-	local styleVal = existing.style or ''
-	local speedVal = existing.speed or globalGlow.speed
-	local linesVal = existing.lines or globalGlow.lines
-	local thickVal = existing.thickness or globalGlow.thickness
-	local useColor = existing.color ~= nil
-	local chosenColor = existing.color and { existing.color[1], existing.color[2], existing.color[3], existing.color[4] or 1 }
-	local fallbackColor = globalGlow.color
-	local msgOn = existing.msg and true or false
-	local msgTextVal = CDM.GetProcMessageText(spellID)
-	local msgAnchorVal = existing.msgAnchor or 'center'
-	local msgSizeVal = existing.msgSize or 14
-	local msgOffXVal = existing.msgOffsetX or 0
-	local msgOffYVal = existing.msgOffsetY or 0
-	local msgColorVal = existing.msgColor and { existing.msgColor[1], existing.msgColor[2], existing.msgColor[3], existing.msgColor[4] or 1 }
-	local ttsOn = existing.tts and true or false
-	local soundVal = existing.sound or 0
-
-	local function DisplayText(id, name)
-		return (name or C_Spell.GetSpellName(id) or 'Spell') .. ' (' .. id .. ')'
-	end
-	local watchText = watchID and DisplayText(watchID) or ''
-
-	local function ParseWatchSpell()
-		if watchID then return watchID end
-		local text = (watchText or ''):gsub('^%s+', ''):gsub('%s+$', '')
-		if text == '' then return nil end
-		local id = tonumber(text) or tonumber(text:match('%((%d+)%)%s*$')) or tonumber(text:match('spell:(%d+)'))
-		if not id then
-			local info = C_Spell.GetSpellInfo(text)
-			id = info and info.spellID
-		end
-		return id
+		trigger, watchID = self:LikelyTrigger(hasOwnBuff)
+		glowTarget = trigger ~= 'proc' and self.settings ~= CDM.GetSettings('buffs') and 'cooldown' or ''
 	end
 
-	local function SearchTrackedBuffs(text)
-		local needle = text:lower()
-		local hits, seen = {}, {}
-		for _, cat in ipairs(BUFF_CATEGORIES) do
-			local ids = GetCategorySet(cat, true)
-			if ids then
-				for _, cdID in ipairs(ids) do
-					local info = GetCooldownInfo(cdID)
-					local id = info and BUI.Tools.SafeNum(info.spellID)
-					if id and id ~= spellID and not seen[id] then
-						local name = C_Spell.GetSpellName(id)
-						if name and (name:lower():find(needle, 1, true) or tostring(id):find(needle, 1, true)) then
-							seen[id] = true
-							hits[#hits + 1] = { id = id, name = name, icon = C_Spell.GetSpellTexture(id) or FALLBACK_TEX }
-						end
-					end
-				end
-			end
-		end
-		if #hits == 0 then
-			return BUI.Lookup.SearchSpells(text, nil, 'buffs')
-		end
-		return hits
-	end
-
-	local function EffectiveGlowColor()
-		local color = useColor and (chosenColor or fallbackColor) or fallbackColor
-		return color[1], color[2], color[3], color[4] or 1
-	end
-
-	local DoSave, ConfirmRemove, NavigateTo, Refresh, watchEdit
-	local buttons = {
-		{ text = 'Save', color = Modals.BTN_CONFIRM, width = 90, onClick = function(close) DoSave(close) end },
-		{ text = 'Cancel', color = Modals.BTN_NEUTRAL, width = 90, onClick = function(close) close() end },
+	local glow = self.stockGlow
+	self.duration = ReadDuration(self.spellID)
+	return {
+		trigger = trigger,
+		watchID = watchID,
+		watchText = watchID and Labeled(watchID) or '',
+		glowTarget = glowTarget,
+		glowTargetSpell = not isOldWatch and saved.glowTargetSpell or nil,
+		glowMode = saved.glowMode or 'always',
+		glowThreshold = saved.glowThreshold or 5,
+		duration = saved.duration or self.duration or 0,
+		style = saved.style or '',
+		speed = saved.speed or glow.speed,
+		lines = saved.lines or glow.lines,
+		thickness = saved.thickness or glow.thickness,
+		hasColor = saved.color ~= nil,
+		color = saved.color,
+		msg = saved.msg or false,
+		msgText = CDM.GetProcMessageText(self.spellID),
+		msgAnchor = saved.msgAnchor or 'center',
+		msgSize = saved.msgSize or 14,
+		msgOffsetX = saved.msgOffsetX or 0,
+		msgOffsetY = saved.msgOffsetY or 0,
+		msgColor = saved.msgColor,
+		tts = saved.tts or false,
+		sound = saved.sound or 0,
 	}
-	if hasSaved or famCfgCount > 0 then
-		buttons[#buttons + 1] = { text = 'Remove Alert', color = Modals.BTN_WARNING, width = 110, onClick = function(close) ConfirmRemove(close) end }
+end
+
+function Alert:WatchedSpell()
+	local draft = self.draft
+	if draft.watchID then return draft.watchID end
+	local text = strtrim(draft.watchText)
+	if text == '' then return nil end
+
+	local id = tonumber(text) or tonumber(text:match('%((%d+)%)$')) or tonumber(text:match('spell:(%d+)'))
+	if id then return id end
+	local spell = C_Spell.GetSpellInfo(text)
+	return spell and spell.spellID
+end
+
+function Alert:FindBuffs(text)
+	local wanted, found, seen = text:lower(), {}, { [self.spellID] = true }
+	for _, cooldown in ipairs(Cooldowns(BUFF_CATEGORIES)) do
+		local id = cooldown.spellID
+		local name = not seen[id] and C_Spell.GetSpellName(id)
+		if name and (name:lower():find(wanted, 1, true) or tostring(id):find(wanted, 1, true)) then
+			seen[id] = true
+			table.insert(found, { id = id, name = name, icon = SpellIcon(id) })
+		end
+	end
+	return #found > 0 and found or Lookup.SearchSpells(text, nil, 'buffs')
+end
+
+function Alert:GlowColor()
+	return self.draft.hasColor and self.draft.color or self.stockGlow.color
+end
+
+function Alert:AddBlock(frame, height, gap, isNeeded)
+	frame:SetSize(self.width, height)
+	frame.gap, frame.isNeeded = gap, isNeeded
+	table.insert(self.blocks, frame)
+	return frame
+end
+
+function Alert:Arrange()
+	local top = 0
+	for _, block in ipairs(self.blocks) do
+		local isShown = not block.isNeeded or block.isNeeded()
+		block:SetShown(isShown)
+		if isShown then
+			block:SetPoint('TOPLEFT', 0, -top)
+			top = top + block:GetHeight() + block.gap
+		end
+	end
+	self.height = top
+	self.content:Refresh()
+end
+
+function Alert:Section(title)
+	local frame = CreateFrame('Frame', nil, self.child)
+	local red, green, blue = Theme.GetAccent()
+	local label = Text(frame, title:upper(), 10, { red, green, blue, 0.95 }, 'OUTLINE')
+	label:SetPoint('BOTTOMLEFT', 0, 7)
+	local line = frame:CreateTexture(nil, 'ARTWORK')
+	line:SetColorTexture(1, 1, 1, 0.08)
+	Widget.HairlineHeight(line)
+	line:SetPoint('BOTTOMLEFT')
+	line:SetPoint('BOTTOMRIGHT')
+	self:AddBlock(frame, 28, 8)
+end
+
+function Alert:Row(title, isNeeded)
+	local row = Mixin(CreateFrame('Frame', nil, self.child), Row)
+	local label = Text(row, title, 11, { 0.85, 0.85, 0.88 })
+	label:SetPoint('LEFT', 2, 0)
+	label:SetWidth(ALERT.label - 8)
+	label:SetJustifyH('LEFT')
+	row.x = ALERT.label
+	return self:AddBlock(row, ALERT.row, 4, isNeeded)
+end
+
+function Alert:Note()
+	local note = CreateFrame('Frame', nil, self.child)
+	local label = Text(note, '', 10)
+	label:SetPoint('TOPLEFT', ALERT.label + 2, 0)
+	label:SetWidth(self.width - ALERT.label - 4)
+	label:SetJustifyH('LEFT')
+	label:SetWordWrap(true)
+	label:SetSpacing(2)
+	function note:Write(text, isWarning)
+		label:SetText(text)
+		if isWarning then label:SetTextColor(1, 0.62, 0.25) else label:SetTextColor(0.55, 0.58, 0.62) end
+		self:SetHeight(math.max(14, math.ceil(label:GetStringHeight())))
+	end
+	return self:AddBlock(note, 14, 8)
+end
+
+function Alert:AddPreview(header)
+	self.picture = AddPicture(header, ALERT.preview, 0, 0, self.icon)
+	self.glowFrame = CreateFrame('Frame', nil, header)
+	self.glowFrame:SetPoint('TOPLEFT', self.picture)
+	self.glowFrame:SetSize(ALERT.preview, ALERT.preview)
+	self.glowFrame:SetFrameLevel(header:GetFrameLevel() + 5)
+	self.glowFrame.Icon = self.picture
+	self.dialog:HookScript('OnHide', function() CDM.StopProcGlow(self.glowFrame) end)
+
+	local holder = CreateFrame('Frame', nil, header)
+	holder:SetPoint('TOPLEFT', self.picture)
+	holder:SetSize(ALERT.preview, ALERT.preview)
+	holder:SetFrameLevel(self.glowFrame:GetFrameLevel() + 20)
+	self.message = holder:CreateFontString(nil, 'OVERLAY', nil, 7)
+	self.message:SetJustifyH('CENTER')
+end
+
+function Alert:AddSpellButton(header, spellID, x, y)
+	local button = CreateFrame('Button', nil, header, 'BackdropTemplate')
+	button:SetSize(24, 24)
+	button:SetPoint('TOPLEFT', x, -y)
+	local icon = button:CreateTexture(nil, 'ARTWORK')
+	icon:SetAllPoints()
+	icon:SetTexture(SpellIcon(spellID))
+	icon:SetTexCoord(unpack(ICON_CROP))
+	Widget.HairlineEdge(button)
+
+	local red, green, blue, note = 0.3, 0.3, 0.3, '|cff888888Click to set up an alert for this spell.|r'
+	if CDM.GetProcConfig(spellID) then
+		red, green, blue = Theme.GetAccent()
+		note = '|cffffe066Has an alert. Click to edit it.|r'
+	end
+	button:SetBackdropBorderColor(red, green, blue, 1)
+	button:SetScript('OnClick', function() self:Open(spellID) end)
+	button:SetScript('OnEnter', function()
+		button:SetBackdropBorderColor(1, 0.82, 0, 1)
+		GameTooltip:SetOwner(button, 'ANCHOR_TOP')
+		GameTooltip:SetSpellByID(spellID)
+		GameTooltip:AddLine(note)
+		GameTooltip:Show()
+	end)
+	button:SetScript('OnLeave', function()
+		button:SetBackdropBorderColor(red, green, blue, 1)
+		GameTooltip:Hide()
+	end)
+end
+
+function Alert:AddSpellStrip(header, title, spells, y)
+	if #spells == 0 then return y end
+	local label = Text(header, title, 11, { 0.7, 0.7, 0.74 })
+	label:SetPoint('LEFT', header, 'TOPLEFT', 0, -(y + 12))
+	for index, spellID in ipairs(spells) do self:AddSpellButton(header, spellID, 90 + (index - 1) * 28, y) end
+	return y + 28
+end
+
+function Alert:AddHeader()
+	local header = CreateFrame('Frame', nil, self.child)
+	self:AddPreview(header)
+	local detail, source = 'ID ' .. self.spellID, self.source
+	if source then
+		detail = detail .. '   •   Buff tracked in ' .. source.label .. (source.displayed and '' or ' (Not Displayed)')
+	end
+	AddHeading(header, self.picture, self.name, detail, 3):SetTextColor(0.55, 0.55, 0.58)
+
+	if self.openedFrom then
+		local red, green, blue = Theme.GetAccent()
+		local back = Modals.CreateButton(header, '< ' .. (C_Spell.GetSpellName(self.openedFrom) or 'previous'), { red, green, blue, 1 }, 150)
+		back:SetPoint('TOPRIGHT', 0, -6)
+		back:SetScript('OnClick', function() self:Open(self.openedFrom) end)
 	end
 
-	local content, Close = Modals.Settings({
+	local top = self:AddSpellStrip(header, 'Applies buff:', self.applied, 48)
+	local bottom = self:AddSpellStrip(header, 'Applied by:', self.sources, top)
+	self:AddBlock(header, bottom > 48 and bottom or 44, 10)
+end
+
+function Alert:ShowGlow()
+	local draft = self.draft
+	CDM.StopProcGlow(self.glowFrame)
+	CDM.StartProcGlow(self.glowFrame, {
+		enabled = true,
+		style = draft.style ~= '' and draft.style or nil,
+		color = draft.hasColor and self:GlowColor() or nil,
+		speed = draft.speed,
+		lines = draft.lines,
+		thickness = draft.thickness,
+	})
+end
+
+function Alert:ShowMessage()
+	local draft, message = self.draft, self.message
+	message:SetShown(draft.msg)
+	if not draft.msg then return end
+
+	Pixel.ApplyFont(message, draft.msgSize, BUI.GetGlobalFont(), 'OUTLINE')
+	local red, green, blue = unpack(draft.msgColor or self:GlowColor())
+	message:SetTextColor(red, green, blue)
+	message:SetText(draft.msgText)
+	local point, iconPoint, y = CDM.GetProcMsgAnchor(draft.msgAnchor)
+	message:ClearAllPoints()
+	message:SetPoint(point, self.picture, iconPoint, Pixel.Scale(draft.msgOffsetX), Pixel.Scale(y + draft.msgOffsetY))
+end
+
+local function SourceNote(name, source)
+	if source.displayed then return name .. ' is tracked in ' .. source.label .. '. The alert fires whenever it is shown there.' end
+	return name .. ' is in ' .. source.label
+		.. " but set to Not Displayed. Move it out of Not Displayed in /cdm or this alert can't fire.", true
+end
+
+function Alert:WatchNote()
+	local watchedID = self:WatchedSpell()
+	if not watchedID then
+		return 'Type a buff name above and pick it from the list. Only buffs shown in Buff Icons or Buff Bars can fire this alert.', true
+	end
+	local name, source = SpellName(watchedID), CDM.FindTrackedBuffSource(watchedID)
+	if source then return SourceNote(name, source) end
+	return name .. " isn't tracked in Buff Icons or Buff Bars, so this alert can't fire.", true
+end
+
+-- second one is true when the alert would never go off
+function Alert:TriggerNote()
+	local trigger, source = self.draft.trigger, self.source
+	if trigger == 'proc' then return "Uses Blizzard's proc highlight for this spell. Nothing else to set up." end
+	if trigger == 'watch' then return self:WatchNote() end
+	if source then return SourceNote(source.viaSpellID and C_Spell.GetSpellName(source.viaSpellID) or self.name, source) end
+	return self.name .. "'s buff isn't tracked in Buff Icons or Buff Bars, so this alert can't fire. "
+		.. 'Pick "Another buff is active" to watch a tracked buff instead.', true
+end
+
+function Alert:Refresh()
+	self.triggerNote:Write(self:TriggerNote())
+	self:Arrange()
+	self:ShowGlow()
+	self:ShowMessage()
+end
+
+function Alert:AddTrigger()
+	local draft = self.draft
+	self:Section('Trigger')
+	local watch
+	self:Row('When'):Menu(draft, 'trigger', TRIGGERS, 300, function(trigger)
+		self:Refresh()
+		if trigger == 'watch' and not self:WatchedSpell() then watch:SetFocus() end
+	end)
+
+	local row = self:Row('Buff to watch', function() return draft.trigger == 'watch' end)
+	local box = row:TextBox(draft.watchText, 'Only buffs shown in Buff Icons or Buff Bars can fire this alert.')
+	watch = box.editbox
+	watch:HookScript('OnTextChanged', function(_, isTyped)
+		if not isTyped then return end
+		draft.watchText, draft.watchID = watch:GetText(), nil
+		self:Refresh()
+	end)
+	Controls.AttachAutocomplete(watch, function(text) return self:FindBuffs(text) end, function(buff)
+		draft.watchText, draft.watchID = Labeled(buff.id, buff.name), buff.id
+		watch:SetText(draft.watchText)
+		watch:ClearFocus()
+		self:Refresh()
+	end, box.frame)
+	self.triggerNote = self:Note()
+end
+
+function Alert:AddGlowStyle(HasBuff)
+	local draft = self.draft
+	local function ShowGlow()
+		self:ShowGlow()
+	end
+	local function ColorChanged()
+		self:ShowGlow()
+		self:ShowMessage()
+	end
+
+	local targetID = draft.glowTargetSpell
+	self:Row('Light up', HasBuff):Menu(draft, 'glowTarget', {
+		{ value = 'cooldown', text = targetID and (C_Spell.GetSpellName(targetID) or 'Target') .. "'s icon" or "This spell's icon" },
+		{ value = '', text = "The buff's icon" },
+		{ value = 'both', text = 'Both icons' },
+	}, 220)
+
+	local style = self:Row('Style')
+	style:Menu(draft, 'style', GlowStyles({ value = '', text = 'Global default' }), 160, ShowGlow)
+	style:Color('Glow color. Picking one turns on the custom color.', self:GlowColor(), draft.hasColor, function(color)
+		draft.color, draft.hasColor = color, true
+		ColorChanged()
+	end, function(isOn)
+		draft.hasColor = isOn
+		ColorChanged()
+		return self:GlowColor()
+	end)
+
+	local speed = self:Row('Speed')
+	speed:Stepper(draft, 'speed', { 25, 400, 25 }, 88, 6, ShowGlow)
+	speed:Words('% of normal')
+	local pixel = self:Row('Pixel glow')
+	pixel:Words('Lines')
+	pixel:Stepper(draft, 'lines', { 4, 16, 1 }, 72, 14, ShowGlow)
+	pixel:Words('Thickness')
+	pixel:Stepper(draft, 'thickness', { 1, 5, 1 }, 72, nil, ShowGlow)
+end
+
+function Alert:AddGlow()
+	local draft = self.draft
+	local function HasBuff()
+		return draft.trigger ~= 'proc'
+	end
+	self:Section('Glow')
+	self:AddGlowStyle(HasBuff)
+	self:Row('Glow while', HasBuff):Menu(draft, 'glowMode', BUFF_TIMES, 220, function() self:Refresh() end)
+
+	local timing = self:Row('Timing', function() return HasBuff() and draft.glowMode ~= 'always' end)
+	timing:Words('Threshold')
+	timing:Stepper(draft, 'glowThreshold', { 1, 30, 1 }, 72, 4)
+	timing:Words('s', 14)
+	timing:Words('Duration')
+	timing:Stepper(draft, 'duration', { 0, 120, 1 }, 72, 4)
+	timing:Words(self.duration and 's (auto ' .. self.duration .. ')' or 's')
+end
+
+function Alert:AddMessage()
+	local draft = self.draft
+	local function ShowMessage()
+		self:ShowMessage()
+	end
+	local function HasMessage()
+		return draft.msg
+	end
+
+	local row = self:Row('Message')
+	local switch = row:Switch(draft, 'msg', function() self:Refresh() end)
+	Widget.Tooltip(switch.track, 'Show this text on the icon while the alert is active.')
+	local text = row:TextBox(draft.msgText).editbox
+	text:HookScript('OnTextChanged', function()
+		draft.msgText = text:GetText()
+		ShowMessage()
+	end)
+
+	local style = self:Row('Message style', HasMessage)
+	style:Menu(draft, 'msgAnchor', CDM.PROC_MSG_POSITIONS, 120, ShowMessage)
+	style:Words('Size')
+	style:Stepper(draft, 'msgSize', { 8, 32, 1 }, 72, nil, ShowMessage)
+	local color = draft.msgColor or self:GlowColor()
+	style:Color('Message color. Picking one turns on the custom color.', color, draft.msgColor ~= nil, function(picked)
+		draft.msgColor = picked
+		ShowMessage()
+	end, function(isOn)
+		draft.msgColor = isOn and CopyTable(self:GlowColor()) or nil
+		ShowMessage()
+		return self:GlowColor()
+	end)
+
+	local offset = self:Row('Message offset', HasMessage)
+	offset:Words('X')
+	offset:Stepper(draft, 'msgOffsetX', { -200, 200, 1 }, 84, 14, ShowMessage)
+	offset:Words('Y')
+	offset:Stepper(draft, 'msgOffsetY', { -200, 200, 1 }, 84, nil, ShowMessage)
+end
+
+function Alert:AddAlerts()
+	self:Section('Alerts')
+	self:AddMessage()
+	local speech = self:Row('Text-to-speech')
+	speech:Switch(self.draft, 'tts')
+	speech:Words('Speaks the message aloud when the alert fires.')
+	self:Row('Sound'):Menu(self.draft, 'sound', SOUNDS, 220, PlayPicked)
+end
+
+function Alert:AddIcon()
+	local current = CDM.GetIconOverrides(self.settings)[self.spellID]
+	self.savedIcon = current and tostring(current) or ''
+	self:Section('Icon')
+	self.iconText = self:Row('Override texture'):TextBox(self.savedIcon).editbox
+	self.iconText:HookScript('OnTextChanged', function()
+		PreviewTyped(self.picture, strtrim(self.iconText:GetText()), self.icon)
+	end)
+	self:Note():Write('Texture ID or icon name, e.g. ability_hunter_focusedaim. Leave empty for the default icon.')
+end
+
+local function UnlessSame(value, stock)
+	if value ~= stock then return value end
+end
+
+-- only what differs from the defaults gets saved
+function Alert:Config()
+	local draft, glow = self.draft, self.stockGlow
+	local hasBuff, isWatch = draft.trigger ~= 'proc', draft.trigger == 'watch'
+	local config = {
+		trigger = isWatch and 'appear' or hasBuff and draft.trigger or nil,
+		watchSpell = isWatch and self:WatchedSpell() or nil,
+		style = UnlessSame(draft.style, ''),
+		color = draft.hasColor and CopyTable(self:GlowColor()) or nil,
+		speed = UnlessSame(draft.speed, glow.speed),
+		lines = UnlessSame(draft.lines, glow.lines),
+		thickness = UnlessSame(draft.thickness, glow.thickness),
+		msg = draft.msg or nil,
+		msgText = draft.msgText ~= '' and UnlessSame(draft.msgText, self.name .. ' Proc!') or nil,
+		msgColor = draft.msgColor,
+		msgAnchor = UnlessSame(draft.msgAnchor, 'center'),
+		msgSize = UnlessSame(draft.msgSize, 14),
+		msgOffsetX = UnlessSame(draft.msgOffsetX, 0),
+		msgOffsetY = UnlessSame(draft.msgOffsetY, 0),
+		tts = draft.tts or nil,
+		sound = UnlessSame(draft.sound, 0),
+	}
+	if hasBuff and draft.glowTarget ~= '' then
+		config.glowTarget, config.glowTargetSpell = draft.glowTarget, draft.glowTargetSpell
+	end
+	if hasBuff and draft.glowMode ~= 'always' then
+		config.glowMode, config.glowThreshold = draft.glowMode, draft.glowThreshold
+		config.duration = draft.duration > 0 and draft.duration or nil
+	end
+	return config
+end
+
+function Alert:IsIconChanged()
+	return self.iconText ~= nil and self.iconText:GetText() ~= self.savedIcon
+end
+
+function Alert:Save()
+	CDM.SetProcConfig(self.spellID, self:Config())
+	if self:IsIconChanged() then
+		CDM.SetIconOverride(self.settings, self.spellID, TypedIcon(self.iconText:GetText()))
+		CDM.RefreshIconOverrideForSpell(self.spellID)
+		CDM.Custom.Refresh()
+	end
+	self.Close()
+	self.onSaved()
+end
+
+function Alert:Family()
+	local spells = CopyTable(self.applied)
+	tAppendAll(spells, self.sources)
+	return spells
+end
+
+function Alert:Remove(spells)
+	for _, spellID in ipairs(spells) do CDM.SetProcConfig(spellID, nil) end
+	self.Close()
+	self.onSaved()
+end
+
+function Alert:ConfirmRemove()
+	local hasFamily = self.familyAlerts > 0
+	local question = {
+		parent = self.dialog,
+		title = 'Remove Alert',
+		message = 'Remove the alert for ' .. self.name .. '?',
+		confirmText = 'Remove',
+		onConfirm = function() self:Remove({ self.spellID }) end,
+	}
+	if hasFamily then
+		local count = self.familyAlerts + (self.isSaved and 1 or 0)
+		question.message = 'Remove this alert, or the alerts on all ' .. count .. ' spells in this family?'
+		question.laterText = 'Remove All'
+		question.onLater = function()
+			local spells = self:Family()
+			table.insert(spells, 1, self.spellID)
+			self:Remove(spells)
+		end
+	end
+	Modals.Confirm(question)
+end
+
+local ShowAlertWindow
+
+function Alert:Open(spellID)
+	local openedFrom = spellID ~= self.openedFrom and self.spellID or nil
+	local function Go()
+		self.Close()
+		ShowAlertWindow(spellID, self.onSaved, self.settings, openedFrom)
+	end
+	if tCompare(self:Config(), self.savedConfig, 2) and not self:IsIconChanged() then return Go() end
+	Modals.Confirm({
+		parent = self.dialog,
+		title = 'Unsaved Changes',
+		message = 'Save your changes to ' .. self.name .. ' before switching?',
+		confirmText = 'Save',
+		laterText = 'Discard',
+		onLater = Go,
+		onConfirm = function()
+			self:Save()
+			Go()
+		end,
+	})
+end
+
+function Alert:OpenDialog()
+	local buttons = {
+		{ text = 'Save', color = Modals.BTN_CONFIRM, width = 90, onClick = function() self:Save() end },
+		{ text = 'Cancel', color = Modals.BTN_NEUTRAL, width = 90 },
+	}
+	if self.isSaved or self.familyAlerts > 0 then
+		table.insert(buttons, { text = 'Remove Alert', color = Modals.BTN_WARNING, width = 110, onClick = function() self:ConfirmRemove() end })
+	end
+	self.content, self.Close = Modals.Settings({
 		title = 'Alert Settings',
 		width = 560,
 		height = 660,
 		parent = BUI.PageEngine.window.frame,
 		buttons = buttons,
 	})
-	local dialog, child = content.dialog, content.child
-	local contentWidth = content.contentWidth
-	local ar, ag, ab = BUILib.Theme.GetAccent()
-
-	local blocks, totalHeight = {}, 0
-	local function AddBlock(frame, height, isVisible, gap)
-		frame:SetWidth(contentWidth)
-		frame:SetHeight(height)
-		blocks[#blocks + 1] = { frame = frame, height = height, isVisible = isVisible, gap = gap or 4 }
-		frame.blockIndex = #blocks
-		return frame
-	end
-	local function Relayout()
-		local y = 0
-		for index = 1, #blocks do
-			local block = blocks[index]
-			local visible = block.isVisible
-			if type(visible) == 'function' then visible = visible() end
-			block.frame:ClearAllPoints()
-			if visible ~= false then
-				block.frame:SetPoint('TOPLEFT', child, 'TOPLEFT', 0, -y)
-				block.frame:Show()
-				y = y + block.height + block.gap
-			else
-				block.frame:Hide()
-			end
-		end
-		totalHeight = y
-		content:Refresh()
-	end
-	content.GetContentHeight = function() return totalHeight end
-
-	local LABEL_W = 120
-	local ROW_H = 30
-
-	local function Section(title)
-		local frame = CreateFrame('Frame', nil, child)
-		local text = frame:CreateFontString(nil, 'OVERLAY')
-		BUI.SetFont(text, BUILib.Font, 10, 'OUTLINE')
-		text:SetPoint('BOTTOMLEFT', frame, 'BOTTOMLEFT', 0, 7)
-		text:SetText(string.upper(title))
-		text:SetTextColor(ar, ag, ab, 0.95)
-		local line = frame:CreateTexture(nil, 'ARTWORK')
-		line:SetColorTexture(1, 1, 1, 0.08)
-		Widget.HairlineHeight(line)
-		line:SetPoint('BOTTOMLEFT', frame, 'BOTTOMLEFT', 0, 0)
-		line:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', 0, 0)
-		return AddBlock(frame, 28, true, 8)
-	end
-
-	local function Row(label, isVisible)
-		local frame = CreateFrame('Frame', nil, child)
-		local text = frame:CreateFontString(nil, 'OVERLAY')
-		BUI.SetFont(text, BUILib.Font, 11, '')
-		text:SetPoint('LEFT', frame, 'LEFT', 2, 0)
-		text:SetWidth(LABEL_W - 8)
-		text:SetJustifyH('LEFT')
-		text:SetText(label)
-		text:SetTextColor(0.85, 0.85, 0.88, 1)
-		frame.label = text
-		frame.cursorX = LABEL_W
-		function frame:Place(control, width, gap)
-			local controlFrame = Widget.Unwrap(control)
-			controlFrame:ClearAllPoints()
-			controlFrame:SetPoint('LEFT', frame, 'LEFT', frame.cursorX, 0)
-			frame.cursorX = frame.cursorX + width + (gap or 12)
-			return control
-		end
-		function frame:PlaceText(str, gap)
-			local inline = frame:CreateFontString(nil, 'OVERLAY')
-			BUI.SetFont(inline, BUILib.Font, 10, '')
-			inline:SetTextColor(0.6, 0.62, 0.66, 1)
-			inline:SetText(str)
-			inline:SetPoint('LEFT', frame, 'LEFT', frame.cursorX, 0)
-			frame.cursorX = frame.cursorX + math.ceil(inline:GetStringWidth()) + (gap or 6)
-			return inline
-		end
-		return AddBlock(frame, ROW_H, isVisible, 4)
-	end
-
-	local function Note(isVisible)
-		local frame = CreateFrame('Frame', nil, child)
-		local text = frame:CreateFontString(nil, 'OVERLAY')
-		BUI.SetFont(text, BUILib.Font, 10, '')
-		text:SetPoint('TOPLEFT', frame, 'TOPLEFT', LABEL_W + 2, 0)
-		text:SetWidth(contentWidth - LABEL_W - 4)
-		text:SetJustifyH('LEFT')
-		text:SetWordWrap(true)
-		text:SetSpacing(2)
-		frame.text = text
-		function frame:SetNote(str, isWarning)
-			text:SetText(str or '')
-			if isWarning then
-				text:SetTextColor(1, 0.62, 0.25, 1)
-			else
-				text:SetTextColor(0.55, 0.58, 0.62, 1)
-			end
-			blocks[frame.blockIndex].height = math.max(14, math.ceil(text:GetStringHeight()))
-		end
-		return AddBlock(frame, 14, isVisible, 8)
-	end
-
-	local header = CreateFrame('Frame', nil, child)
-	local preview = header:CreateTexture(nil, 'ARTWORK')
-	preview:SetSize(40, 40)
-	preview:SetPoint('TOPLEFT', header, 'TOPLEFT', 0, 0)
-	preview:SetTexture(defaultIcon)
-	preview:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	local previewBorder = CreateFrame('Frame', nil, header, 'BackdropTemplate')
-	Widget.PixelPoint(previewBorder, 'TOPLEFT', preview, 'TOPLEFT', -1, 1)
-	Widget.PixelPoint(previewBorder, 'BOTTOMRIGHT', preview, 'BOTTOMRIGHT', 1, -1)
-	Widget.HairlineEdge(previewBorder)
-	previewBorder:SetBackdropBorderColor(BUI.ThemeColor('cardEdge'))
-	local glowHost = CreateFrame('Frame', nil, header)
-	glowHost:SetPoint('TOPLEFT', preview, 'TOPLEFT', 0, 0)
-	glowHost:SetSize(40, 40)
-	glowHost:SetFrameLevel(header:GetFrameLevel() + 5)
-	glowHost.Icon = preview
-	local nameText = header:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(nameText, BUILib.Font, 14, '')
-	nameText:SetPoint('TOPLEFT', preview, 'TOPRIGHT', 12, -3)
-	nameText:SetText(spellName)
-	nameText:SetTextColor(1, 0.82, 0)
-	local idText = header:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(idText, BUILib.Font, 11, '')
-	idText:SetPoint('TOPLEFT', nameText, 'BOTTOMLEFT', 0, -3)
-	local idLine = 'ID ' .. tostring(spellID)
-	if buffSource then
-		idLine = idLine .. '   \xe2\x80\xa2   Buff tracked in ' .. buffSource.label .. (buffSource.displayed and '' or ' (Not Displayed)')
-	end
-	idText:SetText(idLine)
-	idText:SetTextColor(0.55, 0.55, 0.58, 1)
-
-	if backTo then
-		local backName = C_Spell.GetSpellName(backTo) or 'previous'
-		local backBtn = Modals.CreateButton(header, '< ' .. backName, { ar, ag, ab, 1 }, 150)
-		backBtn:SetPoint('TOPRIGHT', header, 'TOPRIGHT', 0, -6)
-		backBtn:SetScript('OnClick', function() NavigateTo(backTo) end)
-	end
-
-	local msgPreviewHost = CreateFrame('Frame', nil, header)
-	msgPreviewHost:SetPoint('TOPLEFT', preview, 'TOPLEFT', 0, 0)
-	msgPreviewHost:SetSize(40, 40)
-	msgPreviewHost:SetFrameLevel(glowHost:GetFrameLevel() + 20)
-	local msgPreviewText = msgPreviewHost:CreateFontString(nil, 'OVERLAY', nil, 7)
-	msgPreviewText:SetJustifyH('CENTER')
-
-	local famY = 48
-	for _, famGroup in ipairs(famGroups) do
-		local stripLabel = header:CreateFontString(nil, 'OVERLAY')
-		BUI.SetFont(stripLabel, BUILib.Font, 11, '')
-		stripLabel:SetTextColor(0.7, 0.7, 0.74, 1)
-		stripLabel:SetText(famGroup.label)
-		stripLabel:SetPoint('LEFT', header, 'TOPLEFT', 0, -(famY + 12))
-		local x = 90
-		for _, otherID in ipairs(famGroup.ids) do
-			local btn = CreateFrame('Button', nil, header, 'BackdropTemplate')
-			btn:SetSize(24, 24)
-			btn:SetPoint('TOPLEFT', header, 'TOPLEFT', x, -famY)
-			local tex = btn:CreateTexture(nil, 'ARTWORK')
-			tex:SetAllPoints()
-			tex:SetTexture(C_Spell.GetSpellTexture(otherID) or FALLBACK_TEX)
-			tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-			Widget.HairlineEdge(btn)
-			local configured = CDM.GetProcConfig(otherID) ~= nil
-			local br, bg, bb = 0.3, 0.3, 0.3
-			if configured then br, bg, bb = ar, ag, ab end
-			btn:SetBackdropBorderColor(br, bg, bb, 1)
-			btn:SetScript('OnEnter', function(self)
-				self:SetBackdropBorderColor(1, 0.82, 0, 1)
-				GameTooltip:SetOwner(self, 'ANCHOR_TOP')
-				GameTooltip:SetSpellByID(otherID)
-				GameTooltip:AddLine(configured and '|cffffe066Has an alert. Click to edit it.|r' or '|cff888888Click to set up an alert for this spell.|r')
-				GameTooltip:Show()
-			end)
-			btn:SetScript('OnLeave', function(self)
-				self:SetBackdropBorderColor(br, bg, bb, 1)
-				GameTooltip:Hide()
-			end)
-			btn:SetScript('OnClick', function() NavigateTo(otherID) end)
-			x = x + 28
-		end
-		famY = famY + 28
-	end
-	AddBlock(header, #famGroups > 0 and famY or 44, true, 10)
-
-	local function RefreshGlowPreview()
-		CDM.StopProcGlow(glowHost)
-		CDM.StartProcGlow(glowHost, {
-			enabled = true,
-			style = styleVal ~= '' and styleVal or nil,
-			color = useColor and (chosenColor or fallbackColor) or nil,
-			speed = speedVal,
-			lines = linesVal,
-			thickness = thickVal,
-		})
-	end
-	dialog:HookScript('OnHide', function() CDM.StopProcGlow(glowHost) end)
-
-	local function RefreshMsgPreview()
-		if not msgOn then
-			msgPreviewText:Hide()
-			return
-		end
-		Pixel.ApplyFont(msgPreviewText, msgSizeVal, BUI.GetGlobalFont(), 'OUTLINE')
-		local color = msgColorVal or { EffectiveGlowColor() }
-		msgPreviewText:SetTextColor(color[1], color[2], color[3], 1)
-		msgPreviewText:SetText(msgTextVal)
-		local point, relPoint, baseY = CDM.GetProcMsgAnchor(msgAnchorVal)
-		msgPreviewText:ClearAllPoints()
-		msgPreviewText:SetPoint(point, preview, relPoint, Pixel.Scale(msgOffXVal), Pixel.Scale(baseY + msgOffYVal))
-		msgPreviewText:Show()
-	end
-
-	Section('Trigger')
-
-	local rowTrigger = Row('When')
-	local triggerDD = Controls.Dropdown(rowTrigger, {
-		{ value = 'proc', text = 'It procs' },
-		{ value = 'appear', text = 'Its own buff is active' },
-		{ value = 'watch', text = 'Another buff is active' },
-		{ value = 'both', text = 'It procs, or its own buff is active' },
-	}, trigVal, function(val)
-		trigVal = val
-		Refresh()
-		if val == 'watch' and not ParseWatchSpell() then watchEdit:SetFocus() end
-	end, nil, 300)
-	rowTrigger:Place(triggerDD, 300)
-
-	local rowWatch = Row('Buff to watch', function() return trigVal == 'watch' end)
-	local watchBox = Controls.TextBox(rowWatch, watchText, nil, 'Only buffs shown in Buff Icons or Buff Bars can fire this alert.', 300)
-	rowWatch:Place(watchBox, 300)
-	watchEdit = Widget.Unwrap(watchBox).editbox
-
-	local noteTrigger = Note(true)
-
-	local function TriggerNote()
-		if trigVal == 'proc' then
-			return "Uses Blizzard's proc highlight for this spell. Nothing else to set up.", false
-		end
-		if trigVal == 'watch' then
-			local id = ParseWatchSpell()
-			if not id then
-				return 'Type a buff name above and pick it from the list. Only buffs shown in Buff Icons or Buff Bars can fire this alert.', true
-			end
-			local name = C_Spell.GetSpellName(id) or ('Spell ' .. id)
-			local source = CDM.FindTrackedBuffSource(id)
-			if not source then
-				return name .. " isn't tracked in Buff Icons or Buff Bars, so this alert can't fire.", true
-			end
-			if not source.displayed then
-				return name .. ' is in ' .. source.label .. " but set to Not Displayed. Move it out of Not Displayed in /cdm or this alert can't fire.", true
-			end
-			return name .. ' is tracked in ' .. source.label .. '. The alert fires whenever it is shown there.', false
-		end
-		if not buffSource then
-			return spellName .. "'s buff isn't tracked in Buff Icons or Buff Bars, so this alert can't fire. Pick \"Another buff is active\" to watch a tracked buff instead.", true
-		end
-		local buffName = buffSource.viaSpellID and (C_Spell.GetSpellName(buffSource.viaSpellID) or spellName) or spellName
-		if not buffSource.displayed then
-			return buffName .. ' is in ' .. buffSource.label .. " but set to Not Displayed. Move it out of Not Displayed in /cdm or this alert can't fire.", true
-		end
-		return buffName .. ' is tracked in ' .. buffSource.label .. '. The alert fires whenever it is shown there.', false
-	end
-
-	Section('Glow')
-
-	local rowLight = Row('Light up', function() return trigVal ~= 'proc' end)
-	local cooldownLabel = legacyTargetID and ((C_Spell.GetSpellName(legacyTargetID) or 'Target') .. "'s icon") or "This spell's icon"
-	local lightDD = Controls.Dropdown(rowLight, {
-		{ value = 'cooldown', text = cooldownLabel },
-		{ value = '', text = "The buff's icon" },
-		{ value = 'both', text = 'Both icons' },
-	}, glowTargetVal, function(val) glowTargetVal = val end, nil, 220)
-	rowLight:Place(lightDD, 220)
-
-	local rowStyle = Row('Style')
-	local styleOptions = { { value = '', text = 'Global default' } }
-	for _, def in ipairs(CDM.GLOW_TYPES) do
-		styleOptions[#styleOptions + 1] = { value = def.id, text = def.name }
-	end
-	local styleDD = Controls.Dropdown(rowStyle, styleOptions, styleVal, function(val)
-		styleVal = val
-		RefreshGlowPreview()
-	end, nil, 160)
-	rowStyle:Place(styleDD, 160)
-	local colorCheckFrame
-	local glowSwatch = Controls.ColorSwatch(rowStyle, {
-		r = select(1, EffectiveGlowColor()), g = select(2, EffectiveGlowColor()),
-		b = select(3, EffectiveGlowColor()), a = select(4, EffectiveGlowColor()),
-		tooltip = 'Glow color. Picking one turns on the custom color.',
-		callback = function(r, g, b, a, cancelled)
-			if cancelled then return end
-			chosenColor = { r, g, b, a }
-			useColor = true
-			colorCheckFrame:SetValue(true)
-			RefreshGlowPreview()
-			RefreshMsgPreview()
-		end,
-	})
-	local glowSwatchFrame = Widget.Unwrap(glowSwatch)
-	rowStyle:Place(glowSwatch, 18, 8)
-	local colorCheck = Controls.StampCheckbox(rowStyle, 'Custom color', useColor, function(v)
-		useColor = v
-		glowSwatchFrame:SetColor(EffectiveGlowColor())
-		RefreshGlowPreview()
-		RefreshMsgPreview()
-	end)
-	colorCheckFrame = Widget.Unwrap(colorCheck)
-	rowStyle:Place(colorCheck, colorCheckFrame:GetWidth())
-
-	local rowSpeed = Row('Speed')
-	local speedStep = Controls.Stepper(rowSpeed, speedVal, 25, 400, 25, function(v)
-		speedVal = v
-		RefreshGlowPreview()
-	end, 88, 24)
-	rowSpeed:Place(speedStep, 88, 6)
-	rowSpeed:PlaceText('% of normal')
-
-	local rowPixel = Row('Pixel glow')
-	rowPixel:PlaceText('Lines')
-	local linesStep = Controls.Stepper(rowPixel, linesVal, 4, 16, 1, function(v)
-		linesVal = v
-		RefreshGlowPreview()
-	end, 72, 24)
-	rowPixel:Place(linesStep, 72, 14)
-	rowPixel:PlaceText('Thickness')
-	local thickStep = Controls.Stepper(rowPixel, thickVal, 1, 5, 1, function(v)
-		thickVal = v
-		RefreshGlowPreview()
-	end, 72, 24)
-	rowPixel:Place(thickStep, 72)
-
-	local rowWhile = Row('Glow while', function() return trigVal ~= 'proc' end)
-	local whileDD = Controls.Dropdown(rowWhile, {
-		{ value = 'always', text = 'The buff is up' },
-		{ value = 'below', text = 'The buff is expiring' },
-		{ value = 'above', text = 'The buff is fresh' },
-	}, glowModeVal, function(val)
-		glowModeVal = val
-		Refresh()
-	end, nil, 220)
-	rowWhile:Place(whileDD, 220)
-
-	local rowTiming = Row('Timing', function() return trigVal ~= 'proc' and glowModeVal ~= 'always' end)
-	rowTiming:PlaceText('Threshold')
-	local threshStep = Controls.Stepper(rowTiming, glowThreshVal, 1, 30, 1, function(v) glowThreshVal = v end, 72, 24)
-	rowTiming:Place(threshStep, 72, 4)
-	rowTiming:PlaceText('s', 14)
-	rowTiming:PlaceText('Duration')
-	local durStep = Controls.Stepper(rowTiming, durVal, 0, 120, 1, function(v) durVal = v end, 72, 24)
-	rowTiming:Place(durStep, 72, 4)
-	rowTiming:PlaceText(autoDur and ('s (auto ' .. autoDur .. ')') or 's')
-
-	Section('Alerts')
-
-	local rowMsg = Row('Message')
-	local msgToggle = Controls.SwitchToggle(rowMsg, msgOn, function(v)
-		msgOn = v
-		Refresh()
-	end, 40, 22)
-	Widget.Tooltip(Widget.Unwrap(msgToggle).track, 'Show this text on the icon while the alert is active.')
-	rowMsg:Place(msgToggle, 40, 10)
-	local msgBox = Controls.TextBox(rowMsg, msgTextVal, function(t) msgTextVal = t end, nil, 300)
-	rowMsg:Place(msgBox, 300)
-	local msgEdit = Widget.Unwrap(msgBox).editbox
-	msgEdit:HookScript('OnTextChanged', function(box)
-		msgTextVal = box:GetText() or ''
-		RefreshMsgPreview()
-	end)
-
-	local rowMsgStyle = Row('Message style', function() return msgOn end)
-	local posDD = Controls.Dropdown(rowMsgStyle, CDM.PROC_MSG_POSITIONS, msgAnchorVal, function(val)
-		msgAnchorVal = val
-		RefreshMsgPreview()
-	end, nil, 120)
-	rowMsgStyle:Place(posDD, 120)
-	rowMsgStyle:PlaceText('Size')
-	local sizeStep = Controls.Stepper(rowMsgStyle, msgSizeVal, 8, 32, 1, function(v)
-		msgSizeVal = v
-		RefreshMsgPreview()
-	end, 72, 24)
-	rowMsgStyle:Place(sizeStep, 72)
-	local msgCheckFrame
-	local initMsgColor = msgColorVal or { EffectiveGlowColor() }
-	local msgSwatch = Controls.ColorSwatch(rowMsgStyle, {
-		r = initMsgColor[1], g = initMsgColor[2], b = initMsgColor[3], a = initMsgColor[4] or 1,
-		tooltip = 'Message color. Picking one turns on the custom color.',
-		callback = function(r, g, b, a, cancelled)
-			if cancelled then return end
-			msgColorVal = { r, g, b, a }
-			msgCheckFrame:SetValue(true)
-			RefreshMsgPreview()
-		end,
-	})
-	local msgSwatchFrame = Widget.Unwrap(msgSwatch)
-	rowMsgStyle:Place(msgSwatch, 18, 8)
-	local msgCheck = Controls.StampCheckbox(rowMsgStyle, 'Custom color', msgColorVal ~= nil, function(v)
-		if v then
-			msgColorVal = { EffectiveGlowColor() }
-		else
-			msgColorVal = nil
-		end
-		local color = msgColorVal or { EffectiveGlowColor() }
-		msgSwatchFrame:SetColor(color[1], color[2], color[3], color[4] or 1)
-		RefreshMsgPreview()
-	end)
-	msgCheckFrame = Widget.Unwrap(msgCheck)
-	rowMsgStyle:Place(msgCheck, msgCheckFrame:GetWidth())
-
-	local rowMsgOffset = Row('Message offset', function() return msgOn end)
-	rowMsgOffset:PlaceText('X')
-	local offXStep = Controls.Stepper(rowMsgOffset, msgOffXVal, -200, 200, 1, function(v)
-		msgOffXVal = v
-		RefreshMsgPreview()
-	end, 84, 24)
-	rowMsgOffset:Place(offXStep, 84, 14)
-	rowMsgOffset:PlaceText('Y')
-	local offYStep = Controls.Stepper(rowMsgOffset, msgOffYVal, -200, 200, 1, function(v)
-		msgOffYVal = v
-		RefreshMsgPreview()
-	end, 84, 24)
-	rowMsgOffset:Place(offYStep, 84)
-
-	local rowTTS = Row('Text-to-speech')
-	local ttsToggle = Controls.SwitchToggle(rowTTS, ttsOn, function(v) ttsOn = v end, 40, 22)
-	rowTTS:Place(ttsToggle, 40, 10)
-	rowTTS:PlaceText('Speaks the message aloud when the alert fires.')
-
-	local rowSound = Row('Sound')
-	local soundDD = Controls.Dropdown(rowSound, SOUND_OPTIONS, soundVal, function(val)
-		soundVal = val
-		if val and val ~= 0 then PlaySound(val, 'Master') end
-	end, nil, 220)
-	rowSound:Place(soundDD, 220)
-
-	local iconEdit
-	local initialIconText = ''
-	if viewerSettings then
-		Section('Icon')
-		local overrides = CDM.GetIconOverrides(viewerSettings)
-		local currentOverride = overrides[spellID]
-		initialIconText = currentOverride and tostring(currentOverride) or ''
-		local rowIcon = Row('Override texture')
-		local iconBox = Controls.TextBox(rowIcon, initialIconText, nil, nil, 300)
-		rowIcon:Place(iconBox, 300)
-		iconEdit = Widget.Unwrap(iconBox).editbox
-		iconEdit:HookScript('OnTextChanged', function(self)
-			local text = self:GetText():gsub('^%s+', ''):gsub('%s+$', '')
-			if text == '' then
-				preview:SetTexture(defaultIcon)
-			elseif tonumber(text) then
-				preview:SetTexture(tonumber(text))
-			elseif text:find('[\\/]') then
-				if not preview:SetTexture(text) then preview:SetTexture(defaultIcon) end
-			end
-		end)
-		local noteIcon = Note(true)
-		noteIcon:SetNote('Texture ID or icon name, e.g. ability_hunter_focusedaim. Leave empty for the default icon.', false)
-	end
-
-	Refresh = function()
-		local note, warn = TriggerNote()
-		noteTrigger:SetNote(note, warn)
-		Relayout()
-		RefreshGlowPreview()
-		RefreshMsgPreview()
-	end
-
-	watchEdit:HookScript('OnTextChanged', function(box, userInput)
-		if not userInput then return end
-		watchText = box:GetText() or ''
-		watchID = nil
-		Refresh()
-	end)
-	Controls.AttachAutocomplete(watchEdit, SearchTrackedBuffs, function(item)
-		watchID = item.id
-		watchText = DisplayText(item.id, item.name)
-		watchEdit:SetText(watchText)
-		watchEdit:ClearFocus()
-		Refresh()
-	end, Widget.Unwrap(watchBox))
-
-	local function CurrentCfg()
-		local text = msgTextVal or ''
-		local customText = (text ~= '' and text ~= spellName .. ' Proc!') and text or nil
-		local colorToSave
-		if useColor then
-			colorToSave = chosenColor or { fallbackColor[1], fallbackColor[2], fallbackColor[3], fallbackColor[4] or 1 }
-		end
-		local buffTrigger = trigVal ~= 'proc'
-		local timed = buffTrigger and glowModeVal ~= 'always'
-		return {
-			trigger = (trigVal == 'watch' and 'appear') or (buffTrigger and trigVal or nil),
-			watchSpell = trigVal == 'watch' and ParseWatchSpell() or nil,
-			glowTarget = (buffTrigger and glowTargetVal ~= '') and glowTargetVal or nil,
-			glowTargetSpell = (buffTrigger and glowTargetVal ~= '') and legacyTargetID or nil,
-			glowMode = timed and glowModeVal or nil,
-			glowThreshold = timed and glowThreshVal or nil,
-			duration = (timed and durVal > 0) and durVal or nil,
-			style = styleVal ~= '' and styleVal or nil,
-			color = colorToSave,
-			speed = speedVal ~= globalGlow.speed and speedVal or nil,
-			lines = linesVal ~= globalGlow.lines and linesVal or nil,
-			thickness = thickVal ~= globalGlow.thickness and thickVal or nil,
-			msg = msgOn or nil,
-			msgText = customText,
-			msgColor = msgColorVal,
-			msgAnchor = msgAnchorVal ~= 'center' and msgAnchorVal or nil,
-			msgSize = msgSizeVal ~= 14 and msgSizeVal or nil,
-			msgOffsetX = msgOffXVal ~= 0 and msgOffXVal or nil,
-			msgOffsetY = msgOffYVal ~= 0 and msgOffYVal or nil,
-			tts = ttsOn or nil,
-			sound = (soundVal and soundVal ~= 0) and soundVal or nil,
-		}
-	end
-
-	local CFG_FIELDS = {
-		'trigger', 'watchSpell', 'glowTarget', 'glowTargetSpell', 'glowMode', 'glowThreshold', 'duration', 'style', 'color',
-		'speed', 'lines', 'thickness', 'msg', 'msgText', 'msgColor', 'msgAnchor',
-		'msgSize', 'msgOffsetX', 'msgOffsetY', 'tts', 'sound',
-	}
-	local function CfgEquals(a, b)
-		for _, field in ipairs(CFG_FIELDS) do
-			local av, bv = a[field], b[field]
-			if type(av) == 'table' and type(bv) == 'table' then
-				if av[1] ~= bv[1] or av[2] ~= bv[2] or av[3] ~= bv[3] or (av[4] or 1) ~= (bv[4] or 1) then
-					return false
-				end
-			elseif av ~= bv then
-				return false
-			end
-		end
-		return true
-	end
-
-	local initialCfg = CurrentCfg()
-
-	local function SaveIconOverride()
-		if not iconEdit then return end
-		local text = iconEdit:GetText()
-		if text == initialIconText then return end
-		CDM.SetIconOverride(viewerSettings, spellID, ParseIconValue(text))
-		CDM.RefreshIconOverrideForSpell(spellID)
-		CDM.Custom.Refresh()
-	end
-
-	DoSave = function(close)
-		CDM.SetProcConfig(spellID, CurrentCfg())
-		SaveIconOverride()
-		close()
-		RefreshIconList()
-	end
-
-	ConfirmRemove = function(close)
-		local function RemoveDone()
-			close()
-			RefreshIconList()
-		end
-		Modals.Confirm({
-			parent = dialog,
-			title = 'Remove Alert',
-			message = famCfgCount > 0
-				and ('Remove this alert, or the alerts on all ' .. (famCfgCount + (hasSaved and 1 or 0)) .. ' spells in this family?')
-				or ('Remove the alert for ' .. spellName .. '?'),
-			confirmText = 'Remove',
-			laterText = famCfgCount > 0 and 'Remove All' or nil,
-			onConfirm = function()
-				CDM.SetProcConfig(spellID, nil)
-				RemoveDone()
-			end,
-			onLater = famCfgCount > 0 and function()
-				CDM.SetProcConfig(spellID, nil)
-				for _, id in ipairs(famIDs) do
-					CDM.SetProcConfig(id, nil)
-				end
-				RemoveDone()
-			end or nil,
-		})
-	end
-
-	NavigateTo = function(otherID)
-		local function Go()
-			Close()
-			ShowProcModal(CDM, otherID, RefreshIconList, otherID ~= backTo and spellID or nil, viewerSettings)
-		end
-		if CfgEquals(CurrentCfg(), initialCfg) and (not iconEdit or iconEdit:GetText() == initialIconText) then
-			Go()
-			return
-		end
-		Modals.Confirm({
-			parent = dialog,
-			title = 'Unsaved Changes',
-			message = 'Save your changes to ' .. spellName .. ' before switching?',
-			confirmText = 'Save',
-			laterText = 'Discard',
-			onConfirm = function()
-				CDM.SetProcConfig(spellID, CurrentCfg())
-				SaveIconOverride()
-				RefreshIconList()
-				Go()
-			end,
-			onLater = Go,
-		})
-	end
-
-	Refresh()
+	self.content.GetContentHeight = function() return self.height end
+	self.dialog, self.child, self.width = self.content.dialog, self.content.child, self.content.contentWidth
 end
 
-local function BuildIconManagementContent(container, viewerKey, viewerSettings, listH)
-	local CDM = BUI.CDM
-	CDM._iconListRefreshers = CDM._iconListRefreshers or {}
+function ShowAlertWindow(spellID, onSaved, settings, openedFrom)
+	local saved = CDM.GetProcConfig(spellID)
+	local alert = Mixin({ spellID = spellID, onSaved = onSaved, openedFrom = openedFrom, blocks = {}, height = 0 }, Alert)
+	alert.isSaved = saved ~= nil
+	alert.settings = settings or SettingsFor(spellID)
+	alert.name, alert.icon = C_Spell.GetSpellName(spellID) or tostring(spellID), SpellIcon(spellID)
+	alert.stockGlow = BUI.GetDB().cdm.glow
+	alert.source = CDM.FindTrackedBuffSource(spellID)
+	alert.applied, alert.sources = RelatedSpells(spellID, openedFrom)
+	alert.familyAlerts = #tFilter(alert:Family(), CDM.GetProcConfig, true)
+	alert.draft = alert:NewDraft(saved or {})
 
-	local function CollectAllIcons()
-		local icons, seen = {}, {}
-		local customSeen = {}
-		CollectCustomIcons(CDM, viewerSettings, icons, seen, customSeen, viewerKey)
-		CollectTrackedIcons(CDM, viewerKey, viewerSettings, icons, seen, customSeen)
-		CollectCooldownViewerSpells(CDM, viewerKey, icons)
-		SortIcons(CDM, viewerSettings, icons)
-		return icons
+	alert:OpenDialog()
+	alert:AddHeader()
+	alert:AddTrigger()
+	alert:AddGlow()
+	alert:AddAlerts()
+	if alert.settings then alert:AddIcon() end
+	alert.savedConfig = alert:Config()
+	alert:Refresh()
+end
+
+function BUI.ShowCDMProcModal(spellID, onSaved, settings)
+	ShowAlertWindow(spellID, onSaved, settings)
+end
+
+local BUTTONS = { height = 26, gap = 10 }
+local PER_SPEC = { 'hiddenIcons', 'iconOverrides', 'buffTracking' }
+local ALERT_TAGS = { appear = '|cffffe066[On Appear]|r', both = '|cffffe066[Proc + Appear]|r' }
+local GLOW_TAGS = { below = '|cffff88ff[Glow <%ss]|r', above = '|cffff88ff[Glow >%ss]|r' }
+local SCOPE_TAGS = { global = '|cff66ccff[Global]|r', spec = '|cffaaaaaa[Per Spec]|r' }
+local lists = {}
+local List = {}
+
+local function HiddenKey(entryID, isCustom)
+	return isCustom and IconEngine.EntryKey(entryID) or entryID
+end
+
+local function SortKey(entry)
+	return entry.isCustom and not entry.isSlot and IconEngine.CustomKey(entry.number) or entry.id
+end
+
+local function TrinketEntry(settings, slot)
+	local id, itemID, title = IconEngine.TrinketEntry(slot), IconEngine.ResolveTrinketSlot(slot), 'Trinket Slot ' .. slot
+	local entry = {
+		id = id,
+		number = itemID,
+		name = title .. ' [Empty]',
+		icon = UNKNOWN_ICON,
+		isCustom = true,
+		isItem = true,
+		isSlot = true,
+		place = 190000 + slot,
+	}
+	if itemID then
+		local icon, name = Lookup.GetItemInfo(itemID)
+		entry.name = (name or 'Item ' .. itemID) .. ' [' .. title .. ']'
+		entry.icon = icon or UNKNOWN_ICON
+		entry.isBlacklisted = CDM.IsTrinketBlacklisted(settings, itemID)
+		entry.isPassive = not IconEngine.IsOnUseTrinketSlot(slot)
 	end
+	if not entry.isBlacklisted then entry.problem = CDM.GetUnavailableTag(id, true) end
+	return entry
+end
 
-	local iconList
-	local disabledIDs = {}
-	local RefreshIconList
-	local stickyOrder = {}
+local function RacialEntry(settings, slot)
+	local id, spellID = IconEngine.RacialEntry(slot), CDM.ResolveRacialSlot(slot)
+	local entry = {
+		id = id,
+		number = spellID,
+		name = 'Racial [None]',
+		icon = UNKNOWN_ICON,
+		isCustom = true,
+		isSlot = true,
+		place = 190009 + slot,
+	}
+	if spellID then
+		entry.name = SpellName(spellID) .. ' [Racial]'
+		entry.icon = SpellIcon(spellID)
+		entry.isBlacklisted = CDM.IsRacialBlacklisted(settings, spellID)
+	end
+	if not entry.isBlacklisted then entry.problem = CDM.GetUnavailableTag(id, false) end
+	return entry
+end
 
-	function RefreshIconList(preserveOrder)
-		iconList:ClearItems()
-		wipe(disabledIDs)
-		local icons = CollectAllIcons()
-		if preserveOrder and next(stickyOrder) then
-			local idx = {}
-			for i, data in ipairs(icons) do idx[data] = i end
-			table.sort(icons, function(a, b)
-				local posA = stickyOrder[GetDataSortKey(a)]
-				local posB = stickyOrder[GetDataSortKey(b)]
-				if posA and posB and posA ~= posB then return posA < posB end
-				if posA and not posB then return true end
-				if posB and not posA then return false end
-				return idx[a] < idx[b]
-			end)
-		end
-		wipe(stickyOrder)
-		for i, data in ipairs(icons) do
-			stickyOrder[GetDataSortKey(data)] = i
-		end
-		local hidden = CDM.GetHiddenIcons(viewerSettings)
-		local manualBuffs = viewerKey == "buffs" and CDM.GetManualBuffs(viewerSettings) or {}
-		local cdmSections = BuildCDMSectionMap()
+local function ItemLook(id, name, icon)
+	local rank = name and Lookup.CraftedQuality(id) or 0
+	local tag = rank > 0 and ' [Item R' .. rank .. ']' or ' [Item]'
+	return (name or 'Item ' .. id) .. tag, name and icon or UNKNOWN_ICON
+end
 
-		for _, data in ipairs(icons) do
-			local name = data.name
-			if data.isPermanent then
-				name = name .. ' |cff44bbff[Auto Added]|r'
-				if data.isHiddenPassive then
-					name = name .. ' |cffff8844[Hidden (No Use)]|r'
-				end
-			end
-			if data.isCustom and not data.isPermanent then
-				local manualBuff = manualBuffs[data.id]
-				if manualBuff and manualBuff.duration then
-					name = name .. ' ' .. COLOR_GREEN .. '[' .. manualBuff.duration .. 's]' .. COLOR_END
-					if manualBuff.glow and manualBuff.glow.enabled then
-						local glow = manualBuff.glow
-						if glow.mode == 'below' then
-							name = name .. ' |cffff88ff[Glow <' .. (glow.threshold or 5) .. 's]|r'
-						elseif glow.mode == 'above' then
-							name = name .. ' |cffff88ff[Glow >' .. (glow.threshold or 5) .. 's]|r'
-						else
-							name = name .. ' |cffff88ff[Glow]|r'
-						end
-						if glow.warning and glow.warning.enabled then
-							name = name .. ' |cffff4444[Warn]|r'
-						end
-					end
-					if viewerKey == 'buffs' then
-						local _, scope = CDM.GetManualBuffScope(viewerSettings, data.id)
-						if scope == 'global' then
-							name = name .. ' |cff66ccff[Global]|r'
-						elseif scope == 'spec' then
-							name = name .. ' |cffaaaaaa[Per Spec]|r'
-						end
-					end
-				else
-					name = name .. ' [Custom]'
-				end
-			end
-			local sectionID
-			if data.isCustom then
-				if not data.isPermanent and not data.isItem then sectionID = data.numericId end
-			elseif not data.isInOtherViewer then
-				sectionID = data.id
-			end
-			if sectionID then
-				local section = cdmSections[sectionID]
-				if section then
-					if not section.displayed then
-						name = name .. ' ' .. COLOR_YELLOW .. '[CDM: Not Displayed]' .. COLOR_END
-					else
-						local parts = {}
-						for _, entry in ipairs(CDM_SECTION_VIEWERS) do
-							if section.labels[entry.label] then parts[#parts + 1] = entry.label end
-						end
-						if #parts > 0 then
-							name = name .. ' ' .. COLOR_BLUE .. '[CDM: ' .. table.concat(parts, ' + ') .. ']' .. COLOR_END
-						end
-					end
-				end
-			end
-			if data.unavailableTag then
-				name = name .. ' (' .. data.unavailableTag .. ')'
-			elseif not data.isItem and data.numericId and CDM.IsRacialSpell(data.numericId) then
-				name = name .. ' (Racial)'
-			end
-			if not data.isItem then
-				local checkID = data.numericId or (not data.isCustom and data.id or nil)
-				if checkID then
-					local alts = BUI.Tools.GetChoiceAlternatives(checkID)
-					if alts and #alts > 1 then
-						name = name .. ' ' .. COLOR_ORANGE .. '[Choice Node]' .. COLOR_END
-					end
-				end
-			end
+local function SpellLook(id, isBuff)
+	local activeID = isBuff and id or Tools.GetActiveChoice(id)
+	if activeID ~= id and not C_SpellBook.IsSpellKnown(activeID) then activeID = id end
+	local name = C_Spell.GetSpellName(activeID) or SpellName(id)
+	return name .. ' [Spell]', C_Spell.GetSpellTexture(activeID) or SpellIcon(id)
+end
 
-			local hiddenKey = HideKeyFor(data.id, data.isCustom)
-			local forceShow = data.isCustom and viewerKey ~= 'buffs' and CDM.IsAlwaysShow(viewerSettings, hiddenKey)
-			local unavailable = data.isCustom and data.unavailableTag and not forceShow
-			local blocked = data.isUnlearned or data.isInOtherViewer or unavailable or data.isBlacklisted
-			if blocked then disabledIDs[data.id] = true end
+-- old lists have items in them without the item: in front
+local function ItemOf(stored, id, isBuff)
+	if IconEngine.GetItemEntryID(stored) then
+		local icon, name = Lookup.GetItemInfo(id)
+		return true, name, icon
+	end
+	if isBuff or C_SpellBook.IsSpellKnown(id) then return false end
+	local name, _, _, _, _, _, _, _, _, icon = C_Item.GetItemInfo(id)
+	return name ~= nil and (C_Item.GetItemCount(id, true) > 0 or C_Item.IsEquippedItem(id)), name, icon
+end
 
-			if viewerKey ~= 'buffs' and CDM.IsShowOnlyOnCD(viewerSettings, hiddenKey) then
-				name = name .. ' |cff44bbff[On CD Only]|r'
-			end
-			if viewerKey ~= 'buffs' and CDM.IsHideWhenZero(viewerSettings, hiddenKey) then
-				name = name .. ' |cff44ddaa[Hide @ 0]|r'
-			end
-			local procTagID = ProcSpellIDFor(data.id)
-			if procTagID then
-				local procCfg = CDM.GetProcConfig(procTagID)
-				if procCfg then
-					if procCfg.trigger == 'appear' then
-						name = name .. ' |cffffe066[On Appear]|r'
-					elseif procCfg.trigger == 'both' then
-						name = name .. ' |cffffe066[Proc + Appear]|r'
-					else
-						name = name .. ' |cffffe066[Proc]|r'
-					end
-				end
-			end
-			if forceShow then
-				name = name .. ' |cffffcc33[Always Show]|r'
-			end
-			if blocked then
-				if data.isBlacklisted then
-					name = name .. ' |cffc080ff[Blacklisted]|r'
-				else
-					name = name .. ' |cffff4040[Disabled]|r'
-				end
-			end
-			local enabled = not blocked and not CDM.IsIconHiddenEffective(viewerKey, hidden, hiddenKey)
-			local removable = data.isCustom and not data.isPermanent
-			local row = iconList:AddItem(data.icon, name, data.id, removable, enabled)
-			row.data._sortKey = GetDataSortKey(data)
-			if blocked then row:SetLocked(true) end
-			if data.isNotDisplayed then row.data._isNotDisplayed = true end
+function List:CustomEntry(stored, index)
+	local id = IconEngine.GetItemEntryID(stored) or tonumber(stored)
+	if not id then return end
+
+	local overrides = CDM.GetIconOverrides(self.settings)
+	local isItem, itemName, itemIcon = ItemOf(stored, id, self.isBuffs)
+	local name, icon
+	if isItem then name, icon = ItemLook(id, itemName, itemIcon) else name, icon = SpellLook(id, self.isBuffs) end
+	return {
+		id = stored,
+		number = id,
+		name = name,
+		icon = overrides[stored] or overrides[id] or icon,
+		isCustom = true,
+		isItem = isItem,
+		problem = not self.isBuffs and CDM.GetUnavailableTag(stored, isItem) or nil,
+		place = 100000 + index,
+	}
+end
+
+function List:AddCustom(entries)
+	if self.key == 'essential' then
+		table.insert(entries, TrinketEntry(self.settings, 1))
+		table.insert(entries, TrinketEntry(self.settings, 2))
+	end
+	if not self.isBuffs then table.insert(entries, RacialEntry(self.settings, 1)) end
+
+	local seen = {}
+	for index, stored in ipairs(CDM.GetCustomSpells(self.settings)) do
+		local entry = not seen[stored] and self:CustomEntry(stored, index)
+		seen[stored] = true
+		if entry then table.insert(entries, entry) end
+	end
+end
+
+function List:AddTracked(entries)
+	local icons, count = CDM.GetTrackedIcons(self.key)
+	local overrides, seen = CDM.GetIconOverrides(self.settings), {}
+	for index = 1, count do
+		local icon = icons[index]
+		local frameData, cooldown = CDM.FrameData[icon], icon.cooldownInfo
+		local spellID = cooldown and cooldown.spellID
+		local isTheirs = icon:IsShown() and not (frameData and frameData.customIcon)
+		if isTheirs and spellID and not seen[spellID] then
+			seen[spellID] = true
+			local shownID = cooldown.overrideSpellID or spellID
+			table.insert(entries, {
+				id = spellID,
+				name = C_Spell.GetSpellName(shownID) or SpellName(spellID),
+				icon = overrides[spellID] or C_Spell.GetSpellTexture(shownID) or SpellIcon(spellID),
+				place = icon.layoutIndex or 99999,
+			})
 		end
 	end
-	local stale = false
-	CDM._iconListRefreshers[viewerKey] = function()
-		if container.frame:IsVisible() then RefreshIconList(true) else stale = true end
+	return seen
+end
+
+local function SpellsIn(viewerKey)
+	local spells = {}
+	local icons, count = CDM.GetTrackedIcons(viewerKey)
+	for index = 1, count do
+		local cooldown = icons[index].cooldownInfo
+		if cooldown then
+			if cooldown.spellID then spells[cooldown.spellID] = true end
+			if cooldown.overrideSpellID then spells[cooldown.overrideSpellID] = true end
+			AddAll(spells, cooldown.linkedSpellIDs)
+		end
 	end
-	container.frame:SetScript('OnShow', function()
-		if not stale then return end
-		stale = false
-		RefreshIconList(true)
+	return spells
+end
+
+local function BuffStates()
+	local active, enabled = {}, {}
+	for _, viewer in ipairs({ BuffIconCooldownViewer, BuffBarCooldownViewer }) do
+		for item in viewer.itemFramePool:EnumerateActive() do
+			local cooldownID = item.cooldownID
+			if cooldownID and not issecretvalue(cooldownID) then active[cooldownID] = true end
+		end
+	end
+	for _, category in ipairs(BUFF_CATEGORIES) do AddAll(enabled, GetCategorySet(category, false)) end
+	return function(cooldown)
+		local isActive = active[cooldown.cooldownID]
+		local isKnown = cooldown.isKnown or isActive
+		return isKnown, false, isKnown and not enabled[cooldown.cooldownID] and not isActive
+	end
+end
+
+local function CooldownStates(viewerKey)
+	local own, other = SpellsIn(viewerKey), SpellsIn(viewerKey == 'essential' and 'utility' or 'essential')
+	return function(cooldown)
+		local spellID, linked = cooldown.spellID, cooldown.linkedSpellIDs
+		local isKnown = C_SpellBook.IsSpellKnown(spellID)
+		local isElsewhere = other[spellID] or HasAny(other, linked)
+		return isKnown, isElsewhere, isKnown and not isElsewhere and not own[spellID] and not HasAny(own, linked)
+	end
+end
+
+function List:ProblemTag(isKnown, isElsewhere)
+	local parts = {}
+	if isElsewhere then
+		table.insert(parts, self.key == 'essential' and '|cff5599ddIn Utility|r' or '|cff5599ddIn Essentials|r')
+	end
+	if not isKnown then table.insert(parts, '|cff888888Not Learned|r') end
+	return parts[1] and table.concat(parts, ' + ')
+end
+
+-- everything the game could show here but doesn't right now
+function List:AddOthers(entries, seen)
+	local categories = self.isBuffs and BUFF_CATEGORIES or COOLDOWN_CATEGORIES
+	local StateOf = self.isBuffs and BuffStates() or CooldownStates(self.key)
+	local linked = self.isBuffs and {} or seen
+	for _, cooldown in ipairs(Cooldowns(categories)) do
+		local spellID = cooldown.spellID
+		local isLinked = HasAny(linked, cooldown.linkedSpellIDs)
+		AddAll(linked, cooldown.linkedSpellIDs)
+		if not isLinked and not seen[spellID] and not linked[spellID] then
+			seen[spellID], linked[spellID] = true, true
+			local isKnown, isElsewhere, isNotDisplayed = StateOf(cooldown)
+			table.insert(entries, {
+				id = spellID,
+				name = SpellName(spellID),
+				icon = SpellIcon(spellID),
+				isUnlearned = not isKnown,
+				isElsewhere = isElsewhere,
+				isNotDisplayed = isNotDisplayed,
+				problem = self:ProblemTag(isKnown, isElsewhere),
+				place = 200000 + cooldown.cooldownID,
+			})
+		end
+	end
+end
+
+local function SortEntries(entries, order)
+	local rank = tInvert(order)
+	local function RankOf(entry)
+		return rank[SortKey(entry)] or rank[entry.id] or 99999
+	end
+	table.sort(entries, function(left, right)
+		local leftRank, rightRank = RankOf(left), RankOf(right)
+		if leftRank ~= rightRank then return leftRank < rightRank end
+		return left.place < right.place
 	end)
+end
 
-	local function NameFor(id, isItem)
-		if isItem then return (C_Item.GetItemInfo(id)) or ('Item ' .. id) end
-		return C_Spell.GetSpellName(id) or ('Spell ' .. id)
-	end
+-- rows stay where they were, whatever's new goes to the end
+local function KeepPlaces(entries, places)
+	local sorted = tInvert(entries)
+	table.sort(entries, function(left, right)
+		local leftPlace, rightPlace = places[SortKey(left)], places[SortKey(right)]
+		if leftPlace and rightPlace and leftPlace ~= rightPlace then return leftPlace < rightPlace end
+		if (leftPlace ~= nil) ~= (rightPlace ~= nil) then return leftPlace ~= nil end
+		return sorted[left] < sorted[right]
+	end)
+end
 
-	local function DoAdd(id, isItem)
-		if not id then return end
-		if viewerKey ~= "buffs" and not isItem and CDM.IsBlizzardCDMSpell(id, viewerKey) then
-			BUILib.Toast.Error('Already tracked', NameFor(id, isItem) .. ' is in this viewer')
-			return
-		end
+function List:Entries(keepPlaces)
+	local entries = {}
+	self:AddCustom(entries)
+	self:AddOthers(entries, self:AddTracked(entries))
+	SortEntries(entries, CDM.GetIconOrder(self.settings) or {})
+	if keepPlaces and next(self.places) then KeepPlaces(entries, self.places) end
 
-		if viewerKey ~= 'buffs' and not isItem and not (C_SpellBook.IsSpellKnown(id)) then
-			local activeID = BUI.Tools.GetActiveChoice(id)
-			if activeID and activeID ~= id then
-				CDM.SetChoiceNode(viewerSettings, id, activeID)
-			end
-		end
+	wipe(self.places)
+	for index, entry in ipairs(entries) do self.places[SortKey(entry)] = index end
+	return entries
+end
 
-		local spells = CDM.GetCustomSpells(viewerSettings)
-		local store = isItem and IconEngine.ItemEntry(id) or id
-		for _, existing in ipairs(spells) do
-			if existing == store or (not isItem and tonumber(existing) == id) then
-				BUILib.Toast.Info('Already added', NameFor(id, isItem))
-				return
-			end
-		end
+local function AddSection(sections, cooldown, label)
+	local section = sections[cooldown.spellID] or { labels = {} }
+	sections[cooldown.spellID] = section
+	if label then section.labels[label] = true end
+	for _, linkedID in ipairs(cooldown.linkedSpellIDs) do sections[linkedID] = sections[linkedID] or section end
+end
 
-		if viewerKey == 'buffs' and not isItem then
-			local existingOverrides = CDM.GetIconOverrides(viewerSettings)
-			if not existingOverrides[id] then
-				local pinned = BUI.Tools.GetStableSpellTexture(id)
-				if pinned then CDM.SetIconOverride(viewerSettings, id, pinned) end
-			end
-		end
-
-		if viewerKey == "buffs" then
-			ShowManualBuffModal(CDM, viewerSettings, viewerKey, store, RefreshIconList, function()
-				CDM.Custom.Refresh(viewerKey)
-				RefreshIconList()
-			end)
-		else
-			CDM.AddCustomSpell(viewerSettings, store, false)
-			CDM.Custom.Refresh(viewerKey)
-			RefreshIconList()
-			BUILib.Toast.Success('Added!', NameFor(id, isItem))
+-- where the game itself shows each spell
+local function GameSections()
+	local sections = {}
+	for _, viewer in ipairs(GAME_VIEWERS) do
+		for item in _G[viewer.frame].itemFramePool:EnumerateActive() do
+			local cooldown = item.cooldownInfo
+			if cooldown and cooldown.spellID then AddSection(sections, cooldown, viewer.label) end
 		end
 	end
+	if not next(sections) then return sections end
 
-	iconList = Layout.ItemList(container, {
-		hint = 'Search spells/items, paste ID, or drag here...',
-		height = listH,
-		orderable = true,
-		noDragPicker = viewerKey == "buffs",
-		onReorder = function(newData)
-			local order = {}
-			for i, item in ipairs(newData) do order[i] = item._sortKey or item.id end
-			CDM.SetIconOrder(viewerSettings, order)
-			CDM.RefreshLayoutOnly()
-		end,
-		showCheckbox = true,
-		searchFunc = function(q, cap) return BUI.Lookup.SearchSpellsAndItems(q, cap, viewerKey) end,
-		onBindRow = function(frame, entry)
-			if entry._isNotDisplayed then
-				if not frame._ndIndicator then
-					local indicator = Widget.Unwrap(Controls.Icon(frame, {
-						size = Pixel.Scale(ROW_ICON_BOX),
-						iconScale = Layout.TOOL_GLYPH / ROW_ICON_BOX,
-						tooltip = 'Not Displayed \xe2\x80\x94 click for info',
-						onClick = function()
-							Modals.Message({
-								parent = BUI.PageEngine.window.frame,
-								title = 'Not Displayed',
-								message = 'You have items in the Not Displayed section.\n\nMove them out of Not Displayed in /cdm to add them.',
-							})
-						end,
-					}))
-					indicator:SetPoint('RIGHT', frame.id, 'LEFT', Pixel.Scale(-4), 0)
-					frame._ndIndicator = indicator
-				end
-				frame._ndIndicator:Show()
-			elseif frame._ndIndicator then
-				frame._ndIndicator:Hide()
-			end
+	for _, cooldown in ipairs(Cooldowns(ALL_CATEGORIES)) do
+		if cooldown.isKnown and not sections[cooldown.spellID] and not HasAny(sections, cooldown.linkedSpellIDs) then
+			AddSection(sections, cooldown)
+		end
+	end
+	return sections
+end
 
-			local isBuffRow = viewerKey == 'buffs' and entry.removable
-			local isTrinketRow = IconEngine.GetTrinketSlotNumber(entry.id) ~= nil
-			local isRacialRow = IconEngine.GetRacialSlotNumber(entry.id) ~= nil
-			local procRowSpellID
-			if not isBuffRow and not entry._isNotDisplayed then
-				procRowSpellID = ProcSpellIDFor(entry.id)
-			end
-			if isBuffRow or isTrinketRow or isRacialRow or procRowSpellID then
-				if not frame._cogBtn then
-					local cogConfig = { size = Pixel.Scale(ROW_ICON_BOX), iconScale = Layout.TOOL_GLYPH / ROW_ICON_BOX, tooltip = 'Options' }
-					local cog = Widget.Unwrap(Controls.Icon(frame, cogConfig))
-					cog:SetFrameLevel(frame:GetFrameLevel() + 5)
-					frame._cogBtn = cog
-				end
-				if isTrinketRow then
-					frame._cogBtn:SetCallback(function()
-						ShowTrinketSlotModal(CDM, viewerSettings, viewerKey, entry.id, RefreshIconList)
-					end)
-				elseif isRacialRow then
-					frame._cogBtn:SetCallback(function()
-						ShowRacialSlotModal(CDM, viewerSettings, viewerKey, entry.id, RefreshIconList)
-					end)
-				elseif isBuffRow then
-					frame._cogBtn:SetCallback(function()
-						ShowManualBuffModal(CDM, viewerSettings, viewerKey, entry.id, RefreshIconList)
-					end)
-				else
-					frame._cogBtn:SetCallback(function()
-						ShowProcModal(CDM, procRowSpellID, RefreshIconList, nil, viewerSettings)
-					end)
-				end
-				PlaceCogAfterID(frame, entry.removable ~= false)
-				frame._cogBtn:Show()
-			else
-				if frame._cogBtn then frame._cogBtn:Hide() end
-				PlaceRowTail(frame)
-			end
-		end,
-		onAdd = function(text)
-			if not text or text:match('^%s*$') then
-				BUILib.Toast.Warning('Nothing to add', 'Type a spell or item name, paste an ID, or drag from your spellbook.')
-				return
-			end
+local function SectionTag(section)
+	local labels = {}
+	for _, viewer in ipairs(GAME_VIEWERS) do
+		if section.labels[viewer.label] then table.insert(labels, viewer.label) end
+	end
+	if #labels == 0 then return '|cffffff00[CDM: Not Displayed]|r' end
+	return '|cff5599dd[CDM: ' .. table.concat(labels, ' + ') .. ']|r'
+end
 
-			local dropItem = IconEngine.GetItemEntryID(text)
-			if dropItem then DoAdd(dropItem, true); return end
-			local dropSpell = IconEngine.GetSpellEntryID(text)
-			if dropSpell then DoAdd(dropSpell, false); return end
+function List:AddCustomTags(tags, entry, buff)
+	if not buff or not buff.duration then
+		table.insert(tags, '[Custom]')
+		return
+	end
 
-			local num = tonumber(text:match('^%s*(%d+)'))
-			if num then
-				local _, itemSpellID = C_Item.GetItemSpell(num)
-				Controls.ShowDragDropPicker(nil, num, itemSpellID or num,
-					function(selType, selID) DoAdd(selID, selType == 'item') end,
-					true
-				)
-				return
-			end
-			local id, isItem = BUI.Lookup.ParseSpellOrItemInput(text)
-			if not id then
-				BUILib.Toast.Error('Not found', 'No spell or item matched "' .. text .. '"')
-				return
-			end
-			DoAdd(id, isItem)
-		end,
-		onSearchSelect = function(item) DoAdd(item.id, item.isItem) end,
-		onRemove = function(row)
-			local function DoDelete()
-				CDM.RemoveCustomSpell(viewerSettings, row.id)
-				CDM.SetManualBuff(viewerSettings, row.id, nil)
-				local numericId = IconEngine.EntryNumber(row.id)
-				if numericId then
-					if numericId ~= row.id then
-						CDM.RemoveCustomSpell(viewerSettings, numericId)
-						CDM.SetManualBuff(viewerSettings, numericId, nil)
-					end
-					CDM.SetBuffTracking(viewerSettings, numericId, nil)
-					CDM.SetIconOverride(viewerSettings, numericId, nil)
-				end
-				CDM.SetIconOverride(viewerSettings, row.id, nil)
-				CDM.Custom.Refresh(viewerKey)
-				RefreshIconList()
-			end
+	local glow = buff.glow
+	table.insert(tags, '|cff00ff00[' .. buff.duration .. 's]|r')
+	if glow and glow.enabled then
+		local tag = GLOW_TAGS[glow.mode]
+		table.insert(tags, tag and tag:format(glow.threshold or 5) or '|cffff88ff[Glow]|r')
+		if glow.warning and glow.warning.enabled then table.insert(tags, '|cffff4444[Warn]|r') end
+	end
+	local _, scope = CDM.GetManualBuffScope(self.settings, entry.id)
+	table.insert(tags, SCOPE_TAGS[scope])
+end
 
-			if viewerKey == 'buffs' then
-				local _, scope = CDM.GetManualBuffScope(viewerSettings, row.id)
-				if scope == 'global' then
-					Modals.Confirm({
-						parent = BUI.PageEngine.window.frame,
-						title = 'Delete Global Buff?',
-						message = 'This buff is saved globally and will be removed from all specs.',
-						confirmText = 'Delete', cancelText = 'Cancel',
-						onConfirm = DoDelete,
-						onCancel = function() RefreshIconList() end,
-					})
-					return
-				end
-			end
-			DoDelete()
-		end,
-		onCheckboxChange = function(spellID, enabled, row)
-			if disabledIDs[spellID] then return end
-			CDM.SetHiddenIcon(viewerSettings, HideKeyFor(spellID, row.data.removable), not enabled)
-			CDM.RefreshLayoutOnly()
-		end,
-		onIconClick = function(spellID, row)
-			local isCustom = row.data.removable
-			if IsAltKeyDown() and viewerKey ~= 'buffs' then
-				if not isCustom then return end
-				local key = HideKeyFor(spellID, true)
-				CDM.SetAlwaysShow(viewerSettings, key, not CDM.IsAlwaysShow(viewerSettings, key))
-				CDM.Custom.Refresh(viewerKey)
-				RefreshIconList()
-				return
-			end
-			if IsShiftKeyDown() and viewerKey ~= 'buffs' then
-				local hideKey = HideKeyFor(spellID, isCustom)
-				CDM.SetShowOnlyOnCD(viewerSettings, hideKey, not CDM.IsShowOnlyOnCD(viewerSettings, hideKey))
-				CDM.UpdateShowOnlyOnCDWatcher()
-				CDM.RefreshLayoutOnly()
-				RefreshIconList()
-				return
-			end
-			if IsControlKeyDown() and viewerKey == "buffs" and isCustom then
-				ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, RefreshIconList)
-			end
-		end,
-		onRowRightClick = function(spellID, row)
-			local rowData = row.data
-			local isCustom = rowData.removable == true
-			local trinketSlot = IconEngine.GetTrinketSlotNumber(spellID)
-			local racialSlot = IconEngine.GetRacialSlotNumber(spellID)
-			local isTrinketRow = trinketSlot ~= nil
-			local isRacialRow = racialSlot ~= nil
-			local isAutoSlot = isTrinketRow or isRacialRow
+function List:AddSpellTags(tags, entry, sections)
+	local spellID = not entry.isItem and (entry.number or not entry.isCustom and entry.id)
+	local section = spellID and not entry.isSlot and not entry.isElsewhere and sections[spellID]
+	if section then table.insert(tags, SectionTag(section)) end
+	if entry.problem then
+		table.insert(tags, '(' .. entry.problem .. ')')
+	elseif spellID and entry.isCustom and CDM.IsRacialSpell(spellID) then
+		table.insert(tags, '(Racial)')
+	end
 
-			local items = {}
-			items[#items + 1] = { text = rowData.name or tostring(spellID), title = true }
+	local choices = spellID and Tools.GetChoiceAlternatives(spellID)
+	if choices and #choices > 1 then table.insert(tags, '|cffff8800[Choice Node]|r') end
+end
 
-			if viewerKey ~= 'buffs' then
-				local hideKey = HideKeyFor(spellID, isCustom)
-				items[#items + 1] = {
-					text = 'Show Only On Cooldown',
-					checked = CDM.IsShowOnlyOnCD(viewerSettings, hideKey) and true or false,
-					callback = function()
-						local wasOn = CDM.IsShowOnlyOnCD(viewerSettings, hideKey)
-						CDM.SetShowOnlyOnCD(viewerSettings, hideKey, not wasOn)
-						CDM.UpdateShowOnlyOnCDWatcher()
-						CDM.RefreshLayoutOnly()
-						RefreshIconList()
-					end,
-				}
+function List:AddSettingTags(tags, entry, key)
+	if not self.isBuffs then
+		if CDM.IsShowOnlyOnCD(self.settings, key) then table.insert(tags, '|cff44bbff[On CD Only]|r') end
+		if CDM.IsHideWhenZero(self.settings, key) then table.insert(tags, '|cff44ddaa[Hide @ 0]|r') end
+	end
+	local spellID = tonumber(entry.id)
+	local alert = spellID and CDM.GetProcConfig(spellID)
+	if alert then table.insert(tags, ALERT_TAGS[alert.trigger] or '|cffffe066[Proc]|r') end
+end
 
-				local hideZeroItemID = IconEngine.GetItemEntryID(spellID)
-				if not hideZeroItemID and rowData.numericId then
-					hideZeroItemID = rowData.numericId
-				end
-				local isConsumableItem = false
-				if hideZeroItemID and not isAutoSlot then
-					local _, _, _, equipLoc, _, itemClass = C_Item.GetItemInfoInstant(hideZeroItemID)
-					isConsumableItem = itemClass ~= nil and equipLoc ~= 'INVTYPE_TRINKET'
-				end
-				if isConsumableItem then
-					items[#items + 1] = {
-						text = 'Hide When 0',
-						checked = CDM.IsHideWhenZero(viewerSettings, hideKey) and true or false,
-						callback = function()
-							local wasOn = CDM.IsHideWhenZero(viewerSettings, hideKey)
-							CDM.SetHideWhenZero(viewerSettings, hideKey, not wasOn)
-							CDM.UpdateHideWhenZeroWatcher()
-							CDM.RefreshLayoutOnly()
-							RefreshIconList()
-						end,
-					}
-				end
-				if isCustom then
-					items[#items + 1] = {
-						text = 'Always Show',
-						checked = CDM.IsAlwaysShow(viewerSettings, hideKey) and true or false,
-						callback = function()
-							local wasOn = CDM.IsAlwaysShow(viewerSettings, hideKey)
-							CDM.SetAlwaysShow(viewerSettings, hideKey, not wasOn)
-							CDM.Custom.Refresh(viewerKey)
-							RefreshIconList()
-						end,
-					}
-				end
-			end
+function List:AddRow(entry, sections, buffs)
+	local key = HiddenKey(entry.id, entry.isCustom)
+	local isForced = entry.isCustom and not self.isBuffs and CDM.IsAlwaysShow(self.settings, key)
+	local isBlocked = entry.isUnlearned or entry.isElsewhere or entry.isBlacklisted
+		or entry.isCustom and entry.problem ~= nil and not isForced
 
-			local procSpellID = ProcSpellIDFor(spellID)
-			if procSpellID then
-				local procCfg = CDM.GetProcConfig(procSpellID)
-				items[#items + 1] = { separator = true }
-				items[#items + 1] = {
-					text = procCfg and 'Settings... |cffffe066(active)|r' or 'Settings...',
-					callback = function()
-						ShowProcModal(CDM, procSpellID, RefreshIconList, nil, viewerSettings)
-					end,
-				}
-				if procCfg then
-					items[#items + 1] = {
-						text = '|cffff6666Remove Alert|r',
-						callback = function()
-							CDM.SetProcConfig(procSpellID, nil)
-							RefreshIconList()
-						end,
-					}
-				end
-			end
+	local tags = { entry.name }
+	if entry.isSlot then table.insert(tags, '|cff44bbff[Auto Added]|r') end
+	if entry.isPassive then table.insert(tags, '|cffff8844[Hidden (No Use)]|r') end
+	if entry.isCustom and not entry.isSlot then self:AddCustomTags(tags, entry, buffs[entry.id]) end
+	self:AddSpellTags(tags, entry, sections)
+	self:AddSettingTags(tags, entry, key)
+	if isForced then table.insert(tags, '|cffffcc33[Always Show]|r') end
+	if entry.isBlacklisted then
+		table.insert(tags, '|cffc080ff[Blacklisted]|r')
+	elseif isBlocked then
+		table.insert(tags, '|cffff4040[Disabled]|r')
+	end
 
-			if isTrinketRow then
-				items[#items + 1] = { separator = true }
-				local resolvedItemID = IconEngine.ResolveTrinketSlot(trinketSlot)
-				local isBl = resolvedItemID and CDM.IsTrinketBlacklisted(viewerSettings, resolvedItemID) or false
-				items[#items + 1] = {
-					text = isBl and 'Unblacklist Equipped Trinket' or 'Blacklist Equipped Trinket',
-					disabled = not resolvedItemID,
-					callback = function()
-						if not resolvedItemID then return end
-						CDM.SetTrinketBlacklisted(viewerSettings, resolvedItemID, not isBl and true or nil)
-						CDM.Custom.Refresh(viewerKey)
-						RefreshIconList()
-					end,
-				}
-				items[#items + 1] = {
-					text = 'Edit Trinket Slot...',
-					callback = function() ShowTrinketSlotModal(CDM, viewerSettings, viewerKey, spellID, RefreshIconList) end,
-				}
-			elseif isRacialRow then
-				items[#items + 1] = { separator = true }
-				local resolvedSpellID = CDM.ResolveRacialSlot(racialSlot)
-				local isBl = resolvedSpellID and CDM.IsRacialBlacklisted(viewerSettings, resolvedSpellID) or false
-				items[#items + 1] = {
-					text = isBl and 'Unblacklist Current Racial' or 'Blacklist Current Racial',
-					disabled = not resolvedSpellID,
-					callback = function()
-						if not resolvedSpellID then return end
-						CDM.SetRacialBlacklisted(viewerSettings, resolvedSpellID, not isBl and true or nil)
-						CDM.Custom.Refresh(viewerKey)
-						RefreshIconList()
-					end,
-				}
-				items[#items + 1] = {
-					text = 'Edit Racial Slot...',
-					callback = function() ShowRacialSlotModal(CDM, viewerSettings, viewerKey, spellID, RefreshIconList) end,
-				}
-			elseif viewerKey == 'buffs' and isCustom then
-				items[#items + 1] = { separator = true }
-				items[#items + 1] = {
-					text = 'Set Buff Duration...',
-					callback = function() ShowManualBuffModal(CDM, viewerSettings, viewerKey, spellID, RefreshIconList) end,
-				}
-			end
+	local isOn = not isBlocked and not CDM.IsIconHiddenEffective(self.key, CDM.GetHiddenIcons(self.settings), key)
+	local isRemovable = entry.isCustom and not entry.isSlot or false
+	local row = self.rows:AddItem(entry.icon, table.concat(tags, ' '), entry.id, isRemovable, isOn).data
+	row.locked = isBlocked
+	row.sortKey = SortKey(entry)
+	row.isNotDisplayed = entry.isNotDisplayed
+end
 
-			if isCustom and not isAutoSlot then
-				items[#items + 1] = { separator = true }
-				items[#items + 1] = {
-					text = '|cffff6060Remove|r',
-					callback = function() iconList:RemoveItem(rowData) end,
-				}
-			end
+function List:Refresh(keepPlaces)
+	self.isStale = false
+	self.rows:ClearItems()
+	local sections = GameSections()
+	local buffs = self.isBuffs and CDM.GetManualBuffs(self.settings) or {}
+	for _, entry in ipairs(self:Entries(keepPlaces)) do self:AddRow(entry, sections, buffs) end
+end
 
-			local actionable = 0
-			for _, it in ipairs(items) do
-				if not it.title and not it.separator then actionable = actionable + 1 end
-			end
-			if actionable == 0 then return end
+function List:RefreshCustom()
+	CDM.Custom.Refresh(self.key)
+	self:Refresh()
+end
 
-			Controls.ContextMenu(items, { width = 240 })
-		end,
-	})
+function List:RefreshLayout()
+	CDM.RefreshLayoutOnly()
+	self:Refresh()
+end
 
-	local hint = container.child:CreateFontString(nil, 'OVERLAY')
-	BUI.SetFont(hint, BUILib.Font, 10, '')
-	hint:SetTextColor(0.55, 0.55, 0.55)
-	hint:SetWidth(container.width)
-	hint:SetJustifyH('LEFT')
-	local shortcuts = { 'Right-click for options' }
-	if viewerKey == 'buffs' then
-		shortcuts[#shortcuts + 1] = 'Ctrl+click the icon to set its duration'
+function List:OpenBuff(entryID)
+	ShowManualBuffWindow(self.settings, entryID, function() self:RefreshCustom() end)
+end
+
+function List:OpenSlot(slot)
+	ShowSlotWindow(slot, function() self:RefreshCustom() end)
+end
+
+function List:OpenAlert(spellID)
+	ShowAlertWindow(spellID, function() self:Refresh() end, self.settings)
+end
+
+function List:OpenOptions(row)
+	local slot = SlotOf(self.settings, row.id)
+	if slot then
+		self:OpenSlot(slot)
+	elseif self.isBuffs and row.removable then
+		self:OpenBuff(row.id)
 	else
-		shortcuts[#shortcuts + 1] = 'Shift+click the icon to show it only on cooldown'
-		shortcuts[#shortcuts + 1] = 'Alt+click a custom icon to always show it'
+		self:OpenAlert(tonumber(row.id))
 	end
-	hint:SetText(table.concat(shortcuts, '  |  '))
-	Layout.PositionInTab(container, hint, HINT_HEIGHT, HINT_GAP)
-
-	local btnContainer = CreateFrame('Frame', nil, container.child)
-	btnContainer:SetSize(container.width, 26)
-
-	local btnW = math.floor((container.width - 20) / 3)
-	local saveBtn = Controls.Button(btnContainer, 'Save Order', btnW, function()
-		local items = iconList:GetItems()
-		local order, orderSeen = {}, {}
-		for i, item in ipairs(items) do
-			local key = item._sortKey or item.id
-			order[i] = key
-			orderSeen[key] = true
-			orderSeen[item.id] = true
-		end
-		local old = CDM.GetIconOrder(viewerSettings)
-		if old then
-			for _, id in ipairs(old) do
-				if not orderSeen[id] then order[#order + 1] = id end
-			end
-		end
-		CDM.SetIconOrder(viewerSettings, order)
-		CDM.RefreshLayoutOnly()
-		RefreshIconList()
-		local specIndex = C_SpecializationInfo.GetSpecialization()
-		local specName = specIndex and select(2, C_SpecializationInfo.GetSpecializationInfo(specIndex))
-		BUILib.Toast.Success('Order saved', ('%s spec, %d entries'):format(specName or 'current', #order))
-	end)
-	saveBtn:SetPoint('LEFT', 0, 0)
-
-	local resetBtn = Controls.Button(btnContainer, 'Reset Order', btnW, function()
-		CDM.SetIconOrder(viewerSettings, {})
-		RefreshIconList()
-		CDM.RefreshLayoutOnly()
-		BUILib.Toast.Info('Order reset', 'Icons restored to default sort')
-	end)
-	resetBtn:SetPoint('LEFT', saveBtn, 'RIGHT', 10, 0)
-
-	local resetAllBtn = Controls.Button(btnContainer, 'Reset All', btnW, function()
-		Modals.Confirm({
-			parent = BUI.PageEngine.window.frame,
-			title = 'Reset All Icons',
-			message = 'This will delete all custom spells (across all specs), and reset icon overrides, hidden icons, and saved order for this spec.\n\nContinue?',
-			confirmText = 'Reset All',
-			cancelText = 'Cancel',
-			onConfirm = function()
-				CDM.ClearAllCustomSpells(viewerSettings)
-				CDM.SetIconOrder(viewerSettings, {})
-				local buildKey = CDM.GetBuildKey()
-				if viewerSettings.hiddenIcons then viewerSettings.hiddenIcons[buildKey] = nil end
-				if viewerSettings.iconOverrides then viewerSettings.iconOverrides[buildKey] = nil end
-				if viewerSettings.buffTracking then viewerSettings.buffTracking[buildKey] = nil end
-				if viewerSettings.detachedIcons then viewerSettings.detachedIcons[buildKey] = nil end
-				if viewerSettings.barColors then viewerSettings.barColors[buildKey] = nil end
-				CDM.Custom.Refresh(viewerKey)
-				RefreshIconList()
-				CDM.RefreshLayoutOnly()
-				BUILib.Toast.Success('Reset complete', 'Custom spells, overrides, and order cleared for this spec')
-			end,
-		})
-	end)
-	resetAllBtn:SetPoint('LEFT', resetBtn, 'RIGHT', 10, 0)
-
-	Layout.PositionInTab(container, btnContainer, 26, 4)
-	C_Timer.After(0.1, RefreshIconList)
 end
 
-local function CreateContentWrapper(parent, width)
-	local wrapper = CreateFrame('Frame', nil, parent)
-	wrapper:SetWidth(width)
-	wrapper:SetHeight(100)
-	return Layout.ApplyContentMixin({
-		frame = wrapper,
-		child = wrapper,
-		width = width,
+local function RowTool(frame, tooltip, onClick)
+	return Controls.Icon(frame, {
+		size = Pixel.Scale(ROW_ICON),
+		iconScale = Layout.TOOL_GLYPH / ROW_ICON,
+		tooltip = tooltip,
+		onClick = onClick,
 	})
 end
 
-function BUI.BuildCDMIconManagementTab(tab, db)
-	local viewerKeys = { 'essential', 'utility', 'buffs' }
-	local viewerItems = {
-		{ value = 1, text = 'Essential' },
-		{ value = 2, text = 'Utility' },
-		{ value = 3, text = 'Buffs' },
-	}
+local function ExplainNotDisplayed()
+	Modals.Message({
+		parent = BUI.PageEngine.window.frame,
+		title = 'Not Displayed',
+		message = 'You have items in the Not Displayed section.\n\nMove them out of Not Displayed in /cdm to add them.',
+	})
+end
 
-	local containers = {}
-	local activeIdx = BUI._cdmViewerIdx or 1
-	local dropdownAnchor, listH
+function List:AddRowTools(frame)
+	frame.cog = RowTool(frame, 'Options', function() self:OpenOptions(frame.data) end)
+	frame.cog:SetFrameLevel(frame:GetFrameLevel() + 5)
+	frame.notDisplayed = RowTool(frame, 'Not Displayed — click for info', ExplainNotDisplayed)
+	frame.notDisplayed:SetPoint('RIGHT', frame.id, 'LEFT', Pixel.Scale(-4), 0)
+end
 
-	local function ShowViewer(index)
-		local content = containers[index]
-		if not content then
-			local key = viewerKeys[index]
-			content = CreateContentWrapper(tab.child, tab.width)
-			content.frame:SetPoint('TOPLEFT', dropdownAnchor, 'BOTTOMLEFT', -Layout.DEFAULT_PADDING, 0)
-			content.frame:SetPoint('RIGHT', tab.child, 'RIGHT', 0, 0)
-			containers[index] = content
-			BuildIconManagementContent(content, key, db.cdm[key], listH)
-			content.frame:SetHeight(math.abs(content.y) + 20)
+function List:BindRow(frame, row)
+	if not frame.cog then self:AddRowTools(frame) end
+	local isAlertRow = not row.isNotDisplayed and tonumber(row.id) ~= nil
+	local hasOptions = isAlertRow or self.isBuffs and row.removable or IconEngine.IsSlotEntry(row.id)
+	frame.notDisplayed:SetShown(row.isNotDisplayed or false)
+	frame.cog:SetShown(hasOptions)
+
+	local textRight = -28
+	frame.cog:ClearAllPoints()
+	if row.removable then
+		frame.cog:SetPoint('RIGHT', -30, 0)
+		if hasOptions then textRight = -34 - frame.cog:GetWidth() end
+	else
+		frame.cog:SetPoint('RIGHT', Pixel.Scale(-6), 0)
+	end
+	frame.id:SetPoint('RIGHT', textRight, 0)
+	frame.name:SetPoint('RIGHT', frame.id, 'LEFT', -8, 0)
+end
+
+function List:SaveOrder(rows)
+	local order = {}
+	for index, row in ipairs(rows) do order[index] = row.sortKey end
+	CDM.SetIconOrder(self.settings, order)
+	return #order
+end
+
+-- buffs get what the spellbook shows, the buff itself changes its picture
+function List:PinIcon(spellID)
+	if CDM.GetIconOverrides(self.settings)[spellID] then return end
+	CDM.SetIconOverride(self.settings, spellID, Tools.GetStableSpellTexture(spellID))
+end
+
+function List:IsAdded(entryID)
+	for _, known in ipairs(CDM.GetCustomSpells(self.settings)) do
+		if known == entryID or tonumber(known) == entryID then return true end
+	end
+	return false
+end
+
+function List:Add(id, isItem)
+	local name = isItem and (C_Item.GetItemInfo(id) or 'Item ' .. id) or SpellName(id)
+	if not self.isBuffs and not isItem then
+		if CDM.IsBlizzardCDMSpell(id, self.key) then
+			return BUILib.Toast.Error('Already tracked', name .. ' is in this viewer')
 		end
-		for cardIndex, card in pairs(containers) do
-			card.frame:SetShown(cardIndex == index)
-		end
-		return content
+		local activeID = Tools.GetActiveChoice(id)
+		if activeID ~= id and not C_SpellBook.IsSpellKnown(id) then CDM.SetChoiceNode(self.settings, id, activeID) end
 	end
 
-	local viewerRow = Controls.SettingRow(tab.child, {
+	local entryID = isItem and IconEngine.ItemEntry(id) or id
+	if self:IsAdded(entryID) then return BUILib.Toast.Info('Already added', name) end
+	if self.isBuffs then
+		if not isItem then self:PinIcon(id) end
+		return self:OpenBuff(entryID)
+	end
+	CDM.AddCustomSpell(self.settings, entryID, false)
+	self:RefreshCustom()
+	BUILib.Toast.Success('Added!', name)
+end
+
+function List:AddText(text)
+	if text:match('^%s*$') then
+		return BUILib.Toast.Warning('Nothing to add', 'Type a spell or item name, paste an ID, or drag from your spellbook.')
+	end
+	local itemID, spellID = IconEngine.GetItemEntryID(text), IconEngine.GetSpellEntryID(text)
+	if itemID or spellID then return self:Add(itemID or spellID, itemID ~= nil) end
+
+	local number = tonumber(text:match('^%s*(%d+)'))
+	if number then
+		local _, useSpell = C_Item.GetItemSpell(number)
+		return Controls.ShowDragDropPicker(nil, number, useSpell or number, function(kind, id) self:Add(id, kind == 'item') end, true)
+	end
+	local id, isItem = Lookup.ParseSpellOrItemInput(text)
+	if not id then return BUILib.Toast.Error('Not found', 'No spell or item matched "' .. text .. '"') end
+	self:Add(id, isItem)
+end
+
+function List:Forget(entryID)
+	local number = IconEngine.EntryNumber(entryID)
+	for _, id in ipairs({ entryID, number }) do
+		CDM.SetManualBuff(self.settings, id, nil)
+		CDM.SetIconOverride(self.settings, id, nil)
+	end
+	CDM.SetBuffTracking(self.settings, number, nil)
+	self:RefreshCustom()
+end
+
+function List:Remove(row)
+	local _, scope = CDM.GetManualBuffScope(self.settings, row.id)
+	if not self.isBuffs or scope ~= 'global' then return self:Forget(row.id) end
+	Modals.Confirm({
+		parent = BUI.PageEngine.window.frame,
+		title = 'Delete Global Buff?',
+		message = 'This buff is saved globally and will be removed from all specs.',
+		confirmText = 'Delete',
+		cancelText = 'Cancel',
+		onConfirm = function() self:Forget(row.id) end,
+		onCancel = function() self:Refresh() end,
+	})
+end
+
+function List:ToggleAlwaysShow(key)
+	CDM.SetAlwaysShow(self.settings, key, not CDM.IsAlwaysShow(self.settings, key))
+	self:RefreshCustom()
+end
+
+function List:ToggleOnlyOnCooldown(key)
+	CDM.SetShowOnlyOnCD(self.settings, key, not CDM.IsShowOnlyOnCD(self.settings, key))
+	CDM.UpdateShowOnlyOnCDWatcher()
+	self:RefreshLayout()
+end
+
+function List:ToggleHideWhenZero(key)
+	CDM.SetHideWhenZero(self.settings, key, not CDM.IsHideWhenZero(self.settings, key))
+	CDM.UpdateHideWhenZeroWatcher()
+	self:RefreshLayout()
+end
+
+function List:IconClicked(row)
+	local key = HiddenKey(row.id, row.removable)
+	if self.isBuffs then
+		if IsControlKeyDown() and row.removable then self:OpenBuff(row.id) end
+	elseif IsAltKeyDown() then
+		if row.removable then self:ToggleAlwaysShow(key) end
+	elseif IsShiftKeyDown() then
+		self:ToggleOnlyOnCooldown(key)
+	end
+end
+
+local function RunsOut(entryID)
+	local itemID = IconEngine.GetItemEntryID(entryID)
+	if not itemID then return false end
+	local _, _, _, equipSlot, _, class = C_Item.GetItemInfoInstant(itemID)
+	return class ~= nil and equipSlot ~= 'INVTYPE_TRINKET'
+end
+
+function List:AddToggles(items, row)
+	local settings, key = self.settings, HiddenKey(row.id, row.removable)
+	local function AddToggle(text, isOn, method)
+		table.insert(items, { text = text, checked = isOn, callback = function() self[method](self, key) end })
+	end
+	AddToggle('Show Only On Cooldown', CDM.IsShowOnlyOnCD(settings, key), 'ToggleOnlyOnCooldown')
+	if RunsOut(row.id) then AddToggle('Hide When 0', CDM.IsHideWhenZero(settings, key), 'ToggleHideWhenZero') end
+	if row.removable then AddToggle('Always Show', CDM.IsAlwaysShow(settings, key), 'ToggleAlwaysShow') end
+end
+
+function List:AddAlertItems(items, spellID)
+	local hasAlert = CDM.GetProcConfig(spellID) ~= nil
+	table.insert(items, { separator = true })
+	table.insert(items, {
+		text = hasAlert and 'Settings... |cffffe066(active)|r' or 'Settings...',
+		callback = function() self:OpenAlert(spellID) end,
+	})
+	if not hasAlert then return end
+	table.insert(items, { text = '|cffff6666Remove Alert|r', callback = function()
+		CDM.SetProcConfig(spellID, nil)
+		self:Refresh()
+	end })
+end
+
+function List:AddSlotItems(items, slot)
+	local isBlacklisted = slot.currentID and slot.IsBlacklisted(self.settings, slot.currentID)
+	table.insert(items, { separator = true })
+	table.insert(items, {
+		text = (isBlacklisted and 'Unblacklist ' or 'Blacklist ') .. slot.menuText,
+		disabled = not slot.currentID,
+		callback = function()
+			slot.SetBlacklisted(self.settings, slot.currentID, not isBlacklisted or nil)
+			self:RefreshCustom()
+		end,
+	})
+	table.insert(items, { text = slot.editText, callback = function() self:OpenSlot(slot) end })
+end
+
+function List:OpenMenu(row)
+	local items, spellID, slot = { { text = row.name, title = true } }, tonumber(row.id), SlotOf(self.settings, row.id)
+	if not self.isBuffs then self:AddToggles(items, row) end
+	if spellID then self:AddAlertItems(items, spellID) end
+	if slot then self:AddSlotItems(items, slot) end
+	if row.removable then
+		if self.isBuffs then
+			table.insert(items, { separator = true })
+			table.insert(items, { text = 'Set Buff Duration...', callback = function() self:OpenBuff(row.id) end })
+		end
+		table.insert(items, { separator = true })
+		table.insert(items, { text = '|cffff6060Remove|r', callback = function() self.rows:RemoveItem(row) end })
+	end
+	Controls.ContextMenu(items, { width = 240 })
+end
+
+function List:SaveClicked()
+	local count = self:SaveOrder(self.rows:GetItems())
+	self:RefreshLayout()
+	local spec = C_SpecializationInfo.GetSpecialization()
+	local name = spec and select(2, C_SpecializationInfo.GetSpecializationInfo(spec)) or 'current'
+	BUILib.Toast.Success('Order saved', ('%s spec, %d entries'):format(name, count))
+end
+
+function List:ResetOrder()
+	CDM.SetIconOrder(self.settings, {})
+	self:Refresh()
+	CDM.RefreshLayoutOnly()
+	BUILib.Toast.Info('Order reset', 'Icons restored to default sort')
+end
+
+function List:ResetAll()
+	local settings, buildKey = self.settings, CDM.GetBuildKey()
+	CDM.ClearAllCustomSpells(settings)
+	CDM.SetIconOrder(settings, {})
+	for _, field in ipairs(PER_SPEC) do
+		if settings[field] then settings[field][buildKey] = nil end
+	end
+	self:RefreshCustom()
+	CDM.RefreshLayoutOnly()
+	BUILib.Toast.Success('Reset complete', 'Custom spells, overrides, and order cleared for this spec')
+end
+
+function List:ConfirmReset()
+	Modals.Confirm({
+		parent = BUI.PageEngine.window.frame,
+		title = 'Reset All Icons',
+		message = 'This will delete all custom spells (across all specs), and reset icon overrides, hidden icons, and saved order for this spec.'
+			.. '\n\nContinue?',
+		confirmText = 'Reset All',
+		cancelText = 'Cancel',
+		onConfirm = function() self:ResetAll() end,
+	})
+end
+
+function List:AddRows()
+	self.rows = Layout.ItemList(self.tab, {
+		hint = 'Search spells/items, paste ID, or drag here...',
+		height = LIST_HEIGHT,
+		orderable = true,
+		showCheckbox = true,
+		noDragPicker = self.isBuffs,
+		searchFunc = function(text) return Lookup.SearchSpellsAndItems(text, nil, self.key) end,
+		onSearchSelect = function(found) self:Add(found.id, found.isItem) end,
+		onAdd = function(text) self:AddText(text) end,
+		onRemove = function(row) self:Remove(row) end,
+		onBindRow = function(frame, row) self:BindRow(frame, row) end,
+		onIconClick = function(_, frame) self:IconClicked(frame.data) end,
+		onRowRightClick = function(_, frame) self:OpenMenu(frame.data) end,
+		onReorder = function(rows)
+			self:SaveOrder(rows)
+			CDM.RefreshLayoutOnly()
+		end,
+		onCheckboxChange = function(id, isOn, frame)
+			CDM.SetHiddenIcon(self.settings, HiddenKey(id, frame.data.removable), not isOn)
+			CDM.RefreshLayoutOnly()
+		end,
+	})
+end
+
+function List:AddHint()
+	local shortcuts = 'Right-click for options  |  Shift+click the icon to show it only on cooldown'
+		.. '  |  Alt+click a custom icon to always show it'
+	if self.isBuffs then shortcuts = 'Right-click for options  |  Ctrl+click the icon to set its duration' end
+	local hint = Text(self.tab.child, shortcuts, 10, MUTED)
+	hint:SetWidth(self.tab.width)
+	hint:SetJustifyH('LEFT')
+	Layout.PositionInTab(self.tab, hint, 14, 6)
+end
+
+function List:AddButtons()
+	local holder = CreateFrame('Frame', nil, self.tab.child)
+	holder:SetSize(self.tab.width, BUTTONS.height)
+	local width = math.floor((self.tab.width - BUTTONS.gap * 2) / 3)
+	local save = Controls.Button(holder, 'Save Order', width, function() self:SaveClicked() end)
+	local reset = Controls.Button(holder, 'Reset Order', width, function() self:ResetOrder() end)
+	local resetAll = Controls.Button(holder, 'Reset All', width, function() self:ConfirmReset() end)
+	save:SetPoint('LEFT')
+	reset:SetPoint('LEFT', save, 'RIGHT', BUTTONS.gap, 0)
+	resetAll:SetPoint('LEFT', reset, 'RIGHT', BUTTONS.gap, 0)
+	Layout.PositionInTab(self.tab, holder, BUTTONS.height, 4)
+end
+
+local function NewList(parent, viewerKey)
+	local frame = CreateFrame('Frame', nil, parent.child)
+	frame:SetPoint('TOPLEFT', parent.lastControl, 'BOTTOMLEFT', -Layout.DEFAULT_PADDING, 0)
+	frame:SetPoint('RIGHT', parent.child)
+	local tab = Layout.ApplyContentMixin({ frame = frame, child = frame, width = parent.width })
+	local list = Mixin({ key = viewerKey, settings = CDM.GetSettings(viewerKey), isBuffs = viewerKey == 'buffs', tab = tab, places = {} }, List)
+	list:AddRows()
+	list:AddHint()
+	list:AddButtons()
+	list.height = math.abs(tab.y) + 20
+	frame:SetHeight(list.height)
+	frame:SetScript('OnShow', function()
+		if list.isStale then list:Refresh(true) end
+	end)
+	C_Timer.After(0.1, function() list:Refresh() end)
+	return list
+end
+
+-- your spec or talents changed
+function BUI.RefreshCDMIconLists()
+	for _, list in pairs(lists) do
+		if list.tab.frame:IsVisible() then list:Refresh(true) else list.isStale = true end
+	end
+end
+
+local VIEWERS = {
+	{ value = 'essential', text = 'Essential' },
+	{ value = 'utility', text = 'Utility' },
+	{ value = 'buffs', text = 'Buffs' },
+}
+local shownViewer = 'essential'
+
+function BUI.BuildCDMIconManagementTab(tab)
+	local pageLists = {}
+	local function ShowViewer(viewerKey)
+		shownViewer = viewerKey
+		if not pageLists[viewerKey] then
+			pageLists[viewerKey] = NewList(tab, viewerKey)
+			lists[viewerKey] = pageLists[viewerKey]
+		end
+		for key, list in pairs(pageLists) do list.tab.frame:SetShown(key == viewerKey) end
+	end
+
+	local row = Controls.SettingRow(tab.child, {
 		width = tab.width,
 		title = 'Viewer',
 		description = 'Each viewer keeps its own icon list.',
 		controlWidth = 130,
-		control = function(row)
-			return Controls.Dropdown(row, viewerItems, activeIdx, function(val)
-				activeIdx = val
-				BUI._cdmViewerIdx = val
-				ShowViewer(val)
-			end, nil, 120)
-		end,
+		control = function(parent) return Controls.Dropdown(parent, VIEWERS, shownViewer, ShowViewer, nil, 120) end,
 	})
-	Layout.Add(tab, Widget.Unwrap(viewerRow), 8)
-
-	dropdownAnchor = tab.lastControl
-	listH = math.max(200, tab.frame:GetHeight() - 270)
-
-	local active = ShowViewer(activeIdx)
-	tab:AddY(10 + math.abs(active.y) + 20)
+	Layout.Add(tab, row.frame, 8)
+	ShowViewer(shownViewer)
+	tab:AddY(10 + pageLists[shownViewer].height)
 end
-
-BUI.ShowCDMProcModal = ShowProcModal
-BUI.ShowCDMIconOverrideModal = ShowIconOverrideModal
-BUI.ShowCDMPotionModal = ShowPotionDisplayModal
