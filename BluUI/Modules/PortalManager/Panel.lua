@@ -36,6 +36,9 @@ local function RowFor(spellID)
 end
 
 local function FillCast()
+	-- hiding the driver can still let one last update through
+	if not castRow then return end
+
 	local progress = math.min(1, (GetTime() - cast.start) / cast.length)
 	castRow.castFill:SetWidth(math.max(1, (castRow:GetWidth() - Scale(2)) * progress))
 end
