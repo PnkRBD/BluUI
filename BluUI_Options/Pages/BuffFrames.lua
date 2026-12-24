@@ -44,6 +44,7 @@ local BUFF_LENGTHS = {
 	{ value = 600, text = 'Over 10 minutes' },
 	{ value = 1800, text = 'Over 30 minutes' },
 	{ value = 3600, text = 'Over 1 hour' },
+	{ value = 7200, text = 'Over 2 hours' },
 }
 local DEBUFF_TYPES = {
 	{ id = 'bossAura', label = 'Boss and role debuffs' },
