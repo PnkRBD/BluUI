@@ -302,6 +302,13 @@ function Pixel.SetPlainFont(region, font, size, flags)
 	BUI.SmoothSlug(region, flags or '')
 end
 
+-- slug smears small dark words on a white box, this one stays plain for good
+function Pixel.KeepPlain(region)
+	fontRegions[region] = false
+	Pixel.SetFont(region, region:GetFont())
+end
+LibStub('BUILib').KeepPlain = Pixel.KeepPlain
+
 -- true when it really changed
 function Pixel.ApplyFont(fontString, size, font, flags)
 	if not fontString or type(size) ~= 'number' or size <= 0 then return end
