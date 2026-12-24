@@ -922,6 +922,7 @@ local function ScaleSummary()
 end
 
 local function SkinsSummary()
+	if not session.visited.skins then return 'Unchanged', 'From the profile' end
 	if not session.isSkinned then return 'Off', "Blizzard windows keep Blizzard's look" end
 	local _, count = SkinnedWindows()
 	return 'All', ('Every one of the %d Blizzard windows gets the dark look'):format(count)
@@ -987,7 +988,7 @@ local function FinishSetup()
 	BUI.Events:AfterCombat(function()
 		session.isFinishing = true
 		CommitProfile()
-		BUI.Skinning.WriteSkinsEnabled(session.isSkinned and SkinnedWindows() or {})
+		if session.visited.skins then BUI.Skinning.WriteSkinsEnabled(session.isSkinned and SkinnedWindows() or {}) end
 		ApplyBars()
 		BUI.Reload()
 	end, 'Setup.Finish')
