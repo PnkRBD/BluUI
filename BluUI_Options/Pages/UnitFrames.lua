@@ -288,9 +288,13 @@ local UNMIRRORED = tInvert({
 	'anchorFrame', 'anchorPoint', 'anchorOffsetX', 'anchorOffsetY', 'matchAnchorWidth', 'matchAnchorHeight',
 })
 
+local function IsMirrored(key)
+	return not UNMIRRORED[key] and not tostring(key):find('^_')
+end
+
 local function Mirror(source, destination)
 	for key, value in pairs(source) do
-		if not UNMIRRORED[key] and not tostring(key):find('^_') then
+		if IsMirrored(key) then
 			destination[key] = type(value) == 'table' and CopyTable(value) or value
 		end
 	end
@@ -299,6 +303,15 @@ end
 local function IsDriven(unitKey)
 	local stash = Settings()._syncStash
 	return stash ~= nil and stash[unitKey] ~= nil
+end
+
+-- the player has settings the others never had, those go back to the defaults
+local function Unmirror(saved, unitSettings)
+	for key in pairs(unitSettings) do
+		if IsMirrored(key) then unitSettings[key] = nil end
+	end
+	Mirror(BUI.FactoryOf(unitSettings) or {}, unitSettings)
+	Mirror(saved, unitSettings)
 end
 
 local function SetDriven(unitKey, driven)
@@ -312,7 +325,7 @@ local function SetDriven(unitKey, driven)
 		Mirror(settings[unitKey], stash[unitKey])
 		Mirror(settings.player, settings[unitKey])
 	else
-		Mirror(stash[unitKey], settings[unitKey])
+		Unmirror(stash[unitKey], settings[unitKey])
 		stash[unitKey] = nil
 	end
 end
