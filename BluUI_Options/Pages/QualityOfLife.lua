@@ -566,6 +566,7 @@ local function DeleteLoadouts()
 end
 
 local function DeleteMacros(first, last)
+	if InCombatLockdown() then return end
 	for index = last, first, -1 do DeleteMacro(index) end
 end
 
