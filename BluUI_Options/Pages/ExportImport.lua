@@ -402,13 +402,19 @@ function TransferMixin:SetReadout(text, role)
 	Kit.Window():Paint(self.readout, role)
 end
 
+-- what we put in there ourselves already has a line of its own
+function TransferMixin:Fill(text, readout, role)
+	self.ownText = text
+	self.edit:SetText(text)
+	self.edit:SetCursorPosition(0)
+	self:SetReadout(readout, role)
+end
+
 function TransferMixin:OnTextChanged()
-	-- a readable listing is no profile string, leave our own line up
-	if self.isListing then
-		self.isListing = false
-		return
-	end
-	self:SetReadout(Summarize(self.edit:GetText()))
+	local text = self.edit:GetText()
+	if text == self.ownText then return end
+	self.ownText = nil
+	self:SetReadout(Summarize(text))
 end
 
 function TransferMixin:Clear()
@@ -421,10 +427,7 @@ function TransferMixin:Inspect()
 		Warn('Could not read that string', problem or 'It is not a BluUI profile string.')
 		return
 	end
-	self.isListing = true
-	self.edit:SetText(listing)
-	self.edit:SetCursorPosition(0)
-	self:SetReadout('Readable listing, paste the string again to import it', 'faint')
+	self:Fill(listing, 'Readable listing, paste the string again to import it', 'faint')
 end
 
 local function ImportProfile(text, isOverwriting)
@@ -456,11 +459,9 @@ end
 
 function TransferMixin:Export()
 	local text, name = BUI.ExportImport.ExportSettings()
-	self.edit:SetText(text)
-	self.edit:SetCursorPosition(0)
+	self:Fill(text, ('Exported "%s", %.1f KB, press Ctrl+C to copy it'):format(name, #text / 1024), 'text')
 	self.edit:SetFocus()
 	self.edit:HighlightText()
-	self:SetReadout(('Exported "%s", %.1f KB, press Ctrl+C to copy it'):format(name, #text / 1024), 'text')
 	Notify('Exported "' .. name .. '"', 'Press Ctrl+C to copy it')
 end
 
