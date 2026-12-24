@@ -1,9 +1,9 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
-local Controls = BUILib.Controls
+local Hex = BUILib.Layout.HexColor
+local Kit = BUI.OptionsKit
 
-local CONTROL_WIDTH = 200
-local PRESET_DROPDOWN_WIDTH = 140
+local MENU_WIDTH = 200
 local BAR_SAMPLE = { width = 60, height = 10, filled = 46 }
 
 local PALETTE = {
@@ -34,15 +34,15 @@ local COLOR_DESCRIPTIONS = {
 	['Dispel Types'] = 'Used by dispel highlights, badges and debuff icon borders.',
 }
 
-local Window = BUI.OptionsKit.Window
-
 local function General()
 	return BUI.GetDB().general
 end
 
-local Hex = BUILib.Layout.HexColor
+local function RaidFrames()
+	return BUI.GroupFrames.GetDB().raid
+end
 
-local function Same(red, green, blue, color)
+local function IsSame(red, green, blue, color)
 	return math.abs(red - color[1]) + math.abs(green - color[2]) + math.abs(blue - color[3]) < 0.01
 end
 
@@ -60,7 +60,44 @@ local function RefreshAllVisuals()
 	BUI.Minimap.ApplySettings()
 	BUI.GroupFrames.RefreshAll()
 	BUI.BuffTracking.Display.RefreshAll()
-	Window():Repaint()
+	Kit.Repaint()
+end
+
+local function SetGeneral(key, value)
+	General()[key] = value
+	RefreshAllVisuals()
+end
+
+-- while you drag only the page repaints, the real thing waits until you let go
+local function PickColor(anchor, color)
+	local red, green, blue, alpha = color.get()
+	BUILib.Controls.OpenColorPicker({
+		r = red, g = green, b = blue, a = alpha, hasOpacity = not color.isSolid, anchorTo = anchor,
+		callback = function(newRed, newGreen, newBlue, newAlpha, isCancelled, phase)
+			if isCancelled then
+				color.set(red, green, blue, alpha, true)
+			else
+				color.set(newRed, newGreen, newBlue, newAlpha)
+			end
+			if phase == 'preview' then Kit.Repaint() else color.apply() end
+		end,
+	})
+end
+
+local function AddColorRow(board, name, sub, color)
+	local default = color.default
+	board:AddColor(name, sub, {
+		get = color.get,
+		custom = function()
+			local red, green, blue, alpha = color.get()
+			return not IsSame(red, green, blue, default) or math.abs(alpha - (default[4] or 1)) >= 0.01
+		end,
+		pick = function(anchor) PickColor(anchor, color) end,
+		reset = function()
+			color.reset()
+			color.apply()
+		end,
+	})
 end
 
 local function ApplyAccent()
@@ -73,7 +110,6 @@ local function SetAccent(red, green, blue)
 	local color = general.themeColor
 	general.useClassColorTheme = false
 	color[1], color[2], color[3], color[4] = red, green, blue, 1
-	ApplyAccent()
 end
 
 local function UseClassColor()
@@ -82,33 +118,111 @@ local function UseClassColor()
 end
 
 local function PickAccent(anchor)
-	local general = General()
-	local color = general.themeColor
-	local red, green, blue = color[1], color[2], color[3]
-	local wasClass = general.useClassColorTheme
-	Controls.OpenColorPicker({
-		r = red, g = green, b = blue, a = 1, hasOpacity = false, anchorTo = anchor,
-		callback = function(newRed, newGreen, newBlue, _, cancelled, phase)
-			if cancelled then
-				color[1], color[2], color[3] = red, green, blue
-				general.useClassColorTheme = wasClass
-			else
-				general.useClassColorTheme = false
-				color[1], color[2], color[3], color[4] = newRed, newGreen, newBlue, 1
-			end
-			if phase == 'preview' then Window():Repaint() else ApplyAccent() end
+	local wasClassColor = General().useClassColorTheme
+	PickColor(anchor, {
+		isSolid = true,
+		get = function() return unpack(General().themeColor, 1, 3) end,
+		set = function(red, green, blue, _, isCancelled)
+			SetAccent(red, green, blue)
+			General().useClassColorTheme = isCancelled and wasClassColor or false
 		end,
+		apply = ApplyAccent,
 	})
 end
 
-local function SetFont(name)
-	General().font = name
-	RefreshAllVisuals()
+local function AccentName()
+	local general = General()
+	if general.useClassColorTheme then return 'Class color' end
+
+	local red, green, blue = unpack(general.themeColor)
+	for _, entry in ipairs(PALETTE) do
+		if IsSame(red, green, blue, entry.color) then return entry.name end
+	end
+	return 'Custom'
 end
 
-local function SetTexture(name)
-	General().texture = name
-	RefreshAllVisuals()
+local function AccentItems(anchor)
+	local name = AccentName()
+	local items = {
+		{ text = 'Class color', checked = General().useClassColorTheme, callback = UseClassColor },
+		{ title = 'Palette' },
+	}
+	for _, entry in ipairs(PALETTE) do
+		table.insert(items, { text = entry.name, checked = name == entry.name, callback = function()
+			SetAccent(unpack(entry.color))
+			ApplyAccent()
+		end })
+	end
+	table.insert(items, { separator = true })
+	table.insert(items, { text = 'Custom color', checked = name == 'Custom', callback = function() PickAccent(anchor) end })
+	return items
+end
+
+local function AddAccent(ui, board)
+	board:AddCaption('Accent')
+	board:AddPicker('Accent', 'The highlight color for every BluUI window, tab and control. Class color follows the character you are on.', {
+		width = 140,
+		search = 'Accent color class palette custom',
+		sample = function(row, size) return ui.Swatch(row, size, PickAccent) end,
+		paint = function(swatch)
+			local red, green, blue = BUILib.Theme.GetAccent()
+			swatch.fill:SetVertexColor(red, green, blue, 1)
+		end,
+		readout = function() return Hex(BUILib.Theme.GetAccent()) end,
+		items = AccentItems,
+		label = AccentName,
+		custom = function() return not General().useClassColorTheme end,
+		resetTip = 'Back to the class color',
+		reset = UseClassColor,
+	})
+end
+
+local function AddModuleFont(board, entry)
+	local key = entry.key
+	local function Pick(name) SetGeneral(key, name) end
+	local function UseGlobalFont() SetGeneral(key, nil) end
+
+	board:AddPicker(entry.name, entry.sub, {
+		width = MENU_WIDTH,
+		items = function()
+			local current = General()[key]
+			local items = Kit.MenuItems(BUI.BuildFontDropdownItems(), current, Pick)
+			table.insert(items, 1, { text = 'Global font', checked = current == nil, callback = UseGlobalFont })
+			return items
+		end,
+		label = function() return General()[key] or 'Global font' end,
+		custom = function() return General()[key] ~= nil end,
+		resetTip = 'Back to the global font',
+		reset = UseGlobalFont,
+	})
+end
+
+local function AddText(board)
+	local function SetFont(name) SetGeneral('font', name) end
+
+	board:AddCaption('Text', 'The font every module inherits, how it renders, and the modules that use a font of their own.')
+	board:AddPicker('Font', 'Every module inherits this unless it picks its own', {
+		width = MENU_WIDTH,
+		items = function() return Kit.MenuItems(BUI.BuildFontDropdownItems(), General().font, SetFont) end,
+		label = function() return General().font end,
+		custom = function() return General().font ~= BUI.C.DEFAULT_FONT end,
+		resetTip = 'Back to the BluUI font',
+		reset = function() SetFont(BUI.C.DEFAULT_FONT) end,
+	})
+	board:AddSwitchRow('Slug rendering', 'Sharper text, except with a shadow or thick outline',
+		function() return General().fontSlug end, function(value) SetGeneral('fontSlug', value) end)
+	for _, entry in ipairs(FONT_OVERRIDES) do AddModuleFont(board, entry) end
+end
+
+local function BarSample(ui, row)
+	local sample = CreateFrame('Frame', nil, row)
+	sample:SetSize(BAR_SAMPLE.width, BAR_SAMPLE.height)
+	ui.Fill(sample, 'control', 'ARTWORK'):SetAllPoints()
+	sample.fill = ui.Fill(sample, 'accent', 'ARTWORK', 1)
+	sample.fill:SetPoint('TOPLEFT')
+	sample.fill:SetPoint('BOTTOMLEFT')
+	sample.fill:SetWidth(BAR_SAMPLE.filled)
+	return sample
 end
 
 local function SetSmoothBars(value)
@@ -119,238 +233,92 @@ local function SetSmoothBars(value)
 		if child.Power then child.Power.smoothing = smoothing end
 	end)
 	BUI.UnitFrames:Refresh()
-	Window():Repaint()
-end
-
-local function RaidFrames()
-	return BUI.GroupFrames.GetDB().raid
+	Kit.Repaint()
 end
 
 local function ApplyDeadBackground()
 	BUI.GroupFrames.RefreshColors()
 	BUI.UnitFrames.RefreshLifeVisuals()
-	Window():Repaint()
+	Kit.Repaint()
 end
 
-local function SetDeadBackground(value)
-	RaidFrames().deadBackground = value
-	ApplyDeadBackground()
-end
-
-local function ResetDeadColor()
-	RaidFrames().deadBackgroundColor = CopyTable(BUI.Defaults.profile.groupFrames.raid.deadBackgroundColor)
-	ApplyDeadBackground()
-end
-
-local function PickDeadColor(anchor)
-	local color = RaidFrames().deadBackgroundColor
-	local red, green, blue, alpha = color[1], color[2], color[3], color[4]
-	Controls.OpenColorPicker({ r = red, g = green, b = blue, a = alpha, hasOpacity = true, anchorTo = anchor, callback = function(newRed, newGreen, newBlue, newAlpha, cancelled, phase)
-		if cancelled then
-			color[1], color[2], color[3], color[4] = red, green, blue, alpha
-		else
-			color[1], color[2], color[3], color[4] = newRed, newGreen, newBlue, newAlpha
-		end
-		if phase == 'preview' then Window():Repaint() else ApplyDeadBackground() end
-	end })
-end
-
-local function DeadColorCustom()
-	local color, default = RaidFrames().deadBackgroundColor, BUI.Defaults.profile.groupFrames.raid.deadBackgroundColor
-	return not (Same(color[1], color[2], color[3], default) and math.abs(color[4] - default[4]) < 0.01)
-end
-
-local function AccentName()
-	local general = General()
-	if general.useClassColorTheme then return 'Class color' end
-	for _, entry in ipairs(PALETTE) do
-		if Same(general.themeColor[1], general.themeColor[2], general.themeColor[3], entry.color) then return entry.name end
+local function DeadColor()
+	local default = BUI.Defaults.profile.groupFrames.raid.deadBackgroundColor
+	local function Set(red, green, blue, alpha)
+		RaidFrames().deadBackgroundColor = { red, green, blue, alpha }
 	end
-	return 'Custom'
+
+	return {
+		default = default,
+		get = function() return unpack(RaidFrames().deadBackgroundColor) end,
+		set = Set,
+		apply = ApplyDeadBackground,
+		reset = function() Set(unpack(default)) end,
+	}
 end
 
-local function AccentItems(anchor)
-	local name = AccentName()
-	local items = { { text = 'Class color', checked = General().useClassColorTheme, callback = UseClassColor }, { title = 'Palette' } }
-	for _, entry in ipairs(PALETTE) do
-		items[#items + 1] = { text = entry.name, checked = name == entry.name, callback = function() SetAccent(entry.color[1], entry.color[2], entry.color[3]) end }
-	end
-	items[#items + 1] = { separator = true }
-	items[#items + 1] = { text = 'Custom color', checked = name == 'Custom', callback = function() PickAccent(anchor) end }
-	return items
-end
+local function AddBars(ui, board)
+	local function SetTexture(name) SetGeneral('texture', name) end
 
-local function AddAccentRow(ui, board)
-	board:AddPicker('Accent', 'The highlight color for every BluUI window, tab and control. Class color follows the character you are on.', {
-		width = PRESET_DROPDOWN_WIDTH,
-		search = 'Accent color class palette custom',
-		sample = function(row, size) return ui.Swatch(row, size, PickAccent) end,
-		paint = function(swatch)
-			local red, green, blue = Window():Color('accent')
-			swatch.fill:SetVertexColor(red, green, blue, 1)
-		end,
-		readout = function()
-			local red, green, blue = Window():Color('accent')
-			return Hex(red, green, blue)
-		end,
-		items = AccentItems,
-		label = AccentName,
-		custom = function() return not General().useClassColorTheme end,
-		resetTip = 'Back to the class color',
-		reset = UseClassColor,
-	})
-end
-
-local function FontItems(current, pick)
-	local items = {}
-	for _, font in ipairs(BUI.BuildFontDropdownItems()) do
-		items[#items + 1] = { text = font.text, fontPath = font.fontPath, checked = font.value == current, callback = function() pick(font.value) end }
-	end
-	return items
-end
-
-local function AddModuleFontRow(board, entry)
-	local function Current() return General()[entry.key] end
-	local function Pick(name)
-		General()[entry.key] = name
-		RefreshAllVisuals()
-	end
-	local function UseGlobalFont() Pick(nil) end
-
-	board:AddPicker(entry.name, entry.sub, {
-		width = CONTROL_WIDTH,
-		items = function()
-			local items = FontItems(Current(), Pick)
-			table.insert(items, 1, { text = 'Global font', checked = Current() == nil, callback = UseGlobalFont })
-			return items
-		end,
-		label = function() return Current() or 'Global font' end,
-		custom = function() return Current() ~= nil end,
-		resetTip = 'Back to the global font',
-		reset = UseGlobalFont,
-	})
-end
-
-local function AddTextGroup(board)
-	board:AddCaption('Text', 'The font every module inherits, how it renders, and the modules that use a font of their own.')
-	board:AddPicker('Font', 'Every module inherits this unless it picks its own', {
-		width = CONTROL_WIDTH,
-		items = function() return FontItems(General().font, SetFont) end,
-		label = function() return General().font end,
-		custom = function() return General().font ~= BUI.C.DEFAULT_FONT end,
-		resetTip = 'Back to the BluUI font',
-		reset = function() SetFont(BUI.C.DEFAULT_FONT) end,
-	})
-	board:AddSwitchRow('Slug rendering', 'Sharper text, except with a shadow or thick outline', function() return General().fontSlug end, function(value)
-		General().fontSlug = value
-		RefreshAllVisuals()
-	end)
-	for _, entry in ipairs(FONT_OVERRIDES) do AddModuleFontRow(board, entry) end
-end
-
-local function BarSample(ui, row)
-	local sample = CreateFrame('Frame', nil, row)
-	sample:SetSize(BAR_SAMPLE.width, BAR_SAMPLE.height)
-	ui.Fill(sample, 'control', 'ARTWORK'):SetAllPoints()
-	sample.fill = sample:CreateTexture(nil, 'ARTWORK', nil, 1)
-	sample.fill:SetPoint('TOPLEFT')
-	sample.fill:SetPoint('BOTTOMLEFT')
-	sample.fill:SetWidth(BAR_SAMPLE.filled)
-	Window():Paint(sample.fill, 'accent')
-	return sample
-end
-
-local function TextureItems()
-	local items = {}
-	for _, texture in ipairs(BUI.BuildTextureDropdownItems()) do
-		items[#items + 1] = { text = texture.text, checked = texture.value == General().texture, callback = function() SetTexture(texture.value) end }
-	end
-	return items
-end
-
-local function AddBarGroup(ui, board)
 	board:AddCaption('Bars', 'The texture every statusbar inherits, motion, and the dead color raid and unit frames share.')
 	board:AddPicker('Bar texture', 'Every statusbar inherits it unless its page picks another', {
-		width = CONTROL_WIDTH,
+		width = MENU_WIDTH,
 		sample = function(row) return BarSample(ui, row) end,
 		paint = function(sample) sample.fill:SetTexture(BUI.GetGlobalTexture()) end,
-		items = TextureItems,
+		items = function() return Kit.MenuItems(BUI.BuildTextureDropdownItems(), General().texture, SetTexture) end,
 		label = function() return General().texture end,
 		custom = function() return General().texture ~= BUI.C.DEFAULT_TEXTURE end,
 		resetTip = 'Back to the BluUI texture',
 		reset = function() SetTexture(BUI.C.DEFAULT_TEXTURE) end,
 	})
 	board:AddSwitchRow('Smooth bars', 'Animate health and power changes on the frames', function() return General().smoothBars end, SetSmoothBars)
-	board:AddSwitchRow('Dead background', 'Raid frames and unit frames change color when the unit is dead', function() return RaidFrames().deadBackground end, SetDeadBackground)
-	board:AddColor('Dead color', 'The color Dead background uses', {
-		get = function() return unpack(RaidFrames().deadBackgroundColor) end,
-		custom = DeadColorCustom,
-		pick = PickDeadColor,
-		reset = ResetDeadColor,
-	})
+	board:AddSwitchRow('Dead background', 'Raid frames and unit frames change color when the unit is dead',
+		function() return RaidFrames().deadBackground end,
+		function(value)
+			RaidFrames().deadBackground = value
+			ApplyDeadBackground()
+		end)
+	AddColorRow(board, 'Dead color', 'The color Dead background uses', DeadColor())
 end
 
 local function ApplyGameColors()
 	BUI.ApplyColors()
-	Window():Repaint()
+	Kit.Repaint()
 end
 
-local function PickGameColor(entry, anchor)
-	local red, green, blue, alpha = entry.get()
-	Controls.OpenColorPicker({ r = red, g = green, b = blue, a = alpha, hasOpacity = true, anchorTo = anchor, callback = function(newRed, newGreen, newBlue, newAlpha, cancelled, phase)
-		if cancelled then
-			entry.set(red, green, blue, alpha)
-		else
-			entry.set(newRed, newGreen, newBlue, newAlpha)
-		end
-		if phase ~= 'preview' then BUI.ApplyColors() end
-		Window():Repaint()
-	end })
-end
-
-local function AddGameColor(board, entry)
-	local default = entry.def
-	board:AddColor(entry.label, Hex(default[1], default[2], default[3]) .. ' by default', {
-		get = entry.get,
-		custom = function()
-			local red, green, blue, alpha = entry.get()
-			return not (Same(red, green, blue, default) and math.abs(alpha - (default[4] or 1)) < 0.01)
-		end,
-		pick = function(anchor) PickGameColor(entry, anchor) end,
-		reset = function()
-			entry.reset()
-			ApplyGameColors()
-		end,
-	})
-end
-
-local function AddColorGroup(board, card)
-	board:AddCaption(card.name, COLOR_DESCRIPTIONS[card.name], {
+local function AddGameColors(board, group)
+	board:AddCaption(group.name, COLOR_DESCRIPTIONS[group.name], {
 		{ text = 'Reset', icon = 'reset', onClick = function()
-			BUI.Colors.ResetGroup(card.name)
+			BUI.Colors.ResetGroup(group.name)
 			ApplyGameColors()
 		end },
 	})
-	table.sort(card.colors, function(first, second) return first.label < second.label end)
-	for _, entry in ipairs(card.colors) do AddGameColor(board, entry) end
+	table.sort(group.colors, function(first, second) return first.label < second.label end)
+	for _, color in ipairs(group.colors) do
+		AddColorRow(board, color.label, Hex(unpack(color.def)) .. ' by default', {
+			default = color.def,
+			get = color.get,
+			set = color.set,
+			reset = color.reset,
+			apply = ApplyGameColors,
+		})
+	end
 end
 
-local function Sections(ui, _, parent, width)
+BUI.AppearancePage = {}
+
+function BUI.AppearancePage.Sections(ui, _, parent, width)
 	local board = ui.Board(parent, width, {
-		stacked = true,
 		compact = true,
 		title = 'Appearance',
 		description = 'The accent, fonts, bars and colors every module shares. Hover a name to see what it changes.',
 	})
-	board:AddCaption('Accent')
-	AddAccentRow(ui, board)
-	AddTextGroup(board)
-	AddBarGroup(ui, board)
-	for _, card in ipairs(BUI.Colors.BuildCards()) do AddColorGroup(board, card) end
+	AddAccent(ui, board)
+	AddText(board)
+	AddBars(ui, board)
+	for _, group in ipairs(BUI.Colors.BuildCards()) do AddGameColors(board, group) end
 	return { board }
 end
-
-BUI.AppearancePage = { Sections = Sections }
 
 function BUI.OpenAppearance()
 	BUI.PageEngine.Show()

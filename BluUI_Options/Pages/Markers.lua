@@ -1,24 +1,20 @@
 local BUI = BluUI
-local BUILib = BUI.BUILibClient
-local Layout = BUILib.Layout
-
-local PAGE_WIDTH = 960
-
+local Layout = BUI.BUILibClient.Layout
 local Kit = BUI.OptionsKit
-local Window, Repaint, Option, Toggle = Kit.Window, Kit.Repaint, Kit.Option, Kit.Toggle
+local Option = Kit.Option
 
-local function Config()
+local function Settings()
 	return BUI.GetDB().markers
 end
 
-local function Apply()
-	BUI.Markers.Refresh()
+local function IsOn()
+	return BUI.IsModuleEnabled('markers')
 end
 
-local function Sections(ui, _, parent, width)
-	local db = Config()
+local function MarkerBoard(ui, _, parent, width)
+	local db = Settings()
+	local Apply = BUI.Markers.Refresh
 	local board = BUI.ResetBoard(ui, ui.Board(parent, width, {
-		stacked = true,
 		title = 'Marker bar',
 		description = 'Click a tile to mark your target, Shift-Click to place a world marker.',
 	}))
@@ -40,9 +36,10 @@ local function Sections(ui, _, parent, width)
 	board:AddTools('Utility tiles', 'Clear, ready check and countdown', {
 		{ icon = 'clock', tooltip = 'Countdown seconds', title = 'Countdowns', options = {
 			Option(db, 'Primary countdown', 'countdownTime', { min = 0, max = 60, step = 1 }),
+			-- right-click on the timer tile
 			Option(db, 'Secondary countdown', 'countdownTime2', { min = 0, max = 60, step = 1 }),
 		} },
-		Toggle(db, nil, 'showControls'),
+		Kit.Toggle(db, nil, 'showControls'),
 	}, Apply)
 	return { board }
 end
@@ -52,20 +49,25 @@ BUI.PageEngine.RegisterPage('markers', {
 	buttonText = 'Markers',
 	icon = 'markers',
 	OnBuild = function(pageFrame)
-		local page = Layout.Page(pageFrame, PAGE_WIDTH)
-		Layout.TablePage(page:GetTab(1), { window = Window() }, {
+		local page = Layout.Page(pageFrame, 960)
+		Layout.TablePage(page:GetTab(1), { window = Kit.Window() }, {
 			title = 'Markers',
 			placeholder = 'Search marker settings...',
-			disabled = function() return not BUI.IsModuleEnabled('markers') end,
+			disabled = function() return not IsOn() end,
 			tools = {
-				{ icon = 'enable', tooltip = 'Turn the marker bar on or off', get = function() return BUI.IsModuleEnabled('markers') end, set = function(value) BUI.SetModuleEnabled('markers', value) end },
-				{ icon = 'eye', tooltip = 'Unlock to drag it', get = function() return not Config().locked end, set = function(value)
-					BUI.Markers.SetLocked(not value)
-				end },
+				{
+					icon = 'enable', tooltip = 'Turn the marker bar on or off', get = IsOn,
+					set = function(value) BUI.SetModuleEnabled('markers', value) end,
+				},
+				{
+					icon = 'eye', tooltip = 'Unlock to drag it',
+					get = function() return not Settings().locked end,
+					set = function(value) BUI.Markers.SetLocked(not value) end,
+				},
 			},
-			tabs = { { label = 'Markers', build = Sections } },
+			tabs = { { label = 'Markers', build = MarkerBoard } },
 		})
-		BUI.OnModuleChange('markerLock', Repaint)
+		BUI.OnModuleChange('markerLock', Kit.Repaint)
 		pageFrame._page = page
 		page:AutoRefresh()
 	end,

@@ -1,6 +1,6 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
-local Modals, Toast = BUILib.Modals, BUILib.Toast
+local Kit = BUI.OptionsKit
 
 local SECTIONS = {
 	{ caption = 'Frames and bars', modules = {
@@ -26,43 +26,74 @@ local SECTIONS = {
 	} },
 }
 local MODULES = {}
-for _, section in ipairs(SECTIONS) do
-	for _, entry in ipairs(section.modules) do MODULES[#MODULES + 1] = entry end
-end
+for _, section in ipairs(SECTIONS) do tAppendAll(MODULES, section.modules) end
 
-local Window = BUI.OptionsKit.Window
-
-local function ToastOptions()
-	return { style = 'bar', parent = Window().frame }
-end
-
-local function Pending(key)
+local function NeedsReload(key)
 	if BUI.ModuleControls[key] then return false end
 	return BUI.IsModuleEnabled(key) ~= (BUI.bootedModules[key] ~= false)
 end
 
-local function Set(entry, enabled)
-	if BUI.IsModuleEnabled(entry.key) == enabled then return false end
-	BUI.SetModuleEnabled(entry.key, enabled)
-	return Pending(entry.key)
-end
-
-local function Apply(entries, enabled)
+local function Switch(modules, enabled)
 	local needsReload = false
-	for _, entry in ipairs(entries) do
-		if Set(entry, enabled) then needsReload = true end
+	for _, module in ipairs(modules) do
+		if BUI.IsModuleEnabled(module.key) ~= enabled then
+			BUI.SetModuleEnabled(module.key, enabled)
+			needsReload = needsReload or NeedsReload(module.key)
+		end
 	end
-	if needsReload then Toast.Warning('Reload needed', 'Some modules only change after a /reload', ToastOptions()) end
+	if not needsReload then return end
+
+	BUILib.Toast.Warning('Reload needed', 'Some modules only change after a /reload', { style = 'bar', parent = Kit.Window().frame })
 end
 
-local function ApplyAll(enabled)
-	Apply(MODULES, enabled)
-	Window():Repaint()
+local function AreAll(enabled)
+	for _, module in ipairs(MODULES) do
+		if BUI.IsModuleEnabled(module.key) ~= enabled then return false end
+	end
+	return true
 end
 
-local function ConfirmReload(key, enabled, revert)
-	Modals.Confirm({
-		parent = Window().frame,
+-- lit while every module is already that way
+local function AllButton(text, enabled)
+	return {
+		text = text, icon = 'check',
+		active = function() return AreAll(enabled) end,
+		onClick = function()
+			Switch(MODULES, enabled)
+			Kit.Repaint()
+		end,
+	}
+end
+
+local function AddModule(ui, board, module)
+	local _, row, title = board:AddSwitchRow(module.name, module.sub,
+		function() return BUI.IsModuleEnabled(module.key) end,
+		function(enabled) Switch({ module }, enabled) end)
+	ui.Bind(row, function()
+		title:SetText(NeedsReload(module.key) and module.name .. ', after reload' or module.name)
+	end)
+end
+
+BUI.ModulesPage = {}
+
+function BUI.ModulesPage.Sections(ui, _, parent, width)
+	local board = ui.Board(parent, width, {
+		compact = true,
+		title = 'Modules',
+		description = 'Turn parts of BluUI on or off. Some only change after a /reload.',
+		buttons = { AllButton('All off', false), AllButton('All on', true) },
+	})
+	for _, section in ipairs(SECTIONS) do
+		board:AddCaption(section.caption)
+		for _, module in ipairs(section.modules) do AddModule(ui, board, module) end
+	end
+	return { board }
+end
+
+-- the pages with their own switch ask this before they flip it
+function BUI.ModulesPage.ConfirmReload(key, enabled, revert)
+	BUILib.Modals.Confirm({
+		parent = Kit.Window().frame,
 		title = 'Reload required',
 		message = enabled and 'Turning this module on needs a UI reload.' or 'Turning this module off needs a UI reload to put everything back.',
 		confirmText = 'Reload now', cancelText = 'Cancel', laterText = 'Later',
@@ -72,38 +103,8 @@ local function ConfirmReload(key, enabled, revert)
 		end,
 		onLater = function()
 			BUI.SetModuleEnabled(key, enabled)
-			Window():Repaint()
+			Kit.Repaint()
 		end,
 		onCancel = revert,
 	})
 end
-
-local function AllModules(enabled)
-	for _, entry in ipairs(MODULES) do
-		if BUI.IsModuleEnabled(entry.key) ~= enabled then return false end
-	end
-	return true
-end
-
-local function Sections(ui, _, parent, width)
-	local board = ui.Board(parent, width, {
-		stacked = true,
-		compact = true,
-		title = 'Modules',
-		description = 'Turn parts of BluUI on or off. Some only change after a /reload.',
-		buttons = {
-			{ text = 'All off', icon = 'check', active = function() return AllModules(false) end, onClick = function() ApplyAll(false) end },
-			{ text = 'All on', icon = 'check', active = function() return AllModules(true) end, onClick = function() ApplyAll(true) end },
-		},
-	})
-	for _, section in ipairs(SECTIONS) do
-		board:AddCaption(section.caption)
-		for _, entry in ipairs(section.modules) do
-			local _, row, title = board:AddSwitchRow(entry.name, entry.sub, function() return BUI.IsModuleEnabled(entry.key) end, function(enabled) Apply({ entry }, enabled) end)
-			ui.Bind(row, function() title:SetText(Pending(entry.key) and (entry.name .. ', after reload') or entry.name) end)
-		end
-	end
-	return { board }
-end
-
-BUI.ModulesPage = { Sections = Sections, ConfirmReload = ConfirmReload }

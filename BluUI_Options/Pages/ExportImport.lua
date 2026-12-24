@@ -1,656 +1,571 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
-local Controls, Layout, Modals, Toast, Widget = BUILib.Controls, BUILib.Layout, BUILib.Modals, BUILib.Toast, BUILib.Widget
+local Kit = BUI.OptionsKit
+local Controls, Layout, Modals, Toast = BUILib.Controls, BUILib.Layout, BUILib.Modals, BUILib.Toast
 
-local PAGE_WIDTH = 960
-local DEFAULT_NAME = 'Default'
-local NAME_LETTER_LIMIT = 50
-local MENU_WIDTH = 260
-local NAME_WIDTH = 260
-local SWITCH_NAME_WIDTH = 380
 local PROFILE_COLUMN = 344
-local DROPDOWN_WIDTH = 200
-local AVATAR_SIZE = 28
-local BUTTON_ROOM = 150
-local BOX_HEIGHT = 150
-local BOX_INSET = 10
-local SECTION_PAD = 24
-local HEADER_GAP = 8
-local CARDS_GAP = 20
-local CARD_RADIUS = 8
-local CARD_PAD = 16
-local READOUT_GAP = 10
-local BUTTON_GAP = 10
-local CONTROL_HEIGHT = 30
-local SCROLL_STEP = 40
-local DIM_ALPHA = 0.4
+local TRANSFER = { pad = 24, headerGap = 8, cardGap = 20, cardPad = 16, box = 150, inset = 10, gap = 10, button = 30 }
 
 local RAIL_GROUPS = {
-    { title = 'Manage', items = {
-        { id = 'profiles', label = 'Profiles', icon = 'profile' },
-        { id = 'transfer', label = 'Export and import', icon = 'copy' },
-        { id = 'addons', label = 'Addons', icon = 'modules5' },
-    } },
-    { title = 'Automation', items = {
-        { id = 'specs', label = 'Spec profiles', icon = 'shuffle' },
-    } },
+	{ title = 'Manage', items = {
+		{ id = 'profiles', label = 'Profiles', icon = 'profile' },
+		{ id = 'transfer', label = 'Export and import', icon = 'copy' },
+		{ id = 'addons', label = 'Addons', icon = 'modules5' },
+	} },
+	{ title = 'Automation', items = {
+		{ id = 'specs', label = 'Spec profiles', icon = 'shuffle' },
+	} },
 }
-local PANE_IDS = { 'profiles', 'transfer', 'addons', 'specs' }
-
-local Window, RebuildPage = BUI.OptionsKit.Window, BUI.OptionsKit.RebuildPage
-
-local function ToastOptions()
-    return { style = 'bar', parent = Window().frame }
-end
 
 local function Notify(title, message)
-    Toast.Success(title, message, ToastOptions())
+	Toast.Success(title, message, { style = 'bar', parent = Kit.Window().frame })
 end
 
 local function Warn(title, message)
-    Toast.Error(title, message, ToastOptions())
+	Toast.Error(title, message, { style = 'bar', parent = Kit.Window().frame })
 end
 
 local function Plural(count, noun)
-    return count .. ' ' .. noun .. (count == 1 and '' or 's')
+	return count .. ' ' .. noun .. (count == 1 and '' or 's')
 end
 
-local function ProfileUsage(profileName)
-    local myKey = BUI.db.keys.char
-    local count, isMine = 0, false
-    for charKey, value in pairs(BUI.db.sv.profileKeys) do
-        if value == profileName then
-            count = count + 1
-            if charKey == myKey then isMine = true end
-        end
-    end
-    return count, isMine
+local function UsageText(name)
+	local count, isMine = Kit.ProfileUsers(name)
+	if isMine and count == 1 then return 'This character only' end
+	if isMine then return 'This character and ' .. Plural(count - 1, 'other') end
+	if count == 0 then return 'Not used by any character' end
+	return 'Used by ' .. Plural(count, 'character')
 end
 
-local function UsageText(count, isMine)
-    if isMine then
-        if count == 1 then return 'This character only' end
-        return 'This character and ' .. Plural(count - 1, 'other')
-    end
-    if count == 0 then return 'Not used by any character' end
-    return 'Used by ' .. Plural(count, 'character')
+-- nil when no spec is on it
+local function SpecsUsing(name)
+	local SpecProfiles = BUI.SpecProfiles
+	if not SpecProfiles.IsEnabled() then return nil end
+	local specs = {}
+	for _, spec in ipairs(SpecProfiles.GetPlayerSpecs()) do
+		if SpecProfiles.GetProfileForSpec(spec.id) == name then table.insert(specs, spec.name) end
+	end
+	return specs[1] and table.concat(specs, ', ')
 end
 
-local function SpecsUsing(profileName)
-    local SpecProfiles = BUI.SpecProfiles
-    if not SpecProfiles.IsEnabled() then return nil end
-    local names
-    for _, spec in ipairs(SpecProfiles.GetPlayerSpecs()) do
-        if SpecProfiles.GetProfileForSpec(spec.id) == profileName then
-            names = names and (names .. ', ' .. spec.name) or spec.name
-        end
-    end
-    return names
-end
-
-local function DescribeProfile(profileName)
-    local text = UsageText(ProfileUsage(profileName))
-    local specs = SpecsUsing(profileName)
-    if specs then text = text .. ', paired with ' .. specs end
-    return text
-end
-
-local function ForEachSpecMap(callback)
-    for _, data in pairs(BUI.db.sv.char) do
-        local store = type(data) == 'table' and data.specProfiles
-        if type(store) == 'table' and type(store.map) == 'table' then callback(store.map) end
-    end
-end
-
-local function RepointReferences(oldName, newName, charKeys)
-    local keys = BUI.db.sv.profileKeys
-    for _, charKey in ipairs(charKeys) do keys[charKey] = newName end
-    if BUI.db.global.defaultProfile == oldName then
-        BUI.db.global.defaultProfile = newName
-    end
-    ForEachSpecMap(function(map)
-        for specID, value in pairs(map) do
-            if value == oldName then map[specID] = newName end
-        end
-    end)
-end
-
-local function DropReferences(profileName)
-    if BUI.db.global.defaultProfile == profileName then
-        BUI.db.global.defaultProfile = nil
-    end
-    ForEachSpecMap(function(map)
-        for specID, value in pairs(map) do
-            if value == profileName then map[specID] = nil end
-        end
-    end)
+local function DescribeProfile(name)
+	local specs = SpecsUsing(name)
+	return UsageText(name) .. (specs and ', paired with ' .. specs or '')
 end
 
 local function SortedProfiles()
-    local names = {}
-    for _, name in pairs(BUI.db:GetProfiles()) do names[#names + 1] = name end
-    table.sort(names, function(first, second) return first:lower() < second:lower() end)
-    return names
+	local names = {}
+	for _, name in ipairs(BUI.db:GetProfiles()) do table.insert(names, name) end
+	table.sort(names, function(first, second) return first:lower() < second:lower() end)
+	return names
 end
 
-local function Exists(name)
-    for _, existing in pairs(BUI.db:GetProfiles()) do
-        if existing == name then return true end
-    end
-    return false
+-- the other characters keep their own list, no new name means they forget it
+local function ReplaceName(oldName, newName)
+	local global = BUI.db.global
+	if global.defaultProfile == oldName then global.defaultProfile = newName end
+	for _, character in pairs(BUI.db.sv.char) do
+		local specProfiles = character.specProfiles
+		for specID, name in pairs(specProfiles and specProfiles.map or {}) do
+			if name == oldName then specProfiles.map[specID] = newName end
+		end
+	end
 end
 
-local function RebuildAllPages()
-    BUILib.Defer(function() BUI.PageEngine.RebuildAllPages() end)
+local function RefreshEverything()
+	BUI.ExportImport.RefreshAllModules()
+	BUILib.Defer(BUI.PageEngine.RebuildAllPages)
 end
 
 local function SwitchTo(name)
-    BUI.db:SetProfile(name)
-    Notify('Now using "' .. name .. '"', DescribeProfile(name))
+	BUI.db:SetProfile(name)
+	Notify('Now using "' .. name .. '"', DescribeProfile(name))
 end
 
 local function RequestSwitch(name)
-    if name == BUI.db:GetCurrentProfile() then return end
-    if BUI.SpecProfiles.IsEnabled() then
-        Modals.Confirm({
-            title = 'Spec Profiles Are On',
-            message = 'This character picks its profile from your specialization.\n\nSwitching to "' .. name ..
-                '" works now, but the next spec change will override it.',
-            confirmText = 'Switch Anyway',
-            onConfirm = function() SwitchTo(name) end,
-        })
-        return
-    end
-    SwitchTo(name)
+	if name == BUI.db:GetCurrentProfile() then return end
+	if not BUI.SpecProfiles.IsEnabled() then
+		SwitchTo(name)
+		return
+	end
+	Modals.Confirm({
+		title = 'Spec Profiles Are On',
+		message = 'This character picks its profile from your specialization.\n\nSwitching to "' .. name
+			.. '" works now, but the next spec change will override it.',
+		confirmText = 'Switch Anyway',
+		onConfirm = function() SwitchTo(name) end,
+	})
 end
 
-local function CreateProfile(name, copyFrom, switchToIt)
-    local aceDB = BUI.db
-    local previous = aceDB:GetCurrentProfile()
-    BUI._suppressProfileCallback = true
-    aceDB:SetProfile(name)
-    if copyFrom and copyFrom ~= name then aceDB:CopyProfile(copyFrom, true) else BUI.ExportImport.ApplyDefaultProfile(BUI.GetDB()) end
-    BUI.MigrateProfile(BUI.GetDB())
-    if not switchToIt and previous ~= name then aceDB:SetProfile(previous) end
-    BUI._suppressProfileCallback = nil
-    BUI.ExportImport.RefreshAllModules()
-    RebuildAllPages()
+local function CreateProfile(name, copyFrom, isSwitching)
+	local previous = BUI.db:GetCurrentProfile()
+	BUI._suppressProfileCallback = true
+	BUI.db:SetProfile(name)
+	if copyFrom then
+		BUI.db:CopyProfile(copyFrom, true)
+	else
+		BUI.ExportImport.ApplyDefaultProfile(BUI.GetDB())
+	end
+	BUI.MigrateProfile(BUI.GetDB())
+	if not isSwitching then BUI.db:SetProfile(previous) end
+	BUI._suppressProfileCallback = nil
+	RefreshEverything()
 end
 
 local function RenameProfile(oldName, newName)
-    local aceDB = BUI.db
-    local affected = {}
-    for charKey, value in pairs(aceDB.sv.profileKeys) do
-        if value == oldName then affected[#affected + 1] = charKey end
-    end
-    local previous = aceDB:GetCurrentProfile()
-    BUI._suppressProfileCallback = true
-    aceDB:SetProfile(newName)
-    aceDB:CopyProfile(oldName, true)
-    if previous ~= oldName then aceDB:SetProfile(previous) end
-    aceDB:DeleteProfile(oldName, true)
-    RepointReferences(oldName, newName, affected)
-    BUI._suppressProfileCallback = nil
-    Notify('Renamed to "' .. newName .. '"', 'Was "' .. oldName .. '"')
-    BUI.ExportImport.RefreshAllModules()
-    RebuildAllPages()
+	local profileKeys = BUI.db.sv.profileKeys
+	local characters = {}
+	for character, name in pairs(profileKeys) do
+		if name == oldName then table.insert(characters, character) end
+	end
+
+	-- no rename in the library, so it's a copy and the old one goes
+	local previous = BUI.db:GetCurrentProfile()
+	BUI._suppressProfileCallback = true
+	BUI.db:SetProfile(newName)
+	BUI.db:CopyProfile(oldName, true)
+	if previous ~= oldName then BUI.db:SetProfile(previous) end
+	BUI.db:DeleteProfile(oldName, true)
+	for _, character in ipairs(characters) do profileKeys[character] = newName end
+	ReplaceName(oldName, newName)
+	BUI._suppressProfileCallback = nil
+
+	Notify('Renamed to "' .. newName .. '"', 'Was "' .. oldName .. '"')
+	RefreshEverything()
 end
 
 local function DeleteProfile(name)
-    BUI.db:DeleteProfile(name, true)
-    DropReferences(name)
-    Notify('Deleted "' .. name .. '"', 'Characters that used it fall back to Default')
-    RebuildPage()
+	BUI.db:DeleteProfile(name, true)
+	ReplaceName(name, nil)
+	Notify('Deleted "' .. name .. '"', 'Characters that used it fall back to Default')
+	Kit.RebuildPage()
 end
 
 local function UseEverywhere(name)
-    local aceDB = BUI.db
-    for charKey in pairs(aceDB.sv.profileKeys) do aceDB.sv.profileKeys[charKey] = name end
-    aceDB.global.defaultProfile = name
-    Notify('"' .. name .. '" set on every character', 'New characters will start on it too')
-    RebuildPage()
+	local profileKeys = BUI.db.sv.profileKeys
+	for character in pairs(profileKeys) do profileKeys[character] = name end
+	BUI.db.global.defaultProfile = name
+	Notify('"' .. name .. '" set on every character', 'New characters will start on it too')
+	Kit.RebuildPage()
 end
 
-local function PromptName(config)
-    Modals.Input({
-        title = config.title,
-        message = config.message,
-        defaultText = config.defaultText,
-        confirmText = config.confirmText,
-        maxLetters = NAME_LETTER_LIMIT,
-        onConfirm = function(text)
-            local name = strtrim(text)
-            if name == '' or name == config.unchanged then return end
-            if Exists(name) then
-                Warn('Name already taken', 'A profile called "' .. name .. '" already exists.')
-                return
-            end
-            config.onName(name)
-        end,
-    })
+local function AskName(spec)
+	spec.maxLetters = 50
+	function spec.onConfirm(text)
+		local name = strtrim(text)
+		if name == '' or name == spec.currentName then return end
+		if tContains(BUI.db:GetProfiles(), name) then
+			Warn('Name already taken', 'A profile called "' .. name .. '" already exists.')
+			return
+		end
+		spec.onName(name)
+	end
+	Modals.Input(spec)
 end
 
-local function OpenMenu(items, anchorFrame)
-    Controls.ContextMenu(items, {
-        width = MENU_WIDTH, anchor = anchorFrame, window = Window(),
-        point = 'TOPRIGHT', relPt = 'BOTTOMRIGHT', offsetY = -4,
-    })
+local function AskNewEmpty()
+	AskName({
+		title = 'New Profile',
+		message = 'Starts from BluUI defaults.',
+		defaultText = '',
+		confirmText = 'Create',
+		onName = function(name)
+			CreateProfile(name, nil, true)
+			Notify('Now using "' .. name .. '"', 'Started from BluUI defaults')
+		end,
+	})
 end
 
-local function OpenPicker(anchorFrame, config)
-    local items = { { text = config.title, title = true } }
-    for _, name in ipairs(SortedProfiles()) do
-        if config.include(name) then
-            items[#items + 1] = { text = name, callback = function() config.onPick(name) end }
-        end
-    end
-    if #items == 1 then
-        items[#items + 1] = { text = config.emptyText, disabled = true }
-    end
-    OpenMenu(items, anchorFrame)
+local function AskNewCopy(source)
+	AskName({
+		title = 'New Profile',
+		message = 'Starts as a copy of "' .. source .. '".',
+		defaultText = source .. ' Copy',
+		confirmText = 'Create',
+		onName = function(name)
+			CreateProfile(name, source, true)
+			Notify('Now using "' .. name .. '"', 'Copied from "' .. source .. '"')
+		end,
+	})
 end
 
-local function OpenNewMenu(anchorFrame)
-    local current = BUI.db:GetCurrentProfile()
-    OpenMenu({
-        { text = 'Create A Profile', title = true },
-        { text = 'Empty profile', callback = function()
-            PromptName({
-                title = 'New Profile',
-                message = 'Starts from BluUI defaults.',
-                defaultText = '', confirmText = 'Create',
-                onName = function(name)
-                    CreateProfile(name, nil, true)
-                    Notify('Now using "' .. name .. '"', 'Started from BluUI defaults')
-                end,
-            })
-        end },
-        { text = 'Copy of "' .. current .. '"', callback = function()
-            PromptName({
-                title = 'New Profile',
-                message = 'Starts as a copy of "' .. current .. '".',
-                defaultText = current .. ' Copy', confirmText = 'Create',
-                onName = function(name)
-                    CreateProfile(name, current, true)
-                    Notify('Now using "' .. name .. '"', 'Copied from "' .. current .. '"')
-                end,
-            })
-        end },
-    }, anchorFrame)
+local function AskDuplicate(source)
+	AskName({
+		title = 'Duplicate Profile',
+		message = 'Name the copy of "' .. source .. '".',
+		defaultText = source .. ' Copy',
+		confirmText = 'Create',
+		onName = function(name)
+			CreateProfile(name, source, false)
+			Notify('Created "' .. name .. '"', 'Copy of "' .. source .. '"')
+		end,
+	})
 end
 
-local function OpenProfileMenu(name, anchorFrame)
-    local isActive = name == BUI.db:GetCurrentProfile()
-    local isDefault = name == DEFAULT_NAME
-    local items = { { text = name, title = true } }
-    local function Add(item) items[#items + 1] = item end
-
-    if not isActive then
-        Add({ text = 'Use on this character', callback = function() RequestSwitch(name) end })
-    end
-
-    Add({ text = 'Duplicate...', callback = function()
-        PromptName({
-            title = 'Duplicate Profile',
-            message = 'Name the copy of "' .. name .. '".',
-            defaultText = name .. ' Copy', confirmText = 'Create',
-            onName = function(newName)
-                CreateProfile(newName, name, false)
-                Notify('Created "' .. newName .. '"', 'Copy of "' .. name .. '"')
-            end,
-        })
-    end })
-
-    Add({ text = 'Rename...', disabled = isDefault, sub = isDefault and 'locked' or nil, callback = function()
-        PromptName({
-            title = 'Rename Profile',
-            message = 'New name for "' .. name .. '".',
-            defaultText = name, confirmText = 'Rename', unchanged = name,
-            onName = function(newName) RenameProfile(name, newName) end,
-        })
-    end })
-
-    if isActive then
-        Add({ text = 'Reset to defaults', callback = function()
-            Modals.Confirm({
-                title = 'Reset Profile',
-                message = 'Put every setting in "' .. name .. '" back to BluUI defaults?\n\nThis cannot be undone.',
-                confirmText = 'Reset',
-                onConfirm = function()
-                    BUI.db:ResetProfile()
-                    Notify('Reset "' .. name .. '"', 'Back to BluUI defaults')
-                end,
-            })
-        end })
-
-        Add({ text = 'Copy another profile in...', callback = function()
-            BUILib.Defer(function()
-                OpenPicker(anchorFrame, {
-                    title = 'COPY INTO ' .. name:upper(),
-                    emptyText = 'No other profiles',
-                    include = function(other) return other ~= name end,
-                    onPick = function(other)
-                        Modals.Confirm({
-                            title = 'Copy Settings',
-                            message = 'Replace everything in "' .. name .. '" with the settings from "' .. other ..
-                                '"?\n\n"' .. other .. '" itself is left alone.',
-                            confirmText = 'Copy',
-                            onConfirm = function()
-                                BUI.db:CopyProfile(other, true)
-                                Notify('Copied "' .. other .. '"', 'Into "' .. name .. '"')
-                            end,
-                        })
-                    end,
-                })
-            end)
-        end })
-    end
-
-    Add({ text = 'Use on every character', callback = function()
-        Modals.Confirm({
-            title = 'Use Everywhere',
-            message = 'Put all of your characters on "' .. name ..
-                '", including ones you create later?\n\nTo undo this, set each character back by hand.',
-            confirmText = 'Apply',
-            onConfirm = function() UseEverywhere(name) end,
-        })
-    end })
-
-    Add({ separator = true })
-
-    local blocked = isActive and 'in use' or (isDefault and 'locked' or nil)
-    Add({ text = 'Delete...', color = { BUI.ThemeColor('danger') }, disabled = blocked ~= nil, sub = blocked, callback = function()
-        Modals.Confirm({
-            title = 'Delete Profile',
-            message = 'Delete "' .. name .. '" and every setting stored in it?\n\nThis cannot be undone.',
-            confirmText = 'Delete',
-            onConfirm = function() DeleteProfile(name) end,
-        })
-    end })
-
-    OpenMenu(items, anchorFrame)
+local function AskRename(oldName)
+	AskName({
+		title = 'Rename Profile',
+		message = 'New name for "' .. oldName .. '".',
+		defaultText = oldName,
+		currentName = oldName,
+		confirmText = 'Rename',
+		onName = function(name) RenameProfile(oldName, name) end,
+	})
 end
 
-local function ProfileCards()
-    local current = BUI.db:GetCurrentProfile()
-    local cards = {}
-    for _, name in ipairs(SortedProfiles()) do
-        local specs = SpecsUsing(name)
-        cards[#cards + 1] = {
-            name = name,
-            sub = UsageText(ProfileUsage(name)),
-            note = specs and ('Paired with ' .. specs) or (name == DEFAULT_NAME and 'Built in, cannot be removed' or nil),
-            active = name == current,
-            activeText = 'Active',
-            useText = 'Use',
-            menuTip = 'More',
-            onUse = name ~= current and function() RequestSwitch(name) end or nil,
-            onMenu = function(anchor) OpenProfileMenu(name, anchor) end,
-        }
-    end
-    return cards
+local function ConfirmReset(name)
+	Modals.Confirm({
+		title = 'Reset Profile',
+		message = 'Put every setting in "' .. name .. '" back to BluUI defaults?\n\nThis cannot be undone.',
+		confirmText = 'Reset',
+		onConfirm = function()
+			BUI.db:ResetProfile()
+			Notify('Reset "' .. name .. '"', 'Back to BluUI defaults')
+		end,
+	})
 end
 
-local function SpecSection(ui, shell, parent, width)
-    local SpecProfiles = BUI.SpecProfiles
-    local specs = SpecProfiles.GetPlayerSpecs()
-    if #specs == 0 then return nil end
-
-    local section = ui.Section(parent, width, {
-        stacked = true,
-        title = 'Spec profiles',
-        description = 'Let the specialization choose the profile. Changing spec loads the profile paired with it.',
-        columns = { { 'Specialization', ui.AVATAR_X }, { 'Profile', PROFILE_COLUMN } },
-    })
-
-    local row = section:AddRow('switch profile with spec')
-    ui.RowTitle(row, 'Switch profile with spec', 'Off keeps whichever profile you picked by hand', ui.ROW_INSET, SWITCH_NAME_WIDTH)
-    ui.Switch(row, SpecProfiles.IsEnabled, function(value)
-        SpecProfiles.SetEnabled(value)
-        shell.window:Repaint()
-    end):SetPoint('RIGHT', -ui.ROW_INSET, 0)
-
-    for _, spec in ipairs(specs) do
-        local specRow = section:AddRow(spec.name)
-        local icon = specRow:CreateTexture(nil, 'ARTWORK')
-        icon:SetSize(AVATAR_SIZE, AVATAR_SIZE)
-        icon:SetPoint('LEFT', ui.AVATAR_X, 0)
-        icon:SetTexture(spec.icon)
-        icon:SetMask(BUILib.GetLibMedia('circle_mask'))
-        ui.RowTitle(specRow, spec.name, 'Loaded whenever you play ' .. spec.name, ui.NAME_X, NAME_WIDTH)
-        local dropdown = ui.Dropdown(specRow, DROPDOWN_WIDTH, function()
-            local paired = SpecProfiles.GetProfileForSpec(spec.id) or BUI.db:GetCurrentProfile()
-            local items = {}
-            for _, name in ipairs(SortedProfiles()) do
-                items[#items + 1] = { text = name, checked = name == paired, callback = function()
-                    SpecProfiles.SetSpecProfile(spec.id, name)
-                    shell.window:Repaint()
-                end }
-            end
-            return items
-        end)
-        dropdown:SetPoint('LEFT', PROFILE_COLUMN, 0)
-        ui.Bind(specRow, function()
-            specRow:SetAlpha(SpecProfiles.IsEnabled() and 1 or DIM_ALPHA)
-            dropdown.label:SetText(SpecProfiles.GetProfileForSpec(spec.id) or BUI.db:GetCurrentProfile())
-        end)
-    end
-    return section
+local function ConfirmCopyIn(name, source)
+	Modals.Confirm({
+		title = 'Copy Settings',
+		message = 'Replace everything in "' .. name .. '" with the settings from "' .. source .. '"?\n\n"' .. source .. '" itself is left alone.',
+		confirmText = 'Copy',
+		onConfirm = function()
+			BUI.db:CopyProfile(source, true)
+			Notify('Copied "' .. source .. '"', 'Into "' .. name .. '"')
+		end,
+	})
 end
 
-local function ScrollBox(ui, shell, parent, hintText)
-    local window = shell.window
-    local box = CreateFrame('Frame', nil, parent)
-    box:SetHeight(BOX_HEIGHT)
-    box:EnableMouse(true)
-    ui.Box(box, 'textbox', 'inputEdge')
-
-    local scroll = CreateFrame('ScrollFrame', nil, box)
-    scroll:SetPoint('TOPLEFT', BOX_INSET, -BOX_INSET)
-    scroll:SetPoint('BOTTOMRIGHT', -BOX_INSET, BOX_INSET)
-
-    local edit = CreateFrame('EditBox', nil, scroll)
-    edit:SetMultiLine(true)
-    edit:SetMaxLetters(0)
-    edit:SetAutoFocus(false)
-    BUI.SetFont(edit, BUILib.Font, 11, '')
-    window:Paint(edit, 'text')
-    window:SetFontRole(edit, 'control')
-    edit:SetScript('OnEscapePressed', function(self) self:ClearFocus() end)
-    edit:SetScript('OnTextChanged', function(self) ScrollingEdit_OnTextChanged(self, scroll) end)
-    edit:SetScript('OnCursorChanged', ScrollingEdit_OnCursorChanged)
-    scroll:SetScrollChild(edit)
-    scroll:SetScript('OnSizeChanged', function(_, scrollWidth) edit:SetWidth(scrollWidth) end)
-    scroll:EnableMouseWheel(true)
-    scroll:SetScript('OnMouseWheel', function(self, delta)
-        local range = math.max(0, edit:GetHeight() - self:GetHeight())
-        self:SetVerticalScroll(math.max(0, math.min(range, self:GetVerticalScroll() - delta * SCROLL_STEP)))
-    end)
-    box:SetScript('OnMouseDown', function() edit:SetFocus() end)
-
-    local hint = ui.Text(box, hintText, 11, 'faint')
-    hint:SetPoint('TOPLEFT', BOX_INSET + 2, -BOX_INSET)
-    edit:HookScript('OnTextChanged', function(self) hint:SetShown(self:GetText() == '') end)
-    box.edit = edit
-    return box
+local function ConfirmEverywhere(name)
+	Modals.Confirm({
+		title = 'Use Everywhere',
+		message = 'Put all of your characters on "' .. name
+			.. '", including ones you create later?\n\nTo undo this, set each character back by hand.',
+		confirmText = 'Apply',
+		onConfirm = function() UseEverywhere(name) end,
+	})
 end
 
-local function SummarizeBox(text)
-    if strtrim(text) == '' then return 'Nothing here yet', 'faint' end
-    local data = BUI.ExportImport.DecodeImportString(text)
-    if not data then return 'Not a BluUI profile string', 'faint' end
-    local sections = 0
-    for key in pairs(data) do
-        if type(key) == 'string' and not key:match('^_') then sections = sections + 1 end
-    end
-    return ('Profile "%s" from v%s, %s, press Import to choose what to take'):format(tostring(data._profileName or '?'), tostring(data._version or '?'), Plural(sections, 'section')), 'text'
+local function ConfirmDelete(name)
+	Modals.Confirm({
+		title = 'Delete Profile',
+		message = 'Delete "' .. name .. '" and every setting stored in it?\n\nThis cannot be undone.',
+		confirmText = 'Delete',
+		onConfirm = function() DeleteProfile(name) end,
+	})
 end
 
-local function TransferSection(ui, shell, parent, width)
-    local window = shell.window
-    local block = CreateFrame('Frame', nil, parent)
-    block:SetWidth(width)
-    local title = ui.Text(block, 'Export and import', 13, 'text')
-    title:SetPoint('TOPLEFT', 0, -(SECTION_PAD + 2))
-    local description = ui.Text(block, 'Profiles travel as text. Export writes the active profile into the box, ready for Ctrl+C. Paste a string into the same box and Import lets you pick which sections to take before anything changes.', 12, 'muted', width)
-    description:SetSpacing(4)
-    description:SetPoint('TOPLEFT', title, 'BOTTOMLEFT', 0, -HEADER_GAP)
-    local top = SECTION_PAD + 2 + ui.Height(title) + HEADER_GAP + ui.Height(description) + CARDS_GAP
-
-    local card = CreateFrame('Frame', nil, block)
-    card:SetPoint('TOPLEFT', 0, -top)
-    card:SetWidth(width)
-    local fill, edge = Widget.DrawCardShape(card, CARD_RADIUS, { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, 'BACKGROUND', 0, 0)
-    window:Paint(fill, 'card')
-    window:Paint(edge, 'cardEdge')
-
-    local box = ScrollBox(ui, shell, card, 'Paste a profile string here, or press Export.')
-    box:SetPoint('TOPLEFT', CARD_PAD, -CARD_PAD)
-    box:SetPoint('TOPRIGHT', -CARD_PAD, -CARD_PAD)
-    local edit = box.edit
-
-    local readout = ui.Text(card, 'Nothing here yet', 11, 'faint')
-    readout:SetWordWrap(false)
-    readout:SetJustifyH('LEFT')
-    local function SetReadout(text, role)
-        readout:SetText(text)
-        window:Paint(readout, role)
-    end
-
-    local showingListing = false
-
-    local function DoImport(importString, forceOverwrite)
-        local outcome, result, data = BUI.ExportImport.ImportSettings(importString, forceOverwrite)
-        if outcome == 'conflict' then
-            Modals.Confirm({
-                title = 'Profile Exists',
-                message = 'You already have a profile called "' .. result .. '".\n\nOverwrite it with the pasted one?',
-                confirmText = 'Overwrite',
-                onConfirm = function() DoImport(importString, true) end,
-            })
-        elseif outcome == 'chooser' then
-            BUI.ExportImport.StartImport(data, result)
-        else
-            Warn('Import failed', result or 'That string could not be read.')
-        end
-    end
-
-    local buttons = {
-        { text = 'Clear', onClick = function() edit:SetText('') end },
-        { text = 'Inspect', onClick = function()
-            local text, errorMessage = BUI.ImportInspector.Inspect(edit:GetText())
-            if not text then
-                Warn('Could not read that string', errorMessage or 'It is not a BluUI profile string.')
-                return
-            end
-            showingListing = true
-            edit:SetText(text)
-            edit:SetCursorPosition(0)
-            SetReadout('Readable listing, paste the string again to import it', 'faint')
-        end },
-        { text = 'Import', style = 'control', onClick = function()
-            local importString = edit:GetText()
-            if strtrim(importString) == '' then
-                Warn('Nothing to import', 'Paste a profile string into the box first.')
-                return
-            end
-            DoImport(importString, false)
-        end },
-        { text = 'Export', style = 'primary', icon = 'copy', onClick = function()
-            local exportString, profileName = BUI.ExportImport.ExportSettings()
-            if not exportString then
-                Warn('Export failed', profileName or 'Profile data not found.')
-                return
-            end
-            edit:SetText(exportString)
-            edit:SetCursorPosition(0)
-            edit:SetFocus()
-            edit:HighlightText()
-            SetReadout(('Exported "%s", %.1f KB, press Ctrl+C to copy it'):format(profileName, #exportString / 1024), 'text')
-            Notify('Exported "' .. profileName .. '"', 'Press Ctrl+C to copy it')
-        end },
-    }
-    local previous
-    for index = #buttons, 1, -1 do
-        local spec = buttons[index]
-        local button = ui.Button(card, spec.text, spec.style, spec.onClick, spec.icon)
-        if previous then
-            button:SetPoint('RIGHT', previous, 'LEFT', -BUTTON_GAP, 0)
-        else
-            button:SetPoint('TOPRIGHT', box, 'BOTTOMRIGHT', 0, -READOUT_GAP)
-        end
-        previous = button
-    end
-    readout:SetPoint('TOPLEFT', box, 'BOTTOMLEFT', 0, -READOUT_GAP)
-    readout:SetPoint('BOTTOMRIGHT', previous, 'BOTTOMLEFT', -BUTTON_GAP, 0)
-
-    edit:HookScript('OnTextChanged', function(self)
-        if showingListing then
-            showingListing = false
-            return
-        end
-        SetReadout(SummarizeBox(self:GetText()))
-    end)
-
-    card:SetHeight(CARD_PAD + BOX_HEIGHT + READOUT_GAP + CONTROL_HEIGHT + CARD_PAD)
-    local rule = ui.DottedRule(block)
-    rule:SetPoint('BOTTOMLEFT')
-    rule:SetPoint('BOTTOMRIGHT')
-    block:SetHeight(top + card:GetHeight() + SECTION_PAD + 1)
-    return block
+local function OpenMenu(items, anchor)
+	Controls.ContextMenu(items, {
+		width = 260, anchor = anchor, window = Kit.Window(),
+		point = 'TOPRIGHT', relPt = 'BOTTOMRIGHT', offsetY = -4,
+	})
 end
 
-local function OtherAddonsSection(ui, parent, width)
-    local platynator = Platynator and Platynator.API and Platynator.API.ImportString
-
-    local board = ui.Board(parent, width, {
-        stacked = true,
-        title = 'Other addons',
-        description = 'Give the BluUI nameplate profile to Platynator.',
-    })
-    if not platynator then
-        board:AddRow('Nothing to import', 'This fills in when Platynator is installed')
-        return board
-    end
-
-    local row = board:AddRow('Platynator nameplates', 'Adds the BluUI profile to Platynator. Updated ' .. BUI.PlatynatorProfileDate .. '.', BUTTON_ROOM)
-    ui.Button(row, 'Import', 'control', BUI.ImportPlatynatorProfile):SetPoint('RIGHT', -ui.ROW_INSET, 0)
-    return board
+local function OpenCopyMenu(name, anchor)
+	local items = { { text = 'COPY INTO ' .. name:upper(), title = true } }
+	for _, source in ipairs(SortedProfiles()) do
+		if source ~= name then
+			table.insert(items, { text = source, callback = function() ConfirmCopyIn(name, source) end })
+		end
+	end
+	if #items == 1 then table.insert(items, { text = 'No other profiles', disabled = true }) end
+	OpenMenu(items, anchor)
 end
 
-local function Panes(ui, shell, parent, width, item)
-    local sections = {}
-    if item.id == 'profiles' then
-        sections[1] = ui.Deck(parent, width, {
-            title = 'Profiles',
-            description = 'A profile is one complete set of BluUI settings. Every character uses one at a time.',
-            cards = ProfileCards(),
-            blank = { label = 'New profile', sub = 'Empty, or a copy of the active one', onClick = OpenNewMenu },
-        })
-    elseif item.id == 'transfer' then
-        sections[#sections + 1] = TransferSection(ui, shell, parent, width)
-    elseif item.id == 'addons' then
-        sections[1] = OtherAddonsSection(ui, parent, width)
-    else
-        sections[#sections + 1] = SpecSection(ui, shell, parent, width)
-    end
-    return sections
+local function OpenNewMenu(anchor)
+	local current = BUI.db:GetCurrentProfile()
+	OpenMenu({
+		{ text = 'Create A Profile', title = true },
+		{ text = 'Empty profile', callback = AskNewEmpty },
+		{ text = 'Copy of "' .. current .. '"', callback = function() AskNewCopy(current) end },
+	}, anchor)
 end
+
+local function OpenProfileMenu(name, anchor)
+	local isActive = name == BUI.db:GetCurrentProfile()
+	local lock = name == 'Default' and 'locked' or nil
+	local deleteLock = isActive and 'in use' or lock
+	local items = { { text = name, title = true } }
+
+	local function Add(text, Action, note)
+		table.insert(items, { text = text, sub = note, disabled = note ~= nil, callback = function() Action(name) end })
+	end
+
+	if not isActive then Add('Use on this character', RequestSwitch) end
+	Add('Duplicate...', AskDuplicate)
+	Add('Rename...', AskRename, lock)
+	if isActive then
+		Add('Reset to defaults', ConfirmReset)
+		-- wait for this menu to close, or it takes the next one with it
+		Add('Copy another profile in...', function() BUILib.Defer(function() OpenCopyMenu(name, anchor) end) end)
+	end
+	Add('Use on every character', ConfirmEverywhere)
+	table.insert(items, { separator = true })
+	Add('Delete...', ConfirmDelete, deleteLock)
+	items[#items].color = { BUI.ThemeColor('danger') }
+	OpenMenu(items, anchor)
+end
+
+local function ProfileCard(name)
+	local isActive = name == BUI.db:GetCurrentProfile()
+	local specs = SpecsUsing(name)
+	local note = name == 'Default' and 'Built in, cannot be removed' or nil
+	return {
+		name = name,
+		sub = UsageText(name),
+		note = specs and 'Paired with ' .. specs or note,
+		active = isActive,
+		activeText = 'Active',
+		useText = 'Use',
+		menuTip = 'More',
+		onUse = function() RequestSwitch(name) end,
+		onMenu = function(anchor) OpenProfileMenu(name, anchor) end,
+	}
+end
+
+local function ProfileDeck(ui, parent, width)
+	local cards = {}
+	for index, name in ipairs(SortedProfiles()) do cards[index] = ProfileCard(name) end
+	return ui.Deck(parent, width, {
+		title = 'Profiles',
+		description = 'A profile is one complete set of BluUI settings. Every character uses one at a time.',
+		cards = cards,
+		blank = { label = 'New profile', sub = 'Empty, or a copy of the active one', onClick = OpenNewMenu },
+	})
+end
+
+local function PairedProfile(spec)
+	return BUI.SpecProfiles.GetProfileForSpec(spec.id) or BUI.db:GetCurrentProfile()
+end
+
+local function SpecMenu(spec)
+	local entries = {}
+	for index, name in ipairs(SortedProfiles()) do entries[index] = { value = name, text = name } end
+	return Kit.MenuItems(entries, PairedProfile(spec), function(name)
+		BUI.SpecProfiles.SetSpecProfile(spec.id, name)
+		Kit.Repaint()
+	end)
+end
+
+local function AddSpecRow(ui, section, spec)
+	local row = section:AddRow(spec.name)
+	local icon = row:CreateTexture(nil, 'ARTWORK')
+	icon:SetSize(28, 28)
+	icon:SetPoint('LEFT', ui.AVATAR_X, 0)
+	icon:SetTexture(spec.icon)
+	icon:SetMask(BUILib.GetLibMedia('circle_mask'))
+	ui.RowTitle(row, spec.name, 'Loaded whenever you play ' .. spec.name, ui.NAME_X, 260)
+
+	local dropdown = ui.Dropdown(row, 200, function() return SpecMenu(spec) end)
+	dropdown:SetPoint('LEFT', PROFILE_COLUMN, 0)
+	ui.Bind(row, function()
+		row:SetAlpha(BUI.SpecProfiles.IsEnabled() and 1 or 0.4)
+		dropdown.label:SetText(PairedProfile(spec))
+	end)
+end
+
+local function SpecSection(ui, parent, width)
+	local SpecProfiles = BUI.SpecProfiles
+	local specs = SpecProfiles.GetPlayerSpecs()
+	if #specs == 0 then return nil end
+
+	local section = ui.Section(parent, width, {
+		title = 'Spec profiles',
+		description = 'Let the specialization choose the profile. Changing spec loads the profile paired with it.',
+		columns = { { 'Specialization', ui.AVATAR_X }, { 'Profile', PROFILE_COLUMN } },
+	})
+	local row = section:AddRow('switch profile with spec')
+	ui.RowTitle(row, 'Switch profile with spec', 'Off keeps whichever profile you picked by hand', ui.ROW_INSET, 380)
+	ui.Switch(row, SpecProfiles.IsEnabled, function(enabled)
+		SpecProfiles.SetEnabled(enabled)
+		Kit.Repaint()
+	end):SetPoint('RIGHT', -ui.ROW_INSET, 0)
+
+	for _, spec in ipairs(specs) do AddSpecRow(ui, section, spec) end
+	return section
+end
+
+local function Summarize(text)
+	if strtrim(text) == '' then return 'Nothing here yet', 'faint' end
+	local profile = BUI.ExportImport.DecodeImportString(text)
+	if not profile then return 'Not a BluUI profile string', 'faint' end
+
+	local sections = 0
+	for key in pairs(profile) do
+		if type(key) == 'string' and not key:match('^_') then sections = sections + 1 end
+	end
+	local name, version = tostring(profile._profileName or '?'), tostring(profile._version or '?')
+	return ('Profile "%s" from v%s, %s, press Import to choose what to take'):format(name, version, Plural(sections, 'section')), 'text'
+end
+
+local TransferMixin = {}
+
+function TransferMixin:SetReadout(text, role)
+	self.readout:SetText(text)
+	Kit.Window():Paint(self.readout, role)
+end
+
+function TransferMixin:OnTextChanged()
+	-- a readable listing is no profile string, leave our own line up
+	if self.isListing then
+		self.isListing = false
+		return
+	end
+	self:SetReadout(Summarize(self.edit:GetText()))
+end
+
+function TransferMixin:Clear()
+	self.edit:SetText('')
+end
+
+function TransferMixin:Inspect()
+	local listing, problem = BUI.ImportInspector.Inspect(self.edit:GetText())
+	if not listing then
+		Warn('Could not read that string', problem or 'It is not a BluUI profile string.')
+		return
+	end
+	self.isListing = true
+	self.edit:SetText(listing)
+	self.edit:SetCursorPosition(0)
+	self:SetReadout('Readable listing, paste the string again to import it', 'faint')
+end
+
+local function ImportProfile(text, isOverwriting)
+	local outcome, result, profile = BUI.ExportImport.ImportSettings(text, isOverwriting)
+	if outcome == 'chooser' then
+		BUI.ExportImport.StartImport(profile, result)
+		return
+	end
+	if outcome ~= 'conflict' then
+		Warn('Import failed', result or 'That string could not be read.')
+		return
+	end
+	Modals.Confirm({
+		title = 'Profile Exists',
+		message = 'You already have a profile called "' .. result .. '".\n\nOverwrite it with the pasted one?',
+		confirmText = 'Overwrite',
+		onConfirm = function() ImportProfile(text, true) end,
+	})
+end
+
+function TransferMixin:Import()
+	local text = self.edit:GetText()
+	if strtrim(text) == '' then
+		Warn('Nothing to import', 'Paste a profile string into the box first.')
+		return
+	end
+	ImportProfile(text, false)
+end
+
+function TransferMixin:Export()
+	local text, name = BUI.ExportImport.ExportSettings()
+	self.edit:SetText(text)
+	self.edit:SetCursorPosition(0)
+	self.edit:SetFocus()
+	self.edit:HighlightText()
+	self:SetReadout(('Exported "%s", %.1f KB, press Ctrl+C to copy it'):format(name, #text / 1024), 'text')
+	Notify('Exported "' .. name .. '"', 'Press Ctrl+C to copy it')
+end
+
+function TransferMixin:AddTextBox(ui)
+	local box = CreateFrame('Frame', nil, self)
+	box:SetHeight(TRANSFER.box)
+	box:SetPoint('TOPLEFT', TRANSFER.cardPad, -TRANSFER.cardPad)
+	box:SetPoint('TOPRIGHT', -TRANSFER.cardPad, -TRANSFER.cardPad)
+	ui.Box(box, 'textbox', 'inputEdge')
+
+	local edit, scroll = Kit.TextBox(box, TRANSFER.inset)
+	local hint = ui.Text(box, 'Paste a profile string here, or press Export.', 11, 'faint')
+	hint:SetPoint('TOPLEFT', TRANSFER.inset + 2, -TRANSFER.inset)
+	edit:SetScript('OnCursorChanged', ScrollingEdit_OnCursorChanged)
+	edit:SetScript('OnTextChanged', function()
+		ScrollingEdit_OnTextChanged(edit, scroll)
+		hint:SetShown(edit:GetText() == '')
+		self:OnTextChanged()
+	end)
+	self.edit = edit
+	return box
+end
+
+function TransferMixin:AddFooter(ui, box)
+	self.readout = ui.Text(self, 'Nothing here yet', 11, 'faint')
+	self.readout:SetWordWrap(false)
+
+	local previous
+	for _, action in ipairs({
+		{ text = 'Export', style = 'primary', icon = 'copy' },
+		{ text = 'Import', style = 'control' },
+		{ text = 'Inspect' },
+		{ text = 'Clear' },
+	}) do
+		local button = ui.Button(self, action.text, action.style, function() self[action.text](self) end, action.icon)
+		if previous then
+			button:SetPoint('RIGHT', previous, 'LEFT', -TRANSFER.gap, 0)
+		else
+			button:SetPoint('TOPRIGHT', box, 'BOTTOMRIGHT', 0, -TRANSFER.gap)
+		end
+		previous = button
+	end
+	self.readout:SetPoint('TOPLEFT', box, 'BOTTOMLEFT', 0, -TRANSFER.gap)
+	self.readout:SetPoint('BOTTOMRIGHT', previous, 'BOTTOMLEFT', -TRANSFER.gap, 0)
+end
+
+local function TransferBlock(ui, parent, width)
+	local block = CreateFrame('Frame', nil, parent)
+	block:SetWidth(width)
+	local title = ui.Text(block, 'Export and import', 13, 'text')
+	title:SetPoint('TOPLEFT', 0, -(TRANSFER.pad + 2))
+	local description = ui.Text(block, 'Profiles travel as text. Export writes the active profile into the box, ready for Ctrl+C. '
+		.. 'Paste a string into the same box and Import lets you pick which sections to take before anything changes.', 12, 'muted', width)
+	description:SetSpacing(4)
+	description:SetPoint('TOPLEFT', title, 'BOTTOMLEFT', 0, -TRANSFER.headerGap)
+
+	local top = TRANSFER.pad + 2 + ui.Height(title) + TRANSFER.headerGap + ui.Height(description) + TRANSFER.cardGap
+	local height = TRANSFER.cardPad * 2 + TRANSFER.box + TRANSFER.gap + TRANSFER.button
+	local card = Mixin(CreateFrame('Frame', nil, block), TransferMixin)
+	card:SetPoint('TOPLEFT', 0, -top)
+	card:SetSize(width, height)
+	ui.RoundBox(card, 8, 'card', 'cardEdge')
+	card:AddFooter(ui, card:AddTextBox(ui))
+
+	local rule = ui.DottedRule(block)
+	rule:SetPoint('BOTTOMLEFT')
+	rule:SetPoint('BOTTOMRIGHT')
+	block:SetHeight(top + height + TRANSFER.pad + 1)
+	return block
+end
+
+local function AddonBoard(ui, parent, width)
+	local board = ui.Board(parent, width, { title = 'Other addons', description = 'Give the BluUI nameplate profile to Platynator.' })
+	if not (Platynator and Platynator.API and Platynator.API.ImportString) then
+		board:AddRow('Nothing to import', 'This fills in when Platynator is installed')
+		return board
+	end
+
+	local note = 'Adds the BluUI profile to Platynator. Updated ' .. BUI.PlatynatorProfileDate .. '.'
+	local row = board:AddRow('Platynator nameplates', note, 150)
+	ui.Button(row, 'Import', 'control', BUI.ImportPlatynatorProfile):SetPoint('RIGHT', -ui.ROW_INSET, 0)
+	return board
+end
+
+local PANES = { profiles = ProfileDeck, transfer = TransferBlock, addons = AddonBoard, specs = SpecSection }
 
 BUI.PageEngine.RegisterPage('exportimport', {
-    title = 'Profiles',
-    buttonText = 'Profiles',
-    icon = 'profile',
-    OnBuild = function(pageFrame)
-        local page = Layout.Page(pageFrame, PAGE_WIDTH)
-        local rail = Layout.RailPage(page:GetTab(1), { window = Window() }, {
-            title = 'Profiles',
-            placeholder = 'Search profiles...',
-            tabs = PANE_IDS,
-            rail = { groups = RAIL_GROUPS },
-            build = Panes,
-        })
-        pageFrame._page = rail.adapter
-        page:AutoRefresh()
-    end,
+	title = 'Profiles',
+	buttonText = 'Profiles',
+	icon = 'profile',
+	OnBuild = function(pageFrame)
+		local page = Layout.Page(pageFrame, 960)
+		local rail = Layout.RailPage(page:GetTab(1), { window = Kit.Window() }, {
+			title = 'Profiles',
+			placeholder = 'Search profiles...',
+			tabs = { 'profiles', 'transfer', 'addons', 'specs' },
+			rail = { groups = RAIL_GROUPS },
+			build = function(ui, _, parent, width, item) return { PANES[item.id](ui, parent, width) } end,
+		})
+		pageFrame._page = rail.adapter
+		page:AutoRefresh()
+	end,
 })
