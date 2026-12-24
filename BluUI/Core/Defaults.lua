@@ -266,6 +266,7 @@ BUI.Defaults = {
 		savedThemes = {},
 		session = {},
 		altOverview = {},
+		shownCharacters = {},
 		premadeRealms = { hidden = {}, flagged = {}, hiddenRegions = {} },
 		weeklyMplusHistory = {},
 		datatextGold = {},

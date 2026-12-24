@@ -359,6 +359,7 @@ Layout.ExtendKit(function(kit, window)
 
 		anchor.popover = anchor.popover or BuildPopover(kit, window, anchor, spec, after)
 		open = anchor.popover
+		Widget.HideTip()
 		window:Repaint()
 		Widget.ShowMenuAnimated(open)
 	end

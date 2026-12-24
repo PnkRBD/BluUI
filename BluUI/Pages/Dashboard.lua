@@ -10,6 +10,7 @@ local PAINTING = { pad = 20, gap = 2 }
 local SCREEN_SHAPE = 16 / 9
 local PLAYED = 5
 local RESTING = { most = 16, across = 8, height = 38, pad = 18 }
+local ROSTER = { width = 332, row = 32, most = 15, cross = 10, inset = 4 }
 local SLOT_WIDTH = 68
 local KEY_ROWS = 8
 local CURRENCY_ROWS = 12
@@ -632,6 +633,11 @@ function Painting:Fit(width, height)
 		shade:SetPoint('BOTTOMRIGHT', self, 'TOPRIGHT', 0, -height * SHADES[index].bottom)
 	end
 
+	-- a lot of them gets narrow, and the name needs the room
+	local pad = math.min(PAINTING.pad, width / 10)
+	self.foot:SetPoint('BOTTOMLEFT', pad, 24)
+	self.foot:SetPoint('BOTTOMRIGHT', -pad, 24)
+
 	local art = self.art
 	local tall = height * art.share
 	self.picture:SetHeight(tall)
@@ -669,8 +675,6 @@ local function BuildPainting(accordion)
 	end
 
 	local foot = CreateFrame('Frame', nil, painting)
-	foot:SetPoint('BOTTOMLEFT', PAINTING.pad, 24)
-	foot:SetPoint('BOTTOMRIGHT', -PAINTING.pad, 24)
 	foot:SetHeight(1)
 	painting.foot = foot
 	painting.note = FootLine(foot, 13, QUIET, 0)
@@ -832,6 +836,35 @@ local function BuildStats(pageFrame)
 	return stats
 end
 
+local function KeyOf(character)
+	return character.name .. '-' .. character.realm
+end
+
+-- picked nobody yet means the last ones you played
+local function SplitCharacters()
+	local shown = BUI.db.global.shownCharacters
+	local hasPicked = next(shown) ~= nil
+	local characters = GetValuesArray(BUI.db.global.altOverview)
+	table.sort(characters, function(left, right) return left.lastSeen > right.lastSeen end)
+
+	local up, rest = {}, {}
+	for index, character in ipairs(characters) do
+		local isUp = index <= PLAYED
+		if hasPicked then isUp = shown[KeyOf(character)] == true end
+		table.insert(isUp and up or rest, character)
+	end
+	-- somebody has to be up there
+	if #up == 0 then up[1] = table.remove(rest, 1) end
+	return up, rest, characters
+end
+
+local function PutUpTop(character, isUp)
+	local shown = BUI.db.global.shownCharacters
+	-- from here on it's your list, so keep the ones that are up now
+	for _, other in ipairs((SplitCharacters())) do shown[KeyOf(other)] = true end
+	shown[KeyOf(character)] = isUp
+end
+
 local function About(character)
 	local class = LOCALIZED_CLASS_NAMES_MALE[character.class]
 	return character.realm ~= GetRealmName() and class .. ', ' .. character.realm or class
@@ -896,6 +929,14 @@ end
 local function BuildCharacterPainting(accordion)
 	local painting = BuildPainting(accordion)
 	local detail = painting.detail
+
+	-- closed ones are too narrow for the realm
+	function painting:SetOpen(open)
+		Painting.SetOpen(self, open)
+		local character = self.character
+		if character then self.about:SetText(open and About(character) or LOCALIZED_CLASS_NAMES_MALE[character.class]) end
+	end
+
 	detail:SetPoint('BOTTOMLEFT', 0, 74)
 	detail:SetPoint('BOTTOMRIGHT', 0, 74)
 	detail:SetHeight(1)
@@ -907,10 +948,11 @@ local function BuildCharacterPainting(accordion)
 	away:SetText('Not logged in this week')
 
 	function painting:ShowCharacter(character, art)
+		self.key = KeyOf(character)
 		self:SetArt(TalentArt(art))
 		self.name:SetText(character.name)
 		Tint(self.name, RAID_CLASS_COLORS[character.class])
-		self.about:SetText(About(character))
+		self.character = character
 		self.note:SetText(Ago(character.lastSeen))
 
 		score:SetShown(character.score > 0)
@@ -992,33 +1034,166 @@ local function BuildCharacters(parent)
 	local page = CreateFrame('Frame', nil, parent)
 	local accordion = BuildAccordion(page, 2.8)
 	accordion:SetPoint('TOPLEFT')
-	for index = 1, PLAYED do BuildCharacterPainting(accordion):SetOpen(index == 1) end
 
 	local resting = BuildResting(page)
 	resting:SetPoint('BOTTOMLEFT', PAINTING.pad, RESTING.pad)
 	resting:SetPoint('BOTTOMRIGHT', -PAINTING.pad, RESTING.pad)
 
+	local function OpenKey()
+		for _, painting in ipairs(accordion.paintings) do
+			if painting.open then return painting.key end
+		end
+	end
+
+	function page.Refresh()
+		local up, rest = SplitCharacters()
+		local art, openKey = GiveArt(up), OpenKey()
+		for index = #accordion.paintings + 1, #up do BuildCharacterPainting(accordion) end
+
+		local paintings = accordion.paintings
+		local open = paintings[1]
+		for index, painting in ipairs(paintings) do
+			local character = up[index]
+			painting:SetShown(character ~= nil)
+			if character then
+				painting:ShowCharacter(character, art[character])
+				if painting.key == openKey then open = painting end
+			end
+		end
+		accordion:SetPoint('BOTTOMRIGHT', 0, resting:ShowCharacters(rest))
+		accordion:Open(open)
+		-- hooked late, the paintings have no art to fit before this
+		accordion:SetScript('OnSizeChanged', accordion.Fit)
+	end
+
 	page:SetScript('OnShow', function()
 		-- saving stamps this one as seen now, so it always sorts first
 		SaveCharacter()
-		local characters = GetValuesArray(BUI.db.global.altOverview)
-		table.sort(characters, function(left, right) return left.lastSeen > right.lastSeen end)
-
-		local played, rest = {}, {}
-		for index, character in ipairs(characters) do table.insert(index <= PLAYED and played or rest, character) end
-
-		local art = GiveArt(played)
-		for index, painting in ipairs(accordion.paintings) do
-			local character = played[index]
-			painting:SetShown(character ~= nil)
-			if character then painting:ShowCharacter(character, art[character]) end
-		end
-		accordion:SetPoint('BOTTOMRIGHT', 0, resting:ShowCharacters(rest))
-		accordion:Fit()
-		-- hooked late, the paintings have no art to fit before this
-		accordion:SetScript('OnSizeChanged', accordion.Fit)
+		page.Refresh()
 	end)
 	return page
+end
+
+local function RosterRow(roster, index)
+	local row = CreateFrame('Frame', nil, roster.scroll.child)
+	row:SetPoint('TOPLEFT', 0, -(index - 1) * ROSTER.row)
+	row:SetPoint('TOPRIGHT', 0, -(index - 1) * ROSTER.row)
+	row:SetHeight(ROSTER.row)
+
+	row.switch = kit.Switch(row, function() return row.isUp end, function(isUp)
+		PutUpTop(row.character, isUp)
+		roster.Changed()
+	end)
+	row.switch:SetPoint('RIGHT')
+	row.cross = kit.IconButton(row, 'x', "Take it off the list. Log in on it and it's back", function() roster.Remove(row.character) end, 'danger', nil, 'muted')
+	row.cross.glyph:SetSize(ROSTER.cross, ROSTER.cross)
+	row.cross:SetPoint('RIGHT', row.switch, 'LEFT', -8, 0)
+	row.name = kit.Text(row, '', 12, 'text')
+	row.name:SetPoint('LEFT')
+	row.about = kit.Text(row, '', 11, 'muted')
+	row.about:SetPoint('LEFT', row.name, 'RIGHT', 8, 0)
+	row.about:SetPoint('RIGHT', row.cross, 'LEFT', -8, 0)
+	row.about:SetWordWrap(false)
+	return row
+end
+
+local function BuildUndo(roster, frame, x)
+	local undo = CreateFrame('Frame', nil, frame)
+	undo:SetPoint('BOTTOMLEFT', x, x)
+	undo:SetPoint('BOTTOMRIGHT', -x, x)
+	undo:SetHeight(ROSTER.row)
+	undo.text = kit.Text(undo, '', 12, 'text')
+	undo.text:SetPoint('LEFT')
+	undo.all = kit.Button(undo, 'Undo all', 'secondary', function() roster.UndoAll() end)
+	undo.all:SetPoint('RIGHT')
+	undo.one = kit.Button(undo, 'Undo', 'secondary', function() roster.Undo() end)
+	return undo
+end
+
+local function ShowUndo(undo, removed)
+	local count = #removed
+	undo:SetShown(count > 0)
+	if count == 0 then return end
+
+	undo.text:SetText(removed[count].character.name .. ' is off the list')
+	undo.all:SetShown(count > 1)
+	undo.one:ClearAllPoints()
+	if count > 1 then
+		undo.one:SetPoint('RIGHT', undo.all, 'LEFT', -8, 0)
+	else
+		undo.one:SetPoint('RIGHT')
+	end
+end
+
+-- everybody you have, behind the cog
+local function RosterCog(top, OnChanged)
+	-- removed ones wait in here until you reload
+	local roster = { rows = {}, removed = {} }
+
+	local function Fill()
+		local up, _, characters = SplitCharacters()
+		for index, character in ipairs(characters) do
+			roster.rows[index] = roster.rows[index] or RosterRow(roster, index)
+			local row = roster.rows[index]
+			row.character = character
+			row.isUp = tContains(up, character)
+			row.switch.Refresh()
+			row.name:SetText(character.name)
+			Tint(row.name, RAID_CLASS_COLORS[character.class])
+			row.about:SetText(About(character))
+			-- the one you're on would be right back
+			row.cross:SetShown(KeyOf(character) ~= CharacterKey())
+			row:Show()
+		end
+		for index = #characters + 1, #roster.rows do roster.rows[index]:Hide() end
+
+		ShowUndo(roster.undo, roster.removed)
+
+		local height = #characters * ROSTER.row
+		local shownHeight = math.min(height, ROSTER.most * ROSTER.row)
+		roster.scroll:SetChildHeight(height)
+		roster.scroll:SetHeight(shownHeight + ROSTER.inset * 2)
+		roster.frame:SetHeight(roster.top + shownHeight + (#roster.removed > 0 and ROSTER.row + ROSTER.inset or 0) + roster.pad - ROSTER.inset)
+	end
+
+	function roster.Changed()
+		Fill()
+		OnChanged()
+	end
+
+	function roster.Remove(character)
+		local key, everyone, shown = KeyOf(character), BUI.db.global.altOverview, BUI.db.global.shownCharacters
+		table.insert(roster.removed, { key = key, character = character, wasShown = shown[key] })
+		everyone[key], shown[key] = nil, nil
+		roster.Changed()
+	end
+
+	local function PutBack()
+		local last = table.remove(roster.removed)
+		BUI.db.global.altOverview[last.key] = last.character
+		BUI.db.global.shownCharacters[last.key] = last.wasShown
+	end
+
+	function roster.Undo()
+		PutBack()
+		roster.Changed()
+	end
+
+	function roster.UndoAll()
+		while #roster.removed > 0 do PutBack() end
+		roster.Changed()
+	end
+
+	local function Build(frame, x, y, width)
+		roster.frame, roster.pad, roster.top = frame, x, y
+		-- the scroll frame has its own inset, and its bar goes in the margin
+		roster.scroll = Widget.Unwrap(BUILib.Controls.ScrollFrame(frame, width + ROSTER.inset + 12, ROSTER.row, width))
+		roster.scroll:SetPoint('TOPLEFT', x - ROSTER.inset, ROSTER.inset - y)
+		roster.undo = BuildUndo(roster, frame, x)
+		Fill()
+	end
+
+	return kit.Tool(top, { kind = 'options', icon = 'cog', title = 'Characters', width = ROSTER.width, build = Build, onShow = Fill })
 end
 
 local function GetSettings() return BUI.GetDB().dashboardPage end
@@ -1037,7 +1212,7 @@ local function OptionsCog(top, onChange)
 	} }, onChange)
 end
 
-local function BuildTop(pageFrame, OnSelect, OpenPainting)
+local function BuildTop(pageFrame, characters, OnSelect, OpenPainting)
 	local top = CreateFrame('Frame', nil, pageFrame)
 	top:SetPoint('TOPLEFT')
 	top:SetPoint('TOPRIGHT')
@@ -1047,6 +1222,7 @@ local function BuildTop(pageFrame, OnSelect, OpenPainting)
 
 	local tabs = {}
 	local selected
+	local optionsCog, rosterCog
 	local function PaintTabs()
 		for index, tab in ipairs(tabs) do
 			window:Paint(tab.label, (index == selected or tab:IsMouseOver()) and 'text' or 'muted')
@@ -1056,19 +1232,31 @@ local function BuildTop(pageFrame, OnSelect, OpenPainting)
 	local function Select(index)
 		selected = index
 		PaintTabs()
+		optionsCog:SetShown(index == 1)
+		rosterCog:SetShown(index == 2)
 		OnSelect(index)
 	end
 
-	for index, text in ipairs({ 'Overview', ('Characters (%d)'):format(CountTable(BUI.db.global.altOverview)) }) do
-		local tab = CreateFrame('Button', nil, top)
-		tab.label = kit.Text(tab, text, 12, 'muted', nil, 'title')
-		tab.label:SetPoint('CENTER')
+	local function NameTab(tab, text)
+		tab.label:SetText(text)
 		tab:SetSize(math.ceil(tab.label:GetStringWidth()), 28)
+	end
+
+	local function CountCharacters()
+		NameTab(tabs[2], ('Characters (%d)'):format(CountTable(BUI.db.global.altOverview)))
+	end
+
+	for index = 1, 2 do
+		local tab = CreateFrame('Button', nil, top)
+		tab.label = kit.Text(tab, '', 12, 'muted', nil, 'title')
+		tab.label:SetPoint('CENTER')
 		tab:SetScript('OnEnter', PaintTabs)
 		tab:SetScript('OnLeave', PaintTabs)
 		tab:SetScript('OnClick', function() Select(index) end)
 		tabs[index] = tab
 	end
+	NameTab(tabs[1], 'Overview')
+	CountCharacters()
 
 	local function ApplySettings()
 		local settings = GetSettings()
@@ -1076,9 +1264,14 @@ local function BuildTop(pageFrame, OnSelect, OpenPainting)
 		OpenPainting(settings.painting)
 	end
 
-	local cog = OptionsCog(top, ApplySettings)
-	cog:SetPoint('RIGHT', -TOP.inset, 0)
-	tabs[2]:SetPoint('RIGHT', cog, 'LEFT', -TOP.gap, 0)
+	optionsCog = OptionsCog(top, ApplySettings)
+	optionsCog:SetPoint('RIGHT', -TOP.inset, 0)
+	rosterCog = RosterCog(top, function()
+		CountCharacters()
+		characters.Refresh()
+	end)
+	rosterCog:SetPoint('RIGHT', -TOP.inset, 0)
+	tabs[2]:SetPoint('RIGHT', optionsCog, 'LEFT', -TOP.gap, 0)
 	tabs[1]:SetPoint('RIGHT', tabs[2], 'LEFT', -TOP.gap, 0)
 	ApplySettings()
 	Select(GetSettings().startPage)
@@ -1102,7 +1295,7 @@ local function BuildDashboard(pageFrame)
 	characters:Hide()
 	characters:SetPoint('TOPLEFT', 0, -TOP.height)
 	characters:SetPoint('BOTTOMRIGHT')
-	BuildTop(pageFrame, function(index)
+	BuildTop(pageFrame, characters, function(index)
 		overview:SetShown(index == 1)
 		characters:SetShown(index == 2)
 	end, function(key) overview:Open(overview[key]) end)
