@@ -98,9 +98,9 @@ function BUI.SpellSearch(ui, parent, width, options)
 	edit:HookScript('OnTextChanged', function(_, userInput)
 		if not userInput then return end
 
+		if timer then timer:Cancel() end
 		local text = edit:GetText()
 		if #text < MIN_LETTERS then return Forget() end
-		if timer then timer:Cancel() end
 		timer = C_Timer.NewTimer(TYPING_PAUSE, function()
 			if not edit:HasFocus() then return end
 			hits = Search(text, options.spellsOnly)
