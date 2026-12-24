@@ -10,7 +10,9 @@ local WoWMinimap = _G.Minimap
 local SQUARE_MASK = BUI.C.FALLBACK_TEXTURE
 local SCREEN_OFFSET = -20
 local TOOLTIP_GAP = 2
-local EDGE_ROOM = 5
+
+Minimap.ACROSS = { saved = 'minimapScreenX', low = 'LEFT', high = 'RIGHT', ScreenSize = UIParent.GetWidth }
+Minimap.DOWN = { saved = 'minimapScreenY', low = 'BOTTOM', high = 'TOP', ScreenSize = UIParent.GetHeight }
 
 local border, unlockOverlay
 local started = false
@@ -108,32 +110,6 @@ local function ReparentMinimap()
 	WoWMinimap:SetParent(UIParent)
 end
 
-function Minimap.GetPosition()
-	local settings = Settings()
-	return settings.minimapScreenX or SCREEN_OFFSET, settings.minimapScreenY or SCREEN_OFFSET
-end
-
-function Minimap.ApplyPosition()
-	if not Minimap.IsLive() then return end
-
-	local x, y = Minimap.GetPosition()
-	Pixel.SetScale(WoWMinimap, Settings().minimapScale / 100)
-	WoWMinimap:ClearAllPoints()
-	BUI.Anchor.PlaceOnPixels(WoWMinimap, 'TOPRIGHT', UIParent, 'TOPRIGHT', x, y)
-	UpdateBorder()
-	BUI.Datatext.AnchorMinimapBar()
-end
-
-function Minimap.SetPositionX(x)
-	Settings().minimapScreenX = x
-	Minimap.ApplyPosition()
-end
-
-function Minimap.SetPositionY(y)
-	Settings().minimapScreenY = y
-	Minimap.ApplyPosition()
-end
-
 function Minimap.GetSizePixels()
 	return BUI.Round(WoWMinimap:GetWidth() / Pixel.PixelSizeFor(WoWMinimap, 1))
 end
@@ -146,17 +122,113 @@ function Minimap.SizePixelsAt(scale)
 	return BUI.Round(FullSizePixels() * scale / 100)
 end
 
-function Minimap.SetSizePixels(pixels)
-	Settings().minimapScale = pixels / FullSizePixels() * 100
+-- whole pixels, or the right side ends up half a pixel off
+local function MapScale()
+	return Minimap.SizePixelsAt(Settings().minimapScale) / FullSizePixels()
+end
+
+-- nobody has one saved until they pick it
+function Minimap.GetSpot()
+	return Settings().minimapSpot or 'TOPRIGHT'
+end
+
+-- the side of the screen it counts from, nil is from the middle
+function Minimap.WallOf(axis)
+	local spot = Minimap.GetSpot()
+	return spot:match(axis.low) or spot:match(axis.high)
+end
+
+-- one pixel of nothing past whatever sticks out of the map on that side
+local function WallGap(side)
+	local width = Pixel.Scale(Settings().minimapBorderWidth)
+	return math.max(width, BUI.MinimapIconBars.Reach(side), BUI.Datatext.MapReach(side, width)) + Pixel.PixelSize(1)
+end
+
+function Minimap.GetRange(axis)
+	local room = axis.ScreenSize(UIParent) - WoWMinimap:GetWidth() * MapScale()
+	local lowGap, highGap = WallGap(axis.low), WallGap(axis.high)
+	if Minimap.WallOf(axis) then return 0, room - lowGap - highGap end
+	return lowGap - room / 2, room / 2 - highGap
+end
+
+local function KeepOnScreen(axis, distance)
+	return math.clamp(Pixel.Snap(distance), Minimap.GetRange(axis))
+end
+
+local function Direction(axis)
+	return Minimap.WallOf(axis) == axis.high and -1 or 1
+end
+
+-- the map's own scale counts in its offsets
+local function ToOffset(axis, distance)
+	local wall = Minimap.WallOf(axis)
+	if wall then distance = distance + WallGap(wall) end
+	return distance * Direction(axis) / MapScale()
+end
+
+local function FromOffset(axis, offset)
+	local wall = Minimap.WallOf(axis)
+	local distance = offset * Direction(axis) * MapScale()
+	return wall and distance - WallGap(wall) or distance
+end
+
+-- 0 is one pixel off the edge, or dead center
+function Minimap.GetDistance(axis)
+	return KeepOnScreen(axis, FromOffset(axis, Settings()[axis.saved] or SCREEN_OFFSET))
+end
+
+local function GetDistances()
+	return Minimap.GetDistance(Minimap.ACROSS), Minimap.GetDistance(Minimap.DOWN)
+end
+
+local function PlaceMap(across, down)
+	local spot = Minimap.GetSpot()
+	WoWMinimap:ClearAllPoints()
+	BUI.Anchor.PlaceOnPixels(WoWMinimap, spot, UIParent, spot, ToOffset(Minimap.ACROSS, across), ToOffset(Minimap.DOWN, down))
+end
+
+function Minimap.ApplyPosition()
+	if not Minimap.IsLive() then return end
+
+	Pixel.SetScale(WoWMinimap, MapScale())
+	PlaceMap(GetDistances())
+	UpdateBorder()
+	BUI.Datatext.AnchorMinimapBar()
+end
+
+-- a plain 0 stays at the edge no matter what the border or the bars do later
+local function SaveDistance(axis, distance)
+	Settings()[axis.saved] = distance == 0 and 0 or ToOffset(axis, distance)
+end
+
+function Minimap.SetDistance(axis, distance)
+	SaveDistance(axis, distance)
 	Minimap.ApplyPosition()
 end
 
-function Minimap.SetBorderWidth(width)
-	Settings().minimapBorderWidth = width
-	if not Minimap.IsLive() then return end
+local function SetDistances(across, down)
+	SaveDistance(Minimap.ACROSS, across)
+	SaveDistance(Minimap.DOWN, down)
+	Minimap.ApplyPosition()
+end
 
-	UpdateBorder()
-	BUI.MinimapIconBars.Refresh()
+function Minimap.SetSpot(spot)
+	Settings().minimapSpot = spot
+	SetDistances(0, 0)
+end
+
+-- a new size or border stays as far from the edge as the old one
+function Minimap.SetSizePixels(pixels)
+	local across, down = GetDistances()
+	Settings().minimapScale = pixels / FullSizePixels() * 100
+	SetDistances(across, down)
+end
+
+function Minimap.SetBorderWidth(width)
+	local across, down = GetDistances()
+	Settings().minimapBorderWidth = width
+	SetDistances(across, down)
+	if Minimap.IsLive() then BUI.MinimapIconBars.Refresh() end
 end
 
 function Minimap.ToggleRotation(enabled)
@@ -193,34 +265,26 @@ function Minimap.TooltipByMap(owner)
 end
 
 local function MakeDraggable(overlay)
-	local startX, startY, startCursorX, startCursorY
+	local startAcross, startDown, startCursorX, startCursorY, across, down
 
 	local function DragMap()
 		local cursorX, cursorY = GetCursorPosition()
 		local uiScale = UIParent:GetEffectiveScale()
-		local mapSize = WoWMinimap:GetWidth() * Settings().minimapScale / 100
-		local x = startX + (cursorX - startCursorX) / uiScale
-		local y = startY + (cursorY - startCursorY) / uiScale
-
-		WoWMinimap:ClearAllPoints()
-		WoWMinimap:SetPoint('TOPRIGHT', UIParent, 'TOPRIGHT',
-			math.clamp(x, mapSize + EDGE_ROOM - GetScreenWidth(), 0),
-			math.clamp(y, mapSize + EDGE_ROOM - GetScreenHeight(), 0))
+		across = KeepOnScreen(Minimap.ACROSS, startAcross + (cursorX - startCursorX) / uiScale * Direction(Minimap.ACROSS))
+		down = KeepOnScreen(Minimap.DOWN, startDown + (cursorY - startCursorY) / uiScale * Direction(Minimap.DOWN))
+		PlaceMap(across, down)
 	end
 
 	overlay:RegisterForDrag('LeftButton')
 	overlay:SetScript('OnDragStart', function()
-		startX, startY = Minimap.GetPosition()
+		startAcross, startDown = GetDistances()
+		across, down = startAcross, startDown
 		startCursorX, startCursorY = GetCursorPosition()
 		overlay:SetScript('OnUpdate', DragMap)
 	end)
 	overlay:SetScript('OnDragStop', function()
 		overlay:SetScript('OnUpdate', nil)
-
-		local settings = Settings()
-		local _, _, _, x, y = WoWMinimap:GetPoint()
-		settings.minimapScreenX, settings.minimapScreenY = x, y
-		Minimap.ApplyPosition()
+		SetDistances(across, down)
 	end)
 end
 

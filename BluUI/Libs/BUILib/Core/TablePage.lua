@@ -411,6 +411,8 @@ local function Slider(kit, window, parent, width, spec)
 	local frame = CreateFrame('Frame', nil, parent)
 	frame:SetSize(width, spec.compact and COMPACT_HEIGHT or CONTROL_HEIGHT)
 
+	-- some ends depend on another setting
+	if spec.range then spec.min, spec.max = spec.range() end
 	local step = spec.step or 1
 	local pattern = NumberPattern(step)
 	local box = NumberBox(kit, window, frame, spec)
@@ -467,7 +469,14 @@ local function Slider(kit, window, parent, width, spec)
 	end)
 	box.edit:SetScript('OnEscapePressed', box.edit.ClearFocus)
 	box.edit:SetScript('OnEditFocusLost', function() ShowNumber(Settle(spec.get())) end)
-	window:Bind(frame, function() Show(Settle(spec.get())) end)
+	window:Bind(frame, function()
+		if spec.range then
+			spec.min, spec.max = spec.range()
+			isMovingBar = true
+			bar:SetMinMaxValues(spec.min, spec.max)
+		end
+		Show(Settle(spec.get()))
+	end)
 	return frame
 end
 

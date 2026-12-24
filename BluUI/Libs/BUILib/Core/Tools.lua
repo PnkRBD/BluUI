@@ -34,7 +34,7 @@ local function Kind(tool)
 	if tool.options then return 'options' end
 	if tool.text then return 'button' end
 	if tool.entries then return 'menu' end
-	if tool.min then return 'slider' end
+	if tool.min or tool.range then return 'slider' end
 	if tool.onClick then return 'icon' end
 	if tool.icon then return 'toggle' end
 	return 'switch'
@@ -162,6 +162,8 @@ local function OptionRow(kit, window, frame, option, after)
 	label:SetPoint('LEFT')
 	label:SetPoint('RIGHT', leftmost, 'LEFT', -POPOVER.labelGap, 0)
 	label:SetWordWrap(false)
+	-- label is the longest it gets then, that's what the box is sized for
+	if option.labelNow then kit.Bind(row, function() label:SetText(option.labelNow()) end) end
 	if option.disabled then Layout.DisableWhen(window, option.disabled, row, { row }):SetAllPoints(row) end
 	return row, math.ceil(label:GetUnboundedStringWidth()) + POPOVER.labelGap + room
 end
@@ -395,7 +397,7 @@ Layout.ExtendKit(function(kit, window)
 	function byKind.slider(parent, tool, after, isCompact)
 		isCompact = isCompact or tool.compact
 		local width = tool.width or (isCompact and COMPACT_SLIDER or CONTROL_WIDTH)
-		return kit.Slider(parent, width, { min = tool.min, max = tool.max, step = tool.step, get = tool.get, set = Setter(tool, after), compact = isCompact })
+		return kit.Slider(parent, width, { min = tool.min, max = tool.max, range = tool.range, step = tool.step, get = tool.get, set = Setter(tool, after), compact = isCompact })
 	end
 
 	function byKind.input(parent, tool, after)

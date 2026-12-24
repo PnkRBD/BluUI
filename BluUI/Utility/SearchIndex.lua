@@ -144,7 +144,7 @@ local ENTRIES = {
 	{ label = 'Gateway Alert', page = 'auras', tab = 1, panel = 'General', keywords = 'demonic gateway alert warlock text sound in reach' },
 	{ label = 'Bloodlust', page = 'auras', tab = 1, panel = 'General', keywords = 'bloodlust heroism time warp primal rage fury of the aspects lust timer alert countdown tts sated exhaustion icon swipe' },
 
-	{ label = 'Map', page = 'minimap', tab = 1, panel = 'Map', keywords = 'minimap map enable size pixels scale border width rotate rotation hide button position from right from top unlock move anchor' },
+	{ label = 'Map', page = 'minimap', tab = 1, panel = 'Map', keywords = 'minimap map enable size pixels scale border width rotate rotation hide button position spot corner top bottom left right center middle unlock move anchor' },
 	{ label = 'Icons', page = 'minimap', tab = 2, panel = 'Icons', keywords = 'icons icon bars flyout pin add corner inside outside offset link zoom size spacing per line background tile colour color mail crafting orders folio queue eye indicators map icons' },
 	{ label = 'Addon buttons', page = 'minimap', tab = 2, panel = 'Icons', keywords = 'addon buttons drawer button bar flyout show hide order drag search' },
 	{ label = 'Clock', page = 'minimap', tab = 3, panel = 'Text', keywords = 'clock 24-hour server time size offset' },

@@ -41,6 +41,18 @@ local DIFFICULTY_STYLES = {
 	{ value = 'letters', text = 'Letters' },
 	{ value = 'icon', text = 'Icon' },
 }
+local MAP_SPOTS = {
+	{ value = 'TOPLEFT', text = 'Top left' },
+	{ value = 'TOP', text = 'Top center' },
+	{ value = 'TOPRIGHT', text = 'Top right' },
+	{ value = 'LEFT', text = 'Middle left' },
+	{ value = 'CENTER', text = 'Center' },
+	{ value = 'RIGHT', text = 'Middle right' },
+	{ value = 'BOTTOMLEFT', text = 'Bottom left' },
+	{ value = 'BOTTOM', text = 'Bottom center' },
+	{ value = 'BOTTOMRIGHT', text = 'Bottom right' },
+}
+local WALL_LABELS = { LEFT = 'From the left', RIGHT = 'From the right', TOP = 'From the top', BOTTOM = 'From the bottom' }
 local PLACE_CHOICES = {
 	{ value = false, text = 'Bar' },
 	{ value = true, text = 'Flyout' },
@@ -863,18 +875,27 @@ local function ShippedMapSize()
 	return scale and MinimapModule.SizePixelsAt(scale)
 end
 
+local function MapDistance(axis, longest, middleLabel)
+	return {
+		label = longest, step = 1,
+		labelNow = function() return WALL_LABELS[MinimapModule.WallOf(axis)] or middleLabel end,
+		range = function()
+			local least, most = MinimapModule.GetRange(axis)
+			return math.ceil(least), math.floor(most)
+		end,
+		get = function() return math.round(MinimapModule.GetDistance(axis)) end,
+		set = function(value) MinimapModule.SetDistance(axis, value) end,
+	}
+end
+
 local function MapPlaceTool()
 	return Kit.Position({
 		{
-			label = 'From the right edge', min = 0, max = math.floor(GetScreenWidth()), step = 1,
-			get = function() return -(MinimapModule.GetPosition()) end,
-			set = function(value) MinimapModule.SetPositionX(-value) end,
+			label = 'Spot', entries = MAP_SPOTS,
+			get = MinimapModule.GetSpot, set = MinimapModule.SetSpot,
 		},
-		{
-			label = 'From the top edge', min = 0, max = math.floor(GetScreenHeight()), step = 1,
-			get = function() return -(select(2, MinimapModule.GetPosition())) end,
-			set = function(value) MinimapModule.SetPositionY(-value) end,
-		},
+		MapDistance(MinimapModule.ACROSS, 'From the right', 'Left or right'),
+		MapDistance(MinimapModule.DOWN, 'From the bottom', 'Up or down'),
 	})
 end
 

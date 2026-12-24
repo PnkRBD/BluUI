@@ -22,6 +22,7 @@ local NEW_BAR_PLACES = {
 
 local strips = {}
 local mapIcons, addonIcons = {}, {}
+local reach = { LEFT = 0, RIGHT = 0, TOP = 0, BOTTOM = 0 }
 
 local function Saved()
 	return BUI.GetDB().interface.iconBars
@@ -95,6 +96,25 @@ local function SortIcons(bars)
 	return rows, loose
 end
 
+-- how far the icons stick out past the map
+function IconBars.Reach(side)
+	return reach[side]
+end
+
+local function SetReach(boxes, mapWidth, mapHeight)
+	local before = reach
+	reach = { LEFT = 0, RIGHT = 0, TOP = 0, BOTTOM = 0 }
+	for _, box in ipairs(boxes) do
+		reach.LEFT = math.max(reach.LEFT, -box.left)
+		reach.RIGHT = math.max(reach.RIGHT, box.right - mapWidth)
+		reach.TOP = math.max(reach.TOP, box.top - mapHeight)
+		reach.BOTTOM = math.max(reach.BOTTOM, -box.bottom)
+	end
+	for side, room in pairs(reach) do
+		if room ~= before[side] then return BUI.Minimap.ApplyPosition() end
+	end
+end
+
 function IconBars.Refresh()
 	if not BUI.Minimap.IsLive() then return end
 
@@ -107,7 +127,7 @@ function IconBars.Refresh()
 	local mapWidth, mapHeight = WoWMinimap:GetWidth() * mapScale, WoWMinimap:GetHeight() * mapScale
 	local layouts = {}
 	for index, bar in ipairs(bars) do layouts[index] = IconBars.Arrange(bar, #rows[index], Pixel.Scale, mapWidth) end
-	IconBars.Settle(bars, layouts, mapWidth, mapHeight)
+	SetReach(IconBars.Settle(bars, layouts, mapWidth, mapHeight), mapWidth, mapHeight)
 
 	for index, bar in ipairs(bars) do
 		local layout = layouts[index]

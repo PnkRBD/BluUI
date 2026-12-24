@@ -92,7 +92,8 @@ local function Move(box, layout, x, y)
 	layout.movedX, layout.movedY = layout.movedX + x, layout.movedY + y
 end
 
--- a bar that runs into an earlier one backs up, the first one keeps its spot
+-- a bar that runs into an earlier one backs up, the first one keeps its spot.
+-- hands back where they all ended up
 function IconBars.Settle(bars, layouts, mapWidth, mapHeight)
 	local placed = {}
 	for index, bar in ipairs(bars) do
@@ -106,4 +107,5 @@ function IconBars.Settle(bars, layouts, mapWidth, mapHeight)
 			placed[#placed + 1] = box
 		end
 	end
+	return placed
 end

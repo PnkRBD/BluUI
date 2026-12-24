@@ -7,6 +7,7 @@ local Scheduler = BUI.Scheduler
 local Motion = BUI.BUILibClient.Motion
 local LAYOUT = Datatext.LAYOUT
 
+local BELOW_MAP = 2
 local MOUSEOVER = { interval = 0.1, fade = 0.2 }
 local MINIMAP_ANCHORS = {
 	BOTTOM = { selfPoint = 'TOP', minimapPoint = 'BOTTOM', fullWidth = true, offsetX = 0, offsetY = -1 },
@@ -348,7 +349,7 @@ local function PlaceBar(frame, config, mirror)
 	elseif not config.alignMinimap then
 		frame:SetPoint(config.point, UIParent, config.relPoint, config.x, config.y)
 	elseif BUI.IsModuleEnabled('minimap') then
-		frame:SetPoint('TOP', Minimap, 'BOTTOM', config.x, -2)
+		frame:SetPoint('TOP', Minimap, 'BOTTOM', config.x, -BELOW_MAP)
 	else
 		frame:SetPoint('BOTTOM', UIParent, 'BOTTOM', config.x, 0)
 	end
@@ -421,6 +422,7 @@ local function ApplyMinimapBar()
 
 	minimapBar.config = config
 	minimapBar.follows = anchor.fullWidth and 'width' or 'height'
+	minimapBar.side = anchor.selfPoint ~= anchor.minimapPoint and anchor.minimapPoint or nil
 	-- the map has its own scale, the text shouldn't
 	frame:SetScale(UIParent:GetEffectiveScale() / Minimap:GetEffectiveScale())
 	frame:ClearAllPoints()
@@ -429,6 +431,21 @@ local function ApplyMinimapBar()
 	end
 	PaintBar(minimapBar, config.bgAlpha)
 	frame:Show()
+end
+
+-- how far the bars stick out past the map
+function Datatext.MapReach(side, mapBorder)
+	local reach = 0
+	if minimapBar and minimapBar.side == side and minimapBar.frame:IsShown() then
+		local size = minimapBar.follows == 'width' and minimapBar.frame:GetHeight() or minimapBar.frame:GetWidth()
+		reach = mapBorder + Pixel.Scale(minimapBar.config.gap) + size
+	end
+	if side ~= 'BOTTOM' then return reach end
+
+	for _, bar in pairs(bars) do
+		if bar.config.alignMinimap and bar.frame:IsShown() then reach = math.max(reach, BELOW_MAP + bar.frame:GetHeight()) end
+	end
+	return reach
 end
 
 function Datatext.AnchorMinimapBar()
@@ -498,4 +515,6 @@ function Datatext.Apply()
 		Render(bar)
 	end)
 	SyncMouseover()
+	-- a map down low has to make room for its bar
+	BUI.Minimap.ApplyPosition()
 end
