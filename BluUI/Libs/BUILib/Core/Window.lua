@@ -80,7 +80,7 @@ function Window:Color(role, mode)
 end
 
 function Window:FontPath(fontRole)
-	return Layout.ThemeFontPath(self.theme, fontRole, self.resolveFont, self.font)
+	return Layout.ThemeFontPath(self.theme, fontRole, self.resolveFont, BUILib.Font)
 end
 
 local function WriteRoleFont(window, region)
@@ -126,7 +126,7 @@ end
 
 function Window:Text(parent, text, size, role, fontRole)
 	local label = parent:CreateFontString(nil, 'OVERLAY')
-	BUILib.WriteFont(label, self.font, size, '')
+	BUILib.WriteFont(label, BUILib.Font, size, '')
 	label:SetText(text)
 	self.fontRoles[label] = fontRole or FONT_ROLES[role]
 	return self:Paint(label, role)
@@ -275,7 +275,6 @@ function Layout.WindowFrame(config)
 
 	local window = setmetatable({
 		frame = frame,
-		font = BUILib.Font,
 		resolveFont = config.resolveFont,
 		theme = config.theme,
 		roles = setmetatable({}, { __mode = 'k' }),

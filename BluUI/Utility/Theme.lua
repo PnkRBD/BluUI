@@ -84,6 +84,7 @@ function BUI.ThemeColor(role)
 	return BUILib.Layout.ThemeColor(BUI.GetDB().windowTheme, role)
 end
 BUILib.themeColor = BUI.ThemeColor
+BUILib.getBodyFont = BUI.GetGlobalFont
 
 function BUI.ThemeFontPath(fontRole)
 	return BUILib.Layout.ThemeFontPath(BUI.GetDB().windowTheme, fontRole, BUI.FetchFont, BUI.WindowFont())

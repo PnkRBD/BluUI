@@ -430,7 +430,7 @@ local function NumberHeader(dialog, settings, Close)
 	title:SetTextColor(unpack(Theme.text.primary))
 	local y = DIALOG.padding + math.ceil(title:GetStringHeight()) + 6
 
-	local message = Text(dialog, BUILib.bodyFont, 12)
+	local message = Text(dialog, BUILib.getBodyFont(), 12)
 	message:SetPoint('TOPLEFT', DIALOG.padding, -y)
 	message:SetWidth(NUMBER.width - DIALOG.padding * 2 - 40)
 	message:SetJustifyH('LEFT')
@@ -450,7 +450,7 @@ local function AddReadout(number, dialog, y)
 	number.readout:SetPoint('TOP', 0, -y)
 	number.readout:SetTextColor(red, green, blue, 1)
 
-	number.hint = Text(dialog, BUILib.bodyFont, 11)
+	number.hint = Text(dialog, BUILib.getBodyFont(), 11)
 	number.hint:SetPoint('TOP', 0, -(y + 38))
 	number.hint:SetTextColor(unpack(Theme.text.muted))
 	return y + 49 + NUMBER.gap
@@ -539,7 +539,7 @@ local function AddMark(number, dialog, mark)
 	mark.tick:SetPoint('TOP', number.track, 'TOPLEFT', mark.x, -(NUMBER.trackHeight / 2 + NUMBER.rail / 2 + 2))
 
 	local button = CreateFrame('Button', nil, dialog)
-	mark.text = Text(button, BUILib.bodyFont, 10)
+	mark.text = Text(button, BUILib.getBodyFont(), 10)
 	mark.text:SetPoint('CENTER')
 	mark.text:SetText(mark.label)
 	mark.width = math.ceil(mark.text:GetStringWidth()) + 8
@@ -578,7 +578,7 @@ local function AddMarks(number, dialog, presets, y)
 end
 
 local function AddField(number, dialog, y)
-	local label = Text(dialog, BUILib.bodyFont, 12)
+	local label = Text(dialog, BUILib.getBodyFont(), 12)
 	label:SetPoint('TOPLEFT', DIALOG.padding, -(y + 8))
 	label:SetText('Exact value')
 	label:SetTextColor(unpack(Theme.text.primary))
