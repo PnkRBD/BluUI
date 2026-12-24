@@ -316,7 +316,7 @@ end
 function ManualBuff:AddDuration(saved)
 	local label, read = self:Label('Duration (sec)', 11, LABEL), ReadDuration(self.id)
 	if self.override then
-		label:SetPoint('TOPLEFT', self.override, 'BOTTOMLEFT', -12, -12)
+		label:SetPoint('TOPLEFT', self.override, 'BOTTOMLEFT', -48, -12)
 	else
 		label:SetPoint('TOPLEFT', self.preview, 'BOTTOMLEFT', 0, -MANUAL.sectionGap)
 	end
