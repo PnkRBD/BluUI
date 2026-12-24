@@ -102,6 +102,7 @@ local function WatchClicks(frame, anchor, spec)
 		isArmed = not Controls.MouseDown()
 	end)
 	frame:SetScript('OnHide', function()
+		frame:Hide()
 		if open == frame then open = nil end
 		if spec.onHide then spec.onHide() end
 	end)

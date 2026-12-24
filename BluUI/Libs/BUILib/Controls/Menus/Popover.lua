@@ -76,6 +76,7 @@ function Controls.Popover(options)
 
 	frame:SetScript('OnShow', frame.Raise)
 	frame:SetScript('OnHide', function()
+		frame:Hide()
 		if popover ~= frame then return end
 
 		watcher:SetScript('OnUpdate', nil)

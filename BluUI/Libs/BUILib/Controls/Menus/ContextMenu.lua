@@ -323,7 +323,9 @@ local function Measure(items, options)
 	}
 end
 
+-- alt+z hides it too, and it shouldn't come back with the interface
 local function MenuHidden()
+	menu:Hide()
 	menu.isOpen = false
 	menu:SetScript('OnUpdate', nil)
 
