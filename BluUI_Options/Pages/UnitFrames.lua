@@ -119,8 +119,8 @@ local AURA_SHARED = {
 	ShowCd = 'auraShowCd', CdSize = 'auraCdSize',
 }
 local AURA_UNSET = {
-	AnchorPoint = 'BOTTOMLEFT', GrowthX = 'RIGHT', GrowthY = 'DOWN', OffsetX = 0, OffsetY = -4,
-	sPerRow = 8, MaxDuration = 0, SortMethod = 'default',
+	AnchorPoint = 'BOTTOMLEFT', GrowthX = 'RIGHT', GrowthY = 'DOWN', OffsetX = 0, OffsetY = 0,
+	MaxDuration = 0, SortMethod = 'default',
 	StackPos = 'BOTTOMRIGHT', StackOffsetX = 0, StackOffsetY = 0,
 	CdPos = 'CENTER', CdOffsetX = 0, CdOffsetY = 0,
 	ShowDecimals = false, DecimalThreshold = 5,
@@ -1029,16 +1029,22 @@ end
 
 local function AuraSizeOptions(unitSettings, prefix)
 	local maxKey = prefix == 'debuff' and 'maxDebuffs' or 'maxBuffs'
+	local function Most() return unitSettings[maxKey] or 8 end
+
 	return {
 		AuraOption(unitSettings, prefix, 'Icon size', 'IconSize', { min = 12, max = 80, step = 1 }),
 		AuraOption(unitSettings, prefix, 'Spacing', 'Spacing', { min = 0, max = 10, step = 1 }),
 		{
 			label = 'Max per rule', min = 1, max = prefix == 'debuff' and 16 or 32, step = 1,
-			get = function() return unitSettings[maxKey] or 8 end,
+			get = Most,
 			set = function(value) unitSettings[maxKey] = value end,
 		},
 		AuraOption(unitSettings, prefix, 'Hide longer than', 'MaxDuration', { entries = AuraLists.MAX_DURATIONS }),
-		AuraOption(unitSettings, prefix, 'Per row', 'sPerRow', { min = 1, max = 16, step = 1 }),
+		-- never set means they all go in one row
+		AuraOption(unitSettings, prefix, 'Per row', 'sPerRow', {
+			min = 1, max = 16, step = 1,
+			get = function() return unitSettings[prefix .. 'sPerRow'] or Most() end,
+		}),
 	}
 end
 
