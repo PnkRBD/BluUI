@@ -74,11 +74,19 @@ local function CleanTitle(title)
 	return title
 end
 
+local function Closed()
+	menu.isOpen = false
+	menu:SetScript('OnUpdate', nil)
+
+	local onClose = menu.onClose
+	menu.onClose = nil
+	if onClose then onClose() end
+end
+
 local function Close()
 	if not menu.isOpen then return end
 
-	menu.isOpen = false
-	menu:SetScript('OnUpdate', nil)
+	Closed()
 	Widget.HideMenuAnimated(menu)
 end
 
@@ -326,12 +334,7 @@ end
 -- alt+z hides it too, and it shouldn't come back with the interface
 local function MenuHidden()
 	menu:Hide()
-	menu.isOpen = false
-	menu:SetScript('OnUpdate', nil)
-
-	local onClose = menu.onClose
-	menu.onClose = nil
-	if onClose then onClose() end
+	Closed()
 end
 
 local function ScrollBar(scrollFrame)
@@ -442,9 +445,8 @@ function Controls.ContextMenu(items, options)
 	if not menu then BuildMenu() end
 
 	local wasOpen = menu.isOpen
-	local previousClose = menu.onClose
+	if wasOpen then Closed() end
 	menu.onClose = options.onClose
-	if wasOpen and previousClose then previousClose() end
 
 	look = options.window and WindowLook(options.window, options.surface) or RoundedLook()
 	PaintMenu()
