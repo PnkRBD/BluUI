@@ -5,18 +5,32 @@ local Option = BUI.OptionsKit.Option
 local RAIL_GROUPS = {
 	{ title = 'BluUI', items = {
 		{ id = 'theme', label = 'Theme', icon = 'theme' },
+		{ id = 'appearance', label = 'Appearance', icon = 'glow' },
 		{ id = 'sound', label = 'Sound', icon = 'sound' },
+		{ id = 'visibility', label = 'Visibility', icon = 'eye' },
 		{ id = 'modules', label = 'Modules', icon = 'modules5' },
 		{ id = 'help', label = 'Help', icon = 'question' },
 	} },
-	{ title = 'Game', items = {
-		{ id = 'appearance', label = 'Appearance', icon = 'glow' },
+	{ title = 'Playing', items = {
+		{ id = 'combat', label = 'Combat', icon = 'power' },
+		{ id = 'automation', label = 'Automation', icon = 'reload' },
+		{ id = 'markers', label = 'Markers', icon = 'markers' },
+		{ id = 'celebrations', label = 'Celebrations', icon = 'sparkle' },
+	} },
+	{ title = 'Blizzard', items = {
 		{ id = 'skinning', label = 'Skinning', icon = 'palette' },
-		{ id = 'visibility', label = 'Visibility', icon = 'eye' },
+		{ id = 'interface', label = 'Interface', icon = 'eye' },
+		{ id = 'graphics', label = 'Graphics', icon = 'checker' },
+	} },
+	{ items = {
+		{ id = 'danger', label = 'Danger zone', icon = 'skull' },
 	} },
 }
 -- the search looks these up by number, not in the order of the list above
-local TAB_IDS = { 'appearance', 'sound', 'skinning', 'visibility', 'modules', 'help', 'theme' }
+local TAB_IDS = {
+	'appearance', 'sound', 'skinning', 'visibility', 'modules', 'help', 'theme',
+	'combat', 'automation', 'markers', 'celebrations', 'interface', 'graphics', 'danger',
+}
 local MENU_WIDTH = 200
 
 local CHANNELS = {
@@ -59,6 +73,13 @@ local PANES = {
 	appearance = BUI.AppearancePage,
 	skinning = BUI.SkinningPage,
 	visibility = BUI.VisibilityPage,
+	combat = BUI.QualityOfLife.combat,
+	automation = BUI.QualityOfLife.automation,
+	markers = BUI.MarkersPage,
+	celebrations = BUI.QualityOfLife.celebrations,
+	interface = BUI.QualityOfLife.interface,
+	graphics = BUI.QualityOfLife.graphics,
+	danger = BUI.QualityOfLife.danger,
 }
 
 BUI.PageEngine.RegisterPage('settings', {

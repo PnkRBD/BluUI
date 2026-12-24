@@ -5,9 +5,8 @@ BUI.Nav = Navigation
 
 -- a page missing from here still shows up, just at the bottom with no heading
 local SECTIONS = {
-	{ header = 'General', ids = { 'dashboard', 'cursor', 'minimap', 'datatext', 'tooltips', 'markers', 'auras' } },
-	{ header = 'Combat', ids = { 'actionbars', 'power', 'cdm', 'castbars', 'unitframes', 'damagemeter' } },
-	{ header = 'Quality of life', ids = { 'qol' } },
+	{ header = 'General', ids = { 'dashboard', 'cursor', 'minimap', 'datatext', 'tooltips' } },
+	{ header = 'Combat', ids = { 'actionbars', 'power', 'cdm', 'castbars', 'unitframes', 'damagemeter', 'auras' } },
 	{ header = 'System', ids = { 'settings', 'exportimport' } },
 }
 

@@ -11,21 +11,6 @@ local READOUT = { gap = 16, arrow = 10, arrowGap = 8 }
 local GATE = { padding = 24, bleed = 8 }
 local STEP_GAP = 0.3
 
-local RAIL_GROUPS = {
-	{ title = 'Game', items = {
-		{ id = 'combat', label = 'Combat', icon = 'power' },
-		{ id = 'interface', label = 'Interface', icon = 'eye' },
-		{ id = 'automation', label = 'Automation', icon = 'reload' },
-		{ id = 'mythicplus', label = 'Celebrations', icon = 'sparkle' },
-	} },
-	{ title = 'System', items = {
-		{ id = 'graphics', label = 'Graphics', icon = 'checker' },
-		{ id = 'danger', label = 'Danger zone', icon = 'skull' },
-	} },
-}
--- the settings search counts along this list, not down the rail
-local TAB_IDS = { 'combat', 'interface', 'automation', 'graphics', 'danger', 'mythicplus' }
-
 local BOARDS = {
 	combat = {
 		title = 'Combat',
@@ -723,26 +708,18 @@ local function DangerBoard(ui, parent, width)
 	return board
 end
 
-local OTHER_BOARDS = { mythicplus = CelebrationBoard, graphics = GraphicsBoard, danger = DangerBoard }
+local function Pane(BuildBoard)
+	return {
+		Sections = function(ui, _, parent, width) return { BuildBoard(ui, parent, width) } end,
+	}
+end
 
-BUI.PageEngine.RegisterPage('qol', {
-	title = 'Quality of life',
-	buttonText = 'Quality of life',
-	icon = 'plus',
-	OnBuild = function(pageFrame)
-		local page = Layout.Page(pageFrame, 960)
-		local rail = Layout.RailPage(page:GetTab(1), { window = Kit.Window() }, {
-			title = 'Quality of life',
-			placeholder = 'Search quality of life settings...',
-			tabs = TAB_IDS,
-			rail = { groups = RAIL_GROUPS },
-			build = function(ui, _, parent, width, item)
-				local spec = BOARDS[item.id]
-				if spec then return { SettingBoard(ui, parent, width, spec) } end
-				return { OTHER_BOARDS[item.id](ui, parent, width) }
-			end,
-		})
-		pageFrame._page = rail.adapter
-		page:AutoRefresh()
-	end,
-})
+-- the Settings page puts these in its list
+BUI.QualityOfLife = {
+	celebrations = Pane(CelebrationBoard),
+	graphics = Pane(GraphicsBoard),
+	danger = Pane(DangerBoard),
+}
+for id, spec in pairs(BOARDS) do
+	BUI.QualityOfLife[id] = Pane(function(ui, parent, width) return SettingBoard(ui, parent, width, spec) end)
+end
