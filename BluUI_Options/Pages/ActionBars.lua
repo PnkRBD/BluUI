@@ -1,21 +1,20 @@
 local BUI = BluUI
-local BUILib = BluUI.BUILibClient
+local BUILib = BUI.BUILibClient
 local Layout, Theme = BUILib.Layout, BUILib.Theme
 local Pixel = BUI.Pixel
 local ActionBars = BUI.ActionBars
 
 local PAGE_WIDTH = 960
-local PREVIEW_HEIGHT = 112
-local PREVIEW_PAD = 14
-local PREVIEW_MIN_FONT = 6
-local PREVIEW_TICK = 0.5
-local MENU_WIDTH = 150
-local TEXT_RANGE = 30
+local PREVIEW = { height = 112, pad = 14, minFont = 6, tick = 0.5 }
+local TEXT_OFFSET = { min = -30, max = 30, step = 1 }
+local BAR_SCALE = { min = 50, max = 200, step = 1 }
+local APPLY_DELAY = 0.15
 local MOCK_FILL = { 0.16, 0.17, 0.2, 1 }
 local MOCK_PLAIN_FILL = { 0.11, 0.115, 0.13, 1 }
-local MICRO_WIDTH, MICRO_HEIGHT, MICRO_COUNT, MICRO_OVERLAP = 32, 40, 13, -5
-local BAG_SIZE, BAG_COUNT, BAG_GAP = 30, 6, 4
-local EMPTY_BUTTON_DEFAULT = BUI.Defaults.profile.actionBars.emptyButtonColor
+
+-- how big Blizzard's own buttons are, for when none of them are up
+local MICRO = { width = 32, height = 40, count = 13, overlap = -5 }
+local BAG = { size = 30, count = 6, gap = 4 }
 
 local GROWTHS = {
 	{ value = 'TOPLEFT', text = 'Top left' },
@@ -37,43 +36,78 @@ local MODIFIER_PAGES = {
 	{ value = 5, text = 'Page 5, bar 3 slots' },
 	{ value = 6, text = 'Page 6, bar 2 slots' },
 }
-local MODIFIERS = {
-	{ key = 'ctrl', label = 'Ctrl page' },
-	{ key = 'alt', label = 'Alt page' },
-	{ key = 'shift', label = 'Shift page' },
-}
 local GLOW_STYLES = {
 	{ value = 'proc', text = 'Proc' },
 	{ value = 'pixel', text = 'Pixel' },
 	{ value = 'autocast', text = 'Autocast' },
 	{ value = 'button', text = 'Button' },
 }
-local TEXT_KINDS = {
-	{ key = 'hotkey', title = 'Hotkey text', description = 'Keybind label on each button', sizeMax = 20 },
-	{ key = 'count', title = 'Count text', description = 'Stack and charge counts', sizeMax = 20 },
-	{ key = 'macro', title = 'Macro text', description = 'Macro and spell names along the bottom edge', sizeMax = 16 },
+
+-- region is what the label is called on a real button
+local LABELS = {
+	{ key = 'hotkey', region = 'HotKey', shownBy = 'showHotkey', title = 'Hotkey text', description = 'Keybind label on each button', sizeMax = 20 },
+	{ key = 'count', region = 'Count', title = 'Count text', description = 'Stack and charge counts', sizeMax = 20 },
+	{ key = 'macro', region = 'Name', shownBy = 'showMacroText', title = 'Macro text', description = 'Macro and spell names along the bottom edge', sizeMax = 16 },
 }
-local ACTION_BAR_ROWS = { hotkeys = true, macroText = true, cooldownText = true, hideEmpty = true, clickThrough = true }
-local CLICK_THROUGH = { { key = 'clickThrough', label = 'Click through' } }
+local BUTTON_SWITCHES = {
+	showHotkey = { label = 'Hotkeys', tip = 'Keybind labels on this bar' },
+	showMacroText = { label = 'Macro text', tip = 'Macro and spell names on this bar' },
+	hideEmptyButtons = { label = 'Hide empty buttons', tip = 'Collapse slots with nothing in them' },
+	clickThrough = { label = 'Click through', tip = 'Clicks pass through this bar, keybinds and tooltips still work' },
+}
+local NUMBERED_SWITCHES = { 'showHotkey', 'showMacroText', 'hideEmptyButtons', 'clickThrough' }
+
 local EXTRA_BARS = {
-	{ key = 'pet', title = 'Pet bar', icon = 'paw', description = 'Replaces the Blizzard pet bar. Turning it off needs a reload to bring the Blizzard one back.', selfTag = 'BUI_PetBar', buttons = true, maxButtons = 10, rows = { hotkeys = true, cooldownText = true, hideEmpty = true, clickThrough = true } },
-	{ key = 'stance', title = 'Stance bar', icon = 'stance', description = 'Replaces the Blizzard stance and form bar. Turning it off needs a reload to bring the Blizzard one back.', selfTag = 'BUI_StanceBar', buttons = true, maxButtons = 10, countLabel = 'Max buttons, one per stance', rows = { hotkeys = true, cooldownText = true, clickThrough = true } },
-	{ key = 'vehicle', title = 'Vehicle exit', icon = 'exit', description = 'One button to leave a vehicle, land a taxi early or cancel possession. Only shows when it can act.', size = true, toggles = CLICK_THROUGH },
-	{ key = 'micro', title = 'Micro menu', icon = 'apps', description = 'The Blizzard micro buttons on a bar you control.', micro = true, toggles = CLICK_THROUGH },
-	{ key = 'bags', title = 'Bag bar', icon = 'bag', description = 'The Blizzard bag buttons on a bar you control.', scaleOnly = true, toggles = { { key = 'singleBag', label = 'Single bag' } } },
-	{ key = 'extra', title = 'Extra action', icon = 'sparkle', description = 'The Blizzard extra action and zone ability buttons on a bar you control. Turning it off needs a reload to bring the Blizzard one back.', scaleOnly = true, toggles = { { key = 'clickThrough', label = 'Click through' }, { key = 'blizzardArt', label = 'Blizzard art' } } },
+	{
+		key = 'pet', title = 'Pet bar', icon = 'paw', selfTag = 'BUI_PetBar', maxButtons = 10,
+		description = 'Replaces the Blizzard pet bar. Turning it off needs a reload to bring the Blizzard one back.',
+		summary = 'On or off, position, fill direction and layer',
+		switches = { 'showHotkey', 'hideEmptyButtons', 'clickThrough' },
+	},
+	{
+		key = 'stance', title = 'Stance bar', icon = 'stance', selfTag = 'BUI_StanceBar', maxButtons = 10,
+		description = 'Replaces the Blizzard stance and form bar. Turning it off needs a reload to bring the Blizzard one back.',
+		summary = 'On or off, position, fill direction and layer',
+		countLabel = 'Max buttons, one per stance',
+		switches = { 'showHotkey', 'clickThrough' },
+	},
+	{
+		key = 'vehicle', title = 'Vehicle exit', icon = 'exit',
+		description = 'One button to leave a vehicle, land a taxi early or cancel possession. Only shows when it can act.',
+		summary = 'On or off, position and layer',
+		toggles = { { key = 'clickThrough', label = 'Click through' } },
+	},
+	{
+		key = 'micro', title = 'Micro menu', icon = 'apps',
+		description = 'The Blizzard micro buttons on a bar you control.',
+		summary = 'On or off, position and layer',
+		toggles = { { key = 'clickThrough', label = 'Click through' } },
+	},
+	{
+		key = 'bags', title = 'Bag bar', icon = 'bag', scaleOnly = true,
+		description = 'The Blizzard bag buttons on a bar you control.',
+		summary = 'On or off, position, scale and layer',
+		toggles = { { key = 'singleBag', label = 'Single bag' } },
+	},
+	{
+		key = 'extra', title = 'Extra action', icon = 'sparkle', scaleOnly = true,
+		description = 'The Blizzard extra action and zone ability buttons on a bar you control. Turning it off needs a reload to bring the Blizzard one back.',
+		summary = 'On or off, position, scale and layer',
+		toggles = { { key = 'clickThrough', label = 'Click through' }, { key = 'blizzardArt', label = 'Blizzard art' } },
+	},
 }
 local EXTRA_BY_KEY = {}
 for _, extra in ipairs(EXTRA_BARS) do EXTRA_BY_KEY[extra.key] = extra end
 
-local selected = 'general'
-local preview
-
 local Kit = BUI.OptionsKit
 local Window, Repaint, Option, Toggle, Color = Kit.Window, Kit.Repaint, Kit.Option, Kit.Toggle, Kit.Color
 
-local function Settings()
-	return ActionBars.GetSettings()
+local selected = 'general'
+local preview
+
+-- 'bar3' is just bar 3 everywhere else
+local function BarKey(id)
+	return tonumber(id:match('^bar(%d+)$')) or id
 end
 
 local function RefreshPreview()
@@ -83,52 +117,47 @@ end
 local Apply = BUI.Dispatcher.NewDelayed(function()
 	ActionBars.Refresh()
 	RefreshPreview()
-end, 0.15)
+end, APPLY_DELAY)
 
-local applyByKey = {}
+local function NewBarApply(key)
+	return BUI.Dispatcher.NewDelayed(function()
+		ActionBars.RefreshOnly(key)
+		RefreshPreview()
+	end, APPLY_DELAY)
+end
+
+local barApplies = {}
+
 local function ApplyFor(key)
-	local apply = applyByKey[key]
-	if not apply then
-		apply = BUI.Dispatcher.NewDelayed(function()
-			ActionBars.RefreshOnly(key)
-			RefreshPreview()
-		end, 0.15)
-		applyByKey[key] = apply
-	end
-	return apply
+	barApplies[key] = barApplies[key] or NewBarApply(key)
+	return barApplies[key]
 end
 
-local function SelectedKey()
-	if selected == 'general' then return nil end
-	local index = selected:match('^bar(%d+)$')
-	return index and tonumber(index) or selected
+local function AddSwitch(board, db, key, label, tip, apply)
+	local option = Toggle(db, label, key, { onChange = apply })
+	board:AddSwitch(label, option.get, option.set, tip)
 end
 
-local function TextPlacement(db, prefix)
+local function TextPosition(db, prefix)
 	return Kit.Position({
 		Option(db, 'Anchor', prefix .. 'Anchor', { entries = BUI.C.ANCHOR_POINT_OPTIONS_SHORT }),
-		Kit.Pixels(Option(db, 'Horizontal', prefix .. 'OffsetX', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
-		Kit.Pixels(Option(db, 'Vertical', prefix .. 'OffsetY', { min = -TEXT_RANGE, max = TEXT_RANGE, step = 1 })),
+		Kit.Pixels(Option(db, 'Horizontal', prefix .. 'OffsetX', TEXT_OFFSET)),
+		Kit.Pixels(Option(db, 'Vertical', prefix .. 'OffsetY', TEXT_OFFSET)),
 	})
 end
 
-local function GeneralBoards(ui, parent, width)
-	local db = Settings()
-	local text = ui.Board(parent, width, {
-		stacked = true,
-		title = 'Button text',
-		description = 'The labels drawn on every button.',
-	})
-	for _, kind in ipairs(TEXT_KINDS) do
-		text:AddTools(kind.title, kind.description, {
-			{ icon = 'text', title = kind.title, options = {
-				Color(db, kind.title .. ' color', kind.key .. 'Color'),
-				Option(db, 'Size', kind.key .. 'FontSize', { min = 6, max = kind.sizeMax, step = 1 }),
+local function TextBoard(ui, parent, width, db)
+	local board = ui.Board(parent, width, { title = 'Button text', description = 'The labels drawn on every button.' })
+	for _, label in ipairs(LABELS) do
+		board:AddTools(label.title, label.description, {
+			{ icon = 'text', title = label.title, options = {
+				Color(db, label.title .. ' color', label.key .. 'Color'),
+				Option(db, 'Size', label.key .. 'FontSize', { min = 6, max = label.sizeMax, step = 1 }),
 			} },
-			TextPlacement(db, kind.key),
+			TextPosition(db, label.key),
 		}, Apply)
 	end
-	text:AddTools('Cooldown text', 'Countdown on a button on cooldown, each bar turns it on and sets its size', {
+	board:AddTools('Cooldown text', 'Countdown on a button on cooldown, each bar turns it on and sets its size', {
 		Color(db, 'Countdown color', 'cooldownColor'),
 		{ title = 'Cooldown text', options = {
 			Toggle(db, 'Decimals', 'showCooldownDecimals'),
@@ -136,58 +165,61 @@ local function GeneralBoards(ui, parent, width)
 			Option(db, 'Warning under seconds', 'cooldownThreshold', { min = 0, max = 10, step = 1 }),
 			Color(db, 'Warning color', 'cooldownThresholdColor'),
 		} },
-		TextPlacement(db, 'cooldown'),
+		TextPosition(db, 'cooldown'),
 	}, Apply)
-	text:AddTools('Item rank', 'Crafting quality badge on potions, flasks and other ranked items', {
+	board:AddTools('Item rank', 'Crafting quality badge on potions, flasks and other ranked items', {
 		{ title = 'Item rank', options = { Option(db, 'Size', 'itemRankSize', { min = 8, max = 48, step = 1 }) } },
-		TextPlacement(db, 'itemRank'),
+		TextPosition(db, 'itemRank'),
 		Toggle(db, nil, 'showItemRank'),
 	}, Apply)
+	return board
+end
 
-	local look = ui.Board(parent, width, {
-		stacked = true,
-		title = 'Buttons',
-		description = 'Borders, backgrounds and effects shared by every bar.',
-	})
-	look:AddTools('Border', 'Pixel outline around every button', {
+local function ResetIcon(tooltip, Reset)
+	return { icon = 'reset', tooltip = tooltip, onClick = function()
+		Reset()
+		Apply()
+		Repaint()
+	end }
+end
+
+local function PetColor(db)
+	return {
+		kind = 'swatch', tooltip = 'Active pet ability color',
+		get = function()
+			local chosen = db.petActiveColor or { Theme.GetAccent() }
+			return chosen[1], chosen[2], chosen[3], 1
+		end,
+		set = function(red, green, blue) db.petActiveColor = { red, green, blue, 1 } end,
+	}
+end
+
+local function LookBoard(ui, parent, width, db)
+	local board = ui.Board(parent, width, { title = 'Buttons', description = 'Borders, backgrounds and effects shared by every bar.' })
+	board:AddTools('Border', 'Pixel outline around every button', {
 		Color(db, 'Border color', 'borderColor'),
 		{ title = 'Border', options = { Option(db, 'Thickness', 'borderSize', { min = 1, max = 4, step = 1 }) } },
 	}, Apply)
-	look:AddTools('Active pet ability', 'Outline on pet abilities that are autocasting or set as the active mode, follows the accent until you pick a color', {
-		{ kind = 'swatch', tooltip = 'Active pet ability color',
-			get = function()
-				local chosen = db.petActiveColor
-				if chosen then return chosen[1], chosen[2], chosen[3], 1 end
-				local red, green, blue = Theme.GetAccent()
-				return red, green, blue, 1
-			end,
-			set = function(red, green, blue) db.petActiveColor = { red, green, blue, 1 } end },
-		{ icon = 'reset', tooltip = 'Follow the accent color again', onClick = function()
-			db.petActiveColor = false
-			Apply()
-			Repaint()
-		end },
+	board:AddTools('Active pet ability', 'Outline on pet abilities that are autocasting or set as the active mode, follows the accent until you pick a color', {
+		PetColor(db),
+		ResetIcon('Follow the accent color again', function() db.petActiveColor = false end),
 	}, Apply)
-	look:AddTools('Cooldown swipe', 'The dark sweep that drains while a cooldown runs', {
+	board:AddTools('Cooldown swipe', 'The dark sweep that drains while a cooldown runs', {
 		Color(db, 'Swipe color', 'swipeColor'),
 	}, Apply)
-	look:AddTools('Empty buttons', 'Background behind slots with nothing in them', {
+	board:AddTools('Empty buttons', 'Background behind slots with nothing in them', {
 		Color(db, 'Background color', 'emptyButtonColor'),
-		{ icon = 'reset', tooltip = 'Back to the default color', onClick = function()
-			db.emptyButtonColor = { EMPTY_BUTTON_DEFAULT[1], EMPTY_BUTTON_DEFAULT[2], EMPTY_BUTTON_DEFAULT[3], EMPTY_BUTTON_DEFAULT[4] }
-			Apply()
-			Repaint()
-		end },
+		ResetIcon('Back to the default color', function() db.emptyButtonColor = CopyTable(BUI.Defaults.profile.actionBars.emptyButtonColor) end),
 		Toggle(db, nil, 'emptyButtonBackground'),
 	}, Apply)
-	look:AddTools('Key presses', 'Flash a button while its keybind is held', {
+	board:AddTools('Key presses', 'Flash a button while its keybind is held', {
 		Color(db, 'Flash color', 'pressColor', { opacity = false }),
 		{ title = 'Key presses', options = { Option(db, 'Flash opacity %', 'pressOpacity', { min = 5, max = 100, step = 1 }) } },
 		Toggle(db, nil, 'showKeyPresses'),
 	}, Apply)
-	look:AddTools('Proc glow', 'Glow when a spell procs', {
+	board:AddTools('Proc glow', 'Glow when a spell procs', {
 		Color(db, 'Glow tint', 'procGlowColor', { opacity = false }),
-		{ entries = GLOW_STYLES, width = MENU_WIDTH, get = function() return db.procGlowStyle end, set = function(value) db.procGlowStyle = value end },
+		Kit.Menu(db, 'procGlowStyle', GLOW_STYLES),
 		{ title = 'Proc glow', options = {
 			Option(db, 'Speed %', 'procGlowSpeed', { min = 25, max = 400, step = 25 }),
 			Option(db, 'Lines, pixel style', 'procGlowLines', { min = 4, max = 16, step = 1 }),
@@ -195,93 +227,105 @@ local function GeneralBoards(ui, parent, width)
 		} },
 		Toggle(db, nil, 'procGlow'),
 	}, Apply)
-	look:AddSwitch('Cast animation', function() return db.castAnimation == true end, function(value)
-		db.castAnimation = value
-		Apply()
-	end, 'The Blizzard fill sweep and burst while a spell casts or channels')
-	look:AddSwitch('Assisted combat', function() return db.showAssistedCombat == true end, function(value)
-		db.showAssistedCombat = value
-		Apply()
-	end, 'The Blizzard rotation helper markers on the buttons')
-	look:AddSwitch('Hide the micro menu', function() return db.microBar.hidden == true end, function(value)
-		db.microBar.hidden = value
-		Apply()
-	end, 'Remove the Blizzard micro buttons entirely instead of carrying them on the Micro menu bar')
-	look:AddSwitch('Hide the bag bar', function() return db.bagBar.hidden == true end, function(value)
-		db.bagBar.hidden = value
-		Apply()
-	end, 'Remove the Blizzard bag buttons entirely instead of carrying them on the Bag bar')
+	AddSwitch(board, db, 'castAnimation', 'Cast animation', 'The Blizzard fill sweep and burst while a spell casts or channels', Apply)
+	AddSwitch(board, db, 'showAssistedCombat', 'Assisted combat', 'The Blizzard rotation helper markers on the buttons', Apply)
+	AddSwitch(board, db.microBar, 'hidden', 'Hide the micro menu', 'Remove the Blizzard micro buttons entirely instead of carrying them on the Micro menu bar', Apply)
+	AddSwitch(board, db.bagBar, 'hidden', 'Hide the bag bar', 'Remove the Blizzard bag buttons entirely instead of carrying them on the Bag bar', Apply)
+	return board
+end
 
-	local control = ui.Board(parent, width, {
-		stacked = true,
-		title = 'Keybinds and moving',
-		description = 'Binding keys, locking spells in place and dragging bars around.',
-	})
-	control:AddTools('Keybind mode', 'Hover any button and press a key or mouse button to bind it, Escape clears it. Also /bui keybind', {
+local function ControlBoard(ui, parent, width, db)
+	local board = ui.Board(parent, width, { title = 'Keybinds and moving', description = 'Binding keys, locking spells in place and dragging bars around.' })
+	board:AddTools('Keybind mode', 'Hover any button and press a key or mouse button to bind it, Escape clears it. Also /bui keybind', {
 		{ text = 'Start', onClick = ActionBars.ToggleKeybindMode },
 	})
-	control:AddTools('Lock buttons', 'Spells only leave a button while the pick-up key is held', {
+	board:AddTools('Lock buttons', 'Spells only leave a button while the pick-up key is held', {
 		{ title = 'Lock buttons', options = { Option(db, 'Pick-up key', 'pickupKey', { entries = PICKUP_KEYS }) } },
 		Toggle(db, nil, 'lockButtons'),
 	}, Apply)
-	control:AddTools('Unlock bars', 'Drag handles on every bar. Bars snap to each other and the screen edges, hold Shift to drag freely', {
+	board:AddTools('Unlock bars', 'Drag handles on every bar. Bars snap to each other and the screen edges, hold Shift to drag freely', {
 		{ title = 'Moving bars', options = {
 			Toggle(db, 'Snap while dragging', 'snapBars'),
 			Option(db, 'Snap gap in pixels', 'snapGap', { min = 0, max = 12, step = 1 }),
 		} },
 		{ get = ActionBars.MoversUnlocked, set = ActionBars.SetMoversUnlocked },
 	})
-	return { text, look, control }
+	return board
 end
 
-local function BarRows(ui, board, key, title, db, spec)
+local function BarTools(key, db, bar)
+	local options = { Option(db, 'Layer', 'frameStrata', { entries = BUI.C.STRATA_OPTIONS }) }
+	if bar.maxButtons then table.insert(options, 1, Option(db, 'Fill from', 'growth', { entries = GROWTHS })) end
+	for _, toggle in ipairs(bar.toggles or {}) do table.insert(options, Toggle(db, toggle.label, toggle.key)) end
+
+	local tools = {
+		BUI.PositionTool(db, { selfTag = bar.selfTag }),
+		{ title = bar.title, options = options },
+		Kit.Eye('Unlock to drag it', function() return ActionBars.BarUnlocked(key) end, function(value) ActionBars.SetBarUnlocked(key, value) end),
+		Toggle(db, nil, 'enabled'),
+	}
+	if bar.scaleOnly then
+		table.insert(tools, 2, { icon = 'resize', title = bar.title, options = { Option(db, 'Scale %', 'scale', BAR_SCALE) } })
+	end
+	return tools
+end
+
+local function AddButtonsRow(board, db, bar, apply)
+	board:AddTools('Buttons', 'How many, how big and how they are spaced, height 0 keeps buttons square', {
+		{ title = bar.title, options = {
+			Option(db, bar.countLabel or 'Buttons', 'buttonCount', { min = 1, max = bar.maxButtons, step = 1 }),
+			Option(db, 'Per row', 'buttonsPerRow', { min = 1, max = bar.maxButtons, step = 1 }),
+		} },
+		{ icon = 'resize', title = bar.title, options = {
+			Option(db, 'Button size', 'buttonSize', { min = 20, max = 64, step = 1 }),
+			Option(db, 'Height', 'buttonHeight', { min = 0, max = 64, step = 1 }),
+			Option(db, 'Spacing', 'spacing', { min = 0, max = 16, step = 1 }),
+			Option(db, 'Scale %', 'scale', BAR_SCALE),
+		} },
+	}, apply)
+end
+
+local function AddVehicleRow(board, db, bar, apply)
+	board:AddTools('Size', 'Button size and overall scale', {
+		{ icon = 'resize', title = bar.title, options = {
+			Option(db, 'Button size', 'buttonSize', { min = 24, max = 80, step = 1 }),
+			Option(db, 'Scale %', 'scale', BAR_SCALE),
+		} },
+	}, apply)
+end
+
+local function AddMicroRow(board, db, bar, apply)
+	board:AddTools('Arrangement', 'Buttons per row, spacing and scale, or a vertical stack', {
+		{ icon = 'resize', title = bar.title, options = {
+			Option(db, 'Per row', 'buttonsPerRow', { min = 1, max = MICRO.count, step = 1 }),
+			Option(db, 'Spacing', 'spacing', { min = -3, max = 12, step = 1 }),
+			Option(db, 'Scale %', 'scale', BAR_SCALE),
+			Toggle(db, 'Vertical', 'vertical'),
+		} },
+	}, apply)
+end
+
+local function AddPagingRow(board, db, description, apply)
+	board:AddTools('Page switching', description, {
+		{ title = 'Modifier pages', options = {
+			Option(db.modifierPages, 'Ctrl page', 'ctrl', { entries = MODIFIER_PAGES }),
+			Option(db.modifierPages, 'Alt page', 'alt', { entries = MODIFIER_PAGES }),
+			Option(db.modifierPages, 'Shift page', 'shift', { entries = MODIFIER_PAGES }),
+		} },
+		Toggle(db, nil, 'pagingEnabled'),
+	}, apply)
+end
+
+local function BarBoard(ui, parent, width, key, db, bar)
 	local apply = ApplyFor(key)
-	local position = BUI.PositionTool(db, { selfTag = spec.selfTag })
-	local layering = { Option(db, 'Layer', 'frameStrata', { entries = BUI.C.STRATA_OPTIONS }) }
-	if spec.fill then table.insert(layering, 1, Option(db, 'Fill from', 'growth', { entries = GROWTHS })) end
-	if spec.toggles then
-		for _, toggle in ipairs(spec.toggles) do layering[#layering + 1] = Toggle(db, toggle.label, toggle.key) end
-	end
-	local tools = { position }
-	if spec.scaleOnly then
-		tools[#tools + 1] = { icon = 'resize', title = title, options = { Option(db, 'Scale %', 'scale', { min = 50, max = 200, step = 1 }) } }
-	end
-	tools[#tools + 1] = { title = title, options = layering }
-	tools[#tools + 1] = { icon = 'eye', tooltip = 'Unlock to drag it', get = function() return ActionBars.BarUnlocked(key) end, set = function(value)
-		ActionBars.SetBarUnlocked(key, value)
-		Repaint()
-	end }
-	tools[#tools + 1] = Toggle(db, nil, 'enabled')
-	board:AddTools(title, spec.description, tools, apply)
-	if spec.buttons then
-		board:AddTools('Buttons', 'How many, how big and how they are spaced, height 0 keeps buttons square', {
-			{ title = title, options = {
-				Option(db, spec.countLabel or 'Buttons', 'buttonCount', { min = 1, max = spec.maxButtons, step = 1 }),
-				Option(db, 'Per row', 'buttonsPerRow', { min = 1, max = spec.maxButtons, step = 1 }),
-			} },
-			{ icon = 'resize', title = title, options = {
-				Option(db, 'Button size', 'buttonSize', { min = 20, max = 64, step = 1 }),
-				Option(db, 'Height', 'buttonHeight', { min = 0, max = 64, step = 1 }),
-				Option(db, 'Spacing', 'spacing', { min = 0, max = 16, step = 1 }),
-				Option(db, 'Scale %', 'scale', { min = 50, max = 200, step = 1 }),
-			} },
-		}, apply)
-	elseif spec.size then
-		board:AddTools('Size', 'Button size and overall scale', {
-			{ icon = 'resize', title = title, options = {
-				Option(db, 'Button size', 'buttonSize', { min = 24, max = 80, step = 1 }),
-				Option(db, 'Scale %', 'scale', { min = 50, max = 200, step = 1 }),
-			} },
-		}, apply)
-	elseif spec.micro then
-		board:AddTools('Arrangement', 'Buttons per row, spacing and scale, or a vertical stack', {
-			{ icon = 'resize', title = title, options = {
-				Option(db, 'Per row', 'buttonsPerRow', { min = 1, max = MICRO_COUNT, step = 1 }),
-				Option(db, 'Spacing', 'spacing', { min = -3, max = 12, step = 1 }),
-				Option(db, 'Scale %', 'scale', { min = 50, max = 200, step = 1 }),
-				Toggle(db, 'Vertical', 'vertical'),
-			} },
-		}, apply)
+	local board = ui.Board(parent, width, { title = bar.title, description = bar.description })
+	board:AddTools(bar.title, bar.summary, BarTools(key, db, bar), apply)
+	if bar.maxButtons then
+		AddButtonsRow(board, db, bar, apply)
+	elseif key == 'vehicle' then
+		AddVehicleRow(board, db, bar, apply)
+	elseif key == 'micro' then
+		AddMicroRow(board, db, bar, apply)
 	end
 	board:AddTools('Mouseover fade', 'Fade the bar out until the cursor is over it', {
 		{ title = 'Mouseover fade', options = {
@@ -291,347 +335,303 @@ local function BarRows(ui, board, key, title, db, spec)
 		} },
 		Toggle(db, nil, 'fadeEnabled'),
 	}, apply)
-	if spec.paging then
-		local pages = {}
-		for _, modifier in ipairs(MODIFIERS) do
-			pages[#pages + 1] = Option(db.modifierPages, modifier.label, modifier.key, { entries = MODIFIER_PAGES })
-		end
-		board:AddTools('Page switching', spec.paging, {
-			{ title = 'Modifier pages', options = pages },
-			Toggle(db, nil, 'pagingEnabled'),
-		}, apply)
-	end
-end
-
-local function ButtonsBoard(ui, parent, width, key, db, rows)
-	local apply = ApplyFor(key)
-	local board = ui.Board(parent, width, {
-		stacked = true,
-		title = 'Buttons',
-		description = 'What the buttons on this bar show.',
-	})
-	local function Cell(label, key, tip)
-		board:AddSwitch(label, function() return db[key] == true end, function(value)
-			db[key] = value
-			apply()
-		end, tip)
-	end
-	if rows.hotkeys then Cell('Hotkeys', 'showHotkey', 'Keybind labels on this bar') end
-	if rows.macroText then Cell('Macro text', 'showMacroText', 'Macro and spell names on this bar') end
-	if rows.hideEmpty then Cell('Hide empty buttons', 'hideEmptyButtons', 'Collapse slots with nothing in them') end
-	if rows.clickThrough then Cell('Click through', 'clickThrough', 'Clicks pass through this bar, keybinds and tooltips still work') end
-	if rows.cooldownText then
-		board:AddTools('Cooldown text', 'Countdown numbers on this bar', {
-			{ icon = 'text', title = 'Cooldown text', options = { Option(db, 'Text size', 'cooldownFontSize', { min = 8, max = 24, step = 1 }) } },
-			Toggle(db, nil, 'showCooldownText'),
-		}, apply)
-	end
+	if bar.paging then AddPagingRow(board, db, bar.paging, apply) end
 	return board
 end
 
-local function ActionBarBoards(ui, parent, width, index)
-	local db = Settings().bars[index]
-	local title = 'Bar ' .. index
-	local board = ui.Board(parent, width, {
-		stacked = true,
-		title = title,
-		description = 'Its keybinds follow the matching Blizzard bar, which is hidden while this is on. Turning it off needs a reload to bring the Blizzard one back.',
-	})
-	BarRows(ui, board, index, title, db, {
-		selfTag = 'BUI_ActionBar' .. index,
-		fill = true,
-		buttons = true,
-		maxButtons = 12,
-		description = 'On or off, position, fill direction and layer',
-		paging = index == 1 and 'Vehicles, stances, possession and the page arrows swap what this bar shows' or 'Stances, possession and the modifier pages swap what this bar shows',
-	})
-	return { board, ButtonsBoard(ui, parent, width, index, db, ACTION_BAR_ROWS) }
+local function ButtonsBoard(ui, parent, width, key, db, switches)
+	local apply = ApplyFor(key)
+	local board = ui.Board(parent, width, { title = 'Buttons', description = 'What the buttons on this bar show.' })
+	for _, setting in ipairs(switches) do
+		local switch = BUTTON_SWITCHES[setting]
+		AddSwitch(board, db, setting, switch.label, switch.tip, apply)
+	end
+	board:AddTools('Cooldown text', 'Countdown numbers on this bar', {
+		{ icon = 'text', title = 'Cooldown text', options = { Option(db, 'Text size', 'cooldownFontSize', { min = 8, max = 24, step = 1 }) } },
+		Toggle(db, nil, 'showCooldownText'),
+	}, apply)
+	return board
 end
 
-local function ExtraBoards(ui, parent, width, extra)
-	local db = ActionBars.GetBarSettings(extra.key)
-	local board = ui.Board(parent, width, {
-		stacked = true,
-		title = extra.title,
-		description = extra.description,
-	})
-	BarRows(ui, board, extra.key, extra.title, db, {
-		selfTag = extra.selfTag,
-		fill = extra.buttons,
-		buttons = extra.buttons,
-		maxButtons = extra.maxButtons,
-		countLabel = extra.countLabel,
-		size = extra.size,
-		micro = extra.micro,
-		scaleOnly = extra.scaleOnly,
-		toggles = extra.toggles,
-		description = extra.scaleOnly and 'On or off, position, scale and layer' or extra.buttons and 'On or off, position, fill direction and layer' or 'On or off, position and layer',
-	})
-	if not extra.rows then return { board } end
-	return { board, ButtonsBoard(ui, parent, width, extra.key, db, extra.rows) }
+local function NumberedBar(index)
+	return {
+		title = 'Bar ' .. index,
+		description = 'Its keybinds follow the matching Blizzard bar, which is hidden while this is on. Turning it off needs a reload to bring the Blizzard one back.',
+		summary = 'On or off, position, fill direction and layer',
+		selfTag = 'BUI_ActionBar' .. index,
+		maxButtons = 12,
+		switches = NUMBERED_SWITCHES,
+		paging = index == 1 and 'Vehicles, stances, possession and the page arrows swap what this bar shows'
+			or 'Stances, possession and the modifier pages swap what this bar shows',
+	}
+end
+
+local function Panes(ui, _, parent, width, item)
+	if item.id == 'general' then
+		local settings = ActionBars.GetSettings()
+		return { TextBoard(ui, parent, width, settings), LookBoard(ui, parent, width, settings), ControlBoard(ui, parent, width, settings) }
+	end
+
+	local key = BarKey(item.id)
+	local db = ActionBars.GetBarSettings(key)
+	local bar = EXTRA_BY_KEY[key] or NumberedBar(key)
+	local boards = { BarBoard(ui, parent, width, key, db, bar) }
+	if bar.switches then boards[2] = ButtonsBoard(ui, parent, width, key, db, bar.switches) end
+	return boards
 end
 
 local function MicroButtons()
-	local list = {}
+	local buttons = {}
 	for _, child in ipairs({ MicroMenu:GetChildren() }) do
-		if child.layoutIndex and child:IsShown() then list[#list + 1] = child end
+		if child.layoutIndex and child:IsShown() then table.insert(buttons, child) end
 	end
-	table.sort(list, function(left, right) return left.layoutIndex < right.layoutIndex end)
-	return list
+	table.sort(buttons, function(first, second) return first.layoutIndex < second.layoutIndex end)
+	return buttons
 end
 
 local function BagButtons()
-	local list = {}
+	local buttons = {}
 	local names = ActionBars.BAG_BUTTON_NAMES
 	for index = #names, 1, -1 do
 		local button = _G[names[index]]
-		if button:IsShown() then list[#list + 1] = button end
+		if button:IsShown() then table.insert(buttons, button) end
 	end
-	return list
+	return buttons
 end
 
-local function LiveButtons(key)
-	if key == 'micro' then return MicroButtons() end
-	if key == 'bags' then return BagButtons() end
+-- a bar that was never on has no frame yet
+local function BarButtons(key)
 	local bar = ActionBars.bars[key]
-	if not bar then return nil end
-	local list = {}
-	for _, button in ipairs(bar.buttons) do
-		if button:IsShown() then list[#list + 1] = button end
+	local buttons = {}
+	for _, button in ipairs(bar and bar.buttons or {}) do
+		if button:IsShown() then table.insert(buttons, button) end
 	end
-	return list
+	return buttons
 end
 
-local function PreviewItems(key, db)
-	local scale = db.scale / 100
-	local live = LiveButtons(key)
-	if key == 'micro' or key == 'bags' then
-		local items = {}
-		local fallbackWidth = key == 'micro' and MICRO_WIDTH or BAG_SIZE
-		local fallbackHeight = key == 'micro' and MICRO_HEIGHT or BAG_SIZE
-		local count = #live > 0 and #live or (key == 'micro' and MICRO_COUNT or BAG_COUNT)
-		for index = 1, count do
-			local real = live[index]
-			local width, height = fallbackWidth, fallbackHeight
-			if real then width, height = real:GetSize() end
-			items[index] = { real = real, width = width, height = height }
-		end
-		local perRow = key == 'micro' and db.buttonsPerRow or count
-		if key == 'micro' and db.vertical then perRow = 1 end
-		local spacing = key == 'micro' and (MICRO_OVERLAP + db.spacing) or BAG_GAP
-		return { items = items, perRow = perRow, spacing = spacing, scale = scale, plain = true }
-	end
-	local count = db.buttonCount
-	if key == 'stance' then
-		local forms = GetNumShapeshiftForms()
-		if forms > 0 then count = math.min(count, forms) end
-	end
-	if live and #live > 0 then count = #live end
-	count = math.max(1, count)
+local function BlizzardItems(live, count, width, height)
 	local items = {}
-	for index = 1, count do
-		items[index] = { real = live and live[index], width = db.buttonSize, height = db.buttonSize }
+	for index = 1, #live > 0 and #live or count do
+		local item = { real = live[index], width = width, height = height }
+		if item.real then item.width, item.height = item.real:GetSize() end
+		items[index] = item
 	end
-	return { items = items, perRow = db.buttonsPerRow, spacing = db.spacing, scale = scale, hotkeys = db.showHotkey, macro = db.showMacroText }
+	return items
 end
 
-local function CreateMock(stage)
-	local mock = CreateFrame('Frame', nil, stage)
-	local fill = mock:CreateTexture(nil, 'BACKGROUND')
-	fill:SetAllPoints()
-	fill:SetTexture(BUI.C.FALLBACK_TEXTURE)
-	local icon = mock:CreateTexture(nil, 'ARTWORK')
-	icon:SetAllPoints()
-	local font = BUI.GetAddonFont()
-	local hotkey = mock:CreateFontString(nil, 'OVERLAY')
-	local count = mock:CreateFontString(nil, 'OVERLAY')
-	local macro = mock:CreateFontString(nil, 'OVERLAY')
-	for _, fontString in ipairs({ hotkey, count, macro }) do
-		Pixel.ApplyFont(fontString, PREVIEW_MIN_FONT, font, 'OUTLINE')
+local function BarItems(key, db)
+	local live = BarButtons(key)
+	local count = db.buttonCount
+	local forms = key == 'stance' and GetNumShapeshiftForms() or 0
+	if #live > 0 then
+		count = #live
+	elseif forms > 0 then
+		count = math.min(count, forms)
 	end
-	mock.fill, mock.icon, mock.hotkey, mock.count, mock.macro = fill, icon, hotkey, count, macro
+
+	local items = {}
+	for index = 1, count do items[index] = { real = live[index], width = db.buttonSize, height = db.buttonSize } end
+	return items
+end
+
+-- what's on the bar, how many go in a row and the gap between them
+local function PreviewItems(key, db)
+	if key == 'micro' then
+		return BlizzardItems(MicroButtons(), MICRO.count, MICRO.width, MICRO.height), db.vertical and 1 or db.buttonsPerRow, MICRO.overlap + db.spacing
+	elseif key == 'bags' then
+		local items = BlizzardItems(BagButtons(), BAG.count, BAG.size, BAG.size)
+		return items, #items, BAG.gap
+	end
+	return BarItems(key, db), db.buttonsPerRow, db.spacing
+end
+
+local function Rows(items, perRow, spacing)
+	local rows = {}
+	local width, height = 0, -spacing
+	for index, item in ipairs(items) do
+		local number = math.ceil(index / perRow)
+		rows[number] = rows[number] or { width = -spacing, height = 0 }
+		local row = rows[number]
+		table.insert(row, item)
+		row.width = row.width + spacing + item.width
+		row.height = math.max(row.height, item.height)
+	end
+	for _, row in ipairs(rows) do
+		width = math.max(width, row.width)
+		height = height + spacing + row.height
+	end
+	return rows, width, height
+end
+
+local function NewMock(stage)
+	local mock = CreateFrame('Frame', nil, stage)
+	mock.fill = mock:CreateTexture(nil, 'BACKGROUND')
+	mock.fill:SetAllPoints()
+	mock.fill:SetTexture(BUI.C.FALLBACK_TEXTURE)
+	mock.icon = mock:CreateTexture(nil, 'ARTWORK')
+	mock.icon:SetAllPoints()
+	for _, label in ipairs(LABELS) do
+		mock[label.key] = mock:CreateFontString(nil, 'OVERLAY')
+		Pixel.ApplyFont(mock[label.key], PREVIEW.minFont, BUI.GetAddonFont(), 'OUTLINE')
+	end
 	return mock
 end
 
-local function PlaceText(fontString, mock, db, prefix, scale, text)
-	fontString:ClearAllPoints()
-	Pixel.ApplyFont(fontString, math.max(PREVIEW_MIN_FONT, db[prefix .. 'FontSize'] * scale), BUI.GetAddonFont(), 'OUTLINE')
-	local anchor = db[prefix .. 'Anchor']
-	fontString:SetPoint(anchor, mock, anchor, db[prefix .. 'OffsetX'] * scale, db[prefix .. 'OffsetY'] * scale)
-	local color = db[prefix .. 'Color']
-	fontString:SetTextColor(color[1], color[2], color[3], color[4])
-	fontString:SetText(text)
+local function CopyArt(icon, texture)
+	local atlas = texture:GetAtlas()
+	if atlas then
+		icon:SetAtlas(atlas)
+	else
+		icon:SetTexture(texture:GetTexture())
+	end
+	icon:SetTexCoord(texture:GetTexCoord())
+	icon:SetVertexColor(texture:GetVertexColor())
 end
 
-local function TextOf(fontString, show)
-	if not show or not fontString then return '' end
-	return fontString:GetText()
+-- micro buttons have no icon, just a normal texture and a greyed out one
+local function ArtOf(button)
+	if button.icon then return button.icon end
+	return not button:IsEnabled() and button:GetDisabledTexture() or button:GetNormalTexture()
 end
 
-local function MirrorArt(mock, real)
-	local portrait = real and real.Portrait
+local function MirrorArt(mock, button)
+	local portrait = button.Portrait
 	if portrait and portrait:IsShown() then
 		SetPortraitTexture(mock.icon, 'player')
 		mock.icon:SetTexCoord(portrait:GetTexCoord())
 		mock.icon:SetVertexColor(portrait:GetVertexColor())
-		mock.icon:Show()
 		return true
 	end
-	local texture = real and real.icon
-	if real and not texture then
-		texture = real:GetNormalTexture()
-		if not real:IsEnabled() and real:GetDisabledTexture() then
-			texture = real:GetDisabledTexture()
-		end
-	end
-	if not texture then return false end
-	local atlas = texture:GetAtlas()
-	if atlas then
-		mock.icon:SetAtlas(atlas)
-	else
-		mock.icon:SetTexture(texture:GetTexture())
-	end
-	mock.icon:SetTexCoord(texture:GetTexCoord())
-	mock.icon:SetVertexColor(texture:GetVertexColor())
-	mock.icon:Show()
-	return true
+
+	local art = ArtOf(button)
+	if art then CopyArt(mock.icon, art) end
+	return art ~= nil
 end
 
-local function MirrorItem(mock, item, spec, db, scale)
-	local real = item.real
-	mock.hotkey:SetText('')
-	mock.count:SetText('')
-	mock.macro:SetText('')
-	if spec.plain then
+local function MirrorBlizzard(mock, button)
+	local hasArt = button ~= nil and MirrorArt(mock, button)
+	mock.icon:SetShown(hasArt)
+	mock.fill:SetShown(not hasArt)
+	if hasArt then
 		Pixel.HideBorder(mock)
-		if MirrorArt(mock, real) then
-			mock.fill:Hide()
-		else
-			mock.icon:Hide()
-			mock.fill:Show()
-			mock.fill:SetVertexColor(unpack(MOCK_PLAIN_FILL))
-			local border = Theme.border.light
-			Pixel.ApplyBorder(mock, 1, border[1], border[2], border[3], border[4])
-		end
-		return
+	else
+		mock.fill:SetVertexColor(unpack(MOCK_PLAIN_FILL))
+		Pixel.ApplyBorder(mock, 1, unpack(Theme.border.light))
 	end
-	local hasAction = real ~= nil and real:HasAction()
-	mock.fill:Show()
-	if hasAction and MirrorArt(mock, real) then
+end
+
+local function LabelText(button, label, db)
+	local region = button[label.region]
+	if not region or label.shownBy and not db[label.shownBy] then return '' end
+	return region:GetText()
+end
+
+local function MirrorLabel(mock, label, settings, scale, text)
+	local prefix = label.key
+	local fontString = mock[prefix]
+	local anchor = settings[prefix .. 'Anchor']
+	Pixel.ApplyFont(fontString, math.max(PREVIEW.minFont, settings[prefix .. 'FontSize'] * scale), BUI.GetAddonFont(), 'OUTLINE')
+	fontString:ClearAllPoints()
+	fontString:SetPoint(anchor, mock, anchor, settings[prefix .. 'OffsetX'] * scale, settings[prefix .. 'OffsetY'] * scale)
+	fontString:SetTextColor(unpack(settings[prefix .. 'Color']))
+	fontString:SetText(text)
+end
+
+local function MirrorButton(mock, button, db, scale)
+	local settings = ActionBars.GetSettings()
+	local hasAction = button ~= nil and button:HasAction()
+	local hasArt = hasAction and MirrorArt(mock, button)
+	mock.icon:SetShown(hasArt)
+	if button and not hasArt then
+		mock.fill:SetVertexColor(ActionBars.EmptyButtonColor())
+	else
 		mock.fill:SetVertexColor(unpack(MOCK_FILL))
-	else
-		mock.icon:Hide()
-		if real then
-			mock.fill:SetVertexColor(ActionBars.EmptyButtonColor())
-		else
-			mock.fill:SetVertexColor(unpack(MOCK_FILL))
-		end
 	end
-	if hasAction or db.emptyButtonBackground or not real then
-		local borderColor = db.borderColor
-		Pixel.ApplyBorder(mock, db.borderSize, borderColor[1], borderColor[2], borderColor[3], borderColor[4])
+	mock.fill:Show()
+
+	if hasAction or not button or settings.emptyButtonBackground then
+		Pixel.ApplyBorder(mock, settings.borderSize, unpack(settings.borderColor))
 	else
 		Pixel.HideBorder(mock)
 	end
-	if real then
-		PlaceText(mock.hotkey, mock, db, 'hotkey', scale, TextOf(real.HotKey, spec.hotkeys))
-		PlaceText(mock.count, mock, db, 'count', scale, TextOf(real.Count, true))
-		PlaceText(mock.macro, mock, db, 'macro', scale, TextOf(real.Name, spec.macro))
+	if not button then return end
+	for _, label in ipairs(LABELS) do MirrorLabel(mock, label, settings, scale, LabelText(button, label, db)) end
+end
+
+local function FillStage(band, stage, mocks, key, db)
+	local items, perRow, spacing = PreviewItems(key, db)
+	local rows, width, height = Rows(items, perRow, spacing)
+	local room = PREVIEW.pad * 2
+	local scale = math.min(db.scale / 100, (band:GetWidth() - room) / width, (PREVIEW.height - room) / height)
+	local isBlizzard = key == 'micro' or key == 'bags'
+	stage:SetSize(width * scale, height * scale)
+
+	local used, y = 0, 0
+	for _, row in ipairs(rows) do
+		local x = 0
+		for _, item in ipairs(row) do
+			used = used + 1
+			mocks[used] = mocks[used] or NewMock(stage)
+			local mock = mocks[used]
+			mock:SetSize(item.width * scale, item.height * scale)
+			mock:SetPoint('TOPLEFT', x * scale, -(y + (row.height - item.height) / 2) * scale)
+			for _, label in ipairs(LABELS) do mock[label.key]:SetText('') end
+			if isBlizzard then
+				MirrorBlizzard(mock, item.real)
+			else
+				MirrorButton(mock, item.real, db, scale)
+			end
+			mock:Show()
+			x = x + item.width + spacing
+		end
+		y = y + row.height + spacing
 	end
+	for index = used + 1, #mocks do mocks[index]:Hide() end
 end
 
 local function BuildPreview(band, kit)
 	local stage = CreateFrame('Frame', nil, band)
 	stage:SetPoint('CENTER')
 	stage:SetSize(1, 1)
-	local mocks = {}
 	local note = kit.Text(band, 'Pick a bar from the rail to see it here', 12, 'muted')
 	note:SetPoint('CENTER')
+	local mocks = {}
 	local ticker
 
 	function band:Update()
-		local key = SelectedKey()
-		local db = key and ActionBars.GetBarSettings(key)
+		local key = BarKey(selected)
+		-- the general page has no bar
+		local db = ActionBars.GetBarSettings(key)
 		note:SetShown(not db)
 		stage:SetShown(db ~= nil)
-		if not db then return end
-		local settings = Settings()
-		local spec = PreviewItems(key, db)
-		local items = spec.items
-		local perRow = math.max(1, math.min(spec.perRow, #items))
-		local rows = {}
-		for index, item in ipairs(items) do
-			local rowIndex = math.floor((index - 1) / perRow) + 1
-			local row = rows[rowIndex]
-			if not row then
-				row = { width = 0, height = 0, items = {} }
-				rows[rowIndex] = row
-			end
-			row.items[#row.items + 1] = item
-			row.width = row.width + item.width + (#row.items > 1 and spec.spacing or 0)
-			row.height = math.max(row.height, item.height)
-		end
-		local totalWidth, totalHeight = 0, 0
-		for rowIndex, row in ipairs(rows) do
-			totalWidth = math.max(totalWidth, row.width)
-			totalHeight = totalHeight + row.height + (rowIndex > 1 and spec.spacing or 0)
-		end
-		local available = self:GetWidth() - PREVIEW_PAD * 2
-		local fit = math.min(1, available / (totalWidth * spec.scale), (PREVIEW_HEIGHT - PREVIEW_PAD * 2) / (totalHeight * spec.scale))
-		local scale = spec.scale * fit
-		stage:SetSize(math.max(1, totalWidth * scale), math.max(1, totalHeight * scale))
-		local mockIndex, y = 0, 0
-		for rowIndex, row in ipairs(rows) do
-			local x = 0
-			for _, item in ipairs(row.items) do
-				mockIndex = mockIndex + 1
-				local mock = mocks[mockIndex]
-				if not mock then
-					mock = CreateMock(stage)
-					mocks[mockIndex] = mock
-				end
-				local offsetY = (row.height - item.height) / 2
-				mock:SetSize(item.width * scale, item.height * scale)
-				mock:ClearAllPoints()
-				mock:SetPoint('TOPLEFT', stage, 'TOPLEFT', x * scale, -(y + offsetY) * scale)
-				MirrorItem(mock, item, spec, settings, scale)
-				mock:Show()
-				x = x + item.width + spec.spacing
-			end
-			y = y + row.height + (rowIndex < #rows and spec.spacing or 0)
-		end
-		for index = mockIndex + 1, #mocks do mocks[index]:Hide() end
+		if db then FillStage(band, stage, mocks, key, db) end
 	end
-	band:HookScript('OnShow', function(self)
-		self:Update()
-		ticker = C_Timer.NewTicker(PREVIEW_TICK, function() self:Update() end)
+
+	band:HookScript('OnShow', function()
+		band:Update()
+		ticker = C_Timer.NewTicker(PREVIEW.tick, function() band:Update() end)
 	end)
 	band:HookScript('OnHide', function()
-		if ticker then
-			ticker:Cancel()
-			ticker = nil
-		end
+		if ticker then ticker:Cancel() end
+		ticker = nil
 	end)
-	return band
+	preview = band
 end
 
-local function Panes(ui, _, parent, width, item)
-	if item.id == 'general' then return GeneralBoards(ui, parent, width) end
-	local extra = EXTRA_BY_KEY[item.id]
-	if extra then return ExtraBoards(ui, parent, width, extra) end
-	return ActionBarBoards(ui, parent, width, tonumber(item.id:match('%d+')))
+local function RailGroups()
+	local bars, extras = {}, {}
+	for index = 1, ActionBars.BAR_COUNT do bars[index] = { id = 'bar' .. index, label = 'Bar ' .. index, icon = 'key' .. index } end
+	for index, extra in ipairs(EXTRA_BARS) do extras[index] = { id = extra.key, label = extra.title, icon = extra.icon } end
+	return {
+		{ title = 'Settings', items = { { id = 'general', label = 'General', icon = 'cog' } } },
+		{ title = 'Bars', items = bars },
+		{ title = 'Other bars', items = extras },
+	}
 end
 
-local RAIL_BARS, RAIL_EXTRAS = {}, {}
-for index = 1, ActionBars.BAR_COUNT do
-	RAIL_BARS[index] = { id = 'bar' .. index, label = 'Bar ' .. index, icon = 'key' .. index }
+local function IsOn()
+	return BUI.IsModuleEnabled('actionBars')
 end
-for _, extra in ipairs(EXTRA_BARS) do RAIL_EXTRAS[#RAIL_EXTRAS + 1] = { id = extra.key, label = extra.title, icon = extra.icon } end
-local RAIL_GROUPS = {
-	{ title = 'Settings', items = { { id = 'general', label = 'General', icon = 'cog' } } },
-	{ title = 'Bars', items = RAIL_BARS },
-	{ title = 'Other bars', items = RAIL_EXTRAS },
-}
 
 BUI.PageEngine.RegisterPage('actionbars', {
 	title = 'Action Bars',
@@ -639,30 +639,28 @@ BUI.PageEngine.RegisterPage('actionbars', {
 	icon = 'dashboard',
 	OnBuild = function(pageFrame)
 		local page = Layout.Page(pageFrame, PAGE_WIDTH)
-		local tab = page:GetTab(1)
-		local enabled = BUI.IsModuleEnabled('actionBars')
-		local rail
-		rail = Layout.RailPage(tab, { window = Window() }, {
+		-- the bars need a reload to come or go, so this one stays what it was
+		local enabled = IsOn()
+		local rail = Layout.RailPage(page:GetTab(1), { window = Window() }, {
 			title = 'Action Bars',
 			placeholder = 'Search action bar settings...',
 			tools = {
-				{ icon = 'enable', tooltip = 'Turn the action bars module on or off, needs a reload', get = function() return BUI.IsModuleEnabled('actionBars') end, set = function(value)
-					BUI.ModulesPage.ConfirmReload('actionBars', value, Repaint)
-				end },
-				{ icon = 'eye', tooltip = 'Unlock to drag it', get = function() return enabled and ActionBars.MoversUnlocked() end, set = function(value)
+				{
+					icon = 'enable', tooltip = 'Turn the action bars module on or off, needs a reload', get = IsOn,
+					set = function(value) BUI.ModulesPage.ConfirmReload('actionBars', value, Repaint) end,
+				},
+				Kit.Eye('Unlock to drag it', function() return enabled and ActionBars.MoversUnlocked() end, function(value)
 					if enabled then ActionBars.SetMoversUnlocked(value) end
-					Repaint()
-				end },
+				end),
 			},
-			preview = enabled and { height = PREVIEW_HEIGHT, build = function(band, kit) preview = BuildPreview(band, kit) end } or nil,
-			rail = { groups = RAIL_GROUPS, selected = selected },
+			preview = enabled and { height = PREVIEW.height, build = BuildPreview } or nil,
+			rail = { groups = RailGroups(), selected = selected },
 			disabled = function() return not enabled end,
 			build = Panes,
 		})
-		if not enabled then
-			page:AutoRefresh()
-			return
-		end
+		page:AutoRefresh()
+		if not enabled then return end
+
 		local Select = rail.Select
 		function rail:Select(id)
 			selected = id
@@ -670,9 +668,9 @@ BUI.PageEngine.RegisterPage('actionbars', {
 			Repaint()
 			RefreshPreview()
 		end
-		pageFrame._selectModule = function(key) rail:Select(key) end
+		-- the search box jumps to a bar with this
+		pageFrame._selectModule = function(id) rail:Select(id) end
 		ActionBars.OnMoversChanged('ActionBarsPage', Repaint)
 		RefreshPreview()
-		page:AutoRefresh()
 	end,
 })
