@@ -45,7 +45,7 @@ local PANEL_DEFAULTS = { width = 260, height = 120, bgAlpha = 0.6 }
 
 function Datatext.GetBars() return BUI.GetDB().datatextBars end
 function Datatext.GetMinimapDB() return BUI.GetDB().datatextMinimap end
-function Datatext.ModuleEnabled() return BUI.GetDB().datatextEnabled end
+function Datatext.ModuleEnabled() return BUI.IsModuleEnabled('datatext') end
 function Datatext.IsPanel(bar) return bar.kind == 'PANEL' end
 
 local function FillBar(bar)
