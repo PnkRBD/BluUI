@@ -222,7 +222,12 @@ local function SnapToPixels()
 	local Widget = BUILib.Widget
 	local pixel = BUI.Pixel.PixelSizeFor(chat, 1)
 	local width, height = chat:GetSize()
-	chat:SetSize(Widget.SnapX(width, pixel), Widget.SnapY(height, pixel))
+	width, height = Widget.SnapX(width, pixel), Widget.SnapY(height, pixel)
+	-- the panel sticks out around the chat, and that's the part you see
+	local settings, OffTheWall = Settings(), BUI.Pixel.OffTheWall
+	left = OffTheWall(left - settings.insetX, width + settings.insetX * 2 + GUTTER, UIParent:GetWidth()) + settings.insetX
+	bottom = OffTheWall(bottom - settings.insetBottom, height + settings.insetBottom + settings.insetTop, UIParent:GetHeight()) + settings.insetBottom
+	chat:SetSize(width, height)
 	chat:ClearAllPoints()
 	chat:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', Widget.SnapX(left, pixel), Widget.SnapY(bottom, pixel))
 end

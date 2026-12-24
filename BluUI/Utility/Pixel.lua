@@ -8,6 +8,7 @@ BUI.Pixel = Pixel
 
 local SCREEN_HEIGHT = 768
 local WHOLE_PIXEL_TOLERANCE = 1e-6
+local WALL_REACH = 6
 local WHITE = BUI.C.FALLBACK_TEXTURE
 local SNAPPING_METHODS = { 'SetStatusBarTexture', 'SetColorTexture', 'SetVertexColor', 'CreateTexture', 'SetTexCoord', 'SetTexture' }
 
@@ -79,6 +80,14 @@ end
 
 function Pixel.PixelSizeFor(frame, pixels)
 	return Pixel.ClampBorder(pixels) * perfectScale / frame:GetEffectiveScale()
+end
+
+-- anything this close to the edge of the screen ends up one pixel from it
+function Pixel.OffTheWall(start, size, screen)
+	local pixel, reach = Pixel.PixelSize(1), Pixel.PixelSize(WALL_REACH)
+	if start < reach then return pixel end
+	if start + size > screen - reach then return screen - size - pixel end
+	return start
 end
 
 -- somebody turned snapping back on, so the next change turns it off again
