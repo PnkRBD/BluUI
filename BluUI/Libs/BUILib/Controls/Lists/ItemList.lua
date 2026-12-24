@@ -126,6 +126,7 @@ end
 
 local function ResultsDropdown(anchor, onPick)
 	local dropdown = CreateFrame('Frame', nil, UIParent, 'BackdropTemplate')
+	BUILib.Float(dropdown)
 	Widget.HairlineBackdrop(dropdown)
 	dropdown:SetBackdropColor(0.12, 0.12, 0.12, 0.98)
 	dropdown:SetBackdropBorderColor(0.4, 0.4, 0.4, 1)

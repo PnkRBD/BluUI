@@ -358,6 +358,7 @@ end
 
 local function BuildMenu()
 	menu = CreateFrame('Frame', nil, UIParent)
+	BUILib.Float(menu)
 	menu:SetClampedToScreen(true)
 	menu:EnableMouse(true)
 	menu:EnableMouseWheel(true)

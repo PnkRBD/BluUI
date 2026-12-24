@@ -525,6 +525,7 @@ end
 
 local function BuildTip()
 	tip = CreateFrame('Frame', nil, UIParent)
+	BUILib.Float(tip)
 	tip:Hide()
 	tip:SetFrameStrata('TOOLTIP')
 	tip:SetClampedToScreen(true)

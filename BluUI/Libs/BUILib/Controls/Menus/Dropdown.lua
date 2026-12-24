@@ -101,6 +101,7 @@ end
 
 local function Menu(button, arrow, Choose)
 	local menu = CreateFrame('Frame', nil, UIParent)
+	BUILib.Float(menu)
 	menu.button = button
 	menu.arrow = arrow
 	menu.Choose = Choose

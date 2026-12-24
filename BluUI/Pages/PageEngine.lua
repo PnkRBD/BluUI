@@ -95,6 +95,7 @@ local function CreateWindow()
 	PageEngine.window = window
 	PageEngine.frame = window.frame
 
+	BUILib.Float(window.frame)
 	window.frame:Hide()
 	window.frame:SetScale(BUI.db.global.windowScale / 100)
 	Widget.RefreshHairlines()
