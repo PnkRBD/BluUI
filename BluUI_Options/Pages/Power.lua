@@ -1215,7 +1215,7 @@ end
 BUI.PageEngine.RegisterPage('power', {
 	title = 'Power',
 	buttonText = 'Power',
-	icon = 'power',
+	icon = 'drop',
 	OnBuild = BuildPage,
 	OnHide = LockAll,
 })

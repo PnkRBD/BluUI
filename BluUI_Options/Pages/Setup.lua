@@ -918,7 +918,7 @@ local function BarsSummary()
 end
 
 local SUMMARY_CARDS = {
-	{ step = 'profile', icon = 'profile', label = 'Profile', Read = ProfileSummary },
+	{ step = 'profile', icon = 'card', label = 'Profile', Read = ProfileSummary },
 	{ step = 'scale', icon = 'resize', label = 'Scale', Read = ScaleSummary },
 	{ step = 'skins', icon = 'eye', label = 'Skins', Read = SkinsSummary },
 	{ step = 'theme', icon = 'layout', label = 'Unit frames', Read = ThemeSummary },

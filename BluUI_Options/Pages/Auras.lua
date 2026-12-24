@@ -570,7 +570,7 @@ end
 BUI.PageEngine.RegisterPage('auras', {
 	title = TITLE,
 	buttonText = TITLE,
-	icon = 'glow',
+	icon = 'bolt',
 	OnBuild = OnBuild,
 	OnHide = OnHide,
 })
