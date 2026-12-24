@@ -1,14 +1,12 @@
 local BUI = BluUI
 local Layout = BUI.BUILibClient.Layout
 local MouseCursor = BUI.MouseCursor
+local Kit = BUI.OptionsKit
+local Option = Kit.Option
 
-local PAGE_WIDTH = 960
-local MENU_WIDTH = 170
-local SLIDER_WIDTH = 240
-local POINTER_SIZE = 18
-local POINTER_TIP_X, POINTER_TIP_Y = 5, 2
-local GCD_DURATION = 1.2
-local CAST_DURATION = 1.8
+local POINTER = { size = 18, tipX = 5, tipY = 2 }
+-- pretend spells for the preview, in seconds
+local SWIPES = { gcd = 1.2, cast = 1.8 }
 
 local RINGS = {
 	{ key = 'main', name = 'Main ring', about = 'Your primary cursor outline' },
@@ -28,181 +26,168 @@ local PREVIEW_ART = { atlas = 'housing-dashboard-bg-empty', top = 0.15, shade = 
 
 local preview
 
-local Window = BUI.OptionsKit.Window
-
-local function Config()
+local function Settings()
 	return BUI.GetDB().cursor
+end
+
+local function IsOn()
+	return BUI.IsModuleEnabled('cursor')
+end
+
+local PreviewMixin = {}
+
+function PreviewMixin:UpdateRings()
+	local level = self.holder:GetFrameLevel()
+	for key, ring in pairs(self.rings) do
+		local settings = Settings().slots[key]
+		ring.kind = settings.enabled and settings.kind or 'none'
+		ring.texture:Hide()
+		ring.cooldown:Hide()
+		if ring.kind ~= 'none' then
+			MouseCursor.StyleRing(ring, settings, level)
+			ring.texture:SetShown(ring.kind == 'static' or (ring.kind == 'click' and self.isPressed))
+		end
+	end
+end
+
+function PreviewMixin:Press(isPressed)
+	self.isPressed = isPressed
+	for _, ring in pairs(self.rings) do
+		if ring.kind == 'click' then
+			ring.texture:SetShown(isPressed)
+		elseif isPressed and SWIPES[ring.kind] then
+			ring.cooldown:Show()
+			ring.cooldown:SetCooldown(GetTime(), SWIPES[ring.kind])
+		end
+	end
+end
+
+function PreviewMixin:Follow()
+	local x, y = GetCursorPosition()
+	if x == self.lastX and y == self.lastY then return end
+
+	self.lastX, self.lastY = x, y
+	local stage = self.stage
+	local scale = stage:GetEffectiveScale()
+	self.holder:SetPoint('CENTER', stage, 'BOTTOMLEFT', x / scale - stage:GetLeft(), y / scale - stage:GetBottom())
+end
+
+function PreviewMixin:Rest()
+	self.stage:SetScript('OnUpdate', nil)
+	self.lastX, self.lastY = nil, nil
+	if self.isPressed then self:Press(false) end
+	self.holder:SetPoint('CENTER', self.stage:GetParent(), 'CENTER')
+	self.pointer:Show()
+end
+
+local function AddPointer(kit, holder)
+	local layer = CreateFrame('Frame', nil, holder)
+	layer:SetSize(1, 1)
+	layer:SetPoint('CENTER')
+	layer:SetFrameLevel(holder:GetFrameLevel() + 20)
+	local pointer = kit.Glyph(layer, 'cursor', POINTER.size, 'text', 'OVERLAY')
+	pointer:SetPoint('TOPLEFT', layer, 'CENTER', -POINTER.tipX, POINTER.tipY)
+	return pointer
+end
+
+local function BuildPreview(stage, kit)
+	local holder = CreateFrame('Frame', nil, stage)
+	holder:SetSize(1, 1)
+	holder:SetPoint('CENTER', stage:GetParent(), 'CENTER')
+	local rings = {}
+	for _, ring in ipairs(RINGS) do rings[ring.key] = MouseCursor.NewRing(holder) end
+
+	preview = Mixin({ stage = stage, holder = holder, rings = rings, pointer = AddPointer(kit, holder), isPressed = false }, PreviewMixin)
+	local view = preview
+	local function Rest() view:Rest() end
+	local function Follow() view:Follow() end
+
+	stage:EnableMouse(true)
+	stage:SetScript('OnEnter', function()
+		view.pointer:Hide()
+		stage:SetScript('OnUpdate', Follow)
+	end)
+	stage:SetScript('OnLeave', Rest)
+	stage:SetScript('OnMouseDown', function(_, button)
+		if button == 'LeftButton' then view:Press(true) end
+	end)
+	stage:SetScript('OnMouseUp', function(_, button)
+		if button == 'LeftButton' then view:Press(false) end
+	end)
+	stage:HookScript('OnShow', function() view:UpdateRings() end)
+	stage:HookScript('OnHide', Rest)
+	view:UpdateRings()
 end
 
 local function Restyle()
 	MouseCursor.Restyle()
-	preview:UpdateRing()
+	preview:UpdateRings()
 end
 
-local function Changed()
+local function Apply()
 	MouseCursor.Apply()
-	preview:UpdateRing()
+	preview:UpdateRings()
 end
 
-local function BuildPreview(stage, kit)
-	local card = stage:GetParent()
-	local holder = CreateFrame('Frame', nil, stage)
-	holder:SetSize(1, 1)
-	holder:SetPoint('CENTER', card, 'CENTER')
-	local holderLevel = holder:GetFrameLevel()
-
-	local rings = {}
-	for _, ring in ipairs(RINGS) do
-		rings[ring.key] = MouseCursor.NewRing(holder)
+local function RingColor(ring)
+	local function Channels(settings)
+		return settings.colorR, settings.colorG, settings.colorB, settings.alpha
 	end
 
-	local pointerLayer = CreateFrame('Frame', nil, holder)
-	pointerLayer:SetSize(1, 1)
-	pointerLayer:SetPoint('CENTER')
-	pointerLayer:SetFrameLevel(holderLevel + 20)
-	local pointer = kit.Glyph(pointerLayer, 'cursor', POINTER_SIZE, 'text', 'OVERLAY')
-	pointer:SetPoint('TOPLEFT', pointerLayer, 'CENTER', -POINTER_TIP_X, POINTER_TIP_Y)
-
-	local view = {}
-	local held = false
-	local lastX, lastY
-
-	function view:UpdateRing()
-		local config = Config()
-		for key, ring in pairs(rings) do
-			local slot = config.slots[key]
-			ring.kind = slot.enabled and slot.kind or 'none'
-			ring.texture:Hide()
-			ring.cooldown:Hide()
-			if ring.kind ~= 'none' then
-				MouseCursor.StyleRing(ring, slot, holderLevel)
-				ring.texture:SetShown(ring.kind == 'static' or (ring.kind == 'click' and held))
-			end
-		end
-	end
-
-	local function Press(down)
-		held = down
-		local now = GetTime()
-		for _, ring in pairs(rings) do
-			if ring.kind == 'click' then
-				ring.texture:SetShown(down)
-			elseif down and (ring.kind == 'gcd' or ring.kind == 'cast') then
-				ring.cooldown:Show()
-				ring.cooldown:SetCooldown(now, ring.kind == 'gcd' and GCD_DURATION or CAST_DURATION)
-			end
-		end
-	end
-
-	local function Follow(self)
-		local cursorX, cursorY = GetCursorPosition()
-		if cursorX == lastX and cursorY == lastY then return end
-		lastX, lastY = cursorX, cursorY
-		local scale = self:GetEffectiveScale()
-		holder:SetPoint('CENTER', self, 'BOTTOMLEFT', cursorX / scale - self:GetLeft(), cursorY / scale - self:GetBottom())
-	end
-
-	local function Rest(self)
-		self:SetScript('OnUpdate', nil)
-		lastX, lastY = nil, nil
-		if held then Press(false) end
-		holder:SetPoint('CENTER', card, 'CENTER')
-		pointer:Show()
-	end
-
-	stage:EnableMouse(true)
-	stage:SetScript('OnEnter', function(self)
-		pointer:Hide()
-		self:SetScript('OnUpdate', Follow)
-	end)
-	stage:SetScript('OnLeave', Rest)
-	stage:SetScript('OnMouseDown', function(_, button) if button == 'LeftButton' then Press(true) end end)
-	stage:SetScript('OnMouseUp', function(_, button) if button == 'LeftButton' then Press(false) end end)
-	stage:HookScript('OnShow', function() view:UpdateRing() end)
-	stage:HookScript('OnHide', Rest)
-	view:UpdateRing()
-	return view
-end
-
-local function SetCombatOnly(value)
-	Config().combatOnly = value
-	MouseCursor.Refresh()
-	Window():Repaint()
-end
-
-local function VisibilityItems()
-	local combatOnly = Config().combatOnly
 	return {
-		{ text = 'Always shown', checked = not combatOnly, callback = function() SetCombatOnly(false) end },
-		{ text = 'In combat only', checked = combatOnly, callback = function() SetCombatOnly(true) end },
-	}
-end
-
-local function SizeOption(label, store, key, min, max)
-	return {
-		label = label, min = min, max = max, step = 1,
-		get = function() return store()[key] end,
-		set = function(value)
-			store()[key] = value
+		kind = 'swatch', opacity = true, tooltip = 'Ring color',
+		get = function() return Channels(ring) end,
+		set = function(red, green, blue, alpha)
+			ring.colorR, ring.colorG, ring.colorB, ring.alpha = red, green, blue, alpha
 			Restyle()
 		end,
-		default = function() return BUI.FactoryOf(store())[key] end,
+		default = function() return Channels(BUI.FactoryOf(ring)) end,
 	}
 end
 
-local function RingRow(board, ring)
-	local function slot() return Config().slots[ring.key] end
-	local function shipped() return BUI.FactoryOf(slot()) end
+local function RingsBoard(kit, parent, width)
+	local board = BUI.ResetLinkBoard(kit, kit.Board(parent, width, { compact = true, title = 'Rings' }), 'Reset all rings')
+	for _, ring in ipairs(RINGS) do
+		local settings = Settings().slots[ring.key]
+		board:AddTools(ring.name, ring.about, {
+			Option(settings, nil, 'kind', { entries = BEHAVIORS, width = 170, onChange = Apply }),
+			RingColor(settings),
+			{ title = ring.name, options = {
+				Option(settings, 'Size offset', 'offset', { min = -40, max = 80, step = 1, onChange = Restyle }),
+				Option(settings, 'Layer', 'zOrder', { min = 1, max = 10, step = 1, onChange = Restyle }),
+			} },
+			Option(settings, nil, 'enabled', { onChange = Apply }),
+		})
+	end
+	return board
+end
 
-	board:AddTools(ring.name, ring.about, {
-		{ entries = BEHAVIORS, width = MENU_WIDTH, get = function() return slot().kind end, set = function(value)
-			slot().kind = value
-			Changed()
-		end, default = function() return shipped().kind end },
-		{ kind = 'swatch', opacity = true, tooltip = 'Ring color', get = function()
-			local current = slot()
-			return current.colorR, current.colorG, current.colorB, current.alpha
-		end, set = function(red, green, blue, alpha)
-			local current = slot()
-			current.colorR, current.colorG, current.colorB, current.alpha = red, green, blue, alpha
-			Restyle()
-		end, default = function()
-			local factory = shipped()
-			return factory.colorR, factory.colorG, factory.colorB, factory.alpha
-		end },
-		{ title = ring.name, options = {
-			SizeOption('Size offset', slot, 'offset', -40, 80),
-			SizeOption('Layer', slot, 'zOrder', 1, 10),
-		} },
-		{ get = function() return slot().enabled end, set = function(value)
-			slot().enabled = value
-			Changed()
-		end, default = function() return shipped().enabled end },
-	})
+local function VisibilityItem(text, combatOnly)
+	return {
+		text = text,
+		checked = Settings().combatOnly == combatOnly,
+		callback = function()
+			Settings().combatOnly = combatOnly
+			MouseCursor.Refresh()
+			Kit.Repaint()
+		end,
+	}
 end
 
 local function CursorBoard(kit, parent, width)
-	local board = kit.Board(parent, width, { stacked = true, compact = true })
+	local board = kit.Board(parent, width, { compact = true })
 	local left, right = board:AddHalves()
 	kit.RowTitle(left, 'Cursor size', nil, kit.ROW_INSET)
-	local slider = kit.Slider(left, SLIDER_WIDTH, { min = 8, max = 160, step = 1, get = function() return Config().size end, set = function(value)
-		Config().size = value
-		Restyle()
-	end })
-	slider:SetPoint('RIGHT', -kit.ROW_INSET, 0)
+	local size = Option(Settings(), nil, 'size', { min = 8, max = 160, step = 1, onChange = Restyle })
+	kit.Slider(left, 240, size):SetPoint('RIGHT', -kit.ROW_INSET, 0)
+
 	kit.RowTitle(right, 'Show the rings', nil, kit.ROW_INSET)
 	kit.Select(right, {
 		icon = 'eye',
 		label = 'Visibility',
-		value = function() return Config().combatOnly and 'In combat only' or 'Always shown' end,
-		items = VisibilityItems,
+		value = function() return Settings().combatOnly and 'In combat only' or 'Always shown' end,
+		items = function() return { VisibilityItem('Always shown', false), VisibilityItem('In combat only', true) } end,
 	}):SetPoint('RIGHT', -kit.ROW_INSET, 0)
-	return board
-end
-
-local function RingsBoard(kit, parent, width)
-	local board = BUI.ResetLinkBoard(kit, kit.Board(parent, width, { stacked = true, compact = true, title = 'Rings' }), 'Reset all rings')
-	for _, ring in ipairs(RINGS) do RingRow(board, ring) end
 	return board
 end
 
@@ -211,11 +196,11 @@ BUI.PageEngine.RegisterPage('cursor', {
 	buttonText = 'Cursor',
 	icon = 'cursor',
 	OnBuild = function(pageFrame)
-		local page = Layout.Page(pageFrame, PAGE_WIDTH)
-		Layout.SplitPage(page:GetTab(1), { window = Window() }, {
+		local page = Layout.Page(pageFrame, 960)
+		Layout.SplitPage(page:GetTab(1), { window = Kit.Window() }, {
 			title = 'Cursor',
-			disabled = function() return not BUI.IsModuleEnabled('cursor') end,
-			enable = { get = function() return BUI.IsModuleEnabled('cursor') end, set = function(value) BUI.SetModuleEnabled('cursor', value) end },
+			disabled = function() return not IsOn() end,
+			enable = { get = IsOn, set = function(value) BUI.SetModuleEnabled('cursor', value) end },
 			build = function(kit, main, width)
 				return { kit.BoardItem(main, width, CursorBoard), kit.BoardItem(main, width, RingsBoard) }
 			end,
@@ -223,7 +208,7 @@ BUI.PageEngine.RegisterPage('cursor', {
 				title = 'Live preview',
 				caption = 'Move and click here to try it',
 				art = PREVIEW_ART,
-				build = function(stage, kit) preview = BuildPreview(stage, kit) end,
+				build = BuildPreview,
 			},
 		})
 		pageFrame._page = page

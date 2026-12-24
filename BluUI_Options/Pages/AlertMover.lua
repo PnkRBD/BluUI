@@ -1,95 +1,161 @@
 local BUI = BluUI
 
-local POSITION_RANGE_X = 1500
-local POSITION_RANGE_Y = 1000
+local RANGE = { x = 1500, y = 1000 }
 local ANCHOR_MENU_WIDTH = 200
+local LINK = { height = 16, gap = 8, switchRoom = 44 }
 
-local function PositionTool(db, options)
+local function AnchorEntries(options)
+	local frames = options.frames or options.selfTag and BUI.AnchorFramesExcept(options.selfTag) or BUI.C.ANCHOR_FRAMES
+	local entries = { { value = '', text = 'None, free on the screen' } }
+	for _, frame in ipairs(frames) do table.insert(entries, { value = frame.tag, text = frame.desc }) end
+	return entries
+end
+
+-- fields is for settings that saved it under another name
+function BUI.PositionTool(db, options)
 	options = options or {}
-	local fieldMap = options.fields or {}
-	local function Field(standardKey)
-		local key = fieldMap[standardKey] or standardKey
-		return function() return db[key] end, function(value) db[key] = value end
+	local fields = options.fields or {}
+	local rangeX, rangeY = options.rangeX or RANGE.x, options.rangeY or RANGE.y
+
+	local function Read(name)
+		return db[fields[name] or name]
 	end
-	local function Option(label, standardKey, extra)
-		local option = { label = label }
-		option.get, option.set = Field(standardKey)
-		for name, value in pairs(extra or {}) do option[name] = value end
-		return option
-	end
-	local Pixels = BUI.OptionsKit.Pixels
-	local getAnchor = Field('anchorFrame')
-	local function Anchored()
-		local anchor = getAnchor()
+
+	local function IsAnchored()
+		local anchor = Read('anchorFrame')
 		return anchor ~= nil and anchor ~= '' and not BUI.Anchor.IsMissing({ anchorFrame = anchor })
 	end
-	local function Free() return not Anchored() end
-	local getCentered, getSide, getMode = Field('centerHorizontally'), Field('anchorPoint'), Field('horizontalMode')
-	local function SideCentered() return BUI.Anchor.IsCenteredSide(getSide(), getMode()) end
-	local function CenterLocked() return Anchored() and not SideCentered() end
-	local function OffsetXLocked() return Free() or (not options.noCenter and getCentered() == true and SideCentered()) end
-	local function FreeXLocked() return Anchored() or (not options.noCenter and getCentered() == true) end
-	local frames = { { value = '', text = 'None, free on the screen' } }
-	for _, frame in ipairs(options.frames or (options.selfTag and BUI.AnchorFramesExcept(options.selfTag)) or BUI.C.ANCHOR_FRAMES) do
-		frames[#frames + 1] = { value = frame.tag, text = frame.desc }
+
+	local function IsFree()
+		return not IsAnchored()
 	end
-	local rangeX, rangeY = options.rangeX or POSITION_RANGE_X, options.rangeY or POSITION_RANGE_Y
-	local rows = {
-		Pixels(Option('Horizontal', 'posX', { min = -rangeX, max = rangeX, step = 1, disabled = FreeXLocked })),
-		Pixels(Option('Vertical', 'posY', { min = -rangeY, max = rangeY, step = 1, disabled = Anchored })),
-	}
+
+	local function IsCentered()
+		return not options.noCenter and Read('centerHorizontally') == true
+	end
+
+	local function IsSideCentered()
+		return BUI.Anchor.IsCenteredSide(Read('anchorPoint'), Read('horizontalMode'))
+	end
+
+	local rows = {}
+	local function Add(label, name, extra)
+		local key = fields[name] or name
+		local option = Mixin({
+			label = label,
+			get = function() return db[key] end,
+			set = function(value) db[key] = value end,
+		}, extra)
+		table.insert(rows, option)
+		return option
+	end
+
+	local function AddOffset(label, name, range, disabled)
+		BUI.OptionsKit.Pixels(Add(label, name, { min = -range, max = range, step = 1, disabled = disabled }))
+	end
+
+	AddOffset('Horizontal', 'posX', rangeX, function() return IsAnchored() or IsCentered() end)
+	AddOffset('Vertical', 'posY', rangeY, IsAnchored)
 	if not options.noCenter then
-		local centered = Option('Center horizontally', 'centerHorizontally', { disabled = CenterLocked })
-		local setCentered = centered.set
-		local _, setX = Field('posX')
-		centered.set = function(value)
-			setCentered(value)
-			if value then setX(0) end
+		local center = Add('Center horizontally', 'centerHorizontally', { disabled = function() return IsAnchored() and not IsSideCentered() end })
+		local SetCentered = center.set
+		center.set = function(value)
+			SetCentered(value)
+			if value then db[fields.posX or 'posX'] = 0 end
 		end
-		rows[#rows + 1] = centered
 	end
 	if not options.noAnchor then
-		rows[#rows + 1] = Option('Anchor to', 'anchorFrame', { entries = frames, width = ANCHOR_MENU_WIDTH, separator = true })
-		rows[#rows + 1] = Option('Anchor side', 'anchorPoint', { entries = BUI.C.ANCHOR_PLACEMENT_OPTIONS, width = ANCHOR_MENU_WIDTH, disabled = Free })
-		rows[#rows + 1] = Pixels(Option('Anchor horizontal', 'anchorOffsetX', { min = -rangeX, max = rangeX, step = 1, disabled = OffsetXLocked }))
-		rows[#rows + 1] = Pixels(Option('Anchor vertical', 'anchorOffsetY', { min = -rangeY, max = rangeY, step = 1, disabled = Free }))
+		Add('Anchor to', 'anchorFrame', { entries = AnchorEntries(options), width = ANCHOR_MENU_WIDTH, separator = true })
+		Add('Anchor side', 'anchorPoint', { entries = BUI.C.ANCHOR_PLACEMENT_OPTIONS, width = ANCHOR_MENU_WIDTH, disabled = IsFree })
+		AddOffset('Anchor horizontal', 'anchorOffsetX', rangeX, function() return IsFree() or IsCentered() and IsSideCentered() end)
+		AddOffset('Anchor vertical', 'anchorOffsetY', rangeY, IsFree)
 	end
-	if options.matchWidth then rows[#rows + 1] = Option('Match anchor width', 'matchAnchorWidth', { disabled = Free }) end
-	if options.matchHeight then rows[#rows + 1] = Option('Match anchor height', 'matchAnchorHeight', { disabled = Free }) end
+	if options.matchWidth then Add('Match anchor width', 'matchAnchorWidth', { disabled = IsFree }) end
+	if options.matchHeight then Add('Match anchor height', 'matchAnchorHeight', { disabled = IsFree }) end
 	return BUI.OptionsKit.Position(rows)
 end
 
-BUI.PositionTool = PositionTool
-
-local GRID_ROW_HEIGHT = 40
-local RESET_SLOT = 'reset'
-local RESET_LABEL = 'Defaults'
-local LINK_HEIGHT = 16
-local LINK_GAP = 8
-local SWITCH_LINK_ROOM = 44
-local REPAINT_DELAY = 0.15
-
-local RepaintSoon = BUI.Dispatcher.NewDelayed(function() BUI.PageEngine.window:Repaint() end, REPAINT_DELAY)
-
+-- which shipped table belongs to which saved one, false when there isn't any
 local factoryOf = setmetatable({}, { __mode = 'k' })
 
-local function SetFactory(live, factory)
+function BUI.SetFactory(live, factory)
 	factoryOf[live] = factory
 	for key, value in pairs(factory) do
 		local child = live[key]
-		if type(value) == 'table' and type(child) == 'table' and not factoryOf[child] then SetFactory(child, value) end
+		if type(value) == 'table' and type(child) == 'table' and not factoryOf[child] then BUI.SetFactory(child, value) end
 	end
 end
 
-local function FactoryOf(db)
+function BUI.FactoryOf(db)
 	if factoryOf[db] == nil then
-		SetFactory(BUI.GetDB(), BUI.ExportImport.FactoryProfile())
-		if factoryOf[db] == nil then factoryOf[db] = false end
+		BUI.SetFactory(BUI.GetDB(), BUI.ExportImport.FactoryProfile())
+		factoryOf[db] = factoryOf[db] or false
 	end
 	return factoryOf[db] or nil
 end
 
-local function ResetTool(ui, tooltip, isChanged, reset)
+-- runs the getter with the shipped profile in place of yours
+function BUI.ShippedRead(read)
+	local GetDB = BUI.GetDB
+	local shipped = BUI.ExportImport.FactoryProfile()
+	BUI.GetDB = function() return shipped end
+	local isFine, first, second, third, fourth = pcall(read)
+	BUI.GetDB = GetDB
+	if isFine then return first, second, third, fourth end
+end
+
+local function Repaint()
+	BUI.PageEngine.window:Repaint()
+end
+
+local RepaintSoon = BUI.Dispatcher.NewDelayed(Repaint, 0.15)
+
+local function HasOwnReset(tools)
+	for _, tool in ipairs(tools) do
+		if tool.reset then return true end
+	end
+	return false
+end
+
+local function ResettableOptions(tools, readShipped)
+	local resettable = {}
+	for _, tool in ipairs(tools) do
+		for _, option in ipairs(tool.options or { tool }) do
+			local Get = option.get
+			if readShipped and not option.default and Get and option.set then
+				option.default = function() return BUI.ShippedRead(Get) end
+			end
+			if option.default and not option.noReset then table.insert(resettable, option) end
+		end
+	end
+	return resettable
+end
+
+-- a color is four values, everything else only has the first
+local function IsChanged(option)
+	local shipped, shippedGreen, shippedBlue, shippedAlpha = option.default()
+	if shipped == nil then return false end
+
+	local value, green, blue, alpha = option.get()
+	return value ~= shipped or green ~= shippedGreen or blue ~= shippedBlue or alpha ~= shippedAlpha
+end
+
+local function AnyChanged(options)
+	for _, option in ipairs(options) do
+		if IsChanged(option) then return true end
+	end
+	return false
+end
+
+local function Restore(options, after)
+	for _, option in ipairs(options) do
+		local shipped, green, blue, alpha = option.default()
+		if shipped ~= nil then option.set(shipped, green, blue, alpha) end
+	end
+	if after then after() end
+end
+
+function BUI.ResetTool(ui, tooltip, isChanged, reset)
 	return { slot = 'icon', reset = true, build = function(parent)
 		local button = ui.IconButton(parent, 'reset', tooltip, reset, 'text', nil, 'accent')
 		ui.Bind(button, function() button:SetShown(isChanged()) end)
@@ -97,83 +163,9 @@ local function ResetTool(ui, tooltip, isChanged, reset)
 	end }
 end
 
-local function ShippedRead(read)
-	local shipped = BUI.ExportImport.FactoryProfile()
-	local liveGetDB = BUI.GetDB
-	BUI.GetDB = function() return shipped end
-	local ok, first, second, third, fourth = pcall(read)
-	BUI.GetDB = liveGetDB
-	if ok then return first, second, third, fourth end
-end
-
-local function ReadsShipped(option)
-	if option.default or option.noReset or not option.get or not option.set then return end
-	local get = option.get
-	option.default = function() return ShippedRead(get) end
-end
-
-local function ResetEntries(tools, readShipped)
-	local entries = {}
-	for _, tool in ipairs(tools) do
-		for _, option in ipairs(tool.options or { tool }) do
-			if readShipped then ReadsShipped(option) end
-			if option.default and not option.noReset then entries[#entries + 1] = option end
-		end
-	end
-	return entries
-end
-
-local function EntriesChanged(entries)
-	for _, option in ipairs(entries) do
-		local d1, d2, d3, d4 = option.default()
-		if d1 ~= nil then
-			local a1, a2, a3, a4 = option.get()
-			if a1 ~= d1 or a2 ~= d2 or a3 ~= d3 or a4 ~= d4 then return true end
-		end
-	end
-	return false
-end
-
-local function RestoreEntries(entries, after)
-	for _, option in ipairs(entries) do
-		local d1, d2, d3, d4 = option.default()
-		if d1 ~= nil then option.set(d1, d2, d3, d4) end
-	end
-	if after then after() end
-end
-
-local function RowReset(ui, tools, after, slot)
-	for _, tool in ipairs(tools) do
-		if tool.reset then return tools end
-	end
-	local entries = ResetEntries(tools)
-	if #entries == 0 then return tools end
-	local reset = ResetTool(ui, 'Changed from the factory default, click to restore it', function() return EntriesChanged(entries) end, function()
-		RestoreEntries(entries, after)
-		BUI.PageEngine.window:Repaint()
-	end)
-	reset.slot = slot
-	tools[#tools + 1] = reset
-	return tools
-end
-
-local function ResetRows(ui, section, slot)
-	local AddTools, AddDragTools = section.AddTools, section.AddDragTools
-	function section:AddTools(name, sub, tools, after, icon)
-		return AddTools(self, name, sub, RowReset(ui, tools, after, slot), after, icon)
-	end
-	if AddDragTools then
-		function section:AddDragTools(label, sub, icon, tools, after, group)
-			return AddDragTools(self, label, sub, icon, RowReset(ui, tools, after, slot), after, group)
-		end
-	end
-	return section
-end
-
-
-local function ResetLink(ui, parent, text, onClick, isShown, place)
+function BUI.ResetLink(ui, parent, text, onClick, isShown, place)
 	local link = CreateFrame('Button', nil, parent)
-	link:SetHeight(LINK_HEIGHT)
+	link:SetHeight(LINK.height)
 	local label = ui.Text(link, text, 11, 'reset')
 	label:SetPoint('LEFT')
 	function link.Refresh()
@@ -188,132 +180,121 @@ local function ResetLink(ui, parent, text, onClick, isShown, place)
 	return link
 end
 
-local function ResetLinkBoard(ui, board, allText, readShipped)
-	if board.resetLinks then return board end
-	board.resetLinks = true
-	local rows = {}
-	local allLink
+local ResetLinks = {}
+ResetLinks.__index = ResetLinks
 
-	local function RefreshLinks()
-		for _, row in ipairs(rows) do row.link.Refresh() end
-		if allLink then allLink.Refresh() end
-	end
-	local function AnyChanged()
+function ResetLinks:Refresh()
+	for _, row in ipairs(self.rows) do row.link.Refresh() end
+	if self.allLink then self.allLink.Refresh() end
+end
+
+function ResetLinks:AddAllLink()
+	local rows = self.rows
+	self.allLink = BUI.ResetLink(self.ui, self.board.frame, self.allText, function()
+		for _, row in ipairs(rows) do Restore(row.options, row.after) end
+		Repaint()
+	end, function()
 		for _, row in ipairs(rows) do
-			if EntriesChanged(row.entries) then return true end
+			if AnyChanged(row.options) then return true end
 		end
 		return false
+	end)
+	self.board:AddTitleLink(self.allLink)
+end
+
+function ResetLinks:Add(label, options, after, Reset)
+	local link = BUI.ResetLink(self.ui, label:GetParent(), 'Reset', Reset, function() return AnyChanged(options) end, function(button)
+		button:ClearAllPoints()
+		button:SetPoint('LEFT', label, 'LEFT', math.ceil(label:GetUnboundedStringWidth()) + LINK.gap, 0)
+	end)
+	table.insert(self.rows, { options = options, after = after, link = link })
+	-- one row doesn't need a link for all of them
+	if #self.rows == 2 and #self.board.buttons == 0 then self:AddAllLink() end
+end
+
+function ResetLinks:AddTools(tools, after, AddRow)
+	if HasOwnReset(tools) then return AddRow(after) end
+	local options = ResettableOptions(tools, self.readShipped)
+	if #options == 0 then return AddRow(after) end
+
+	local function Reset()
+		Restore(options, after)
+		Repaint()
 	end
-	local function ResetAll()
-		for _, row in ipairs(rows) do RestoreEntries(row.entries, row.after) end
-		BUI.PageEngine.window:Repaint()
-	end
-
-	local function CanResetAll()
-		return allText ~= nil and board.stacked and #board.buttons == 0
-	end
-
-	local function TrackRow(entries, after, Reset, IsChanged, label)
-		local function BesideLabel(link)
-			link:ClearAllPoints()
-			link:SetPoint('LEFT', label, 'LEFT', math.ceil(label:GetUnboundedStringWidth()) + LINK_GAP, 0)
-		end
-		rows[#rows + 1] = { entries = entries, after = after, link = ResetLink(ui, label:GetParent(), 'Reset', Reset, IsChanged, BesideLabel) }
-		if #rows == 2 and CanResetAll() then
-			allLink = ResetLink(ui, board.frame, allText, ResetAll, AnyChanged)
-			board:AddTitleLink(allLink)
-		end
-	end
-
-	local function WithLinks(build, tools, after)
-		for _, tool in ipairs(tools) do
-			if tool.reset then return build(after) end
-		end
-		local entries = ResetEntries(tools, readShipped)
-		if #entries == 0 then return build(after) end
-
-		local function IsChanged()
-			return EntriesChanged(entries)
-		end
-		local function Reset()
-			RestoreEntries(entries, after)
-			BUI.PageEngine.window:Repaint()
-		end
-		local function AfterChange()
-			if after then after() end
-			RefreshLinks()
-			RepaintSoon()
-		end
-		for _, tool in ipairs(tools) do
-			if tool.options then
-				tool.options[#tool.options + 1] = { label = RESET_LABEL, text = 'Reset', onClick = Reset, separator = true }
-			end
-		end
-
-		local row, title, subtitle = build(AfterChange)
-		TrackRow(entries, after, Reset, IsChanged, title)
-		return row, title, subtitle
+	for _, tool in ipairs(tools) do
+		if tool.options then table.insert(tool.options, { label = 'Defaults', text = 'Reset', onClick = Reset, separator = true }) end
 	end
 
-	local AddSwitch = board.AddSwitch
-	if readShipped and AddSwitch then
-		function board:AddSwitch(label, get, set, tip, room)
-			local entries = ResetEntries({ { get = get, set = set } }, true)
-			if #entries == 0 then return AddSwitch(self, label, get, set, tip, room) end
-			local function IsChanged()
-				return EntriesChanged(entries)
-			end
-			local function Reset()
-				RestoreEntries(entries)
-				BUI.PageEngine.window:Repaint()
-			end
-			local function SetAndRefresh(value)
-				set(value)
-				RefreshLinks()
-			end
-			local switch, cell = AddSwitch(self, label, get, SetAndRefresh, tip, (room or 0) + SWITCH_LINK_ROOM)
-			TrackRow(entries, nil, Reset, IsChanged, cell.label)
-			return switch, cell
-		end
-	end
+	local row, title, subtitle = AddRow(function()
+		if after then after() end
+		self:Refresh()
+		RepaintSoon()
+	end)
+	self:Add(title, options, after, Reset)
+	return row, title, subtitle
+end
 
-	local AddTools, AddDragTools = board.AddTools, board.AddDragTools
+-- readShipped is for options without a default of their own
+function BUI.ResetLinkBoard(ui, board, allText, readShipped)
+	local links = setmetatable({ ui = ui, board = board, allText = allText, readShipped = readShipped, rows = {} }, ResetLinks)
+	local AddTools, AddDragTools, AddSwitch = board.AddTools, board.AddDragTools, board.AddSwitch
+
 	function board:AddTools(name, sub, tools, after, icon)
-		return WithLinks(function(change) return AddTools(self, name, sub, tools, change, icon) end, tools, after)
+		return links:AddTools(tools, after, function(change) return AddTools(self, name, sub, tools, change, icon) end)
 	end
-	if AddDragTools then
-		function board:AddDragTools(label, sub, icon, tools, after, group)
-			return WithLinks(function(change) return AddDragTools(self, label, sub, icon, tools, change, group) end, tools, after)
-		end
+
+	function board:AddDragTools(label, sub, icon, tools, after, group)
+		return links:AddTools(tools, after, function(change) return AddDragTools(self, label, sub, icon, tools, change, group) end)
+	end
+
+	if not readShipped then return board end
+
+	function board:AddSwitch(label, get, set, tip, room)
+		local switch, cell = AddSwitch(self, label, get, function(value)
+			set(value)
+			links:Refresh()
+		end, tip, (room or 0) + LINK.switchRoom)
+		local options = ResettableOptions({ { get = get, set = set } }, true)
+		links:Add(cell.label, options, nil, function()
+			Restore(options)
+			Repaint()
+		end)
+		return switch, cell
 	end
 	return board
 end
 
-local function ResetBoard(ui, board)
-	return ResetLinkBoard(ui, board, 'Reset all')
+function BUI.ResetBoard(ui, board)
+	return BUI.ResetLinkBoard(ui, board, 'Reset all')
 end
 
-local function FullResetBoard(ui, board)
-	return ResetLinkBoard(ui, board, 'Reset all', true)
+function BUI.FullResetBoard(ui, board)
+	return BUI.ResetLinkBoard(ui, board, 'Reset all', true)
 end
 
-local function ToolGrid(ui, parent, width, title, description, columns)
-	local fixed = 0
-	for _, column in ipairs(columns) do fixed = fixed + (column[3] or 0) end
+-- columns are title, slot, width and align. one without a width takes what's left
+function BUI.ToolGrid(ui, parent, width, title, description, columns)
+	local taken = 0
+	for _, column in ipairs(columns) do taken = taken + (column[3] or 0) end
 	local specs = {}
 	for index, column in ipairs(columns) do
-		specs[index] = { title = column[1], slot = column[2], width = column[3] or (width - fixed), align = column[4] }
+		local columnTitle, slot, columnWidth, align = unpack(column, 1, 4)
+		specs[index] = { title = columnTitle, slot = slot, width = columnWidth or width - taken, align = align }
 	end
-	local grid = ui.Grid(parent, width, { title = title, description = description, rowHeight = GRID_ROW_HEIGHT, columns = specs })
-	return ResetRows(ui, grid, RESET_SLOT)
-end
 
-BUI.FactoryOf = FactoryOf
-BUI.SetFactory = SetFactory
-BUI.ResetTool = ResetTool
-BUI.ResetBoard = ResetBoard
-BUI.ResetLink = ResetLink
-BUI.ResetLinkBoard = ResetLinkBoard
-BUI.FullResetBoard = FullResetBoard
-BUI.ShippedRead = ShippedRead
-BUI.ToolGrid = ToolGrid
+	local grid = ui.Grid(parent, width, { title = title, description = description, rowHeight = 40, columns = specs })
+	local AddTools = grid.AddTools
+	function grid:AddTools(name, sub, tools, after)
+		local options = HasOwnReset(tools) and {} or ResettableOptions(tools)
+		if #options > 0 then
+			local reset = BUI.ResetTool(ui, 'Changed from the factory default, click to restore it', function() return AnyChanged(options) end, function()
+				Restore(options, after)
+				Repaint()
+			end)
+			reset.slot = 'reset'
+			table.insert(tools, reset)
+		end
+		return AddTools(self, name, sub, tools, after)
+	end
+	return grid
+end

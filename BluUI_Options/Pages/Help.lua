@@ -1,18 +1,11 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
-local Layout = BUILib.Layout
 local Widget = BUILib.Widget
-local Modals = BUILib.Modals
+local Kit = BUI.OptionsKit
 
-local CARD_MIN_HEIGHT = 420
-local PAGE_OVERHEAD = 130
-local BODY_Y = 42
-local BOX_Y = 92
-local BOX_PAD = 12
-local SCROLL_STEP = 40
-local ISSUES_URL = 'https://github.com/PnkRBD/BluUI/issues'
-
-local Window = BUI.OptionsKit.Window
+local CARD = { minHeight = 420, pageRest = 130, descriptionY = 42 }
+local BOX = { top = 92, bottom = 44, pad = 12, radius = 6 }
+local MOST_ADDONS = 10
 
 local function Megabytes(kilobytes)
 	return ('%.1f MB'):format(kilobytes / 1024)
@@ -22,194 +15,228 @@ local function CVar(name)
 	return tostring(GetCVar(name))
 end
 
-local function Elapsed(seconds)
+local function HoursAndMinutes(seconds)
 	seconds = math.max(0, math.floor(seconds))
 	return ('%dh %02dm'):format(math.floor(seconds / 3600), math.floor(seconds % 3600 / 60))
 end
 
-local function GatherDiagnostics()
-	local db = BUI.GetDB()
-	local theme = db.windowTheme
-	local lines = {}
-	local function Add(line) lines[#lines + 1] = line end
-	local function Section(title)
-		if #lines > 0 then Add('') end
-		Add('== ' .. title .. ' ==')
-	end
-	local function Row(label, value) Add(label .. ': ' .. tostring(value)) end
+local Report = {}
 
-	Section('BluUI')
-	Row('Version', BUI.Version)
-	Row('Profile', BUI.db:GetCurrentProfile())
-	Row('Theme', theme.name or 'Custom')
+function Report:Line(text)
+	table.insert(self, text)
+end
+
+function Report:Row(label, value)
+	self:Line(label .. ': ' .. tostring(value))
+end
+
+local function BluUISection(report)
+	local theme = BUI.GetDB().windowTheme
 	local fonts = theme.fonts or {}
-	Row('Window font', fonts.base or 'Default')
-	for _, tier in ipairs({ 'title', 'body', 'hint', 'control' }) do
-		if fonts[tier] then Row('Font for ' .. tier, fonts[tier]) end
+	report:Row('Version', BUI.Version)
+	report:Row('Profile', BUI.db:GetCurrentProfile())
+	report:Row('Theme', theme.name or 'Custom')
+	report:Row('Window font', fonts.base or 'Default')
+	for _, role in ipairs({ 'title', 'body', 'hint', 'control' }) do
+		if fonts[role] then report:Row('Font for ' .. role, fonts[role]) end
 	end
-	local overrides = 0
-	for _ in pairs(theme.dark or {}) do overrides = overrides + 1 end
-	Row('Color overrides', overrides)
-	Row('Saved themes', #BUI.db.global.savedThemes)
+	report:Row('Color overrides', CountTable(theme.dark or {}))
+	report:Row('Saved themes', #BUI.db.global.savedThemes)
+end
 
-	Section('Character')
-	Row('Name', UnitName('player') .. ' - ' .. GetRealmName())
+local function GroupText()
+	if IsInRaid() then return 'Raid of ' .. GetNumGroupMembers() end
+	return IsInGroup() and 'Party of ' .. GetNumGroupMembers() or 'Solo'
+end
+
+local function InstanceText()
+	local name, instanceType, _, difficulty = GetInstanceInfo()
+	if instanceType == 'none' then return 'None' end
+	return name .. ' (' .. (difficulty ~= '' and difficulty or instanceType) .. ')'
+end
+
+local function CharacterSection(report)
+	report:Row('Name', UnitName('player') .. ' - ' .. GetRealmName())
 	local className, classFile = UnitClass('player')
-	Row('Class', className .. ' (' .. classFile .. ')')
+	report:Row('Class', className .. ' (' .. classFile .. ')')
 	local specIndex = C_SpecializationInfo.GetSpecialization()
-	Row('Spec', specIndex and select(2, C_SpecializationInfo.GetSpecializationInfo(specIndex)) or 'none')
-	Row('Race', (UnitRace('player')))
-	Row('Faction', (UnitFactionGroup('player')))
-	Row('Level', UnitLevel('player'))
+	report:Row('Spec', specIndex and select(2, C_SpecializationInfo.GetSpecializationInfo(specIndex)) or 'none')
+	report:Row('Race', (UnitRace('player')))
+	report:Row('Faction', (UnitFactionGroup('player')))
+	report:Row('Level', UnitLevel('player'))
 	local overall, equipped = GetAverageItemLevel()
-	Row('Item level', ('%.1f equipped, %.1f overall'):format(equipped, overall))
+	report:Row('Item level', ('%.1f equipped, %.1f overall'):format(equipped, overall))
 	local money = GetMoney()
-	Row('Gold', ('%s gold %d silver'):format(BreakUpLargeNumbers(math.floor(money / 10000)), math.floor(money / 100) % 100))
-	Row('Group', IsInRaid() and ('Raid of ' .. GetNumGroupMembers()) or (IsInGroup() and ('Party of ' .. GetNumGroupMembers()) or 'Solo'))
+	report:Row('Gold', ('%s gold %d silver'):format(BreakUpLargeNumbers(math.floor(money / 10000)), math.floor(money / 100) % 100))
+	report:Row('Group', GroupText())
 	local subZone = GetSubZoneText()
-	Row('Zone', GetZoneText() .. (subZone ~= '' and (' / ' .. subZone) or ''))
-	local instanceName, instanceType, _, difficultyName = GetInstanceInfo()
-	Row('Instance', instanceType == 'none' and 'None' or (instanceName .. ' (' .. (difficultyName ~= '' and difficultyName or instanceType) .. ')'))
-	Row('Mythic+ rating', C_ChallengeMode.GetOverallDungeonScore())
-	Row('Session', Elapsed(GetSessionTime()))
+	report:Row('Zone', GetZoneText() .. (subZone ~= '' and ' / ' .. subZone or ''))
+	report:Row('Instance', InstanceText())
+	report:Row('Mythic+ rating', C_ChallengeMode.GetOverallDungeonScore())
+	report:Row('Session', HoursAndMinutes(GetSessionTime()))
+end
 
-	Section('Client')
-	local clientVersion, build, buildDate, tocVersion = GetBuildInfo()
-	Row('Version', clientVersion .. ' (build ' .. build .. ', ' .. buildDate .. ')')
-	Row('TOC', tocVersion)
-	Row('Locale', GetLocale())
-	Row('Region', GetCurrentRegionName())
-	Row('Frame rate', ('%d fps'):format(GetFramerate()))
-	local bandwidthIn, bandwidthOut, home, world = GetNetStats()
-	Row('Latency', ('%d ms home, %d ms world'):format(home, world))
-	Row('Bandwidth', ('%.1f KB/s in, %.1f KB/s out'):format(bandwidthIn, bandwidthOut))
+local function ClientSection(report)
+	local version, build, buildDate, interface = GetBuildInfo()
+	report:Row('Version', version .. ' (build ' .. build .. ', ' .. buildDate .. ')')
+	report:Row('TOC', interface)
+	report:Row('Locale', GetLocale())
+	report:Row('Region', GetCurrentRegionName())
+	report:Row('Frame rate', ('%d fps'):format(GetFramerate()))
+	local download, upload, home, world = GetNetStats()
+	report:Row('Latency', ('%d ms home, %d ms world'):format(home, world))
+	report:Row('Bandwidth', ('%.1f KB/s in, %.1f KB/s out'):format(download, upload))
+end
 
-	Section('Display')
-	local screenWidth, screenHeight = GetPhysicalScreenSize()
-	Row('Monitor', ('%d x %d'):format(screenWidth, screenHeight))
-	Row('Logical size', ('%d x %d'):format(GetScreenWidth(), GetScreenHeight()))
-	Row('Resolution', CVar('gxWindowedResolution') .. ' windowed, ' .. CVar('gxFullscreenResolution') .. ' fullscreen')
-	Row('Window mode', 'gxWindow ' .. CVar('gxWindow') .. ', gxMaximize ' .. CVar('gxMaximize'))
-	Row('Monitor index', CVar('gxMonitor'))
-	Row('Render scale', CVar('renderScale'))
-	Row('Graphics quality', CVar('graphicsQuality'))
-	Row('VSync', CVar('vsync'))
-	Row('FPS cap', CVar('maxFPS') .. ' foreground, ' .. CVar('maxFPSBk') .. ' background')
-	Row('UI scale', CVar('uiScale') .. ' (useUiScale ' .. CVar('useUiScale') .. ')')
-	Row('UIParent scale', ('%.4f effective'):format(UIParent:GetEffectiveScale()))
-	Row('Pixel perfect scale', ('%.4f'):format(768 / screenHeight))
-	local frame = Window().frame
-	Row('BluUI window', ('%d x %d at %.4f effective'):format(frame:GetWidth(), frame:GetHeight(), frame:GetEffectiveScale()))
+local function DisplaySection(report)
+	local width, height = GetPhysicalScreenSize()
+	report:Row('Monitor', ('%d x %d'):format(width, height))
+	report:Row('Logical size', ('%d x %d'):format(GetScreenWidth(), GetScreenHeight()))
+	report:Row('Resolution', CVar('gxWindowedResolution') .. ' windowed, ' .. CVar('gxFullscreenResolution') .. ' fullscreen')
+	report:Row('Window mode', 'gxWindow ' .. CVar('gxWindow') .. ', gxMaximize ' .. CVar('gxMaximize'))
+	report:Row('Monitor index', CVar('gxMonitor'))
+	report:Row('Render scale', CVar('renderScale'))
+	report:Row('Graphics quality', CVar('graphicsQuality'))
+	report:Row('VSync', CVar('vsync'))
+	report:Row('FPS cap', CVar('maxFPS') .. ' foreground, ' .. CVar('maxFPSBk') .. ' background')
+	report:Row('UI scale', CVar('uiScale') .. ' (useUiScale ' .. CVar('useUiScale') .. ')')
+	report:Row('UIParent scale', ('%.4f effective'):format(UIParent:GetEffectiveScale()))
+	report:Row('Pixel perfect scale', ('%.4f'):format(768 / height))
+	local frame = Kit.Window().frame
+	report:Row('BluUI window', ('%d x %d at %.4f effective'):format(frame:GetWidth(), frame:GetHeight(), frame:GetEffectiveScale()))
+end
 
-	Section('Memory')
+local function MemorySection(report)
 	UpdateAddOnMemoryUsage()
-	Row('Lua heap', Megabytes(collectgarbage('count')))
-	Row('BluUI', Megabytes(GetAddOnMemoryUsage('BluUI')))
-	Row('BluUI_Options', Megabytes(GetAddOnMemoryUsage('BluUI_Options')))
-	local heaviest, total = {}, 0
+	report:Row('Lua heap', Megabytes(collectgarbage('count')))
+	report:Row('BluUI', Megabytes(GetAddOnMemoryUsage('BluUI')))
+	report:Row('BluUI_Options', Megabytes(GetAddOnMemoryUsage('BluUI_Options')))
+
+	local addons, total = {}, 0
 	for index = 1, C_AddOns.GetNumAddOns() do
 		if C_AddOns.IsAddOnLoaded(index) then
 			local memory = GetAddOnMemoryUsage(index)
 			total = total + memory
-			heaviest[#heaviest + 1] = { name = (C_AddOns.GetAddOnInfo(index)), memory = memory }
+			table.insert(addons, { name = (C_AddOns.GetAddOnInfo(index)), memory = memory })
 		end
 	end
-	table.sort(heaviest, function(first, second) return first.memory > second.memory end)
-	Row('All addons', Megabytes(total))
-	Add('Heaviest:')
-	for index = 1, math.min(10, #heaviest) do
-		Add(('  %-30s %s'):format(heaviest[index].name, Megabytes(heaviest[index].memory)))
+	table.sort(addons, function(first, second) return first.memory > second.memory end)
+	report:Row('All addons', Megabytes(total))
+	report:Line('Heaviest:')
+	for index = 1, math.min(MOST_ADDONS, #addons) do
+		report:Line(('  %-30s %s'):format(addons[index].name, Megabytes(addons[index].memory)))
 	end
+end
 
-	Section('Settings')
-	Row('Global font', db.general.font)
-	Row('Slug rendering', db.general.fontSlug)
-	Row('Texture', db.general.texture)
-	Row('Class color theme', db.general.useClassColorTheme)
-	local themeColor = db.general.themeColor
-	Row('Theme color', ('%.2f, %.2f, %.2f'):format(themeColor[1], themeColor[2], themeColor[3]))
-	Row('Smooth bars', db.general.smoothBars)
+local function SettingsSection(report)
+	local general = BUI.GetDB().general
+	report:Row('Global font', general.font)
+	report:Row('Slug rendering', general.fontSlug)
+	report:Row('Texture', general.texture)
+	report:Row('Class color theme', general.useClassColorTheme)
+	report:Row('Theme color', ('%.2f, %.2f, %.2f'):format(unpack(general.themeColor, 1, 3)))
+	report:Row('Smooth bars', general.smoothBars)
+end
 
-	Section('Modules')
-	local keys = {}
-	for key in pairs(db.modules) do keys[#keys + 1] = key end
+local function ModulesSection(report)
+	local modules = BUI.GetDB().modules
+	local keys = GetKeysArray(modules)
 	table.sort(keys)
-	for _, key in ipairs(keys) do Add(('  %-16s %s'):format(key, db.modules[key] and 'on' or 'off')) end
+	for _, key in ipairs(keys) do report:Line(('  %-16s %s'):format(key, modules[key] and 'on' or 'off')) end
+end
 
-	Section('Frame positions')
-	for _, line in ipairs(BUI.MoveFrames.Report()) do Add(line) end
+local function PositionsSection(report)
+	for _, line in ipairs(BUI.MoveFrames.Report()) do report:Line(line) end
+end
 
-	Section('Addons')
+local function AddonsSection(report)
 	local loaded, waiting = {}, 0
 	for index = 1, C_AddOns.GetNumAddOns() do
 		local name = C_AddOns.GetAddOnInfo(index)
 		if C_AddOns.IsAddOnLoaded(index) then
 			local version = C_AddOns.GetAddOnMetadata(name, 'Version') or ''
-			loaded[#loaded + 1] = version ~= '' and (name .. ' v' .. version) or name
+			table.insert(loaded, version ~= '' and name .. ' v' .. version or name)
 		elseif C_AddOns.GetAddOnEnableState(index, UnitName('player')) > 0 then
 			waiting = waiting + 1
 		end
 	end
 	table.sort(loaded, function(first, second) return first:lower() < second:lower() end)
-	Row('Loaded', #loaded .. ' of ' .. C_AddOns.GetNumAddOns() .. (waiting > 0 and (', ' .. waiting .. ' enabled but not loaded') or ''))
-	for _, entry in ipairs(loaded) do Add('  ' .. entry) end
 
-	return table.concat(lines, '\n')
+	local count = #loaded .. ' of ' .. C_AddOns.GetNumAddOns()
+	report:Row('Loaded', waiting > 0 and count .. ', ' .. waiting .. ' enabled but not loaded' or count)
+	for _, addon in ipairs(loaded) do report:Line('  ' .. addon) end
 end
 
-local function Sections(ui, _, parent, width)
-	local window = Window()
-	local cards = Layout.CardKit(window)
-	local pad = cards.PAD
-	local cardHeight = math.max(CARD_MIN_HEIGHT, window.content:GetHeight() - PAGE_OVERHEAD)
-	local host = CreateFrame('Frame', nil, parent)
-	host:SetSize(width, cardHeight)
+local SECTIONS = {
+	{ 'BluUI', BluUISection },
+	{ 'Character', CharacterSection },
+	{ 'Client', ClientSection },
+	{ 'Display', DisplaySection },
+	{ 'Memory', MemorySection },
+	{ 'Settings', SettingsSection },
+	{ 'Modules', ModulesSection },
+	{ 'Frame positions', PositionsSection },
+	{ 'Addons', AddonsSection },
+}
 
-	local card = cards.Card(host, 0, 0, width, cardHeight)
-	cards.Title(card, 'Report')
-	cards.Description(card, 'Gathers your character, client, settings, addon list and frame positions. Nothing leaves your computer until you paste it with what happened.', pad, BODY_Y, width - pad * 2)
+local function WriteReport()
+	local report = Mixin({}, Report)
+	for index, section in ipairs(SECTIONS) do
+		local title, Fill = unpack(section)
+		report:Line((index > 1 and '\n' or '') .. '== ' .. title .. ' ==')
+		Fill(report)
+	end
+	return table.concat(report, '\n')
+end
 
+-- you can type in it, but nothing reads that back
+local function ReportBox(card, inset, width)
+	local window = Kit.Window()
 	local box = CreateFrame('Frame', nil, card)
-	box:SetPoint('TOPLEFT', pad, -BOX_Y)
-	box:SetPoint('BOTTOMRIGHT', -pad, pad + 30 + 14)
-	for _, piece in ipairs(Widget.DrawRoundedRect(box, 6, { 1, 1, 1, 1 }, 'BACKGROUND', 0, 0)) do window:Paint(piece, 'input') end
-	local scroll = CreateFrame('ScrollFrame', nil, box)
-	scroll:SetPoint('TOPLEFT', BOX_PAD, -BOX_PAD)
-	scroll:SetPoint('BOTTOMRIGHT', -BOX_PAD, BOX_PAD)
-	local edit = CreateFrame('EditBox', nil, scroll)
-	edit:SetWidth(width - pad * 2 - BOX_PAD * 2)
-	edit:SetMultiLine(true)
-	edit:SetAutoFocus(false)
-	edit:SetMaxLetters(0)
-	BUI.SetFont(edit, BUILib.Font, 11, '')
-	window:Paint(edit, 'text')
-	window:SetFontRole(edit, 'control')
-	scroll:SetScrollChild(edit)
-	scroll:EnableMouseWheel(true)
-	scroll:SetScript('OnMouseWheel', function(self, delta)
-		local range = math.max(0, edit:GetHeight() - self:GetHeight())
-		self:SetVerticalScroll(math.max(0, math.min(range, self:GetVerticalScroll() - delta * SCROLL_STEP)))
-	end)
-	edit:SetScript('OnEscapePressed', function(self) self:ClearFocus() end)
-	box:EnableMouse(true)
-	box:SetScript('OnMouseDown', function() edit:SetFocus() end)
+	box:SetPoint('TOPLEFT', inset, -BOX.top)
+	box:SetPoint('BOTTOMRIGHT', -inset, inset + BOX.bottom)
+	for _, piece in ipairs(Widget.DrawRoundedRect(box, BOX.radius, { 1, 1, 1, 1 }, 'BACKGROUND', 0, 0)) do window:Paint(piece, 'input') end
+
+	local edit, scroll = Kit.TextBox(box, BOX.pad)
+	-- it starts out hidden, so give it a width before the first text goes in
+	edit:SetWidth(width - BOX.pad * 2)
 	box:Hide()
 
-	local generate = ui.Button(card, 'Generate report', 'primary', function()
-		edit:SetText(GatherDiagnostics())
-		box:Show()
+	function box:ShowText(text)
+		edit:SetText(text)
+		self:Show()
 		scroll:SetVerticalScroll(0)
 		edit:SetFocus()
 		edit:HighlightText()
-	end, 'copy')
-	generate:SetPoint('BOTTOMLEFT', pad, pad)
-
-	local link = ui.Button(card, 'Copy the issues link', 'secondary', function()
-		Modals.Copy({ title = 'Issues page', message = 'The link is selected. Press Ctrl+C to copy it.', text = ISSUES_URL })
-	end, 'copy')
-	link:SetPoint('BOTTOMRIGHT', -pad, pad)
-
-	return { host }
+	end
+	return box
 end
 
-BUI.HelpPage = { Sections = Sections }
+BUI.HelpPage = {}
+
+function BUI.HelpPage.Sections(ui, _, parent, width)
+	local window = Kit.Window()
+	local cards = BUILib.Layout.CardKit(window)
+	local pad = cards.PAD
+	local innerWidth = width - pad * 2
+	local height = math.max(CARD.minHeight, window.content:GetHeight() - CARD.pageRest)
+	local host = CreateFrame('Frame', nil, parent)
+	host:SetSize(width, height)
+
+	local card = cards.Card(host, 0, 0, width, height)
+	cards.Title(card, 'Report')
+	cards.Description(card,
+		'Gathers your character, client, settings, addon list and frame positions. Nothing leaves your computer until you paste it with what happened.',
+		pad, CARD.descriptionY, innerWidth)
+	local box = ReportBox(card, pad, innerWidth)
+
+	ui.Button(card, 'Generate report', 'primary', function() box:ShowText(WriteReport()) end, 'copy'):SetPoint('BOTTOMLEFT', pad, pad)
+	ui.Button(card, 'Copy the issues link', 'secondary', function()
+		BUILib.Modals.Copy({
+			title = 'Issues page',
+			message = 'The link is selected. Press Ctrl+C to copy it.',
+			text = 'https://github.com/PnkRBD/BluUI/issues',
+		})
+	end, 'copy'):SetPoint('BOTTOMRIGHT', -pad, pad)
+	return { host }
+end

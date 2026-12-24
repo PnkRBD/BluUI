@@ -1,125 +1,117 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
-local Widget = BUILib.Widget
+local Kit = BUI.OptionsKit
 
-local ROW_HEIGHT = 28
-local MAX_ROWS = 8
-local ICON_SIZE = 18
-local ICON_X = 10
-local TEXT_X = 36
-local PAD = 6
-local RADIUS = 8
-local LIST_GAP = 4
-local MIN_WIDTH = 260
-local DEBOUNCE = 0.2
+local LIST = { rows = 8, pad = 6, radius = 8, drop = 4, minWidth = 260 }
+local ROW = { height = 28, icon = 18, iconX = 10, textX = 36 }
 local MIN_LETTERS = 2
-local ICON_CROP = 0.08
+-- let them finish typing first
+local TYPING_PAUSE = 0.2
 
-local Window = BUI.OptionsKit.Window
+local function ResultRow(ui, list, index)
+	local row = CreateFrame('Button', nil, list)
+	row:SetHeight(ROW.height)
+	row:SetPoint('TOPLEFT', LIST.pad, -(LIST.pad + (index - 1) * ROW.height))
+	row:SetPoint('RIGHT', -LIST.pad, 0)
+	ui.Hover(row, true)
 
-local function BuildList(ui, window, box)
+	row.icon = row:CreateTexture(nil, 'ARTWORK')
+	row.icon:SetSize(ROW.icon, ROW.icon)
+	row.icon:SetPoint('LEFT', ROW.iconX, 0)
+	row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	row.label = ui.Text(row, '', 12, 'text')
+	row.label:SetPoint('LEFT', ROW.textX, 0)
+	row.label:SetPoint('RIGHT', -ROW.iconX, 0)
+	row.label:SetWordWrap(false)
+	return row
+end
+
+local function ResultList(ui, box, onPick)
+	local window = Kit.Window()
 	local list = CreateFrame('Frame', nil, window.frame)
 	list:SetFrameStrata(BUILib.GetPopupStrata())
 	list:SetFrameLevel(BUILib.GetPopupLevel())
-	list:SetPoint('TOPRIGHT', box, 'BOTTOMRIGHT', 0, -LIST_GAP)
-	list:SetWidth(math.max(box:GetWidth(), MIN_WIDTH))
+	list:SetPoint('TOPRIGHT', box, 'BOTTOMRIGHT', 0, -LIST.drop)
+	list:SetWidth(math.max(box:GetWidth(), LIST.minWidth))
 	list:EnableMouse(true)
 	list:Hide()
-	local fill, edge = Widget.DrawCardShape(list, RADIUS, { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, 'BACKGROUND', 0, 0)
-	window:Paint(fill, 'card')
-	window:Paint(edge, 'cardEdge')
-	list.rows = {}
-	for index = 1, MAX_ROWS do
-		local row = CreateFrame('Button', nil, list)
-		row:SetHeight(ROW_HEIGHT)
-		row:SetPoint('TOPLEFT', PAD, -(PAD + (index - 1) * ROW_HEIGHT))
-		row:SetPoint('RIGHT', -PAD, 0)
-		ui.Hover(row, true)
-		row.icon = row:CreateTexture(nil, 'ARTWORK')
-		row.icon:SetSize(ICON_SIZE, ICON_SIZE)
-		row.icon:SetPoint('LEFT', ICON_X, 0)
-		row.icon:SetTexCoord(ICON_CROP, 1 - ICON_CROP, ICON_CROP, 1 - ICON_CROP)
-		row.label = ui.Text(row, '', 12, 'text')
-		row.label:SetPoint('LEFT', TEXT_X, 0)
-		row.label:SetPoint('RIGHT', -ICON_X, 0)
-		row.label:SetWordWrap(false)
-		list.rows[index] = row
-	end
-	return list
-end
+	ui.RoundBox(list, LIST.radius, 'card', 'cardEdge')
 
-function BUI.SpellSearch(ui, parent, width, options)
-	local window = Window()
-	local hits, pending, enterPressed = {}, 0, false
-	local box, list
-
-	local function Results(text)
-		local found = BUI.Lookup.SearchSpellsAndItems(text)
-		if not options.spellsOnly then return found end
-		local spells = {}
-		for _, hit in ipairs(found) do
-			if not hit.isItem then spells[#spells + 1] = hit end
-		end
-		return spells
+	local rows = {}
+	for index = 1, LIST.rows do
+		local row = ResultRow(ui, list, index)
+		row:SetScript('OnClick', function() onPick(row.hit) end)
+		rows[index] = row
 	end
 
-	local function Pick(hit)
-		hits = {}
-		list:Hide()
-		box.edit:SetText('')
-		box.edit:ClearFocus()
-		options.onPick(hit)
-	end
-
-	local function ShowResults()
-		local shown = math.min(#hits, MAX_ROWS)
-		for index, row in ipairs(list.rows) do
+	function list:ShowHits(hits)
+		for index, row in ipairs(rows) do
 			local hit = hits[index]
-			row:SetShown(hit ~= nil)
 			row.hit = hit
+			row:SetShown(hit ~= nil)
 			if hit then
 				row.icon:SetTexture(hit.icon)
 				row.label:SetText(hit.name)
 			end
 		end
-		list:SetHeight(PAD * 2 + shown * ROW_HEIGHT)
-		list:SetShown(shown > 0)
+		self:SetHeight(LIST.pad * 2 + math.min(#hits, LIST.rows) * ROW.height)
+		self:SetShown(#hits > 0)
+	end
+	return list
+end
+
+local function Search(text, spellsOnly)
+	local hits = BUI.Lookup.SearchSpellsAndItems(text)
+	if not spellsOnly then return hits end
+	return tFilter(hits, function(hit) return not hit.isItem end, true)
+end
+
+function BUI.SpellSearch(ui, parent, width, options)
+	local hits = {}
+	local isEnterPressed = false
+	local box, list, timer
+
+	local function Forget()
+		hits = {}
+		list:Hide()
 	end
 
-	local function Suggest(text)
-		pending = pending + 1
-		local token = pending
-		C_Timer.After(DEBOUNCE, function()
-			if token ~= pending or not box.edit:HasFocus() then return end
-			hits = Results(text)
-			ShowResults()
-		end)
+	local function Pick(hit)
+		Forget()
+		box.edit:SetText('')
+		box.edit:ClearFocus()
+		options.onPick(hit)
 	end
 
-	box = ui.Input(parent, width, { placeholder = 'Search...', get = function() return '' end, set = function(text)
-		if not enterPressed or text == '' then return end
-		local found = #hits > 0 and hits or Results(text)
-		if found[1] then Pick(found[1]) end
-	end })
-	list = BuildList(ui, window, box)
-	for _, row in ipairs(list.rows) do row:SetScript('OnClick', function(self) Pick(self.hit) end) end
+	-- the box also hands its text over when you click away, only enter counts
+	local function Submit(text)
+		if not isEnterPressed or text == '' then return end
+		local best = hits[1] or Search(text, options.spellsOnly)[1]
+		if best then Pick(best) end
+	end
 
-	box.edit:HookScript('OnKeyDown', function(_, key) enterPressed = key == 'ENTER' or key == 'NUMPADENTER' end)
-	box.edit:HookScript('OnTextChanged', function(self, userInput)
+	box = ui.Input(parent, width, { placeholder = 'Search...', get = function() return '' end, set = Submit })
+	list = ResultList(ui, box, Pick)
+
+	local edit = box.edit
+	edit:HookScript('OnKeyDown', function(_, key) isEnterPressed = key == 'ENTER' or key == 'NUMPADENTER' end)
+	edit:HookScript('OnTextChanged', function(_, userInput)
 		if not userInput then return end
-		local text = self:GetText()
-		if #text >= MIN_LETTERS then
-			Suggest(text)
-		else
-			hits = {}
-			list:Hide()
-		end
+
+		local text = edit:GetText()
+		if #text < MIN_LETTERS then return Forget() end
+		if timer then timer:Cancel() end
+		timer = C_Timer.NewTimer(TYPING_PAUSE, function()
+			if not edit:HasFocus() then return end
+			hits = Search(text, options.spellsOnly)
+			list:ShowHits(hits)
+		end)
 	end)
-	box.edit:HookScript('OnEditFocusLost', function()
-		enterPressed = false
+	edit:HookScript('OnEditFocusLost', function()
+		isEnterPressed = false
 		if not list:IsMouseOver() then list:Hide() end
 	end)
-	box.edit:HookScript('OnEscapePressed', function() list:Hide() end)
+	edit:HookScript('OnEscapePressed', function() list:Hide() end)
 	box:HookScript('OnHide', function() list:Hide() end)
 	return box
 end

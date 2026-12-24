@@ -1,6 +1,6 @@
 local BUI = BluUI
-local BUILib = BUI.BUILibClient
-local Layout = BUILib.Layout
+local Layout = BUI.BUILibClient.Layout
+local Option = BUI.OptionsKit.Option
 
 local RAIL_GROUPS = {
 	{ title = 'BluUI', items = {
@@ -15,10 +15,9 @@ local RAIL_GROUPS = {
 		{ id = 'visibility', label = 'Visibility', icon = 'eye' },
 	} },
 }
-local PAGE_WIDTH = 960
+-- the search looks these up by number, not in the order of the list above
 local TAB_IDS = { 'appearance', 'sound', 'skinning', 'visibility', 'modules', 'help', 'theme' }
-local SLIDER_WIDTH = 220
-local DROPDOWN_WIDTH = 200
+local MENU_WIDTH = 200
 
 local CHANNELS = {
 	{ value = 'Master', text = 'Master' },
@@ -28,29 +27,33 @@ local CHANNELS = {
 	{ value = 'Dialog', text = 'Dialog' },
 }
 
-local function Menu(ui, row, entries, get, set)
-	ui.Menu(row, DROPDOWN_WIDTH, { entries = entries, get = get, set = set }):SetPoint('RIGHT', -ui.ROW_INSET, 0)
-end
+local SoundPage = {}
 
-local function SoundBoard(ui, parent, width)
+function SoundPage.Sections(ui, _, parent, width)
 	local general = BUI.GetDB().general
 	local board = ui.Board(parent, width, {
-		stacked = true,
 		compact = true,
 		title = 'Voice and sound',
 		description = 'The voice BluUI speaks with, how loud it is, and the channel its alert sounds play on.',
 	})
-	Menu(ui, board:AddRow('Voice', 'Used for every spoken alert', DROPDOWN_WIDTH), BUI.TTS.BuildVoiceDropdownItems(), function() return general.ttsVoice end, function(voiceID)
-		general.ttsVoice = voiceID
-		BUI.TTS.Speak('Voice selected')
-	end)
-	ui.Slider(board:AddRow('Volume', 'For spoken alerts', SLIDER_WIDTH), SLIDER_WIDTH, { min = 0, max = 100, step = 5, get = function() return general.ttsVolume end, set = function(value) general.ttsVolume = value end }):SetPoint('RIGHT', -ui.ROW_INSET, 0)
-	Menu(ui, board:AddRow('Alert sound channel', 'Where BluUI alert sounds play', DROPDOWN_WIDTH), CHANNELS, function() return general.soundChannel end, function(channel) general.soundChannel = channel end)
-	return board
+	board:AddTools('Voice', 'Used for every spoken alert', {
+		Option(general, nil, 'ttsVoice', {
+			entries = BUI.TTS.BuildVoiceDropdownItems(), width = MENU_WIDTH,
+			onChange = function() BUI.TTS.Speak('Voice selected') end,
+		}),
+	})
+	board:AddTools('Volume', 'For spoken alerts', {
+		Option(general, nil, 'ttsVolume', { min = 0, max = 100, step = 5, width = 220 }),
+	})
+	board:AddTools('Alert sound channel', 'Where BluUI alert sounds play', {
+		Option(general, nil, 'soundChannel', { entries = CHANNELS, width = MENU_WIDTH }),
+	})
+	return { board }
 end
 
 local PANES = {
 	theme = BUI.ThemePage,
+	sound = SoundPage,
 	modules = BUI.ModulesPage,
 	help = BUI.HelpPage,
 	appearance = BUI.AppearancePage,
@@ -58,19 +61,18 @@ local PANES = {
 	visibility = BUI.VisibilityPage,
 }
 
-BUI.PageEngine.RegisterPage("settings", {
-	title = "Settings",
+BUI.PageEngine.RegisterPage('settings', {
+	title = 'Settings',
 	icon = 'cog',
 	OnBuild = function(pageFrame)
-		local page = Layout.Page(pageFrame, PAGE_WIDTH)
+		local page = Layout.Page(pageFrame, 960)
 		local rail = Layout.RailPage(page:GetTab(1), { window = BUI.PageEngine.window }, {
 			title = 'Settings',
 			placeholder = 'Search settings...',
 			tabs = TAB_IDS,
 			rail = { groups = RAIL_GROUPS },
-			build = function(kit, shell, parent, width, item, railPage)
-				if item.id == 'sound' then return { SoundBoard(kit, parent, width) } end
-				return PANES[item.id].Sections(kit, shell, parent, width, railPage)
+			build = function(ui, shell, parent, width, item, railPage)
+				return PANES[item.id].Sections(ui, shell, parent, width, railPage)
 			end,
 		})
 		pageFrame._page = rail.adapter
