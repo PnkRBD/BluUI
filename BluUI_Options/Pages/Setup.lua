@@ -127,34 +127,6 @@ local function RestoreOpeningLook()
 	end, 'Setup.RestoreOpeningLook')
 end
 
-local function UsedProfiles()
-	local used = { Default = true, [BUI.db:GetCurrentProfile()] = true }
-	for _, name in pairs(BUI.db.sv.profileKeys) do used[name] = true end
-	for _, character in pairs(BUI.db.sv.char) do
-		local specProfiles = character.specProfiles
-		for _, name in pairs(specProfiles and specProfiles.map or {}) do used[name] = true end
-	end
-	return used
-end
-
-local function CharacterNames()
-	local names = {}
-	for character in pairs(BUI.db.sv.profileKeys) do
-		local name = character:match('^(.-) %- ')
-		if name then names[name] = true end
-	end
-	return names
-end
-
--- ours or named after a character, and nobody is on it
-local function RemoveLeftoverProfiles()
-	local used, characters = UsedProfiles(), CharacterNames()
-	for _, name in ipairs(BUI.db:GetProfiles()) do
-		local owner = name:match('^(.-) %d+$') or name
-		if not used[name] and (characters[owner] or name == BLU_PROFILE) then BUI.db:DeleteProfile(name, true) end
-	end
-end
-
 local function UsageText(name)
 	local count, isMine = Kit.ProfileUsers(name)
 	if isMine and count == 1 then return 'This character only' end
@@ -1013,7 +985,6 @@ local BUILDERS = { welcome = Welcome, profile = Profile, scale = Scale, skins = 
 BUI.OptionsWindow.New('setup', {
 	globalName = 'BluUISetupFrame',
 	onOpen = function(shell)
-		RemoveLeftoverProfiles()
 		local profile = BUI.db:GetCurrentProfile()
 		session = {
 			openingProfile = profile, openingLook = CaptureLook(BUI.GetDB()),
