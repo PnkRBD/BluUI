@@ -123,6 +123,10 @@ end
 function Rail:Place()
 	local y = 0
 	for _, group in ipairs(self.groups) do
+		if group.line then
+			group.line:SetPoint('TOPLEFT', 0, -y)
+			y = y + GROUP.gap
+		end
 		if group.caption then
 			group.caption:SetPoint('TOPLEFT', ITEM.inset, -(y + 4))
 			y = y + GROUP.caption
@@ -160,6 +164,14 @@ local function VerticalLine(rail, role, subLayer)
 	return line
 end
 
+-- a group with no name still has to look like its own group
+local function GroupLine(rail)
+	local line = rail.window:Fill(rail.frame, 'rule', 'ARTWORK')
+	line:SetWidth(rail.width)
+	Widget.HairlineHeight(line)
+	return line
+end
+
 local function AnyIcon(groups)
 	for _, group in ipairs(groups) do
 		for _, item in ipairs(group.items) do
@@ -184,6 +196,7 @@ function Layout.Rail(window, parent, width, spec)
 	local hasIcons = AnyIcon(spec.groups)
 	for position, group in ipairs(spec.groups) do
 		local placed = { caption = group.title and kit.Text(frame, group.title:upper(), 9, 'faint') }
+		if not group.title and position > 1 then placed.line = GroupLine(rail) end
 		rail.groups[position] = placed
 		for _, item in ipairs(group.items) do
 			local number = #rail.entries + 1
