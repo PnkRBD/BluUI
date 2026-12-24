@@ -362,7 +362,7 @@ end
 BUI.PageEngine.RegisterPage('castbars', {
 	title = 'Cast Bars',
 	buttonText = 'Cast Bars',
-	icon = 'play',
+	icon = 'cast',
 	OnBuild = function(pageFrame)
 		fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
 		textures = BUI.BuildTextureDropdownItems(BUI.C.GLOBAL_OPTION)

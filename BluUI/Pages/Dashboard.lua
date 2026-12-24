@@ -1141,7 +1141,7 @@ end
 
 BUI.PageEngine.RegisterPage('dashboard', {
 	title = 'Dashboard',
-	icon = 'dashboard',
+	icon = 'home',
 	OnBuild = BuildDashboard,
 })
 

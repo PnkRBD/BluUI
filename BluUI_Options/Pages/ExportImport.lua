@@ -8,7 +8,7 @@ local TRANSFER = { pad = 24, headerGap = 8, cardGap = 20, cardPad = 16, box = 15
 
 local RAIL_GROUPS = {
 	{ title = 'Manage', items = {
-		{ id = 'profiles', label = 'Profiles', icon = 'profile' },
+		{ id = 'profiles', label = 'Profiles', icon = 'card' },
 		{ id = 'transfer', label = 'Export and import', icon = 'copy' },
 		{ id = 'addons', label = 'Addons', icon = 'modules5' },
 	} },
@@ -551,7 +551,7 @@ local PANES = { profiles = ProfileDeck, transfer = TransferBlock, addons = Addon
 BUI.PageEngine.RegisterPage('exportimport', {
 	title = 'Profiles',
 	buttonText = 'Profiles',
-	icon = 'profile',
+	icon = 'card',
 	OnBuild = function(pageFrame)
 		local page = Layout.Page(pageFrame, 960)
 		local rail = Layout.RailPage(page:GetTab(1), { window = Kit.Window() }, {

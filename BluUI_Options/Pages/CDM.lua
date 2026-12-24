@@ -1508,7 +1508,7 @@ end
 BUI.PageEngine.RegisterPage('cdm', {
 	title = 'Cooldown Manager',
 	buttonText = 'CDM',
-	icon = 'wheel',
+	icon = 'cooldown',
 	OnBuild = function(pageFrame)
 		local page, isEnabled = Layout.Page(pageFrame, PAGE_WIDTH), BUI.IsModuleEnabled('cdm')
 		fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
