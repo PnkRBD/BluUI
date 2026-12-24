@@ -96,6 +96,9 @@ local function StopCast()
 end
 
 local function FillCast()
+	-- hiding the driver can still let one last update through
+	if not casting then return end
+
 	local progress = (GetTime() - castStart) / (castEnd - castStart)
 	-- the list can shuffle mid cast
 	if progress >= 1 or casting.spellID ~= castSpell then return StopCast() end
