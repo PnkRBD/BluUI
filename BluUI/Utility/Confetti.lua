@@ -31,6 +31,7 @@ local function Animation(group, kind, seconds)
 	animation:SetDuration(seconds)
 	return animation
 end
+Confetti.Animation = Animation
 
 local function Land(layer, piece)
 	piece.texture:Hide()

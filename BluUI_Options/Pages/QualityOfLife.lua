@@ -10,6 +10,7 @@ local DIALOG = { width = 660, height = 720, padding = 24, listTop = 76, listBott
 local READOUT = { gap = 16, arrow = 10, arrowGap = 8 }
 local GATE = { padding = 24, bleed = 8 }
 local STEP_GAP = 0.3
+local CELEBRATIONS = { { value = 'confetti', text = 'Confetti' }, { value = 'weapon', text = 'Your weapon' } }
 
 local BOARDS = {
 	combat = {
@@ -226,8 +227,11 @@ local function CelebrationBoard(ui, parent, width)
 	local board = ui.Board(parent, width, {
 		compact = true,
 		title = 'Celebrations',
-		description = 'Confetti across your screen when something goes right.',
-		buttons = { { text = 'Try it', icon = 'play', onClick = BUI.Confetti.BurstOnScreen } },
+		description = 'Confetti, or the weapon in your hands coming down, when something goes right.',
+	})
+	board:AddTools('Style', 'Your weapon also shows your time, deaths and the rating you gained', {
+		Kit.Menu(settings, 'style', CELEBRATIONS),
+		{ icon = 'play', tooltip = 'Play it now', onClick = BUI.Celebrations.Try },
 	})
 
 	local function AddSwitch(label, sub, key)
