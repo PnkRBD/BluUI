@@ -250,6 +250,7 @@ Modules\CDAnnouncer\Cooldowns.lua
 Modules\CDAnnouncer\CDAnnouncer.lua
 Modules\CooldownFlash\CooldownFlash.lua
 Modules\StreamerTools\GCDHistory.lua
+Modules\Celebrations\WeaponDrop.lua
 Modules\Celebrations\Celebrations.lua
 Modules\Settings\Automation.lua
 Modules\Settings\Quests.lua

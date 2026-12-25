@@ -295,7 +295,7 @@ local ENTRIES = {
 	{ label = 'Restore', page = 'settings', tab = 13, panel = 'Graphics', keywords = 'fps cvar restore original' },
 	{ label = 'Tracked quests', page = 'settings', tab = 13, panel = 'Graphics', keywords = 'untrack all hidden quests watch tracked world quests fps performance lag' },
 	{ label = 'BluUI settings', page = 'settings', tab = 14, panel = 'Danger zone', keywords = 'reset wipe default settings bluui' },
-	{ label = 'Celebrations', page = 'settings', tab = 11, panel = 'Celebrations', keywords = 'confetti mythic plus m+ key timed boss kill raid dungeon celebrate' },
+	{ label = 'Celebrations', page = 'settings', tab = 11, panel = 'Celebrations', keywords = 'confetti weapon sword style mythic plus m+ key timed boss kill raid dungeon celebrate' },
 	{ label = 'Unit Frames', page = 'settings', tab = 5, panel = 'Modules', keywords = 'enable disable module' },
 	{ label = 'Cooldown Manager', page = 'settings', tab = 5, panel = 'Modules' },
 	{ label = 'Cast Bars', page = 'settings', tab = 5, panel = 'Modules' },
