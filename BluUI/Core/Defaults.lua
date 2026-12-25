@@ -615,6 +615,7 @@ BUI.Defaults = {
 				scale = 100,
 				cursorOffsetX = 16,
 				cursorOffsetY = 0,
+				hideInstantly = false,
 				placement = {
 					world = CopyTable(TooltipPlace),
 					units = CopyTable(TooltipPlace),

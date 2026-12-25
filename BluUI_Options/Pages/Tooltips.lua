@@ -197,6 +197,9 @@ local function AnchorGroups(ui, parent, width)
 		Group(ui, parent, width, 'Distance from the cursor', {
 			{ Range(settings, 'Left or right', 'cursorOffsetX', -OFFSET, OFFSET), Range(settings, 'Up or down', 'cursorOffsetY', -OFFSET, OFFSET) },
 		}),
+		Group(ui, parent, width, 'When you look away', {
+			{ Toggle(settings, 'Hide instantly', 'hideInstantly', { tip = 'Gone right away, no slow fade' }) },
+		}),
 	}
 end
 
