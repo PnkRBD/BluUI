@@ -54,6 +54,7 @@ function Container.GetDB()
 	local settings = powerBar.stackLab
 	-- the default profile was exported before these existed
 	if not settings.offsets then settings.offsets = { primary = 0, secondary = 0, castbar = 0 } end
+	settings.keepSpace = settings.keepSpace or {}
 	return settings
 end
 
@@ -112,15 +113,21 @@ function Container.GetMemberWidth(frame)
 	return settings and settings.matchWidth and StackWidth(settings) or nil
 end
 
-local function KeepsSpace(settings)
-	return settings.castbarMode == 'hold'
+-- the cast bar had its own setting before the others could do it
+local function KeepsSpace(settings, key)
+	if key == 'castbar' then return settings.castbarMode == 'hold' end
+	return settings.keepSpace[key]
+end
+
+local function IsBarOn(key)
+	if key == 'castbar' then return CastbarSettings().enabled end
+	return (key == 'primary' and BUI.Power.GetPrimaryDB() or BUI.Power.GetSecondaryDB()).enabled
 end
 
 local function TakesSpace(key, settings)
 	local frame = FrameFor(key)
 	if not frame or not settings.attached[key] then return false end
-	if key ~= 'castbar' then return frame:IsShown() end
-	return CastbarSettings().enabled and (KeepsSpace(settings) or frame:IsShown())
+	return IsBarOn(key) and (KeepsSpace(settings, key) or frame:IsShown())
 end
 
 local function MemberHeight(key)
@@ -164,7 +171,7 @@ end
 
 local function OnMemberVisibility(frame)
 	local settings, key = Container.GetDB(), hooked[frame]
-	if not Container.HasMember(key) or (key == 'castbar' and KeepsSpace(settings)) then return end
+	if not Container.HasMember(key) or KeepsSpace(settings, key) then return end
 	Container.Relayout()
 end
 
@@ -250,7 +257,7 @@ local function MeasureHeights(settings, height, placed)
 	idleHeight = fullHeight
 	castbarSide = nil
 	local index = tIndexOf(placed, 'castbar')
-	if not index or KeepsSpace(settings) or #placed == 1 then return end
+	if not index or KeepsSpace(settings, 'castbar') or #placed == 1 then return end
 	castbarSide = index == 1 and 'top' or index == #placed and 'bottom' or 'middle'
 	idleHeight = math.max(Measure(settings, true), 1)
 end
