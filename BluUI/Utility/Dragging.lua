@@ -49,6 +49,8 @@ local function FollowCursor(frame)
 	local scale = frame:GetEffectiveScale()
 	local cursorX, cursorY = GetCursorPosition()
 	local grab = frame.dragGrab
+	if cursorX == grab.lastX and cursorY == grab.lastY then return end
+	grab.lastX, grab.lastY = cursorX, cursorY
 	BUI.BUILibClient.Widget.PlaceOnPixels(frame, grab.left + (cursorX - grab.x) / scale, grab.top + (cursorY - grab.y) / scale)
 end
 
