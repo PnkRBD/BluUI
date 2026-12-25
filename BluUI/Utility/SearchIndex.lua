@@ -318,12 +318,13 @@ local ENTRIES = {
 	{ label = 'Switch profile with spec', page = 'exportimport', tab = 4, panel = 'Spec profiles', keywords = 'profile spec specialization switch' },
 	{ label = 'Export and import', page = 'exportimport', tab = 2, panel = 'Export and import', keywords = 'export import profile share string copy paste inspect' },
 	{ label = 'Marker bar', page = 'settings', tab = 10, panel = 'Marker bar', keywords = 'raid target markers marker bar icon size spacing only in a group tooltips fade opacity position anchor countdown pull timer' },
-	{ label = "Windows", page = "damagemeter", tab = 1, panel = "Windows", keywords = "damage meter dps hps healing width rows lock link add bars edges resize grow follow match chat size mirror close window show in combat group click through mouse" },
-	{ label = "Look", page = "damagemeter", tab = 2, panel = "Look", keywords = "damage meter dps opacity transparent see-through theme thin lines full bars ember border background picture art wallpaper title bar height bottom buttons lock clear own look per window" },
-	{ label = "Bars", page = "damagemeter", tab = 3, panel = "Bars", keywords = "damage meter dps thin line full bar height thickness space texture class color icons icon size smooth outline stroke border edge total bar own bar my color grow up reverse fill right" },
-	{ label = "Text and numbers", page = "damagemeter", tab = 4, panel = "Text and numbers", keywords = "damage meter dps font size outline stroke color shadow rank realm names percent total per second digits" },
-	{ label = "Switching", page = "damagemeter", tab = 5, panel = "Switching", keywords = "damage meter dps switch change list role tank healer damage boss kill wipe deaths auto" },
-	{ label = "Behavior", page = "damagemeter", tab = 6, panel = "Behavior", keywords = "damage meter dps update speed refresh always show me hover spells targets clear reset auto new dungeon finished key start group" },
+	{ label = "Windows", page = "damagemeter", tab = 5, panel = "Windows", keywords = "damage meter dps hps healing width rows lock link add remove delete bars edges resize grow follow match chat size mirror close window show in combat group click through mouse" },
+	{ label = "Look", page = "damagemeter", tab = 1, panel = "Look", keywords = "damage meter dps opacity transparent see-through theme thin lines full bars ember border background picture art wallpaper own look per window force copy same on all windows" },
+	{ label = "Title bar", page = "damagemeter", tab = 2, panel = "Title bar", keywords = "damage meter dps title header bar height bottom color text size buttons icons lock clear fight time clock" },
+	{ label = "Bars", page = "damagemeter", tab = 3, panel = "Bars", keywords = "damage meter dps thin line full bar height thickness space texture class color icons icon size smooth outline stroke border edge total bar own bar my color always keep show me on screen last row grow up reverse fill right" },
+	{ label = "Text and numbers", page = "damagemeter", tab = 4, panel = "Text", keywords = "damage meter dps font size outline stroke color shadow rank realm names percent total per second digits" },
+	{ label = "Switching", page = "damagemeter", tab = 5, panel = "Windows", keywords = "damage meter dps switch change list role tank healer damage boss kill wipe deaths auto" },
+	{ label = "Behavior", page = "damagemeter", tab = 6, panel = "Behavior", keywords = "damage meter dps update speed refresh hover spells targets clear reset auto new dungeon finished key start group" },
 
 	{ label = 'Hide the Blizzard frames', page = 'unitframes', tab = 10, panel = 'Group frames', keywords = 'blizzard default frames hide group party raid enable' },
 	{ label = 'Click casting', page = 'unitframes', tab = 10, panel = 'Group frames', keywords = 'click cast mouse clique' },
@@ -372,7 +373,7 @@ local TAB_NAMES = {
 	},
 	minimap = { 'Map', 'Icons', 'Clock and zone', 'Datatext bar', 'Frames', 'Filters' },
 	exportimport = { 'Profiles', 'Export and import', 'Addons', 'Spec profiles' },
-	damagemeter = { 'Windows', 'Look', 'Bars', 'Text', 'Switching', 'Behavior' },
+	damagemeter = { 'Look', 'Title bar', 'Bars', 'Text', 'Windows', 'Behavior' },
 }
 
 -- not every class gets these

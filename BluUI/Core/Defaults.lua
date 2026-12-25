@@ -1314,7 +1314,9 @@ BUI.Defaults = {
 			looks = {},
 			followChat = 'off',
 			chatLook = true,
+			chatTitle = true,
 			titleHeight = 28,
+			titleIcons = 12,
 			rowHeight = 29,
 			rowGap = 0,
 			stretchRows = 5,
@@ -1378,9 +1380,9 @@ BUI.Defaults = {
 			hoverSpells = 10,
 			hoverTargets = 5,
 			windows = {
-				{ kind = 'damage', span = 'current', width = 290, height = 177, slot = 1, group = 1, across = true },
-				{ kind = 'damage', span = 'overall', width = 290, height = 177, slot = 2, group = 1, across = true, shown = true },
-				{ kind = 'healing', span = 'current', width = 290, height = 177, slot = 3, group = 1, across = true, shown = false },
+				{ kind = 'damage', span = 'current', width = 290, height = 177, slot = 1, row = 1, group = 1 },
+				{ kind = 'damage', span = 'overall', width = 290, height = 177, slot = 2, row = 1, group = 1, shown = true },
+				{ kind = 'healing', span = 'current', width = 290, height = 177, slot = 3, row = 1, group = 1, shown = false },
 			},
 		},
 

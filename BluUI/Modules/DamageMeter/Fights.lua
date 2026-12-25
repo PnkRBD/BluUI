@@ -43,17 +43,35 @@ function Fights.UseMeter(meter)
 	Meter = meter
 end
 
+-- the game builds the whole list again every time you ask, so windows on the same one share it
+local shared
+
+function Fights.StartSharing()
+	shared = {}
+end
+
+function Fights.StopSharing()
+	shared = nil
+end
+
+local function ReadSession(list, span)
+	local live = Fights.SPANS[span]
+	if live then return Meter.GetCombatSessionFromType(live.type, list) end
+	return Meter.GetCombatSessionFromID(span, list)
+end
+
+local function SharedSession(list, span)
+	if not shared then return ReadSession(list, span) end
+	shared[list] = shared[list] or {}
+	shared[list][span] = shared[list][span] or ReadSession(list, span)
+	return shared[list][span]
+end
+
 -- span is current, overall, the number of an old fight, or a saved run
 function Fights.Players(kind, span)
 	local run = DamageMeter.Runs.Find(span)
 	if run then return DamageMeter.Runs.Players(run, kind) end
-	local list, live = Fights.KINDS[kind].type, Fights.SPANS[span]
-	local session
-	if live then
-		session = Meter.GetCombatSessionFromType(live.type, list)
-	else
-		session = Meter.GetCombatSessionFromID(span, list)
-	end
+	local session = SharedSession(Fights.KINDS[kind].type, span)
 	return session.combatSources, session.maxAmount, session.totalAmount
 end
 
@@ -162,6 +180,10 @@ function Fights.Length(span)
 	return seconds and Clock(seconds) or ''
 end
 
+function Fights.NameOf(session)
+	return IsNamed(session.name) and session.name or 'Fight ' .. session.sessionID
+end
+
 local PAST_FIGHTS = 15
 
 -- newest first
@@ -170,10 +192,9 @@ function Fights.Past()
 	local sessions = Meter.GetAvailableCombatSessions()
 	for index = #sessions, math.max(#sessions - PAST_FIGHTS + 1, 1), -1 do
 		local session = sessions[index]
-		local name, seconds = session.name, session.durationSeconds
-		if not IsNamed(name) then name = 'Fight ' .. session.sessionID end
+		local seconds = session.durationSeconds
 		local length = not IsSecret(seconds) and seconds and Clock(seconds) or ''
-		fights[#fights + 1] = { id = session.sessionID, name = name, length = length }
+		fights[#fights + 1] = { id = session.sessionID, name = Fights.NameOf(session), length = length }
 	end
 	return fights
 end

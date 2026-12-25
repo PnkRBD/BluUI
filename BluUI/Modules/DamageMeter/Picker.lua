@@ -2,6 +2,7 @@ local _, BUI = ...
 
 local DamageMeter = BUI.DamageMeter
 local Fights = DamageMeter.Fights
+local Runs = DamageMeter.Runs
 local Window = DamageMeter.Window
 local Events = BUI.Events
 local Widget = BUI.BUILibClient.Widget
@@ -9,6 +10,7 @@ local Widget = BUI.BUILibClient.Widget
 local INSET = 10
 local ROW_HEIGHT = 17
 local GROUP_GAP = 10
+local PULL_INDENT = 12
 local TEXT_SIZE = 10
 local SWITCH_HEIGHT = 24
 local COLORS = {
@@ -27,8 +29,22 @@ local function NewText(parent)
 	return text
 end
 
-local function CloseOutside()
-	if not panel:IsMouseOver() and not panel.anchor:IsMouseOver() then panel:Hide() end
+-- shuts when you click anywhere else
+function DamageMeter.NewPanel(name)
+	local frame = CreateFrame('Frame', nil, UIParent)
+	frame:EnableMouse(true)
+	frame:Hide()
+	frame.box = DamageMeter.BuildBox(frame)
+	local function CloseOutside()
+		if not frame:IsMouseOver() and not frame.anchor:IsMouseOver() then frame:Hide() end
+	end
+	frame:SetScript('OnShow', function() Events:Register('GLOBAL_MOUSE_DOWN', name, CloseOutside) end)
+	-- goes when the meter goes, and stays gone
+	frame:SetScript('OnHide', function()
+		Events:UnregisterAll(name)
+		frame:Hide()
+	end)
+	return frame
 end
 
 local function BuildSwitchButton(span)
@@ -47,19 +63,12 @@ local function BuildSwitchButton(span)
 end
 
 local function BuildPanel()
-	panel = CreateFrame('Frame', nil, UIParent)
-	panel:EnableMouse(true)
-	panel:Hide()
-	DamageMeter.PaintBox(DamageMeter.BuildBox(panel), COLORS.fill, COLORS.edge)
+	panel = DamageMeter.NewPanel('DamageMeter.Picker')
+	panel.isAsWide = true
+	DamageMeter.PaintBox(panel.box, COLORS.fill, COLORS.edge)
 	panel.switch = { current = BuildSwitchButton('current'), overall = BuildSwitchButton('overall') }
 	panel.switch.current:SetPoint('TOPLEFT', 1, -1)
 	panel.switch.overall:SetPoint('LEFT', panel.switch.current, 'RIGHT')
-	panel:SetScript('OnShow', function() Events:Register('GLOBAL_MOUSE_DOWN', 'DamageMeter.Picker', CloseOutside) end)
-	-- goes when the meter goes, and stays gone
-	panel:SetScript('OnHide', function()
-		Events:UnregisterAll('DamageMeter.Picker')
-		panel:Hide()
-	end)
 end
 
 local function BuildRow(index)
@@ -70,7 +79,6 @@ local function BuildRow(index)
 	row.side:SetPoint('RIGHT', -INSET, 0)
 	row.name = NewText(row)
 	row.name:SetJustifyH('LEFT')
-	row.name:SetPoint('LEFT', INSET, 0)
 	row.name:SetPoint('RIGHT', row.side, 'LEFT', -INSET, 0)
 	rows[index] = row
 	return row
@@ -84,18 +92,27 @@ local function BuildLine(index)
 	return line
 end
 
+-- the list just got longer, so it might not fit where it was
+local function ShowRun()
+	local window = panel.window
+	window:FillFights()
+	DamageMeter.ShowPanel(panel, window, panel.anchor)
+end
+
 -- white is the one you're on
 local function FillRow(row, choice, top)
 	local color = choice.picked and WHITE or GREY
 	row:SetPoint('TOPLEFT', 1, -top)
 	row:SetPoint('TOPRIGHT', -1, -top)
+	row.name:SetPoint('LEFT', INSET + (choice.indent or 0), 0)
 	row.name:SetText(choice.name)
 	row.name:SetTextColor(unpack(color))
 	row.side:SetText(choice.side)
 	row.side:SetTextColor(unpack(color))
 	row:SetScript('OnClick', function()
-		panel:Hide()
+		if not choice.staysOpen then panel:Hide() end
 		choice.Pick()
+		if choice.staysOpen then ShowRun() end
 	end)
 	row:Show()
 end
@@ -154,15 +171,36 @@ function Window:FillKinds()
 	Fill(groups, SWITCH_HEIGHT + 1)
 end
 
-function Window:FightChoices(fights)
+function Window:FightChoice(fight)
+	return {
+		name = fight.name,
+		side = fight.length,
+		picked = self:Span() == fight.id,
+		Pick = function() self:ShowSpan(nil, fight) end,
+	}
+end
+
+function Window:PastChoices()
 	local choices = {}
-	for index, fight in ipairs(fights) do
-		choices[index] = {
-			name = fight.name,
-			side = fight.length,
-			picked = self:Span() == fight.id,
-			Pick = function() self:ShowSpan(nil, fight) end,
-		}
+	for index, fight in ipairs(Fights.Past()) do choices[index] = self:FightChoice(fight) end
+	return choices
+end
+
+-- the run you're on has its pulls under it
+function Window:RunChoices()
+	local choices = {}
+	for _, run in ipairs(Runs.List()) do
+		local choice = self:FightChoice(run)
+		table.insert(choices, choice)
+		local pulls = run.pulls or {}
+		choice.staysOpen = #pulls > 0
+		if Runs.Holds(run, self:Span()) then
+			for _, pull in ipairs(pulls) do
+				local pullChoice = self:FightChoice(pull)
+				pullChoice.indent = PULL_INDENT
+				table.insert(choices, pullChoice)
+			end
+		end
 	end
 	return choices
 end
@@ -178,24 +216,28 @@ function Window:FillFights()
 		}
 	end
 	local groups = { live }
-	for _, fights in ipairs({ DamageMeter.Runs.List(), Fights.Past() }) do
-		if #fights > 0 then table.insert(groups, self:FightChoices(fights)) end
+	for _, choices in ipairs({ self:RunChoices(), self:PastChoices() }) do
+		if #choices > 0 then table.insert(groups, choices) end
 	end
 	PaintSwitch(self, false)
 	Fill(groups, 0)
 end
 
 -- hangs off the title bar, or sits on top of it when the meter is low
-local function Place(window)
-	local header = window.header
-	panel:ClearAllPoints()
-	if header:GetBottom() > panel:GetHeight() then
-		panel:SetPoint('TOPLEFT', header, 'BOTTOMLEFT', -1, 0)
-		panel:SetPoint('TOPRIGHT', header, 'BOTTOMRIGHT', 1, 0)
-	else
-		panel:SetPoint('BOTTOMLEFT', header, 'TOPLEFT', -1, 0)
-		panel:SetPoint('BOTTOMRIGHT', header, 'TOPRIGHT', 1, 0)
-	end
+local function Place(frame, header)
+	local near, far = 'TOP', 'BOTTOM'
+	if header:GetBottom() <= frame:GetHeight() then near, far = far, near end
+	frame:ClearAllPoints()
+	frame:SetPoint(near .. 'RIGHT', header, far .. 'RIGHT', 1, 0)
+	if frame.isAsWide then frame:SetPoint(near .. 'LEFT', header, far .. 'LEFT', -1, 0) end
+end
+
+function DamageMeter.ShowPanel(frame, window, anchor)
+	frame.window, frame.anchor = window, anchor
+	frame:SetParent(window.frame)
+	frame:SetFrameStrata('DIALOG')
+	Place(frame, window.header)
+	frame:Show()
 end
 
 local function Toggle(window, anchor, FillList)
@@ -204,12 +246,8 @@ local function Toggle(window, anchor, FillList)
 	panel:Hide()
 	if isOpen then return end
 	window:HideBreakdown()
-	panel.window, panel.anchor = window, anchor
-	panel:SetParent(window.frame)
-	panel:SetFrameStrata('DIALOG')
 	FillList(window)
-	Place(window)
-	panel:Show()
+	DamageMeter.ShowPanel(panel, window, anchor)
 end
 
 function Window:PickKind()

@@ -19,6 +19,7 @@ end
 
 local function StretchAll(windows, stretch)
 	for _, window in ipairs(windows) do StretchOne(window, stretch) end
+	DamageMeter.MoveTools(DamageMeter.Rows(windows[1]))
 end
 
 local function CursorY(frame)
@@ -31,16 +32,17 @@ local function Limit(windows)
 	local settings = windows[1]:Settings()
 	local limit = settings.stretchRows * DamageMeter.RowStep(settings)
 	for _, window in ipairs(windows) do
-		local room = UIParent:GetHeight() - (window.frame:GetTop() - (1 + window.lift) * window.stretch)
+		local room = UIParent:GetHeight() - Pixel.PixelSize(1) - (window.frame:GetTop() - (1 + window.lift) * window.stretch)
 		limit = math.min(limit, room / (1 + window.lift))
 	end
-	return math.max(limit, 0)
+	-- rounded up it would touch the top
+	return math.max(limit - limit % Pixel.PixelSize(1), 0)
 end
 
 local function FollowCursor(header)
 	local window = header.window
-	local stretch = CursorY(window.frame) - window.stretchFrom
-	StretchAll(window.raised, math.clamp(stretch, 0, window.stretchLimit))
+	local stretch = math.clamp(CursorY(window.frame) - window.stretchFrom, 0, window.stretchLimit)
+	if Pixel.Snap(stretch) ~= window.stretch then StretchAll(window.raised, stretch) end
 end
 
 local function Sink(header, elapsed)
@@ -48,7 +50,7 @@ local function Sink(header, elapsed)
 	window.sinking = window.sinking * math.exp(-SINK_SPEED * elapsed)
 	if window.sinking < 1 then
 		window:DropStretch()
-	else
+	elseif Pixel.Snap(window.sinking) ~= window.stretch then
 		StretchAll(window.raised, window.sinking)
 	end
 end

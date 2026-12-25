@@ -7,7 +7,8 @@ local DamageMeter = BUI.DamageMeter
 local Fights, Runs = DamageMeter.Fights, DamageMeter.Runs
 local windows, OpenWindows = DamageMeter.windows, DamageMeter.OpenWindows
 
-local MOST_WINDOWS = 90
+DamageMeter.MOST_WINDOWS = 90
+local NEW_KINDS = { 'damage', 'healing', 'taken', 'interrupts', 'deaths', 'dispels', 'avoidable', 'absorbs' }
 local BLIZZARD_METER = 'damageMeterEnabled'
 
 local function Settings()
@@ -21,7 +22,7 @@ local function BuildWindow(index)
 		wholePixels = true,
 		skipClickThrough = true,
 		keepPlacement = true,
-		isLocked = function() return Settings().locked or window.mirrored end,
+		isLocked = function() return Settings().locked end,
 		onPositionChanged = function() DamageMeter.Dropped(window) end,
 	})
 	-- empty space in the window has to pick the right one to drag too
@@ -33,9 +34,11 @@ end
 
 local function Draw()
 	if not BUI.IsModuleEnabled('damageMeter') then return end
+	Fights.StartSharing()
 	for _, window in ipairs(windows) do
 		if window.frame:IsShown() then window:Draw() end
 	end
+	Fights.StopSharing()
 end
 
 -- the wait is a setting, so no shared dispatcher here
@@ -56,10 +59,15 @@ local function ShowPresent()
 	for _, window in ipairs(OpenWindows()) do window:ShowSpan() end
 end
 
--- a run that just finished stays up on the current ones till the next pull
+-- a run that just finished stays up till the next pull, overall is empty by then too
 local function ShowAfterClear()
 	local last = Settings().backToLive and Runs.last or nil
-	for _, window in ipairs(OpenWindows()) do window:ShowSpan(nil, window:Choice().span == 'current' and last or nil) end
+	for _, window in ipairs(OpenWindows()) do window:ShowSpan(nil, last) end
+end
+
+local function MeterCleared()
+	Runs.ForgetPulls()
+	ShowAfterClear()
 end
 
 local function ClearAll()
@@ -161,6 +169,7 @@ local function FightEnded()
 	QueueDraw()
 	UpdateClicks(false)
 	local settings = Settings()
+	if settings.clearOnFinish then Runs.FightEnded() end
 	if settings.show ~= 'combat' then return end
 	StopHiding()
 	hideTimer = C_Timer.NewTimer(settings.stayFor, UpdateShown)
@@ -170,9 +179,7 @@ local function Swap(one, other, fields)
 	for _, field in ipairs(fields) do one[field], other[field] = other[field], one[field] end
 end
 
-local function SwapWithNext(window)
-	local open = OpenWindows()
-	local other = open[tIndexOf(open, window) % #open + 1]
+function DamageMeter.SwapWindows(window, other)
 	Swap(window:Choice(), other:Choice(), { 'kind', 'span' })
 	Swap(window, other, { 'player', 'scroll', 'past', 'afterBoss' })
 	Draw()
@@ -185,26 +192,83 @@ local function ClosedWindow()
 	end
 end
 
-function DamageMeter.AddWindow(from)
-	DamageMeter.DropStretches()
-	DamageMeter.SaveSpots()
+-- a new one starts on a list you can't see yet
+local function UnusedKind()
+	local used = {}
+	for _, window in ipairs(OpenWindows()) do used[window:Choice().kind] = true end
+	for _, kind in ipairs(NEW_KINDS) do
+		if not used[kind] then return kind end
+	end
+	return NEW_KINDS[1]
+end
+
+local function OpenNext(from)
 	local closed = ClosedWindow()
 	local index = closed and closed.index or #windows + 1
 	local choices, like = Settings().windows, from:Choice()
-	local choice = choices[index] or { kind = 'damage', span = 'current', width = like.width, height = like.height }
+	local choice = choices[index] or { kind = UnusedKind(), span = 'current' }
 	choices[index] = choice
-	choice.shown, choice.slot = true, false
-	local window = closed or BuildWindow(index)
-	DamageMeter.LinkTo(window, from)
+	Mixin(choice, { shown = true, slot = false, width = like.width, height = like.height })
+	return closed or BuildWindow(index)
+end
+
+function DamageMeter.AddWindow(from)
+	DamageMeter.DropStretches()
+	DamageMeter.SaveSpots()
+	DamageMeter.LinkTo(OpenNext(from), from)
 	DamageMeter.Refresh()
 	BUI.NotifyModuleChange('damageMeterWindows')
+end
+
+-- there's always a first one, so to close that the next one takes its place
+local function TradePlaces(window)
+	local choices, other = Settings().windows, OpenWindows()[2]
+	choices[window.index], choices[other.index] = choices[other.index], choices[window.index]
+	Swap(window, other, { 'player', 'scroll', 'past', 'afterBoss' })
+	DamageMeter.ForgetSides()
+	return other
+end
+
+local function Close(window)
+	if window.index == 1 then window = TradePlaces(window) end
+	local choice = window:Choice()
+	choice.shown, choice.slot = false, false
 end
 
 function DamageMeter.CloseWindow(window)
 	DamageMeter.DropStretches()
 	DamageMeter.SaveSpots()
-	local choice = window:Choice()
-	choice.shown, choice.slot = false, false
+	Close(window)
+	DamageMeter.Refresh()
+	BUI.NotifyModuleChange('damageMeterWindows')
+end
+
+-- the linked ones first, then loose ones, then new ones. too many and the last ones close
+local function GatherWindows(window, count)
+	local block = DamageMeter.Block(window)
+	local first = block[1]
+	while #block > count do
+		Close(block[#block])
+		-- closing the very first one hands its place to another
+		if not first:IsOpen() then first = windows[1] end
+		block = DamageMeter.Block(first)
+	end
+	for _, rows in ipairs(DamageMeter.Blocks()) do
+		local isLoose = #rows == 1 and #rows[1] == 1 and not tContains(block, rows[1][1])
+		if isLoose and #block < count then table.insert(block, rows[1][1]) end
+	end
+	while #block < count do table.insert(block, OpenNext(first)) end
+	return block
+end
+
+-- like { 1, 2 }, one on top and two below it
+function DamageMeter.UseLayout(window, counts)
+	DamageMeter.DropStretches()
+	DamageMeter.SaveSpots()
+	local total = 0
+	for _, count in ipairs(counts) do total = total + count end
+	local spot, block = DamageMeter.Edges(DamageMeter.Rows(window)), GatherWindows(window, total)
+	DamageMeter.LinkAs(block, counts, spot)
 	DamageMeter.Refresh()
 	BUI.NotifyModuleChange('damageMeterWindows')
 end
@@ -217,44 +281,6 @@ function DamageMeter.ToggleLock()
 	for _, window in ipairs(OpenWindows()) do window:ShowButtons() end
 	DamageMeter.Place()
 	BUI.NotifyModuleChange('damageMeterLook')
-end
-
-local function OpenSettings()
-	if not BUI.PageEngine.EnsureLoaded() then return end
-	BUI.PageEngine.Show()
-	BUI.PageEngine.NavigateToID('damagemeter')
-end
-
-local function MenuItems(window)
-	local items = {}
-	local count = #OpenWindows()
-	if count < MOST_WINDOWS then
-		table.insert(items, { text = 'Add a window', callback = function() DamageMeter.AddWindow(window) end })
-	end
-	if window.index > 1 then
-		table.insert(items, { text = 'Close this window', callback = function() DamageMeter.CloseWindow(window) end })
-	end
-	if count > 1 then
-		local isLinked = DamageMeter.IsLinked(window)
-		table.insert(items, { text = 'Linked', checked = isLinked, callback = function() DamageMeter.ToggleLink(window) end })
-		table.insert(items, { text = 'Swap with the next', callback = function() SwapWithNext(window) end })
-	end
-	table.insert(items, { text = 'Lock in place', checked = Settings().locked, callback = DamageMeter.ToggleLock })
-	table.insert(items, { separator = true })
-	table.insert(items, { text = 'Settings', callback = OpenSettings })
-	return items
-end
-
--- not the cog, that hides with the mouse and takes the menu with it
-function DamageMeter.OpenMenu(window)
-	BUI.Skinning.ContextMenu(MenuItems(window), {
-		anchor = window.header,
-		point = 'TOPRIGHT',
-		relPt = 'BOTTOMRIGHT',
-		offsetY = -Pixel.Scale(2),
-		width = Pixel.Scale(170),
-		compact = true,
-	})
 end
 
 -- two meters is one too many, theirs comes back when ours goes off
@@ -294,7 +320,7 @@ local function Watch()
 	Events:UnregisterAll('DamageMeter')
 	Events:Register('DAMAGE_METER_COMBAT_SESSION_UPDATED', 'DamageMeter', QueueDraw)
 	Events:Register('DAMAGE_METER_CURRENT_SESSION_UPDATED', 'DamageMeter', QueueDraw)
-	Events:Register('DAMAGE_METER_RESET', 'DamageMeter', ShowAfterClear)
+	Events:Register('DAMAGE_METER_RESET', 'DamageMeter', MeterCleared)
 	Events:Register('PLAYER_REGEN_DISABLED', 'DamageMeter', FightStarted)
 	-- names and death times open up once the fight is over
 	Events:Register('PLAYER_REGEN_ENABLED', 'DamageMeter', FightEnded)
@@ -319,6 +345,7 @@ end
 function DamageMeter.Refresh()
 	local enabled = BUI.IsModuleEnabled('damageMeter')
 	DamageMeter.Themes.LeaveGone()
+	DamageMeter.GiveRows()
 	-- theirs throws errors if we switch it mid-fight
 	Events:AfterCombat(SwapBlizzardMeter, 'DamageMeter.Blizzard')
 	if not enabled then
