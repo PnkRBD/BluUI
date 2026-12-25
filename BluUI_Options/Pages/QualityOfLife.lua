@@ -180,6 +180,16 @@ local function WriteNumber(item, value)
 	item.apply(value)
 end
 
+local function AddMovable(board, item)
+	local settings = BUI.GetDB()[item.db]
+	board:AddTools(item.label, item.sub, {
+		BUI.PositionTool(settings, { noCenter = true, noAnchor = true }),
+		Kit.Toggle(settings, nil, 'showAnchor', { icon = 'eye', tooltip = 'Unlock to drag it' }),
+		Kit.Toggle(settings, nil, item.key),
+	}, item.onChange)
+	BUI.OnModuleChange(item.db, Kit.Repaint)
+end
+
 local function AddSetting(ui, board, item)
 	if item.type == 'slider' then
 		ui.Slider(board:AddRow(item.label, item.sub, SLIDER_WIDTH), SLIDER_WIDTH, {
@@ -189,11 +199,7 @@ local function AddSetting(ui, board, item)
 		}):SetPoint('RIGHT', -ui.ROW_INSET, 0)
 		return
 	end
-	if item.type == 'button' then
-		local row = board:AddRow(item.label, item.sub, BUTTON_ROOM)
-		ui.Button(row, item.buttonText, 'control', item.onClick):SetPoint('RIGHT', -ui.ROW_INSET, 0)
-		return
-	end
+	if item.movable then return AddMovable(board, item) end
 
 	local switch = board:AddSwitchRow(item.label, item.sub, function() return Read(item) end, function(checked) Write(item, checked) end)
 	-- the quest switches are on the tracker too, this keeps the two the same

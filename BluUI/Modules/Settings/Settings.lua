@@ -7,10 +7,6 @@ local function RefreshCombatLogging()
 	BUI.CombatLogging.Refresh()
 end
 
-local function MoveLogIndicator()
-	BUI.CombatLogging.ToggleAnchor()
-end
-
 local function RefreshRestockPanel()
 	BUI.SavedRecipes.ApplyPanelSetting()
 end
@@ -48,8 +44,7 @@ Settings.sections = {
 		{ db = 'combatLogging', key = 'battlegrounds', label = 'Battlegrounds', sub = 'Log battlegrounds', onChange = RefreshCombatLogging },
 		{ db = 'combatLogging', key = 'advancedLogging', label = 'Advanced Logging', sub = 'Adds the extra detail log sites need', onChange = RefreshCombatLogging },
 		{ db = 'combatLogging', key = 'chatMessage', label = 'Chat Alerts', sub = 'Says in chat when logging starts and stops', onChange = RefreshCombatLogging },
-		{ db = 'combatLogging', key = 'showIndicator', label = 'Logging Indicator', sub = 'A small marker while the log runs', onChange = RefreshCombatLogging },
-		{ type = 'button', label = 'Indicator Position', sub = 'Unlock it, drag it into place, lock it again', buttonText = 'Unlock / Lock', onClick = MoveLogIndicator },
+		{ db = 'combatLogging', key = 'showIndicator', label = 'Logging Indicator', sub = 'A small marker while the log runs', movable = true, onChange = RefreshCombatLogging },
 	} },
 	{ header = 'Target Combat Text', items = {
 		{ fct = true, cvar = 'floatingCombatTextCombatDamage_v2', label = 'Damage Numbers', sub = 'Your damage over the target' },
