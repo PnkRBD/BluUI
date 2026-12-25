@@ -6,7 +6,6 @@ local Kit = BUI.OptionsKit
 local Option, Toggle, Range, Color = Kit.Option, Kit.Toggle, Kit.Range, Kit.TableColor
 
 local PAGE_WIDTH = 960
-local RAIL_WIDTH = 176
 local MENU_WIDTH = 150
 local CHOICE_WIDTH = 160
 local TEXT_WIDTH = 184
@@ -14,7 +13,7 @@ local ADD_MENU_WIDTH = 170
 local OFFSET = 1500
 local GAP = { icon = 12, label = 12, option = 24 }
 
-local PREVIEW = { height = 170, inset = 18 }
+local PREVIEW_INSET = 18
 local PREVIEW_ART = { file = 'Interface\\AddOns\\BluUI\\Media\\Textures\\foundry_blur.tga' }
 
 local DIRECTIONS = {
@@ -67,71 +66,63 @@ local function DirectionOption(config)
 	return option
 end
 
--- goes from 0 to 1 in the profile
-local function OpacityOption(config)
-	local option = Kit.Setting(config, 'Opacity, %', 'bgAlpha', function(value) return math.round(value * 100) end, {
-		min = 0, max = 100, step = 1, width = TEXT_WIDTH,
-	})
-	option.set = function(percent) config.bgAlpha = percent / 100 end
-	return option
+-- how much you see of it is in the color picker
+local function FillColor(config)
+	local function Read(settings)
+		local color = settings.bgColor
+		return color.r, color.g, color.b, settings.bgAlpha
+	end
+	return {
+		kind = 'swatch', label = 'Background', tooltip = 'Background', opacity = true,
+		get = function() return Read(config) end,
+		set = function(red, green, blue, alpha)
+			config.bgColor = { r = red, g = green, b = blue }
+			config.bgAlpha = alpha
+		end,
+		default = function() return Read(BUI.FactoryOf(config)) end,
+	}
 end
 
-local function SizeRow(config)
+local function SizeOptions(config)
 	local tip = not Datatext.IsPanel(config) and 'Zero fits it to the text' or nil
 	local extra = { tip = tip, disabled = function() return config.mirrorChat end }
 	return { Range(config, 'Width', 'width', 0, 1200, extra), Range(config, 'Height', 'height', 0, 600, extra) }
 end
 
-local function BorderRow(config)
+local function BorderColor(config)
 	local color = Color(config, 'Border color', 'borderColor', true)
 	color.disabled = function() return not config.border end
-	return { Toggle(config, 'Border', 'border'), color }
+	return color
 end
 
-local function TextRows(config, fontEntries)
+local function FontOption(config, fontEntries)
+	return Option(config, 'Font', 'font', { entries = fontEntries, width = MENU_WIDTH })
+end
+
+local function LayoutOptions(config)
 	return {
-		{ Option(config, 'Font', 'font', { entries = fontEntries, width = MENU_WIDTH }), Range(config, 'Text size', 'fontSize', 8, 24) },
-		{ Color(config, 'Value color', 'colorValue'), Range(config, 'Space between', 'spacing', 0, 160) },
-		{ Option(config, 'Lined up', 'align', { entries = ALIGNMENTS, width = MENU_WIDTH, tip = 'Where the text sits when the bar is wider than it needs' }) },
+		Range(config, 'Space between', 'spacing', 0, 160),
+		Option(config, 'Lined up', 'align', { entries = ALIGNMENTS, width = MENU_WIDTH, tip = 'Where the text sits when the bar is wider than it needs' }),
+		DirectionOption(config),
 	}
 end
 
-local function MouseRows(config)
+local function MouseOptions(config)
 	return {
-		{ Toggle(config, 'Only on mouseover', 'mouseover'), Toggle(config, 'Hide tooltips in combat', 'hideHoversInCombat') },
-		{ Toggle(config, 'Roster tooltips', 'rosterTooltips', { tip = 'More about someone when you point at them in the friends or guild list' }) },
+		Toggle(config, 'Only on mouseover', 'mouseover'),
+		Toggle(config, 'Hide tooltips in combat', 'hideHoversInCombat'),
+		Toggle(config, 'Roster tooltips', 'rosterTooltips', { tip = 'More about someone when you point at them in the friends or guild list' }),
 	}
 end
 
-local function FlatOptions(rows)
-	local options = {}
-	for _, row in ipairs(rows) do tAppendAll(options, row) end
-	return options
-end
-
--- the minimap bar keeps these behind its icons, with the opacity in the color
+-- the minimap bar has all of it on one row
 function BUI.DatatextBarTools(config, fontEntries)
-	local function Fill(settings)
-		local color = settings.bgColor
-		return color.r, color.g, color.b, settings.bgAlpha
-	end
-
-	local textRows, barRows = TextRows(config, fontEntries), { SizeRow(config), BorderRow(config) }
-	table.insert(textRows, { DirectionOption(config) })
-	tAppendAll(barRows, MouseRows(config))
-	return {
-		{
-			kind = 'swatch', label = 'Background color', tooltip = 'Background color', opacity = true,
-			get = function() return Fill(config) end,
-			set = function(red, green, blue, alpha)
-				config.bgColor = { r = red, g = green, b = blue }
-				config.bgAlpha = alpha
-			end,
-			default = function() return Fill(BUI.FactoryOf(config)) end,
-		},
-		{ icon = 'text', title = 'Text', options = FlatOptions(textRows) },
-		{ title = 'Bar', options = FlatOptions(barRows) },
-	}
+	local text = { FontOption(config, fontEntries), Range(config, 'Text size', 'fontSize', 8, 24), Color(config, 'Value color', 'colorValue') }
+	tAppendAll(text, LayoutOptions(config))
+	local bar = SizeOptions(config)
+	tAppendAll(bar, { Toggle(config, 'Border', 'border'), BorderColor(config) })
+	tAppendAll(bar, MouseOptions(config))
+	return { FillColor(config), Kit.Letters('Text', text), Kit.Cog('Bar', bar) }
 end
 
 local function SideOf(spot) return spot:match('LEFT') or spot:match('RIGHT') end
@@ -150,31 +141,33 @@ local function SpotOption(config, isTaken)
 	}
 end
 
-local function PositionRows(config)
+local function PositionOptions(config)
 	local function IsMirrored() return config.mirrorChat end
 	local function IsTaken() return config.alignMinimap or config.mirrorChat end
 
-	local rows = {
-		{ SpotOption(config, IsTaken), Toggle(config, 'Under the minimap', 'alignMinimap', { disabled = IsMirrored }) },
-		{
-			Kit.Pixels(Range(config, 'Left or right', 'x', -OFFSET, OFFSET, { disabled = IsMirrored })),
-			Kit.Pixels(Range(config, 'Up or down', 'y', -OFFSET, OFFSET, { disabled = IsTaken })),
-		},
-		{
-			Option(config, 'Layer', 'strata', { entries = BUI.C.STRATA_OPTIONS, width = MENU_WIDTH, tip = 'How far in front it sits' }),
-			Range(config, 'Frame level', 'frameLevel', 0, 100, { tip = 'Which one is in front on the same layer' }),
-		},
+	-- the reset is for the whole row, it shouldn't throw your bar in a corner
+	local options = {
+		SpotOption(config, IsTaken),
+		Kit.Pixels(Range(config, 'Left or right', 'x', -OFFSET, OFFSET, { disabled = IsMirrored, noReset = true })),
+		Kit.Pixels(Range(config, 'Up or down', 'y', -OFFSET, OFFSET, { disabled = IsTaken, noReset = true })),
+		Toggle(config, 'Under the minimap', 'alignMinimap', { disabled = IsMirrored }),
 	}
 	if Datatext.IsPanel(config) then
-		table.insert(rows, { Toggle(config, 'Mirror the chat window', 'mirrorChat', { tip = 'As big as your chat, on the other side of the screen' }) })
+		table.insert(options, Toggle(config, 'Mirror the chat window', 'mirrorChat', { tip = 'As big as your chat, on the other side of the screen' }))
 	end
-	return rows
+	return options
 end
 
-local function ShowOption(config)
-	-- no default on this one, a reset shouldn't hide the bar
+local function LayerOptions(config)
 	return {
-		label = 'Show it',
+		Option(config, 'Layer', 'strata', { entries = BUI.C.STRATA_OPTIONS, width = MENU_WIDTH, tip = 'How far in front it sits' }),
+		Range(config, 'Frame level', 'frameLevel', 0, 100, { tip = 'Which one is in front on the same layer' }),
+	}
+end
+
+-- no default on this one, a reset shouldn't hide the bar
+local function ShowSwitch(config)
+	return {
 		get = function() return config.enabled == true end,
 		set = function(value) config.enabled = value end,
 	}
@@ -182,7 +175,7 @@ end
 
 local function NameOption(config)
 	return {
-		label = 'Name', kind = 'input', placeholder = 'Name', width = TEXT_WIDTH,
+		kind = 'input', placeholder = 'Name', width = TEXT_WIDTH,
 		get = function() return config.name end,
 		set = function(name)
 			if name == '' then return end
@@ -293,30 +286,48 @@ function BUI.DatatextsBoard(ui, parent, width, config, page, after)
 	return board
 end
 
-local function BarRows(config)
-	return {
-		{ ShowOption(config), DirectionOption(config) },
-		SizeRow(config),
-		{ Color(config, 'Background', 'bgColor'), OpacityOption(config) },
-		BorderRow(config),
-	}
-end
+-- a panel is a bar without the text
+local function SettingsBoard(ui, parent, width, config, index)
+	local isPanel = Datatext.IsPanel(config)
+	local name = isPanel and 'Panel' or 'Bar'
+	local board = Kit.Board(ui, parent, width, config.name)
+	local cog = LayerOptions(config)
+	if isPanel then table.insert(cog, Toggle(config, 'Only on mouseover', 'mouseover')) end
+	board:AddTools(name, 'Where it sits, how big it is and what is behind it', {
+		FillColor(config),
+		Kit.Position(PositionOptions(config)),
+		Kit.Size(name, SizeOptions(config)),
+		Kit.Cog(name, cog),
+		ShowSwitch(config),
+	}, Apply)
+	board:AddTools('Border', nil, { BorderColor(config), Toggle(config, nil, 'border') }, Apply)
 
-local function PanelRows(config)
-	local rows = BarRows(config)
-	rows[1][2] = Toggle(config, 'Only on mouseover', 'mouseover')
-	return rows
-end
+	if isPanel then
+		board:AddTools('Title', 'Leave it empty for no title', {
+			Color(config, 'Title color', 'titleColor'),
+			Option(config, nil, 'title', { kind = 'input', placeholder = 'No title', width = TEXT_WIDTH }),
+			Kit.Position({
+				Option(config, 'Spot', 'titleAnchor', { entries = Kit.SPOTS, width = MENU_WIDTH }),
+				Kit.Pixels(Range(config, 'Left or right', 'titleX', -300, 300)),
+				Kit.Pixels(Range(config, 'Up or down', 'titleY', -300, 300)),
+			}),
+			Kit.Letters('Title', { Range(config, 'Text size', 'titleSize', 8, 32) }),
+		}, Apply)
+	else
+		board:AddTools('Text', 'Its font, and how the datatexts are laid out', {
+			Color(config, 'Value color', 'colorValue'),
+			FontOption(config, fonts),
+			Kit.Letters('Text', { Range(config, 'Text size', 'fontSize', 8, 24) }),
+			Kit.Cog('Text', LayoutOptions(config)),
+		}, Apply)
+		board:AddTools('Mouse', 'What happens when you point at it', { Kit.Cog('Mouse', MouseOptions(config)) }, Apply)
+	end
 
-local function TitleRows(config)
-	return {
-		{ Option(config, 'Title', 'title', { kind = 'input', placeholder = 'No title', width = TEXT_WIDTH }), Color(config, 'Title color', 'titleColor') },
-		{ Range(config, 'Text size', 'titleSize', 8, 32), Option(config, 'Spot', 'titleAnchor', { entries = Kit.SPOTS, width = MENU_WIDTH }) },
-		{
-			Kit.Pixels(Range(config, 'Left or right', 'titleX', -300, 300)),
-			Kit.Pixels(Range(config, 'Up or down', 'titleY', -300, 300)),
-		},
-	}
+	board:AddTools('Name', nil, {
+		NameOption(config),
+		{ text = 'Delete', onClick = function() ConfirmDelete(config, index) end },
+	})
+	return board
 end
 
 local function Panes(ui, _, parent, width, item, page)
@@ -325,26 +336,9 @@ local function Panes(ui, _, parent, width, item, page)
 
 	local config = Datatext.GetBars()[item.index]
 	if not BUI.FactoryOf(config) then BUI.SetFactory(config, Datatext.NewBarDefaults(config.kind)) end
-	local boards = {}
-	local function Add(title, rows)
-		table.insert(boards, Kit.Group(ui, parent, width, title, rows, Apply))
-	end
-
-	if Datatext.IsPanel(config) then
-		Add('Panel', PanelRows(config))
-		Add('Title', TitleRows(config))
-	else
-		boards[1] = BUI.DatatextsBoard(ui, parent, width, config, page, Apply)
-		Add('Bar', BarRows(config))
-		Add('Text', TextRows(config, fonts))
-		Add('Mouse', MouseRows(config))
-	end
-	Add('Position', PositionRows(config))
-	Add(config.name, { {
-		NameOption(config),
-		{ label = 'Delete ' .. config.name, text = 'Delete', onClick = function() ConfirmDelete(config, item.index) end },
-	} })
-	return boards
+	local settings = SettingsBoard(ui, parent, width, config, item.index)
+	if Datatext.IsPanel(config) then return { settings } end
+	return { BUI.DatatextsBoard(ui, parent, width, config, page, Apply), settings }
 end
 
 local function NoteText(config)
@@ -357,7 +351,7 @@ local function BuildPreview(card, ui)
 	local frame = sample.frame
 	local note = ui.Shadowed(card, '', 12)
 	note:SetPoint('CENTER')
-	local room, roomDown = card:GetWidth() - PREVIEW.inset * 2, PREVIEW.height - PREVIEW.inset * 2
+	local room, roomDown = card:GetWidth() - PREVIEW_INSET * 2, card:GetHeight() - PREVIEW_INSET * 2
 
 	function UpdatePreview()
 		local config = Current()
@@ -370,7 +364,7 @@ local function BuildPreview(card, ui)
 
 		local scale = frame:GetScale()
 		local left = (card:GetWidth() / scale - frame:GetWidth()) / 2
-		local top = (PREVIEW.height / scale - frame:GetHeight()) / 2
+		local top = (card:GetHeight() / scale - frame:GetHeight()) / 2
 		frame:SetPoint('TOPLEFT', Kit.SnapTo(frame, left), -Kit.SnapTo(frame, top))
 	end
 	ui.Bind(card, UpdatePreview)
@@ -440,8 +434,8 @@ BUI.PageEngine.RegisterPage('datatext', {
 			placeholder = 'Search datatext settings...',
 			disabled = function() return not Datatext.ModuleEnabled() end,
 			tools = PageTools(),
-			preview = { height = PREVIEW.height, art = PREVIEW_ART, build = BuildPreview },
-			rail = { groups = RailGroups(), selected = config and LineID(config, selected) or 'newbar', width = RAIL_WIDTH, tall = true },
+			preview = { art = PREVIEW_ART, build = BuildPreview },
+			rail = { groups = RailGroups(), selected = config and LineID(config, selected) or 'newbar', tall = true },
 			build = Panes,
 		})
 

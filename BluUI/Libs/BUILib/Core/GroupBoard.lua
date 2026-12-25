@@ -132,11 +132,11 @@ end
 local function HeaderTools(group, groupSwitch, Delete)
 	return {
 		{
-			kind = 'swatch', label = 'Color', tooltip = 'Group color', slot = 'position',
+			kind = 'swatch', label = 'Color', tooltip = 'Group color', slot = 'icon',
 			get = function() return unpack(group.tint) end,
 			set = function(red, green, blue) group.tint = { red, green, blue } end,
 		},
-		{ icon = 'pencil', tooltip = 'Rename', title = 'Group', slot = 'settings', options = {
+		{ icon = 'pencil', tooltip = 'Rename', title = 'Group', options = {
 			{
 				label = 'Name', kind = 'input', placeholder = 'Group name',
 				get = function() return group.name end,
@@ -145,7 +145,7 @@ local function HeaderTools(group, groupSwitch, Delete)
 				end,
 			},
 		} },
-		{ icon = 'x', size = Layout.ERASE_SIZE, tooltip = 'Delete the group', hover = 'danger', slot = 'toggle', onClick = Delete },
+		{ icon = 'x', size = Layout.ERASE_SIZE, tooltip = 'Delete the group', hover = 'danger', onClick = Delete },
 		groupSwitch,
 	}
 end

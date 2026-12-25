@@ -95,9 +95,21 @@ function Kit.Pixels(option)
 	return option
 end
 
+function Kit.Size(title, options)
+	return { icon = 'resize', title = title, options = options }
+end
+
+function Kit.Letters(title, options)
+	return { icon = 'text', title = title, options = options }
+end
+
+function Kit.Cog(title, options)
+	return { title = title, options = options }
+end
+
 -- every pin is called the same and opens the same looking box
-function Kit.Position(options, slot)
-	return { icon = 'location', title = 'Position', slot = slot, options = options }
+function Kit.Position(options)
+	return { icon = 'location', title = 'Position', options = options }
 end
 
 function Kit.Color(db, label, key, extra)
@@ -165,9 +177,13 @@ function Kit.AddRow(board, options, after)
 	if second then board:AddTools(second.label, second.tip, { half = right, disabled = second.disabled, second }, after) end
 end
 
+function Kit.Board(ui, parent, width, title)
+	return BUI.ResetBoard(ui, ui.Board(parent, width, { compact = true, title = title }))
+end
+
 -- a heading with rows under it
 function Kit.Group(ui, parent, width, title, rows, after)
-	local board = BUI.ResetBoard(ui, ui.Board(parent, width, { compact = true, title = title }))
+	local board = Kit.Board(ui, parent, width, title)
 	for _, options in ipairs(rows) do Kit.AddRow(board, options, after) end
 	return board
 end

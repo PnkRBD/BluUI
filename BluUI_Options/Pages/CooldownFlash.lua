@@ -75,7 +75,7 @@ local function SpellTools(entry, name)
 			Option(entry, 'Glow', 'glow', { entries = GLOWS, separator = true }),
 			Option(entry, 'Show icon', 'showIcon'),
 		} },
-		{ icon = 'eye', slot = 'toggle', tooltip = 'Flash it now', onClick = function() CooldownFlash.FlashNow(entry.id) end },
+		{ icon = 'eye', tooltip = 'Flash it now', onClick = function() CooldownFlash.FlashNow(entry.id) end },
 		Kit.Toggle(entry, nil, 'enabled'),
 		{
 			slot = 'erase',

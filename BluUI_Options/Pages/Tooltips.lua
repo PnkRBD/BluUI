@@ -87,7 +87,7 @@ local function PaletteColor(db, label, key, role, extra)
 		return color[1], color[2], color[3], color[4] or 1
 	end
 	return Mixin({
-		kind = 'swatch', label = label,
+		kind = 'swatch', label = label, tooltip = label,
 		get = function() return Read(db[key] or Skin.PALETTE[role]) end,
 		set = function(red, green, blue, alpha) db[key] = { red, green, blue, alpha } end,
 		default = function() return Read(Skin.PALETTE[role]) end,
@@ -109,27 +109,27 @@ local function LookGroups(ui, parent, width)
 	table.insert(fonts, 1, { value = Tooltip.WINDOW_FONT, text = 'Window font' })
 	local borderOnly = { disabled = function() return not settings.border end }
 
-	return {
-		Group(ui, parent, width, 'Text', {
-			{ Option(settings, 'Font', 'font', { entries = fonts, width = MENU_WIDTH }), Toggle(settings, 'Outlined text', 'fontOutline') },
-			{
-				Range(settings, 'Large text', 'titleSize', 8, 24, { tip = 'The name at the top' }),
-				Range(settings, 'Normal text', 'fontSize', 8, 24, { tip = 'Everything under the name' }),
-			},
-			{
-				Range(settings, 'Small text', 'smallSize', 8, 24, { tip = 'Small print, like the last line of the queue tooltip' }),
-				Range(settings, 'Scale, %', 'scale', 50, 200, { step = 5, tip = 'The whole tooltip' }),
-			},
-		}, ApplyLook),
-		Group(ui, parent, width, 'Box', {
-			{ PaletteColor(settings, 'Background', 'backgroundColor', 'panel'), Range(settings, 'Opacity, %', 'opacity', 0, 100) },
-			{
-				Toggle(settings, 'Border', 'border'),
-				PaletteColor(settings, 'Border color', 'borderColor', 'edge', { opacity = true, disabled = borderOnly.disabled }),
-			},
-			{ Toggle(settings, 'Items: quality color', 'qualityBorder', borderOnly), Toggle(settings, 'Players: class color', 'classBorder', borderOnly) },
-		}, ApplyLook),
-	}
+	local board = Kit.Board(ui, parent, width, 'Look')
+	board:AddTools('Text', 'The font and its sizes', {
+		Kit.Menu(settings, 'font', fonts),
+		Kit.Letters('Text', {
+			Range(settings, 'Large text', 'titleSize', 8, 24, { tip = 'The name at the top' }),
+			Range(settings, 'Normal text', 'fontSize', 8, 24, { tip = 'Everything under the name' }),
+			Range(settings, 'Small text', 'smallSize', 8, 24, { tip = 'Small print, like the last line of the queue tooltip' }),
+			Toggle(settings, 'Outlined text', 'fontOutline'),
+		}),
+	}, ApplyLook)
+	board:AddTools('Box', 'What the text sits on', {
+		PaletteColor(settings, 'Background', 'backgroundColor', 'panel'),
+		Kit.Size('Box', { Range(settings, 'Scale, %', 'scale', 50, 200, { step = 5, tip = 'The whole tooltip' }) }),
+		Kit.Cog('Box', { Range(settings, 'Opacity, %', 'opacity', 0, 100) }),
+	}, ApplyLook)
+	board:AddTools('Border', 'The line around it', {
+		PaletteColor(settings, 'Border color', 'borderColor', 'edge', { opacity = true, disabled = borderOnly.disabled }),
+		Kit.Cog('Border', { Toggle(settings, 'Items: quality color', 'qualityBorder', borderOnly), Toggle(settings, 'Players: class color', 'classBorder', borderOnly) }),
+		Toggle(settings, nil, 'border'),
+	}, ApplyLook)
+	return { board }
 end
 
 local function PlayerRows(settings)

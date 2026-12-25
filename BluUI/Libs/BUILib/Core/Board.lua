@@ -235,9 +235,21 @@ local function ToolRow(board, half, words)
 	return half
 end
 
+-- a search has to find what's behind the icons too
+local function AddOptionWords(board, tools)
+	local entry = board.rows[#board.rows]
+	for _, tool in ipairs(tools) do
+		for _, option in ipairs(tool.options or {}) do
+			-- the ones with a button are the resets, every row has those
+			if not option.text then entry.search = entry.search .. ' ' .. option.label:lower() end
+		end
+	end
+end
+
 function Board:AddTools(name, sub, tools, after, icon)
 	local kit = self.kit
 	local row = ToolRow(self, tools.half, sub and (name .. ' ' .. sub) or name)
+	AddOptionWords(self, tools)
 	if self.compact then
 		Layout.RowTip(row, sub)
 		sub = nil
@@ -629,6 +641,7 @@ end
 
 function Board:AddDragTools(label, sub, icon, tools, after, group)
 	local row, title, subtitle = self:AddDragRow(label, 0, sub, icon, group)
+	AddOptionWords(self, tools)
 	AttachTools(row, self.kit.Tools(row, tools, after), row.textWidth, title, subtitle)
 
 	-- the mouse can land on a button without ever touching the row
