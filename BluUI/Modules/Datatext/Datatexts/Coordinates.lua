@@ -20,6 +20,13 @@ local function OneDecimal(value)
 	return math.floor(value * 1000 + 0.5) / 10
 end
 
+-- always one decimal, 41 next to 41.2 makes it jump
+local function Halves(bar, Colored, source)
+	local across, down = x, y
+	if source == 'Sample' then across, down = 50, 50 end
+	return Colored(('%.1f'):format(across)), SEPARATORS[bar.coordsSeparator] .. Colored(('%.1f'):format(down))
+end
+
 Datatext.Register('coords', {
 	name = 'Coordinates', show = 'showCoords', label = 'XY:',
 	defaults = { coordsSeparator = 'comma' },
@@ -33,8 +40,9 @@ Datatext.Register('coords', {
 		x, y = OneDecimal(position.x), OneDecimal(position.y)
 		return x ~= oldX or y ~= oldY
 	end,
-	Value = function(bar, Colored) return Colored(x) .. SEPARATORS[bar.coordsSeparator] .. Colored(y) end,
-	Sample = function(bar, Colored) return Colored('50.0') .. SEPARATORS[bar.coordsSeparator] .. Colored('50.0') end,
+	Halves = Halves,
+	Value = function(bar, Colored) return table.concat({ Halves(bar, Colored, 'Value') }) end,
+	Sample = function(bar, Colored) return table.concat({ Halves(bar, Colored, 'Sample') }) end,
 	OnClick = function(button) return button == 'LeftButton' end,
 	secure = function() return 'click', MinimapCluster.ZoneTextButton end,
 	OnEnter = function(hit)
