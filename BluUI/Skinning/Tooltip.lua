@@ -565,6 +565,64 @@ local function KindOf(owner)
 	if owner.action or owner:GetAttribute('action') then return 'actions' end
 end
 
+-- the default spot is a frame, so every tooltip lands right no matter how it is scaled
+local spot = CreateFrame('Frame', nil, UIParent)
+spot:SetSize(1, 1)
+
+-- away from the wall, 0 and 0 is one pixel off it
+local function WallStep(point)
+	local x = point:find('LEFT') and 1 or point:find('RIGHT') and -1 or 0
+	local y = point:find('BOTTOM') and 1 or point:find('TOP') and -1 or 0
+	return x, y
+end
+
+local function ScaleTo(frame)
+	return frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+end
+
+local function NearestCorner(frame)
+	local x, y = frame:GetCenter()
+	local middleX, middleY = UIParent:GetCenter()
+	local scale = ScaleTo(frame)
+	return (y * scale > middleY and 'TOP' or 'BOTTOM') .. (x * scale > middleX and 'RIGHT' or 'LEFT')
+end
+
+function Tooltip.MoveSpot()
+	local settings = Settings()
+	local point = settings.defaultSpot
+	if point == 'game' then return end
+	local pixel = Pixel.PixelSize(1)
+	local stepX, stepY = WallStep(point)
+	spot:ClearAllPoints()
+	spot:SetPoint(point, settings.spotX + stepX * pixel, settings.spotY + stepY * pixel)
+end
+
+-- the test one on the options page goes where the real ones do
+function Tooltip.HangTest(frame)
+	local point = Settings().defaultSpot
+	frame:ClearAllPoints()
+	if point == 'game' then
+		frame:SetPoint(NearestCorner(GameTooltipDefaultContainer), GameTooltipDefaultContainer)
+	else
+		frame:SetPoint(point, spot)
+	end
+end
+
+-- the closest corner stays put, a longer tooltip grows away from it
+function Tooltip.SaveSpot(frame)
+	local settings, scale, pixel = Settings(), ScaleTo(frame), Pixel.PixelSize(1)
+	local point = NearestCorner(frame)
+	local stepX, stepY = WallStep(point)
+	local width, height = frame:GetWidth() * scale, frame:GetHeight() * scale
+	local screenWidth, screenHeight = UIParent:GetSize()
+	local left = Pixel.OffTheWall(frame:GetLeft() * scale, width, screenWidth)
+	local bottom = Pixel.OffTheWall(frame:GetBottom() * scale, height, screenHeight)
+	settings.defaultSpot = point
+	settings.spotX = stepX > 0 and left - pixel or left + width + pixel - screenWidth
+	settings.spotY = stepY > 0 and bottom - pixel or bottom + height + pixel - screenHeight
+	Tooltip.MoveSpot()
+end
+
 local function PlacementOf(kind)
 	local placement = Settings().placement[kind]
 	if InCombatLockdown() then return placement.combatShow, placement.combatWhere end
@@ -619,8 +677,30 @@ function Place.ToCursor(tooltip, owner)
 	tooltip:SetOwner(owner, cursor.anchor, cursor.side * settings.cursorOffsetX, settings.cursorOffsetY)
 end
 
+-- for everything that isn't sent to the cursor or next to its icon
+function Place.ToSpot(tooltip, owner)
+	local point = Settings().defaultSpot
+	if point == 'game' or tooltip:IsForbidden() or tooltip:IsAnchoringRestricted() then return end
+	local kind = KindOf(owner)
+	if kind then
+		local _, where = PlacementOf(kind)
+		if CURSOR_ANCHORS[where] or where == 'beside' then return end
+	end
+	tooltip:ClearAllPoints()
+	tooltip:SetPoint(point, spot)
+end
+
 function Place.OnDefaultAnchor(tooltip, parent)
-	if tooltip == GameTooltip and tooltip:GetAnchorType() == 'ANCHOR_NONE' then Place.ToCursor(tooltip, parent) end
+	if tooltip ~= GameTooltip or tooltip:GetAnchorType() ~= 'ANCHOR_NONE' then return end
+	Place.ToCursor(tooltip, parent)
+	Place.ToSpot(tooltip, parent)
+end
+
+-- feasts and such, the game has its own way for those
+function Place.OnObject(tooltip)
+	local owner = tooltip:GetOwner()
+	Place.ToCursor(tooltip, owner)
+	Place.ToSpot(tooltip, owner)
 end
 
 -- cut the game's fade short. one with map widgets on it has to go by itself or those break
@@ -786,6 +866,7 @@ function Tooltip.Enable()
 		if tooltip and not tooltip:IsForbidden() then Tooltip.Dress(tooltip) end
 	end
 	GameTooltipStatusBar:SetAlpha(0)
+	Tooltip.MoveSpot()
 	Tooltip.ApplyScale()
 	Tooltip.DressFonts()
 	Tooltip.DressQueueEntries()
@@ -811,6 +892,7 @@ end
 
 function Tooltip.Repaint()
 	if not Enabled() then return end
+	Tooltip.MoveSpot()
 	Tooltip.ApplyScale()
 	for frame in pairs(shells) do PaintShell(frame) end
 	Tooltip.DressFonts()
@@ -820,7 +902,7 @@ end
 context.Hook('SharedTooltip_SetBackdropStyle', Tooltip.OnStyle)
 context.Hook('GameTooltip_SetDefaultAnchor', Place.OnDefaultAnchor)
 context.Hook('ContainerFrameItemButton_CalculateItemTooltipAnchors', function(button, tooltip) Place.ToCursor(tooltip, button) end)
-context.Hook(GameTooltip, 'SetObjectTooltipPosition', function() Place.ToCursor(GameTooltip, GameTooltip:GetOwner()) end)
+context.Hook(GameTooltip, 'SetObjectTooltipPosition', Place.OnObject)
 context.Hook(GameTooltip, 'SetOwner', function()
 	Unmute()
 	Unit.HideCorner(GameTooltip)
