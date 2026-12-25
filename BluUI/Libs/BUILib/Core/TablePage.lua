@@ -301,12 +301,20 @@ Layout.ExtendKit(function(kit, window)
 		local swatch = CreateFrame('Button', nil, parent)
 		swatch:SetSize(size, size)
 		swatch:SetScript('OnClick', onClick)
-		kit.Fill(swatch, 'rule', 'ARTWORK'):SetAllPoints()
+		-- any darker and a black one disappears in the row
+		kit.Fill(swatch, 'muted', 'ARTWORK'):SetAllPoints()
 
-		swatch.fill = swatch:CreateTexture(nil, 'ARTWORK', nil, 1)
+		-- you only see this one through a color that isn't solid
+		local checker = swatch:CreateTexture(nil, 'ARTWORK', nil, 1)
+		checker:SetTexture(BUILib.GetLibMedia('checker'), 'REPEAT', 'REPEAT', 'NEAREST')
+		checker:SetHorizTile(true)
+		checker:SetVertTile(true)
+		swatch.fill = swatch:CreateTexture(nil, 'ARTWORK', nil, 2)
 		swatch.fill:SetTexture(Widget.WHITE)
-		Widget.PixelPoint(swatch.fill, 'TOPLEFT', nil, nil, 1, -1)
-		Widget.PixelPoint(swatch.fill, 'BOTTOMRIGHT', nil, nil, -1, 1)
+		for _, texture in ipairs({ checker, swatch.fill }) do
+			Widget.PixelPoint(texture, 'TOPLEFT', nil, nil, 1, -1)
+			Widget.PixelPoint(texture, 'BOTTOMRIGHT', nil, nil, -1, 1)
+		end
 		return swatch
 	end
 end)
