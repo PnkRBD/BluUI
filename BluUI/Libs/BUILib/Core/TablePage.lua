@@ -19,7 +19,7 @@ local RING = { size = 16, inset = 14, check = 9 }
 
 local TABS = { height = 30, gap = 40, margin = 8 }
 local HEADER = { size = 22, plainSize = 24, back = 30, gap = 26, plainGap = 12, toolGap = 14, toolInset = 20, labelGap = 12 }
-local PREVIEW = { gap = 16, plainHeight = 264 }
+local PREVIEW = { gap = 16 }
 
 local SECTION = { pad = 24, titleDrop = 2, captionGap = 12, buttonGap = 10, textGap = 8, sideGap = 40, panelGap = 20 }
 local COLUMNS = { height = 36, y = 12, size = 11 }
@@ -34,6 +34,8 @@ local BUTTON_STYLES = {
 	danger = { fill = 'secondary', text = 'danger' },
 }
 
+-- same on every page, or it jumps when you switch
+Layout.PREVIEW_HEIGHT = 232
 Layout.ERASE_SIZE = 24
 Layout.TOOL_GLYPH = 14
 Layout.SOLID_HOVER = { 1, 1, 1, 0.12 }
@@ -939,11 +941,10 @@ local function PlainHead(kit, window, head, spec, onSearch, inset)
 	local preview = spec.preview
 	if not preview then return top, top, {} end
 
-	local height = preview.height or PREVIEW.plainHeight
-	local card = kit.ArtCard(head, head:GetWidth() - inset, height, preview.art, preview.title)
+	local card = kit.ArtCard(head, head:GetWidth() - inset, Layout.PREVIEW_HEIGHT, preview.art, preview.title)
 	card:SetPoint('TOPLEFT', inset, -top)
 	preview.build(card, kit)
-	return top, top + height, { card }
+	return top, top + Layout.PREVIEW_HEIGHT, { card }
 end
 
 local function RuledHead(kit, window, head, spec, onSearch, inset)
