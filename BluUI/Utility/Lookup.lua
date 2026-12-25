@@ -6,6 +6,8 @@ BUI.Lookup = Lookup
 local MISSING_ICON = 134400
 local MAX_HITS = 10
 local GEAR_SLOTS = 19
+-- the game throws an error at anything bigger
+local BIGGEST_ID = 999999999
 -- your bags, then the bank tabs, then the warband ones
 local LAST_BAG = Enum.BagIndex.AccountBankTab_9
 
@@ -80,6 +82,12 @@ function Lookup.ParseSpellInput(input)
 	if itemSpellID then return itemSpellID end
 	local spell = C_Spell.GetSpellInfo(input)
 	return spell and spell.spellID
+end
+
+function Lookup.ParseItemInput(input)
+	local itemID = LinkedID(input, 'item') or tonumber(input:match('^%d+$'))
+	if not itemID or itemID > BIGGEST_ID then return nil end
+	return (C_Item.GetItemInfoInstant(itemID))
 end
 
 -- a bare number counts as an item only when you own it

@@ -1,10 +1,11 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
 local Pixel = BUI.Pixel
-local Widget = BUILib.Widget
+local Controls, Widget = BUILib.Controls, BUILib.Widget
 
 local SLIDER_WIDTH = 184
 local PLUS = { size = 22, icon = 10, gap = 12 }
+local FINDER = { width = 360, row = 30, icon = 20, shown = 8, gap = 8, blockedAlpha = 0.35 }
 
 local Kit = {}
 BUI.OptionsKit = Kit
@@ -214,6 +215,121 @@ function Kit.AddPlus(ui, board, tip, onClick)
 		Widget.HideTip()
 		onClick(button)
 	end)
+end
+
+function Kit.ShowItemTip(row, itemID)
+	GameTooltip:SetOwner(row, 'ANCHOR_RIGHT')
+	GameTooltip:SetItemByID(itemID)
+	GameTooltip:Show()
+end
+
+local function FinderRow(ui, parent, index)
+	local row = CreateFrame('Button', nil, parent)
+	row:SetSize(parent:GetWidth(), FINDER.row)
+	row:SetPoint('TOPLEFT', 0, -(index - 1) * FINDER.row)
+	ui.Hover(row)
+
+	row.icon = row:CreateTexture(nil, 'ARTWORK')
+	row.icon:SetSize(FINDER.icon, FINDER.icon)
+	row.icon:SetPoint('LEFT', 8, 0)
+	row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	row.status = ui.Text(row, '', 11, 'muted')
+	row.status:SetPoint('RIGHT', -30, 0)
+	row.cross = ui.Glyph(row, 'x', 10, 'text')
+	row.cross:SetPoint('RIGHT', -10, 0)
+	row.name = ui.Text(row, '', 12, 'text')
+	row.name:SetPoint('LEFT', row.icon, 'RIGHT', FINDER.gap, 0)
+	row.name:SetPoint('RIGHT', row.status, 'LEFT', -FINDER.gap, 0)
+	row.name:SetWordWrap(false)
+	row.heading = ui.Text(row, '', 11, 'muted')
+	row.heading:SetPoint('LEFT', 8, 0)
+
+	row:HookScript('OnEnter', function()
+		if row.entry.itemID then
+			Kit.ShowItemTip(row, row.entry.itemID)
+		elseif row.listed then
+			Widget.ShowTip(row, 'Take it off the list')
+		end
+	end)
+	row:HookScript('OnLeave', function()
+		Widget.HideTip()
+		GameTooltip:Hide()
+	end)
+	return row
+end
+
+local function ShowFound(row, entry, note)
+	local blocked = entry.blocked == true
+	row.entry = entry
+	row.listed = not blocked and note ~= ''
+	row.heading:SetText(entry.heading or '')
+	row.icon:SetShown(not entry.heading)
+	row.icon:SetTexture(entry.icon)
+	row.icon:SetDesaturated(blocked)
+	row.name:SetText(entry.name or '')
+	row.status:SetText(note)
+	row.cross:SetShown(row.listed)
+	row:SetEnabled(not blocked and not entry.heading)
+	row:SetAlpha(blocked and FINDER.blockedAlpha or 1)
+	row:Show()
+end
+
+-- the box behind a plus. Find gives the rows, Note is what a row already is, Pick is the click
+function Kit.Finder(ui, finder)
+	local rows = {}
+	local query = ''
+	local scroll, empty
+	local Fill
+
+	local function Row(index)
+		if rows[index] then return rows[index] end
+		local row = FinderRow(ui, scroll.child, index)
+		row:SetScript('OnClick', function()
+			Widget.HideTip()
+			finder.Pick(row.entry, row.listed)
+			Fill()
+		end)
+		rows[index] = row
+		return row
+	end
+
+	function Fill()
+		-- names can come in before anybody opens it
+		if not scroll then return end
+		local entries = finder.Find(query)
+		for index, entry in ipairs(entries) do ShowFound(Row(index), entry, entry.heading and '' or finder.Note(entry)) end
+		for index = #entries + 1, #rows do rows[index]:Hide() end
+		empty:SetText(query == '' and finder.start or 'Nothing matches.')
+		empty:SetShown(#entries == 0)
+		scroll:SetChildHeight(math.max(1, #entries * FINDER.row))
+	end
+
+	local function Build(frame, x, y, width)
+		local search = ui.Search(frame, finder.hint, function(text)
+			query = strtrim(text)
+			Fill()
+		end)
+		search:SetPoint('TOPLEFT', x, -y)
+		search:SetWidth(width)
+
+		y = y + search:GetHeight() + FINDER.gap
+		scroll = Widget.Unwrap(Controls.ScrollFrame(frame, width, FINDER.row * FINDER.shown, width - 16))
+		scroll:SetPoint('TOPLEFT', x, -y)
+		empty = ui.Text(scroll.child, '', 12, 'muted')
+		empty:SetPoint('TOPLEFT', 8, -8)
+		frame:SetHeight(y + scroll:GetHeight() + x)
+	end
+
+	return { width = FINDER.width, fromLeft = true, build = Build, onShow = Fill, Refresh = Fill }
+end
+
+-- rebuilding the whole page would close the box you're picking from
+function Kit.ClearRows(board)
+	for _, row in ipairs(board.rows) do
+		row.frame:Hide()
+		row.frame:SetParent(nil)
+	end
+	wipe(board.rows)
 end
 
 -- how many characters are on a profile, and if you are one of them

@@ -10,15 +10,13 @@ local OWNER = 'Skinning.SavedRecipes'
 local BUTTON_HEIGHT = BUI.Premade.BUTTON_H
 local PANEL = {
 	width = 344, gap = 4, edge = 12, title = 36, topGap = 10, trackGap = 8, listGap = 8,
-	footer = 112, footerGap = 8, buy = 32, scanFooter = 78, buttonGap = 6, scan = 92,
+	footer = 112, footerGap = 8, buy = 32,
 }
 local INNER_WIDTH = PANEL.width - PANEL.edge * 2
-local BODY_TOP = PANEL.title + PANEL.topGap + BUTTON_HEIGHT + PANEL.trackGap
 local RECIPE_BOX = { height = 30, icon = 18 }
 local ROW = { height = 46, icon = 28, bar = 2, textGap = 9, needGap = 8 }
 local ROW_INSET = (ROW.height - ROW.icon) / 2
 local PIP = { width = 20, height = 16, gap = 2 }
-local KEEP = { width = 40, height = 16, label = 28, tick = 10 }
 local HEADING = { height = 26, gap = 4 }
 local SPINNER = { size = 14, gap = 8, turnSeconds = 1 }
 local OPENER = { width = 156, height = 32, inset = 12, arrow = 10 }
@@ -33,16 +31,11 @@ local BOUGHT_COLOR = { 0.44, 0.82, 0.55 }
 
 local QUOTE_WAIT = 10
 local PRICE_TICK, PRICE_WAIT, PRICE_TRIES = 0.25, 4, 2
-local BROWSE_WAIT = 8
-local DEFAULT_KEEP = 20
-local FINDS_PER_KIND = 15
 
 local BUY_TIP = 'Buys what you are missing, one item per click. You can also roll the mouse wheel over it.'
-local SCAN_TIP = 'Finds items to add in your bags and on the auction house, and checks the prices on your list again.'
 local COST_WORDS = { owned = 'Have it', bought = 'Bought', unsold = 'Not sold', pricing = 'Loading...', none = 'None for sale' }
 local IS_DONE = { owned = true, bought = true, unsold = true }
 
-local KINDS = { 'Potions', 'Flasks', 'Food', 'Oils and runes', 'Enhancements', 'Other' }
 local ENHANCEMENT_KIND, OTHER_KIND = 5, 6
 local CONSUMABLE_KINDS = {
 	[Enum.ItemConsumableSubclass.Potion] = 1,
@@ -57,21 +50,15 @@ local CONSUMABLE_KINDS = {
 }
 local TRADEABLE_BINDS = { [Enum.ItemBind.None] = true, [Enum.ItemBind.OnEquip] = true, [Enum.ItemBind.OnUse] = true }
 local PRICE_SORTS = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
-local BROWSE_QUERY = {
-	searchString = '',
-	sorts = PRICE_SORTS,
-	filters = {
-		Enum.AuctionHouseFilter.CurrentExpansionOnly, Enum.AuctionHouseFilter.PoorQuality, Enum.AuctionHouseFilter.CommonQuality,
-		Enum.AuctionHouseFilter.UncommonQuality, Enum.AuctionHouseFilter.RareQuality, Enum.AuctionHouseFilter.EpicQuality,
-		Enum.AuctionHouseFilter.LegendaryQuality, Enum.AuctionHouseFilter.ArtifactQuality,
-	},
-	itemClassFilters = { { classID = Enum.ItemClass.Consumable }, { classID = Enum.ItemClass.ItemEnhancement } },
-}
 
 local Saved, Materials, Purchase = {}, {}, {}
 local Prices = { asked = {}, ready = {}, queue = {}, tries = {} }
 local Panel = { rows = {}, bought = {} }
-local Restock = { rows = {}, headings = {}, mail = {} }
+-- what's on the list gets picked in the settings, the auction house only shows and buys it
+local Restock = {
+	rows = {}, headings = {}, mail = {},
+	KINDS = { 'Potions', 'Flasks', 'Food', 'Oils and runes', 'Enhancements', 'Other' },
+}
 -- the rows in the order window are Blizzard's, our buttons on them are kept here
 local Orders = { controls = setmetatable({}, { __mode = 'k' }) }
 local Crafting = { marks = setmetatable({}, { __mode = 'k' }) }
@@ -295,7 +282,6 @@ function Prices.Pump()
 		if GetTime() - Prices.sentAt < PRICE_WAIT then return end
 		Prices.GiveUpWaiting()
 	end
-	if Restock.browsing then return Restock.PumpBrowse() end
 	if #Prices.queue == 0 then return Prices.StopTicker() end
 	if C_AuctionHouse.IsThrottledMessageSystemReady() then Prices.Send(table.remove(Prices.queue, 1)) end
 end
@@ -382,7 +368,7 @@ end
 function Purchase.OnBought()
 	if Purchase.state ~= 'confirm' then return end
 	local view = Purchase.view
-	if view.record then
+	if view.isRestock then
 		Restock.NoteBought(view)
 	else
 		Panel.bought[view.key] = true
@@ -600,15 +586,25 @@ function Panel.PaintFooter(views)
 	return counts.next
 end
 
+function Panel.HasBoth()
+	return #Saved.List() > 0 and #Restock.List() > 0
+end
+
 function Panel.Tab()
-	return BUI.db.global.savedRecipesTab or 'recipes'
+	if Panel.HasBoth() then return BUI.db.global.savedRecipesTab or 'recipes' end
+	return #Restock.List() > 0 and 'restock' or 'recipes'
 end
 
 function Panel.PickTab(index)
 	BUI.db.global.savedRecipesTab = index == 2 and 'restock' or 'recipes'
-	Restock.CloseScan()
 	Panel.frame.scroll:SetVerticalScroll(0)
 	Panel.PaintAfterChange()
+end
+
+-- no tabs with only one of the two, so everything moves up
+function Panel.BodyTop()
+	local top = PANEL.title + PANEL.topGap
+	return Panel.frame.tabs:IsShown() and top + BUTTON_HEIGHT + PANEL.trackGap or top
 end
 
 function Panel.SetListTop(top)
@@ -621,7 +617,7 @@ end
 function Panel.PaintTrack(entry, rankCount)
 	local tracks = Panel.frame.tracks
 	for count, track in pairs(tracks) do track:SetShown(count == rankCount) end
-	local top = BODY_TOP + RECIPE_BOX.height + PANEL.listGap
+	local top = Panel.BodyTop() + RECIPE_BOX.height + PANEL.listGap
 	local track = tracks[rankCount]
 	if track then
 		track.Select(math.min(entry.rank or rankCount, rankCount))
@@ -647,10 +643,11 @@ end
 
 function Panel.PaintRecipe()
 	local panel, entry = Panel.frame, Panel.Picked()
-	Restock.HideParts()
+	Restock.HideRows()
 	if not entry then return Panel.PaintNothing() end
 
 	panel.empty:Hide()
+	panel.recipe:SetPoint('TOPLEFT', Pixel.Scale(PANEL.edge), -Pixel.Scale(Panel.BodyTop()))
 	panel.recipe:Show()
 	panel.footer:Show()
 	panel.rule:Show()
@@ -676,6 +673,7 @@ function Panel.Paint()
 	Panel.waitingForItems = false
 	local isRestock = Panel.Tab() == 'restock'
 	panel.titleText:SetText(isRestock and 'Restock' or 'Saved recipes')
+	panel.tabs:SetShown(Panel.HasBoth())
 	panel.tabs.Select(isRestock and 2 or 1)
 	if isRestock then
 		Restock.Paint()
@@ -721,18 +719,6 @@ function Restock.NoteBought(view)
 	Restock.mail[view.itemID] = { haveBefore = have, count = Restock.InMail(view.itemID, have) + view.missing }
 end
 
--- a box being typed in doesn't get repainted, so kick it out before the list moves
-function Restock.DropFocus()
-	for _, row in ipairs(Restock.rows) do
-		if row.keep:HasFocus() then row.keep:ClearFocus() end
-	end
-end
-
-function Restock.IsConsumable(itemID)
-	local classID = select(6, C_Item.GetItemInfoInstant(itemID))
-	return classID == Enum.ItemClass.Consumable or classID == Enum.ItemClass.ItemEnhancement
-end
-
 function Restock.Kind(itemID)
 	local classID, subclassID = select(6, C_Item.GetItemInfoInstant(itemID))
 	if classID == Enum.ItemClass.ItemEnhancement then return ENHANCEMENT_KIND end
@@ -740,240 +726,53 @@ function Restock.Kind(itemID)
 end
 
 function Restock.Add(itemID, keep)
-	if Restock.Find(itemID) then return end
-	Restock.DropFocus()
 	table.insert(Restock.List(), { itemID = itemID, keep = keep })
-end
-
-function Restock.AddFromPlayer(item)
-	local itemID = C_Item.GetItemInfoInstant(item)
-	if not itemID then return end
-	local maxStack = select(8, C_Item.GetItemInfo(itemID))
-	if maxStack == 1 then return end
-	Restock.Add(itemID, DEFAULT_KEEP)
-	Panel.PaintAfterChange()
-end
-
-function Restock.TakesItems()
-	return Panel.frame:IsShown() and Panel.Tab() == 'restock' and not Restock.found
-end
-
-function Restock.OnItemLink(link)
-	if not link or not IsModifiedClick('CHATLINK') then return end
-	if Restock.TakesItems() and not ChatFrameUtil.GetActiveWindow() then Restock.AddFromPlayer(link) end
-end
-
-function Restock.OnDrop()
-	if not Restock.TakesItems() then return end
-	local cursorType, itemID = GetCursorInfo()
-	if cursorType ~= 'item' then return end
-	ClearCursor()
-	Restock.AddFromPlayer(itemID)
+	Panel.Refresh()
 end
 
 function Restock.Remove(itemID)
-	Restock.DropFocus()
 	local _, index = Restock.Find(itemID)
-	if index then table.remove(Restock.List(), index) end
-	Panel.PaintAfterChange()
+	table.remove(Restock.List(), index)
+	Panel.Refresh()
 end
 
-function Restock.BagFinds()
-	local finds, seen = {}, {}
-	for bag = BACKPACK_CONTAINER, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
-		for slot = 1, C_Container.GetContainerNumSlots(bag) do
-			local info = C_Container.GetContainerItemInfo(bag, slot)
-			local itemID = info and not info.isBound and info.itemID
-			if itemID and not seen[itemID] and not Restock.Find(itemID) and Restock.IsConsumable(itemID) then
-				seen[itemID] = true
-				if C_AuctionHouse.IsSellItemValid(ItemLocation:CreateFromBagAndSlot(bag, slot), false) then
-					table.insert(finds, { itemID = itemID, keep = math.max(1, Materials.Owned(itemID)), ticked = true, inBags = true })
-				end
-			end
-		end
-	end
-	return finds
-end
-
-function Restock.AuctionFinds()
-	local known, byKind = {}, {}
-	for _, entry in ipairs(Restock.List()) do known[entry.itemID] = true end
-	for _, find in ipairs(Restock.found) do known[find.itemID] = true end
-	for _, result in ipairs(C_AuctionHouse.GetBrowseResults()) do
-		local itemID = result.itemKey.itemID
-		if not known[itemID] and result.minPrice > 0 and Restock.IsConsumable(itemID) then
-			known[itemID] = true
-			local kind = Restock.Kind(itemID)
-			byKind[kind] = byKind[kind] or {}
-			table.insert(byKind[kind], { itemID = itemID, keep = DEFAULT_KEEP, ticked = false, price = result.minPrice, forSale = result.totalQuantity })
-		end
-	end
-	return byKind
-end
-
-function Restock.ReadBrowse()
-	if Restock.browsing ~= 'sent' then return end
-	Restock.browsing = nil
-	for _, finds in pairs(Restock.AuctionFinds()) do
-		table.sort(finds, function(left, right) return left.forSale > right.forSale end)
-		for index = 1, math.min(#finds, FINDS_PER_KIND) do table.insert(Restock.found, finds[index]) end
-	end
-	Panel.PaintSoon()
-end
-
-function Restock.FailBrowse()
-	if not Restock.browsing then return end
-	Restock.browsing = nil
-	Restock.scanNote = 'The auction house did not answer. Scan again.'
-	Panel.PaintSoon()
-end
-
-function Restock.PumpBrowse()
-	if Restock.browsing == 'sent' then
-		if GetTime() - Restock.browseSentAt > BROWSE_WAIT then Restock.FailBrowse() end
-		return
-	end
-	if not C_AuctionHouse.IsThrottledMessageSystemReady() then return end
-	Restock.browsing = 'sent'
-	Restock.browseSentAt = GetTime()
-	C_AuctionHouse.SendBrowseQuery(BROWSE_QUERY)
-end
-
-function Restock.Scan()
-	if Purchase.state then return end
-	Restock.DropFocus()
-	Restock.found = Restock.BagFinds()
-	Restock.browsing = 'wanted'
-	Restock.scanNote = nil
-	for _, entry in ipairs(Restock.List()) do Prices.AskAgain(entry.itemID) end
-	Prices.StartTicker()
-	Prices.Pump()
-	Panel.frame.scroll:SetVerticalScroll(0)
-	Panel.PaintAfterChange()
-end
-
-function Restock.CloseScan()
-	Restock.DropFocus()
-	Restock.found = nil
-	Restock.browsing = nil
-	Restock.scanNote = nil
-end
-
-function Restock.CancelScan()
-	Restock.CloseScan()
-	Panel.Paint()
-end
-
-function Restock.AddFound()
-	for _, find in ipairs(Restock.found) do
-		if find.ticked then Restock.Add(find.itemID, find.keep) end
-	end
-	Restock.CloseScan()
-	Panel.frame.scroll:SetVerticalScroll(0)
-	Panel.Paint()
-end
-
-function Restock.KeepBox(row)
-	local box = CreateFrame('EditBox', nil, row)
-	box:SetSize(Pixel.Scale(KEEP.width), Pixel.Scale(KEEP.height))
-	Skin.PaintBackdrop(box, Skin.PALETTE.panel)
-	UseBodyFont(box, 10)
-	Painter.Text(box, 'skinText')
-	box:SetJustifyH('CENTER')
-	box:SetNumeric(true)
-	box:SetMaxLetters(4)
-	box:SetAutoFocus(false)
-	box:SetScript('OnEnterPressed', box.ClearFocus)
-	box:SetScript('OnEscapePressed', box.ClearFocus)
-	box:SetScript('OnEditFocusGained', function() box:HighlightText() end)
-	box:SetScript('OnEditFocusLost', function() box:SetText(tostring(row.record.keep)) end)
-	box:SetScript('OnTextChanged', function(_, isTyped)
-		local keep = tonumber(box:GetText())
-		if not isTyped or not keep then return end
-		row.record.keep = keep
-		Purchase.note = nil
-		Panel.PaintSoon()
-	end)
-	return box
-end
-
-function Restock.Tick(row)
-	local tick = Skin.SmallButton(row, KEEP.height, KEEP.height, '')
-	tick.mark = Painter.Tint(tick:CreateTexture(nil, 'OVERLAY'), 'skinText')
-	tick.mark:SetTexture(BUILib.GetLibMedia('check'))
-	tick.mark:SetSize(Pixel.Scale(KEEP.tick), Pixel.Scale(KEEP.tick))
-	tick.mark:SetPoint('CENTER')
-	tick:SetScript('OnClick', function()
-		row.record.ticked = not row.record.ticked
-		Panel.Paint()
-	end)
-	return tick
+function Restock.SetKeep(entry, keep)
+	entry.keep = keep
+	Panel.Refresh()
 end
 
 function Restock.Row()
 	local row = Panel.BaseRow()
-	row.keep = Restock.KeepBox(row)
-	row.keep:SetPoint('BOTTOMLEFT', row.icon, 'BOTTOMRIGHT', Pixel.Scale(ROW.textGap + KEEP.label), 0)
-	row.need:SetPoint('LEFT', row.keep, 'RIGHT', Pixel.Scale(ROW.needGap), 0)
-	local keepLabel = Label(row, 10, 'skinLabel')
-	keepLabel:SetText('Keep')
-	keepLabel:SetPoint('LEFT', row.keep, 'LEFT', -Pixel.Scale(KEEP.label), 0)
-
-	row.remove = BUILib.Controls.Icon(row, {
-		preset = 'close', size = KEEP.height, idleColor = { Painter.Color('skinLabel') },
-		tooltip = 'Remove', onClick = function() Restock.Remove(row.record.itemID) end,
-	}).frame
-	row.tick = Restock.Tick(row)
-	for _, button in ipairs({ row.remove, row.tick }) do
-		button:SetPoint('BOTTOMRIGHT', -Pixel.Scale(PANEL.edge), Pixel.Scale(ROW_INSET))
-	end
+	row.need:SetPoint('BOTTOMLEFT', row.icon, 'BOTTOMRIGHT', Pixel.Scale(ROW.textGap), Pixel.Scale(2))
 	return row
 end
 
-function Restock.View(record)
-	local itemID = record.itemID
+function Restock.View(entry)
+	local itemID = entry.itemID
 	local have = Materials.Owned(itemID)
 	local inMail = Restock.InMail(itemID, have)
 	local view = {
-		key = 'restock:' .. itemID, itemID = itemID, count = record.keep, have = have,
-		inMail = inMail, missing = math.max(0, record.keep - have - inMail), record = record,
+		key = 'restock:' .. itemID, itemID = itemID, count = entry.keep, have = have,
+		inMail = inMail, missing = math.max(0, entry.keep - have - inMail), isRestock = true,
 	}
-	if Restock.found then return view end
 	view.standing = inMail > 0 and view.missing == 0 and 'bought' or Materials.Standing(view)
 	return view
 end
 
 function Restock.NeedText(view)
-	local text = ('have %d'):format(view.have)
+	local text = ('have %d of %d'):format(view.have, view.count)
 	if view.inMail > 0 then text = ('%s, %d in the mail'):format(text, view.inMail) end
-	if view.missing > 0 and not Restock.found then text = ('%s, buys %d'):format(text, view.missing) end
-	local rank = C_TradeSkillUI.GetItemReagentQualityByItemInfo(view.itemID) or C_TradeSkillUI.GetItemCraftedQualityByItemInfo(view.itemID)
-	return rank and ('Rank %d, %s'):format(rank, text) or text
-end
-
-function Restock.PaintRow(row, view, isNext)
-	local record, isScan = view.record, Restock.found ~= nil
-	row.record = record
-	Panel.PaintBaseRow(row, view, isNext)
-	row.need:SetText(Restock.NeedText(view))
-	if isScan then row.cost:SetText(record.price and MoneyText(record.price) or '') end
-	if not row.keep:HasFocus() then row.keep:SetText(tostring(record.keep)) end
-	row.remove:SetShown(not isScan)
-	row.tick:SetShown(isScan)
-	row.tick.mark:SetShown(record.ticked == true)
+	if view.missing > 0 then text = ('%s, buys %d'):format(text, view.missing) end
+	local rank = BUI.Lookup.CraftedQuality(view.itemID)
+	return rank > 0 and ('Rank %d, %s'):format(rank, text) or text
 end
 
 function Restock.Groups()
 	local groups = {}
-	for kind, title in ipairs(KINDS) do
-		groups[kind] = { title = Restock.found and 'Auction house: ' .. title or title, views = {} }
+	for kind, title in ipairs(Restock.KINDS) do groups[kind] = { title = title, views = {} } end
+	for _, entry in ipairs(Restock.List()) do
+		table.insert(groups[Restock.Kind(entry.itemID)].views, Restock.View(entry))
 	end
-	local bags = { title = 'In your bags', views = {} }
-	for _, record in ipairs(Restock.found or Restock.List()) do
-		local group = record.inBags and bags or groups[Restock.Kind(record.itemID)]
-		table.insert(group.views, Restock.View(record))
-	end
-	table.insert(groups, 1, bags)
 	return groups
 end
 
@@ -999,27 +798,17 @@ function Restock.PaintGroups(groups, nextView)
 			Restock.rows[rowCount] = row
 			row:SetPoint('TOPLEFT', 0, -Pixel.Scale(top))
 			row:SetPoint('TOPRIGHT', 0, -Pixel.Scale(top))
-			Restock.PaintRow(row, view, view == nextView)
+			Panel.PaintBaseRow(row, view, view == nextView)
+			row.need:SetText(Restock.NeedText(view))
 			top = top + ROW.height
 		end
 	end
 	HideFrom(Restock.rows, rowCount + 1)
 	HideFrom(Restock.headings, headingCount + 1)
-	Panel.frame.child:SetHeight(math.max(Pixel.PixelSize(1), Pixel.Scale(top)))
-	return rowCount
+	Panel.frame.child:SetHeight(Pixel.Scale(top))
 end
 
-function Restock.PaintScanFooter()
-	local panel, ticked = Panel.frame, 0
-	for _, find in ipairs(Restock.found) do
-		if find.ticked then ticked = ticked + 1 end
-	end
-	panel.addFound.label:SetText(ticked > 0 and ('Add %d'):format(ticked) or 'Add')
-	SetButtonEnabled(panel.addFound, ticked > 0)
-	panel.scanNote:SetText(Restock.browsing and 'Scanning the auction house...' or Restock.scanNote or '')
-end
-
-function Restock.PaintListFooter(groups)
+function Restock.PaintFooter(groups)
 	local views = {}
 	for _, group in ipairs(groups) do tAppendAll(views, group.views) end
 	for _, view in ipairs(views) do
@@ -1028,40 +817,19 @@ function Restock.PaintListFooter(groups)
 	return Panel.PaintFooter(views)
 end
 
-function Restock.HideParts()
-	local panel = Panel.frame
+function Restock.HideRows()
 	HideFrom(Restock.rows, 1)
 	HideFrom(Restock.headings, 1)
-	panel.strip:Hide()
-	panel.scanFooter:Hide()
-	panel.area:SetPoint('BOTTOMRIGHT', panel.footer, 'TOPRIGHT')
-end
-
-function Restock.PaintParts(isScan)
-	local panel = Panel.frame
-	Panel.HideRecipe()
-	panel.rule:Show()
-	panel.strip:Show()
-	panel.stripText:SetText(isScan and 'Tick what you want to keep stocked' or 'Shift-click or drop an item here')
-	panel.scan:SetShown(not isScan)
-	panel.footer:SetShown(not isScan)
-	panel.scanFooter:SetShown(isScan)
-	panel.area:SetPoint('BOTTOMRIGHT', isScan and panel.scanFooter or panel.footer, 'TOPRIGHT')
-	Panel.SetListTop(BODY_TOP + BUTTON_HEIGHT + PANEL.listGap)
 end
 
 function Restock.Paint()
-	local isScan, groups = Restock.found ~= nil, Restock.Groups()
-	Restock.PaintParts(isScan)
-	local nextView
-	if isScan then
-		Restock.PaintScanFooter()
-	else
-		nextView = Restock.PaintListFooter(groups)
-	end
-	local rowCount = Restock.PaintGroups(groups, nextView)
-	Panel.frame.empty:SetText(isScan and 'Nothing new to add' or 'Nothing to restock yet')
-	Panel.frame.empty:SetShown(rowCount == 0 and not Restock.browsing)
+	local panel, groups = Panel.frame, Restock.Groups()
+	Panel.HideRecipe()
+	panel.empty:Hide()
+	panel.footer:Show()
+	panel.rule:Show()
+	Panel.SetListTop(Panel.BodyTop())
+	Restock.PaintGroups(groups, Restock.PaintFooter(groups))
 end
 
 function Panel.Dismiss()
@@ -1072,7 +840,6 @@ end
 
 function Panel.RecipeBox(panel)
 	local box = Button(panel, INNER_WIDTH, RECIPE_BOX.height, '', 12)
-	box:SetPoint('TOPLEFT', Pixel.Scale(PANEL.edge), -Pixel.Scale(BODY_TOP))
 	box.icon = box:CreateTexture(nil, 'ARTWORK')
 	box.icon:SetSize(Pixel.Scale(RECIPE_BOX.icon), Pixel.Scale(RECIPE_BOX.icon))
 	box.icon:SetPoint('LEFT', Pixel.Scale(6), 0)
@@ -1127,20 +894,16 @@ local function Rule(parent)
 	return rule
 end
 
-function Panel.Footer(panel, height)
+function Panel.BuildFooter(panel)
+	local edge, gap = Pixel.Scale(PANEL.edge), Pixel.Scale(PANEL.footerGap)
 	local footer = CreateFrame('Frame', nil, panel)
 	footer:SetPoint('BOTTOMLEFT')
 	footer:SetPoint('BOTTOMRIGHT')
-	footer:SetHeight(Pixel.Scale(height))
+	footer:SetHeight(Pixel.Scale(PANEL.footer))
 	local rule = Rule(footer)
 	rule:SetPoint('TOPLEFT')
 	rule:SetPoint('TOPRIGHT')
-	return footer
-end
 
-function Panel.BuildBuyFooter(panel)
-	local edge, gap = Pixel.Scale(PANEL.edge), Pixel.Scale(PANEL.footerGap)
-	local footer = Panel.Footer(panel, PANEL.footer)
 	local buy = Button(footer, INNER_WIDTH, PANEL.buy, 'Buy all', 13)
 	panel.footer = footer
 	panel.buy = buy
@@ -1166,36 +929,6 @@ function Panel.BuildBuyFooter(panel)
 	panel.total:SetPoint('BOTTOMRIGHT', panel.progress, 'TOPRIGHT', 0, gap)
 end
 
-function Panel.BuildScanStrip(panel)
-	local strip = CreateFrame('Frame', nil, panel)
-	strip:SetPoint('TOPLEFT', Pixel.Scale(PANEL.edge), -Pixel.Scale(BODY_TOP))
-	strip:SetSize(Pixel.Scale(INNER_WIDTH), Pixel.Scale(BUTTON_HEIGHT))
-	local scan = Button(strip, PANEL.scan, BUTTON_HEIGHT, 'Scan', 11)
-	scan:SetPoint('RIGHT')
-	scan:SetScript('OnClick', Restock.Scan)
-	scan:HookScript('OnEnter', function() Widget.ShowTip(scan, SCAN_TIP) end)
-	scan:HookScript('OnLeave', Widget.HideTip)
-	panel.strip = strip
-	panel.scan = scan
-	panel.stripText = Label(strip, 11, 'skinLabel')
-	panel.stripText:SetPoint('LEFT')
-end
-
-function Panel.BuildScanFooter(panel)
-	local edge, buttonWidth = Pixel.Scale(PANEL.edge), (INNER_WIDTH - PANEL.buttonGap) / 2
-	local footer = Panel.Footer(panel, PANEL.scanFooter)
-	local cancel = Button(footer, buttonWidth, PANEL.buy, 'Cancel', 13)
-	cancel:SetPoint('BOTTOMLEFT', edge, edge)
-	cancel:SetScript('OnClick', Restock.CancelScan)
-	local add = Button(footer, buttonWidth, PANEL.buy, 'Add', 13)
-	add:SetPoint('BOTTOMRIGHT', -edge, edge)
-	add:SetScript('OnClick', Restock.AddFound)
-	panel.scanFooter = footer
-	panel.addFound = add
-	panel.scanNote = Label(footer, 11, 'skinLabel')
-	panel.scanNote:SetPoint('BOTTOMLEFT', cancel, 'TOPLEFT', 0, Pixel.Scale(PANEL.footerGap))
-end
-
 function Panel.Build()
 	local panel = Skin.CreatePanelWindow('Saved recipes', Panel.Dismiss)
 	Panel.frame = panel
@@ -1205,18 +938,13 @@ function Panel.Build()
 	panel.tabs:SetPoint('TOPLEFT', Pixel.Scale(PANEL.edge), -Pixel.Scale(PANEL.title + PANEL.topGap))
 	panel.recipe = Panel.RecipeBox(panel)
 	panel.tracks = { [2] = Panel.RankTrack(panel, { 'Rank 1', 'Rank 2' }), [3] = Panel.RankTrack(panel, { 'Rank 1', 'Rank 2', 'Rank 3' }) }
-	Panel.BuildScanStrip(panel)
+	Panel.BuildFooter(panel)
 
 	panel.rule = Rule(panel)
 	panel.area = CreateFrame('Frame', nil, panel)
+	panel.area:SetPoint('BOTTOMRIGHT', panel.footer, 'TOPRIGHT')
 	panel.scroll, panel.child = Skin.CreateScrollArea(panel.area, ROW.height, 0)
 	panel.empty = Skin.CreateEmptyText(panel, panel)
-	Panel.BuildBuyFooter(panel)
-	Panel.BuildScanFooter(panel)
-
-	panel:SetScript('OnReceiveDrag', Restock.OnDrop)
-	panel:SetScript('OnMouseUp', Restock.OnDrop)
-	hooksecurefunc('HandleModifiedItemClick', Restock.OnItemLink)
 end
 
 function Panel.Open()
@@ -1276,8 +1004,6 @@ local LIVE_EVENTS = {
 	ITEM_SEARCH_RESULTS_UPDATED = OnItemResults,
 	ITEM_SEARCH_RESULTS_ADDED = OnItemResults,
 	AUCTION_HOUSE_THROTTLED_SYSTEM_READY = Prices.Pump,
-	AUCTION_HOUSE_BROWSE_RESULTS_UPDATED = Restock.ReadBrowse,
-	AUCTION_HOUSE_BROWSE_FAILURE = Restock.FailBrowse,
 	COMMODITY_PRICE_UPDATED = Purchase.OnQuote,
 	COMMODITY_PRICE_UNAVAILABLE = OnNoneForSale,
 	COMMODITY_PRICE_UNAVAILABLE_SELF_FOUND = OnNoneForSale,
@@ -1320,7 +1046,6 @@ local function OnAuctionClosed()
 	Panel.atAuctionHouse = false
 	Purchase.Fail()
 	Purchase.note = nil
-	Restock.CloseScan()
 	for event in pairs(LIVE_EVENTS) do BUI.Events:Unregister(event, OWNER) end
 	if Panel.frame then Panel.frame:Hide() end
 end
@@ -1495,6 +1220,7 @@ function Crafting.Install()
 	Crafting.Paint()
 end
 
+BUI.Restock = Restock
 BUI.SavedRecipes = {}
 
 function BUI.SavedRecipes.ApplyPanelSetting()

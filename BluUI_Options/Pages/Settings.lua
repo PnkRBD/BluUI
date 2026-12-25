@@ -14,6 +14,7 @@ local RAIL_GROUPS = {
 	{ title = 'Playing', items = {
 		{ id = 'combat', label = 'Combat', icon = 'power' },
 		{ id = 'automation', label = 'Automation', icon = 'reload' },
+		{ id = 'restock', label = 'Restock', icon = 'bag' },
 		{ id = 'markers', label = 'Markers', icon = 'markers' },
 		{ id = 'celebrations', label = 'Celebrations', icon = 'sparkle' },
 	} },
@@ -29,7 +30,7 @@ local RAIL_GROUPS = {
 -- the search looks these up by number, not in the order of the list above
 local TAB_IDS = {
 	'appearance', 'sound', 'skinning', 'visibility', 'modules', 'help', 'theme',
-	'combat', 'automation', 'markers', 'celebrations', 'interface', 'graphics', 'danger',
+	'combat', 'automation', 'markers', 'celebrations', 'interface', 'graphics', 'danger', 'restock',
 }
 local MENU_WIDTH = 200
 
@@ -75,6 +76,7 @@ local PANES = {
 	visibility = BUI.VisibilityPage,
 	combat = BUI.QualityOfLife.combat,
 	automation = BUI.QualityOfLife.automation,
+	restock = BUI.RestockPage,
 	markers = BUI.MarkersPage,
 	celebrations = BUI.QualityOfLife.celebrations,
 	interface = BUI.QualityOfLife.interface,

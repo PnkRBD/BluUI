@@ -20,6 +20,7 @@ Pages\Tooltips.lua
 Pages\Markers.lua
 Pages\DamageMeter.lua
 Pages\QualityOfLife.lua
+Pages\Restock.lua
 Pages\Appearance.lua
 Pages\SpellSearch.lua
 Pages\AuraLists.lua

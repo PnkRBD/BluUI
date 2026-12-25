@@ -70,7 +70,7 @@ Settings.sections = {
 	} },
 	{ header = 'Auction House', items = {
 		{ db = 'automation', key = 'ahCurrentExpansionOnly', label = 'Current Expansion Only', sub = 'Turns that filter on every time you open the auction house', apply = Settings.CurrentExpansionOnly },
-		{ db = 'automation', key = 'ahRestockPanel', label = 'Recipes and Restock Panel', sub = 'Your saved recipes and restock list beside the auction house', onChange = RefreshRestockPanel },
+		{ db = 'automation', key = 'ahRestockPanel', label = 'Recipes and Restock Panel', sub = 'Beside the auction house, buys what your saved recipes and your Restock list are short', onChange = RefreshRestockPanel },
 	} },
 }
 
