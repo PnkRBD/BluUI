@@ -155,6 +155,11 @@ function Datatext.ValueColor(bar)
 	return function(text) return Datatext.Tint(hex, text) end
 end
 
+function Datatext.Label(bar, entry)
+	if bar[entry.hideLabel] then return '' end
+	return Datatext.Tint(WHITE, entry.label) .. ' '
+end
+
 -- source is 'Value' for the real thing and 'Sample' for the previews
 function Datatext.BuildTexts(bar, source)
 	local Colored = Datatext.ValueColor(bar)
@@ -163,8 +168,7 @@ function Datatext.BuildTexts(bar, source)
 		local entry = byID[id]
 		local text = bar[entry.show] and entry[source](bar, Colored)
 		if text then
-			if not bar[entry.hideLabel] then text = Datatext.Tint(WHITE, entry.label) .. ' ' .. text end
-			texts[#texts + 1] = text
+			texts[#texts + 1] = Datatext.Label(bar, entry) .. text
 			entries[#entries + 1] = entry
 		end
 	end

@@ -8,6 +8,8 @@ local Motion = BUI.BUILibClient.Motion
 local LAYOUT = Datatext.LAYOUT
 
 local BELOW_MAP = 2
+-- how much of the spare room goes in front of the text
+local LINE_SHARES = { LEFT = 0, RIGHT = 1 }
 local MOUSEOVER = { interval = 0.1, fade = 0.2 }
 local MINIMAP_ANCHORS = {
 	BOTTOM = { selfPoint = 'TOP', minimapPoint = 'BOTTOM', fullWidth = true, offsetX = 0, offsetY = -1 },
@@ -124,6 +126,7 @@ end
 
 local function HideTexts(bar, from)
 	for index = from, #bar.texts do bar.texts[index]:Hide() end
+	for _, text in pairs(bar.halves or {}) do text:Hide() end
 end
 
 local ruler = UIParent:CreateFontString(nil, 'ARTWORK')
@@ -138,13 +141,49 @@ local function TextWidth(text)
 	return math.max(width, ruler:GetStringWidth())
 end
 
-local function GetText(bar, index)
-	local text = bar.texts[index]
-	if text then return text end
-	text = bar.frame:CreateFontString(nil, 'ARTWORK')
+local function NewText(bar)
+	local text = bar.frame:CreateFontString(nil, 'ARTWORK')
 	text:SetWordWrap(false)
-	bar.texts[index] = text
 	return text
+end
+
+local function GetText(bar, index)
+	bar.texts[index] = bar.texts[index] or NewText(bar)
+	return bar.texts[index]
+end
+
+-- coordinates hang on their separator. three texts, so the numbers grow away from it and nothing else moves
+local function ShowHalves(bar, entry, font)
+	bar.halves = bar.halves or { label = NewText(bar), left = NewText(bar), right = NewText(bar) }
+	for _, text in pairs(bar.halves) do
+		Pixel.ApplyFont(text, bar.config.fontSize, font)
+		text:Show()
+	end
+	bar.halves.label:SetText(Datatext.Label(bar.config, entry))
+end
+
+local function WriteText(bar, index, entry, value)
+	if not entry.Halves then return bar.texts[index]:SetText(value) end
+
+	local left, right = entry.Halves(bar.config, Datatext.ValueColor(bar.config), 'Value')
+	bar.halves.left:SetText(left)
+	bar.halves.right:SetText(right)
+end
+
+-- measured with two digits a side wherever you stand, so the separator has no reason to move
+local function MeasureHalves(bar, entry)
+	local left, right = entry.Halves(bar.config, Datatext.ValueColor(bar.config), 'Sample')
+	left = Datatext.Label(bar.config, entry) .. left
+	bar.separatorAt = TextWidth(left)
+	return TextWidth(left .. right)
+end
+
+local function PlaceHalves(bar, corner, left, down)
+	local separator = left + bar.separatorAt
+	for _, text in pairs(bar.halves) do text:ClearAllPoints() end
+	bar.halves.label:SetPoint('LEFT', bar.frame, corner, left, down)
+	bar.halves.left:SetPoint('RIGHT', bar.frame, corner, separator, down)
+	bar.halves.right:SetPoint('LEFT', bar.frame, corner, separator, down)
 end
 
 -- texts only get wider until the next Apply, or the bar twitches all day
@@ -169,6 +208,7 @@ local function PlaceRow(bar, widths, entries, space, height)
 		end
 		text:SetSize(0, 0)
 		text:SetJustifyH('CENTER')
+		if entries[index].Halves then PlaceHalves(bar, 'LEFT', cell.left + (cell.width - widths[index]) / 2, 0) end
 
 		if entries[index].OnEnter then
 			local hit = GetHit(bar, entries[index])
@@ -190,6 +230,10 @@ local function PlaceColumn(bar, widths, entries, space)
 		text:SetPoint('TOPLEFT', bar.frame, 'TOPLEFT', column.left, -top)
 		text:SetSize(column.lineWidth, space.lineHeight)
 		text:SetJustifyH(space.align == 'SPREAD' and 'CENTER' or space.align)
+		if entries[index].Halves then
+			local spare = (column.lineWidth - widths[index]) * (LINE_SHARES[space.align] or 0.5)
+			PlaceHalves(bar, 'TOPLEFT', column.left + spare, -top - space.lineHeight / 2)
+		end
 
 		if entries[index].OnEnter then
 			local hit = GetHit(bar, entries[index])
@@ -221,11 +265,12 @@ local function Arrange(bar, texts, entries)
 		local widths = {}
 		Pixel.ApplyFont(ruler, config.fontSize, font)
 		for index, value in ipairs(texts) do
-			local text = GetText(bar, index)
+			local text, entry = GetText(bar, index), entries[index]
 			Pixel.ApplyFont(text, config.fontSize, font)
-			text:SetText(value)
-			text:Show()
-			widths[index] = TextWidth(value)
+			text:SetShown(not entry.Halves)
+			if entry.Halves then ShowHalves(bar, entry, font) end
+			WriteText(bar, index, entry, value)
+			widths[index] = entry.Halves and MeasureHalves(bar, entry) or TextWidth(value)
 		end
 
 		local space = { spacing = Pixel.Scale(config.spacing), align = config.align, width = width }
@@ -249,7 +294,10 @@ local function Shape(bar, texts, entries)
 	local pieces = {}
 	if bar.follows == 'width' then pieces[1] = bar.frame:GetWidth() end
 	if bar.follows == 'height' then pieces[1] = bar.frame:GetHeight() end
-	for index, text in ipairs(texts) do pieces[#pieces + 1] = entries[index].id .. text:gsub('%d', '8') end
+	for index, text in ipairs(texts) do
+		local entry = entries[index]
+		pieces[#pieces + 1] = entry.id .. (entry.Halves and '' or text:gsub('%d', '8'))
+	end
 	return table.concat(pieces, '\1')
 end
 
@@ -262,7 +310,7 @@ local function Render(bar)
 		Arrange(bar, texts, entries)
 		return
 	end
-	for index, text in ipairs(texts) do bar.texts[index]:SetText(text) end
+	for index, text in ipairs(texts) do WriteText(bar, index, entries[index], text) end
 end
 
 function Datatext.RenderChanged(changed)
