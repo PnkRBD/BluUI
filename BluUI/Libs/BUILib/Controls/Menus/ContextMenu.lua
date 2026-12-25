@@ -239,11 +239,10 @@ local function AddRow(item, y, size)
 	row.round:Hide()
 	row.flat:Hide()
 
-	BUILib.WriteFont(row.text, item.fontPath or look.font, 12, '')
 	BUILib.WriteFont(row.sub, look.font, 11, '')
 	row.text:SetPoint('LEFT', size.textLeft, 0)
 	row.text:SetPoint('RIGHT', -size.textRight, 0)
-	row.text:SetText(item.text)
+	BUILib.WriteSample(row.text, item.text, 12, item.fontPath, look.font)
 	row.text:SetTextColor(unpack(item.disabled and look.disabled or item.color or look.text))
 	row.sub:SetTextColor(unpack(item.disabled and look.disabled or look.muted))
 

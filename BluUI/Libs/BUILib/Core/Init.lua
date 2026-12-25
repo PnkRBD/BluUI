@@ -35,6 +35,36 @@ function BUILib.WriteFont(region, font, size, flags)
 	return BUILib.fontWriter(region, font, size, flags)
 end
 
+local seenFonts, freshSamples = {}, {}
+
+-- some fonts have no letters in them, those get ours
+local function PaintSample(region, sample)
+	BUILib.WriteFont(region, sample.ownFont, sample.size, '')
+	region:SetText(sample.text)
+	if not sample.font then return end
+	local isSet = BUILib.WriteFont(region, sample.font, sample.size, '')
+	region:SetText(sample.text)
+	if isSet and region:GetUnboundedStringWidth() > 0 then return end
+	BUILib.WriteFont(region, sample.ownFont, sample.size, '')
+	region:SetText(sample.text)
+end
+
+local function PaintFreshSamples()
+	for region, sample in pairs(freshSamples) do PaintSample(region, sample) end
+	wipe(freshSamples)
+end
+
+-- a font's name in its own letters. one the game never used comes up blank, so that goes twice
+function BUILib.WriteSample(region, text, size, font, ownFont)
+	local sample = { text = text, size = size, font = font, ownFont = ownFont }
+	freshSamples[region] = nil
+	PaintSample(region, sample)
+	if not font or seenFonts[font] then return end
+	seenFonts[font] = true
+	if not next(freshSamples) then C_Timer.After(0.1, PaintFreshSamples) end
+	freshSamples[region] = sample
+end
+
 -- writes the font again, the writer treats shadowed text differently
 function BUILib.ShadowText(region, offset, alpha)
 	region:SetShadowColor(0, 0, 0, alpha)
