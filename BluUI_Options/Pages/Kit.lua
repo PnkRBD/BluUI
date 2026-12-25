@@ -1,9 +1,25 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
 local Pixel = BUI.Pixel
+local Widget = BUILib.Widget
+
+local SLIDER_WIDTH = 184
+local PLUS = { size = 22, icon = 10, gap = 12 }
 
 local Kit = {}
 BUI.OptionsKit = Kit
+
+Kit.SPOTS = {
+	{ value = 'TOPLEFT', text = 'Top left' },
+	{ value = 'TOP', text = 'Top center' },
+	{ value = 'TOPRIGHT', text = 'Top right' },
+	{ value = 'LEFT', text = 'Middle left' },
+	{ value = 'CENTER', text = 'Center' },
+	{ value = 'RIGHT', text = 'Middle right' },
+	{ value = 'BOTTOMLEFT', text = 'Bottom left' },
+	{ value = 'BOTTOM', text = 'Bottom center' },
+	{ value = 'BOTTOMRIGHT', text = 'Bottom right' },
+}
 
 function Kit.Window()
 	return BUI.PageEngine.window
@@ -51,8 +67,18 @@ function Kit.OnUnlessOff(db, label, key, extra)
 	return Kit.Setting(db, label, key, function(value) return value ~= false end, extra)
 end
 
+function Kit.Range(db, label, key, min, max, extra)
+	return Kit.Option(db, label, key, Mixin({ min = min, max = max, step = 1, width = SLIDER_WIDTH }, extra or {}))
+end
+
 function Kit.Menu(db, key, entries, width)
 	return Kit.Option(db, nil, key, { entries = entries, width = width or 150 })
+end
+
+-- half a pixel off and the text wobbles
+function Kit.SnapTo(frame, size)
+	local pixel = Pixel.PixelSizeFor(frame, 1)
+	return math.floor(size / pixel + 0.5) * pixel
 end
 
 local function WholePixels(value)
@@ -137,6 +163,41 @@ function Kit.AddRow(board, options, after)
 	if second then left, right = board:AddHalves() end
 	board:AddTools(first.label, first.tip, { half = left, disabled = first.disabled, first }, after)
 	if second then board:AddTools(second.label, second.tip, { half = right, disabled = second.disabled, second }, after) end
+end
+
+-- a heading with rows under it
+function Kit.Group(ui, parent, width, title, rows, after)
+	local board = BUI.ResetBoard(ui, ui.Board(parent, width, { compact = true, title = title }))
+	for _, options in ipairs(rows) do Kit.AddRow(board, options, after) end
+	return board
+end
+
+-- a wide button looked bad up here, so it's just a plus by the name
+function Kit.AddPlus(ui, board, tip, onClick)
+	local window = Kit.Window()
+	local button = CreateFrame('Button', nil, board.frame)
+	button:SetSize(PLUS.size, PLUS.size)
+	button:SetPoint('LEFT', board.title, 'RIGHT', PLUS.gap, 0)
+	board.line:SetPoint('LEFT', button, 'RIGHT', PLUS.gap, 0)
+	local fill = ui.Fill(button, 'secondary')
+	fill:SetAllPoints()
+	local plus = ui.Glyph(button, 'plus', PLUS.icon, 'text')
+	plus:SetPoint('CENTER')
+
+	button:SetScript('OnEnter', function()
+		window:Paint(fill, 'text')
+		window:Paint(plus, 'card')
+		Widget.ShowTip(button, tip)
+	end)
+	button:SetScript('OnLeave', function()
+		window:Paint(fill, 'secondary')
+		window:Paint(plus, 'text')
+		Widget.HideTip()
+	end)
+	button:SetScript('OnClick', function()
+		Widget.HideTip()
+		onClick(button)
+	end)
 end
 
 -- how many characters are on a profile, and if you are one of them

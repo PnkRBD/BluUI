@@ -89,7 +89,7 @@ Datatext.Register('time', {
 		Tip.Hints('Left-Click', 'Calendar')
 	end,
 	options = {
-		{ label = '24-Hour Clock', key = 'time24' },
-		{ label = 'Local Time', key = 'timeLocal' },
+		{ label = '24-hour clock', key = 'time24' },
+		{ label = 'Local time', key = 'timeLocal' },
 	},
 })

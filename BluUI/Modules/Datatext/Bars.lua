@@ -293,6 +293,7 @@ local function CreateBar(name, parent)
 	local frame = CreateFrame('Frame', name, parent)
 	frame.fill = frame:CreateTexture(nil, 'BACKGROUND')
 	frame.fill:SetAllPoints()
+	frame.title = frame:CreateFontString(nil, 'OVERLAY')
 	local bar = { frame = frame, hits = {}, texts = {} }
 	frame.bar = bar
 	return bar
@@ -323,8 +324,6 @@ local function CreateMovableBar(index)
 	Pixel.ApplyFont(frame.hint, 10)
 	frame.hint:SetPoint('BOTTOM', frame, 'TOP', 0, Pixel.Scale(5))
 	frame.hint:SetText('Drag to Reposition | Right-Click to Lock')
-
-	frame.title = frame:CreateFontString(nil, 'OVERLAY')
 	return bar
 end
 
@@ -368,6 +367,31 @@ local function PaintPanel(bar, mirror)
 	title:SetTextColor(config.titleColor.r, config.titleColor.g, config.titleColor.b)
 	title:ClearAllPoints()
 	title:SetPoint(config.titleAnchor, Pixel.Scale(config.titleX), Pixel.Scale(config.titleY))
+end
+
+-- the settings page has one to look at, it draws like the real one but nothing on it hovers
+function Datatext.NewSample(parent)
+	return CreateBar(nil, parent)
+end
+
+-- shrinks to fit the room it gets, hands back false when there is nothing to draw
+function Datatext.DrawSample(bar, config, width, height)
+	local isPanel, frame = Datatext.IsPanel(config), bar.frame
+	bar.config, bar.keptWidths = config, nil
+	frame.title:SetShown(isPanel)
+	if isPanel then
+		PaintPanel(bar)
+	else
+		local texts, silent = Datatext.BuildTexts(config, 'Sample'), {}
+		if #texts == 0 then return false end
+		for index in ipairs(texts) do silent[index] = {} end
+		Arrange(bar, texts, silent)
+	end
+
+	-- the border has to know the scale it ends up at
+	frame:SetScale(math.min(1, width / frame:GetWidth(), height / frame:GetHeight()))
+	PaintBar(bar, config.bgAlpha)
+	return true
 end
 
 local function ApplyBar(bar)

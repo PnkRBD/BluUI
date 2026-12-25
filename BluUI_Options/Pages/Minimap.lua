@@ -41,17 +41,6 @@ local DIFFICULTY_STYLES = {
 	{ value = 'letters', text = 'Letters' },
 	{ value = 'icon', text = 'Icon' },
 }
-local MAP_SPOTS = {
-	{ value = 'TOPLEFT', text = 'Top left' },
-	{ value = 'TOP', text = 'Top center' },
-	{ value = 'TOPRIGHT', text = 'Top right' },
-	{ value = 'LEFT', text = 'Middle left' },
-	{ value = 'CENTER', text = 'Center' },
-	{ value = 'RIGHT', text = 'Middle right' },
-	{ value = 'BOTTOMLEFT', text = 'Bottom left' },
-	{ value = 'BOTTOM', text = 'Bottom center' },
-	{ value = 'BOTTOMRIGHT', text = 'Bottom right' },
-}
 local WALL_LABELS = { LEFT = 'From the left', RIGHT = 'From the right', TOP = 'From the top', BOTTOM = 'From the bottom' }
 local PLACE_CHOICES = {
 	{ value = false, text = 'Bar' },
@@ -891,7 +880,7 @@ end
 local function MapPlaceTool()
 	return Kit.Position({
 		{
-			label = 'Spot', entries = MAP_SPOTS,
+			label = 'Spot', entries = Kit.SPOTS,
 			get = MinimapModule.GetSpot, set = MinimapModule.SetSpot,
 		},
 		MapDistance(MinimapModule.ACROSS, 'From the right', 'Left or right'),

@@ -42,7 +42,7 @@ Datatext.Register('ping', {
 		GameTooltip:Show()
 	end,
 	options = {
-		{ label = 'Source', key = 'pingSource', entries = {
+		{ label = 'Shows', key = 'pingSource', entries = {
 			{ value = 'world', text = 'World' },
 			{ value = 'home', text = 'Home' },
 			{ value = 'both', text = 'Both' },

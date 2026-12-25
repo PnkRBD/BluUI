@@ -10,11 +10,11 @@ local ReadColor = Shared.ReadColor
 local SafeNum = BUI.Tools.SafeNum
 local Kit = BUI.OptionsKit
 local Setting, Option, Toggle, Color = Kit.Setting, Kit.Option, Kit.Toggle, Kit.Color
+local Range, Group = Kit.Range, Kit.Group
 
 local PAGE_WIDTH = 960
 local MENU_WIDTH = 150
 local SOURCE_WIDTH = 190
-local SLIDER_WIDTH = 184
 local LOOK_WIDTH = 160
 local TEXT_OFFSET = 50
 local EVENT_KEY = 'Pages.PowerPreview'
@@ -137,10 +137,6 @@ local function MainColor(db, key, name, label, extra)
 	return Channels(db, name, label, extra)
 end
 
-local function Range(db, label, key, min, max, extra)
-	return Option(db, label, key, Mixin({ min = min, max = max, step = 1, width = SLIDER_WIDTH }, extra or {}))
-end
-
 local function FontOption(key)
 	local general = BUI.GetDB().general
 	return {
@@ -189,12 +185,6 @@ local function SourceOption(db, AutoName, Changed)
 		end,
 		default = function() return BUI.FactoryOf(db).source or 'auto' end,
 	}
-end
-
-local function Group(ui, parent, width, title, rows, Apply)
-	local board = BUI.ResetBoard(ui, ui.Board(parent, width, { compact = true, title = title }))
-	for _, options in ipairs(rows) do Kit.AddRow(board, options, Apply) end
-	return board
 end
 
 -- in the stack it gets its place and width from there

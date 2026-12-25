@@ -5,14 +5,13 @@ local Pixel = BUI.Pixel
 local Skin = BUI.Skinning
 local Tooltip = BUI.TooltipSkin
 local Kit = BUI.OptionsKit
-local Option, Toggle = Kit.Option, Kit.Toggle
+local Option, Toggle, Range, Group, SnapTo = Kit.Option, Kit.Toggle, Kit.Range, Kit.Group, Kit.SnapTo
 
 local SKIN_ID = 'tooltips'
 local PAGE_WIDTH = 960
 local MENU_WIDTH = 150
 local SHOW_WIDTH = 90
 local WHERE_WIDTH = 128
-local SLIDER_WIDTH = 184
 local OFFSET = 100
 
 local PREVIEW = { height = 224, inset = 18, gap = 28, label = 24, outline = 5, dim = 0.45, hoverAlpha = 0.5 }
@@ -82,10 +81,6 @@ local function Settings()
 	return BUI.GetDB().skinning.tooltipSettings
 end
 
-local function Range(db, label, key, min, max, extra)
-	return Option(db, label, key, Mixin({ min = min, max = max, step = 1, width = SLIDER_WIDTH }, extra or {}))
-end
-
 -- nothing is saved until you pick one, the window's own color shows until then
 local function PaletteColor(db, label, key, role, extra)
 	local function Read(color)
@@ -97,12 +92,6 @@ local function PaletteColor(db, label, key, role, extra)
 		set = function(red, green, blue, alpha) db[key] = { red, green, blue, alpha } end,
 		default = function() return Read(Skin.PALETTE[role]) end,
 	}, extra or {})
-end
-
-local function Group(ui, parent, width, title, rows, Apply)
-	local board = BUI.ResetBoard(ui, ui.Board(parent, width, { compact = true, title = title }))
-	for _, options in ipairs(rows) do Kit.AddRow(board, options, Apply) end
-	return board
 end
 
 local function RefreshPreview()
@@ -357,12 +346,6 @@ local EVERYTHING = {
 	showIDs = true,
 }
 
--- half a pixel off and the text wobbles
-local function WholePixels(frame, size)
-	local pixel = Pixel.PixelSizeFor(frame, 1)
-	return math.floor(size / pixel + 0.5) * pixel
-end
-
 local Sample = {}
 
 function Sample:NewLine(index)
@@ -413,11 +396,11 @@ end
 -- every line is as tall as its font says, an icon in the text would push the rest down
 function Sample:WriteLines(settings)
 	local content = BUILDERS[self.key](settings)
-	local edge = WholePixels(self.tip, TIP.padding - TIP.lineGap / 2)
+	local edge = SnapTo(self.tip, TIP.padding - TIP.lineGap / 2)
 	local width, y = 0, edge
 	for index, entry in ipairs(content.lines) do
 		local line = self:WriteLine(index, entry, settings)
-		local height = WholePixels(self.tip, settings[entry.size] + TIP.lineGap)
+		local height = SnapTo(self.tip, settings[entry.size] + TIP.lineGap)
 		line.left:SetHeight(height)
 		line.right:SetHeight(height)
 		line.left:SetPoint('TOPLEFT', TIP.padding, -y)
@@ -427,7 +410,7 @@ function Sample:WriteLines(settings)
 		y = y + height
 	end
 	self.content = content
-	return WholePixels(self.tip, width + TIP.padding * 2), y + edge
+	return SnapTo(self.tip, width + TIP.padding * 2), y + edge
 end
 
 -- the most it can ever need with these fonts
@@ -520,10 +503,10 @@ function Preview:Fit(settings)
 	for _, sample in ipairs(self.samples) do
 		local tip, width = sample.tip, room * SHARES[sample.key]
 		tip:SetScale(scale)
-		sample.width = WholePixels(tip, width * boxScale / scale)
+		sample.width = SnapTo(tip, width * boxScale / scale)
 		sample.frame:SetSize(width, roomDown + PREVIEW.label)
-		sample.frame:SetPoint('TOPLEFT', WholePixels(self.stage, x), -PREVIEW.inset)
-		tip:SetPoint('TOPLEFT', WholePixels(tip, width * (1 - boxScale) / 2 / scale), -WholePixels(tip, PREVIEW.label / scale))
+		sample.frame:SetPoint('TOPLEFT', SnapTo(self.stage, x), -PREVIEW.inset)
+		tip:SetPoint('TOPLEFT', SnapTo(tip, width * (1 - boxScale) / 2 / scale), -SnapTo(tip, PREVIEW.label / scale))
 		x = x + width + PREVIEW.gap
 	end
 end
