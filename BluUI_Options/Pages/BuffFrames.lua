@@ -1,15 +1,13 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
-local Controls, Layout, Widget = BUILib.Controls, BUILib.Layout, BUILib.Widget
+local Layout, Widget = BUILib.Layout, BUILib.Widget
 local AuraBlacklist = BUI.AuraBlacklist
 local Kit = BUI.OptionsKit
 local Option = Kit.Option
 
 local MODULE_KEY = 'buffFrames'
 local WIDE_MENU = 200
-local GAP = 8
 local FILTER = { choice = 180, rule = 110 }
-local FOUND = { width = 360, row = 30, icon = 20, shown = 8 }
 local BLOCKED_ALPHA = 0.35
 
 -- the beach from a loading screen, and the same map as on the Map page
@@ -254,7 +252,6 @@ local function FoundGroups(kind, query)
 end
 
 local function GroupNote(list, group)
-	if group.heading then return '' end
 	if group.blocked then return 'Blizzard blocks this one' end
 	local rule
 	for _, spellID in ipairs(group.ids) do
@@ -262,97 +259,6 @@ local function GroupNote(list, group)
 		if not rule then return '' end
 	end
 	return rule == 'hide' and 'Hidden' or 'Pinned'
-end
-
-local function FoundRow(ui, parent, index)
-	local row = CreateFrame('Button', nil, parent)
-	row:SetSize(parent:GetWidth(), FOUND.row)
-	row:SetPoint('TOPLEFT', 0, -(index - 1) * FOUND.row)
-	ui.Hover(row)
-
-	row.icon = row:CreateTexture(nil, 'ARTWORK')
-	row.icon:SetSize(FOUND.icon, FOUND.icon)
-	row.icon:SetPoint('LEFT', 8, 0)
-	row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	row.status = ui.Text(row, '', 11, 'muted')
-	row.status:SetPoint('RIGHT', -30, 0)
-	row.cross = ui.Glyph(row, 'x', 10, 'text')
-	row.cross:SetPoint('RIGHT', -10, 0)
-	row.name = ui.Text(row, '', 12, 'text')
-	row.name:SetPoint('LEFT', row.icon, 'RIGHT', GAP, 0)
-	row.name:SetPoint('RIGHT', row.status, 'LEFT', -GAP, 0)
-	row.name:SetWordWrap(false)
-	row.heading = ui.Text(row, '', 11, 'muted')
-	row.heading:SetPoint('LEFT', 8, 0)
-
-	row:HookScript('OnEnter', function()
-		if row.listed then Widget.ShowTip(row, 'Take it off the list') end
-	end)
-	row:HookScript('OnLeave', Widget.HideTip)
-	return row
-end
-
-local function ShowFound(row, group, note)
-	local blocked = group.blocked == true
-	row.ids = group.ids
-	row.listed = not blocked and note ~= ''
-	row.heading:SetText(group.heading or '')
-	row.icon:SetShown(not group.heading)
-	row.icon:SetTexture(group.icon)
-	row.icon:SetDesaturated(blocked)
-	row.name:SetText(group.name or '')
-	row.status:SetText(note)
-	row.cross:SetShown(row.listed)
-	row:SetEnabled(not blocked and not group.heading)
-	row:SetAlpha(blocked and BLOCKED_ALPHA or 1)
-	row:Show()
-end
-
-local function SearchPopup(ui, kind, onChanged)
-	local rows = {}
-	local query = ''
-	local scroll, empty
-	local Fill
-
-	local function Row(index)
-		if rows[index] then return rows[index] end
-		local row = FoundRow(ui, scroll.child, index)
-		row:SetScript('OnClick', function()
-			Widget.HideTip()
-			SetRule(kind.list, row.ids, not row.listed and 'pin' or nil)
-			onChanged()
-			Fill()
-		end)
-		rows[index] = row
-		return row
-	end
-
-	function Fill()
-		local groups = FoundGroups(kind, query)
-		for index, group in ipairs(groups) do ShowFound(Row(index), group, GroupNote(kind.list, group)) end
-		for index = #groups + 1, #rows do rows[index]:Hide() end
-		empty:SetText(query == '' and 'Type a name to find a buff.' or 'Nothing matches.')
-		empty:SetShown(#groups == 0)
-		scroll:SetChildHeight(math.max(1, #groups * FOUND.row))
-	end
-
-	local function Build(frame, x, y, width)
-		local search = ui.Search(frame, 'Name, ID or spell link', function(text)
-			query = strtrim(text)
-			Fill()
-		end)
-		search:SetPoint('TOPLEFT', x, -y)
-		search:SetWidth(width)
-
-		y = y + search:GetHeight() + GAP
-		scroll = Widget.Unwrap(Controls.ScrollFrame(frame, width, FOUND.row * FOUND.shown, width - 16))
-		scroll:SetPoint('TOPLEFT', x, -y)
-		empty = ui.Text(scroll.child, '', 12, 'muted')
-		empty:SetPoint('TOPLEFT', 8, -8)
-		frame:SetHeight(y + scroll:GetHeight() + x)
-	end
-
-	return { width = FOUND.width, fromLeft = true, build = Build, onShow = Fill }
 end
 
 local function PinsOnly(list)
@@ -494,20 +400,23 @@ end
 local function FilterBoard(ui, parent, width, kind, page)
 	local board = ui.Board(parent, width, { compact = true, title = kind.title })
 
-	-- just the list, rebuilding the page would close the add box
 	local function Refill()
-		for _, row in ipairs(board.rows) do
-			row.frame:Hide()
-			row.frame:SetParent(nil)
-		end
-		wipe(board.rows)
+		Kit.ClearRows(board)
 		AddSpellRows(ui, board, kind, Refill)
 		page:Resize()
 		Kit.Repaint()
 	end
 
-	local popup = SearchPopup(ui, kind, Refill)
-	Kit.AddPlus(ui, board, kind.add, function(button) ui.Popover(button, popup) end)
+	local finder = Kit.Finder(ui, {
+		hint = 'Name, ID or spell link', start = 'Type a name to find a buff.',
+		Find = function(query) return FoundGroups(kind, query) end,
+		Note = function(group) return GroupNote(kind.list, group) end,
+		Pick = function(group, isListed)
+			SetRule(kind.list, group.ids, not isListed and 'pin' or nil)
+			Refill()
+		end,
+	})
+	Kit.AddPlus(ui, board, kind.add, function(button) ui.Popover(button, finder) end)
 	AddCog(ui, board, kind, Refill)
 	AddSpellRows(ui, board, kind, Refill)
 	return board
