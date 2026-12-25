@@ -24,6 +24,7 @@ local SPINNER = { size = 14, gap = 8, turnSeconds = 1 }
 local OPENER = { width = 156, height = 32, inset = 12, arrow = 10 }
 local SAVE_SWITCH = { width = 40, height = 22, font = 11, labelGap = 10, right = 10, top = 28, craftingDrop = 10 }
 local ORDER_BUTTON = { size = 16, glyph = 10, tickScale = 0.75, starRoom = 24 }
+local LIST_MARK = { size = 12, right = 4, gap = 4, nameLeft = 21 }
 local SAVED_BUTTON = { width = 76, gap = 8, menuWidth = 280 }
 
 local NEXT_ROW_ALPHA = 0.05
@@ -73,7 +74,7 @@ local Panel = { rows = {}, bought = {} }
 local Restock = { rows = {}, headings = {}, mail = {} }
 -- the rows in the order window are Blizzard's, our buttons on them are kept here
 local Orders = { controls = setmetatable({}, { __mode = 'k' }) }
-local Crafting = {}
+local Crafting = { marks = setmetatable({}, { __mode = 'k' }) }
 
 local function UseBodyFont(fontString, size)
 	Pixel.ApplyFont(fontString, size, BUI.ThemeFontPath('body'), '')
@@ -141,6 +142,7 @@ end
 function Saved.OnChange()
 	Orders.Refresh()
 	Crafting.Paint()
+	Crafting.PaintList()
 	Panel.Refresh()
 end
 
@@ -1439,6 +1441,41 @@ function Orders.Install()
 	Orders.Refresh()
 end
 
+function Crafting.Mark(row)
+	local mark = Painter.Tint(row:CreateTexture(nil, 'OVERLAY', nil, 7), 'skinText')
+	mark:SetTexture(BUILib.GetLibMedia('bookmark'))
+	mark:SetSize(Pixel.Scale(LIST_MARK.size), Pixel.Scale(LIST_MARK.size))
+	Crafting.marks[row] = mark
+	return mark
+end
+
+-- a long name gets cut before it runs under the bookmark
+function Crafting.KeepClear(row, taken)
+	local count = row.Count:IsShown() and row.Count:GetStringWidth() or 0
+	local room = row:GetWidth() - LIST_MARK.nameLeft - count - taken
+	row.Label:SetWidth(math.min(row.Label:GetWidth(), room))
+end
+
+function Crafting.PaintRow(row, node)
+	local recipe = node:GetData().recipeInfo
+	if not recipe then return end
+	-- old recipes have ranks, the page opens and saves the best one you know
+	local best = Professions.GetHighestLearnedRecipe(recipe) or recipe
+	local mark = Crafting.marks[row] or Crafting.Mark(row)
+	local isSaved = Saved.Find({ spellID = best.recipeID }) ~= nil
+	mark:SetShown(isSaved)
+	if not isSaved then return end
+	-- the lock is at the end of the row too
+	local lock = row.LockedIcon:IsShown() and row.LockedIcon:GetWidth() or 0
+	local right = lock + Pixel.Scale(LIST_MARK.right)
+	mark:SetPoint('RIGHT', -right, 0)
+	Crafting.KeepClear(row, right + Pixel.Scale(LIST_MARK.size + LIST_MARK.gap))
+end
+
+function Crafting.PaintList()
+	Skin.ForEachScrollFrame(Crafting.scrollBox, Crafting.PaintRow)
+end
+
 function Crafting.Paint()
 	if not Crafting.switch then return end
 	local form = ProfessionsFrame.CraftingPage.SchematicForm
@@ -1452,6 +1489,8 @@ function Crafting.Install()
 	local form = ProfessionsFrame.CraftingPage.SchematicForm
 	Crafting.switch = Orders.SaveSwitch(form)
 	Crafting.switch:SetPoint('TOPRIGHT', form.TrackRecipeCheckbox.Text, 'BOTTOMRIGHT', 0, -Pixel.Scale(SAVE_SWITCH.craftingDrop))
+	Crafting.scrollBox = ProfessionsFrame.CraftingPage.RecipeList.ScrollBox
+	ScrollUtil.AddInitializedFrameCallback(Crafting.scrollBox, function(_, row, node) Crafting.PaintRow(row, node) end, OWNER)
 	hooksecurefunc(form, 'Init', Crafting.Paint)
 	Crafting.Paint()
 end
