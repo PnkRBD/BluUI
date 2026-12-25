@@ -3,8 +3,12 @@ local _, BUI = ...
 local Settings = BUI.Settings
 
 local SKIP_KEYS = { ESCAPE = true, SPACE = true, ENTER = true }
+-- Nebulous Voidcore, a new season may bring a new one
+local BONUS_ROLL = 3418
+local ROLLS = { height = 20, x = -36, y = 24, gap = 6, level = 300 }
 
 local roleCheckHooked = false
+local bonusRolls
 
 local function HookWhile(enabled, frame, script, handler)
 	local hooked = BUI:IsHooked(frame, script)
@@ -85,6 +89,54 @@ end
 
 function Settings.CurrentExpansionOnly()
 	if AuctionHouseFrame and AuctionHouseFrame:IsShown() then FilterCurrentExpansion() end
+end
+
+local function ReadBonusRolls()
+	local currency = C_CurrencyInfo.GetCurrencyInfo(BONUS_ROLL)
+	local earned, cap = BUI.Currency.Progress(BONUS_ROLL, currency)
+	local progress = cap and (' (%d/%d)'):format(earned, cap) or ''
+	bonusRolls.icon:SetTexture(currency.iconFileID)
+	bonusRolls.text:SetText('Bonus rolls: ' .. currency.quantity .. progress)
+	bonusRolls:SetWidth(ROLLS.height + ROLLS.gap + bonusRolls.text:GetStringWidth())
+end
+
+local function BuildBonusRolls()
+	local Skin = BUI.Skinning
+	bonusRolls = CreateFrame('Frame', nil, WeeklyRewardsFrame)
+	bonusRolls:SetHeight(ROLLS.height)
+	bonusRolls:SetPoint('BOTTOMRIGHT', ROLLS.x, ROLLS.y)
+	bonusRolls:SetFrameLevel(WeeklyRewardsFrame:GetFrameLevel() + ROLLS.level)
+	bonusRolls:EnableMouse(true)
+	bonusRolls:Hide()
+
+	bonusRolls.icon = bonusRolls:CreateTexture(nil, 'ARTWORK')
+	bonusRolls.icon:SetSize(ROLLS.height, ROLLS.height)
+	bonusRolls.icon:SetPoint('LEFT')
+	Skin.SquareIcon(bonusRolls, bonusRolls.icon)
+	bonusRolls.text = bonusRolls:CreateFontString(nil, 'OVERLAY')
+	bonusRolls.text:SetPoint('LEFT', bonusRolls.icon, 'RIGHT', ROLLS.gap, 0)
+	Skin.TipFont(bonusRolls.text, 'body', 1.2)
+
+	bonusRolls:SetScript('OnShow', function()
+		BUI.Events:Register('CURRENCY_DISPLAY_UPDATE', 'Settings.BonusRolls', ReadBonusRolls)
+		ReadBonusRolls()
+	end)
+	bonusRolls:SetScript('OnHide', function() BUI.Events:UnregisterAll('Settings.BonusRolls') end)
+	bonusRolls:SetScript('OnEnter', function()
+		GameTooltip:SetOwner(bonusRolls, 'ANCHOR_TOP')
+		GameTooltip:SetCurrencyByID(BONUS_ROLL)
+		GameTooltip:Show()
+	end)
+	bonusRolls:SetScript('OnLeave', GameTooltip_Hide)
+end
+
+-- the vault isn't there until you open it
+function Settings.VaultBonusRolls(enabled)
+	if not enabled and not bonusRolls then return end
+	EventUtil.ContinueOnAddOnLoaded('Blizzard_WeeklyRewards', function()
+		if not bonusRolls then BuildBonusRolls() end
+		bonusRolls:SetShown(BUI.GetDB().interface.vaultBonusRolls)
+	end)
 end
 
 EventUtil.ContinueOnAddOnLoaded('Blizzard_AuctionHouseUI', function()

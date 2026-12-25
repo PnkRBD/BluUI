@@ -66,6 +66,7 @@ Settings.sections = {
 		{ db = 'interface', key = 'hideRestedSleep', label = 'Hide Rested Zzz', sub = "The Zzz on Blizzard's player frame while you rest", apply = Settings.HideRestedSleep },
 		{ db = 'interface', key = 'hideZoneText', label = 'Hide Zone Text', sub = 'The big zone name when you enter an area', apply = Settings.HideZoneText },
 		{ db = 'interface', key = 'hideErrorMessages', label = 'Hide Error Msgs', sub = 'Red text like "Not enough mana"', apply = Settings.HideErrorMessages },
+		{ db = 'interface', key = 'vaultBonusRolls', label = 'Bonus Rolls in the Great Vault', sub = 'How many you have and how many you earned, at the bottom right', apply = Settings.VaultBonusRolls },
 	} },
 	{ header = 'Auction House', items = {
 		{ db = 'automation', key = 'ahCurrentExpansionOnly', label = 'Current Expansion Only', sub = 'Turns that filter on every time you open the auction house', apply = Settings.CurrentExpansionOnly },

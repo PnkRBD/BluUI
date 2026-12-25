@@ -467,6 +467,7 @@ BUI.Defaults = {
 			hideTalkingFrame = true,
 			hideRestedSleep = true,
 			hideErrorMessages = true,
+			vaultBonusRolls = true,
 			hideZoneText = true,
 			worldMapZoneNames = false,
 			worldMapDungeonPins = true,
