@@ -16,8 +16,8 @@ local COLOR_BOX = { width = 200, swatch = 20, pad = 5, gap = 8 }
 local CHOICE = { inset = 3, slideTime = 0.18 }
 local POPOVER = { width = 360, pad = 16, row = 34, separator = 6, title = 24, titleFont = 11, drop = 4, dot = 8, labelGap = 16 }
 
-local SLOT_ORDER = { 'box', 'erase', 'switch', 'toggle', 'reset', 'settings', 'text', 'position', 'icon', 'button', 'menu', 'slider', 'input', 'swatch' }
-local ALIGNED = { box = true, erase = true, switch = true, toggle = true, position = true, reset = true, settings = true, text = true }
+local SLOT_ORDER = { 'box', 'erase', 'switch', 'icon', 'button', 'menu', 'slider', 'input', 'swatch' }
+local ALIGNED = { box = true, erase = true, switch = true }
 local KIND_SLOTS = { options = 'icon', custom = 'menu', colorbox = 'box', choice = 'box' }
 
 -- same order on every row, icons not listed sit between the T and the cog
@@ -423,7 +423,12 @@ Layout.ExtendKit(function(kit, window)
 		local controls, groups, widths = {}, {}, {}
 		for _, tool in ipairs(sorted) do
 			local control = kit.Tool(row, tool, after)
+			-- a column per icon left holes in the rows, so they all go together
 			local slot = Layout.ToolSlot(tool)
+			if slot == 'toggle' then slot = 'icon' end
+			if tool.disabled and tool.disabled ~= tools.disabled then
+				Layout.DisableWhen(window, tool.disabled, row, { control }):SetAllPoints(control)
+			end
 			controls[tool.key or given[tool]] = control
 			groups[slot] = groups[slot] or {}
 			table.insert(groups[slot], control)

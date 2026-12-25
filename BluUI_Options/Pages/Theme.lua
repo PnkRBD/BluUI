@@ -37,91 +37,68 @@ local PRESETS = {
 -- a preset counts as picked when these match, the rest can be yours
 local PRESET_ROLES = { 'page', 'bar', 'sidebar', 'sidebarEdge' }
 
-local FONT_ROWS = {
-	{
-		{ role = 'base', name = 'Font', tip = 'Every kind of text, unless it picks its own below' },
-		{ role = 'title', name = 'Titles', tip = 'Bold text: headings, names and the window name' },
-	},
-	{
-		{ role = 'body', name = 'Descriptions', tip = 'Copy under titles and values in tables' },
-		{ role = 'hint', name = 'Hints', tip = 'Column headings, captions and placeholders' },
-	},
-	{
-		{ role = 'control', name = 'Controls', tip = 'Dropdowns, buttons and the search field' },
-	},
+local BASE_FONT = { role = 'base', name = 'Font', tip = 'Every kind of text, unless it picks its own' }
+local OTHER_FONTS = {
+	{ role = 'title', name = 'Titles', tip = 'Bold text: headings, names and the window name' },
+	{ role = 'body', name = 'Descriptions', tip = 'Copy under titles and values in tables' },
+	{ role = 'hint', name = 'Hints', tip = 'Column headings, captions and placeholders' },
+	{ role = 'control', name = 'Controls', tip = 'Dropdowns, buttons and the search field' },
 }
 
-local COLOR_GROUPS = {
+-- shown sits on the row, more is behind the cog
+local COLOR_ROWS = {
 	{
-		title = 'Surfaces',
-		rows = {
-			{
-				{ role = 'page', name = 'Page', tip = 'Behind everything in the window. Opacity is in the color picker' },
-				{ role = 'sidebar', name = 'Sidebar', tip = 'Behind the page list' },
-			},
-			{
-				{ role = 'sidebarEdge', name = 'Sidebar edge', tip = 'The line beside the page list' },
-				{ role = 'panel', name = 'Panels', tip = 'Tables and grouped settings. Opacity is in the color picker' },
-			},
-			{
-				{ role = 'card', name = 'Cards', tip = 'Dashboard, help and profile cards' },
-				{ role = 'cardEdge', name = 'Card outline', tip = 'The thin line around each card' },
-			},
-			{
-				{ role = 'rule', name = 'Lines', tip = 'Between rows and beside the rail' },
-				{ role = 'dots', name = 'Dots', tip = 'Under headers, tabs and sections' },
-			},
-			{
-				{ role = 'input', name = 'Inputs', tip = 'Dropdowns, buttons, number boxes and the search field' },
-			},
+		name = 'Window', tip = 'What everything sits on',
+		shown = {
+			{ role = 'page', name = 'Page', tip = 'Behind everything in the window. Opacity is in the color picker' },
+			{ role = 'panel', name = 'Panels', tip = 'Tables and grouped settings. Opacity is in the color picker' },
+			{ role = 'card', name = 'Cards', tip = 'Dashboard, help and profile cards' },
+		},
+		more = {
+			{ role = 'cardEdge', name = 'Card outline', tip = 'The thin line around each card' },
+			{ role = 'sidebar', name = 'Sidebar', tip = 'Behind the page list' },
+			{ role = 'sidebarEdge', name = 'Sidebar edge', tip = 'The line beside the page list' },
+			{ role = 'rule', name = 'Lines', tip = 'Between rows and beside the rail' },
+			{ role = 'dots', name = 'Dots', tip = 'Under headers, tabs and sections' },
 		},
 	},
 	{
-		title = 'Top bar',
-		rows = {
-			{
-				{ role = 'bar', name = 'Bar', tip = 'Fill behind the title' },
-				{ role = 'barText', name = 'Title', tip = 'The window name' },
-			},
+		name = 'Top bar', tip = 'The bar with the window name',
+		shown = {
+			{ role = 'bar', name = 'Bar', tip = 'Fill behind the title' },
+			{ role = 'barText', name = 'Title', tip = 'The window name' },
 		},
 	},
 	{
-		title = 'Text',
-		rows = {
-			{
-				{ role = 'text', name = 'Text', tip = 'Titles, names and values' },
-				{ role = 'muted', name = 'Descriptions', tip = 'Copy under titles' },
-			},
-			{
-				{ role = 'faint', name = 'Hints', tip = 'Column headings and placeholders' },
-				{ role = 'reset', name = 'Reset links', tip = 'Reset and Reset all on every page. Default is your accent color' },
-			},
+		name = 'Text', tip = 'Everything you read in here',
+		shown = {
+			{ role = 'text', name = 'Text', tip = 'Titles, names and values' },
+			{ role = 'muted', name = 'Descriptions', tip = 'Copy under titles' },
+		},
+		more = {
+			{ role = 'faint', name = 'Hints', tip = 'Column headings and placeholders' },
+			{ role = 'reset', name = 'Reset links', tip = 'Reset and Reset all on every page. Default is your accent color' },
 		},
 	},
 	{
-		title = 'Controls',
-		rows = {
-			{
-				{ role = 'control', name = 'Slider tracks', tip = 'The part of a slider that isn\'t filled' },
-				{ role = 'secondary', name = 'Buttons', tip = 'The grey ones, the colored buttons follow your accent color' },
-			},
+		name = 'Controls', tip = 'What you click on',
+		shown = {
+			{ role = 'input', name = 'Inputs', tip = 'Dropdowns, buttons, number boxes and the search field' },
+			{ role = 'control', name = 'Slider tracks', tip = 'The part of a slider that isn\'t filled' },
+			{ role = 'secondary', name = 'Buttons', tip = 'The grey ones, the colored buttons follow your accent color' },
 		},
 	},
 	{
-		title = 'Blizzard windows',
-		rows = {
-			{
-				{ role = 'skinBackground', name = 'Background', tip = 'Behind every skinned game window. Opacity is in the color picker' },
-				{ role = 'skinBorder', name = 'Borders', tip = 'Window, button and icon outlines' },
-			},
-			{
-				{ role = 'skinLine', name = 'Lines', tip = 'Dividers under titles. Opacity is in the color picker' },
-				{ role = 'skinTitle', name = 'Titles', tip = 'Headings and names' },
-			},
-			{
-				{ role = 'skinText', name = 'Text', tip = 'Body text and buttons' },
-				{ role = 'skinLabel', name = 'Labels', tip = 'Captions and disabled text' },
-			},
+		name = 'Blizzard windows', tip = 'Every game window with our skin on it',
+		shown = {
+			{ role = 'skinBackground', name = 'Background', tip = 'Behind every skinned game window. Opacity is in the color picker' },
+			{ role = 'skinBorder', name = 'Borders', tip = 'Window, button and icon outlines' },
+		},
+		more = {
+			{ role = 'skinTitle', name = 'Titles', tip = 'Headings and names' },
+			{ role = 'skinText', name = 'Text', tip = 'Body text and buttons' },
+			{ role = 'skinLabel', name = 'Labels', tip = 'Captions and disabled text' },
+			{ role = 'skinLine', name = 'Lines', tip = 'Dividers under titles. Opacity is in the color picker' },
 		},
 	},
 }
@@ -386,6 +363,7 @@ local function ColorOption(entry)
 		kind = 'swatch',
 		label = entry.name,
 		tip = entry.tip,
+		tooltip = entry.name .. '\n' .. entry.tip,
 		opacity = true,
 		get = function() return Window():Color(role) end,
 		-- any change by hand means it's not that preset or saved theme anymore
@@ -404,29 +382,25 @@ local function ColorOption(entry)
 	}
 end
 
-local function Group(ui, parent, width, title)
-	return BUI.ResetBoard(ui, ui.Board(parent, width, { compact = true, title = title }))
-end
-
-local function AddRows(board, rows, MakeOption, page)
-	for _, row in ipairs(rows) do
-		local options = {}
-		for index, entry in ipairs(row) do options[index] = MakeOption(entry, page) end
-		Kit.AddRow(board, options)
-	end
-	return board
+local function MapOptions(entries, MakeOption, page)
+	local options = {}
+	for index, entry in ipairs(entries) do options[index] = MakeOption(entry, page) end
+	return options
 end
 
 BUI.ThemePage = {}
 
 function BUI.ThemePage.Sections(ui, _, parent, width, page)
-	local look = Group(ui, parent, width, 'Theme')
+	local look = Kit.Board(ui, parent, width, 'Theme')
 	look:AddTools('Theme', 'A finished look for the whole window, it clears your other color changes', { ThemeTool(page), MoreTool(ui, page) })
+	look:AddTools(BASE_FONT.name, BASE_FONT.tip, { FontOption(BASE_FONT, page), Kit.Letters('Other fonts', MapOptions(OTHER_FONTS, FontOption, page)) })
 	Kit.AddRow(look, { SIZE, SEPARATOR })
 
-	local sections = { look, AddRows(Group(ui, parent, width, 'Fonts'), FONT_ROWS, FontOption, page) }
-	for _, group in ipairs(COLOR_GROUPS) do
-		table.insert(sections, AddRows(Group(ui, parent, width, group.title), group.rows, ColorOption))
+	local colors = Kit.Board(ui, parent, width, 'Colors')
+	for _, row in ipairs(COLOR_ROWS) do
+		local tools = MapOptions(row.shown, ColorOption)
+		if row.more then table.insert(tools, Kit.Cog(row.name, MapOptions(row.more, ColorOption))) end
+		colors:AddTools(row.name, row.tip, tools)
 	end
-	return sections
+	return { look, colors }
 end

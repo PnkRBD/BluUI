@@ -2,6 +2,7 @@ local BUI = BluUI
 local Layout = BUI.BUILibClient.Layout
 local Kit = BUI.OptionsKit
 local Repaint, Option, Toggle, Color, TableColor = Kit.Repaint, Kit.Option, Kit.Toggle, Kit.Color, Kit.TableColor
+local Cog = Kit.Cog
 
 local TITLE = '|cffFF0000Weaker|r Auras'
 local PAGE_WIDTH = 960
@@ -29,15 +30,11 @@ local function Font(db, key)
 end
 
 local function TextTool(options)
-	return { icon = 'text', title = 'Text', slot = 'text', options = options }
-end
-
-local function Cog(title, options)
-	return { title = title, slot = 'settings', options = options }
+	return { icon = 'text', title = 'Text', options = options }
 end
 
 local function PageCog(label, id)
-	return { icon = 'cog', tooltip = 'Open the ' .. label .. ' page', slot = 'settings', onClick = function() BUI.PageEngine.NavigateToID(id) end }
+	return { icon = 'cog', tooltip = 'Open the ' .. label .. ' page', onClick = function() BUI.PageEngine.NavigateToID(id) end }
 end
 
 local function SoundOption(db)
@@ -49,12 +46,6 @@ local function SoundOption(db)
 			BUI.PlaySoundByName(value)
 		end,
 	}
-end
-
-local function Pin(db, options)
-	local tool = BUI.PositionTool(db, options)
-	tool.slot = 'position'
-	return tool
 end
 
 local function Eye(tooltip, get, set)
@@ -107,7 +98,7 @@ local function CombatTimerRow()
 				Option(db, 'Font size', 'fontSize', { min = 10, max = 40, step = 1 }),
 			}),
 			Cog('Combat timer', { Option(db, 'Milliseconds', 'showMilliseconds') }),
-			Pin(db, { selfTag = 'BUI_CombatTimer' }),
+			BUI.PositionTool(db, { selfTag = 'BUI_CombatTimer' }),
 		},
 	}
 end
@@ -139,7 +130,7 @@ local function CombatResRow()
 				Option(db, 'Icon size', 'size', { min = 24, max = 96, step = 1 }),
 				Option(db, 'Recharge swipe', 'showSwipe'),
 			}),
-			Pin(db, { selfTag = 'BUI_CombatRes' }),
+			BUI.PositionTool(db, { selfTag = 'BUI_CombatRes' }),
 		},
 	}
 end
@@ -157,7 +148,7 @@ local function CombatMessagesRow()
 				Option(db, 'Font size', 'fontSize', { min = 10, max = 40, step = 1 }),
 			}),
 			Cog('Messages', { Option(db, 'Fade time', 'fadeTime', { min = 0.2, max = 3, step = 0.1 }) }),
-			Pin(db, { selfTag = 'BUI_CombatMessage' }),
+			BUI.PositionTool(db, { selfTag = 'BUI_CombatMessage' }),
 		},
 	}
 end
@@ -169,7 +160,7 @@ local function SecondaryStatsRow()
 		module = BUI.Auras.SecondaryStats, switch = Toggle(db, nil, 'enabled'), eye = LockEye(db, BUI.Auras.SecondaryStats),
 		tools = {
 			PageCog('Secondary Stats', 'secondaryStats'),
-			Pin(db, { selfTag = 'BUI_SecondaryStats' }),
+			BUI.PositionTool(db, { selfTag = 'BUI_SecondaryStats' }),
 		},
 	}
 end
@@ -179,7 +170,7 @@ local function KeystoneReminderRow()
 	return {
 		id = 'keystoneReminder', name = 'Keystone Reminder', sub = 'Dungeon and teleport when a key group forms',
 		module = BUI.Auras.KeystoneReminder, switch = Toggle(db, nil, 'enabled'), eye = LockEye(db, BUI.Auras.KeystoneReminder),
-		tools = { Pin(db, { selfTag = 'BUI_KeystoneReminder' }) },
+		tools = { BUI.PositionTool(db, { selfTag = 'BUI_KeystoneReminder' }) },
 	}
 end
 
@@ -195,11 +186,11 @@ local function KeyRerollRow()
 				Option(db, 'Text', 'customText', { kind = 'input', placeholder = 'Text above the key' }),
 				Option(db, 'Font size', 'textSize', { min = 10, max = 48, step = 1 }),
 			}),
-			{ icon = 'sound', title = 'Key re-roll', slot = 'settings', options = {
+			{ icon = 'sound', title = 'Key re-roll', options = {
 				SoundOption(db),
 				Option(db, 'Show for (seconds)', 'duration', { min = 5, max = 60, step = 1, separator = true }),
 			} },
-			Pin(db, { selfTag = 'BUI_KeyReroll' }),
+			BUI.PositionTool(db, { selfTag = 'BUI_KeyReroll' }),
 		},
 	}
 end
@@ -224,7 +215,7 @@ local function TalentReminderRow()
 				Option(db, 'Everywhere else', 'elsewhere'),
 				Option(db, 'Show for (seconds)', 'duration', { min = 2, max = 15, step = 1, separator = true }),
 			}),
-			Pin(db, { selfTag = 'BUI_TalentReminder' }),
+			BUI.PositionTool(db, { selfTag = 'BUI_TalentReminder' }),
 		},
 	}
 end
@@ -236,7 +227,7 @@ local function PrivateWarningRow()
 		module = BUI.Auras.PrivateWarning, switch = Toggle(db, nil, 'enabled'), eye = LockEye(db, BUI.Auras.PrivateWarning),
 		tools = {
 			TextTool({ Option(db, 'Scale', 'scale', { min = 50, max = 200, step = 5 }) }),
-			Pin(db),
+			BUI.PositionTool(db),
 		},
 	}
 end
@@ -254,7 +245,7 @@ local function LowHpRow()
 				Option(db, 'Font size', 'lowHpFontSize', { min = 10, max = 60, step = 1 }),
 			}),
 			Cog('Low HP warning', { Option(db, 'Threshold %', 'lowHpThreshold', { min = 5, max = 95, step = 5 }) }),
-			Pin(db, { selfTag = 'BUI_LowHpWarning', fields = LOW_HP_FIELDS }),
+			BUI.PositionTool(db, { selfTag = 'BUI_LowHpWarning', fields = LOW_HP_FIELDS }),
 		},
 	}
 end
@@ -277,7 +268,7 @@ local function DurabilityWarningRow()
 				Option(db, 'Show percent', 'showPercent'),
 			}),
 			cog,
-			Pin(db, { selfTag = 'BUI_DurabilityWarning' }),
+			BUI.PositionTool(db, { selfTag = 'BUI_DurabilityWarning' }),
 		},
 	}
 end
@@ -301,7 +292,7 @@ local function PetWarningsRow()
 				Toggle(db.petHealthWarning, 'Pet low health', 'enabled'),
 				Option(db.petHealthWarning, 'Low health %', 'threshold', { min = 10, max = 80, step = 5 }),
 			}),
-			Pin(db, { selfTag = 'BUI_PetWarning' }),
+			BUI.PositionTool(db, { selfTag = 'BUI_PetWarning' }),
 		},
 	}
 end
@@ -318,8 +309,8 @@ local function GatewayRow()
 				Option(db, 'Text', 'customText', { kind = 'input', placeholder = 'Alert text' }),
 				Option(db, 'Font size', 'textSize', { min = 10, max = 48, step = 1 }),
 			}),
-			{ icon = 'sound', title = 'Gateway alert', slot = 'settings', options = { SoundOption(db) } },
-			Pin(db, { selfTag = 'BUI_GatewayAlert' }),
+			{ icon = 'sound', title = 'Gateway alert', options = { SoundOption(db) } },
+			BUI.PositionTool(db, { selfTag = 'BUI_GatewayAlert' }),
 		},
 	}
 end
@@ -340,7 +331,7 @@ local function BloodlustRow()
 				Option(db, 'Font size', 'fontSize', { min = 8, max = 48, step = 1 }),
 			}),
 			PageCog('Bloodlust', 'bloodlust'),
-			Pin(db),
+			BUI.PositionTool(db),
 		},
 	}
 end
@@ -353,7 +344,7 @@ local function CDAnnouncerRow()
 		eye = AnchorEye(db, BUI.CDAnnouncer, 'Unlock the anchor to drag it, right-click it to lock'),
 		tools = {
 			PageCog('Cooldown Announcer', 'cdAnnouncer'),
-			Pin(db, { noAnchor = true }),
+			BUI.PositionTool(db, { noAnchor = true }),
 		},
 	}
 end
@@ -366,7 +357,7 @@ local function CooldownFlashRow()
 		eye = AnchorEye(db, BUI.CooldownFlash, 'Unlock to drag the icons, right-click them to lock'),
 		tools = {
 			PageCog('Cooldown Flash', 'cooldownFlash'),
-			Pin(db, { selfTag = 'BUI_CooldownFlash' }),
+			BUI.PositionTool(db, { selfTag = 'BUI_CooldownFlash' }),
 		},
 	}
 end
@@ -471,7 +462,7 @@ local function CrosshairRow(ui)
 			Kit.Position({
 				Kit.Pixels(Option(db, 'Horizontal', 'offsetX', SCREEN_OFFSET)),
 				Kit.Pixels(Option(db, 'Vertical', 'offsetY', SCREEN_OFFSET)),
-			}, 'position'),
+			}),
 		},
 	}
 end
