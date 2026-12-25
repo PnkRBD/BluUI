@@ -6,44 +6,15 @@ local IsSecret = BUI.Tools.IsSecretValue
 
 local DamageMeter = BUI.DamageMeter
 
-local SNAP_DISTANCE = 14
 local NO_COLOR = { 0, 0, 0, 0 }
 local TAB_LINE = { color = { 0, 0, 0 }, alpha = 0.22 }
 local STEP_ASIDE = 20
 
-local windows = {}
-DamageMeter.windows = windows
+local windows, OpenWindows = DamageMeter.windows, DamageMeter.OpenWindows
+local Rows, Flat, Edges = DamageMeter.Rows, DamageMeter.Flat, DamageMeter.Edges
 
 local function Settings()
 	return BUI.GetDB().damageMeter
-end
-
-function DamageMeter.OpenWindows()
-	local open = {}
-	for _, window in ipairs(windows) do
-		if window:IsOpen() then table.insert(open, window) end
-	end
-	return open
-end
-local OpenWindows = DamageMeter.OpenWindows
-
-local function BySlot(left, right)
-	return left:Choice().slot < right:Choice().slot
-end
-
--- everything linked to this one, left to right or top to bottom. across is side by side
-function DamageMeter.Block(window)
-	local choice = window:Choice()
-	if not choice.slot then return { window }, true end
-
-	local block = {}
-	for _, other in ipairs(OpenWindows()) do
-		local otherChoice = other:Choice()
-		if otherChoice.slot and otherChoice.group == choice.group then table.insert(block, other) end
-	end
-	if #block < 2 then return { window }, true end
-	table.sort(block, BySlot)
-	return block, choice.across
 end
 
 local function Spot(window)
@@ -61,28 +32,52 @@ function DamageMeter.DropStretches()
 	for _, window in ipairs(windows) do window:DropStretch() end
 end
 
-local function TakeSize(window, side, size)
+-- half a pixel is only rounding, that would put decimals on the sliders
+local function TakeSize(window, size)
 	local choice = window:Choice()
-	if choice[side] == size then return end
-	choice[side] = size
+	local least = Pixel.PixelSize(1) / 2
+	if math.abs(choice.width - size.width) < least and math.abs(choice.height - size.height) < least then return end
+	choice.width, choice.height = size.width, size.height
 	window:Resize()
 	window:Draw()
 end
 
--- side by side they're equally high, stacked equally wide
-local function SharedSide(across)
-	return across and 'height' or 'width'
+-- the options page can't size what the chat decides, only how linked ones split it
+function DamageMeter.ChatDecides(index, side)
+	local window = windows[index]
+	if not window or not window.fitted then return false end
+	local rows = Rows(window)
+	if side == 'height' then return #rows == 1 end
+	return #rows[DamageMeter.WhereIs(rows, window)] == 1
 end
 
--- the options page can't size what another window or the chat decides
-function DamageMeter.TakesFromOther(index, side)
-	local window = windows[index]
-	if not window or not window:IsOpen() then return true end
-	local block, across = DamageMeter.Block(window)
-	local isShared = SharedSide(across) == side
-	-- following the chat, all that's left is how linked ones split it
-	if window.fitted then return #block == 1 or isShared end
-	return block[1] ~= window and isShared
+-- a row is one height all the way, and in a grid everything gets wider together
+function DamageMeter.SetSize(index, side, value)
+	local choice, window = Settings().windows[index], windows[index]
+	local rows = window and Rows(window) or {}
+	if #rows < 2 and (side == 'width' or not window) or side == 'width' and window.fitted then
+		choice[side] = value
+		return
+	end
+	if side == 'height' then
+		for _, member in ipairs(rows[DamageMeter.WhereIs(rows, window)]) do member:Choice().height = value end
+		return
+	end
+	local ratio = value / choice.width
+	for _, member in ipairs(Flat(rows)) do member:Choice().width = member:Choice().width * ratio end
+end
+
+-- a grid follows the one the slider shows. a meter that's off has no windows, only their sizes
+function DamageMeter.SetAllSizes(side, value)
+	for index, choice in ipairs(Settings().windows) do
+		local window = windows[index]
+		local rows = window and window:IsOpen() and Rows(window) or {}
+		if side == 'height' or #rows < 2 then
+			choice[side] = value
+		elseif window == (tContains(Flat(rows), windows[1]) and windows[1] or rows[1][1]) then
+			DamageMeter.SetSize(index, side, value)
+		end
+	end
 end
 
 local chatBox
@@ -115,21 +110,6 @@ local function Unfit(window)
 	window:Draw()
 end
 
--- together they're as big as the chat, split the way their own sizes are
-local function FitToChat(block, across)
-	local width, height = chatBox.width, chatBox.height
-	local side = across and 'width' or 'height'
-	-- they sit one pixel over each other
-	local whole = (across and width or height) + (#block - 1) * Pixel.PixelSizeFor(block[1].frame, 1)
-	local total, left = 0, whole
-	for _, window in ipairs(block) do total = total + window:Choice()[side] end
-	for index, window in ipairs(block) do
-		local share = index == #block and left or Pixel.Snap(whole * window:Choice()[side] / total)
-		left = left - share
-		Fit(window, across and share or width, across and height or share)
-	end
-end
-
 local function ChatLook()
 	if not Settings().chatLook or not ChatPanel() then return end
 	local chat = BUI.GetDB().skinning.chatSettings
@@ -153,39 +133,51 @@ function DamageMeter.HasChatLook(index)
 	return true
 end
 
+-- nil when the title bar has a height of its own
+function DamageMeter.ChatTitleHeight(index)
+	local look = windows[index or 1].chatLook
+	return Settings().chatTitle and look and look.titleHeight or nil
+end
+
 local function MirroredSpot()
 	return { left = UIParent:GetWidth() - chatBox.left - chatBox.width, top = chatBox.top }
 end
 
+-- how they split the chat's size right now
+function DamageMeter.ChatBoxes(rows)
+	return DamageMeter.LayOwn(rows, chatBox.width, chatBox.height)
+end
+
+-- what's on screen becomes the size you saved
+function DamageMeter.KeepShownSizes(rows)
+	for _, window in ipairs(Flat(rows)) do
+		local width, height = window:Size()
+		Mixin(window:Choice(), { width = width, height = height })
+	end
+end
+
 -- the first window follows the chat, and everything linked to it
-local function FollowChat(block, across)
-	local follow = Settings().followChat
+local function FollowChat(rows)
+	local follow, block = Settings().followChat, Flat(rows)
 	local isFollowing = follow ~= 'off' and tContains(block, windows[1])
 	if isFollowing then ReadChat() end
-	isFollowing = isFollowing and chatBox ~= nil
-	if isFollowing then
-		FitToChat(block, across)
-	else
-		for _, window in ipairs(block) do Unfit(window) end
-	end
 	local look = isFollowing and ChatLook() or nil
+	local isSized = isFollowing and follow ~= 'look' and chatBox ~= nil
+	local boxes = isSized and DamageMeter.LayOwn(rows, chatBox.width, chatBox.height) or DamageMeter.LayOwn(rows)
 	for _, window in ipairs(block) do
-		window.mirrored = isFollowing and follow == 'mirror'
+		local box = boxes[window]
+		if isSized then
+			Fit(window, box.width, box.height)
+		else
+			Unfit(window)
+			TakeSize(window, box)
+		end
+		window.mirrored = isSized and follow == 'mirror'
 		local ownBackground = DamageMeter.Themes.Of(window:Settings()).ownBackground
 		window:TakeLook(not ownBackground and look or nil)
 	end
 end
 
-local function BlockSize(block, across)
-	local width, height = block[1].frame:GetSize()
-	for index = 2, #block do
-		local nextWidth, nextHeight = block[index].frame:GetSize()
-		if across then width = width + nextWidth else height = height + nextHeight end
-	end
-	return width, height
-end
-
--- one pixel over each other, or the black line between them is double
 local function PlaceBeside(window, previous, across)
 	local frame = window.frame
 	local pixel = Pixel.PixelSizeFor(frame, 1)
@@ -198,42 +190,54 @@ local function PlaceBeside(window, previous, across)
 	end
 end
 
--- the rest hangs off the first one, so that one keeps all of them on the screen
-local function PlaceBlock(block, across)
-	local first = block[1]
-	local side, spot = SharedSide(across), first.mirrored and MirroredSpot() or first:Choice()
-	for index = 2, #block do TakeSize(block[index], side, first:Choice()[side]) end
+local function HangOnFirst(rows)
+	for number, row in ipairs(rows) do
+		if number > 1 then PlaceBeside(row[1], rows[number - 1][1], false) end
+		for slot = 2, #row do PlaceBeside(row[slot], row[slot - 1], true) end
+	end
+end
 
-	local frame = first.frame
-	local width, height = BlockSize(block, across)
+-- the rest hangs off the first one, so that one keeps all of them on the screen
+local function PlaceBlock(rows)
+	local first = rows[1][1]
+	local frame, spot = first.frame, first.mirrored and MirroredSpot() or first:Choice()
+	local pixel = Pixel.PixelSizeFor(frame, 1)
+	local width, height = (1 - #rows[1]) * pixel, (1 - #rows) * pixel
+	for _, window in ipairs(rows[1]) do width = width + window.frame:GetWidth() end
+	for _, row in ipairs(rows) do height = height + row[1].frame:GetHeight() end
+
 	frame:SetClampedToScreen(true)
-	frame:SetClampRectInsets(0, width - frame:GetWidth(), 0, frame:GetHeight() - height)
+	-- one pixel bigger than they are, so a drag stops that far from the edge of the screen
+	frame:SetClampRectInsets(-pixel, width - frame:GetWidth() + pixel, pixel, frame:GetHeight() - height - pixel)
 	-- never moved, so bottom right, one above the other
 	local left = spot.left or UIParent:GetWidth() - width - 20
 	local top = spot.top or height + 40 + (first.index - 1) * (height + 20)
+	left = Pixel.OffTheWall(left, width, UIParent:GetWidth())
+	top = Pixel.OffTheWall(top - height, height, UIParent:GetHeight()) + height
 	Widget.PlaceOnPixels(frame, left, top)
-	for index = 2, #block do PlaceBeside(block[index], block[index - 1], across) end
+	-- not before the first one is down, or two of them hang off each other
+	HangOnFirst(rows)
 end
 
-local function ShowHandles(block, across)
+local function ShowHandles(rows)
 	local unlocked = not Settings().locked
-	for index, window in ipairs(block) do
-		local neighbor = block[index + 1]
-		-- the chat decides how big those are, and a title down there has its buttons in the corner
-		window.grip:SetShown(unlocked and not neighbor and not window.fitted and not window:Settings().titleBottom)
-		if unlocked then window:ShowBars(block[index - 1], neighbor, across) else window:HideBars() end
+	for number, row in ipairs(rows) do
+		for slot, window in ipairs(row) do
+			local isLast = number == #rows and slot == #row
+			-- a title down there has its buttons in the corner
+			window.grip:SetShown(unlocked and isLast and not window:Settings().titleBottom)
+			if unlocked then window:ShowBars(rows, number, slot) else window:HideBars() end
+		end
 	end
 end
 
 function DamageMeter.Place()
-	for _, window in ipairs(OpenWindows()) do
-		local block, across = DamageMeter.Block(window)
-		if block[1] == window then
-			FollowChat(block, across)
-			PlaceBlock(block, across)
-			ShowHandles(block, across)
-		end
+	for _, rows in ipairs(DamageMeter.Blocks()) do
+		FollowChat(rows)
+		PlaceBlock(rows)
+		ShowHandles(rows)
 	end
+	DamageMeter.ShowTools()
 end
 
 local PlaceLater = BUI.Dispatcher.New(function()
@@ -268,27 +272,6 @@ function DamageMeter.WatchChat()
 	hooksecurefunc(panel, 'SetPoint', PlaceLater)
 end
 
-local function Edges(block)
-	local first, last = block[1].frame, block[#block].frame
-	return { left = first:GetLeft(), top = first:GetTop(), right = last:GetRight(), bottom = last:GetBottom() }
-end
-
-local function IsNear(one, other)
-	return math.abs(one - other) < SNAP_DISTANCE
-end
-
--- nil when they don't touch
-local function Touch(held, still)
-	if math.abs(held.top - still.top) < (held.top - held.bottom) / 2 then
-		if IsNear(held.left, still.right) then return { across = true, heldFirst = false } end
-		if IsNear(held.right, still.left) then return { across = true, heldFirst = true } end
-	end
-	if math.abs(held.left - still.left) < (held.right - held.left) / 2 then
-		if IsNear(held.top, still.bottom) then return { across = false, heldFirst = false } end
-		if IsNear(held.bottom, still.top) then return { across = false, heldFirst = true } end
-	end
-end
-
 local function FreeGroup()
 	local taken = {}
 	for _, choice in ipairs(Settings().windows) do
@@ -299,91 +282,178 @@ local function FreeGroup()
 	return group
 end
 
-local function Link(first, second, across)
-	local group, slot = FreeGroup(), 0
-	for _, block in ipairs({ first, second }) do
-		for _, window in ipairs(block) do
-			slot = slot + 1
-			local choice = window:Choice()
-			choice.slot, choice.group, choice.across = slot, group, across
-		end
+local function Link(rows)
+	local group = FreeGroup()
+	for number, row in ipairs(rows) do
+		for slot, window in ipairs(row) do Mixin(window:Choice(), { row = number, slot = slot, group = group }) end
 	end
 end
 
--- the one you dropped changes, not the one sitting still
-local function Join(held, still, across, heldFirst)
-	local side = SharedSide(across)
-	for _, window in ipairs(held) do TakeSize(window, side, still[1]:Choice()[side]) end
-	if not heldFirst then
-		Link(still, held, across)
-		return
-	end
-
-	local from, to = Edges(held), Edges(still)
-	local pixel = Pixel.PixelSizeFor(held[1].frame, 1)
-	local spot = held[1]:Choice()
-	spot.left = across and from.left + to.left - from.right + pixel or to.left
-	spot.top = across and to.top or from.top + to.top - from.bottom - pixel
-	Link(held, still, across)
+-- following the chat, their own sizes only say how they split it
+local function TakePlan(plan)
+	Link(plan.rows)
+	for window, box in pairs(plan.boxes) do TakeSize(window, plan.fitted and plan.sizes[window] or box) end
+	Mixin(plan.rows[1][1]:Choice(), { left = plan.left, top = plan.top })
 end
 
--- a row can't go under another one, only at the ends
-local function FitsIn(block, isAcross, across)
-	return #block == 1 or isAcross == across
-end
-
-local function LinkOnDrop(window)
-	local held, heldAcross = DamageMeter.Block(window)
-	for _, other in ipairs(OpenWindows()) do
-		local still, stillAcross = DamageMeter.Block(other)
-		if still[1] == other and not tContains(held, other) then
-			local touch = Touch(Edges(held), Edges(still))
-			if touch and FitsIn(held, heldAcross, touch.across) and FitsIn(still, stillAcross, touch.across) then
-				Join(held, still, touch.across, touch.heldFirst)
-				return
-			end
-		end
-	end
+-- the last one touched is on top, or you can't get at it
+local function BringUp(block)
+	for index = #block, 1, -1 do block[index].frame:Raise() end
 end
 
 local function StepAside(window, from)
-	local choice = window:Choice()
-	choice.slot = false
-	choice.left, choice.top = from.left + STEP_ASIDE, from.top - STEP_ASIDE
+	Mixin(window:Choice(), { slot = false, left = from.left + STEP_ASIDE, top = from.top - STEP_ASIDE })
 end
 
--- a new one goes on the end, unless that's off the screen
+-- every window the same size, as big as the smallest one is now. too big for the screen and they shrink
+function DamageMeter.LinkAs(block, counts, spot)
+	local width, height, most = math.huge, math.huge, math.max(unpack(counts))
+	for _, window in ipairs(block) do
+		width, height = math.min(width, window:Choice().width), math.min(height, window:Choice().height)
+	end
+	width = math.min(width, (UIParent:GetWidth() - 2) / most)
+	height = math.min(height, (UIParent:GetHeight() - 2) / #counts)
+
+	-- they share the pixel between them, so a row with fewer is a bit less than twice as wide
+	local pixel, rows, used = Pixel.PixelSize(1), {}, 0
+	local whole = most * (width - pixel)
+	for number, count in ipairs(counts) do
+		rows[number] = { unpack(block, used + 1, used + count) }
+		used = used + count
+		for _, window in ipairs(rows[number]) do Mixin(window:Choice(), { width = whole / count + pixel, height = height }) end
+	end
+	Link(rows)
+	DamageMeter.ForgetSides()
+	Mixin(block[1]:Choice(), { left = spot.left, top = spot.top })
+end
+
+-- next to it if there's room, whatever side that is
 function DamageMeter.LinkTo(window, other)
-	local block, across = DamageMeter.Block(other)
-	local width, height = BlockSize(block, across)
-	local choice = window:Choice()
-	local isFull = across and width + choice.width > UIParent:GetWidth() or not across and height + choice.height > UIParent:GetHeight()
-	if isFull then
-		StepAside(window, Spot(other))
-	else
-		Join({ window }, block, across, false)
+	local rows, held = Rows(other), { { window } }
+	local last = rows[#rows]
+	local tries = { { last[#last], 'right' }, { last[1], 'left' }, { last[1], 'below' }, { rows[1][1], 'above' } }
+	local fallback
+	for _, try in ipairs(tries) do
+		local plan = DamageMeter.Plan(held, unpack(try))
+		if plan and plan.isCalm then return TakePlan(plan) end
+		fallback = fallback or plan
 	end
+	if fallback then return TakePlan(fallback) end
+	StepAside(window, Spot(other))
 end
 
-function DamageMeter.IsLinked(window)
-	return #DamageMeter.Block(window) > 1
+-- out of a row it's just the one, between two rows everything below goes along
+local function Split(window, other)
+	local rows = Rows(window)
+	local number, otherNumber = DamageMeter.WhereIs(rows, window), DamageMeter.WhereIs(rows, other)
+	other.unlinked = { from = window, side = number == otherNumber and 'right' or 'below' }
+	local loose = number == otherNumber and { { other } } or { unpack(rows, otherNumber) }
+	StepAside(loose[1][1], Spot(loose[1][1]))
+	local block = Flat(loose)
+	if #block > 1 then Link(loose) end
+	BringUp(block)
 end
 
-function DamageMeter.ToggleLink(window)
+-- both ways around, either one can be the one that comes over
+local OPPOSITE = { right = 'left', left = 'right', below = 'above', above = 'below' }
+
+-- you moved them, so how they used to sit means nothing now
+function DamageMeter.ForgetSides()
+	for _, window in ipairs(windows) do window.unlinked = nil end
+end
+
+local function TryPlan(held, target, side)
+	local plan = DamageMeter.Plan(held, target, side)
+	if plan then TakePlan(plan) end
+	return plan ~= nil
+end
+
+-- back to how they were before you took them apart
+local function PutBack(rows, held)
+	local block, others = Flat(rows), Flat(held)
+	for _, window in ipairs(others) do
+		local old = window.unlinked
+		if old and tContains(block, old.from) then return TryPlan(held, old.from, old.side) end
+	end
+	for _, window in ipairs(block) do
+		local old = window.unlinked
+		if old and tContains(others, old.from) then return TryPlan(held, window, OPPOSITE[old.side]) end
+	end
+	return false
+end
+
+local function RowAt(rows, height)
+	local closest, shortest
+	for _, row in ipairs(rows) do
+		local _, middle = row[1].frame:GetCenter()
+		local gap = math.abs(middle - height)
+		if not shortest or gap < shortest then closest, shortest = row, gap end
+	end
+	return closest
+end
+
+-- a tall block can't join a single row, but the single one fits in one of its rows
+local function MergeBeside(rows, held, side)
+	local still, moving = Edges(rows), Edges(held)
+	local row, heldRow = RowAt(rows, (moving.top + moving.bottom) / 2), RowAt(held, (still.top + still.bottom) / 2)
+	if side == 'left' then return TryPlan(held, row[1], 'left') or TryPlan(rows, heldRow[#heldRow], 'right') end
+	return TryPlan(held, row[#row], 'right') or TryPlan(rows, heldRow[1], 'left')
+end
+
+local function MergeBetween(rows, held, side)
+	return TryPlan(held, side == 'above' and rows[1][1] or rows[#rows][1], side)
+end
+
+-- how far apart the middles are, 1 is when they just touch
+local function Distance(low, high, otherLow, otherHigh)
+	return (otherLow + otherHigh - low - high) / (high - low + otherHigh - otherLow)
+end
+
+-- the other one comes over, to whichever side it's on now
+local function Merge(window, other)
+	local rows, held = Rows(window), Rows(other)
+	if PutBack(rows, held) then return end
+	local still, moving = Edges(rows), Edges(held)
+	local across = Distance(still.left, still.right, moving.left, moving.right)
+	local down = -Distance(still.bottom, still.top, moving.bottom, moving.top)
+	local side, between = across < 0 and 'left' or 'right', down < 0 and 'above' or 'below'
+	if math.abs(across) >= math.abs(down) then
+		return MergeBeside(rows, held, side) or MergeBetween(rows, held, between)
+	end
+	return MergeBetween(rows, held, between) or MergeBeside(rows, held, side)
+end
+
+function DamageMeter.ToggleLink(window, other)
+	DamageMeter.DropStretches()
 	DamageMeter.SaveSpots()
-	if DamageMeter.IsLinked(window) then
-		StepAside(window, Spot(window))
-	else
-		local open = OpenWindows()
-		DamageMeter.LinkTo(window, open[1] ~= window and open[1] or open[2])
-	end
+	if tContains(DamageMeter.Block(window), other) then Split(window, other) else Merge(window, other) end
 	DamageMeter.Place()
+	BUI.NotifyModuleChange('damageMeterWindows')
 end
 
 function DamageMeter.Dropped(window)
 	DamageMeter.SaveSpots()
-	LinkOnDrop(window)
+	DamageMeter.ForgetSides()
+	local plan = DamageMeter.TakeLanding()
+	if plan then TakePlan(plan) end
 	DamageMeter.Place()
+	-- the preview has them in the same order
+	BUI.NotifyModuleChange('damageMeterWindows')
+end
+
+-- dragging it away from the mirrored spot, it only keeps the chat's size then
+local function StopMirroring(block)
+	if not block[1].mirrored then return end
+	Settings().followChat = 'size'
+	for _, window in ipairs(block) do window.mirrored = false end
+end
+
+-- pulling an edge makes the size your own, the chat's colors stay
+function DamageMeter.StopSizing(rows, left, top)
+	Settings().followChat = 'look'
+	DamageMeter.KeepShownSizes(rows)
+	for _, window in ipairs(Flat(rows)) do window.fitted, window.mirrored = nil, false end
+	Mixin(rows[1][1]:Choice(), { left = left, top = top })
 end
 
 -- linked windows hang off the first one, so that's the one to drag
@@ -393,15 +463,23 @@ end
 
 -- linked ones rise together, stacked ones also have to get out of each other's way
 function DamageMeter.RaisedWith(window)
-	local block, across = DamageMeter.Block(window)
-	for index, member in ipairs(block) do member.lift = across and 0 or #block - index end
-	return block
+	local rows = Rows(window)
+	for number, row in ipairs(rows) do
+		for _, member in ipairs(row) do member.lift = #rows - number end
+	end
+	return Flat(rows)
 end
 
 function DamageMeter.StartDrag(window)
 	DamageMeter.DropStretches()
 	local dragged = Dragged(window)
 	dragged.startDrag(dragged.frame)
+	-- locked ones never start
+	if not dragged.frame.dragActive then return end
+	local rows = Rows(dragged)
+	StopMirroring(Flat(rows))
+	BringUp(Flat(rows))
+	DamageMeter.WatchLanding(rows)
 end
 
 function DamageMeter.StopDrag(window)

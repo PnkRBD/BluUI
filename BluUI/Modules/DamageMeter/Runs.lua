@@ -5,10 +5,14 @@ local Fights = DamageMeter.Fights
 local Events = BUI.Events
 local IsSecret = BUI.Tools.IsSecretValue
 local Meter = C_DamageMeter
+local Encoding = C_EncodingUtil
 
 local OVERALL = Enum.DamageMeterSessionType.Overall
 local KEPT_RUNS = 3
 local MOST_SPELLS = 40
+local MOST_PULLS = 25
+-- seconds, anything under this is one stray mob
+local SHORTEST_PULL = 10
 -- the game needs a moment to roll the whole key into one fight
 local SETTLE = 2
 -- 30 seconds for the game to give up everybody's name
@@ -24,6 +28,10 @@ DamageMeter.Runs = Runs
 
 -- spec icons are always secret and can't be saved, after a reload it's class icons
 local specIcons = {}
+-- unpacked once, then it stays open
+local opened = {}
+-- the run that's waiting to get saved
+local finished
 
 function Runs.List()
 	local character = BUI.db.char
@@ -32,14 +40,37 @@ function Runs.List()
 end
 
 function Runs.Find(id)
+	if Fights.SPANS[id] then return end
 	for _, run in ipairs(Runs.List()) do
 		if run.id == id then return run end
+		for _, pull in ipairs(run.pulls or {}) do
+			if pull.id == id then return pull end
+		end
 	end
+end
+
+-- the run you're on, or the one your pull is from
+function Runs.Holds(run, id)
+	if run.id == id then return true end
+	for _, pull in ipairs(run.pulls or {}) do
+		if pull.id == id then return true end
+	end
+	return false
 end
 
 function Runs.Forget()
 	BUI.db.char.damageRuns = nil
 	Runs.last = nil
+end
+
+local function Pulls()
+	local character = BUI.db.char
+	character.damagePulls = character.damagePulls or {}
+	return character.damagePulls
+end
+
+function Runs.ForgetPulls()
+	BUI.db.char.damagePulls = nil
 end
 
 local function Copy(from, fields)
@@ -94,6 +125,23 @@ local function CopyList(fight, kind)
 	return saved
 end
 
+-- a key has a lot of pulls, plain tables would bloat the settings file
+local function CopyLists(fight)
+	local lists = {}
+	for kindName, kind in pairs(Fights.KINDS) do lists[kindName] = CopyList(fight, kind) end
+	return Encoding.EncodeBase64(Encoding.CompressString(Encoding.SerializeCBOR(lists)))
+end
+
+local function ListsOf(saved)
+	-- runs from before the packing
+	if saved.lists then return saved.lists end
+	if not opened[saved.id] then
+		local packed = Encoding.DecompressString(Encoding.DecodeBase64(saved.packed))
+		opened[saved.id] = Encoding.DeserializeCBOR(packed)
+	end
+	return opened[saved.id]
+end
+
 -- a key ends up as one long fight, newest first or it finds the key before this one.
 -- too short and it's just the last boss, then overall has to do
 local function WholeKey(seconds)
@@ -104,13 +152,86 @@ local function WholeKey(seconds)
 	end
 end
 
+-- some names stay hidden a while longer than the numbers
+local function HidesNames(players)
+	for _, player in ipairs(players) do
+		if IsSecret(player.name) or IsSecret(player.sourceGUID) then return true end
+	end
+	return false
+end
+
+local function IsCopied(session)
+	for _, pull in ipairs(Pulls()) do
+		if pull.number == session.sessionID and pull.seconds == session.durationSeconds then return true end
+	end
+	return false
+end
+
+local function IsReady(session, takesHidden)
+	local players = ReadPlayers(session.sessionID, Fights.KINDS.damage.type)
+	local first = players[1]
+	if not first or IsSecret(first.totalAmount) then return false end
+	return takesHidden or not HidesNames(players)
+end
+
+local function NextPull(takesHidden)
+	local whole = finished and finished.seconds and WholeKey(finished.seconds)
+	for _, session in ipairs(Meter.GetAvailableCombatSessions()) do
+		local seconds = session.durationSeconds
+		local isPull = session.sessionID ~= whole and seconds and not IsSecret(seconds) and seconds >= SHORTEST_PULL
+		if isPull and not IsCopied(session) and IsReady(session, takesHidden) then return session end
+	end
+end
+
+local function CopyPull(session)
+	table.insert(Pulls(), {
+		number = session.sessionID,
+		name = Fights.NameOf(session),
+		seconds = session.durationSeconds,
+		length = Fights.Clock(session.durationSeconds),
+		packed = CopyLists(session.sessionID),
+	})
+end
+
+-- one a frame, all of them at once is a hitch
+local function CopyPulls()
+	if InCombatLockdown() then return end
+	local session = NextPull(false)
+	if not session then return end
+	CopyPull(session)
+	C_Timer.After(0, CopyPulls)
+end
+
+-- once the key is done the game might only have the whole thing left, so grab every pull on the way
+function Runs.FightEnded()
+	local _, instanceType, _, _, _, _, _, map = GetInstanceInfo()
+	if instanceType ~= 'party' then return end
+	-- left the last dungeon halfway
+	if Pulls().map ~= map then BUI.db.char.damagePulls = { map = map } end
+	C_Timer.After(0, CopyPulls)
+	-- again for the names that weren't open yet
+	C_Timer.After(SETTLE, CopyPulls)
+end
+
+-- newest first like the rest of the list, the short ones go when there's too many
+local function TakePulls(runID)
+	local pulls = Pulls()
+	Runs.ForgetPulls()
+	pulls.map = nil
+	table.sort(pulls, function(left, right) return left.seconds > right.seconds end)
+	for index = #pulls, MOST_PULLS + 1, -1 do pulls[index] = nil end
+	table.sort(pulls, function(left, right) return left.number > right.number end)
+	for index, pull in ipairs(pulls) do pull.id = runID .. '/' .. index end
+	return pulls
+end
+
 local function Save(name, keySeconds)
 	local fight, length
 	if keySeconds then fight, length = WholeKey(keySeconds) end
 	if not fight then length = Meter.GetSessionDurationSeconds(OVERALL) or 0 end
 
-	local run = { id = 'run' .. GetServerTime(), name = name, length = Fights.Clock(length), lists = {} }
-	for kindName, kind in pairs(Fights.KINDS) do run.lists[kindName] = CopyList(fight, kind) end
+	local id = 'run' .. GetServerTime()
+	local run = { id = id, name = name, length = Fights.Clock(length), packed = CopyLists(fight), pulls = TakePulls(id) }
 	local runs = Runs.List()
 	table.insert(runs, 1, run)
 	runs[KEPT_RUNS + 1] = nil
@@ -124,28 +245,18 @@ local function Most(kindName, entries)
 end
 
 function Runs.Players(run, kindName)
-	local players = run.lists[kindName].players
+	local players = ListsOf(run)[kindName].players
 	return players, Most(kindName, players)
 end
 
 function Runs.Spells(run, kindName, player)
-	local saved = run.lists[Fights.KINDS[kindName].plain or kindName]
+	local saved = ListsOf(run)[Fights.KINDS[kindName].plain or kindName]
 	local spells = saved.spells[KeyFor(player.guid, player.creatureID)] or {}
 	return spells, Most(kindName, spells)
 end
 
 function Runs.SpecIcon(source)
 	return specIcons[KeyFor(source.sourceGUID, source.sourceCreatureID)]
-end
-
-local finished
-
--- some names stay hidden a while longer than the numbers
-local function HidesNames(players)
-	for _, player in ipairs(players) do
-		if IsSecret(player.name) or IsSecret(player.sourceGUID) then return true end
-	end
-	return false
 end
 
 local SaveAndClear
@@ -165,6 +276,13 @@ function SaveAndClear()
 	if finished.tries < NAME_TRIES and HidesNames(players) then
 		finished.tries = finished.tries + 1
 		Wait()
+		return
+	end
+	-- whatever didn't get copied on the way
+	local pull = NextPull(true)
+	if pull then
+		CopyPull(pull)
+		C_Timer.After(0, SaveAndClear)
 		return
 	end
 	if first then Runs.last = Save(finished.name, finished.seconds) end

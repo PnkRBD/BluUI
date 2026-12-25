@@ -232,7 +232,11 @@ Modules\DamageMeter\Rows.lua
 Modules\DamageMeter\Stretch.lua
 Modules\DamageMeter\Resize.lua
 Modules\DamageMeter\Breakdown.lua
+Modules\DamageMeter\Layout.lua
+Modules\DamageMeter\Snap.lua
 Modules\DamageMeter\Links.lua
+Modules\DamageMeter\Arrange.lua
+Modules\DamageMeter\Overview.lua
 Modules\DamageMeter\Test.lua
 Modules\DamageMeter\Switching.lua
 Modules\DamageMeter\DamageMeter.lua

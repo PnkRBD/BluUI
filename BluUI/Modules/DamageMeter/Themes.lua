@@ -67,6 +67,25 @@ function Themes.Shipped(settings, setting)
 	return BUI.Defaults.profile.damageMeter[setting]
 end
 
+-- looks is only there to remember the other themes
+function Themes.HasOwn(index)
+	local own = Settings().windows[index].own
+	if not own then return false end
+	for setting in pairs(own) do
+		if setting ~= 'looks' then return true end
+	end
+	return false
+end
+
+-- change it for all of them and nobody keeps an old one
+function Themes.Forget(settings)
+	for _, choice in ipairs(Settings().windows) do
+		if choice.own then
+			for _, setting in ipairs(settings) do choice.own[setting] = nil end
+		end
+	end
+end
+
 local function CopyLook(Read)
 	local look = {}
 	for _, setting in ipairs(LOOK) do
@@ -82,6 +101,22 @@ function Themes.Pick(settings, key)
 	settings.theme = key
 	Mixin(settings, settings.looks[key] or CopyLook(function(setting) return Themes.Shipped(settings, setting) end))
 	settings.looks[key] = nil
+end
+
+function Themes.PickForAll(key)
+	Themes.Pick(Settings(), key)
+	Themes.Forget({ 'theme' })
+	Themes.Forget(LOOK)
+end
+
+-- everybody gets what this window looks like
+function Themes.UseEverywhere(index)
+	local settings = Settings()
+	local own = settings.windows[index].own
+	Themes.Pick(settings, Themes.SettingsOf(index).theme)
+	own.looks = nil
+	Mixin(settings, own)
+	for _, choice in ipairs(settings.windows) do choice.own = nil end
 end
 
 -- some themes got dropped, whoever had one is back on thin lines

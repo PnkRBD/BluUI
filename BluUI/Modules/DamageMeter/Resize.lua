@@ -21,67 +21,72 @@ local CORNER = { x = 1, y = 1 }
 
 -- the options page uses the same ones
 DamageMeter.LIMITS = {
-	width = { 200, 600 },
-	height = { 100, 620 },
+	width = { 140, 1200 },
+	height = { 80, 900 },
 }
 
 -- what's being pulled right now
 local pull
 
-local function SetSize(window, width, height)
-	local choice, limits = window:Choice(), DamageMeter.LIMITS
+-- size is the saved one, or the one it gets from the chat
+local function SetSize(window, size, width, height)
+	if size.width == width and size.height == height then return end
 	local rowsBefore = window:VisibleRows()
-	choice.width = math.clamp(width, limits.width[1], limits.width[2])
-	choice.height = math.clamp(height, limits.height[1], limits.height[2])
+	size.width, size.height = width, height
 	window:Resize()
 	if window:VisibleRows() ~= rowsBefore then window:Draw() end
 end
 
--- left and top grow away from the corner they're pinned by, so that one has to move along
-local function MoveCorner()
-	local wider, taller = 0, 0
-	for index, window in ipairs(pull.block) do
-		local choice, start = window:Choice(), pull.starts[index]
-		if index == 1 or pull.across then wider = wider + choice.width - start.width end
-		if index == 1 or not pull.across then taller = taller + choice.height - start.height end
-	end
-	local first = pull.block[1]
+-- everything grows together, by how big it already is. whole pixels, or the text jiggles
+local function PullEdge(right, down)
+	if pull.rows[1][1].fitted then DamageMeter.StopSizing(pull.rows, pull.left, pull.top) end
+	-- it stops one pixel from the edge of the screen
+	local wider, taller = math.min(right * pull.x, pull.roomAcross), math.min(down * pull.y, pull.roomDown)
+	local width = Pixel.Snap(math.clamp(pull.width + wider, pull.width * pull.least.width, pull.width * pull.most.width))
+	local height = Pixel.Snap(math.clamp(pull.height + taller, pull.height * pull.least.height, pull.height * pull.most.height))
+	if width == pull.lastWidth and height == pull.lastHeight then return end
+	pull.lastWidth, pull.lastHeight = width, height
+	local boxes = DamageMeter.Lay(pull.rows, width, height, pull.starts)
+	for window, box in pairs(boxes) do SetSize(window, window:Choice(), box.width, box.height) end
+	if pull.x >= 0 and pull.y >= 0 then return end
+
+	-- left and top grow away from the corner they're pinned by, so that one has to move along
+	local first = pull.rows[1][1]
 	local spot = first:Choice()
-	if pull.x < 0 then spot.left = pull.left - wider end
-	if pull.y < 0 then spot.top = pull.top + taller end
+	if pull.x < 0 then spot.left = pull.left + pull.width - width end
+	if pull.y < 0 then spot.top = pull.top - pull.height + height end
 	Widget.PlaceOnPixels(first.frame, spot.left, spot.top)
 end
 
--- linked ones share what you add, by how big they already are. whole pixels, or the text jiggles
-local function PullEdge(right, down)
-	-- it stops at the edge of the screen
-	local across = pull.across
-	local wider, taller = Pixel.Snap(math.min(right * pull.x, pull.roomAcross)), Pixel.Snap(math.min(down * pull.y, pull.roomDown))
-	local left = across and wider or taller
-	for index, window in ipairs(pull.block) do
-		local start = pull.starts[index]
-		local share = across and wider * start.width / pull.width or taller * start.height / pull.height
-		-- the last one takes what's left, rounding each on its own adds up to a pixel too many
-		share = index == #pull.block and left or Pixel.Snap(share)
-		left = left - share
-		SetSize(window, start.width + (across and share or wider), start.height + (across and taller or share))
+local function Shift(members, side, change)
+	for _, window in ipairs(members) do
+		local choice, size = window:Choice(), pull.starts[window][side] + change
+		if window.fitted then
+			choice[side] = size
+		else
+			SetSize(window, choice, side == 'width' and size or choice.width, side == 'height' and size or choice.height)
+		end
 	end
-	if pull.x < 0 or pull.y < 0 then MoveCorner() end
 end
 
--- one gets what the other gives up
+-- one side gets what the other gives up
 local function PullSplit(right, down)
-	local first, second = unpack(pull.starts)
-	local across = pull.across
-	local side = across and 'width' or 'height'
-	local smallest, biggest = unpack(DamageMeter.LIMITS[side])
+	local split = pull.split
+	local side = split.side
+	local smallest, biggest = DamageMeter.SMALLEST[side], DamageMeter.LIMITS[side][2]
+	local first, second = pull.starts[split.first[1]], pull.starts[split.second[1]]
 	local least = math.max(smallest - first[side], second[side] - biggest)
 	local most = math.min(biggest - first[side], second[side] - smallest)
-	local move = Pixel.Snap(math.clamp((across and right or down) * pull.ratio, least, most))
-	local moveRight, moveDown = across and move or 0, across and 0 or move
-	SetSize(pull.block[1], first.width + moveRight, first.height + moveDown)
-	SetSize(pull.block[2], second.width - moveRight, second.height - moveDown)
-	if pull.block[1].fitted then DamageMeter.Place() end
+	-- a small one can already be past the limit
+	local move = Pixel.Snap(math.clamp(side == 'width' and right or down, math.min(least, 0), math.max(most, 0)))
+	if move == pull.lastMove then return end
+	pull.lastMove = move
+	local isFitted = split.first[1].fitted ~= nil
+	if isFitted then DamageMeter.KeepShownSizes(pull.rows) end
+	Shift(split.first, side, move)
+	Shift(split.second, side, -move)
+	if not isFitted then return end
+	for window, box in pairs(DamageMeter.ChatBoxes(pull.rows)) do SetSize(window, window.fitted, box.width, box.height) end
 end
 
 local function FollowCursor()
@@ -89,45 +94,56 @@ local function FollowCursor()
 	if x == pull.lastX and y == pull.lastY then return end
 	pull.lastX, pull.lastY = x, y
 	pull.Apply((x - pull.cursorX) / pull.scale, (pull.cursorY - y) / pull.scale)
+	DamageMeter.MoveTools(pull.rows)
 end
 
-local function StartPull(handle, block, across, Apply, way)
+-- how much smaller and bigger all of them together can get, before one hits its limit
+local function FindLimits(side)
+	local smallest, biggest = unpack(DamageMeter.LIMITS[side])
+	local least, most = 0, math.huge
+	for _, start in pairs(pull.starts) do
+		least = math.max(least, smallest / start[side])
+		most = math.min(most, biggest / start[side])
+	end
+	pull.least[side], pull.most[side] = math.min(least, 1), math.max(most, 1)
+end
+
+local function StartPull(handle, window, way, split)
 	DamageMeter.DropStretches()
 	DamageMeter.SaveSpots()
-	local first, last = block[1].frame, block[#block].frame
+	local rows = DamageMeter.Rows(window)
+	local edges = DamageMeter.Edges(rows)
 	local x, y = GetCursorPosition()
-	first:SetClampedToScreen(false)
+	rows[1][1].frame:SetClampedToScreen(false)
 	pull = {
 		handle = handle,
-		Apply = Apply,
-		block = block,
-		across = across,
+		Apply = split and PullSplit or PullEdge,
+		split = split,
+		rows = rows,
 		x = way.x,
 		y = way.y,
-		left = first:GetLeft(),
-		top = first:GetTop(),
-		roomAcross = way.x < 0 and first:GetLeft() or UIParent:GetWidth() - last:GetRight(),
-		roomDown = way.y < 0 and UIParent:GetHeight() - first:GetTop() or last:GetBottom(),
-		scale = last:GetEffectiveScale(),
+		left = edges.left,
+		top = edges.top,
+		width = edges.right - edges.left,
+		height = edges.top - edges.bottom,
+		roomAcross = (way.x < 0 and edges.left or UIParent:GetWidth() - edges.right) - Pixel.PixelSize(1),
+		roomDown = (way.y < 0 and UIParent:GetHeight() - edges.top or edges.bottom) - Pixel.PixelSize(1),
+		scale = window.frame:GetEffectiveScale(),
 		cursorX = x,
 		cursorY = y,
 		lastX = x,
 		lastY = y,
+		lastMove = 0,
 		starts = {},
-		width = 0,
-		height = 0,
+		least = {},
+		most = {},
 	}
-	local shown = 0
-	for index, member in ipairs(block) do
-		local choice = member:Choice()
+	for _, member in ipairs(DamageMeter.Flat(rows)) do
 		local width, height = member:Size()
-		shown = shown + (across and width or height)
-		pull.starts[index] = { width = choice.width, height = choice.height }
-		pull.width = pull.width + choice.width
-		pull.height = pull.height + choice.height
+		pull.starts[member] = { width = width, height = height }
 	end
-	-- following the chat, what's on screen isn't your own size
-	pull.ratio = (across and pull.width or pull.height) / shown
+	FindLimits('width')
+	FindLimits('height')
 	handle:SetScript('OnUpdate', FollowCursor)
 end
 
@@ -162,19 +178,7 @@ function Window:BuildGrip()
 	dots:SetVertexColor(unpack(GRIP_COLOR))
 	grip:SetScript('OnEnter', function() dots:SetVertexColor(1, 1, 1) end)
 	grip:SetScript('OnLeave', function() dots:SetVertexColor(unpack(GRIP_COLOR)) end)
-	LetPull(grip, self, function()
-		local block, across = DamageMeter.Block(self)
-		StartPull(grip, block, across, PullEdge, CORNER)
-	end)
-end
-
-function Window:StartBar(bar, side)
-	if bar.neighbor then
-		StartPull(bar, { self, bar.neighbor }, side.x ~= 0, PullSplit, side)
-	else
-		local block, across = DamageMeter.Block(self)
-		StartPull(bar, block, across, PullEdge, side)
-	end
+	LetPull(grip, self, function() StartPull(grip, self, CORNER) end)
 end
 
 function Window:BuildEdgeBar(side)
@@ -184,7 +188,7 @@ function Window:BuildEdgeBar(side)
 	bar.line:SetColorTexture(unpack(BAR.color))
 	bar:SetScript('OnEnter', function() bar.line:SetColorTexture(unpack(BAR.hover)) end)
 	bar:SetScript('OnLeave', function() bar.line:SetColorTexture(unpack(BAR.color)) end)
-	LetPull(bar, self, function() self:StartBar(bar, side) end)
+	LetPull(bar, self, function() StartPull(bar, self, side, bar.split) end)
 
 	local start, finish = 'LEFT', 'RIGHT'
 	if side.x ~= 0 then
@@ -207,18 +211,18 @@ function Window:BuildBars()
 	for name, side in pairs(SIDES) do self.bars[name] = self:BuildEdgeBar(side) end
 end
 
--- two linked ones share the bar between them, and it belongs to the first
-function Window:ShowBars(previous, neighbor, across)
-	local onlyShared = self.fitted ~= nil
-	local shared, hidden = across and 'right' or 'bottom', across and 'left' or 'top'
-	for name, bar in pairs(self.bars) do
-		bar.neighbor = name == shared and neighbor or nil
-		if onlyShared then
-			bar:SetShown(bar.neighbor ~= nil)
-		else
-			bar:SetShown(not (previous and name == hidden))
-		end
-	end
+-- two linked ones share the bar between them, and it belongs to the first.
+-- between two rows it moves the whole row
+function Window:ShowBars(rows, number, slot)
+	local row = rows[number]
+	local beside, below = row[slot + 1], rows[number + 1]
+	local bars = self.bars
+	bars.right.split = beside and { side = 'width', first = { self }, second = { beside } } or nil
+	bars.bottom.split = below and { side = 'height', first = row, second = below } or nil
+	bars.right:Show()
+	bars.bottom:Show()
+	bars.left:SetShown(slot == 1)
+	bars.top:SetShown(number == 1)
 end
 
 function Window:HideBars()

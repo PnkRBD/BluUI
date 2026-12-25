@@ -139,10 +139,14 @@ local function StyleBar(row, settings, hasIcon)
 	DamageMeter.StyleFill(row, settings, behind and BUI.Tools.ResolveBarTexture(settings.texture) or Widget.WHITE)
 end
 
+function DamageMeter.RowOffset(position, settings)
+	local down = (position - 1) * DamageMeter.RowStep(settings)
+	return settings.growUp and down or -down
+end
+
 local function PlaceRow(row, position, settings, body)
-	local side, way = 'TOP', -1
-	if settings.growUp then side, way = 'BOTTOM', 1 end
-	local offset = way * (position - 1) * DamageMeter.RowStep(settings)
+	local side = settings.growUp and 'BOTTOM' or 'TOP'
+	local offset = DamageMeter.RowOffset(position, settings)
 	row:ClearAllPoints()
 	row:SetPoint(side .. 'LEFT', body, 0, offset)
 	row:SetPoint(side .. 'RIGHT', body, 0, offset)
@@ -151,6 +155,7 @@ end
 
 function Window:StyleRow(row, position)
 	local settings = self:Settings()
+	row.isPainted = false
 	PlaceRow(row, position, settings, self.body)
 	-- the total bar is everyone, so no icon on that one
 	local isTotal = settings.totalBar and position == 1
@@ -180,6 +185,7 @@ function Window:PlaceRowColumns(row, kindName)
 	local settings = self:Settings()
 	local kind, behind = Fights.KINDS[kindName], Themes.Of(settings).behind
 	local shown = ShownColumns(kind, settings)
+	row.columns = shown
 	local used = 0
 	for _, column in ipairs(COLUMNS) do
 		local text = row[column.name]
@@ -259,7 +265,10 @@ function DamageMeter.PaintFill(row, settings, class, isMe)
 	PaintBar(row, settings, BarColor(settings, ClassColor(class), isMe))
 end
 
+-- mostly the same class as last time, so there's nothing to paint
 local function PaintRow(row, settings, class, isMe)
+	if row.isPainted and row.paintedClass == class and row.paintedMe == isMe then return end
+	row.isPainted, row.paintedClass, row.paintedMe = true, class, isMe
 	local color = ClassColor(class)
 	DamageMeter.PaintFill(row, settings, class, isMe)
 	if settings.classNames then
@@ -275,15 +284,16 @@ end
 
 local function FillPlayer(row, settings, source, rank)
 	row.source = source
-	local icon = source.specIconID
-	if source.isSaved then icon = DamageMeter.Runs.SpecIcon(source) end
-	PaintSpec(row.icon, icon, source.classFilename)
+	if settings.icons then
+		local icon = source.isSaved and DamageMeter.Runs.SpecIcon(source) or source.specIconID
+		PaintSpec(row.icon, icon, source.classFilename)
+	end
 	ShowName(row, settings, rank, settings.realms and source.name or Ambiguate(source.name, 'short'))
 	PaintRow(row, settings, source.classFilename, source.isLocalPlayer)
 end
 
 local function FillSpell(row, settings, kind, spell, rank, class)
-	DamageMeter.PaintEntry(row.icon, kind, spell)
+	if settings.icons then DamageMeter.PaintEntry(row.icon, kind, spell) end
 	ShowName(row, settings, rank, Fights.SpellName(spell))
 	PaintRow(row, settings, kind.units and spell.combatSpellDetails.unitClassFilename or class)
 end
@@ -296,10 +306,10 @@ function Window:FillRow(row, entry, rank, most, total)
 		FillPlayer(row, settings, entry, rank)
 	end
 
-	local measure, isLonger = Fights.Measure(kind, entry), settings.longNumbers
-	Write(row.amount, Fights.Amount(kind, entry, isLonger))
-	Write(row.rate, Fights.Short(entry.amountPerSecond, isLonger))
-	Write(row.share, Fights.Share(measure, total))
+	local measure, isLonger, columns = Fights.Measure(kind, entry), settings.longNumbers, row.columns
+	if columns.amount then Write(row.amount, Fights.Amount(kind, entry, isLonger)) end
+	if columns.rate then Write(row.rate, Fights.Short(entry.amountPerSecond, isLonger)) end
+	if columns.share then Write(row.share, Fights.Share(measure, total)) end
 
 	local smoothing = Enum.StatusBarInterpolation
 	row.line:SetMinMaxValues(0, most)
@@ -310,7 +320,7 @@ end
 -- no rate mid-fight, the game won't let us add those up
 function Window:FillTotal(row, amount, rate)
 	local settings = self:Settings()
-	row.source = nil
+	row.source, row.isPainted = nil, false
 	Write(row.name, 'Total')
 	Write(row.amount, Fights.Short(amount, settings.longNumbers))
 	Write(row.rate, rate and Fights.Short(rate, settings.longNumbers) or '')

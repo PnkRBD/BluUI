@@ -10,7 +10,7 @@ local WHITE = { 1, 1, 1 }
 local GREY = { 0.65, 0.65, 0.69 }
 DamageMeter.WHITE, DamageMeter.GREY = WHITE, GREY
 
-local BUTTON = { width = 22, height = 20, icon = 16, color = { 0.79, 0.79, 0.82 } }
+local BUTTON = { room = 6, height = 20, color = { 0.79, 0.79, 0.82 } }
 -- right to left
 local BUTTONS = {
 	{ name = 'lock', setting = 'showLock' },
@@ -22,6 +22,9 @@ local ART = BUI.C.BASE_MEDIA_PATH .. 'DamageMeter\\'
 local UNLOCKED = { 0.98, 0.55, 0.25 }
 local MONSTER = CreateColor(0.78, 0.25, 0.25)
 local BACK_ARROW = 9
+-- full bars go up to the border, thin ones start further in. the title lines up with them
+local TITLE_LEFT = { full = 4, thin = 7 }
+local PREVIEW_TIME = 42
 local EDGES = {
 	{ from = 'TOPLEFT', to = 'TOPRIGHT', Thin = Widget.HairlineHeight },
 	{ from = 'BOTTOMLEFT', to = 'BOTTOMRIGHT', Thin = Widget.HairlineHeight },
@@ -125,18 +128,17 @@ end
 -- click for the list, pull it up for more rows
 function Window:BuildTitle()
 	local title = CreateFrame('Button', nil, self.header)
-	title:SetPoint('LEFT', 4, 0)
-	title:SetHeight(BUTTON.height)
-	AddHover(title)
+	title:SetPoint('LEFT')
 	title:RegisterForDrag('LeftButton')
 	title:SetScript('OnDragStart', function() self:StartStretch() end)
 	title:SetScript('OnDragStop', function() self:StopStretch() end)
 	title:SetScript('OnClick', function() self:PickKind() end)
+	title:SetScript('OnEnter', function() self:PaintTitle() end)
+	title:SetScript('OnLeave', function() self:PaintTitle() end)
 	self:WatchMouse(title)
 
 	title.back = title:CreateTexture(nil, 'ARTWORK')
 	title.back:SetSize(BACK_ARROW, BACK_ARROW)
-	title.back:SetPoint('LEFT', 5, 0)
 	Widget.SetGlyph(title.back, BUILib.GetLibMedia('dropdown'))
 	title.back:SetRotation(-math.pi / 2)
 	title.back:SetVertexColor(unpack(GREY))
@@ -148,7 +150,6 @@ end
 
 function Window:IconButton(art, tip, onClick)
 	local button = CreateFrame('Button', nil, self.header)
-	button:SetSize(BUTTON.width, BUTTON.height)
 	AddHover(button)
 	self:LetDrag(button)
 	button:SetScript('OnClick', onClick)
@@ -157,7 +158,6 @@ function Window:IconButton(art, tip, onClick)
 	self:WatchMouse(button)
 
 	local icon = button:CreateTexture(nil, 'ARTWORK')
-	icon:SetSize(BUTTON.icon, BUTTON.icon)
 	icon:SetPoint('CENTER')
 	icon:SetVertexColor(unpack(BUTTON.color))
 	icon:SetTexture(ART .. art)
@@ -189,12 +189,14 @@ function Window:BuildHeader()
 
 	self:BuildTitle()
 	self:BuildLock()
-	self.cog = self:IconButton('gear', 'Options', function() DamageMeter.OpenMenu(self) end)
+	self.cog = self:IconButton('gear', 'Options', function() DamageMeter.ToggleOverview(self) end)
 	self.clear = self:IconButton('trash', 'Clear all fights', DamageMeter.Clear)
 	self.fights = self:IconButton('skull', 'Pick a fight', function() self:PickFight() end)
 
 	self.time = header:CreateFontString(nil, 'OVERLAY')
 	self.time:SetTextColor(unpack(GREY))
+	self.time:SetWordWrap(false)
+	self.time:SetJustifyH('LEFT')
 end
 
 function Window:PlaceHeader(settings)
@@ -214,12 +216,17 @@ function Window:PlaceHeader(settings)
 	end
 end
 
+function Window:ButtonWidth()
+	return self:Settings().titleIcons + BUTTON.room
+end
+
 function Window:PlaceButtons(settings)
-	local right = 4
+	-- in the preview the time doesn't make way for them
+	local right = self.isPreview and settings.showTime and PREVIEW_TIME or 4
 	for _, button in ipairs(BUTTONS) do
 		if settings[button.setting] then
 			self[button.name]:SetPoint('RIGHT', -right, 0)
-			right = right + BUTTON.width
+			right = right + self:ButtonWidth()
 		end
 	end
 	self.buttonRoom = right
@@ -261,17 +268,35 @@ function DamageMeter.RowStep(settings)
 	return settings.rowHeight + settings.rowGap
 end
 
--- your own colors and title height, or the chat's while it follows that
+-- your own colors, or the chat's while it follows that
 function Window:Look()
 	return self.chatLook or self:Settings()
 end
 
+function Window:TitleHeight()
+	local isLikeChat = self.chatLook and BUI.GetDB().damageMeter.chatTitle
+	return isLikeChat and self.chatLook.titleHeight or self:Settings().titleHeight
+end
+
+function Window:SizeHeader()
+	local height = self:TitleHeight()
+	local buttonHeight = math.min(BUTTON.height, height)
+	local icon = math.min(self:Settings().titleIcons, buttonHeight)
+	self.header:SetHeight(height)
+	self.title:SetHeight(buttonHeight)
+	for _, entry in ipairs(BUTTONS) do
+		local button = self[entry.name]
+		button:SetSize(self:ButtonWidth(), buttonHeight)
+		button.glyph:SetSize(icon, icon)
+	end
+end
+
 function Window:TakeLook(chatLook)
 	if not chatLook and not self.chatLook then return end
-	local titleHeight = self:Look().titleHeight
+	local titleHeight = self:TitleHeight()
 	self.chatLook = chatLook
 	self:StyleBackground()
-	if self:Look().titleHeight ~= titleHeight then self:Draw() end
+	if self:TitleHeight() ~= titleHeight then self:Draw() end
 end
 
 -- fitted is while it follows the chat, your own size stays saved
@@ -290,7 +315,7 @@ end
 -- a hair extra, or 6 rows comes out as 5.9999
 function Window:VisibleRows()
 	local _, height = self:Size()
-	local room = height + self.stretch - self:Look().titleHeight - 4
+	local room = height + self.stretch - self:TitleHeight() - 4
 	return math.max(math.floor(room / DamageMeter.RowStep(self:Settings()) + 0.001), 1)
 end
 
@@ -298,7 +323,7 @@ function Window:StyleBackground()
 	local look = self:Look()
 	local opacity = look.opacity / 100
 	local fill, title = look.fillColor, look.titleColor
-	self.header:SetHeight(look.titleHeight)
+	self:SizeHeader()
 	self.box.fill:SetTexture(look.fillTexture or Widget.WHITE)
 	self.box.fill:SetVertexColor(fill[1], fill[2], fill[3], opacity)
 	self.shade:SetColorTexture(title[1], title[2], title[3], look.titleAlpha or title[4] * opacity)
@@ -315,6 +340,7 @@ function Window:Style()
 	for _, text in ipairs({ self.title.text, self.time, self.empty }) do ApplyFont(text, settings.titleSize, settings) end
 	self:ShowButtons()
 
+	self.timeLength, self.titleWords = nil, nil
 	self.placedKind = nil
 	for position, row in ipairs(self.rows) do self:StyleRow(row, position) end
 end
@@ -322,14 +348,14 @@ end
 -- unlocked is the odd one out, so that lock never hides
 function Window:ShowButtons()
 	local settings = self:Settings()
-	local over, locked = self.frame:IsMouseOver() and not self.clickThrough, settings.locked
+	local over, locked = self.isPreview or self.frame:IsMouseOver() and not self.clickThrough, settings.locked
 	for _, button in ipairs(BUTTONS) do self[button.name]:SetShown(over and settings[button.setting]) end
-	local isWarning = settings.showLock and not locked
+	local isWarning = settings.showLock and not locked and not self.isPreview
 	if isWarning then self.lock:Show() end
 	self.lock.glyph:SetTexture(ART .. (locked and 'lock' or 'unlock'))
 	self.lock.glyph:SetVertexColor(unpack(locked and WHITE or UNLOCKED))
-	self.time:SetPoint('RIGHT', isWarning and -BUTTON.width - 7 or -9, 0)
-	ShowText(self.time, settings.showTime and not over)
+	self.time:SetPoint('RIGHT', isWarning and -self:ButtonWidth() - 7 or -9, 0)
+	ShowText(self.time, settings.showTime and (self.isPreview or not over))
 end
 
 -- every click goes to the game behind it, there's no hover either
@@ -349,42 +375,76 @@ end
 -- the time and the buttons need their room too
 function Window:SizeTitle(words)
 	local title = self.title
-	local left = self.player and BACK_ARROW + 10 or 5
+	local start = Themes.Of(self:Settings()).behind and TITLE_LEFT.full or TITLE_LEFT.thin
+	local left = self.player and start + BACK_ARROW + 5 or start
+	-- boss names get long
+	local room = math.max(self:Size() - self.buttonRoom - 36, 1)
+	-- measuring text is slow and this runs every update of a fight
+	if words == self.titleWords and room == self.titleRoom and left == self.titleLeft then return end
+	self.titleWords, self.titleRoom, self.titleLeft = words, room, left
 	title.back:SetShown(self.player ~= nil)
+	title.back:SetPoint('LEFT', start, 0)
 	title.text:SetPoint('LEFT', left, 0)
 	title.text:SetWidth(0)
 	Write(title.text, words)
-	-- boss names get long
-	local room = math.max(self:Size() - self.buttonRoom - 36, 1)
 	local width = math.min(title.text:GetStringWidth() + 1, room)
 	title.text:SetWidth(width)
 	title:SetWidth(left + width + 6)
 end
 
-function Window:DrawTitle()
+-- the words light up when you point at them, there's no box behind it
+function Window:PaintTitle()
 	local text = self.title.text
-	if self.player then
+	if self.title:IsMouseMotionFocus() then
+		text:SetTextColor(BUILib.Theme.GetAccent())
+	elseif self.player then
 		text:SetTextColor(ClassColor(self.player.class):GetRGB())
-		self:SizeTitle(self.player.name)
-		return
+	else
+		text:SetTextColor(unpack(self:Settings().titleTextColor))
 	end
+end
 
-	text:SetTextColor(unpack(self:Settings().titleTextColor))
+function Window:ListName()
 	local words = Fights.KINDS[self:Kind()].name
-	if self.past then
-		words = words .. ', ' .. self.past.name
-	elseif self:Choice().span == 'overall' then
-		words = words .. ' overall'
+	if self.past then return words .. ', ' .. self.past.name end
+	return self:Choice().span == 'overall' and words .. ' overall' or words
+end
+
+function Window:DrawTitle()
+	self:PaintTitle()
+	self:SizeTitle(self.player and self.player.name or self:ListName())
+end
+
+-- some digits are wider than others, without a fixed width the whole clock wobbles every second
+function Window:SizeTime(length)
+	if self.timeLength == #length then return end
+	self.timeLength = #length
+
+	local time, widest = self.time, 1
+	time:SetWidth(0)
+	for digit = 0, 9 do
+		time:SetText((length:gsub('%d', digit)))
+		widest = math.max(widest, time:GetUnboundedStringWidth())
 	end
-	self:SizeTitle(words)
+	time:SetWidth(math.ceil(widest) + 1)
 end
 
 function Window:DrawTime()
-	Write(self.time, self.past and self.past.length or Fights.Length(self:Choice().span))
+	local length
+	if self.isPreview then
+		length = DamageMeter.TestTime()
+	else
+		length = self.past and self.past.length or Fights.Length(self:Choice().span)
+	end
+	if self.timeLength and length == self.timeShown then return end
+	self.timeShown = length
+	self:SizeTime(length)
+	Write(self.time, length)
 end
 
 function Window:Entries()
 	local kind, span = self:Kind(), self:Span()
+	if self.isPreview then return DamageMeter.TestPlayers(kind) end
 	if self.player then return Fights.Spells(kind, span, self.player) end
 	return Fights.Players(kind, span)
 end
@@ -430,11 +490,13 @@ function Window:Scroll(delta)
 	self:Draw()
 end
 
-function DamageMeter.NewWindow(index)
-	local frame = CreateFrame('Frame', 'BUI_DamageMeter' .. index, UIParent)
-	frame:SetFrameStrata('LOW')
+-- with a parent it's a preview for the options page, full of test bars
+function DamageMeter.NewWindow(index, parent)
+	local isPreview = parent ~= nil
+	local frame = CreateFrame('Frame', not isPreview and 'BUI_DamageMeter' .. index or nil, parent or UIParent)
+	if not isPreview then frame:SetFrameStrata('LOW') end
 	frame:EnableMouse(true)
-	local window = setmetatable({ index = index, frame = frame, rows = {}, scroll = 0, stretch = 0, clickThrough = false }, Window)
+	local window = setmetatable({ index = index, frame = frame, isPreview = isPreview, rows = {}, scroll = 0, stretch = 0, clickThrough = false }, Window)
 	window.box = DamageMeter.BuildBox(frame)
 	window.picture = frame:CreateTexture(nil, 'BACKGROUND', nil, 1)
 	window.picture:SetAllPoints()
@@ -443,7 +505,7 @@ function DamageMeter.NewWindow(index)
 	window:BuildBars()
 
 	window.empty = frame:CreateFontString(nil, 'OVERLAY')
-	window.empty:SetPoint('TOP', window.body, 0, -16)
+	window.empty:SetPoint('CENTER', window.body)
 	window.empty:SetTextColor(unpack(GREY))
 	window:Style()
 	Write(window.empty, 'No fights yet')
