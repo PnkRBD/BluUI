@@ -136,8 +136,7 @@ local function FillMenu(menu, items, value)
 		local row = menu.rows[index] or Row(menu, index)
 		row.item = item
 		row.selected = item.value == value
-		BUILib.WriteFont(row.text, item.fontPath or BUILib.Font, 11, '')
-		row.text:SetText(item.text)
+		BUILib.WriteSample(row.text, item.text, 11, item.fontPath, BUILib.Font)
 		row.text:SetTextColor(unpack(row.selected and Theme.text.primary or Theme.text.secondary))
 		row.mark:SetShown(row.selected)
 		row:Show()
@@ -182,8 +181,7 @@ function Controls.Dropdown(parent, items, value, onSelect, tooltip, width)
 
 	local function ShowValue()
 		local _, item = FindInTableIf(items, function(entry) return entry.value == value end)
-		BUILib.WriteFont(text, item and item.fontPath or BUILib.Font, BUILib.FONT_SIZE, '')
-		text:SetText(item and item.text or value or '')
+		BUILib.WriteSample(text, item and item.text or value or '', BUILib.FONT_SIZE, item and item.fontPath, BUILib.Font)
 	end
 
 	local function Choose(newValue)
