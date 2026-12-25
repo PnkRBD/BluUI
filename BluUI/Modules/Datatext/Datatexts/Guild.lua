@@ -37,7 +37,7 @@ Datatext.Register('guild', {
 		if IsInGuild() then Datatext.OpenSocial(hit, 'guild') end
 	end,
 	options = {
-		{ label = 'Tooltip: M+ Score', key = 'guildTooltipScore', shared = true },
-		{ label = 'Tooltip: Guild Ranks', key = 'guildTooltipRanks', shared = true },
+		{ label = 'M+ in the tooltip', key = 'guildTooltipScore', shared = true },
+		{ label = 'Ranks in the tooltip', key = 'guildTooltipRanks', shared = true },
 	},
 })

@@ -92,7 +92,7 @@ function Datatext.DeleteBar(index)
 	Datatext.Apply()
 end
 
--- what "Reset all" goes back to, the bar stays where it is
+-- what the reset links go back to, nobody ships a spot
 function Datatext.NewBarDefaults(kind)
 	local defaults = CopyTable(BAR_DEFAULTS)
 	if kind == 'PANEL' then MergeTable(defaults, PANEL_DEFAULTS) end

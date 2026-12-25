@@ -8,7 +8,7 @@ local Option = Kit.Option
 local MODULE_KEY = 'buffFrames'
 local WIDE_MENU = 200
 local GAP = 8
-local FILTER = { choice = 180, rule = 110, plus = 22, gap = 12 }
+local FILTER = { choice = 180, rule = 110 }
 local FOUND = { width = 360, row = 30, icon = 20, shown = 8 }
 local BLOCKED_ALPHA = 0.35
 
@@ -483,34 +483,6 @@ local function AddSpellRows(ui, board, kind, onRemoved)
 	if #groups == 0 then board:AddRow('Nothing pinned or hidden') end
 end
 
--- a wide button looked bad up here, so it's just a plus by the name
-local function AddButton(ui, board, tip, popup)
-	local window = Kit.Window()
-	local button = CreateFrame('Button', nil, board.frame)
-	button:SetSize(FILTER.plus, FILTER.plus)
-	button:SetPoint('LEFT', board.title, 'RIGHT', FILTER.gap, 0)
-	board.line:SetPoint('LEFT', button, 'RIGHT', FILTER.gap, 0)
-	local fill = ui.Fill(button, 'secondary')
-	fill:SetAllPoints()
-	local plus = ui.Glyph(button, 'plus', 10, 'text')
-	plus:SetPoint('CENTER')
-
-	button:SetScript('OnEnter', function()
-		window:Paint(fill, 'text')
-		window:Paint(plus, 'card')
-		Widget.ShowTip(button, tip)
-	end)
-	button:SetScript('OnLeave', function()
-		window:Paint(fill, 'secondary')
-		window:Paint(plus, 'text')
-		Widget.HideTip()
-	end)
-	button:SetScript('OnClick', function()
-		Widget.HideTip()
-		ui.Popover(button, popup)
-	end)
-end
-
 -- everything but the list itself is in here
 local function AddCog(ui, board, kind, onChanged)
 	local cog = ui.Tool(board.frame, { title = kind.title, options = kind.Options(kind, onChanged) }, Apply)
@@ -534,7 +506,8 @@ local function FilterBoard(ui, parent, width, kind, page)
 		Kit.Repaint()
 	end
 
-	AddButton(ui, board, kind.add, SearchPopup(ui, kind, Refill))
+	local popup = SearchPopup(ui, kind, Refill)
+	Kit.AddPlus(ui, board, kind.add, function(button) ui.Popover(button, popup) end)
 	AddCog(ui, board, kind, Refill)
 	AddSpellRows(ui, board, kind, Refill)
 	return board
