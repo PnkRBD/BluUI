@@ -411,11 +411,13 @@ local function NeedsPlacing(frame, settings)
 	return Anchor.ShouldRefreshOnAnchorChange(settings) or HasName(settings.anchorFrame) and not frame._isAnchored
 end
 
-function Anchor.Follow(key, GetFrame, GetSettings)
+function Anchor.Follow(key, GetFrame, GetSettings, OnPlaced)
 	Anchor.RegisterCallback(key, function()
 		local frame = GetFrame()
 		if not frame then return end
 		local settings = GetSettings()
-		if NeedsPlacing(frame, settings) then Anchor.ApplyPosition(frame, settings) end
+		if not NeedsPlacing(frame, settings) then return end
+		Anchor.ApplyPosition(frame, settings)
+		if OnPlaced then OnPlaced() end
 	end)
 end

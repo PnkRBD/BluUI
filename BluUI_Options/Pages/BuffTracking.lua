@@ -199,8 +199,12 @@ end
 
 local function StackAlert(board, alert)
 	alert.eye = UnlockEye
-	alert.position = { selfTag = alert.frame }
+	alert.position = { selfTag = alert.frame, matchWidth = true }
 	alert.build = function(db, Board, Refresh)
+		local function HasMatchedWidth()
+			return db.matchAnchorWidth and db.anchorFrame ~= ''
+		end
+
 		local page = Board(alert.title, 'The stack count as a number or as bars.')
 		page:AddSwitch('Show bars', function() return db.displayMode == 'BARS' end, function(value)
 			db.displayMode = value and 'BARS' or 'TEXT'
@@ -215,7 +219,7 @@ local function StackAlert(board, alert)
 			Color(db, 'Empty color', 'emptyColor', true),
 			Color(db, 'Border color', 'borderColor', true),
 			{ title = 'Bars', options = {
-				Option(db, 'Bar width', 'barWidth', { min = 30, max = 200, step = 1 }),
+				Option(db, 'Bar width', 'barWidth', { min = 30, max = 200, step = 1, disabled = HasMatchedWidth }),
 				Option(db, 'Bar height', 'barHeight', { min = 4, max = 50, step = 1 }),
 				Option(db, 'Bar spacing', 'barSpacing', { min = 0, max = 20, step = 1 }),
 				Option(db, 'Border thickness', 'borderThickness', { min = 0, max = 4, step = 1 }),

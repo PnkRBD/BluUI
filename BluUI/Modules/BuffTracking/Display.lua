@@ -161,7 +161,11 @@ function Display.NewTracker(config)
 	Anchor.Follow('BuffTracking.' .. key, function()
 		local settings = GetSettings()
 		return (settings.enabled or settings.showAnchor) and frame
-	end, GetSettings)
+	end, GetSettings, function()
+		if not GetSettings().matchAnchorWidth then return end
+		tracker.Style()
+		tracker.Update()
+	end)
 
 	-- self driven ones call Update themselves, they only tick when they ask for it
 	if config.interval or not config.selfDriven then
@@ -180,14 +184,25 @@ local function StackBar(frame)
 	return bar
 end
 
-local function StyleBar(bar, settings, left)
+-- where a bar starts and how wide it is. matched ones split the room they get, down to the pixel
+local function BarSlot(settings, index, count, matchedWidth)
+	if not matchedWidth then
+		return Pixel.Scale((index - 1) * (settings.barWidth + settings.barSpacing)), Pixel.Scale(settings.barWidth)
+	end
+	local gap = Pixel.Scale(settings.barSpacing)
+	local share = (matchedWidth + gap) / count
+	local left = Pixel.Snap((index - 1) * share)
+	return left, Pixel.Snap(index * share) - gap - left
+end
+
+local function StyleBar(bar, settings, left, width)
 	local thickness, border, empty = settings.borderThickness, settings.borderColor, settings.emptyColor
 	local inset = Pixel.Scale(thickness)
 
 	bar.fill:SetTexture(BUI.GetGlobalTexture())
-	bar:SnapSize(settings.barWidth, settings.barHeight)
+	bar:SetSize(width, Pixel.Scale(settings.barHeight))
 	bar:ClearAllPoints()
-	bar:SetPoint('LEFT', Pixel.Scale(left), 0)
+	bar:SetPoint('LEFT', left, 0)
 	for _, texture in ipairs({ bar.empty, bar.fill }) do
 		texture:SetPoint('TOPLEFT', inset, -inset)
 		texture:SetPoint('BOTTOMRIGHT', -inset, inset)
@@ -306,12 +321,14 @@ function Display.CreateTracker(config)
 	local function StyleOwn(settings, asBars)
 		layout = 'own'
 		text:SetShown(not asBars)
+		local matchedWidth = Anchor.GetAnchorWidth(frame, settings)
 		for index, bar in ipairs(bars) do
 			bar:SetShown(asBars)
-			StyleBar(bar, settings, (index - 1) * (settings.barWidth + settings.barSpacing))
+			StyleBar(bar, settings, BarSlot(settings, index, #bars, matchedWidth))
 		end
 		if asBars then
-			frame:SnapSize(#bars * settings.barWidth + (#bars - 1) * settings.barSpacing, settings.barHeight)
+			local width = matchedWidth or Pixel.Scale(#bars * settings.barWidth + (#bars - 1) * settings.barSpacing)
+			frame:SetSize(width, Pixel.Scale(settings.barHeight))
 		else
 			StyleText(text, settings)
 			frame:SnapSize(settings.textSize * 2)

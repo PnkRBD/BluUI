@@ -795,6 +795,7 @@ BUI.Defaults = {
 			barWidth = 80,
 			barHeight = 18,
 			barSpacing = 4,
+			matchAnchorWidth = false,
 			borderThickness = 1,
 			textSize = 20,
 			font = BUI.C.GLOBAL_OPTION,
