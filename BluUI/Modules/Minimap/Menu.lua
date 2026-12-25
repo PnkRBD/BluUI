@@ -8,12 +8,11 @@ local Client = BUI.BUILibClient
 local LibMedia = Client.GetLibMedia
 local Widget = Client.Widget
 
-local MENU_WIDTH = 260
-local EDGE_PAD = 6
-local ZONE_HEIGHT = 28
-local RULE_GAP = 6
-local ROW = { height = 28, pad = 12, font = 12, hint = 11, icon = 15, arrow = 8, dot = 5 }
-local LIST = { width = 220, gap = 4 }
+-- same sizes as the friends and guild lists, they open right next to it
+local MENU = { width = 232, title = 28, bottom = 6 }
+local RULE = { inset = 8, gap = 4 }
+local ROW = { height = 20, pad = 10, font = 11, hint = 10, icon = 13, arrow = 8, dot = 5, sideAlpha = 0.8 }
+local LIST = { width = 208, gap = 4 }
 
 local HUNTER_TRACKING_SUBTYPE = 1
 local TOWNSFOLK_TRACKING_SUBTYPE = 2
@@ -42,21 +41,31 @@ local function CreateRow(label)
 	row.label:SetJustifyH('LEFT')
 	row.hint = row:CreateFontString(nil, 'OVERLAY')
 	row.hint:SetJustifyH('RIGHT')
+	row.hint:SetAlpha(ROW.sideAlpha)
 	return row
 end
 
 local function PaintRow(row)
 	row.hover:SetColorTexture(BUI.ThemeColor('skinLine'))
 	PaintText(row.label, 'skinText', ROW.font)
-	PaintText(row.hint, 'skinLabel', ROW.hint)
+	PaintText(row.hint, 'skinText', ROW.hint)
 	row.label:SetText(row.text)
 end
 
-local function PlaceAcross(region, y)
-	local inset = Pixel.PixelSize(1)
+local function PlaceAcross(region, y, inset)
 	region:ClearAllPoints()
 	region:SetPoint('TOPLEFT', inset, Pixel.Scale(-y))
 	region:SetPoint('TOPRIGHT', -inset, Pixel.Scale(-y))
+end
+
+local function PlaceRow(row, y)
+	PlaceAcross(row, y, Pixel.PixelSize(1))
+	return y + ROW.height
+end
+
+local function PlaceRule(rule, y)
+	PlaceAcross(rule, y, Pixel.Scale(RULE.inset))
+	return y + 1 + RULE.gap
 end
 
 local function DisplayName(name)
@@ -105,7 +114,7 @@ local function OpenList(row)
 	local lines = {}
 	for index, item in ipairs(row.items) do
 		lines[index] = {
-			text = item.icon and ('|T%s:14:14:0:0|t  %s'):format(item.icon, item.name) or item.name,
+			text = item.icon and ('|T%s:%d:%d:0:0|t  %s'):format(item.icon, ROW.icon, ROW.icon, item.name) or item.name,
 			checked = IsTracking(item),
 			callback = function(line)
 				line.checked = not line.checked
@@ -122,6 +131,8 @@ local function OpenList(row)
 		relPt = opensLeft and 'TOPLEFT' or 'TOPRIGHT',
 		offsetX = opensLeft and -LIST.gap or LIST.gap, offsetY = 0,
 		surface = 'defaultBackground',
+		rowHeight = ROW.height,
+		textSize = ROW.font,
 	})
 end
 
@@ -133,6 +144,7 @@ local function CreateTrackingRow(label)
 	row.arrow:SetRotation(math.pi / 2)
 	row.arrow:SetSize(Pixel.Scale(ROW.arrow), Pixel.Scale(ROW.arrow))
 	row.arrow:SetPoint('RIGHT', -Pixel.Scale(ROW.pad), 0)
+	row.arrow:SetAlpha(ROW.sideAlpha)
 	row.hint:SetPoint('RIGHT', row.arrow, 'LEFT', -Pixel.Scale(6), 0)
 	row:SetScript('OnClick', OpenList)
 	return row
@@ -145,7 +157,7 @@ local function CreateToolRow(tool)
 	row.icon:SetSize(Pixel.Scale(ROW.icon), Pixel.Scale(ROW.icon))
 	row.icon:SetPoint('LEFT', Pixel.Scale(ROW.pad), 0)
 	if tool.texture then Widget.SetGlyph(row.icon, tool.texture) end
-	row.label:SetPoint('LEFT', row.icon, 'RIGHT', Pixel.Scale(9), 0)
+	row.label:SetPoint('LEFT', row.icon, 'RIGHT', Pixel.Scale(7), 0)
 	row.hint:SetPoint('RIGHT', -Pixel.Scale(ROW.pad), 0)
 	row:SetScript('OnClick', function()
 		if tool.Run then tool.Run() end
@@ -190,12 +202,13 @@ end
 local function Repaint()
 	menu.fill:SetVertexColor(BUI.Premade.Look.DefaultBackground())
 	menu.edge:SetVertexColor(BUI.ThemeColor('skinBorder'))
-	menu.rule:SetColorTexture(BUI.ThemeColor('skinBorder'))
-	PaintText(menu.zone, 'skinLabel', 11)
+	menu.titleRule:SetColorTexture(BUI.ThemeColor('skinBorder'))
+	menu.toolRule:SetColorTexture(BUI.ThemeColor('skinBorder'))
+	PaintText(menu.zone, 'skinTitle', 12)
 
 	for _, row in ipairs({ trackingRow, worldRow }) do
 		PaintRow(row)
-		row.arrow:SetVertexColor(BUI.ThemeColor('skinLabel'))
+		row.arrow:SetVertexColor(BUI.ThemeColor('skinText'))
 	end
 	for _, row in ipairs(toolRows) do
 		PaintRow(row)
@@ -205,24 +218,19 @@ local function Repaint()
 end
 
 local function LayoutRows()
-	local y = EDGE_PAD + ZONE_HEIGHT
+	local y = PlaceRule(menu.titleRule, MENU.title)
 	trackingRow.items, worldRow.items = CollectTracking()
 	for _, row in ipairs({ trackingRow, worldRow }) do
 		row:SetShown(#row.items > 0)
 		if row:IsShown() then
 			ShowSummary(row)
-			PlaceAcross(row, y)
-			y = y + ROW.height
+			y = PlaceRow(row, y)
 		end
 	end
 
-	PlaceAcross(menu.rule, y + RULE_GAP)
-	y = y + RULE_GAP * 2
-	for _, row in ipairs(toolRows) do
-		PlaceAcross(row, y)
-		y = y + ROW.height
-	end
-	menu:SetHeight(Pixel.Scale(y + EDGE_PAD))
+	y = PlaceRule(menu.toolRule, y + RULE.gap)
+	for _, row in ipairs(toolRows) do y = PlaceRow(row, y) end
+	menu:SetHeight(Pixel.Scale(y + MENU.bottom))
 end
 
 local function ShowAtCursor()
@@ -260,10 +268,16 @@ local function CloseOnOutsideClick()
 	menu:SetScript('OnHide', function() BUI.Events:UnregisterAll('Minimap.Menu') end)
 end
 
+local function CreateRule()
+	local rule = menu:CreateTexture(nil, 'ARTWORK')
+	rule:SetHeight(Pixel.PixelSize(1))
+	return rule
+end
+
 local function CreateMenu()
 	menu = CreateFrame('Frame', 'BUI_MinimapMenu', UIParent)
 	menu.fill, menu.edge = Widget.DrawSquareShape(menu, { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, 'BACKGROUND', 0, Pixel.PixelSize(1))
-	menu:SetWidth(Pixel.Scale(MENU_WIDTH))
+	menu:SetWidth(Pixel.Scale(MENU.width))
 	menu:SetFrameStrata('DIALOG')
 	menu:SetFrameLevel(100)
 	menu:SetClampedToScreen(true)
@@ -272,14 +286,13 @@ local function CreateMenu()
 	table.insert(UISpecialFrames, 'BUI_MinimapMenu')
 
 	menu.zone = menu:CreateFontString(nil, 'OVERLAY')
-	menu.zone:SetPoint('TOPLEFT', Pixel.Scale(ROW.pad), Pixel.Scale(-EDGE_PAD * 2))
-	menu.zone:SetWidth(Pixel.Scale(MENU_WIDTH - ROW.pad * 2))
+	menu.zone:SetPoint('TOPLEFT', Pixel.Scale(ROW.pad), Pixel.Scale(-8))
+	menu.zone:SetWidth(Pixel.Scale(MENU.width - ROW.pad * 2))
 	menu.zone:SetJustifyH('LEFT')
 	menu.zone:SetWordWrap(false)
 
-	menu.rule = menu:CreateTexture(nil, 'ARTWORK')
-	menu.rule:SetHeight(Pixel.PixelSize(1))
-
+	menu.titleRule = CreateRule()
+	menu.toolRule = CreateRule()
 	trackingRow = CreateTrackingRow('Tracking')
 	worldRow = CreateTrackingRow('World & Townsfolk')
 	CreateToolRows()

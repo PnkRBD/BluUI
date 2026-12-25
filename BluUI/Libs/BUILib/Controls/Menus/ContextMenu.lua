@@ -242,7 +242,7 @@ local function AddRow(item, y, size)
 	BUILib.WriteFont(row.sub, look.font, 11, '')
 	row.text:SetPoint('LEFT', size.textLeft, 0)
 	row.text:SetPoint('RIGHT', -size.textRight, 0)
-	BUILib.WriteSample(row.text, item.text, 12, item.fontPath, look.font)
+	BUILib.WriteSample(row.text, item.text, size.textSize, item.fontPath, look.font)
 	row.text:SetTextColor(unpack(item.disabled and look.disabled or item.color or look.text))
 	row.sub:SetTextColor(unpack(item.disabled and look.disabled or look.muted))
 
@@ -292,7 +292,7 @@ local function AddItems(items, size)
 end
 
 local function Measure(items, options)
-	local rowHeight = options.compact and ROW.compact or ROW.height
+	local rowHeight = options.rowHeight or options.compact and ROW.compact or ROW.height
 	local height = PADDING * 2
 	local hasIcons, hasMarks, hasRemove
 
@@ -321,6 +321,7 @@ local function Measure(items, options)
 		height = height,
 		visibleHeight = visibleHeight,
 		rowHeight = rowHeight,
+		textSize = options.textSize or 12,
 		trackSpace = trackSpace,
 		innerWidth = width - PADDING * 2 - trackSpace,
 		textLeft = ROW.inset + (hasIcons and ROW.iconColumn or 0),
