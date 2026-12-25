@@ -13,8 +13,9 @@ local MENU_WIDTH = 150
 local SHOW_WIDTH = 90
 local WHERE_WIDTH = 128
 local OFFSET = 100
+local SPOT_RANGE = { x = 1500, y = 1000 }
 
-local PREVIEW = { height = 224, inset = 18, gap = 28, label = 24, outline = 5, dim = 0.45, hoverAlpha = 0.5 }
+local PREVIEW = { inset = 18, gap = 28, label = 24, outline = 5, dim = 0.45, hoverAlpha = 0.5 }
 -- how much of the preview each one gets, stays put no matter what's in it
 local SHARES = { player = 0.38, npc = 0.33, item = 0.29 }
 local PREVIEW_ART = { file = 'Interface\\AddOns\\BluUI\\Media\\Textures\\library_blur.tga' }
@@ -44,11 +45,13 @@ local SHOW_CHOICES = {
 	{ value = 'never', text = 'Hide' },
 }
 local WORLD_CHOICES = {
-	{ value = 'default', text = 'Game default' },
+	{ value = 'default', text = 'Default spot' },
 	{ value = 'cursor', text = 'At the cursor' },
 	{ value = 'cursorLeft', text = 'Left of cursor' },
 	{ value = 'cursorRight', text = 'Right of cursor' },
 }
+local SPOT_CHOICES = CopyTable(Kit.SPOTS)
+table.insert(SPOT_CHOICES, 1, { value = 'game', text = 'Same as the game' })
 local WHERE_CHOICES = CopyTable(WORLD_CHOICES)
 table.insert(WHERE_CHOICES, { value = 'beside', text = 'Next to it' })
 local PLACES = {
@@ -75,7 +78,7 @@ local WHITE = { 1, 1, 1 }
 
 local selected = 'look'
 local picked = 'player'
-local rail, preview
+local rail, preview, test
 
 local function Settings()
 	return BUI.GetDB().skinning.tooltipSettings
@@ -177,6 +180,36 @@ local function ContentGroups(ui, parent, width)
 	return groups
 end
 
+local function MoveTest()
+	Tooltip.MoveSpot()
+	if test then Tooltip.HangTest(test.tip) end
+end
+
+-- a new spot starts from zero
+local function SpotOption(settings)
+	local option = Option(settings, 'Spot', 'defaultSpot', { entries = SPOT_CHOICES, width = MENU_WIDTH })
+	local Set = option.set
+	option.set = function(value)
+		if value ~= settings.defaultSpot then settings.spotX, settings.spotY = 0, 0 end
+		Set(value)
+	end
+	return option
+end
+
+local function SpotGroup(ui, parent, width, settings)
+	local isGame = { disabled = function() return settings.defaultSpot == 'game' end }
+	local board = Group(ui, parent, width, 'Default spot', {})
+	board:AddTools('All tooltips', 'Where they go, unless you picked something else below', {
+		Kit.Position({
+			SpotOption(settings),
+			Kit.Pixels(Range(settings, 'Left or right', 'spotX', -SPOT_RANGE.x, SPOT_RANGE.x, isGame)),
+			Kit.Pixels(Range(settings, 'Up or down', 'spotY', -SPOT_RANGE.y, SPOT_RANGE.y, isGame)),
+		}),
+		Kit.Eye('Show a test tooltip, drag it where you want them', function() return test ~= nil and test.tip:IsShown() end, function(value) test:SetShown(value) end),
+	}, MoveTest)
+	return board
+end
+
 local function AnchorGroups(ui, parent, width)
 	local settings = Settings()
 	local board = Group(ui, parent, width, 'Out of combat and in combat', {})
@@ -193,6 +226,7 @@ local function AnchorGroups(ui, parent, width)
 		})
 	end
 	return {
+		SpotGroup(ui, parent, width, settings),
 		board,
 		Group(ui, parent, width, 'Distance from the cursor', {
 			{ Range(settings, 'Left or right', 'cursorOffsetX', -OFFSET, OFFSET), Range(settings, 'Up or down', 'cursorOffsetY', -OFFSET, OFFSET) },
@@ -429,12 +463,18 @@ function Sample:Measure(settings, scale)
 end
 
 function Sample:DrawText(settings)
-	local _, height = self:WriteLines(settings)
+	local width, height = self:WriteLines(settings)
 	for index = #self.content.lines + 1, #self.lines do
 		self.lines[index].left:Hide()
 		self.lines[index].right:Hide()
 	end
-	self.tip:SetSize(self.width, height)
+	self.tip:SetSize(self.width or width, height)
+end
+
+function Sample:Draw(settings)
+	self:DrawText(settings)
+	self:DrawBox(settings)
+	self:DrawCorner()
 end
 
 -- only Content has one picked, the other pages change all three
@@ -456,24 +496,29 @@ local function PickSample(key)
 	rail:Select('content')
 end
 
+local function NewTip(parent, key)
+	local tip = CreateFrame('Frame', nil, parent, 'BackdropTemplate')
+	local sample = Mixin({ key = key, tip = tip, lines = {} }, Sample)
+	local corner = Tooltip.CORNER_ICON
+	sample.corner = tip:CreateTexture(nil, 'OVERLAY', nil, 7)
+	sample.corner:SetSize(corner.size, corner.size)
+	sample.corner:SetPoint('TOPLEFT', -corner.out, corner.out)
+	sample.cornerEdge = tip:CreateTexture(nil, 'OVERLAY', nil, 6)
+	sample.cornerEdge:SetColorTexture(0, 0, 0, 1)
+	return sample
+end
+
 local function BuildSample(stage, ui, key)
 	local frame = CreateFrame('Button', nil, stage)
-	local sample = Mixin({ key = key, frame = frame, lines = {} }, Sample)
+	local sample = NewTip(frame, key)
+	sample.frame = frame
 	sample.label = ui.Shadowed(frame, SAMPLE_NAMES[key], 12)
 	sample.label:SetPoint('TOP')
 
-	sample.tip = CreateFrame('Frame', nil, frame, 'BackdropTemplate')
 	sample.outline = CreateFrame('Frame', nil, frame, 'BackdropTemplate')
 	sample.outline:SetPoint('TOPLEFT', sample.tip, -PREVIEW.outline, PREVIEW.outline)
 	sample.outline:SetPoint('BOTTOMRIGHT', sample.tip, PREVIEW.outline, -PREVIEW.outline)
 	Pixel.SetTemplate(sample.outline, 0, 0, 0, 0, 1, 1, 1, 1, 1)
-
-	local corner = Tooltip.CORNER_ICON
-	sample.corner = sample.tip:CreateTexture(nil, 'OVERLAY', nil, 7)
-	sample.corner:SetSize(corner.size, corner.size)
-	sample.corner:SetPoint('TOPLEFT', -corner.out, corner.out)
-	sample.cornerEdge = sample.tip:CreateTexture(nil, 'OVERLAY', nil, 6)
-	sample.cornerEdge:SetColorTexture(0, 0, 0, 1)
 
 	frame:SetScript('OnEnter', function() sample:PaintPicked() end)
 	frame:SetScript('OnLeave', function() sample:PaintPicked() end)
@@ -491,7 +536,7 @@ end
 -- text that doesn't fit shrinks in all three, so they still match
 function Preview:Fit(settings)
 	local room = self.width - PREVIEW.inset * 2 - PREVIEW.gap * (#self.samples - 1)
-	local roomDown = PREVIEW.height - PREVIEW.inset * 2 - PREVIEW.label
+	local roomDown = self.height - PREVIEW.inset * 2 - PREVIEW.label
 	local scale = settings.scale / 100
 	local boxScale = math.min(1, scale)
 	-- text isn't exactly as wide at another scale, so the second round checks the first
@@ -523,19 +568,55 @@ function Preview:Refresh()
 	}, ' ')
 	if self.look ~= look then self:Fit(settings) end
 	self.look = look
-	for _, sample in ipairs(self.samples) do
-		sample:DrawText(settings)
-		sample:DrawBox(settings)
-		sample:DrawCorner()
-	end
+	for _, sample in ipairs(self.samples) do sample:Draw(settings) end
 	self:PaintPicked()
+	test:Refresh()
+end
+
+-- a pretend one on the screen, drag it where the real ones should go
+local Test = {}
+
+function Test:Refresh()
+	if not self.tip:IsShown() then return end
+	local settings = Settings()
+	self.tip:SetScale(settings.scale / 100)
+	local pixel = Pixel.PixelSizeFor(self.tip, 1)
+	self.tip:SetClampRectInsets(-pixel, pixel, pixel, -pixel)
+	self:Draw(settings)
+end
+
+function Test:SetShown(isShown)
+	self.tip:SetShown(isShown)
+	Tooltip.HangTest(self.tip)
+	self:Refresh()
+end
+
+local function BuildTest()
+	test = Mixin(NewTip(UIParent, 'player'), Test)
+	local tip = test.tip
+	tip:SetFrameStrata('TOOLTIP')
+	tip:Hide()
+	BUI.Dragging.MakeDraggable(tip, {
+		wholePixels = true, clamp = true, keepPlacement = true,
+		showHint = true, hintText = 'Drag it, right-click when you are done',
+		onPositionChanged = function()
+			Tooltip.SaveSpot(tip)
+			Tooltip.HangTest(tip)
+			Kit.Repaint()
+		end,
+		onRightClick = function()
+			tip:Hide()
+			Kit.Repaint()
+		end,
+	})
 end
 
 local function BuildPreview(card, ui)
 	local stage = CreateFrame('Frame', nil, card)
 	stage:SetAllPoints()
 	stage:SetClipsChildren(true)
-	preview = Mixin({ stage = stage, width = card:GetWidth(), samples = {} }, Preview)
+	if not test then BuildTest() end
+	preview = Mixin({ stage = stage, width = card:GetWidth(), height = card:GetHeight(), samples = {} }, Preview)
 	for index, key in ipairs(SAMPLES) do preview.samples[index] = BuildSample(stage, ui, key) end
 	ui.Bind(stage, RefreshPreview)
 	-- a font that wasn't loaded yet measures wrong, so look again every time it opens
@@ -562,7 +643,7 @@ local function BuildPage(pageFrame)
 				if not value then BUI.SkinningPage.ConfirmReload(skin) end
 			end,
 		} },
-		preview = { height = PREVIEW.height, art = PREVIEW_ART, build = BuildPreview },
+		preview = { art = PREVIEW_ART, build = BuildPreview },
 		rail = { groups = RAIL_GROUPS, tall = true, selected = selected },
 		build = function(ui, _, parent, width, item) return PANES[item.id](ui, parent, width) end,
 	})
