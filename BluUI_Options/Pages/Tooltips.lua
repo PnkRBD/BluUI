@@ -23,7 +23,7 @@ local RAIL_GROUPS = {
 	{ title = 'Tooltips', items = {
 		{ id = 'look', label = 'Look', icon = 'palette' },
 		{ id = 'content', label = 'Content', icon = 'textbar' },
-		{ id = 'placement', label = 'Placement', icon = 'location' },
+		{ id = 'anchors', label = 'Anchors', icon = 'location' },
 	} },
 }
 
@@ -186,7 +186,7 @@ local function ContentGroups(ui, parent, width)
 	return groups
 end
 
-local function PlacementGroups(ui, parent, width)
+local function AnchorGroups(ui, parent, width)
 	local settings = Settings()
 	local board = Group(ui, parent, width, 'Out of combat and in combat', {})
 	for _, place in ipairs(PLACES) do
@@ -209,7 +209,7 @@ local function PlacementGroups(ui, parent, width)
 	}
 end
 
-local PANES = { look = LookGroups, content = ContentGroups, placement = PlacementGroups }
+local PANES = { look = LookGroups, content = ContentGroups, anchors = AnchorGroups }
 
 local function Colored(text, color)
 	return CreateColor(color[1], color[2], color[3]):WrapTextInColorCode(text)
@@ -496,7 +496,7 @@ local function BuildPage(pageFrame)
 		plain = true,
 		title = 'Tooltips',
 		placeholder = 'Search tooltip settings...',
-		tabs = { 'look', 'content', 'placement' },
+		tabs = { 'look', 'content', 'anchors' },
 		disabled = function() return not Skin.IsSkinEnabled(SKIN_ID) end,
 		tools = { {
 			icon = 'enable',
