@@ -54,6 +54,10 @@ function DamageMeter.BuildLines(frame, around, layer)
 	return lines
 end
 
+function DamageMeter.SizeLines(lines, pixels)
+	for index, edge in ipairs(EDGES) do edge.Thin(lines[index], pixels) end
+end
+
 function DamageMeter.BuildBox(frame)
 	local box = { fill = frame:CreateTexture(nil, 'BACKGROUND'), lines = DamageMeter.BuildLines(frame, frame, 'BORDER') }
 	box.fill:SetAllPoints()
@@ -459,9 +463,10 @@ end
 function Window:Draw()
 	local settings = self:Settings()
 	local entries, most, gameTotal = self:Entries()
-	-- the total bar takes the first row
-	local above = settings.totalBar and #entries > 0 and 1 or 0
-	local count = self:VisibleRows() - above
+	-- the total bar takes a row too, before the first one or after the last
+	local hasTotal = settings.totalBar and #entries > 0
+	local above = hasTotal and not settings.totalLast and 1 or 0
+	local count = self:VisibleRows() - (hasTotal and 1 or 0)
 	self.scroll = math.clamp(self.scroll, 0, math.max(#entries - count, 0))
 	self:DrawTitle()
 	self:DrawTime()
@@ -471,17 +476,17 @@ function Window:Draw()
 	if self.placedKind ~= kind then self:PlaceColumns(kind) end
 	local total = settings.showShare and Fights.Total(kind, entries) or 0
 	local own = settings.alwaysMe and not self.player and OwnEntry(entries, self.scroll + count)
-	if above == 1 then self:FillTotal(self.rows[1] or self:BuildRow(1), Fights.Sum(kind, entries, gameTotal)) end
-	for position = 1, math.max(count, #self.rows - above) do
-		local slot, rank = position + above, self.scroll + position
-		if own and position == count then rank = own end
-		local entry = position <= count and entries[rank]
-		if entry then
-			self:FillRow(self.rows[slot] or self:BuildRow(slot), entry, rank, most, total)
-		elseif self.rows[slot] then
-			self.rows[slot]:Hide()
-		end
+	local shown = math.min(count, #entries)
+	for position = 1, shown do
+		local rank = position == count and own or self.scroll + position
+		self:FillRow(self:Row(position + above), entries[rank], rank, most, total)
 	end
+	local used = shown
+	if hasTotal then
+		used = used + 1
+		self:FillTotal(self:Row(above == 1 and 1 or used), Fights.Sum(kind, entries, gameTotal))
+	end
+	for slot = used + 1, #self.rows do self.rows[slot]:Hide() end
 	self:RefreshBreakdown()
 end
 

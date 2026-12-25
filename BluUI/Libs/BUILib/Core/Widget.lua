@@ -128,6 +128,8 @@ end
 -- everything in here is redone when the scale changes, that is what keeps the lines one pixel
 local hairlines = setmetatable({}, { __mode = 'k' })
 local pixelPoints = setmetatable({}, { __mode = 'k' })
+-- only the ones that aren't one pixel
+local thickness = setmetatable({}, { __mode = 'k' })
 
 function Widget.KeepHairline(region, Apply)
 	hairlines[region] = Apply
@@ -164,18 +166,20 @@ scaleWatcher:RegisterEvent('DISPLAY_SIZE_CHANGED')
 scaleWatcher:SetScript('OnEvent', Widget.RefreshHairlines)
 
 local function SetPixelHeight(region, pixel)
-	region:SetHeight(pixel)
+	region:SetHeight(pixel * (thickness[region] or 1))
 end
 
 local function SetPixelWidth(region, pixel)
-	region:SetWidth(pixel)
+	region:SetWidth(pixel * (thickness[region] or 1))
 end
 
-function Widget.HairlineHeight(region)
+function Widget.HairlineHeight(region, pixels)
+	thickness[region] = pixels
 	Widget.KeepHairline(region, SetPixelHeight)
 end
 
-function Widget.HairlineWidth(region)
+function Widget.HairlineWidth(region, pixels)
+	thickness[region] = pixels
 	Widget.KeepHairline(region, SetPixelWidth)
 end
 

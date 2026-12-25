@@ -20,7 +20,7 @@ local MENU_WIDTH = 150
 local SLIDER_WIDTH = 184
 
 -- more than three get too thin to see anything, the mouse wheel shows the rest
-local PREVIEW = { height = 232, inset = 16, window = 164, most = 3, mostReal = 12, apart = 24, captionY = 17 }
+local PREVIEW = { inset = 16, window = 164, most = 3, mostReal = 12, apart = 24, captionY = 17 }
 -- same cottage as the cursor page
 local PREVIEW_ART = { atlas = 'housing-dashboard-bg-empty', top = 0.15, shade = 0.85 }
 
@@ -55,7 +55,8 @@ local OUTLINES = {
 local KEEP, MIXED = 'keep', 'Different'
 
 local Kit = BUI.OptionsKit
-local Option, Toggle, Color = Kit.Option, Kit.Toggle, Kit.Color
+local Option, Toggle, Range, Menu, Color = Kit.Option, Kit.Toggle, Kit.Range, Kit.Menu, Kit.Color
+local Size, Letters, Cog = Kit.Size, Kit.Letters, Kit.Cog
 local DamageMeter = BUI.DamageMeter
 local Themes = DamageMeter.Themes
 local rail, preview
@@ -105,48 +106,48 @@ end
 
 -- reset goes back to what the theme ships with
 local function LookOption(label, key, extra)
-	extra = extra or {}
-	extra.default = function() return Themes.Shipped(look, key) end
-	return Option(look, label, key, extra)
+	local option = Option(look, label, key, extra)
+	option.default = function() return Themes.Shipped(look, key) end
+	return option
+end
+
+local function LookRange(label, key, min, max, extra)
+	return LookOption(label, key, Mixin({ min = min, max = max, step = 1, width = SLIDER_WIDTH }, extra or {}))
+end
+
+local function LookMenu(label, key, entries, extra)
+	return LookOption(label, key, Mixin({ entries = entries, width = MENU_WIDTH }, extra or {}))
 end
 
 local function LookColor(label, key, extra)
-	extra = extra or {}
-	extra.default = function()
+	local swatch = Color(look, label, key, extra)
+	swatch.default = function()
 		local color = Themes.Shipped(look, key)
 		return color[1], color[2], color[3], color[4] or 1
 	end
-	return Color(look, label, key, extra)
+	return swatch
 end
 
-local function Range(min, max, step, extra)
-	return Mixin({ min = min, max = max, step = step or 1, width = SLIDER_WIDTH }, extra or {})
-end
-
-local function Menu(entries, extra)
-	return Mixin({ entries = entries, width = MENU_WIDTH }, extra or {})
+-- the same as another setting until you change it
+local function LookFollows(label, key, followed, min, max, extra)
+	local option = LookRange(label, key, min, max, extra)
+	option.get = function() return look[key] or look[followed] end
+	option.default = function() return look[followed] end
+	return option
 end
 
 local function HasChatLook()
 	return DamageMeter.HasChatLook(picked)
 end
 
-local function FollowsNothing()
-	return Settings().followChat == 'off'
-end
-
-local function Group(ui, parent, width, title, rows)
-	local board = BUI.ResetBoard(ui, ui.Board(parent, width, { compact = true, title = title }))
-	for _, options in ipairs(rows) do Kit.AddRow(board, options, Apply) end
-	return board
+local function IsOff(key)
+	return function() return not look[key] end
 end
 
 local function ThemeOption()
 	local entries = {}
 	for index, theme in ipairs(Themes.LIST) do entries[index] = { value = theme.key, text = theme.name } end
 	return {
-		label = 'Theme',
-		tip = 'Each one keeps the changes you make to it',
 		entries = entries,
 		width = MENU_WIDTH,
 		get = function() return look.theme end,
@@ -159,7 +160,7 @@ end
 
 -- the chat's height while it matches that, moving the slider makes it your own
 local function TitleHeightOption()
-	local option = LookOption('Title height', 'titleHeight', Range(16, 40, 2))
+	local option = LookRange('Height', 'titleHeight', 16, 40, { step = 2 })
 	local Get, Set, Shipped = option.get, option.set, option.default
 	local function ChatHeight()
 		return IsOn() and DamageMeter.ChatTitleHeight(picked)
@@ -174,40 +175,39 @@ local function TitleHeightOption()
 end
 
 local function LookGroups(ui, parent, width)
-	local pictures = DamageMeter.PictureEntries()
-	return {
-		Group(ui, parent, width, 'Theme', {
-			{ ThemeOption() },
-			{
-				LookOption('Background opacity', 'opacity', Range(0, 100, 1, { disabled = HasChatLook })),
-				LookColor('Background color', 'fillColor', { opacity = false, disabled = HasChatLook }),
-			},
-			{
-				LookOption('Picture', 'picture', Menu(pictures, { tip = 'Sits behind the bars. Full bars cover it, unless the color behind them is see-through' })),
-				LookOption('Picture opacity', 'pictureOpacity', Range(5, 100, 1, { disabled = function() return look.picture == 'none' end })),
-			},
-			{ LookColor('Border color', 'borderColor', { disabled = HasChatLook }) },
-		}),
-	}
+	local board = Kit.Board(ui, parent, width, 'Look')
+	board:AddTools('Theme', 'Each one keeps the changes you make to it', {
+		LookColor('Background color', 'fillColor', { opacity = false, disabled = HasChatLook }),
+		LookColor('Border color', 'borderColor', { disabled = HasChatLook }),
+		ThemeOption(),
+		Cog('Theme', { LookRange('Background opacity', 'opacity', 0, 100, { disabled = HasChatLook }) }),
+	}, Apply)
+	board:AddTools('Picture', 'Sits behind the bars. Full bars cover it, unless the color behind them is see-through', {
+		LookMenu(nil, 'picture', DamageMeter.PictureEntries()),
+		Cog('Picture', { LookRange('Picture opacity', 'pictureOpacity', 5, 100, { disabled = function() return look.picture == 'none' end }) }),
+	}, Apply)
+	return { board }
 end
 
 local function TitleGroups(ui, parent, width)
-	return {
-		Group(ui, parent, width, 'Title bar', {
-			{ TitleHeightOption(), LookColor('Title bar color', 'titleColor', { disabled = HasChatLook }) },
-			{ LookOption('Title at the bottom', 'titleBottom'), LookOption('Fight time', 'showTime') },
-			{ LookOption('Title text size', 'titleSize', Range(8, 16)), LookColor('Title color', 'titleTextColor') },
+	local board = Kit.Board(ui, parent, width, 'Title bar')
+	board:AddTools('Title bar', 'How high it is, where it sits and its text', {
+		LookColor('Title bar color', 'titleColor', { disabled = HasChatLook }),
+		Size('Title bar', { TitleHeightOption() }),
+		Letters('Title bar', { LookRange('Text size', 'titleSize', 8, 16), LookColor('Text color', 'titleTextColor') }),
+		Cog('Title bar', { LookOption('At the bottom', 'titleBottom'), LookOption('Fight time', 'showTime') }),
+	}, Apply)
+	board:AddTools('Buttons', 'They show when you point at the window', {
+		Size('Buttons', { LookRange('Icon size', 'titleIcons', 8, 20, { step = 2 }) }),
+		Cog('Buttons', {
+			LookOption('Pick a fight', 'showFights'), LookOption('Clear', 'showClear'),
+			LookOption('Options', 'showCog'), LookOption('Lock', 'showLock'),
 		}),
-		Group(ui, parent, width, 'Buttons', {
-			{ LookOption('Icon size', 'titleIcons', Range(8, 20, 2)) },
-			{ LookOption('Pick a fight button', 'showFights'), LookOption('Clear button', 'showClear') },
-			{ LookOption('Options button', 'showCog'), LookOption('Lock button', 'showLock') },
-		}),
-	}
+	}, Apply)
+	return { board }
 end
 
 local function BarGroups(ui, parent, width)
-	local textures = BUI.BuildTextureDropdownItems(BUI.C.GLOBAL_OPTION)
 	local function HasFullBars()
 		return Themes.Of(look).behind == true
 	end
@@ -215,70 +215,82 @@ local function BarGroups(ui, parent, width)
 		local theme = Themes.Of(look)
 		return not theme.behind or theme.art ~= nil
 	end
-	local function IsOff(key)
-		return function() return not look[key] end
-	end
-	return {
-		Group(ui, parent, width, 'Size', {
-			{ LookOption('Bar height', 'rowHeight', Range(18, 40)), LookOption('Space between', 'rowGap', Range(0, 10)) },
-			{
-				LookOption('Line thickness', 'lineHeight', Range(1, 8, 1, { tip = 'Only for thin lines', disabled = HasFullBars })),
-				LookOption('Bar opacity', 'barOpacity', Range(10, 100)),
-			},
-			{
-				LookOption('Texture', 'texture', Menu(textures, { tip = 'Only for full bars', disabled = HasNoTexture })),
-				LookColor('Color behind the bar', 'trackColor'),
-			},
+
+	local board = Kit.Board(ui, parent, width, 'Bars')
+	board:AddTools('Bars', 'Their size, and which way they go', {
+		LookColor('Color behind the bar', 'trackColor'),
+		Size('Bars', {
+			LookRange('Height', 'rowHeight', 18, 40),
+			LookRange('Line thickness', 'lineHeight', 1, 8, { tip = 'Only for thin lines', disabled = HasFullBars }),
 		}),
-		Group(ui, parent, width, 'Colors', {
-			{
-				LookOption('Class colors', 'classBars'),
-				LookColor('Bar color', 'barColor', { opacity = false, disabled = function() return look.classBars end }),
-			},
-			{
-				LookOption('Total bar', 'totalBar', { tip = 'Everyone added up, before the first bar' }),
-				LookColor('Total bar color', 'totalColor', { opacity = false, disabled = IsOff('totalBar') }),
-			},
-			{ LookOption('Outline', 'edges', { tip = 'A thin line around every bar and icon' }), LookColor('Outline color', 'edgeColor', { disabled = IsOff('edges') }) },
+		Cog('Bars', {
+			LookMenu('Texture', 'texture', BUI.BuildTextureDropdownItems(BUI.C.GLOBAL_OPTION), { tip = 'Only for full bars', disabled = HasNoTexture }),
+			LookRange('Space between', 'rowGap', 0, 10),
+			LookOption('Fill from the right', 'fillFromRight'),
+			LookOption('First bar at the bottom', 'growUp'),
 		}),
-		Group(ui, parent, width, 'You', {
-			{ LookOption('Keep me on screen', 'alwaysMe', { tip = 'When you are too far down the list, the last row is you' }) },
-			{
-				LookOption('Different color for my bar', 'ownBar'),
-				LookColor('My bar color', 'ownColor', { opacity = false, disabled = IsOff('ownBar') }),
-			},
+	}, Apply)
+	board:AddTools('Class colors', 'Off, every bar gets the same color', {
+		LookColor('Bar color', 'barColor', { opacity = false, disabled = function() return look.classBars end }),
+		Cog('Class colors', { LookRange('Bar opacity', 'barOpacity', 10, 100) }),
+		LookOption(nil, 'classBars'),
+	}, Apply)
+	board:AddTools('My bar', 'Your own bar gets a different color', {
+		LookColor('My bar color', 'ownColor', { opacity = false, disabled = IsOff('ownBar') }),
+		Cog('My bar', {
+			LookFollows('Bar opacity', 'ownOpacity', 'barOpacity', 10, 100, { disabled = IsOff('ownBar') }),
+			LookOption('Keep me on screen', 'alwaysMe', { tip = 'When you are too far down the list, the last row is you' }),
 		}),
-		Group(ui, parent, width, 'Icons', {
-			{ LookOption('Icons', 'icons'), LookOption('Icon size, %', 'iconSize', Range(50, 130, 1, { disabled = IsOff('icons') })) },
+		LookOption(nil, 'ownBar'),
+	}, Apply)
+	board:AddTools('Total bar', 'Everyone added up', {
+		LookColor('Total bar color', 'totalColor', { opacity = false, disabled = IsOff('totalBar') }),
+		Cog('Total bar', {
+			LookFollows('Bar opacity', 'totalOpacity', 'barOpacity', 10, 100, { disabled = IsOff('totalBar') }),
+			LookOption('After the last bar', 'totalLast', { disabled = IsOff('totalBar') }),
 		}),
-		Group(ui, parent, width, 'Direction', {
-			{ LookOption('Fill from the right', 'fillFromRight'), LookOption('First bar at the bottom', 'growUp') },
-			{ LookOption('Slide to the new length', 'smooth') },
+		LookOption(nil, 'totalBar'),
+	}, Apply)
+	board:AddTools('Outline', 'A line around every bar', {
+		LookColor('Outline color', 'edgeColor', { disabled = IsOff('edges') }),
+		Cog('Outline', {
+			LookRange('Thickness', 'edgeSize', 1, 4, { disabled = IsOff('edges') }),
+			LookOption('Around the icons too', 'edgeIcons', { disabled = IsOff('edges') }),
 		}),
-	}
+		LookOption(nil, 'edges'),
+	}, Apply)
+	board:AddTools('Icons', 'The spec or spell of every bar', {
+		Size('Icons', { LookRange('Icon size, %', 'iconSize', 50, 130, { disabled = IsOff('icons') }) }),
+		Cog('Icons', { LookOption('On the right side', 'iconsRight', { disabled = IsOff('icons') }) }),
+		LookOption(nil, 'icons'),
+	}, Apply)
+	return { board }
 end
 
 local function TextGroups(ui, parent, width)
-	local fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
-	return {
-		Group(ui, parent, width, 'Font', {
-			{ LookOption('Font', 'font', Menu(fonts)), LookOption('Outline', 'outline', Menu(OUTLINES)) },
-			{ LookOption('Text size', 'textSize', Range(8, 18)), LookColor('Outline color', 'outlineColor', { opacity = false }) },
-			{ LookOption('Shadow when there is no outline', 'shadow', { disabled = function() return look.outline ~= '' end }) },
+	local board = Kit.Board(ui, parent, width, 'Text')
+	board:AddTools('Font', 'For the names, the numbers and the title', {
+		LookMenu(nil, 'font', BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)),
+		Letters('Font', { LookMenu('Outline', 'outline', OUTLINES), LookColor('Outline color', 'outlineColor', { opacity = false }) }),
+		Cog('Font', { LookOption('Shadow when there is no outline', 'shadow', { disabled = function() return look.outline ~= '' end }) }),
+	}, Apply)
+	board:AddTools('Names', nil, {
+		LookColor('Name color', 'nameColor', { disabled = function() return look.classNames end }),
+		Letters('Names', { LookRange('Text size', 'textSize', 8, 18) }),
+		Cog('Names', { LookOption('Class color', 'classNames'), LookOption('Rank number', 'ranks'), LookOption('Realm names', 'realms') }),
+	}, Apply)
+	board:AddTools('Numbers', 'The main one is what the list is sorted by', {
+		LookColor('Main number color', 'numberColor'),
+		LookColor('Other numbers color', 'smallNumberColor'),
+		Letters('Numbers', { LookFollows('Text size', 'numberSize', 'textSize', 8, 18) }),
+		Cog('Numbers', {
+			LookOption('Total', 'showAmount'),
+			LookOption('Per second', 'showRate'),
+			LookOption('Percent', 'showShare', { tip = 'Shows once the fight is over' }),
+			LookOption('One more digit', 'longNumbers', { tip = '81.3M instead of 81M' }),
 		}),
-		Group(ui, parent, width, 'Names', {
-			{ LookOption('Rank number', 'ranks'), LookOption('Realm names', 'realms') },
-			{ LookOption('Class colored names', 'classNames'), LookColor('Name color', 'nameColor', { disabled = function() return look.classNames end }) },
-		}),
-		Group(ui, parent, width, 'Numbers', {
-			{ LookOption('Total', 'showAmount'), LookOption('Per second', 'showRate') },
-			{
-				LookOption('Percent', 'showShare', { tip = 'Shows once the fight is over' }),
-				LookOption('One more digit', 'longNumbers', { tip = '81.3M instead of 81M' }),
-			},
-			{ LookColor('Main number color', 'numberColor'), LookColor('Other numbers color', 'smallNumberColor') },
-		}),
-	}
+	}, Apply)
+	return { board }
 end
 
 local function IndexesToChange()
@@ -300,19 +312,19 @@ local function SizeOption(label, side)
 		local width, height = DamageMeter.windows[index]:Size()
 		return math.round(side == 'width' and width or height)
 	end
-	return Range(limits[1], limits[2], 1, {
-		label = label,
+	return {
+		label = label, min = limits[1], max = limits[2], step = 1, width = SLIDER_WIDTH,
 		get = Current,
 		set = function(value)
 			if picked then DamageMeter.SetSize(picked, side, value) else DamageMeter.SetAllSizes(side, value) end
 		end,
 		disabled = IsDecided,
-	})
+	}
 end
 
 local function CountOption()
-	return Range(1, MOST_WINDOWS, 1, {
-		label = 'How many',
+	return {
+		label = 'How many', min = 1, max = MOST_WINDOWS, step = 1, width = SLIDER_WIDTH,
 		get = function() return #OpenIndexes() end,
 		set = function(count)
 			local open = DamageMeter.OpenWindows()
@@ -322,7 +334,7 @@ local function CountOption()
 			end
 			while #open > count do DamageMeter.CloseWindow(table.remove(open)) end
 		end,
-	})
+	}
 end
 
 local function ListOption(label, tip, Read, Write)
@@ -331,9 +343,8 @@ local function ListOption(label, tip, Read, Write)
 	for _, kinds in ipairs(Fights.KIND_GROUPS) do
 		for _, kind in ipairs(kinds) do table.insert(entries, { value = kind, text = Fights.KINDS[kind].name }) end
 	end
-	return Menu(entries, {
-		label = label,
-		tip = tip,
+	return {
+		label = label, tip = tip, entries = entries, width = MENU_WIDTH,
 		get = function()
 			local list
 			for _, index in ipairs(IndexesToChange()) do
@@ -347,7 +358,7 @@ local function ListOption(label, tip, Read, Write)
 			for _, index in ipairs(IndexesToChange()) do Write(Settings().windows[index], value ~= KEEP and value or nil) end
 		end,
 		default = function() return KEEP end,
-	})
+	}
 end
 
 local function RoleOption(label, role)
@@ -371,71 +382,67 @@ end
 
 local function WindowGroups(ui, parent, width)
 	local db = Settings()
-	return {
-		Group(ui, parent, width, 'When they show', {
-			{
-				Option(db, 'Show', 'show', Menu(SHOW)),
-				Option(db, 'Stay after combat', 'stayFor', Range(0, 60, 1, { tip = 'In seconds', disabled = function() return db.show ~= 'combat' end })),
-			},
-			{
-				Option(db, 'Lock in place', 'locked', { tip = 'Unlocked, drag a window to move it and pull any side to size it. Drop one on the side of another to link them' }),
-				Option(db, 'Click through', 'clickThrough', Menu(CLICKS_THROUGH, { tip = 'Clicks go to the game behind it, only while the windows are locked' })),
-			},
+	local board = Kit.Board(ui, parent, width, 'Windows')
+	board:AddTools('Windows', 'When they show, how big they are and how many you have', {
+		Menu(db, 'show', SHOW),
+		Size('Windows', { SizeOption('Width', 'width'), SizeOption('Height', 'height') }),
+		Cog('Windows', {
+			CountOption(),
+			Range(db, 'Extra rows', 'stretchRows', 1, 35, { tip = 'How many more you get when you pull the title up' }),
+			Range(db, 'Stay after combat', 'stayFor', 0, 60, { tip = 'In seconds', disabled = function() return db.show ~= 'combat' end }),
+			Option(db, 'Click through', 'clickThrough', { entries = CLICKS_THROUGH, width = MENU_WIDTH, tip = 'Clicks go to the game behind it, only while the windows are locked' }),
+			Toggle(db, 'Lock in place', 'locked', { tip = 'Unlocked, drag a window to move it and pull any side to size it. Drop one on the side of another to link them' }),
 		}),
-		Group(ui, parent, width, 'Windows', {
-			{ CountOption(), Option(db, 'Extra rows', 'stretchRows', Range(1, 35, 1, { tip = 'How many more you get when you pull the title up' })) },
-			{ SizeOption('Width', 'width'), SizeOption('Height', 'height') },
+	}, Apply)
+	board:AddTools('Follow the chat', 'As big as the chat, mirrored also puts it on the other side of the screen. Pull an edge and the size is yours again', {
+		Menu(db, 'followChat', FOLLOW_CHAT),
+		Cog('Follow the chat', {
+			Option(db, 'Same background', 'chatLook', { disabled = function() return db.followChat == 'off' end }),
+			Option(db, 'Same title height', 'chatTitle', { disabled = function() return not HasChatLook() end }),
 		}),
-		Group(ui, parent, width, 'Chat', {
-			{
-				Option(db, 'Follow the chat', 'followChat', Menu(FOLLOW_CHAT, { tip = 'As big as the chat, mirrored also puts it on the other side of the screen. Pull an edge and the size is yours again' })),
-				Option(db, 'Same background', 'chatLook', { disabled = FollowsNothing }),
-			},
-			{ Option(db, 'Same title height', 'chatTitle', { disabled = function() return not HasChatLook() end }) },
+	}, Apply)
+	board:AddTools('Switch the list by itself', 'When your role changes or a boss is done', {
+		Cog('Switch the list by itself', {
+			RoleOption('As a tank', 'TANK'), RoleOption('As a healer', 'HEALER'), RoleOption('As damage', 'DAMAGER'),
+			BossOption('After a boss kill', 'afterKill'), BossOption('After a wipe', 'afterWipe'),
 		}),
-		Group(ui, parent, width, 'Switch the list by itself', {
-			{ RoleOption('As a tank', 'TANK'), RoleOption('As a healer', 'HEALER') },
-			{ RoleOption('As damage', 'DAMAGER'), BossOption('After a boss kill', 'afterKill') },
-			{ BossOption('After a wipe', 'afterWipe') },
-		}),
-	}
+	}, Apply)
+	return { board }
 end
 
 local function BehaviorGroups(ui, parent, width)
 	local db = Settings()
-	local function HasNoHover()
-		return not db.hover
-	end
-	return {
-		Group(ui, parent, width, 'While you fight', {
+	local hover = { disabled = function() return not db.hover end }
+	local live = { disabled = function() return not db.backToLive end }
+
+	local board = Kit.Board(ui, parent, width, 'Behavior')
+	board:AddTools('Update every', 'In seconds, lower is smoother but costs more', {
+		Range(db, nil, 'updateEvery', 0.1, 3, { step = 0.1 }),
+		-- this page is for all windows, so nobody keeps their own
+		Cog('Update every', { Toggle(db, 'Slide to the new length', 'smooth', { onChange = function() Themes.Forget({ 'smooth' }) end }) }),
+	}, Apply)
+	board:AddTools('Hover panel', 'Spells and targets when you point at a player', {
+		Cog('Hover panel', { Range(db, 'Spells in it', 'hoverSpells', 3, 20, hover), Range(db, 'Targets in it', 'hoverTargets', 0, 10, hover) }),
+		Toggle(db, nil, 'hover'),
+	}, Apply)
+	board:AddTools('Back to the live fight', 'What a new fight closes', {
+		Cog('Back to the live fight', { Toggle(db, 'Old fights', 'liveFights', live), Toggle(db, 'Spell lists', 'liveSpells', live) }),
+		Toggle(db, nil, 'backToLive'),
+	}, Apply)
+	board:AddTools('Clear by itself', 'When the meter starts over', {
+		Cog('Clear by itself', {
 			{
-				Option(db, 'Update every', 'updateEvery', Range(0.1, 3, 0.1, { tip = 'In seconds, lower is smoother but costs more' })),
-				Toggle(db, 'Back to the live fight', 'backToLive', { tip = 'A new fight closes old fights and spell lists' }),
+				label = 'New dungeon or raid',
+				get = function() return C_CVar.GetCVarBool(CLEAR_ON_ENTER) end,
+				set = function(value) C_CVar.SetCVar(CLEAR_ON_ENTER, value and '1' or '0') end,
 			},
+			Toggle(db, 'A key starts', 'clearOnKey'),
+			Toggle(db, 'A key or dungeon is done', 'clearOnFinish', { tip = 'The finished run is kept in the fight list, under the skull' }),
+			Toggle(db, 'You join a new group', 'clearOnGroup'),
+			Toggle(db, 'Ask before clearing', 'confirmClear', { tip = 'So a stray click on the clear button costs nothing' }),
 		}),
-		Group(ui, parent, width, 'Hover panel', {
-			{
-				Toggle(db, 'Hover panel', 'hover', { tip = 'Spells and targets when you point at a player' }),
-				Option(db, 'Spells in it', 'hoverSpells', Range(3, 20, 1, { disabled = HasNoHover })),
-			},
-			{ Option(db, 'Targets in it', 'hoverTargets', Range(0, 10, 1, { disabled = HasNoHover })) },
-		}),
-		Group(ui, parent, width, 'Clear by itself', {
-			{
-				{
-					label = 'New dungeon or raid',
-					get = function() return C_CVar.GetCVarBool(CLEAR_ON_ENTER) end,
-					set = function(value) C_CVar.SetCVar(CLEAR_ON_ENTER, value and '1' or '0') end,
-				},
-				Option(db, 'A key starts', 'clearOnKey'),
-			},
-			{
-				Option(db, 'A key or dungeon is done', 'clearOnFinish', { tip = 'The finished run is kept in the fight list, under the skull' }),
-				Option(db, 'You join a new group', 'clearOnGroup'),
-			},
-			{ Toggle(db, 'Ask before clearing', 'confirmClear', { tip = 'So a stray click on the clear button costs nothing' }) },
-		}),
-	}
+	}, Apply)
+	return { board }
 end
 
 local PANES = {
@@ -707,7 +714,7 @@ BUI.PageEngine.RegisterPage('damagemeter', {
 				{ icon = 'eye', tooltip = 'Play a test fight, in here and on your real windows', get = DamageMeter.IsTesting, set = DamageMeter.SetTesting },
 				{ icon = 'enable', get = IsOn, set = function(value) BUI.SetModuleEnabled('damageMeter', value) end },
 			},
-			preview = { height = PREVIEW.height, art = PREVIEW_ART, build = BuildPreview },
+			preview = { art = PREVIEW_ART, build = BuildPreview },
 			tabs = TAB_IDS,
 			rail = { groups = RAIL_GROUPS, tall = true },
 			build = function(ui, _, parent, width, item)
