@@ -370,7 +370,6 @@ local skin = Skin.Define('portalManager', {
 	name = 'Portal Manager',
 	description = 'Dungeon and raid portals beside the Character frame and the Premade Groups list.',
 	icon = 'Interface\\Icons\\Spell_Arcane_PortalDalaran',
-	newLook = true,
 	settings = {
 		{
 			label = "Show the party's keys",

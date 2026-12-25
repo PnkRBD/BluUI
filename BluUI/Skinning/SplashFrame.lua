@@ -13,7 +13,6 @@ local context = Skin.Define('splash', {
 	name = "What's New",
 	description = "The seasonal What's New splash: parchment and banner art replaced by the dark shell, the feature pictures kept as framed cards and a round portrait, library fonts and buttons.",
 	icon = 'Interface/Icons/INV_Misc_Note_06',
-	newLook = true,
 })
 local Keep, Button = context.Keep, context.Button
 

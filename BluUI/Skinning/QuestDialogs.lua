@@ -50,7 +50,6 @@ local context = Skin.Define('questdialogs', {
 	name = 'Quest Dialogs',
 	description = 'NPC quest offers, turn-ins, gossip menus, readable books and the quest offers on the Prey scouting map: dark shells, library style text and buttons, and framed reward icons. Only visible while talking to an NPC or reading an object, so there is no preview.',
 	icon = 'Interface/QuestFrame/UI-QuestLog-BookIcon',
-	newLook = true,
 })
 local Hook, Guard, Enabled, Once = context.Hook, context.Guard, context.Enabled, context.Once
 local Fade, FadeRegions, FadeKeys = context.Fade, context.FadeRegions, context.FadeKeys

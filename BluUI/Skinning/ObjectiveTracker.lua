@@ -123,7 +123,6 @@ local context = Skin.Define('objectivetracker', {
 	description = 'A dark panel behind the tracker, flat bars and square quest items.',
 	icon = 'Interface\\Icons\\INV_Misc_Book_07',
 	page = 'objectivetracker',
-	newLook = true,
 })
 local Enabled, Hook, Guard = context.Enabled, context.Hook, context.Guard
 Tracker.Enabled = Enabled

@@ -11,7 +11,6 @@ local context = Skin.Define('instanceabandon', {
 	name = 'Abandon Instance Vote',
 	description = 'The vote to abandon a dungeon, with a countdown by the title and a white timer line under it.',
 	icon = 'Interface/Icons/INV_Misc_Key_03',
-	newLook = true,
 })
 
 local countdown = Skin.Countdown(function() return InstanceAbandonPopup.timeleft end)

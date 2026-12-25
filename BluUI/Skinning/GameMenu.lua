@@ -11,7 +11,6 @@ local context = Skin.Define('gameMenu', {
 	name = 'Game Menu',
 	description = 'The Escape menu in the dark shell, with card buttons and a BluUI shortcut on top.',
 	icon = 'Interface/Icons/INV_Misc_Gear_01',
-	newLook = true,
 })
 local Fade, Card = context.Fade, context.Card
 

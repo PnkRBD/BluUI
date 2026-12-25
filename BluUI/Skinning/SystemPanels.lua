@@ -10,7 +10,6 @@ local context = Skin.Define('systempanels', {
 	name = 'Settings & Editors',
 	description = 'The game settings window, Edit Mode manager and dialogs, quick keybinding, macro editor and addon list: segmented tabs, left titles, library controls, flat sliders and clean list rows.',
 	icon = 'Interface/Icons/INV_Misc_Gear_01',
-	newLook = true,
 })
 local Hook, Enabled = context.Hook, context.Enabled
 local Fade, Refade, FadeRegions, FadeArt, FadeStates = context.Fade, context.Refade, context.FadeRegions, context.FadeArt, context.FadeStates

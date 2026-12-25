@@ -26,7 +26,6 @@ local context = Skin.Define('alerts', {
 	name = 'Alert Toasts',
 	description = 'Loot, money, achievement and other reward pop-ups in a dark card with a framed icon.',
 	icon = 'Interface/Icons/INV_Misc_Bag_10',
-	newLook = true,
 	unlock = {
 		tooltip = 'Unlock position. Drag the toast window, then click again to lock.',
 		get = function() return Skin.ToastAnchors.IsUnlocked('alerts') end,

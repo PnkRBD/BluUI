@@ -11,7 +11,6 @@ local context = Skin.Define('spellbook', {
 	name = 'Spellbook',
 	description = 'The spellbook, talents and specialization window: dark pages, framed spell icons, segmented category tabs, card rows for PvP talents, dimmed talent tree, loadout and hero talent dialogs.',
 	icon = 'Interface/Icons/INV_Misc_Book_09',
-	newLook = true,
 })
 local Hook = context.Hook
 local Fade, Refade, FadeRegions = context.Fade, context.Refade, context.FadeRegions

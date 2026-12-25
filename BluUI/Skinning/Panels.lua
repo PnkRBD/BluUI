@@ -210,7 +210,6 @@ local WINDOWS = {
 		icon = 'Interface/Icons/INV_Misc_Comb_01',
 		frames = { 'BarberShopFrame' },
 		fullscreen = true,
-		newLook = true,
 		extra = SkinBarberShop,
 	},
 	{
@@ -236,7 +235,6 @@ local WINDOWS = {
 		description = 'The guild tabard design window: card rows with page arrows for each part of the design.',
 		icon = 'Interface/Icons/INV_Shirt_GuildTabard_01',
 		frames = { 'TabardFrame' },
-		newLook = true,
 		extra = SkinTabard,
 	},
 	{

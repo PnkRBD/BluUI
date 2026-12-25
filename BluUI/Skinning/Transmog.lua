@@ -13,7 +13,6 @@ local context = Skin.Define('transmog', {
 	name = 'Transmogrify',
 	description = 'The transmogrifier at the vendor: outfit cards, framed slot icons around the model, item and set cards with a white edge on the applied look, and the appearance tabs on the library tab strip.',
 	icon = 'Interface/Icons/INV_Arcane_Orb',
-	newLook = true,
 })
 local Hook, Keep = context.Hook, context.Keep
 local Fade, FadeRegions, FadeKeys = context.Fade, context.FadeRegions, context.FadeKeys

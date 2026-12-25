@@ -287,6 +287,7 @@ local ENTRIES = {
 	{ label = 'Hide Rested Zzz', page = 'settings', tab = 12, panel = 'Interface' },
 	{ label = 'Hide Zone Text', page = 'settings', tab = 12, panel = 'Interface' },
 	{ label = 'Hide Error Msgs', page = 'settings', tab = 12, panel = 'Interface', keywords = 'error red text' },
+	{ label = 'Drag Blizzard windows', page = 'settings', tab = 3, panel = 'Skinning', keywords = 'move movable frames windows position reset remember' },
 	{ label = 'FPS preset', page = 'settings', tab = 13, panel = 'Graphics', keywords = 'fps cvar performance graphics vsync apply' },
 	{ label = 'FPS preset 2', page = 'settings', tab = 13, panel = 'Graphics', keywords = 'fps cvar performance graphics optimization lighter apply' },
 	{ label = 'Restore', page = 'settings', tab = 13, panel = 'Graphics', keywords = 'fps cvar restore original' },

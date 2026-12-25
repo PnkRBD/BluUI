@@ -50,6 +50,7 @@ local function VerticalLine(window, parent, role, x, inset)
 	line:SetPoint('TOPLEFT', x, -inset)
 	line:SetPoint('BOTTOMLEFT', x, inset)
 	Widget.HairlineWidth(line)
+	return line
 end
 
 local function RowIcon(row, x, art)
@@ -94,7 +95,7 @@ function Board:AddCaption(text, tip, buttons)
 	local line = kit.CaptionLine(caption, label)
 	if not buttons then
 		line:SetPoint('RIGHT', 0, -CAPTION.drop)
-		return caption
+		return caption, line
 	end
 
 	local leftmost
@@ -109,6 +110,22 @@ function Board:AddCaption(text, tip, buttons)
 		leftmost = button
 	end
 	line:SetPoint('RIGHT', leftmost, 'LEFT', -CAPTION.lineGap, 0)
+	return caption
+end
+
+-- one switch for everything under the heading, Count says how many of them are on
+function Board:AddSwitchCaption(text, get, set, Count)
+	local kit = self.kit
+	local caption, line = self:AddCaption(text)
+	local switch = kit.Switch(caption, get, set)
+	switch:SetPoint('RIGHT', -kit.ROW_INSET, -CAPTION.drop)
+	local count = kit.Text(caption, '', 11, 'text')
+	count:SetPoint('RIGHT', switch, 'LEFT', -CAPTION.lineGap, 0)
+	kit.Bind(caption, function()
+		local words = Count()
+		count:SetText(words)
+		line:SetPoint('RIGHT', words == '' and switch or count, 'LEFT', -CAPTION.lineGap, 0)
+	end)
 	return caption
 end
 
@@ -139,7 +156,7 @@ function Board:AddRow(name, sub, room, search)
 		Layout.RowTip(row, sub)
 		sub = nil
 	end
-	if not sub then row:SetHeight(self.compact and ROW.compact or ROW.height) end
+	if not sub then row:SetHeight(self.compact and self.compactRow or ROW.height) end
 
 	local title, subtitle = kit.RowTitle(row, name, sub, kit.ROW_INSET, room and (self.panelWidth - kit.ROW_INSET * 2 - room - CONTROL_GAP))
 	return row, title, subtitle
@@ -213,17 +230,16 @@ end
 -- two short settings on one row, line in the middle
 function Board:AddHalves()
 	local row = Section.AddRow(self, '')
-	row:SetHeight(ROW.compact)
+	row:SetHeight(self.compactRow)
 	local middle = math.floor(self.panelWidth / 2)
 
 	local left = CreateFrame('Frame', nil, row)
 	left:SetPoint('LEFT')
-	left:SetSize(middle, ROW.compact)
+	left:SetSize(middle, self.compactRow)
 	local right = CreateFrame('Frame', nil, row)
 	right:SetPoint('RIGHT')
-	right:SetSize(self.panelWidth - middle, ROW.compact)
-	VerticalLine(self.window, row, 'captionLine', middle, HALF_LINE_INSET)
-	return left, right
+	right:SetSize(self.panelWidth - middle, self.compactRow)
+	return left, right, VerticalLine(self.window, row, 'captionLine', middle, HALF_LINE_INSET)
 end
 
 -- a half goes into the row that's already there, the search has to find both
@@ -253,7 +269,7 @@ function Board:AddTools(name, sub, tools, after, icon)
 	if self.compact then
 		Layout.RowTip(row, sub)
 		sub = nil
-		row:SetHeight(ROW.compact)
+		row:SetHeight(self.compactRow)
 	end
 
 	local x = kit.ROW_INSET
@@ -968,7 +984,8 @@ Layout.ExtendKit(function(kit)
 		local board = setmetatable(kit.Section(parent, width, spec), Board)
 		board.compact = spec.compact
 		board.striped = spec.striped ~= false
-		board.dragRow = spec.dragRow or (spec.compact and ROW.compact or ROW.height)
+		board.compactRow = spec.compactRow or ROW.compact
+		board.dragRow = spec.dragRow or (spec.compact and board.compactRow or ROW.height)
 		board.bands = {}
 		return board
 	end

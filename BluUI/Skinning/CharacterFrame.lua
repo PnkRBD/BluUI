@@ -97,7 +97,6 @@ local context = Skin.Define('characterFrame', {
 	name = 'Character Frame',
 	description = 'Replaces the default character paperdoll with a dark sheet: item level, upgrade track, enchant and gem readouts beside each slot, and a sidebar with stats, titles and equipment sets.',
 	icon = 'Interface\\Icons\\INV_Chest_Plate03',
-	newLook = true,
 })
 
 local function HasOtherSheet()
