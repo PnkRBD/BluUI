@@ -8,6 +8,8 @@ local CAST_EVENTS = {
 	'UNIT_SPELLCAST_CHANNEL_START', 'UNIT_SPELLCAST_CHANNEL_STOP',
 }
 
+local LINE_WIDTH = 2
+
 local predictions = {}
 local active = {}
 
@@ -76,6 +78,20 @@ function PowerPrediction.Restyle(bar, texture, red, green, blue, alpha)
 	bar:SetStatusBarTexture(texture)
 	bar:GetStatusBarTexture():SetTexCoord(0.01, 0.99, 0.01, 0.99)
 	bar:SetStatusBarColor(red, green, blue, alpha)
+end
+
+-- only a line where you end up, the shaded part goes away
+function PowerPrediction.ShowAsLine(bar, isLine, ...)
+	local shade = bar:GetStatusBarTexture()
+	if not bar.line then
+		bar.line = bar:CreateTexture(nil, 'OVERLAY')
+		bar.line:SetWidth(BUI.Pixel.Scale(LINE_WIDTH))
+		bar.line:SetPoint('TOPLEFT', shade)
+		bar.line:SetPoint('BOTTOMLEFT', shade)
+	end
+	bar.line:SetColorTexture(...)
+	bar.line:SetShown(isLine)
+	if isLine then bar:SetStatusBarColor(0, 0, 0, 0) end
 end
 
 function PowerPrediction.Attach(parent, options)

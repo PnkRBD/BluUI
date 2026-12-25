@@ -16,9 +16,9 @@ local MANA = Enum.PowerType.Mana
 local EVENT_KEY = 'Power'
 
 local _, playerClass = UnitClass('player')
-local frame, text, box, barText, deficit, prediction
+local frame, text, box, barText, prediction
 -- all of these are set by Style
-local powerType, anchorWidth, lowPowerCurve
+local powerType, anchorWidth, lowPowerCurve, lowTextCurve
 local fillAlpha = 1
 -- what's on the bar now, nil makes the next event repaint
 local shownPower, shownMax
@@ -51,8 +51,8 @@ local function ShowValue(label, settings, power)
 	label:Show()
 end
 
-local function LowPowerColor()
-	return UnitPowerPercent('player', powerType, false, lowPowerCurve):GetRGB()
+local function LowPowerColor(curve)
+	return UnitPowerPercent('player', powerType, false, curve):GetRGB()
 end
 
 local function Update()
@@ -62,18 +62,19 @@ local function Update()
 	text:SetShown(not settings.barMode)
 	if not settings.barMode then
 		ShowValue(text, settings, power)
-		if lowPowerCurve then text:SetTextColor(LowPowerColor()) end
+		if lowPowerCurve then text:SetTextColor(LowPowerColor(lowPowerCurve)) end
 		return
 	end
 
 	box.bar:SetMinMaxValues(0, UnitPowerMax('player', powerType))
 	box.bar:SetValue(power)
 	if lowPowerCurve then
-		local red, green, blue = LowPowerColor()
+		local red, green, blue = LowPowerColor(lowPowerCurve)
 		box.bar:GetStatusBarTexture():SetVertexColor(red, green, blue, fillAlpha)
 	end
 	if settings.barHideText then return barText:Hide() end
 	ShowValue(barText, settings, power)
+	if lowTextCurve then barText:SetTextColor(LowPowerColor(lowTextCurve)) end
 end
 
 -- fires for every power you have, and also when nothing changed
@@ -99,6 +100,7 @@ local function StyleBarText(settings)
 	local x, y = Pixel.Scale(settings.barTextOffsetX), settings.barTextOffsetY
 	Pixel.ApplyFont(barText, settings.barTextSize, BUI.GetPowerFont())
 	barText:SetTextColor(ReadColor(settings, 'barTextColor'))
+	lowTextCurve = settings.lowPowerText and Shared.LowPowerCurve(settings, ReadColor(settings, 'barTextColor'))
 	barText:ClearAllPoints()
 	if settings.barTextAbove then
 		barText:SetPoint('BOTTOM', box, 'TOP', x, Pixel.Scale(2 + y))
@@ -107,31 +109,19 @@ local function StyleBarText(settings)
 	end
 end
 
--- the see through bar only has a background where it's empty, or the fill would sit on top of it
-local function StyleDeficit(settings)
-	local fill = box.bar:GetStatusBarTexture()
-	deficit:SetPoint('TOPLEFT', fill, 'TOPRIGHT')
-	deficit:SetPoint('BOTTOMLEFT', fill, 'BOTTOMRIGHT')
-	deficit:SetPoint('RIGHT')
-	deficit:SetColorTexture(ReadColor(settings, 'barBgColor'))
-	deficit:SetShown(settings.transparentBar)
-end
-
 local function StyleBar(settings)
 	local width, height = anchorWidth or Pixel.Scale(settings.barWidth), Pixel.Scale(settings.barHeight)
-	local isTransparent = settings.transparentBar
 	box:SetSize(width, height)
 	frame:SetSize(width, height)
 
-	local red, green, blue, alpha = ReadColor(settings, 'barBgColor')
-	local edge = Shared.StyleBar(box, settings, red, green, blue, isTransparent and 0 or alpha)
-	red, green, blue = BarColor(settings)
-	fillAlpha = isTransparent and settings.barFillOpacity / 100 or 1
+	local edge = Shared.StyleBar(box, settings, ReadColor(settings, 'barBgColor'))
+	local red, green, blue = BarColor(settings)
+	fillAlpha = Shared.FillAlpha(settings)
 	box.bar:SetStatusBarColor(red, green, blue, fillAlpha)
 	lowPowerCurve = Shared.LowPowerCurve(settings, red, green, blue)
 
 	Prediction.Restyle(prediction, BUI.GetGlobalTexture(), ReadColor(settings, 'predictionColor'))
-	StyleDeficit(settings)
+	Prediction.ShowAsLine(prediction, settings.predictionLine, ReadColor(settings, 'predictionColor'))
 	StyleBarText(settings)
 	Shared.StyleTicks(box, settings, edge)
 end
@@ -159,7 +149,6 @@ local function Build()
 	text:SetPoint('CENTER')
 	box = Shared.NewBar(frame)
 	box:SetPoint('CENTER')
-	deficit = box.bar:CreateTexture(nil, 'BACKGROUND')
 	barText = Shared.NewText(box, 150)
 	prediction = Prediction.Attach(box.bar, {
 		enabled = function() return GetDB().showPrediction end,

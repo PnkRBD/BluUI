@@ -19,8 +19,8 @@ local RAIL_GROUPS = {
 	} },
 	{ title = 'Blizzard', items = {
 		{ id = 'skinning', label = 'Skinning', icon = 'palette' },
-		{ id = 'interface', label = 'Interface', icon = 'eye' },
-		{ id = 'graphics', label = 'Graphics', icon = 'checker' },
+		{ id = 'interface', label = 'Interface', icon = 'apps' },
+		{ id = 'graphics', label = 'Graphics', icon = 'layout' },
 	} },
 	{ items = {
 		{ id = 'danger', label = 'Danger zone', icon = 'skull' },

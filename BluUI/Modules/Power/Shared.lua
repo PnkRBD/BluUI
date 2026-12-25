@@ -46,14 +46,32 @@ function Shared.NewText(parent, levels)
 	return text, overlay
 end
 
+function Shared.FillAlpha(settings)
+	return settings.transparentBar and settings.barFillOpacity / 100 or 1
+end
+
+-- a see through bar only has a background where it's empty, or the fill would sit on top of it
+local function StyleEmpty(box, isSeeThrough, ...)
+	local bar = box.bar
+	box.empty = box.empty or bar:CreateTexture(nil, 'BACKGROUND')
+	local fill = bar:GetStatusBarTexture()
+	box.empty:SetPoint('TOPLEFT', fill, 'TOPRIGHT')
+	box.empty:SetPoint('BOTTOMLEFT', fill, 'BOTTOMRIGHT')
+	box.empty:SetPoint('RIGHT')
+	box.empty:SetColorTexture(...)
+	box.empty:SetShown(isSeeThrough)
+end
+
 function Shared.StyleBar(box, settings, red, green, blue, alpha)
 	local size = Pixel.ClampBorder(settings.borderSize)
 	local edge = Pixel.Scale(size)
 	local border = settings.borderColor
-	Pixel.SetTemplate(box, red, green, blue, alpha, border[1], border[2], border[3], border[4], size)
+	local isSeeThrough = settings.transparentBar == true
+	Pixel.SetTemplate(box, red, green, blue, isSeeThrough and 0 or alpha, border[1], border[2], border[3], border[4], size)
 	box.bar:SetPoint('TOPLEFT', edge, -edge)
 	box.bar:SetPoint('BOTTOMRIGHT', -edge, edge)
 	box.bar:SetStatusBarTexture(BUI.GetGlobalTexture())
+	StyleEmpty(box, isSeeThrough, red, green, blue, alpha)
 	return edge
 end
 
@@ -61,8 +79,9 @@ function Shared.StyleTicks(box, settings, edge)
 	local bar = box.bar
 	local color = settings.tickMarkColor
 	local width, height = box:GetWidth() - edge * 2, box:GetHeight() - edge * 2
+	local marks = settings.showTicks and settings.tickMarks or {}
 	bar.ticks = bar.ticks or {}
-	for index, percent in ipairs(settings.tickMarks) do
+	for index, percent in ipairs(marks) do
 		local tick = bar.ticks[index] or bar:CreateTexture(nil, 'OVERLAY')
 		local offset = Pixel.Scale(width * percent / 100)
 		bar.ticks[index] = tick
@@ -72,7 +91,7 @@ function Shared.StyleTicks(box, settings, edge)
 		tick:SetPoint('BOTTOM', bar, 'BOTTOMLEFT', offset, 0)
 		tick:Show()
 	end
-	for index = #settings.tickMarks + 1, #bar.ticks do bar.ticks[index]:Hide() end
+	for index = #marks + 1, #bar.ticks do bar.ticks[index]:Hide() end
 end
 
 function Shared.MakeDraggable(frame, IsLocked, OnDrop, OnRightClick)

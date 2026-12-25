@@ -10,7 +10,9 @@ local ReadColor = Shared.ReadColor
 local SafeNum = BUI.Tools.SafeNum
 local Kit = BUI.OptionsKit
 local Setting, Option, Toggle, Color = Kit.Setting, Kit.Option, Kit.Toggle, Kit.Color
-local Range, Group = Kit.Range, Kit.Group
+local OnUnlessOff = Kit.OnUnlessOff
+local Size, Letters, Cog = Kit.Size, Kit.Letters, Kit.Cog
+local Range = Kit.Range
 
 local PAGE_WIDTH = 960
 local MENU_WIDTH = 150
@@ -20,15 +22,15 @@ local TEXT_OFFSET = 50
 local EVENT_KEY = 'Pages.PowerPreview'
 
 -- loose bars are the ones that aren't in the stack
-local PREVIEW = { height = 200, inset = 12, menu = 122, gap = 10, looseGap = 14, numberWidth = 120, hoverAlpha = 0.6 }
+local PREVIEW = { inset = 12, menu = 122, gap = 10, looseGap = 14, numberWidth = 120, hoverAlpha = 0.6 }
 local PREVIEW_ART = { file = 'Interface\\AddOns\\BluUI\\Media\\Textures\\cottage_blur.tga' }
 local PREVIEW_EVENTS = { 'UNIT_POWER_FREQUENT', 'UNIT_POWER_POINT_CHARGE', 'UNIT_MAXPOWER', 'UNIT_DISPLAYPOWER', 'UNIT_AURA' }
 
 local RAIL_GROUPS = {
 	{ title = 'Bars', items = {
-		{ id = 'primary', label = 'Primary', icon = 'drop' },
-		{ id = 'secondary', label = 'Secondary', icon = 'more' },
-		{ id = 'stacking', label = 'Stacking', icon = 'order' },
+		{ id = 'primary', label = 'Primary', icon = 'powerbar' },
+		{ id = 'secondary', label = 'Secondary', icon = 'pips' },
+		{ id = 'stacking', label = 'Stacking', icon = 'stack' },
 	} },
 }
 local PANE_OF = { primary = 'primary', secondary = 'secondary', castbar = 'stacking' }
@@ -50,10 +52,9 @@ local POWER_NAMES = {}
 for _, source in ipairs(POWER_SOURCES) do POWER_NAMES[source.value] = source.text end
 
 local CAT_FORM = 1
-local DRUID_ROWS = {
-	{ { label = 'Human form', form = 0 }, { label = 'Bear form', form = 5 } },
-	{ { label = 'Cat form', form = CAT_FORM }, { label = 'Travel form', form = 3 } },
-	{ { label = 'Moonkin form', form = 31 } },
+local DRUID_FORMS = {
+	{ label = 'Human form', form = 0 }, { label = 'Bear form', form = 5 }, { label = 'Cat form', form = CAT_FORM },
+	{ label = 'Travel form', form = 3 }, { label = 'Moonkin form', form = 31 },
 }
 local DRUID_POWERS = {
 	{ value = 'none', text = 'None' },
@@ -71,7 +72,7 @@ local DRUID_RESOURCES = {
 local SCOPES = { 'spec', 'class', 'profile' }
 local BAR_OR_NUMBER = { { value = true, text = 'Bar' }, { value = false, text = 'Number' } }
 local SEGMENTS_OR_NUMBER = { { value = true, text = 'Segments' }, { value = false, text = 'Number' } }
-local CASTBAR_SPACE = { { value = false, text = 'Close up' }, { value = true, text = 'Keep space' } }
+local SHADED_OR_LINE = { { value = false, text = 'Shaded' }, { value = true, text = 'Line' } }
 -- the stack can't hang off something that hangs off the stack
 local OWN_ANCHORS = { BUI_Castbar_player = true, BUI_PowerBarAny = true }
 
@@ -103,7 +104,7 @@ end
 
 -- colors saved as barColorR, barColorG and so on, Fallback is for the ones that ship empty
 local function Channels(db, name, label, extra)
-	local swatch = Mixin({ kind = 'swatch', label = label }, extra or {})
+	local swatch = Mixin({ kind = 'swatch', label = label, tooltip = label }, extra or {})
 	local function Read(settings)
 		local red, green, blue, alpha = ReadColor(settings, name)
 		if red == nil then red, green, blue = swatch.Fallback() end
@@ -121,7 +122,7 @@ end
 -- the ones on the Appearance page, changing one here changes it everywhere
 local function StoreColor(key, label, extra)
 	return Mixin({
-		kind = 'swatch', label = label, tip = 'Shared with every bar that shows it',
+		kind = 'swatch', label = label, tooltip = label .. ', shared with every bar that shows it',
 		get = function() return BUI.Colors.Get(key) end,
 		set = function(red, green, blue)
 			local color = BUI.Colors.GetStore()[key]
@@ -151,13 +152,6 @@ local function LayerOption(db, key)
 	return Option(db, 'Layer', key, { entries = BUI.C.STRATA_OPTIONS, width = MENU_WIDTH, tip = 'How far in front the text sits' })
 end
 
-local function OffsetRow(db, xKey, yKey)
-	return {
-		Range(db, 'Left or right', xKey, -TEXT_OFFSET, TEXT_OFFSET),
-		Range(db, 'Up or down', yKey, -TEXT_OFFSET, TEXT_OFFSET),
-	}
-end
-
 local function LookOption(db, key, choices, page, isInverse)
 	local Make = isInverse and Inverse or Toggle
 	return Make(db, 'Look', key, {
@@ -173,7 +167,7 @@ local function SourceOption(db, AutoName, Changed)
 	tAppendAll(entries, POWER_SOURCES)
 	entries[#entries + 1] = { value = 'none', text = 'None, hidden' }
 	return {
-		label = 'Shows', entries = entries, width = SOURCE_WIDTH,
+		entries = entries, width = SOURCE_WIDTH,
 		get = function()
 			local name = AutoName()
 			automatic.text = name and 'Automatic, ' .. name or 'Automatic'
@@ -187,19 +181,46 @@ local function SourceOption(db, AutoName, Changed)
 	}
 end
 
--- in the stack it gets its place and width from there
-local function AddPlace(board, key, db, isNumber, selfTag, Apply)
-	if Container.HasMember(key) then return end
-	board:AddTools('Position', 'It has its own spot while it is not in the stack', {
-		BUI.PositionTool(BUI.Anchor.ModePos(db, isNumber), { selfTag = selfTag, matchWidth = true }),
-	}, Apply)
-end
-
 local function TakesStackWidth(key)
 	return function() return Container.HasMember(key) and Container.GetDB().matchWidth end
 end
 
-local function TickGroup(ui, parent, width, db, Apply)
+-- in the stack it gets its place from there, so no pin then
+local function AddPin(tools, key, db, isNumber, selfTag)
+	if Container.HasMember(key) then return end
+	table.insert(tools, BUI.PositionTool(BUI.Anchor.ModePos(db, isNumber), { selfTag = selfTag, matchWidth = true }))
+end
+
+local function OffsetOptions(db, xKey, yKey, aboveKey)
+	return {
+		Range(db, 'Left or right', xKey, -TEXT_OFFSET, TEXT_OFFSET),
+		Range(db, 'Up or down', yKey, -TEXT_OFFSET, TEXT_OFFSET),
+		Toggle(db, 'Above the bar', aboveKey),
+	}
+end
+
+local function SeeThroughOptions(db)
+	return {
+		Toggle(db, 'Transparent bar', 'transparentBar', { tip = 'You can see through the filled part' }),
+		Range(db, 'Fill opacity, %', 'barFillOpacity', 0, 100, { step = 5, disabled = function() return not db.transparentBar end }),
+	}
+end
+
+local function AddLowPower(board, db, Apply)
+	local extra = { disabled = function() return not db.lowPowerEnabled end }
+	board:AddTools('Low power', 'Changes color when you are running low', {
+		Channels(db, 'lowPowerColor', 'Low color', extra),
+		Channels(db, 'medPowerColor', 'Medium color', extra),
+		Cog('Low power', {
+			Range(db, 'Low below, %', 'lowPowerThreshold', 5, 95, extra),
+			Range(db, 'Medium below, %', 'highPowerThreshold', 5, 95, extra),
+			Toggle(db, 'Color the text too', 'lowPowerText', extra),
+		}),
+		Toggle(db, nil, 'lowPowerEnabled'),
+	}, Apply)
+end
+
+local function AddTicks(board, db, Apply)
 	local editor
 	local function BuildEditor(row)
 		editor = Widget.Unwrap(Controls.TickEditor(row, {
@@ -215,43 +236,34 @@ local function TickGroup(ui, parent, width, db, Apply)
 		editor.Refresh()
 	end
 
-	local board = Group(ui, parent, width, 'Tick marks', {})
-	board:AddTools('Click the line to add one, right-click a mark to take it off', 'Drag a mark to move it', {
-		{ build = BuildEditor },
-		{ icon = 'x', size = Layout.ERASE_SIZE, tooltip = 'Clear every tick mark', hover = 'danger', onClick = function()
-			wipe(db.tickMarks)
-			Refresh()
-		end },
-	})
-	Kit.AddRow(board, { Range(db, 'Tick width', 'tickMarkWidth', 1, 4), Color(db, 'Tick color', 'tickMarkColor') }, Refresh)
-	return board
+	local extra = { disabled = function() return db.showTicks == false end }
+	board:AddTools('Tick marks', 'Click the line to add one, right-click a mark to take it off, drag it to move it', {
+		{ build = BuildEditor, disabled = extra.disabled },
+		Color(db, 'Tick color', 'tickMarkColor', extra),
+		Cog('Tick marks', {
+			Range(db, 'Tick width', 'tickMarkWidth', 1, 4, extra),
+			{ label = 'Every tick mark', text = 'Clear', onClick = function()
+				wipe(db.tickMarks)
+				Refresh()
+			end },
+		}),
+		OnUnlessOff(db, nil, 'showTicks'),
+	}, Refresh)
 end
 
-local function LowPowerGroup(ui, parent, width, db, Apply)
-	local extra = { disabled = function() return not db.lowPowerEnabled end }
-	return Group(ui, parent, width, 'Low power', {
-		{ Toggle(db, 'Change color when low', 'lowPowerEnabled') },
-		{ Range(db, 'Low below, %', 'lowPowerThreshold', 5, 95, extra), Channels(db, 'lowPowerColor', 'Low color', extra) },
-		{ Range(db, 'Medium below, %', 'highPowerThreshold', 5, 95, extra), Channels(db, 'medPowerColor', 'Medium color', extra) },
-	}, Apply)
-end
-
-local function DruidGroup(ui, parent, width, picks, choices, AutoName, Apply)
-	local rows = {}
-	for index, forms in ipairs(DRUID_ROWS) do
-		rows[index] = {}
-		for _, entry in ipairs(forms) do
-			local entries = { { value = 'auto', text = 'Automatic, ' .. AutoName(entry.form) } }
-			tAppendAll(entries, choices)
-			table.insert(rows[index], {
-				label = entry.label, entries = entries, width = SOURCE_WIDTH,
-				get = function() return picks[entry.form] or 'auto' end,
-				set = function(value) picks[entry.form] = value ~= 'auto' and value or nil end,
-				default = function() return 'auto' end,
-			})
-		end
+local function AddDruidForms(board, picks, choices, AutoName, Apply)
+	local options = {}
+	for index, entry in ipairs(DRUID_FORMS) do
+		local entries = { { value = 'auto', text = 'Automatic, ' .. AutoName(entry.form) } }
+		tAppendAll(entries, choices)
+		options[index] = {
+			label = entry.label, entries = entries, width = SOURCE_WIDTH,
+			get = function() return picks[entry.form] or 'auto' end,
+			set = function(value) picks[entry.form] = value ~= 'auto' and value or nil end,
+			default = function() return 'auto' end,
+		}
 	end
-	return Group(ui, parent, width, 'Druid forms', rows, Apply)
+	board:AddTools('Druid forms', 'What it shows in each form', { Cog('Druid forms', options) }, Apply)
 end
 
 local function PrimaryAutoName()
@@ -263,44 +275,76 @@ local function DruidPowerName(form)
 	return POWER_NAMES[ClassPowers.GetDruidAutoPowerForForm(form)]
 end
 
-local function PrimaryColors(db)
-	local function IsClassColored() return db.classColorPower end
-	local function IsSolid() return not db.transparentBar end
-	local colorKey = BUI.Colors.PowerKey(ClassPowers.GetPrimaryPowerType())
-	return {
-		{
-			Toggle(db, 'Class color', 'classColorPower'),
-			MainColor(db, colorKey, 'barColor', 'Bar color', { disabled = IsClassColored }),
-		},
-		{
-			Channels(db, 'barBgColor', 'Background', { opacity = true }),
-			Toggle(db, 'Transparent bar', 'transparentBar', { tip = 'You can see through the filled part' }),
-		},
-		{
-			Range(db, 'Fill opacity, %', 'barFillOpacity', 0, 100, { step = 5, disabled = IsSolid }),
-			Toggle(db, 'Prediction', 'showPrediction', { tip = 'Incoming power while you cast' }),
-		},
-		{ Channels(db, 'predictionColor', 'Prediction color', { opacity = true, disabled = function() return not db.showPrediction end }) },
-	}
+local function MemberName(key)
+	if key == 'castbar' then return 'Player cast bar' end
+	-- a druid's changes with every form
+	if ClassPowers.IsDruid() then return key == 'primary' and 'Primary power' or 'Secondary power' end
+	if key == 'primary' then return POWER_NAMES[ClassPowers.GetPrimaryPowerType()] or 'Primary power' end
+	local config = Secondary.GetDisplayConfig()
+	return config and (POWER_NAMES[config.id == 'override' and config.power] or config.label) or 'Secondary power'
 end
 
-local function PrimaryText(db)
-	local percentSign = Inverse(db, 'Percent sign', 'hidePercentSign', {
+local function PercentSignOption(db)
+	return Inverse(db, 'Percent sign', 'hidePercentSign', {
 		tip = 'Only mana shows as a percent',
 		disabled = function() return ClassPowers.GetPrimaryPowerType() ~= PowerType.Mana end,
 	})
-	if not db.barMode then
-		return {
-			{ percentSign, FontOption('powerFont') },
-			{ Range(db, 'Text size', 'textSize', 10, 50), Channels(db, 'textColor', 'Text color') },
-		}
-	end
-	return {
-		{ Inverse(db, 'Show the value', 'barHideText'), percentSign },
-		{ FontOption('powerFont'), Range(db, 'Text size', 'barTextSize', 8, 50) },
-		{ Channels(db, 'barTextColor', 'Text color'), Toggle(db, 'Above the bar', 'barTextAbove') },
-		OffsetRow(db, 'barTextOffsetX', 'barTextOffsetY'),
+end
+
+local function AddPrimaryBar(board, db, look, source, Apply)
+	local cog = { look, LayerOption(db, 'textStrata'), Toggle(db, 'Class color', 'classColorPower') }
+	tAppendAll(cog, SeeThroughOptions(db))
+	local tools = {
+		MainColor(db, BUI.Colors.PowerKey(ClassPowers.GetPrimaryPowerType()), 'barColor', 'Bar color', { disabled = function() return db.classColorPower end }),
+		Channels(db, 'barBgColor', 'Background', { opacity = true }),
+		source,
+		Size('Bar', {
+			Range(db, 'Width', 'barWidth', 50, 400, { disabled = TakesStackWidth('primary') }),
+			Range(db, 'Height', 'barHeight', 4, 40),
+		}),
+		Cog('Bar', cog),
+		Toggle(db, nil, 'enabled'),
 	}
+	AddPin(tools, 'primary', db, false, 'BUI_PowerBar')
+	board:AddTools('Bar', 'What it follows, its size and its colors', tools, Apply)
+
+	board:AddTools('Text', 'The value on the bar', {
+		Kit.Position(OffsetOptions(db, 'barTextOffsetX', 'barTextOffsetY', 'barTextAbove')),
+		Letters('Text', {
+			FontOption('powerFont'),
+			Range(db, 'Text size', 'barTextSize', 8, 50),
+			Channels(db, 'barTextColor', 'Text color'),
+		}),
+		Cog('Text', { PercentSignOption(db) }),
+		Inverse(db, nil, 'barHideText'),
+	}, Apply)
+
+	local extra = { opacity = true, disabled = function() return not db.showPrediction end }
+	board:AddTools('Prediction', 'What the spell you are casting will cost', {
+		Channels(db, 'predictionColor', 'Prediction color', extra),
+		Cog('Prediction', {
+			Toggle(db, 'Shown as', 'predictionLine', {
+				kind = 'choice', width = LOOK_WIDTH, choices = SHADED_OR_LINE,
+				tip = 'A line sits where you end up', disabled = extra.disabled,
+			}),
+		}),
+		Toggle(db, nil, 'showPrediction'),
+	}, Apply)
+end
+
+local function AddPrimaryNumber(board, db, look, source, Apply)
+	local tools = {
+		source,
+		Letters('Number', {
+			FontOption('powerFont'),
+			Range(db, 'Text size', 'textSize', 10, 50),
+			Channels(db, 'textColor', 'Text color'),
+		}),
+		Cog('Number', { look, LayerOption(db, 'frameStrata'), PercentSignOption(db) }),
+		Toggle(db, nil, 'enabled'),
+	}
+	AddPin(tools, 'primary', db, true, 'BUI_PowerBar')
+	board:AddTools('Number', 'What it follows and how it looks', tools, Apply)
 end
 
 local function PrimaryGroups(ui, parent, width, page)
@@ -311,28 +355,18 @@ local function PrimaryGroups(ui, parent, width, page)
 		preview:Refresh()
 	end
 
-	local rows = {
-		{ Toggle(db, 'Show it', 'enabled'), SourceOption(db, PrimaryAutoName, function() Kit.RebuildPane(page) end) },
-		{ LookOption(db, 'barMode', BAR_OR_NUMBER, page), LayerOption(db, db.barMode and 'textStrata' or 'frameStrata') },
-	}
+	local board = Kit.Board(ui, parent, width, MemberName('primary'))
+	local look = LookOption(db, 'barMode', BAR_OR_NUMBER, page)
+	local source = SourceOption(db, PrimaryAutoName, function() Kit.RebuildPane(page) end)
 	if db.barMode then
-		rows[3] = {
-			Range(db, 'Width', 'barWidth', 50, 400, { disabled = TakesStackWidth('primary') }),
-			Range(db, 'Height', 'barHeight', 4, 40),
-		}
+		AddPrimaryBar(board, db, look, source, Apply)
+	else
+		AddPrimaryNumber(board, db, look, source, Apply)
 	end
-	local bar = Group(ui, parent, width, 'Bar', rows, Apply)
-	AddPlace(bar, 'primary', db, not db.barMode, 'BUI_PowerBar', Apply)
-
-	local groups = { bar }
-	if db.barMode then table.insert(groups, Group(ui, parent, width, 'Colors', PrimaryColors(db), Apply)) end
-	table.insert(groups, Group(ui, parent, width, 'Text', PrimaryText(db), Apply))
-	if db.barMode then table.insert(groups, TickGroup(ui, parent, width, db, Apply)) end
-	table.insert(groups, LowPowerGroup(ui, parent, width, db, Apply))
-	if ClassPowers.IsDruid() then
-		table.insert(groups, DruidGroup(ui, parent, width, db.formPowerOverrides, DRUID_POWERS, DruidPowerName, Apply))
-	end
-	return groups
+	AddLowPower(board, db, Apply)
+	if db.barMode then AddTicks(board, db, Apply) end
+	if ClassPowers.IsDruid() then AddDruidForms(board, db.formPowerOverrides, DRUID_POWERS, DruidPowerName, Apply) end
+	return { board }
 end
 
 local function IsNumber(db, config)
@@ -351,25 +385,36 @@ local function SecondaryAutoName()
 	end
 end
 
-local function NumberRows(db, config)
+local function StaggerOptions(db)
+	return { Toggle(db, 'Show the value', 'staggerShowValue'), Toggle(db, 'Show the percent', 'staggerShowPercent') }
+end
+
+local function AddSecondaryNumber(board, db, config, look, source, Apply)
 	local prefix = config.prefix
-	local size = Range(db, 'Text size', config.id == 'runes' and 'runeTextSize' or 'textSize', 10, 50)
-	local color = Channels(db, prefix .. 'TextColor', 'Text color', {
-		disabled = function() return db.useClassColor end,
-		Fallback = function() return Secondary.GetResourceColor(config) end,
-	})
-	local rows = {
-		{ Toggle(db, 'Class color', 'useClassColor', { tip = 'The color of your class resource' }), color },
-		{ FontOption('secondaryPowerFont'), size },
-	}
+	local cog = { look, LayerOption(db, 'textStrata'), Toggle(db, 'Class color', 'useClassColor', { tip = 'The color of your class resource' }) }
 	if config.id == 'stagger' then
-		rows[3] = { Toggle(db, 'Show the value', 'staggerShowValue'), Toggle(db, 'Show the percent', 'staggerShowPercent') }
+		tAppendAll(cog, StaggerOptions(db))
 	elseif config.mode == 'bar' then
-		rows[3] = { Toggle(db, 'Show the percent', prefix .. 'ShowPercent') }
+		table.insert(cog, Toggle(db, 'Show the percent', prefix .. 'ShowPercent'))
 	else
-		rows[3] = { Toggle(db, 'Show the maximum', prefix .. 'ShowMax') }
+		table.insert(cog, Toggle(db, 'Show the maximum', prefix .. 'ShowMax'))
 	end
-	return rows
+
+	local tools = {
+		source,
+		Letters('Number', {
+			FontOption('secondaryPowerFont'),
+			Range(db, 'Text size', config.id == 'runes' and 'runeTextSize' or 'textSize', 10, 50),
+			Channels(db, prefix .. 'TextColor', 'Text color', {
+				disabled = function() return db.useClassColor end,
+				Fallback = function() return Secondary.GetResourceColor(config) end,
+			}),
+		}),
+		Cog('Number', cog),
+		Toggle(db, nil, 'enabled'),
+	}
+	AddPin(tools, 'secondary', db, true, 'BUI_SecondaryPower')
+	board:AddTools('Number', 'What it follows and how it looks', tools, Apply)
 end
 
 local function ResourceColors(db, config)
@@ -377,55 +422,76 @@ local function ResourceColors(db, config)
 	local background = Channels(db, prefix .. 'BgColor', 'Background', { opacity = true })
 	if config.id == 'stagger' then
 		return {
-			{ Channels(db, 'staggerLightColor', 'Light, under 30%'), Channels(db, 'staggerModerateColor', 'Moderate, 30 to 60%') },
-			{ Channels(db, 'staggerHeavyColor', 'Heavy, 60% and up'), background },
+			Channels(db, 'staggerLightColor', 'Light, under 30%'), Channels(db, 'staggerModerateColor', 'Moderate, 30 to 60%'),
+			Channels(db, 'staggerHeavyColor', 'Heavy, 60% and up'), background,
 		}
 	end
-	if config.id == 'runes' then
-		return { { Channels(db, 'runeColor', 'Ready'), Channels(db, 'runeRechargingColor', 'Recharging') }, { background } }
-	end
+	if config.id == 'runes' then return { Channels(db, 'runeColor', 'Ready'), Channels(db, 'runeRechargingColor', 'Recharging'), background } end
 
-	local color = MainColor(db, BUI.Colors.ResourceKey(config), prefix .. 'Color', config.mode == 'bar' and 'Bar color' or 'Active color')
-	if config.id == 'combo' then return { { color, Channels(db, 'comboChargedColor', 'Charged color') }, { background } } end
-	return { { color, background } }
+	local color = MainColor(db, BUI.Colors.ResourceKey(config), prefix .. 'Color', config.mode == 'bar' and 'Bar color' or 'Active color', {
+		disabled = function() return db.classColorBar end,
+	})
+	if config.id == 'combo' then return { color, Channels(db, 'comboChargedColor', 'Charged color'), background } end
+	return { color, background }
 end
 
-local function ResourceText(db, config)
-	local prefix = config.prefix
-	local font = FontOption('secondaryPowerFont')
-	if config.id == 'runes' then
-		return {
-			{ Toggle(db, 'Show the cooldown', 'showRuneCooldown'), font },
-			{ Range(db, 'Text size', 'runeCooldownSize', 6, 20), Channels(db, 'runeCooldownColor', 'Text color') },
-		}
-	end
-
-	local isPoints = config.mode == 'point'
-	local rows = {
-		{ Inverse(db, isPoints and 'Show the count' or 'Text on the bar', prefix .. 'HideBarText'), font },
-		{ Range(db, 'Text size', prefix .. (isPoints and 'CenterTextSize' or 'ValueSize'), 8, 50), Channels(db, prefix .. 'ValueColor', 'Text color') },
-		OffsetRow(db, prefix .. 'ValueOffsetX', prefix .. 'ValueOffsetY'),
-	}
-	if config.id == 'stagger' then
-		table.insert(rows, 2, { Toggle(db, 'Show the value', 'staggerShowValue'), Toggle(db, 'Show the percent', 'staggerShowPercent') })
-	elseif not isPoints then
-		table.insert(rows, 2, {
-			Toggle(db, 'Show the percent', prefix .. 'ShowPercent'),
-			Inverse(db, 'Percent sign', prefix .. 'HidePercentSign', { disabled = function() return not db[prefix .. 'ShowPercent'] end }),
-		})
-	end
-	return rows
-end
-
-local function AddResourceSize(rows, db, config)
+local function ResourceSize(db, config)
 	local prefix = config.prefix
 	local extra = { disabled = TakesStackWidth('secondary') }
 	if config.mode == 'bar' then
-		table.insert(rows, { Range(db, 'Width', prefix .. 'BarWidth', 50, 400, extra), Range(db, 'Height', prefix .. 'BarHeight', 4, 40) })
-	else
-		table.insert(rows, { Range(db, 'Width', prefix .. 'TotalWidth', 100, 400, extra), Range(db, 'Height', prefix .. 'Height', 4, 30) })
-		table.insert(rows, { Range(db, 'Space between', prefix .. 'Spacing', 0, 20) })
+		return { Range(db, 'Width', prefix .. 'BarWidth', 50, 400, extra), Range(db, 'Height', prefix .. 'BarHeight', 4, 40) }
 	end
+	return { Range(db, 'Width', prefix .. 'TotalWidth', 100, 400, extra), Range(db, 'Height', prefix .. 'Height', 4, 30) }
+end
+
+local function AddSecondaryBar(board, db, config, look, source, Apply)
+	local isPoints = config.mode == 'point'
+	local name = isPoints and 'Segments' or 'Bar'
+	local cog = { look, LayerOption(db, 'textStrata') }
+	if isPoints then table.insert(cog, Range(db, 'Space between', config.prefix .. 'Spacing', 0, 20)) end
+	-- these two have a color per state, one for your class makes no sense there
+	if config.id ~= 'runes' and config.id ~= 'stagger' then table.insert(cog, Toggle(db, 'Class color', 'classColorBar')) end
+	tAppendAll(cog, SeeThroughOptions(db))
+
+	local tools = ResourceColors(db, config)
+	tAppendAll(tools, { source, Size(name, ResourceSize(db, config)), Cog(name, cog), Toggle(db, nil, 'enabled') })
+	AddPin(tools, 'secondary', db, false, 'BUI_SecondaryPower')
+	board:AddTools(name, 'What it follows, its size and its colors', tools, Apply)
+end
+
+local function AddRuneText(board, db, Apply)
+	board:AddTools('Cooldown', 'The time left on a rune', {
+		Letters('Cooldown', {
+			FontOption('secondaryPowerFont'),
+			Range(db, 'Text size', 'runeCooldownSize', 6, 20),
+			Channels(db, 'runeCooldownColor', 'Text color'),
+		}),
+		Toggle(db, nil, 'showRuneCooldown'),
+	}, Apply)
+end
+
+local function ResourceTextOptions(db, config)
+	local prefix = config.prefix
+	if config.mode == 'point' then return { Toggle(db, 'Show the maximum', 'barShowMax') } end
+	if config.id == 'stagger' then return StaggerOptions(db) end
+	return {
+		Toggle(db, 'Show the percent', prefix .. 'ShowPercent'),
+		Inverse(db, 'Percent sign', prefix .. 'HidePercentSign', { disabled = function() return not db[prefix .. 'ShowPercent'] end }),
+	}
+end
+
+local function AddResourceText(board, db, config, Apply)
+	local prefix = config.prefix
+	board:AddTools('Text', 'The number on the bar', {
+		Kit.Position(OffsetOptions(db, prefix .. 'ValueOffsetX', prefix .. 'ValueOffsetY', 'barTextAbove')),
+		Letters('Text', {
+			FontOption('secondaryPowerFont'),
+			Range(db, 'Text size', prefix .. (config.mode == 'point' and 'CenterTextSize' or 'ValueSize'), 8, 50),
+			Channels(db, prefix .. 'ValueColor', 'Text color'),
+		}),
+		Cog('Text', ResourceTextOptions(db, config)),
+		Inverse(db, nil, prefix .. 'HideBarText'),
+	}, Apply)
 end
 
 local function SecondaryGroups(ui, parent, width, page)
@@ -442,8 +508,11 @@ local function SecondaryGroups(ui, parent, width, page)
 		if db.source == PowerType.Mana then db.overrideShowPercent = true end
 		Kit.RebuildPane(page)
 	end)
-	local rows = { { Toggle(db, 'Show it', 'enabled'), source } }
-	if not config then return { Group(ui, parent, width, 'Bar', rows, Apply) } end
+	local board = Kit.Board(ui, parent, width, MemberName('secondary'))
+	if not config then
+		board:AddTools('Bar', 'Your class has nothing of its own for this one', { source, Toggle(db, nil, 'enabled') }, Apply)
+		return { board }
+	end
 
 	local isBar, isNumber = config.mode == 'bar', IsNumber(db, config)
 	local look
@@ -452,26 +521,18 @@ local function SecondaryGroups(ui, parent, width, page)
 	else
 		look = LookOption(db, config.prefix .. 'NumberOnly', SEGMENTS_OR_NUMBER, page, true)
 	end
-	table.insert(rows, { look, LayerOption(db, 'textStrata') })
-	if not isNumber then AddResourceSize(rows, db, config) end
-	local bar = Group(ui, parent, width, 'Bar', rows, Apply)
-	AddPlace(bar, 'secondary', db, isNumber, 'BUI_SecondaryPower', Apply)
-
-	local groups = { bar }
 	if isNumber then
-		table.insert(groups, Group(ui, parent, width, 'Text', NumberRows(db, config), Apply))
+		AddSecondaryNumber(board, db, config, look, source, Apply)
 	else
-		table.insert(groups, Group(ui, parent, width, 'Colors', ResourceColors(db, config), Apply))
-		table.insert(groups, Group(ui, parent, width, 'Text', ResourceText(db, config), Apply))
-		if isBar and config.id ~= 'stagger' then
-			table.insert(groups, TickGroup(ui, parent, width, db, Apply))
-			table.insert(groups, LowPowerGroup(ui, parent, width, db, Apply))
-		end
+		AddSecondaryBar(board, db, config, look, source, Apply)
+		if config.id == 'runes' then AddRuneText(board, db, Apply) else AddResourceText(board, db, config, Apply) end
 	end
-	if ClassPowers.IsDruid() then
-		table.insert(groups, DruidGroup(ui, parent, width, db.formOverrides, DRUID_RESOURCES, DruidResourceName, Apply))
+	if isBar and not isNumber and config.id ~= 'stagger' then
+		AddLowPower(board, db, Apply)
+		AddTicks(board, db, Apply)
 	end
-	return groups
+	if ClassPowers.IsDruid() then AddDruidForms(board, db.formOverrides, DRUID_RESOURCES, DruidResourceName, Apply) end
+	return { board }
 end
 
 -- shows the real bar while you drag it, even in the wrong spec or form
@@ -494,7 +555,7 @@ local function SetUnlocked(isUnlocked)
 end
 
 local function ApplyStack()
-	Container.ApplyAll()
+	Container.Reload()
 	preview:Refresh()
 end
 
@@ -503,8 +564,8 @@ local function RebuildPanes(page)
 	BUILib.Defer(function() page:Rebuild() end)
 end
 
-local function StackOption(settings, page)
-	local option = Toggle(settings, 'Stack the bars', 'enabled', { tip = 'They move as one' })
+local function StackSwitch(settings, page)
+	local option = Toggle(settings, nil, 'enabled')
 	option.set = function(value)
 		Container.SetEnabled(value)
 		RebuildPanes(page)
@@ -512,52 +573,62 @@ local function StackOption(settings, page)
 	return option
 end
 
-local function StackGroup(ui, parent, width, settings, page)
+local function AddStackRow(board, settings, page)
 	local function IsOff() return not settings.enabled end
 	local function HasOwnWidths()
 		return IsOff() or not settings.matchWidth or settings.matchAnchorWidth and settings.anchorFrame ~= ''
 	end
-	local unlock = {
-		label = 'Unlock to drag', tip = 'Right-click a bar to lock it again',
-		get = IsUnlocked, set = SetUnlocked,
-	}
-	local board = Group(ui, parent, width, 'Stack', {
-		{ StackOption(settings, page), unlock },
-		{ Range(settings, 'Width', 'width', 60, 600, { disabled = HasOwnWidths }), Toggle(settings, 'All the same width', 'matchWidth', { disabled = IsOff }) },
-	}, ApplyStack)
-
 	local frames = tFilter(BUI.C.ANCHOR_FRAMES, function(frame) return not OWN_ANCHORS[frame.tag] end, true)
-	local entries = { { value = '', text = 'The screen' } }
-	for _, frame in ipairs(frames) do table.insert(entries, { value = frame.tag, text = frame.desc }) end
-	local left, right = board:AddHalves()
-	board:AddTools('Space between bars', nil, { half = left, disabled = IsOff, Range(settings, nil, 'gap', -10, 40) }, ApplyStack)
-	board:AddTools('Attached to', 'The pin has the exact spot', {
-		half = right, disabled = IsOff,
+	board:AddTools('Stack the bars', 'They move as one', {
 		BUI.PositionTool(settings, { frames = frames, matchWidth = true }),
-		Option(settings, nil, 'anchorFrame', { entries = entries, width = MENU_WIDTH }),
+		Size('Stack', { Range(settings, 'Width', 'width', 60, 600, { disabled = HasOwnWidths }) }),
+		Cog('Stack', {
+			Range(settings, 'Space between bars', 'gap', -10, 40, { disabled = IsOff }),
+			Toggle(settings, 'All the same width', 'matchWidth', { disabled = IsOff }),
+			{ label = 'Unlock to drag', tip = 'Right-click a bar to lock it again', get = IsUnlocked, set = SetUnlocked },
+		}),
+		StackSwitch(settings, page),
 	}, ApplyStack)
-	return board
 end
 
-local function MemberName(key)
-	if key == 'castbar' then return 'Player cast bar' end
-	-- a druid's changes with every form
-	if ClassPowers.IsDruid() then return key == 'primary' and 'Primary power' or 'Secondary power' end
-	if key == 'primary' then return POWER_NAMES[ClassPowers.GetPrimaryPowerType()] or 'Primary power' end
-	local config = Secondary.GetDisplayConfig()
-	return config and (POWER_NAMES[config.id == 'override' and config.power] or config.label) or 'Secondary power'
+-- the height is the bar's own setting, it's just handy to have it here too
+local function HeightOption(key)
+	if key == 'castbar' then return Range(BUI.CastBar.GetSettings('player'), 'Height', 'height', 4, 50) end
+	if key == 'primary' then
+		local db = Power.GetPrimaryDB()
+		return db.barMode and Range(db, 'Height', 'barHeight', 4, 40)
+	end
+	local db, config = Power.GetSecondaryDB(), Secondary.GetDisplayConfig()
+	return config and not IsNumber(db, config) and ResourceSize(db, config)[2]
 end
 
-local function CastbarSpaceOption(settings)
-	local option = Setting(settings, nil, 'castbarMode', function(mode) return mode == 'hold' end, {
-		kind = 'choice', slot = 'button', width = 180, choices = CASTBAR_SPACE,
-	})
+local function GapOption(settings, key)
+	local label, tip = 'Leave a gap when it is hidden', 'Off, the other bars move into its spot'
+	if key ~= 'castbar' then return Toggle(settings.keepSpace, label, key, { tip = tip, default = function() return false end }) end
+
+	local option = Setting(settings, label, 'castbarMode', function(mode) return mode == 'hold' end, { tip = tip })
 	option.set = function(keepsSpace) settings.castbarMode = keepsSpace and 'hold' or 'collapse' end
 	return option
 end
 
-local function OrderGroup(ui, parent, width, settings, page)
-	local board = Group(ui, parent, width, 'Order, drag to change it', {})
+local function AddMemberRow(board, settings, key, page)
+	local name = MemberName(key)
+	local tools = {
+		Kit.Position({ Option(settings.offsets, 'Up or down', key, { min = -100, max = 100, step = 1, default = function() return 0 end }) }),
+		Cog(name, { GapOption(settings, key) }),
+		Toggle(settings.attached, nil, key, { onChange = function() RebuildPanes(page) end }),
+	}
+	local height = HeightOption(key)
+	if height then table.insert(tools, Size(name, { height })) end
+	board:AddDragTools(name, 'The switch takes it out of the stack', nil, tools, ApplyStack)
+end
+
+local function StackingGroups(ui, parent, width, page)
+	local settings = Container.GetDB()
+	BUI.SetFactory(settings, BUI.ExportImport.FactoryProfile().powerBar.stackLab)
+	local board = Kit.Board(ui, parent, width, 'Stack, drag the bars to change the order')
+	AddStackRow(board, settings, page)
+
 	local order = CopyTable(settings.order)
 	board:DragList(function(index, delta, count)
 		Layout.ShiftBlock(order, index, delta, count)
@@ -566,24 +637,8 @@ local function OrderGroup(ui, parent, width, settings, page)
 		settings.order = CopyTable(order)
 		ApplyStack()
 	end)
-
-	for _, key in ipairs(order) do
-		local isCastbar = key == 'castbar'
-		local tools = {
-			Kit.Position({ Option(settings.offsets, 'Up or down', key, { min = -100, max = 100, step = 1, default = function() return 0 end }) }),
-			Toggle(settings.attached, nil, key, { onChange = function() RebuildPanes(page) end }),
-		}
-		if isCastbar then table.insert(tools, 1, CastbarSpaceOption(settings)) end
-		local tip = isCastbar and 'Close up or keep its space while you are not casting' or 'The switch takes it out of the stack'
-		board:AddDragTools(MemberName(key), tip, nil, tools, ApplyStack)
-	end
-	return board
-end
-
-local function StackingGroups(ui, parent, width, page)
-	local settings = Container.GetDB()
-	BUI.SetFactory(settings, BUI.ExportImport.FactoryProfile().powerBar.stackLab)
-	return { StackGroup(ui, parent, width, settings, page), OrderGroup(ui, parent, width, settings, page) }
+	for _, key in ipairs(order) do AddMemberRow(board, settings, key, page) end
+	return { board }
 end
 
 local PANES = { primary = PrimaryGroups, secondary = SecondaryGroups, stacking = StackingGroups }
@@ -624,16 +679,16 @@ local function PrimaryLook()
 	end
 
 	local color = LowPowerTint(db, percent, PrimaryColor(db, powerType))
+	local textColor = { ReadColor(db, 'barTextColor') }
+	if db.lowPowerText then textColor = LowPowerTint(db, percent, textColor) end
 	return {
 		settings = db, width = db.barWidth, height = db.barHeight, count = 1, spacing = 0,
 		Fill = function() return color, value / max end,
 		background = { ReadColor(db, 'barBgColor') },
-		fillAlpha = db.transparentBar and db.barFillOpacity / 100 or nil,
 		prediction = db.showPrediction and { ReadColor(db, 'predictionColor') } or nil,
 		hasTicks = true,
 		text = not db.barHideText and text or nil, textSize = db.barTextSize, font = BUI.GetPowerFont(),
-		textColor = { ReadColor(db, 'barTextColor') }, isTextAbove = db.barTextAbove,
-		textX = db.barTextOffsetX, textY = db.barTextOffsetY,
+		textColor = textColor, textX = db.barTextOffsetX, textY = db.barTextOffsetY,
 	}
 end
 
@@ -688,12 +743,14 @@ local function ResourceBarLook(db, config)
 
 	local isStagger = config.id == 'stagger'
 	local color = { Secondary.GetBarColor(config) }
+	local textColor = { ReadColor(db, prefix .. 'ValueColor') }
 	if not isStagger then color = LowPowerTint(db, percent, color) end
+	if not isStagger and db.lowPowerText then textColor = LowPowerTint(db, percent, textColor) end
 	return ResourceLook(db, config, {
 		width = db[prefix .. 'BarWidth'], height = db[prefix .. 'BarHeight'], count = 1, spacing = 0,
 		Fill = function() return color, percent / 100 end,
 		hasTicks = not isStagger,
-		text = not db[prefix .. 'HideBarText'] and text or nil, textSize = db[prefix .. 'ValueSize'],
+		text = not db[prefix .. 'HideBarText'] and text or nil, textSize = db[prefix .. 'ValueSize'], textColor = textColor,
 	})
 end
 
@@ -727,7 +784,7 @@ local function PointsLook(db, config)
 		look.cooldown = db.showRuneCooldown and value < max and value + 1 or nil
 	else
 		look.Fill = PointFill(db, config, value)
-		look.text = not db[prefix .. 'HideBarText'] and value or nil
+		if not db[prefix .. 'HideBarText'] then look.text = db.barShowMax and value .. '/' .. max or value end
 		look.textSize = db[prefix .. 'CenterTextSize']
 	end
 	return ResourceLook(db, config, look)
@@ -774,39 +831,34 @@ function Slot:DrawBoxes(look)
 	-- with no spacing the borders share a pixel
 	if gap == 0 then gap = -Pixel.Scale(Pixel.ClampBorder(look.settings.borderSize)) end
 	local width = (look.width - (look.count - 1) * gap) / look.count
-	local red, green, blue, alpha = unpack(look.background)
+	local fillAlpha = Shared.FillAlpha(look.settings)
 	for index = 1, look.count do
 		local box = self.boxes[index] or self:BuildBox(index)
 		local color, fraction = look.Fill(index)
 		box:SetSize(width, look.height)
 		box:SetPoint('LEFT', (index - 1) * (width + gap), 0)
-		box.edge = Shared.StyleBar(box, look.settings, red, green, blue, look.fillAlpha and 0 or alpha)
-		box.bar:SetStatusBarColor(color[1], color[2], color[3], look.fillAlpha or 1)
+		box.edge = Shared.StyleBar(box, look.settings, unpack(look.background))
+		box.bar:SetStatusBarColor(color[1], color[2], color[3], fillAlpha)
 		box.bar:SetValue(fraction)
 	end
 	for index, box in ipairs(self.boxes) do box:SetShown(index <= look.count) end
 	if look.cooldown then self.cooldown:SetPoint('CENTER', self.boxes[look.cooldown]) end
 end
 
--- the empty part behind a see through bar, and the bit your cast is about to give you
-function Slot:DrawRest(look)
+-- what your cast is about to cost
+function Slot:DrawPrediction(look)
 	local bar = self.boxes[1].bar
 	local fill = bar:GetStatusBarTexture()
-	if not self.empty then
-		self.empty = bar:CreateTexture(nil, 'BACKGROUND')
-		self.prediction = bar:CreateTexture(nil, 'ARTWORK', nil, 1)
-	end
-	self.empty:SetPoint('TOPLEFT', fill, 'TOPRIGHT')
-	self.empty:SetPoint('BOTTOMRIGHT', bar)
-	self.empty:SetColorTexture(unpack(look.background))
-	self.empty:SetShown(look.fillAlpha ~= nil)
+	self.prediction = self.prediction or bar:CreateTexture(nil, 'ARTWORK', nil, 1)
+	self.prediction:SetShown(look.prediction ~= nil)
+	if not look.prediction then return end
 
 	local _, fraction = look.Fill(1)
-	self.prediction:SetPoint('TOPLEFT', fill, 'TOPRIGHT')
-	self.prediction:SetPoint('BOTTOMLEFT', fill, 'BOTTOMRIGHT')
-	self.prediction:SetWidth(look.width * math.min(0.15, 1 - fraction))
-	self.prediction:SetShown(look.prediction ~= nil and fraction < 1)
-	if look.prediction then self.prediction:SetColorTexture(unpack(look.prediction)) end
+	local cost = look.width * math.min(0.15, fraction)
+	self.prediction:SetPoint('TOPLEFT', fill, 'TOPRIGHT', -cost, 0)
+	self.prediction:SetPoint('BOTTOMLEFT', fill, 'BOTTOMRIGHT', -cost, 0)
+	self.prediction:SetWidth(look.settings.predictionLine and Pixel.Scale(2) or cost)
+	self.prediction:SetColorTexture(unpack(look.prediction))
 end
 
 function Slot:DrawText(look)
@@ -815,7 +867,7 @@ function Slot:DrawText(look)
 
 	WriteText(self.text, look.text, look.textSize, look.textColor, look.font)
 	self.text:ClearAllPoints()
-	if look.isTextAbove then
+	if look.settings and look.settings.barTextAbove then
 		self.text:SetPoint('BOTTOM', self.frame, 'TOP', look.textX, 2 + look.textY)
 	else
 		self.text:SetPoint('CENTER', look.textX or 0, look.textY or 0)
@@ -832,7 +884,7 @@ function Slot:Draw(look)
 	end
 	if look.count then
 		self:DrawBoxes(look)
-		self:DrawRest(look)
+		self:DrawPrediction(look)
 		if look.hasTicks then Shared.StyleTicks(self.boxes[1], look.settings, self.boxes[1].edge) end
 	else
 		for _, box in ipairs(self.boxes) do box:Hide() end
@@ -1009,7 +1061,7 @@ local function BuildPage(pageFrame)
 				set = function(value) BUI.ModulesPage.ConfirmReload('power', value, Kit.Repaint) end,
 			},
 		},
-		preview = { height = PREVIEW.height, art = PREVIEW_ART, build = BuildPreview },
+		preview = { art = PREVIEW_ART, build = BuildPreview },
 		rail = { groups = RAIL_GROUPS, tall = true, selected = selected },
 		build = function(ui, _, parent, width, item, railPage)
 			return PANES[item.id](ui, parent, width, railPage)

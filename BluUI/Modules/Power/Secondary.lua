@@ -28,7 +28,8 @@ local wideBar
 local active
 local previewID
 -- set by Style
-local anchorWidth, styledMax, lowPowerCurve
+local anchorWidth, styledMax, lowPowerCurve, lowTextCurve
+local fillAlpha = 1
 -- what's on screen now, nil makes the next event repaint
 local shownPower, shownMax
 local Style
@@ -190,6 +191,7 @@ end
 
 function Secondary.GetBarColor(resource)
 	if resource.getColor then return resource.getColor() end
+	if GetDB().classColorBar then return Tools.GetUnitClassColor('player') end
 	return Secondary.GetResourceColor(resource)
 end
 
@@ -245,7 +247,8 @@ end
 local function PaintRune(box, rune)
 	local isReady = rune.ends == 0
 	box.isReady = isReady
-	box.bar:SetStatusBarColor(SettingColor(active, isReady and 'Color' or 'RechargingColor'))
+	local red, green, blue = SettingColor(active, isReady and 'Color' or 'RechargingColor')
+	box.bar:SetStatusBarColor(red, green, blue, fillAlpha)
 	box.cooldown:SetShown(not isReady and GetDB().showRuneCooldown)
 	if isReady then return box.bar:SetValue(1) end
 	PaintRuneTime(box, rune)
@@ -272,16 +275,22 @@ end
 
 -- each box fills from its own number to the next, so we never have to compare the points
 local function PaintPoints(points, max)
-	local red, green, blue = Secondary.GetResourceColor(active)
+	local red, green, blue = Secondary.GetBarColor(active)
 	for index = 1, max do
 		local bar = segments[index].bar
 		bar:SetValue(points)
-		bar:SetStatusBarColor(red, green, blue)
+		bar:SetStatusBarColor(red, green, blue, fillAlpha)
 	end
 	if active.id ~= 'combo' then return end
+	red, green, blue = SettingColor(active, 'ChargedColor')
 	for _, index in ipairs(GetUnitChargedPowerPoints('player') or {}) do
-		if index <= max then segments[index].bar:SetStatusBarColor(SettingColor(active, 'ChargedColor')) end
+		if index <= max then segments[index].bar:SetStatusBarColor(red, green, blue, fillAlpha) end
 	end
+end
+
+local function ShowCount(points, max, withMax)
+	if withMax then return text:SetFormattedText('%s/%s', points, max) end
+	text:SetFormattedText('%s', points)
 end
 
 local function UpdatePoints()
@@ -289,8 +298,7 @@ local function UpdatePoints()
 	if IsNumber(active) then
 		ShowPart()
 		text:Show()
-		if Setting(active, 'ShowMax') then return text:SetFormattedText('%s/%s', points, max) end
-		return text:SetFormattedText('%s', points)
+		return ShowCount(points, max, Setting(active, 'ShowMax'))
 	end
 
 	if max ~= styledMax then Style() end
@@ -302,7 +310,7 @@ local function UpdatePoints()
 	PaintPoints(points, max)
 	local showsCount = not Setting(active, 'HideBarText')
 	text:SetShown(showsCount)
-	if showsCount then text:SetFormattedText('%s', points) end
+	if showsCount then ShowCount(points, max, GetDB().barShowMax) end
 end
 
 local function PreviewBar(max, percent)
@@ -336,6 +344,10 @@ local function ShowBarValue(label, value, known, percent)
 	label:SetFormattedText('%s', known and AbbreviateNumbers(known) or value)
 end
 
+local function LowPowerColor(curve)
+	return UnitPowerPercent('player', active.power, false, curve):GetRGB()
+end
+
 local function UpdateBar()
 	local value, known, percent = ReadBar()
 	local isNumber = IsNumber(active)
@@ -346,10 +358,13 @@ local function UpdateBar()
 
 	wideBar.bar:SetValue(percent)
 	if active.getColor then
-		wideBar.bar:SetStatusBarColor(active.getColor())
+		local red, green, blue = active.getColor()
+		wideBar.bar:SetStatusBarColor(red, green, blue, fillAlpha)
 	elseif lowPowerCurve then
-		wideBar.bar:GetStatusBarTexture():SetVertexColor(UnitPowerPercent('player', active.power, false, lowPowerCurve):GetRGB())
+		local red, green, blue = LowPowerColor(lowPowerCurve)
+		wideBar.bar:GetStatusBarTexture():SetVertexColor(red, green, blue, fillAlpha)
 	end
+	if lowTextCurve then wideBar.value:SetTextColor(LowPowerColor(lowTextCurve)) end
 end
 
 local function Update()
@@ -431,10 +446,15 @@ local function StyleCooldown(cooldown)
 	cooldown:SetTextColor(SettingColor(active, 'CooldownColor'))
 end
 
--- the number on top of a bar
-local function StyleValue(label, parent, x, y, size)
+-- the number on top of a bar, or over it
+local function StyleValue(label, parent, x, y, size, height)
+	x, y = x + Setting(active, 'ValueOffsetX'), y + Setting(active, 'ValueOffsetY')
 	label:ClearAllPoints()
-	label:SetPoint('CENTER', parent, 'CENTER', x + Setting(active, 'ValueOffsetX'), y + Setting(active, 'ValueOffsetY'))
+	if GetDB().barTextAbove then
+		label:SetPoint('BOTTOM', parent, 'CENTER', x, y + height / 2 + Pixel.Scale(2))
+	else
+		label:SetPoint('CENTER', parent, 'CENTER', x, y)
+	end
 	Pixel.ApplyFont(label, size, BUI.GetSecondaryPowerFont())
 	label:SetTextColor(SettingColor(active, 'ValueColor'))
 end
@@ -454,7 +474,7 @@ local function StyleSegments()
 		if box.cooldown then StyleCooldown(box.cooldown) end
 		left = left + width + gap
 	end
-	if active.id ~= 'runes' then StyleValue(text, frame, x, y, Setting(active, 'CenterTextSize')) end
+	if active.id ~= 'runes' then StyleValue(text, frame, x, y, Setting(active, 'CenterTextSize'), height) end
 	return anchorWidth or Pixel.Scale(Setting(active, 'TotalWidth')), height
 end
 
@@ -469,10 +489,12 @@ local function StyleWideBar()
 	wideBar:SetSize(width, height)
 	wideBar:SetPoint('CENTER', BarOffsets())
 	local edge = Shared.StyleBar(wideBar, settings, SettingColor(active, 'BgColor'))
-	wideBar.bar:SetStatusBarColor(Secondary.GetBarColor(active))
-	lowPowerCurve = active.power and Shared.LowPowerCurve(settings, Secondary.GetResourceColor(active))
+	local red, green, blue = Secondary.GetBarColor(active)
+	wideBar.bar:SetStatusBarColor(red, green, blue, fillAlpha)
+	lowPowerCurve = active.power and Shared.LowPowerCurve(settings, red, green, blue)
+	lowTextCurve = lowPowerCurve and settings.lowPowerText and Shared.LowPowerCurve(settings, SettingColor(active, 'ValueColor'))
 
-	StyleValue(wideBar.value, wideBar, 0, 0, Setting(active, 'ValueSize'))
+	StyleValue(wideBar.value, wideBar, 0, 0, Setting(active, 'ValueSize'), height)
 	wideBar.value:SetShown(not Setting(active, 'HideBarText'))
 	Shared.StyleTicks(wideBar, settings, edge)
 	return width, height
@@ -491,6 +513,7 @@ Style = function()
 	if not active then return end
 	local isNumber, isPoints = IsNumber(active), active.mode == 'point'
 	anchorWidth = Anchor.GetAnchorWidth(frame, GetDB())
+	fillAlpha = Shared.FillAlpha(GetDB())
 	shownPower = nil
 	if isPoints then styledMax = select(2, ReadPoints(active)) end
 
