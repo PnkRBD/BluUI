@@ -16,6 +16,8 @@ local SLIDER_WIDTH = 184
 local OFFSET = 100
 
 local PREVIEW = { height = 224, inset = 18, gap = 28, label = 24, outline = 5, dim = 0.45, hoverAlpha = 0.5 }
+-- how much of the preview each one gets, stays put no matter what's in it
+local SHARES = { player = 0.38, npc = 0.33, item = 0.29 }
 local PREVIEW_ART = { file = 'Interface\\AddOns\\BluUI\\Media\\Textures\\library_blur.tga' }
 local TIP = { padding = 10, lineGap = 3, columnGap = 24 }
 
@@ -339,6 +341,27 @@ end
 
 local BUILDERS = { player = PlayerSample, npc = NpcSample, item = ItemSample }
 
+-- what makes a tooltip bigger, all switched on
+local EVERYTHING = {
+	showTitles = true,
+	awayTags = true,
+	classIcon = 'name',
+	specIcon = true,
+	showGuildRank = true,
+	showRole = true,
+	showTarget = true,
+	showTargetedBy = true,
+	showMount = true,
+	showMythicScore = true,
+	showIDs = true,
+}
+
+-- half a pixel off and the text wobbles
+local function WholePixels(frame, size)
+	local pixel = Pixel.PixelSizeFor(frame, 1)
+	return math.floor(size / pixel + 0.5) * pixel
+end
+
 local Sample = {}
 
 function Sample:NewLine(index)
@@ -352,12 +375,17 @@ function Sample:WriteLine(index, content, settings)
 	local line = self.lines[index] or self:NewLine(index)
 	-- same split as the real one, small plain text goes blurry with slug
 	local WriteFont = settings.fontOutline and Pixel.SetFont or Pixel.SetPlainFont
-	for side, text in pairs(line) do
-		WriteFont(text, Tooltip.FontPath(), settings[content.size], settings.fontOutline and 'OUTLINE' or '')
+	local size, outline = settings[content.size], settings.fontOutline and 'OUTLINE' or ''
+	local font = Tooltip.FontPath() .. size .. outline
+	for _, side in ipairs({ 'left', 'right' }) do
+		local text = line[side]
+		-- setting the same font again redraws it, and that shows
+		if line.font ~= font then WriteFont(text, Tooltip.FontPath(), size, outline) end
 		text:SetText(content[side] or '')
 		text:SetTextColor(Painter.Color('skinText'))
 		text:Show()
 	end
+	line.font = font
 	return line
 end
 
@@ -381,23 +409,45 @@ function Sample:DrawBox(settings)
 	Pixel.SetTemplate(self.tip, red, green, blue, alpha, edgeRed, edgeGreen, edgeBlue, edgeAlpha, 1)
 end
 
-function Sample:DrawText(settings)
+-- every line is as tall as its font says, an icon in the text would push the rest down
+function Sample:WriteLines(settings)
 	local content = BUILDERS[self.key](settings)
-	self.content = content
-	local width, y = 0, TIP.padding
+	local edge = WholePixels(self.tip, TIP.padding - TIP.lineGap / 2)
+	local width, y = 0, edge
 	for index, entry in ipairs(content.lines) do
 		local line = self:WriteLine(index, entry, settings)
+		local height = WholePixels(self.tip, settings[entry.size] + TIP.lineGap)
+		line.left:SetHeight(height)
+		line.right:SetHeight(height)
 		line.left:SetPoint('TOPLEFT', TIP.padding, -y)
 		line.right:SetPoint('TOPRIGHT', -TIP.padding, -y)
 		local rightWidth = entry.right and line.right:GetStringWidth() + TIP.columnGap or 0
 		width = math.max(width, line.left:GetStringWidth() + rightWidth)
-		y = y + line.left:GetStringHeight() + TIP.lineGap
+		y = y + height
 	end
-	for index = #content.lines + 1, #self.lines do
+	self.content = content
+	return WholePixels(self.tip, width + TIP.padding * 2), y + edge
+end
+
+-- keeps room for everything, or each switch shoves the boxes around.
+-- text isn't exactly as wide at another scale, so it needs the one it gets drawn at
+function Sample:Measure(settings, scale)
+	self.tip:SetScale(scale)
+	self.width, self.height = 0, 0
+	for _, healthText in ipairs({ 'name', 'bottom' }) do
+		local full = setmetatable(Mixin({ healthText = healthText }, EVERYTHING), { __index = settings })
+		local width, height = self:WriteLines(full)
+		self.width, self.height = math.max(self.width, width), math.max(self.height, height)
+	end
+end
+
+function Sample:DrawText(settings)
+	local _, height = self:WriteLines(settings)
+	for index = #self.content.lines + 1, #self.lines do
 		self.lines[index].left:Hide()
 		self.lines[index].right:Hide()
 	end
-	self.tip:SetSize(math.ceil(width) + TIP.padding * 2, math.ceil(y - TIP.lineGap) + TIP.padding)
+	self.tip:SetSize(self.width, height)
 end
 
 -- only Content has one picked, the other pages change all three
@@ -451,31 +501,40 @@ function Preview:PaintPicked()
 end
 
 -- all three keep the same scale, so they shrink together when they don't fit
-function Preview:Refresh()
-	local settings = Settings()
-	local width, height = 0, 0
+function Preview:Fit(settings)
+	local room = self.width - PREVIEW.inset * 2 - PREVIEW.gap * (#self.samples - 1)
+	local roomDown = PREVIEW.height - PREVIEW.inset * 2 - PREVIEW.label
+	local scale = settings.scale / 100
 	for _, sample in ipairs(self.samples) do
-		sample:DrawText(settings)
-		width = width + sample.tip:GetWidth()
-		height = math.max(height, sample.tip:GetHeight())
+		sample:Measure(settings, 1)
+		scale = math.min(scale, room * SHARES[sample.key] / sample.width, roomDown / sample.height)
 	end
 
-	local gaps = PREVIEW.gap * (#self.samples - 1)
-	local roomAcross = self.width - PREVIEW.inset * 2 - gaps
-	local roomDown = PREVIEW.height - PREVIEW.inset * 2 - PREVIEW.label
-	local scale = math.min(settings.scale / 100, roomAcross / width, roomDown / height)
-	local x = (self.width - width * scale - gaps) / 2
-	local top = (PREVIEW.height - height * scale - PREVIEW.label) / 2
+	local x = PREVIEW.inset
 	for _, sample in ipairs(self.samples) do
-		local tipWidth = sample.tip:GetWidth() * scale
-		sample.frame:SetSize(tipWidth, sample.tip:GetHeight() * scale + PREVIEW.label)
-		sample.frame:SetPoint('TOPLEFT', x, -top)
-		sample.tip:SetScale(scale)
-		sample.tip:SetPoint('BOTTOM')
-		-- thin lines depend on the scale, so these come last
+		local width = room * SHARES[sample.key]
+		sample:Measure(settings, scale)
+		sample.frame:SetSize(width, sample.height * scale + PREVIEW.label)
+		sample.frame:SetPoint('TOPLEFT', WholePixels(self.stage, x), -PREVIEW.inset)
+		local left = WholePixels(sample.tip, (width / scale - sample.width) / 2)
+		sample.tip:SetPoint('TOPLEFT', left, -WholePixels(sample.tip, PREVIEW.label / scale))
+		x = x + width + PREVIEW.gap
+	end
+end
+
+-- places only change with the text size, never with a switch
+function Preview:Refresh()
+	local settings = Settings()
+	local look = table.concat({
+		Tooltip.FontPath(), tostring(settings.fontOutline), settings.titleSize, settings.fontSize, settings.smallSize,
+		settings.scale, self.stage:GetEffectiveScale(),
+	}, ' ')
+	if self.look ~= look then self:Fit(settings) end
+	self.look = look
+	for _, sample in ipairs(self.samples) do
+		sample:DrawText(settings)
 		sample:DrawBox(settings)
 		sample:DrawCorner()
-		x = x + tipWidth + PREVIEW.gap
 	end
 	self:PaintPicked()
 end
@@ -484,9 +543,14 @@ local function BuildPreview(card, ui)
 	local stage = CreateFrame('Frame', nil, card)
 	stage:SetAllPoints()
 	stage:SetClipsChildren(true)
-	preview = Mixin({ width = card:GetWidth(), samples = {} }, Preview)
+	preview = Mixin({ stage = stage, width = card:GetWidth(), samples = {} }, Preview)
 	for index, key in ipairs(SAMPLES) do preview.samples[index] = BuildSample(stage, ui, key) end
 	ui.Bind(stage, RefreshPreview)
+	-- a font that wasn't loaded yet measures wrong, so look again every time it opens
+	stage:SetScript('OnShow', function()
+		preview.look = nil
+		preview:Refresh()
+	end)
 end
 
 local function BuildPage(pageFrame)
