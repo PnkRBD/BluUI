@@ -22,7 +22,6 @@ local context = Skin.Define('trainer', {
 	name = 'Trainer',
 	description = 'Replaces the class trainer window with a searchable card list and a Train All button.',
 	icon = 'Interface\\Icons\\INV_Misc_Book_11',
-	newLook = true,
 })
 
 local window

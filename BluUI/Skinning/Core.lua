@@ -172,11 +172,6 @@ function Skin.SetSkinEnabled(id, enabled)
 	RunToggles(id, saved[id])
 end
 
-function Skin.SetAllSkinsEnabled(enabled)
-	for _, id in ipairs(SortedOrder()) do Skin.SetSkinEnabled(id, enabled) end
-	if Saved().unseen then wipe(Saved().unseen) end
-end
-
 -- the installer reloads after this, so nothing gets toggled
 function Skin.WriteSkinsEnabled(enabledByID)
 	local saved = Saved()

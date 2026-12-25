@@ -1,16 +1,38 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
 local Kit = BUI.OptionsKit
-local Repaint = Kit.Repaint
 
-local ICON = { glyph = 13, room = 24, gap = 10 }
+local GROUPS = {
+	{ title = 'Character', skins = {
+		'characterFrame', 'inspect', 'spellbook', 'professions', 'collections', 'achievements', 'dressup', 'transmog', 'barbershop',
+		'itemupgrade', 'itemsocketing', 'iteminteraction', 'currencyManager', 'currencytransfer', 'reputationManager', 'experiencebar',
+	} },
+	{ title = 'Dungeons', skins = {
+		'groupfinder', 'premadegroups', 'journeys', 'greatvault', 'delves', 'queuepopups', 'readycheck', 'instanceabandon',
+		'deathrecap', 'pvpmatch', 'petBattle', 'portalManager',
+	} },
+	{ title = 'Loot', skins = { 'lootwindow', 'grouploot', 'loothistory', 'bonusroll', 'alerts' } },
+	{ title = 'Shops', skins = {
+		'auctionhouse', 'merchant', 'mail', 'trade', 'trainer', 'tradingpost', 'catalogshop', 'travel', 'petstable',
+	} },
+	{ title = 'Quests', skins = {
+		'worldmap', 'objectivetracker', 'questdialogs', 'playerchoice', 'questoverlay', 'talkinghead', 'landingpage', 'housing',
+	} },
+	{ title = 'People', skins = {
+		'chat', 'chatpanels', 'friends', 'bnetToast', 'guild', 'guildinvite', 'petition', 'guildregistrar', 'tabard',
+	} },
+	{ title = 'Game', skins = {
+		'gameMenu', 'microbuttons', 'systempanels', 'cooldownmanager', 'menus', 'staticpopup', 'tooltips', 'calendar', 'clock',
+		'mirrortimers', 'help', 'splash',
+	} },
+}
+local KEEP_SPOT = {
+	{ value = 'remember', text = 'Always' },
+	{ value = 'session', text = 'Until you reload' },
+	{ value = 'reset', text = 'Until you close it' },
+}
 -- these leave something behind when you turn them off
 local RELOAD_SKINS = { chat = true, objectivetracker = true }
-local POSITION_MODES = {
-	{ value = 'remember', text = 'Remember' },
-	{ value = 'session', text = 'Keep until reload' },
-	{ value = 'reset', text = 'Reset when closed' },
-}
 
 local isWatchingWindow = false
 
@@ -26,103 +48,86 @@ function BUI.SkinningPage.ConfirmReload(skin)
 	})
 end
 
-local function AddFrames(board)
+local function AddWindowDragging(board)
+	board:AddCaption('Moving windows')
 	local MoveFrames = BUI.MoveFrames
-	board:AddCaption('Blizzard frames', 'Click and hold on a Blizzard window to drag it, and choose what happens to it once you let go.')
+	local name = 'Drag Blizzard windows'
 	if MoveFrames.blockedBy then
-		board:AddRow('Handled by ' .. MoveFrames.blockedBy, MoveFrames.blockedBy .. ' is loaded, so BluUI leaves frame moving to it')
+		board:AddRow(name .. ', handled by ' .. MoveFrames.blockedBy, MoveFrames.blockedBy .. ' is loaded, so BluUI leaves moving windows to it')
 		return
 	end
 
 	local settings = MoveFrames.GetConfig()
-	board:AddSwitchRow('Movable frames', 'Drag Blizzard windows by clicking and holding on them',
-		function() return settings.enabled end, MoveFrames.SetEnabled)
-	board:AddTools('After a move', 'What happens to a window once you let go, toasts and popups always keep their spot', {
-		Kit.Menu(settings, 'positionMode', POSITION_MODES, 170),
-	})
-	board:AddTools('Saved positions', 'Put every window back where Blizzard puts it', {
-		{ text = 'Reset positions', style = 'control', onClick = MoveFrames.ResetPositions },
+	board:AddTools(name, 'Click and hold on a Blizzard window to move it', {
+		{ title = name, options = {
+			Kit.Option(settings, 'Keep the new spot', 'positionMode', {
+				entries = KEEP_SPOT, width = 150, tip = 'Toasts and popups always keep theirs',
+			}),
+			{ kind = 'button', label = 'Windows you moved', text = 'Put them all back', style = 'control', onClick = MoveFrames.ResetPositions },
+		} },
+		{ get = function() return settings.enabled end, set = MoveFrames.SetEnabled },
 	})
 end
 
-local function AreAll(order, enabled)
-	for _, id in ipairs(order) do
-		if BUI.Skinning.IsSkinEnabled(id) ~= enabled then return false end
-	end
-	return true
+local function TurnSkin(id, skin, enabled)
+	BUI.Skinning.SetSkinEnabled(id, enabled)
+	if not enabled and RELOAD_SKINS[id] then BUI.SkinningPage.ConfirmReload(skin) end
 end
 
-local function AllButton(text, order, enabled)
-	return {
-		text = text, icon = 'check',
-		active = function() return AreAll(order, enabled) end,
-		onClick = function()
-			BUI.Skinning.SetAllSkinsEnabled(enabled)
-			Repaint()
-		end,
+local function SkinTools(id, skin, half)
+	local tools = {
+		half = half,
+		{
+			get = function() return BUI.Skinning.IsSkinEnabled(id) end,
+			set = function(enabled) TurnSkin(id, skin, enabled) end,
+		},
 	}
-end
-
-local function RowIcon(ui, row, name, tip, onClick, isActive)
-	local button
-	local function Paint()
-		Kit.Window():Paint(button.glyph, isActive and isActive() and 'accent' or 'muted')
+	if skin.unlock then table.insert(tools, Mixin({ icon = 'eye' }, skin.unlock)) end
+	if skin.page then
+		table.insert(tools, { icon = 'cog', tooltip = 'Options', onClick = function() BUI.PageEngine.NavigateToID(skin.page) end })
+	elseif skin.settings then
+		table.insert(tools, { title = skin.name, options = skin.settings })
 	end
-
-	button = ui.IconButton(row, name, tip, function()
-		onClick()
-		Paint()
-	end, 'text')
-	button.glyph:SetSize(ICON.glyph, ICON.glyph)
-	button:HookScript('OnLeave', Paint)
-	return ui.Bind(button, Paint)
+	return tools
 end
 
-local function SettingsIcon(ui, row, skin)
-	local cog
-	local function Open()
-		if skin.page then return BUI.PageEngine.NavigateToID(skin.page) end
-		ui.Popover(cog, { title = skin.name, options = skin.settings }, Repaint)
-	end
-	cog = RowIcon(ui, row, 'cog', 'Settings', Open)
-	return cog
-end
+local function AddSkin(ui, board, id, skin, half)
+	local row, title = board:AddTools(skin.name, skin.description, SkinTools(id, skin, half), skin.settings and Kit.Repaint)
+	if not BUI.Skinning.IsSkinNew(id) then return end
 
-local function UnlockIcon(ui, row, unlock)
-	return RowIcon(ui, row, 'eye', unlock.tooltip, function() unlock.set(not unlock.get()) end, unlock.get)
-end
-
-local function AddMark(ui, row, title, text, role)
-	local mark = ui.Text(row, text, 9, role)
+	local mark = ui.Text(row, 'NEW', 9, 'accent')
 	mark:SetPoint('LEFT', title, 'LEFT', math.ceil(title:GetStringWidth()) + 6, 0)
-	return mark
+	ui.Bind(mark, function() mark:SetShown(BUI.Skinning.IsSkinNew(id)) end)
 end
 
-local function AddSkin(ui, board, id, skin)
-	local Skin = BUI.Skinning
-	local hasSettings = skin.page or skin.settings
-	local iconCount = (skin.unlock and 1 or 0) + (hasSettings and 1 or 0)
-	local newMark
-	local switch, row, title = board:AddSwitchRow(skin.name, skin.description, function() return Skin.IsSkinEnabled(id) end, function(enabled)
-		Skin.SetSkinEnabled(id, enabled)
-		Repaint()
-		if newMark then newMark:Hide() end
-		if not enabled and RELOAD_SKINS[id] then BUI.SkinningPage.ConfirmReload(skin) end
-	end, iconCount * ICON.room)
+local function AddGroup(ui, board, group, registry)
+	local skins = group.skins
 
-	if Skin.IsSkinNew(id) then
-		newMark = AddMark(ui, row, title, 'NEW', 'accent')
-	elseif skin.newLook then
-		AddMark(ui, row, title, 'NEW LOOK', 'positive')
+	local function CountOn()
+		local on = 0
+		for _, id in ipairs(skins) do
+			if BUI.Skinning.IsSkinEnabled(id) then on = on + 1 end
+		end
+		return on
 	end
 
-	local anchor, gap = switch, ICON.gap
-	if hasSettings then
-		local cog = SettingsIcon(ui, row, skin)
-		cog:SetPoint('RIGHT', anchor, 'LEFT', -gap, 0)
-		anchor, gap = cog, 0
+	board:AddSwitchCaption(group.title, function() return CountOn() > 0 end, function(enabled)
+		for _, id in ipairs(skins) do
+			if BUI.Skinning.IsSkinEnabled(id) ~= enabled then TurnSkin(id, registry[id], enabled) end
+		end
+		Kit.Repaint()
+	end, function()
+		local on = CountOn()
+		return on < #skins and ('%d of %d'):format(on, #skins) or ''
+	end)
+
+	for index = 1, #skins, 2 do
+		local first, second = skins[index], skins[index + 1]
+		local left, right, line = board:AddHalves()
+		AddSkin(ui, board, first, registry[first], left)
+		line:SetShown(second ~= nil)
+		if second then AddSkin(ui, board, second, registry[second], right) end
 	end
-	if skin.unlock then UnlockIcon(ui, row, skin.unlock):SetPoint('RIGHT', anchor, 'LEFT', -gap, 0) end
 end
 
 -- people close the window with things still unlocked
@@ -134,24 +139,20 @@ local function LockOnClose(registry)
 		for _, skin in pairs(registry) do
 			if skin.unlock and skin.unlock.get() then skin.unlock.set(false) end
 		end
-		Repaint()
+		Kit.Repaint()
 	end)
 end
 
 function BUI.SkinningPage.Sections(ui, _, parent, width)
-	local registry, order = BUI.Skinning.GetSkinRegistry()
+	local registry = BUI.Skinning.GetSkinRegistry()
 	local board = ui.Board(parent, width, {
 		compact = true,
+		compactRow = 30,
 		title = 'Skinning',
-		description = 'Move Blizzard windows and give them the BluUI look. Hover a name for what it covers.',
+		description = "The BluUI look for Blizzard's windows. Hover a name for what it covers, ones added in an update start off and say new.",
 	})
-	AddFrames(board)
-
-	board:AddCaption('Skins', 'Hover a name for what it covers. Skins added in an update start off and are marked new.', {
-		AllButton('All off', order, false),
-		AllButton('All on', order, true),
-	})
-	for _, id in ipairs(order) do AddSkin(ui, board, id, registry[id]) end
+	AddWindowDragging(board)
+	for _, group in ipairs(GROUPS) do AddGroup(ui, board, group, registry) end
 	LockOnClose(registry)
 	return { board }
 end

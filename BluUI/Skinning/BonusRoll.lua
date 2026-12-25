@@ -10,7 +10,6 @@ local context = Skin.Define('bonusroll', {
 	name = 'Bonus Roll',
 	description = 'The bonus roll prompt in the dark shell with a framed icon, a white timer and an optional hold-to-roll on the dice.',
 	icon = 'Interface/Icons/INV_Misc_Coin_19',
-	newLook = true,
 	unlock = {
 		tooltip = 'Unlock position. Drag the bonus roll window, then click again to lock.',
 		get = function() return Skin.ToastAnchors.IsUnlocked('bonusroll') end,

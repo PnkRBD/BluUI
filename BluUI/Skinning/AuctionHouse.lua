@@ -37,7 +37,6 @@ local context = Skin.Define('auctionhouse', {
 	name = 'Auction House',
 	description = 'The auction house with card lists, flat tables and library inputs.',
 	icon = 'Interface/Icons/INV_Misc_Coin_01',
-	newLook = true,
 })
 local Hook, Once = context.Hook, context.Once
 local Fade, FadeKeys, FadeRegions = context.Fade, context.FadeKeys, context.FadeRegions

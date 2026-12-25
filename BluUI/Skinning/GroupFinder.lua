@@ -27,7 +27,6 @@ local context = Skin.Define('groupfinder', {
 	name = 'Group Finder',
 	description = 'Dungeons & Raids, PvP and Mythic+ window with its side menu, queue panels and Premade Groups.',
 	icon = 'Interface/LFGFrame/UI-LFG-PORTRAIT',
-	newLook = true,
 })
 local Hook, Keep, Once = context.Hook, context.Keep, context.Once
 local Fade, FadeRegions, FadeKeys, FadeArt = context.Fade, context.FadeRegions, context.FadeKeys, context.FadeArt

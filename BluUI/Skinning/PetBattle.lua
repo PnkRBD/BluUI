@@ -13,7 +13,6 @@ local context = Skin.Define('petBattle', {
 	name = 'Pet Battle',
 	description = 'The pet battle bar with square buttons, a white turn timer, a flat XP bar and pet picker cards.',
 	icon = 'Interface/Icons/INV_Pet_BattlePetTraining',
-	newLook = true,
 })
 local Hook = context.Hook
 local Fade, FadeKeys, FadeRegions = context.Fade, context.FadeKeys, context.FadeRegions

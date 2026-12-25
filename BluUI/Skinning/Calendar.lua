@@ -11,7 +11,6 @@ local context = Skin.Define('calendar', {
 	name = 'Calendar',
 	description = 'The calendar: dark month grid with card days, library style arrows and filter, and dark event dialogs.',
 	icon = 'Interface/Icons/INV_Misc_Note_02',
-	newLook = true,
 })
 local Hook = context.Hook
 local Fade, FadeRegions = context.Fade, context.FadeRegions

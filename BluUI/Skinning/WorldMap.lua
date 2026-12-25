@@ -21,7 +21,6 @@ local CALLINGS_ART = { 'Background', 'Divider', 'SelectedTexture', 'SelectedHigh
 local context = Skin.Define('worldmap', {
 	name = 'World Map',
 	description = 'The map and quest log frame in the dark shell, plus continent-map extras: zone name labels and dungeon/raid entrance pins.',
-	newLook = true,
 })
 local Hook, Once, Guard, Keep = context.Hook, context.Once, context.Guard, context.Keep
 local Fade, FadeRegions, FadeKeys = context.Fade, context.FadeRegions, context.FadeKeys

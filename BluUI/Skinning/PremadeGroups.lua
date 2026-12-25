@@ -135,7 +135,6 @@ local context = Skin.Define('premadegroups', {
 	name = 'Premade Groups',
 	description = 'Replaces Premade Groups for dungeons and raids: filters, leader scores and one-click sign up with your saved roles.',
 	icon = 'Interface/LFGFrame/UI-LFG-PORTRAIT',
-	newLook = true,
 	optIn = true,
 })
 

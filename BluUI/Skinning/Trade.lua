@@ -29,7 +29,6 @@ local context = Skin.Define('trade', {
 	name = 'Trade',
 	description = 'The trade window: card item rows with quality edges, framed money boxes and buttons, green edge on the side that accepted. No preview: it only opens while trading with another player.',
 	icon = 'Interface/Icons/INV_Misc_Coin_01',
-	newLook = true,
 })
 local Fade, FadeRegions, FadeArt = context.Fade, context.FadeRegions, context.FadeArt
 local Shell, Button = context.Shell, context.Button

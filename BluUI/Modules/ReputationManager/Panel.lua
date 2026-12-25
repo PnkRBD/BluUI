@@ -26,7 +26,6 @@ local skin = Skin.Define('reputationManager', {
 	name = 'Reputation Manager',
 	description = 'Faction list beside the Character frame.',
 	icon = 'Interface\\Icons\\Achievement_Reputation_01',
-	newLook = true,
 })
 
 local function RefreshFromTop()

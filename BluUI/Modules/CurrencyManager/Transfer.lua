@@ -27,7 +27,6 @@ local skin = Skin.Define('currencyManager', {
 	name = 'Currency Manager',
 	description = 'Currency list beside the Character frame.',
 	icon = 'Interface\\Icons\\INV_Misc_Coin_01',
-	newLook = true,
 })
 
 -- Blizzard's character frame is still open under our sheet, just invisible
