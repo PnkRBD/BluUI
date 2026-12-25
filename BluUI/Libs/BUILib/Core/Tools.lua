@@ -98,7 +98,7 @@ local function WatchClicks(frame, anchor, spec)
 	end)
 
 	frame:SetScript('OnShow', function()
-		if spec.onShow then spec.onShow() end
+		if spec.onShow then spec.onShow(frame) end
 		isArmed = not Controls.MouseDown()
 	end)
 	frame:SetScript('OnHide', function()
