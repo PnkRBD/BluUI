@@ -20,7 +20,7 @@ local BOARDS = {
 	},
 	interface = {
 		title = 'Interface',
-		description = 'Blizzard frames and messages you would rather not see, and a faster item delete.',
+		description = 'Blizzard frames and messages you would rather not see, a faster item delete, and your bonus rolls in the Great Vault.',
 		headers = { 'Interface' },
 	},
 	automation = {
