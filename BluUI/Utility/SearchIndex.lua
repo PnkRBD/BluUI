@@ -198,7 +198,7 @@ local ENTRIES = {
 	{ label = 'Chat buttons', page = 'chat', panel = 'Chat buttons', keywords = 'chat button spot tab line side above below copy menu social friends voice hide' },
 	{ label = 'Messages', page = 'chat', panel = 'Messages', keywords = 'chat timestamps links channel abbreviate fade history hide scroll' },
 	{ label = 'Text', page = 'objectivetracker', panel = 'Text', keywords = 'objective tracker quest skin enable font size outline single line wrap colors title hover objective completed ready time left' },
-	{ label = 'Panel', page = 'objectivetracker', panel = 'Panel', keywords = 'objective tracker quest background texture tint opacity border separator lines' },
+	{ label = 'Panel', page = 'objectivetracker', panel = 'Panel', keywords = 'objective tracker quest background texture tint opacity border separator lines position offset from the right top move drag' },
 	{ label = 'Quests', page = 'objectivetracker', panel = 'Quests', keywords = 'objective tracker quest header icons tooltips completion messages sound hide item button key' },
 
 	{ label = 'Cursor size', page = 'cursor', keywords = 'cursor ring circle enable size diameter' },
