@@ -495,16 +495,27 @@ local function OnCategoryButton(button)
 	Skin.FlatCategoryButton(context, button, level, isSelected, isPicked, level == 1 and CATEGORY_TITLE_SCALE or nil)
 end
 
+local function CategoryList(categories)
+	local list, scrollBar = categories.ScrollBox, categories.ScrollBar
+	Panel(categories)
+	Skin.SweepScrollBox(list, context.Guard(OnCategoryButton))
+	ScrollBar(scrollBar)
+
+	-- the game puts the top arrow on the recraft button, even with nothing to scroll
+	scrollBar:SetPoint('TOPLEFT', list, 'TOPRIGHT', 3, 0)
+	scrollBar:SetPoint('BOTTOMLEFT', list, 'BOTTOMRIGHT', 3, 2)
+	scrollBar:SetHideIfUnscrollable(true)
+end
+
 local function BrowseOrders(page)
-	local bar, categories = page.SearchBar, page.CategoryList
+	local bar = page.SearchBar
 	ToolButton(bar.FavoritesSearchButton)
 	EditBox(bar.SearchBox)
 	Button(bar.SearchButton)
 	context.TextDropdown(bar.FilterDropdown)
-	Panel(categories)
-	ScrollBar(categories.ScrollBar)
-	Skin.SweepScrollBox(categories.ScrollBox, context.Guard(OnCategoryButton))
+	CategoryList(page.CategoryList)
 	Table(page.RecipeList)
+	page.RecipeList.ScrollBar:SetHideIfUnscrollable(true)
 end
 
 local function Payment(payment)
