@@ -5,13 +5,25 @@ local Display = BuffTracking.Display
 local Events = BUI.Events
 local Tools = BUI.Tools
 
--- spells is the buff to watch per spec
+local SPELLFIRE_SALVO = 1260616
+
+local function MaxSalvo()
+	return C_SpellBook.IsSpellKnown(SPELLFIRE_SALVO) and 25 or 20
+end
+
+local function MaxFreezing() return 20 end
+
+-- spells is the buff to watch per spec, unit and filter are for the ones that aren't on you
 local ALERTS = {
 	DRUID = {
 		{ key = 'druidClearcasting', frame = 'BUI_DruidClearcasting', spells = { [2] = 135700, [4] = 16870 } },
 	},
 	MAGE = {
-		{ key = 'mageArcaneSalvo', frame = 'BUI_MageArcaneSalvo', spells = { [1] = 1242974 }, counted = true },
+		{ key = 'mageArcaneSalvo', frame = 'BUI_MageArcaneSalvo', spells = { [1] = 1242974 }, counted = true, maxStacks = MaxSalvo },
+		{
+			key = 'mageFreezing', frame = 'BUI_MageFreezing', spells = { [3] = 1221389 }, counted = true, maxStacks = MaxFreezing,
+			unit = 'target', filter = 'HARMFUL|PLAYER',
+		},
 	},
 	MONK = {
 		{ key = 'monkVivaciousVivification', frame = 'BUI_MonkVivaciousVivification', spells = { [2] = 392883 } },
@@ -41,7 +53,7 @@ end
 
 local function Stacks(alert)
 	local spellID = alert.spells[spec]
-	if not spellID then return 0 end
+	if not spellID or alert.unit then return 0 end
 	local stacks = not Tools.AuraQueriesBlocked() and Tools.GetAuraStacks(spellID)
 	if not stacks then
 		local isUp = scan.HasAura(spellID)
@@ -61,6 +73,9 @@ local function CreateAlert(alert)
 		frameName = alert.frame,
 		spells = spells,
 		counted = alert.counted,
+		maxStacks = alert.maxStacks,
+		unit = alert.unit,
+		filter = alert.filter,
 		getStacks = function() return Stacks(alert) end,
 		isActive = function() return alert.spells[spec] ~= nil end,
 	}).Refresh()

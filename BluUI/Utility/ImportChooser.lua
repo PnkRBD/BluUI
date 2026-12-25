@@ -91,6 +91,7 @@ local GROUPS = {
 		{ key = 'druidLifebloom', name = 'Druid Lifebloom Refresh' },
 		{ key = 'druidClearcasting', name = 'Druid Clearcasting' },
 		{ key = 'mageArcaneSalvo', name = 'Mage Arcane Salvo' },
+		{ key = 'mageFreezing', name = 'Mage Freezing' },
 		{ key = 'paladinInfusionOfLight', name = 'Paladin Infusion of Light' },
 		{ key = 'paladinHandOfDivinity', name = 'Paladin Hand of Divinity' },
 		{ key = 'paladinEmpyreanLegacy', name = 'Paladin Empyrean Legacy' },

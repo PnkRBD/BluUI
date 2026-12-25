@@ -11,6 +11,12 @@ BUI.BuffTracking.Display = Display
 
 local STACK_COLORS = { 'stack1Color', 'stack2Color', 'stack3Color' }
 local STACKS_TOKEN = '[stacks]'
+-- how far each layer sits over the tracker, what Blizzard draws goes in between
+local SPLIT_LEVELS = { own = 1, drawn = 5, top = 20 }
+local BORDER_LINES = 4
+local NUMBER_SPOTS = { LEFT = 4, CENTER = 0, RIGHT = -4 }
+-- how full it looks while you drag it
+local SAMPLE_SHARE = 0.6
 
 local trackers = {}
 local inCombat = false
@@ -230,6 +236,81 @@ local function PaintBars(bars, settings, stacks)
 	end
 end
 
+-- one bar cut into stacks by lines, the first four lines are the border
+local function SplitBar(parent, level)
+	local bar = CreateFrame('Frame', nil, parent)
+	bar:SetFrameLevel(level)
+	bar.empty = bar:CreateTexture(nil, 'BACKGROUND')
+	bar.fill = CreateFrame('StatusBar', nil, bar)
+	bar.fill:SetFrameLevel(level + 1)
+	bar.top = CreateFrame('Frame', nil, bar)
+	bar.top:SetAllPoints()
+	bar.top:SetFrameLevel(level + SPLIT_LEVELS.top)
+	bar.number = bar.top:CreateFontString(nil, 'OVERLAY')
+	bar.lines = {}
+	return bar
+end
+
+local function Line(bar, index)
+	bar.lines[index] = bar.lines[index] or bar.top:CreateTexture(nil, 'ARTWORK')
+	return bar.lines[index]
+end
+
+local function PlaceLine(bar, index, left, top, width, height)
+	local line = Line(bar, index)
+	line:SetPoint('TOPLEFT', left, -top)
+	line:SetSize(width, height)
+end
+
+-- Scale rounds down, a line of one would be gone on some screens
+local function SplitEdges(settings)
+	local thickness = settings.borderThickness
+	return thickness > 0 and Pixel.PixelSize(thickness) or 0, Pixel.ClampBorder(settings.barSpacing)
+end
+
+local function PlaceSplitBar(bar, settings, stacks, width, height)
+	local edge, gap = SplitEdges(settings)
+	local inside, tall = width - edge * 2, height - edge * 2
+	for _, region in ipairs({ bar.empty, bar.fill }) do
+		region:SetPoint('TOPLEFT', edge, -edge)
+		region:SetPoint('BOTTOMRIGHT', -edge, edge)
+	end
+
+	PlaceLine(bar, 1, 0, 0, width, edge)
+	PlaceLine(bar, 2, 0, height - edge, width, edge)
+	PlaceLine(bar, 3, 0, edge, edge, tall)
+	PlaceLine(bar, 4, width - edge, edge, edge, tall)
+
+	local room = BUI.Round(Pixel.ToPixels(inside))
+	for stack = 1, stacks - 1 do
+		local even = BUI.Round(stack * (room + gap) / stacks) - gap
+		-- the fill ends between two pixels most of the time, the line has to hide that
+		local fillEnd = room * stack / stacks
+		local left = math.clamp(even, math.ceil(fillEnd) - gap, math.floor(fillEnd))
+		PlaceLine(bar, BORDER_LINES + stack, edge + Pixel.FromPixels(left), edge, Pixel.FromPixels(gap), tall)
+	end
+end
+
+local function PaintSplitBar(bar, settings, stacks, isWhole)
+	local filled, empty, border = settings.filledColor, settings.emptyColor, settings.borderColor
+	bar.fill:SetStatusBarTexture(BUI.GetGlobalTexture())
+	bar.fill:SetStatusBarColor(filled.r, filled.g, filled.b, filled.a)
+	BUI.Tools.SetColorTex(bar.empty, empty.r, empty.g, empty.b, empty.a)
+	bar.empty:SetShown(isWhole)
+	for index, line in ipairs(bar.lines) do
+		local isWanted = index > BORDER_LINES or settings.borderThickness > 0
+		BUI.Tools.SetColorTex(line, border.r, border.g, border.b, border.a)
+		line:SetShown(isWhole and isWanted and index < BORDER_LINES + stacks)
+	end
+
+	local spot, ink = NUMBER_SPOTS[settings.numberSpot], settings.numberColor
+	bar.number:SetAlpha(spot and 1 or 0)
+	Pixel.ApplyFont(bar.number, settings.numberSize, BUI.GetModuleFont(settings), BUI.GetFontOutline())
+	bar.number:SetTextColor(ink.r, ink.g, ink.b, ink.a)
+	bar.number:ClearAllPoints()
+	if spot then bar.number:SetPoint(settings.numberSpot, spot, 0) end
+end
+
 local function StyleText(text, settings)
 	local color = settings.textColor
 	Pixel.ApplyFont(text, settings.textSize, BUI.GetModuleFont(settings), BUI.GetFontOutline())
@@ -248,7 +329,7 @@ end
 local function AuraText(tracker, config, text)
 	local Engine = BUI.AuraEngine
 	local Sync = config.counted and Engine.SyncAuraStackDriver or Engine.SyncAuraTextDriver
-	local driver = Engine.NewAuraDriver(tracker.frame)
+	local driver = Engine.NewAuraDriver(tracker.frame, config.unit, config.filter)
 	local stamp, width, height, countFormat
 	local aura = {}
 
@@ -283,28 +364,101 @@ local function AuraText(tracker, config, text)
 	return aura
 end
 
--- bars     how many stack bars, leave it out for a text alert
--- counted  the text shows the stack count
--- spells   buffs Blizzard can draw the text for
--- quiet    the caller plays the sound
+local function ColorStamp(color)
+	return ('%.2f:%.2f:%.2f:%.2f'):format(color.r, color.g, color.b, color.a)
+end
+
+-- ours is the empty bar, Blizzard fills one on top of it. that one hangs on to ours so it still
+-- gets resized when we can't touch it
+local function AuraBar(tracker, config)
+	local Engine = BUI.AuraEngine
+	local frame = tracker.frame
+	local level = frame:GetFrameLevel()
+	local driver = Engine.NewAuraDriver(frame, config.unit, config.filter)
+	local own = SplitBar(frame, level + SPLIT_LEVELS.own)
+	own:SetAllPoints()
+	local stamp, stacks
+	local bar = {}
+
+	local function NewDrawn(button)
+		return SplitBar(button, level + SPLIT_LEVELS.drawn)
+	end
+
+	local function StyleDrawn(drawn)
+		local settings = tracker.GetSettings()
+		drawn:SetAllPoints(own)
+		drawn.empty:SetAllPoints(own.empty)
+		drawn.fill:SetAllPoints(own.fill)
+		for index, line in ipairs(own.lines) do Line(drawn, index):SetAllPoints(line) end
+		PaintSplitBar(drawn, settings, stacks, settings.hideWhenEmpty)
+	end
+
+	function bar.Layout(settings)
+		stacks = config.maxStacks()
+		local edge, gap = SplitEdges(settings)
+		local blocks = stacks * Pixel.Scale(settings.barWidth) + (stacks - 1) * Pixel.FromPixels(gap)
+		local width = Anchor.GetAnchorWidth(frame, settings) or blocks + edge * 2
+		local height = Pixel.Scale(settings.barHeight)
+		frame:SetSize(width, height)
+		PlaceSplitBar(own, settings, stacks, width, height)
+		PaintSplitBar(own, settings, stacks, true)
+
+		local sample = settings.showAnchor and math.floor(stacks * SAMPLE_SHARE) or 0
+		own.fill:SetMinMaxValues(0, stacks)
+		own.fill:SetValue(sample)
+		own.number:SetText(settings.showAnchor and sample or '')
+		stamp = table.concat({
+			stacks, tostring(settings.hideWhenEmpty), settings.borderThickness, settings.barSpacing, BUI.GetGlobalTexture(),
+			settings.numberSpot, settings.numberSize, BUI.GetModuleFont(settings), BUI.GetFontOutline(),
+			ColorStamp(settings.filledColor), ColorStamp(settings.emptyColor), ColorStamp(settings.borderColor), ColorStamp(settings.numberColor),
+		}, '|')
+	end
+
+	function bar.Show(settings)
+		own:SetShown(settings.showAnchor or not settings.hideWhenEmpty)
+		local width, height = frame:GetSize()
+		Engine.SyncAuraBarDriver(driver, not settings.showAnchor, config.spells, stamp, width, height, StyleDrawn, NewDrawn, stacks)
+	end
+
+	function bar.Hide()
+		own:Hide()
+		Engine.SyncAuraBarDriver(driver, false)
+	end
+
+	return bar
+end
+
+-- bars       how many stack bars, leave it out for a text alert
+-- maxStacks  gives the most stacks there can be, adds one bar split in that many
+-- counted    the text shows the stack count
+-- spells     buffs Blizzard can draw the text for
+-- unit       who has them, you if you leave it out
+-- quiet      the caller plays the sound
 function Display.CreateTracker(config)
 	local tracker = Display.NewTracker(config)
 	local frame = tracker.frame
 	local text = frame:CreateFontString(nil, 'OVERLAY')
 	text:SetPoint('CENTER')
 	local aura = config.spells and AuraText(tracker, config, text)
+	local splitBar = config.maxStacks and AuraBar(tracker, config)
 	local bars = {}
 	for index = 1, config.bars or 0 do bars[index] = StackBar(frame) end
 
-	-- 'aura' or 'own', nil after a settings change
+	-- 'aura', 'split' or 'own', nil after a settings change
 	local layout
 	-- nil while hidden
 	local lastStacks
 
 	local function Hide()
 		if aura then aura.Hide() end
+		if splitBar then splitBar.Hide() end
 		frame:Hide()
 		lastStacks = nil
+	end
+
+	local function AnnounceNew(settings, stacks)
+		if stacks > 0 and not lastStacks then Display.Announce(settings) end
+		lastStacks = stacks > 0 and stacks or nil
 	end
 
 	local function ShowAura(settings, stacks)
@@ -314,8 +468,18 @@ function Display.CreateTracker(config)
 			frame:SnapSize(settings.textSize * 2)
 			text:Hide()
 		end
-		if stacks > 0 and not lastStacks then Display.Announce(settings) end
-		lastStacks = stacks > 0 and stacks or nil
+		AnnounceNew(settings, stacks)
+	end
+
+	local function ShowSplitBar(settings, stacks)
+		frame:Show()
+		if layout ~= 'split' then
+			layout = 'split'
+			text:Hide()
+			splitBar.Layout(settings)
+		end
+		splitBar.Show(settings)
+		AnnounceNew(settings, stacks)
 	end
 
 	local function StyleOwn(settings, asBars)
@@ -356,8 +520,7 @@ function Display.CreateTracker(config)
 	end
 
 	local function StaysHidden(settings, stacks)
-		if #bars == 0 then return stacks == 0 end
-		return (settings.showOnlyInCombat and not inCombat) or (settings.hideWhenEmpty and stacks == 0)
+		return stacks == 0 and (#bars == 0 or settings.hideWhenEmpty)
 	end
 
 	function tracker.Update()
@@ -366,7 +529,12 @@ function Display.CreateTracker(config)
 		local settings = tracker.GetSettings()
 		local placing = settings.showAnchor
 		local stacks = config.getStacks()
-		if aura and placing then aura.Hide() end
+		if settings.showOnlyInCombat and not inCombat and not placing then return Hide() end
+
+		local asSplit = splitBar and settings.displayMode == 'BARS'
+		if aura and (placing or asSplit) then aura.Hide() end
+		if asSplit then return ShowSplitBar(settings, stacks) end
+		if splitBar then splitBar.Hide() end
 		if aura and not placing then
 			aura.Show()
 			return ShowAura(settings, stacks)
@@ -389,6 +557,8 @@ function Display.CreateTracker(config)
 
 	function tracker.Repaint()
 		if config.onRecheck then config.onRecheck() end
+		-- talents change how many stacks there are
+		if splitBar then layout = nil end
 		tracker.Update()
 	end
 

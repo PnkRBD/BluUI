@@ -13,6 +13,12 @@ local ALERT_MODES = {
 	{ value = 'flash', text = 'Flash briefly' },
 	{ value = 'stay', text = 'Stay on screen' },
 }
+local NUMBER_SPOTS = {
+	{ value = 'NONE', text = 'No number' },
+	{ value = 'LEFT', text = 'Left' },
+	{ value = 'CENTER', text = 'Middle' },
+	{ value = 'RIGHT', text = 'Right' },
+}
 local PACK_LEADER_POSITION = { selfTag = 'BUI_PackLeader', noCenter = true }
 local MARK_POSITION = { selfTag = 'BUI_MarkWarning', fields = {
 	posX = 'markPosX',
@@ -197,19 +203,25 @@ local function StackTools(db, alert)
 	return tools
 end
 
+local function AddBarSwitch(page, db, label, Refresh, tip)
+	page:AddSwitch(label, function() return db.displayMode == 'BARS' end, function(value)
+		db.displayMode = value and 'BARS' or 'TEXT'
+		Refresh()
+	end, tip)
+end
+
+local function BarWidth(db, label, min, max)
+	return Option(db, label, 'barWidth', { min = min, max = max, step = 1, disabled = function()
+		return db.matchAnchorWidth and db.anchorFrame ~= ''
+	end })
+end
+
 local function StackAlert(board, alert)
 	alert.eye = UnlockEye
 	alert.position = { selfTag = alert.frame, matchWidth = true }
 	alert.build = function(db, Board, Refresh)
-		local function HasMatchedWidth()
-			return db.matchAnchorWidth and db.anchorFrame ~= ''
-		end
-
 		local page = Board(alert.title, 'The stack count as a number or as bars.')
-		page:AddSwitch('Show bars', function() return db.displayMode == 'BARS' end, function(value)
-			db.displayMode = value and 'BARS' or 'TEXT'
-			Refresh()
-		end)
+		AddBarSwitch(page, db, 'Show bars', Refresh)
 		Switch(page, db, 'Hide when no stacks', 'hideWhenEmpty', Refresh)
 		Switch(page, db, 'Only in combat', 'showOnlyInCombat', Refresh)
 		Switch(page, db, 'Color by stack count', 'colorByStacks', Refresh)
@@ -219,12 +231,42 @@ local function StackAlert(board, alert)
 			Color(db, 'Empty color', 'emptyColor', true),
 			Color(db, 'Border color', 'borderColor', true),
 			{ title = 'Bars', options = {
-				Option(db, 'Bar width', 'barWidth', { min = 30, max = 200, step = 1, disabled = HasMatchedWidth }),
+				BarWidth(db, 'Bar width', 30, 200),
 				Option(db, 'Bar height', 'barHeight', { min = 4, max = 50, step = 1 }),
 				Option(db, 'Bar spacing', 'barSpacing', { min = 0, max = 20, step = 1 }),
 				Option(db, 'Border thickness', 'borderThickness', { min = 0, max = 4, step = 1 }),
 			} },
 		}, Refresh)
+	end
+	Alert(board, alert)
+end
+
+local function SplitBarAlert(board, alert)
+	alert.eye = UnlockEye
+	alert.position = { selfTag = alert.frame, matchWidth = true }
+	alert.build = function(db, Board, Refresh)
+		local page = Board(alert.title, 'The stack count as a number or as one bar.')
+		AddBarSwitch(page, db, 'Show a bar', Refresh, 'One bar with a block for every stack, instead of the text')
+		Switch(page, db, 'Only in combat', 'showOnlyInCombat', Refresh)
+		page:AddTools('Bar', 'Filled, empty and border colors, the size of the blocks and a number on top', {
+			Color(db, 'Filled color', 'filledColor', true),
+			Color(db, 'Empty color', 'emptyColor', true),
+			Color(db, 'Border color', 'borderColor', true),
+			TextTool('Number on the bar', {
+				Option(db, 'Number', 'numberSpot', { entries = NUMBER_SPOTS }),
+				Color(db, 'Number color', 'numberColor', true),
+				Option(db, 'Number size', 'numberSize', { min = 6, max = 32, step = 1 }),
+			}),
+			{ title = 'Bar', options = {
+				BarWidth(db, 'Width of one stack', 2, 40),
+				Option(db, 'Bar height', 'barHeight', { min = 6, max = 50, step = 1 }),
+				Option(db, 'Line between stacks', 'barSpacing', { min = 1, max = 6, step = 1 }),
+				Option(db, 'Border thickness', 'borderThickness', { min = 0, max = 2, step = 1 }),
+				Toggle(db, 'Hide when no stacks', 'hideWhenEmpty'),
+			} },
+		}, Refresh)
+		AddTextRow(page, db, alert)
+		if not alert.quiet then AddSoundRow(page, db, alert) end
 	end
 	Alert(board, alert)
 end
@@ -516,10 +558,19 @@ local function Feral(Board)
 end
 
 local function Arcane(Board)
-	TextAlert(Board('Arcane', 'Stack callouts for Arcane. The eye on a row lets you drag it, right-click the text to lock it again.'), {
+	SplitBarAlert(Board('Arcane', 'Stack callouts for Arcane. The eye on a row lets you drag it, right-click it to lock it again.'), {
 		key = 'mageArcaneSalvo', frame = 'BUI_MageArcaneSalvo', spell = 1242974, counted = true,
 		title = 'Arcane Salvo',
 		description = 'Live stack count, built by Arcane Missiles and spent by Arcane Barrage',
+		textLabel = 'Label',
+	})
+end
+
+local function Frost(Board)
+	SplitBarAlert(Board('Frost', 'Stack callouts for Frost. The eye on a row lets you drag it, right-click it to lock it again.'), {
+		key = 'mageFreezing', frame = 'BUI_MageFreezing', spell = 1221389, counted = true, quiet = true,
+		title = 'Freezing',
+		description = 'Freezing stacks on your target, the ones Ice Lance shatters',
 		textLabel = 'Label',
 	})
 end
@@ -555,6 +606,7 @@ local SPECS = {
 	{ IsActive = IsSpec('DRUID', 4), AddBoards = Restoration },
 	{ IsActive = IsSpec('DRUID', 2), AddBoards = Feral },
 	{ IsActive = IsSpec('MAGE', 1), AddBoards = Arcane },
+	{ IsActive = IsSpec('MAGE', 3), AddBoards = Frost },
 	{ IsActive = IsSpec('PALADIN', 1), AddBoards = Holy },
 }
 
@@ -580,7 +632,7 @@ local function ClassBoards(ui, _, parent, width)
 	end
 	if #boards == 0 then
 		local board = Board('Class', 'Trackers for the buffs and procs of your spec.')
-		board:AddRow('Nothing for this spec yet', 'Hunters, Mistweaver Monks, Feral and Restoration Druids, Arcane Mages and Holy Paladins have class trackers')
+		board:AddRow('Nothing for this spec yet', 'Hunters, Mistweaver Monks, Feral and Restoration Druids, Arcane and Frost Mages and Holy Paladins have class trackers')
 	end
 	return boards
 end

@@ -1,5 +1,6 @@
 local _, BUI = ...
 
+local Events = BUI.Events
 local Pixel = BUI.Pixel
 local Tools = BUI.Tools
 local AuraRules = BUI.AuraRules
@@ -775,29 +776,32 @@ function Engine.RebindUnit(container, unit)
 	if not Engine.BindUnit(container, unit) then container:UpdateAllAuras() end
 end
 
--- a driver is one icon that shows up while you have one of the spells
-function Engine.NewAuraDriver(parent)
-	return { parent = parent, count = 0, groups = {}, pieces = {} }
+-- a driver is one icon that shows up while you have one of the spells, or the unit you give it
+function Engine.NewAuraDriver(parent, unit, filter)
+	return { parent = parent, unit = unit or 'player', filter = filter or 'HELPFUL', count = 0, groups = {}, pieces = {} }
 end
 
 local function BindDriver(driver)
 	if driver.bound then return end
 	driver.bound = true
 	driver.container:Show()
-	Engine.BindUnit(driver.container, 'player')
+	Engine.BindUnit(driver.container, driver.unit)
+	if driver.unit ~= 'target' then return end
+	Events:Register('PLAYER_TARGET_CHANGED', driver, function() Engine.RebindUnit(driver.container, 'target') end)
 end
 
 local function HideDriver(driver)
-	if not driver.container then return end
+	if not driver.bound then return end
 	driver.bound = false
 	driver.container:Hide()
 	Engine.BindUnit(driver.container, nil)
+	if driver.unit == 'target' then Events:Unregister('PLAYER_TARGET_CHANGED', driver) end
 end
 
 local function AddDriverGroup(driver, spells, layout)
 	driver.count = driver.count + 1
 	local group = { key = 'acd' .. driver.count, buttons = {} }
-	driver.container:AddAuraGroup(group.key, 'HELPFUL', {
+	driver.container:AddAuraGroup(group.key, driver.filter, {
 		maxFrameCount = 1,
 		initializeFrame = function(button)
 			table.insert(group.buttons, button)
@@ -874,12 +878,29 @@ local function DressText(driver, button)
 	return text
 end
 
-local function DressStack(driver, button)
-	local isNew = not driver.pieces[button]
+local function CountFormatter(driver)
 	driver.formatter = driver.formatter or C_StringUtil.CreateNumericRuleFormatter()
 	driver.formatter:SetBreakpoints({ { threshold = 0, format = driver.countFormat } })
+	return driver.formatter
+end
+
+local function DressStack(driver, button)
+	local isNew = not driver.pieces[button]
+	local formatter = CountFormatter(driver)
 	local text = DressText(driver, button)
-	if isNew then button:SetApplicationCount(text, { formatter = driver.formatter }) end
+	if isNew then button:SetApplicationCount(text, { formatter = formatter }) end
+end
+
+-- the bar brings its own fill and number, the game keeps both up to date
+local function DressBar(driver, button)
+	local isNew = not driver.pieces[button]
+	local bar = driver.pieces[button] or driver.newBar(button)
+	driver.pieces[button] = bar
+	driver.style(bar, button)
+	if isNew then button:SetApplicationCount(bar.number, { formatter = CountFormatter(driver) }) end
+	if bar.maxStacks == driver.maxStacks then return end
+	bar.maxStacks = driver.maxStacks
+	button:SetApplicationBar(bar.fill, { maxApplications = driver.maxStacks })
 end
 
 function Engine.SyncAuraCooldownDriver(driver, ...)
@@ -893,6 +914,11 @@ end
 function Engine.SyncAuraStackDriver(driver, wanted, spells, stamp, width, height, style, countFormat)
 	driver.countFormat = countFormat
 	SyncDriver(driver, DressStack, wanted, spells, stamp, width, height, style)
+end
+
+function Engine.SyncAuraBarDriver(driver, wanted, spells, stamp, width, height, style, newBar, maxStacks)
+	driver.countFormat, driver.newBar, driver.maxStacks = '%d', newBar, maxStacks
+	SyncDriver(driver, DressBar, wanted, spells, stamp, width, height, style)
 end
 
 BUI.Events:Once('PLAYER_ENTERING_WORLD', 'AuraEngine.Hatch', function()

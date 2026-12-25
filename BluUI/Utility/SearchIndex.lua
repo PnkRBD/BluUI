@@ -213,7 +213,8 @@ local ENTRIES = {
 	{ label = 'Vivacious Vivification', page = 'auras', tab = 3, panel = 'Class', keywords = 'mistweaver vivify instant reminder' },
 	{ label = 'Lifebloom refresh', page = 'auras', tab = 3, panel = 'Class', keywords = 'restoration druid lifebloom refresh' },
 	{ label = 'Clearcasting', page = 'auras', tab = 3, panel = 'Class', keywords = 'druid feral restoration clearcasting omen of clarity free proc' },
-	{ label = 'Arcane Salvo', page = 'auras', tab = 3, panel = 'Class', keywords = 'arcane mage salvo stacks barrage missiles' },
+	{ label = 'Arcane Salvo', page = 'auras', tab = 3, panel = 'Class', keywords = 'arcane mage salvo stacks bar number barrage missiles' },
+	{ label = 'Freezing', page = 'auras', tab = 3, panel = 'Class', keywords = 'frost mage freezing shatter stacks bar number ice lance target debuff' },
 	{ label = 'Infusion of Light', page = 'auras', tab = 3, panel = 'Class', keywords = 'holy paladin infusion light flash instant judgment proc reminder' },
 
 	{ label = 'GCD History', page = 'auras', tab = 2, panel = 'GCD History', keywords = 'gcd history streamer strip enable unlock drag anchor grow direction left right' },
