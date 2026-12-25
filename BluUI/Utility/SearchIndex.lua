@@ -141,6 +141,7 @@ local ENTRIES = {
 	{ label = 'Action bars', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip placement anchor cursor mouse hide combat position' },
 	{ label = 'Bags and bank', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip placement anchor cursor mouse hide combat position' },
 	{ label = 'Cooldowns', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip placement cdm anchor cursor mouse hide combat position' },
+	{ label = 'Hide instantly', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip fade out slow linger disappear' },
 	{ label = 'Left or right', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip placement offset distance cursor' },
 	{ label = 'Show it', page = 'power', tab = 1, panel = 'Primary', keywords = 'mana rage energy focus power bar enable primary unlock' },
 	{ label = 'Shows', page = 'power', tab = 1, panel = 'Primary', keywords = 'source automatic mana rage energy focus hide mana paladin warlock' },

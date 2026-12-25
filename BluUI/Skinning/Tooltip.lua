@@ -623,6 +623,12 @@ function Place.OnDefaultAnchor(tooltip, parent)
 	if tooltip == GameTooltip and tooltip:GetAnchorType() == 'ANCHOR_NONE' then Place.ToCursor(tooltip, parent) end
 end
 
+-- cut the game's fade short. one with map widgets on it has to go by itself or those break
+function Place.OnFade(tooltip)
+	local widgets = tooltip.widgetContainer
+	if Settings().hideInstantly and not (widgets and widgets.widgetSetID) then tooltip:Hide() end
+end
+
 function Place.CarryOldCursorSetting()
 	local settings = Settings()
 	if settings.atCursor == true then settings.placement.world.where = 'cursor' end
@@ -819,6 +825,7 @@ context.Hook(GameTooltip, 'SetOwner', function()
 	Unmute()
 	Unit.HideCorner(GameTooltip)
 end)
+context.Hook(GameTooltip, 'FadeOut', Place.OnFade)
 context.Hook(QueueStatusFrame, 'GetEntry', Tooltip.DressQueueEntries)
 context.Hook(TooltipComparisonManager, 'AnchorShoppingTooltips', Tooltip.OnCompare)
 TooltipDataProcessor.AddTooltipPreCall(TooltipDataProcessor.AllTypes, Place.OnBeforeData)
