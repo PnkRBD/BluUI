@@ -64,6 +64,12 @@ local function BuildDot()
 	return dot
 end
 
+local function LockIndicator()
+	Settings().showAnchor = false
+	CombatLogging.Refresh()
+	BUI.NotifyModuleChange('combatLogging')
+end
+
 local function BuildIndicator()
 	indicator = CreateFrame('Frame', 'BUI_CombatLogIndicator', UIParent)
 	indicator:SetFrameStrata('MEDIUM')
@@ -76,7 +82,7 @@ local function BuildIndicator()
 		showHint = true,
 		showUnlockedBg = true,
 		isLocked = function() return not Settings().showAnchor end,
-		onRightClick = CombatLogging.ToggleAnchor,
+		onRightClick = LockIndicator,
 		onPositionChanged = function(x, y)
 			local settings = Settings()
 			settings.posX, settings.posY = x, y
@@ -156,12 +162,6 @@ function CombatLogging.Refresh()
 	if indicator then StyleIndicator() end
 	Watch()
 	ApplyLogging()
-end
-
-function CombatLogging.ToggleAnchor()
-	local settings = Settings()
-	settings.showAnchor = not settings.showAnchor
-	CombatLogging.Refresh()
 end
 
 Events:OnLogin('CombatLogging', function()

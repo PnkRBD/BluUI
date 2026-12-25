@@ -286,7 +286,7 @@ local ENTRIES = {
 	{ label = 'Cast on Key Down', page = 'settings', tab = 8, panel = 'Casting', keywords = 'key down press' },
 	{ label = 'Auto Keystone', page = 'settings', tab = 8, panel = 'Casting', keywords = 'mythic keystone auto insert' },
 	{ label = 'Auto Combat Log', page = 'settings', tab = 8, panel = 'Combat Logging', keywords = 'combat log logging warcraft logs record auto' },
-	{ label = 'Logging Indicator', page = 'settings', tab = 8, panel = 'Combat Logging', keywords = 'combat log indicator recording dot' },
+	{ label = 'Logging Indicator', page = 'settings', tab = 8, panel = 'Combat Logging', keywords = 'combat log indicator recording dot position horizontal vertical offset unlock drag' },
 	{ label = 'Advanced Logging', page = 'settings', tab = 8, panel = 'Combat Logging', keywords = 'advanced combat logging warcraft logs cvar' },
 	{ label = 'Spell Queue (ms)', page = 'settings', tab = 8, panel = 'Casting', keywords = 'spell queue window spellqueue' },
 	{ label = 'Recipes and Restock Panel', page = 'settings', tab = 9, panel = 'Auction House', keywords = 'auction house restock recipes consumables scan buy' },
