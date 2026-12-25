@@ -343,6 +343,7 @@ local BUILDERS = { player = PlayerSample, npc = NpcSample, item = ItemSample }
 
 -- what makes a tooltip bigger, all switched on
 local EVERYTHING = {
+	fontOutline = true,
 	showTitles = true,
 	awayTags = true,
 	classIcon = 'name',
@@ -429,16 +430,16 @@ function Sample:WriteLines(settings)
 	return WholePixels(self.tip, width + TIP.padding * 2), y + edge
 end
 
--- keeps room for everything, or each switch shoves the boxes around.
--- text isn't exactly as wide at another scale, so it needs the one it gets drawn at
+-- the most it can ever need with these fonts
 function Sample:Measure(settings, scale)
 	self.tip:SetScale(scale)
-	self.width, self.height = 0, 0
+	local most, tallest = 0, 0
 	for _, healthText in ipairs({ 'name', 'bottom' }) do
 		local full = setmetatable(Mixin({ healthText = healthText }, EVERYTHING), { __index = settings })
 		local width, height = self:WriteLines(full)
-		self.width, self.height = math.max(self.width, width), math.max(self.height, height)
+		most, tallest = math.max(most, width), math.max(tallest, height)
 	end
+	return most, tallest
 end
 
 function Sample:DrawText(settings)
@@ -500,33 +501,38 @@ function Preview:PaintPicked()
 	for _, sample in ipairs(self.samples) do sample:PaintPicked() end
 end
 
--- all three keep the same scale, so they shrink together when they don't fit
+-- the boxes fill their share and stay that wide, only a scale under 100 shrinks them.
+-- text that doesn't fit shrinks in all three, so they still match
 function Preview:Fit(settings)
 	local room = self.width - PREVIEW.inset * 2 - PREVIEW.gap * (#self.samples - 1)
 	local roomDown = PREVIEW.height - PREVIEW.inset * 2 - PREVIEW.label
 	local scale = settings.scale / 100
-	for _, sample in ipairs(self.samples) do
-		sample:Measure(settings, 1)
-		scale = math.min(scale, room * SHARES[sample.key] / sample.width, roomDown / sample.height)
+	local boxScale = math.min(1, scale)
+	-- text isn't exactly as wide at another scale, so the second round checks the first
+	for _ = 1, 2 do
+		for _, sample in ipairs(self.samples) do
+			local width, height = sample:Measure(settings, scale)
+			scale = math.min(scale, room * SHARES[sample.key] * boxScale / width, roomDown * boxScale / height)
+		end
 	end
 
 	local x = PREVIEW.inset
 	for _, sample in ipairs(self.samples) do
-		local width = room * SHARES[sample.key]
-		sample:Measure(settings, scale)
-		sample.frame:SetSize(width, sample.height * scale + PREVIEW.label)
+		local tip, width = sample.tip, room * SHARES[sample.key]
+		tip:SetScale(scale)
+		sample.width = WholePixels(tip, width * boxScale / scale)
+		sample.frame:SetSize(width, roomDown + PREVIEW.label)
 		sample.frame:SetPoint('TOPLEFT', WholePixels(self.stage, x), -PREVIEW.inset)
-		local left = WholePixels(sample.tip, (width / scale - sample.width) / 2)
-		sample.tip:SetPoint('TOPLEFT', left, -WholePixels(sample.tip, PREVIEW.label / scale))
+		tip:SetPoint('TOPLEFT', WholePixels(tip, width * (1 - boxScale) / 2 / scale), -WholePixels(tip, PREVIEW.label / scale))
 		x = x + width + PREVIEW.gap
 	end
 end
 
--- places only change with the text size, never with a switch
+-- switches aren't in here on purpose, none of them may move a box
 function Preview:Refresh()
 	local settings = Settings()
 	local look = table.concat({
-		Tooltip.FontPath(), tostring(settings.fontOutline), settings.titleSize, settings.fontSize, settings.smallSize,
+		Tooltip.FontPath(), settings.titleSize, settings.fontSize, settings.smallSize,
 		settings.scale, self.stage:GetEffectiveScale(),
 	}, ' ')
 	if self.look ~= look then self:Fit(settings) end
