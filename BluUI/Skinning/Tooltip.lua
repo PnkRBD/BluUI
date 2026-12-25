@@ -343,9 +343,9 @@ function Unit.AddMount(unit)
 	local name, _, icon, _, _, _, _, _, _, _, isCollected = C_MountJournal.GetMountInfoByID(mountID)
 	if not name then return end
 
-	local text = ('|T%s:0|t %s'):format(icon, name)
-	if not isCollected then text = ('%s %s(not collected)|r'):format(text, ColorCode(Painter.Color('skinLabel'))) end
-	AddPair(GameTooltip, 'Mount', text)
+	-- red when you don't have it, spelled out it made the tooltip way too wide
+	if not isCollected then name = ColorCode(Painter.Color('danger')) .. name .. '|r' end
+	AddPair(GameTooltip, 'Mount', ('|T%s:0|t %s'):format(icon, name))
 end
 
 function Unit.AddMythicScore(unit)
