@@ -641,7 +641,6 @@ local function StopMoving()
 	position.x = panel:GetRight() - UIParent:GetRight()
 	position.y = panel:GetTop() - UIParent:GetTop()
 	List.Place()
-	PlaceItem()
 end
 
 local function ToggleList()
@@ -1034,6 +1033,7 @@ function List.Place()
 	panel:SetFrameLevel(PANEL.level)
 	panel:SetPoint('TOPRIGHT', UIParent, 'TOPRIGHT', settings.listPosition.x, settings.listPosition.y)
 	panel:SetWidth(settings.listPosition.width or PANEL.width)
+	PlaceItem()
 end
 
 function List.Dock()

@@ -458,17 +458,34 @@ function Placement.Apply()
 	end
 end
 
-function Placement.SaveSpot()
+-- where it sits right now, nil when there is nothing on screen to measure
+function Placement.Measure()
 	if not Enabled() or stashScale then return nil end
 	local right, top, width = Tracker.CardBounds()
 	if not right then return nil end
+	return { x = right - UIParent:GetRight(), y = top - UIParent:GetTop(), width = width }
+end
+
+function Placement.SaveSpot()
+	local spot = Placement.Measure()
+	if not spot then return nil end
 
 	local settings = Settings()
-	local position = settings.listPosition or { width = width }
-	position.x, position.y = right - UIParent:GetRight(), top - UIParent:GetTop()
-	settings.listPosition = position
+	settings.listPosition = settings.listPosition or { width = spot.width }
+	settings.listPosition.x, settings.listPosition.y = spot.x, spot.y
 	settings.sharedSpot = true
-	return position
+	return settings.listPosition
+end
+
+function Placement.Spot()
+	return Placement.Position() or Placement.Measure()
+end
+
+function Placement.Nudge(axis, offset)
+	local position = Placement.Position() or Placement.SaveSpot()
+	position[axis] = offset
+	Placement.Apply()
+	if IsListChosen() and List.panel then List.Place() end
 end
 
 function Placement.StopDrag(handle)
@@ -2040,6 +2057,19 @@ local function BuildBoards(ui, parent, width)
 		end
 	end
 
+	-- counted from the top right corner, the side it doesn't grow from
+	local function Distance(label, axis, room)
+		return BUI.OptionsKit.Pixels({
+			label = label, min = 0, max = room, step = 1,
+			disabled = function() return Placement.Spot() == nil end,
+			get = function()
+				local spot = Placement.Spot()
+				return spot and -spot[axis]
+			end,
+			set = function(distance) Placement.Nudge(axis, -distance) end,
+		})
+	end
+
 	local function SoundName(from)
 		return function() return from.completionSound or 'None' end
 	end
@@ -2096,6 +2126,13 @@ local function BuildBoards(ui, parent, width)
 		ApplyCardStyle()
 		PaintRules()
 	end)
+
+	panel:AddTools('Position', 'How far it sits from the edge of the screen, you can also drag it by its header', {
+		BUI.OptionsKit.Position({
+			Distance('From the right', 'x', UIParent:GetWidth()),
+			Distance('From the top', 'y', UIParent:GetHeight()),
+		}),
+	})
 
 	local quests = NewBoard('Quests', 'What the tracker shows and how it tells you about progress.')
 	quests:AddSwitch('Objectives header', OnUnlessOff(settings, 'showHeaderRow'), Store('showHeaderRow', ApplyHeaderRow), 'The Objectives title row above the list')
