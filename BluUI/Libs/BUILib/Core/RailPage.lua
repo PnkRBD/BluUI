@@ -51,9 +51,8 @@ function Layout.RailPage(tab, shell, spec)
 	local window = shell.window
 	local kit = Layout.TableKit(window)
 	local isTall = spec.rail.tall
-	local railWidth = spec.rail.width or RAIL.width
-	local dividerX = railWidth + math.floor(RAIL.gap / 2)
-	local contentX = railWidth + RAIL.gap
+	local dividerX = RAIL.width + math.floor(RAIL.gap / 2)
+	local contentX = RAIL.width + RAIL.gap
 	local contentWidth = tab.width - contentX
 
 	local page = {}
@@ -68,8 +67,8 @@ function Layout.RailPage(tab, shell, spec)
 	local blockGap = spec.plain and -Layout.DEFAULT_PADDING or BLOCK_GAP
 	local padding = Layout.DEFAULT_PADDING + blockGap
 
-	local railScroll = RailScroll(tab, head, railWidth)
-	local rail = Layout.Rail(window, railScroll.child, railWidth - RAIL.scrollRoom, {
+	local railScroll = RailScroll(tab, head, RAIL.width)
+	local rail = Layout.Rail(window, railScroll.child, RAIL.width - RAIL.scrollRoom, {
 		style = spec.rail.style,
 		groups = spec.rail.groups,
 		isDone = spec.rail.isDone,

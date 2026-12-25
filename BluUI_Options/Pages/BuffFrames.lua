@@ -13,7 +13,7 @@ local FOUND = { width = 360, row = 30, icon = 20, shown = 8 }
 local BLOCKED_ALPHA = 0.35
 
 -- the beach from a loading screen, and the same map as on the Map page
-local SCENE = { height = 170, inset = 12, map = 146, icon = 32, gap = 4, most = 10, art = { file = 1864572 }, picture = 207727 }
+local SCENE = { inset = 32, map = 168, mapGap = 8, icon = 32, gap = 4, lineGap = 12, most = 10, art = { file = 1864572 }, picture = 207727 }
 local PINNED_EDGE = { 1, 1, 1 }
 local LONGEST_ID = 9
 
@@ -571,7 +571,7 @@ local function SceneMap(card)
 end
 
 local function SceneIcon(card, position, y)
-	local tile = SceneTile(card, SCENE.icon, SCENE.inset + SCENE.map + 8 + (position - 1) * (SCENE.icon + SCENE.gap), y)
+	local tile = SceneTile(card, SCENE.icon, SCENE.inset + SCENE.map + SCENE.mapGap + (position - 1) * (SCENE.icon + SCENE.gap), y)
 	tile.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	Layout.RowTip(tile, function() return tile.spell end)
 	return tile
@@ -598,7 +598,7 @@ end
 
 -- not your real buffs, half of those can't be read in a fight
 local function Scene(ui, parent, width)
-	local card = ui.ArtCard(parent, width, SCENE.height, SCENE.art)
+	local card = ui.ArtCard(parent, width, Layout.PREVIEW_HEIGHT, SCENE.art)
 	local shade = card:CreateTexture(nil, 'BACKGROUND', nil, 2)
 	shade:SetAllPoints()
 	shade:SetColorTexture(1, 1, 1)
@@ -607,7 +607,7 @@ local function Scene(ui, parent, width)
 	SceneMap(card)
 
 	local lines = {}
-	for index in ipairs(FILTERS) do lines[index] = SceneLine(card, SCENE.inset + (index - 1) * (SCENE.icon + SCENE.inset)) end
+	for index in ipairs(FILTERS) do lines[index] = SceneLine(card, SCENE.inset + (index - 1) * (SCENE.icon + SCENE.lineGap)) end
 	ui.Bind(card, function()
 		for index, kind in ipairs(FILTERS) do FillLine(lines[index], kind) end
 	end)

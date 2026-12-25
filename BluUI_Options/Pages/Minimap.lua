@@ -11,7 +11,6 @@ local Kit = BUI.OptionsKit
 local Window, Repaint = Kit.Window, Kit.Repaint
 
 local PAGE_WIDTH = 960
-local RAIL_WIDTH = 176
 local MENU_WIDTH = 160
 local GAP = 8
 local BAR_OFFSET = 250
@@ -25,7 +24,8 @@ local ICON_CROP = { 0.08, 0.92, 0.08, 0.92 }
 local HEADING = { height = 44, font = 18, longest = 400 }
 local ICON_ROW = { height = 40, gap = 2, dimmed = 0.4 }
 local PICKER = { width = 380, row = 32, rows = 8, icon = 18 }
-local PREVIEW = { map = 200, margin = 8, tick = 2, minFont = 6, minDrag = 36, dragHeight = 14 }
+-- bars hang outside the map and need the room around it
+local PREVIEW = { map = 168, margin = 8, tick = 2, minFont = 6, minDrag = 36, dragHeight = 14 }
 local GHOST = { alpha = 0.38, edge = { 0.55, 0.55, 0.6 }, inset = 10, height = 24, pad = 9, gap = 6, glyph = 12 }
 local DASH = { length = 4, step = 8 }
 
@@ -1480,7 +1480,7 @@ local function BuildPage(pageFrame)
 			build = function(card, kit) preview = BuildPreview(card, kit) end,
 			shown = function(item) return not BuffFramesPage.Owns(item.id) end,
 		},
-		rail = { groups = RailGroups(), width = RAIL_WIDTH, tall = true },
+		rail = { groups = RailGroups(), tall = true },
 		build = Panes,
 	})
 	hooksecurefunc(railPage, 'Select', Repaint)
