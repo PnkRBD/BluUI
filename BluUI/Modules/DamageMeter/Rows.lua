@@ -68,7 +68,11 @@ function Window:BuildRow(position)
 	self.rows[position] = row
 	self:StyleRow(row, position)
 	self:PlaceRowColumns(row, self:Kind())
-	return row
+end
+
+function Window:Row(position)
+	for missing = #self.rows + 1, position do self:BuildRow(missing) end
+	return self.rows[position]
 end
 
 local function IconSize(settings, behind)
@@ -82,28 +86,32 @@ local function PlaceIconAndBar(row, settings, hasIcon)
 	local iconSize = IconSize(settings, behind)
 	-- full bars go all the way to the window's border
 	local inset = behind and 0 or INSET
+	local side = settings.iconsRight and 'RIGHT' or 'LEFT'
 	row.icon:SetShown(hasIcon)
 	row.icon:SetSize(iconSize, iconSize)
-	row.icon:SetPoint('LEFT', row, inset, 0)
+	row.icon:ClearAllPoints()
+	row.icon:SetPoint(side, row, settings.iconsRight and -inset or inset, 0)
 
-	local left = inset
-	if hasIcon then left = left + iconSize + (behind and 1 or INSET) end
+	local iconRoom = hasIcon and iconSize + (behind and 1 or INSET) or 0
+	local left = inset + (settings.iconsRight and 0 or iconRoom)
+	local right = inset + (settings.iconsRight and iconRoom or 0)
 	row.words:SetPoint('TOPLEFT', left, 0)
-	row.words:SetPoint('BOTTOMRIGHT', -inset, 0)
+	row.words:SetPoint('BOTTOMRIGHT', -right, 0)
 
 	local tipRoom, fromRight = theme.tipRoom or 0, settings.fillFromRight
 	row.line:ClearAllPoints()
 	row.line:SetPoint('LEFT', left + (fromRight and tipRoom or 0), 0)
-	row.line:SetPoint('RIGHT', -inset - (fromRight and 0 or tipRoom), 0)
+	row.line:SetPoint('RIGHT', -right - (fromRight and 0 or tipRoom), 0)
 	row.line:SetPoint('BOTTOM', 0, behind and 1 or 4)
 	row.line:SetHeight(behind and settings.rowHeight - 2 or Pixel.Scale(settings.lineHeight))
 	row.line:SetReverseFill(fromRight)
 end
 
-local function StyleEdge(lines, color, isShown)
+local function StyleEdge(lines, settings, isShown)
+	DamageMeter.SizeLines(lines, settings.edgeSize)
 	for _, line in ipairs(lines) do
 		line:SetShown(isShown)
-		line:SetColorTexture(unpack(color))
+		line:SetColorTexture(unpack(settings.edgeColor))
 	end
 end
 
@@ -133,10 +141,22 @@ end
 
 local function StyleBar(row, settings, hasIcon)
 	PlaceIconAndBar(row, settings, hasIcon)
-	StyleEdge(row.barEdge, settings.edgeColor, settings.edges)
-	StyleEdge(row.iconEdge, settings.edgeColor, settings.edges and hasIcon)
+	StyleEdge(row.barEdge, settings, settings.edges)
+	StyleEdge(row.iconEdge, settings, settings.edges and settings.edgeIcons and hasIcon)
 	local behind = Themes.Of(settings).behind
 	DamageMeter.StyleFill(row, settings, behind and BUI.Tools.ResolveBarTexture(settings.texture) or Widget.WHITE)
+end
+
+-- the total bar is everyone, so that one has no icon. it moves to another row when somebody joins
+local function ShowIcon(row, settings, isShown)
+	if row.hasIcon == isShown then return end
+	row.hasIcon, row.isPainted = isShown, false
+	StyleBar(row, settings, isShown)
+end
+
+-- the same as the names until you pick another one
+local function NumberSize(settings)
+	return settings.numberSize or settings.textSize
 end
 
 function DamageMeter.RowOffset(position, settings)
@@ -155,15 +175,14 @@ end
 
 function Window:StyleRow(row, position)
 	local settings = self:Settings()
-	row.isPainted = false
+	-- the bar itself gets its look once we know what goes on it
+	row.hasIcon = nil
 	PlaceRow(row, position, settings, self.body)
-	-- the total bar is everyone, so no icon on that one
-	local isTotal = settings.totalBar and position == 1
-	StyleBar(row, settings, settings.icons and not isTotal)
 	ApplyFont(row.name, settings.textSize, settings)
+	local numberSize = NumberSize(settings)
 	for _, column in ipairs(COLUMNS) do
-		row[column.name]:SetWidth(settings.textSize * column.width)
-		ApplyFont(row[column.name], settings.textSize, settings)
+		row[column.name]:SetWidth(numberSize * column.width)
+		ApplyFont(row[column.name], numberSize, settings)
 	end
 end
 
@@ -186,14 +205,14 @@ function Window:PlaceRowColumns(row, kindName)
 	local kind, behind = Fights.KINDS[kindName], Themes.Of(settings).behind
 	local shown = ShownColumns(kind, settings)
 	row.columns = shown
-	local used = 0
+	local used, numberSize = 0, NumberSize(settings)
 	for _, column in ipairs(COLUMNS) do
 		local text = row[column.name]
 		ShowText(text, shown[column.name] == true)
 		if shown[column.name] then
 			text:ClearAllPoints()
 			PlaceText(row, text, 'RIGHT', -used, behind)
-			used = used + settings.textSize * column.width
+			used = used + numberSize * column.width
 		end
 	end
 
@@ -248,21 +267,17 @@ function DamageMeter.PaintEntry(icon, kind, spell)
 	end
 end
 
-local function PaintBar(row, settings, red, green, blue)
-	local alpha = settings.barOpacity / 100
+local function PaintBar(row, settings, opacity, red, green, blue)
+	local alpha = (opacity or settings.barOpacity) / 100
 	row.line:SetStatusBarColor(red, green, blue, Themes.Of(settings).art and 0 or alpha)
 	row.art:SetVertexColor(red, green, blue, alpha)
 	row.tip:SetVertexColor(red, green, blue, alpha)
 end
 
-local function BarColor(settings, color, isMe)
-	if isMe and settings.ownBar then return unpack(settings.ownColor, 1, 3) end
-	if settings.classBars then return color:GetRGB() end
-	return unpack(settings.barColor, 1, 3)
-end
-
 function DamageMeter.PaintFill(row, settings, class, isMe)
-	PaintBar(row, settings, BarColor(settings, ClassColor(class), isMe))
+	if isMe and settings.ownBar then return PaintBar(row, settings, settings.ownOpacity, unpack(settings.ownColor, 1, 3)) end
+	if settings.classBars then return PaintBar(row, settings, nil, ClassColor(class):GetRGB()) end
+	PaintBar(row, settings, nil, unpack(settings.barColor, 1, 3))
 end
 
 -- mostly the same class as last time, so there's nothing to paint
@@ -300,6 +315,7 @@ end
 
 function Window:FillRow(row, entry, rank, most, total)
 	local settings, kind = self:Settings(), self:Kind()
+	ShowIcon(row, settings, settings.icons)
 	if self.player then
 		FillSpell(row, settings, Fights.KINDS[kind], entry, rank, self.player.class)
 	else
@@ -320,12 +336,13 @@ end
 -- no rate mid-fight, the game won't let us add those up
 function Window:FillTotal(row, amount, rate)
 	local settings = self:Settings()
+	ShowIcon(row, settings, false)
 	row.source, row.isPainted = nil, false
 	Write(row.name, 'Total')
 	Write(row.amount, Fights.Short(amount, settings.longNumbers))
 	Write(row.rate, rate and Fights.Short(rate, settings.longNumbers) or '')
 	Write(row.share, '')
-	PaintBar(row, settings, unpack(settings.totalColor, 1, 3))
+	PaintBar(row, settings, settings.totalOpacity, unpack(settings.totalColor, 1, 3))
 	row.name:SetTextColor(unpack(settings.nameColor))
 	row.line:SetMinMaxValues(0, 1)
 	row.line:SetValue(1)

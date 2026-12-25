@@ -56,7 +56,11 @@ local function QueueDraw()
 end
 
 local function ShowPresent()
-	for _, window in ipairs(OpenWindows()) do window:ShowSpan() end
+	local settings = Settings()
+	for _, window in ipairs(OpenWindows()) do
+		if settings.liveFights then window.past = nil end
+		if settings.liveSpells then window:ShowPlayers() else window:Draw() end
+	end
 end
 
 -- a run that just finished stays up till the next pull, overall is empty by then too
