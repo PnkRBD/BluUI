@@ -15,7 +15,7 @@ local WHERE_WIDTH = 128
 local OFFSET = 100
 local SPOT_RANGE = { x = 1500, y = 1000 }
 
-local PREVIEW = { inset = 18, gap = 28, label = 24, outline = 5, dim = 0.45, hoverAlpha = 0.5 }
+local PREVIEW = { inset = 18, gap = 28, label = 24, outline = 5, dim = 0.45, hoverAlpha = 0.5, realGap = 6 }
 -- how much of the preview each one gets, stays put no matter what's in it
 local SHARES = { player = 0.38, npc = 0.33, item = 0.29 }
 local PREVIEW_ART = { file = 'Interface\\AddOns\\BluUI\\Media\\Textures\\library_blur.tga' }
@@ -111,6 +111,8 @@ local function LookGroups(ui, parent, width)
 	local fonts = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION)
 	table.insert(fonts, 1, { value = Tooltip.WINDOW_FONT, text = 'Window font' })
 	local borderOnly = { disabled = function() return not settings.border end }
+	local size = Kit.Size('Box', { Range(settings, 'Scale, %', 'scale', 50, 200, { step = 5, tip = 'The whole tooltip' }) })
+	size.onShow = function(box) preview:ShowRealSize(box) end
 
 	local board = Kit.Board(ui, parent, width, 'Look')
 	board:AddTools('Text', 'The font and its sizes', {
@@ -124,7 +126,7 @@ local function LookGroups(ui, parent, width)
 	}, ApplyLook)
 	board:AddTools('Box', 'What the text sits on', {
 		PaletteColor(settings, 'Background', 'backgroundColor', 'panel'),
-		Kit.Size('Box', { Range(settings, 'Scale, %', 'scale', 50, 200, { step = 5, tip = 'The whole tooltip' }) }),
+		size,
 		Kit.Cog('Box', { Range(settings, 'Opacity, %', 'opacity', 0, 100) }),
 	}, ApplyLook)
 	board:AddTools('Border', 'The line around it', {
@@ -537,8 +539,8 @@ end
 function Preview:Fit(settings)
 	local room = self.width - PREVIEW.inset * 2 - PREVIEW.gap * (#self.samples - 1)
 	local roomDown = self.height - PREVIEW.inset * 2 - PREVIEW.label
-	local scale = settings.scale / 100
-	local boxScale = math.min(1, scale)
+	local boxScale = math.min(1, settings.scale / 100)
+	local scale = boxScale
 	-- text isn't exactly as wide at another scale, so the second round checks the first
 	for _ = 1, 2 do
 		for _, sample in ipairs(self.samples) do
@@ -571,6 +573,27 @@ function Preview:Refresh()
 	for _, sample in ipairs(self.samples) do sample:Draw(settings) end
 	self:PaintPicked()
 	test:Refresh()
+	if self.realSize then self:DrawRealSize(settings) end
+end
+
+function Preview:DrawRealSize(settings)
+	local tip = self.realSize.tip
+	tip:SetScale(UIParent:GetEffectiveScale() * settings.scale / 100)
+	tip:SetPoint('TOPRIGHT', tip:GetParent(), 'BOTTOMRIGHT', 0, -PREVIEW.realGap * Pixel.PixelSizeFor(tip, 1))
+	self.realSize:Draw(settings)
+end
+
+-- the preview is full at 100, so one as big as the real ones hangs under the slider
+function Preview:ShowRealSize(box)
+	if not self.realSize then
+		self.realSize = NewTip(box, 'player')
+		local tip = self.realSize.tip
+		tip:SetIgnoreParentScale(true)
+		tip:SetClampedToScreen(true)
+		-- with no room down there it goes behind the slider, not over it
+		tip:SetFrameLevel(box:GetFrameLevel() - 1)
+	end
+	self:DrawRealSize(Settings())
 end
 
 -- a pretend one on the screen, drag it where the real ones should go
