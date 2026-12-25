@@ -145,7 +145,7 @@ local function PlayerRows(settings)
 		},
 		{
 			Toggle(settings, 'Mythic+ score', 'showMythicScore', { tip = 'Their rating this season' }),
-			Toggle(settings, 'Mount', 'showMount', { tip = 'What they are riding, and whether you have it' }),
+			Toggle(settings, 'Mount', 'showMount', { tip = 'What they are riding, red when you are missing it' }),
 		},
 		{ Toggle(settings, 'Role', 'showRole', { tip = 'Only for people in your group' }) },
 	}
