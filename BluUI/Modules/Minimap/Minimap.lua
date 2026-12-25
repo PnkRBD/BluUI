@@ -6,10 +6,10 @@ BUI.Minimap = Minimap
 local Pixel = BUI.Pixel
 local Events = BUI.Events
 local WoWMinimap = _G.Minimap
+local LDBIcon = LibStub('LibDBIcon-1.0')
 
 local SQUARE_MASK = BUI.C.FALLBACK_TEXTURE
 local SCREEN_OFFSET = -20
-local TOOLTIP_GAP = 2
 
 Minimap.ACROSS = { saved = 'minimapScreenX', low = 'LEFT', high = 'RIGHT', ScreenSize = UIParent.GetWidth }
 Minimap.DOWN = { saved = 'minimapScreenY', low = 'BOTTOM', high = 'TOP', ScreenSize = UIParent.GetHeight }
@@ -138,10 +138,14 @@ function Minimap.WallOf(axis)
 	return spot:match(axis.low) or spot:match(axis.high)
 end
 
--- one pixel of nothing past whatever sticks out of the map on that side
-local function WallGap(side)
+-- the border, the text bar or the icons, whatever sticks out of the map the most
+local function ReachOf(side)
 	local width = Pixel.Scale(Settings().minimapBorderWidth)
-	return math.max(width, BUI.MinimapIconBars.Reach(side), BUI.Datatext.MapReach(side, width)) + Pixel.PixelSize(1)
+	return math.max(width, BUI.MinimapIconBars.Reach(side), BUI.Datatext.MapReach(side, width))
+end
+
+local function WallGap(side)
+	return ReachOf(side) + Pixel.PixelSize(1)
 end
 
 function Minimap.GetRange(axis)
@@ -235,32 +239,32 @@ function Minimap.ToggleRotation(enabled)
 	C_CVar.SetCVar('rotateMinimap', enabled and '1' or '0')
 end
 
-local function MapEdge(below)
-	local edge = border:IsShown() and border or WoWMinimap
-	local textBar = _G.BUI_DatatextMinimap
-	if not textBar or not textBar:IsShown() then return edge end
-
-	local textScale, edgeScale = textBar:GetEffectiveScale(), edge:GetEffectiveScale()
-	local sticksOut
-	if below then
-		sticksOut = textBar:GetBottom() * textScale < edge:GetBottom() * edgeScale
-	else
-		sticksOut = textBar:GetTop() * textScale > edge:GetTop() * edgeScale
-	end
-	return sticksOut and textBar or edge
+-- the side of the map with the most screen left
+function Minimap.TipSide()
+	local _, middle = WoWMinimap:GetCenter()
+	return middle * WoWMinimap:GetEffectiveScale() < UIParent:GetHeight() * UIParent:GetEffectiveScale() / 2 and 'TOP' or 'BOTTOM'
 end
 
--- tooltips go beside the map, not on top of it
-function Minimap.TooltipByMap(owner)
-	if not GameTooltip:IsShown() or GameTooltip:GetOwner() ~= owner then return end
-
-	local _, middle = WoWMinimap:GetCenter()
-	local mapIsLow = middle * WoWMinimap:GetEffectiveScale() < UIParent:GetTop() * UIParent:GetEffectiveScale() / 2
-	GameTooltip:ClearAllPoints()
-	if mapIsLow then
-		GameTooltip:SetPoint('BOTTOM', MapEdge(false), 'TOP', 0, TOOLTIP_GAP)
+-- everything you point at around the map opens in this one spot, in the corner and off the map
+function Minimap.PlaceTip(tip)
+	local middle = WoWMinimap:GetCenter()
+	local isRight = middle * WoWMinimap:GetEffectiveScale() > UIParent:GetWidth() * UIParent:GetEffectiveScale() / 2
+	local wall, side = isRight and 'RIGHT' or 'LEFT', Minimap.TipSide()
+	local scale = UIParent:GetEffectiveScale() / tip:GetEffectiveScale()
+	local across, down = ReachOf(wall) * scale, WallGap(side) * scale
+	tip:ClearAllPoints()
+	if side == 'BOTTOM' then
+		tip:SetPoint('TOP' .. wall, WoWMinimap, 'BOTTOM' .. wall, isRight and across or -across, -down)
 	else
-		GameTooltip:SetPoint('TOP', MapEdge(true), 'BOTTOM', 0, -TOOLTIP_GAP)
+		tip:SetPoint('BOTTOM' .. wall, WoWMinimap, 'TOP' .. wall, isRight and across or -across, down)
+	end
+end
+
+-- most addon buttons come from a library with its own tooltip, and the queue eye opens its own window
+function Minimap.TooltipByMap(owner)
+	if owner == QueueStatusButton then return Minimap.PlaceTip(QueueStatusFrame) end
+	for _, tip in ipairs({ GameTooltip, LDBIcon.tooltip }) do
+		if tip:IsShown() and tip:GetOwner() == owner then Minimap.PlaceTip(tip) end
 	end
 end
 

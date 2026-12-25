@@ -18,13 +18,22 @@ function Datatext.HoversBlocked(bar)
 	return InCombatLockdown() and bar.config.hideHoversInCombat or MinimapMenuOpen()
 end
 
+local function IsOnMap(bar)
+	return bar.config == Datatext.GetMinimapDB()
+end
+
 -- the plain tooltips
 local Tip = {}
 Datatext.Tip = Tip
 
 function Tip.Open(hit, title)
-	local _, middle = hit:GetCenter()
-	GameTooltip:SetOwner(hit, middle > UIParent:GetHeight() / 2 and 'ANCHOR_BOTTOM' or 'ANCHOR_TOP')
+	if IsOnMap(hit.bar) then
+		GameTooltip:SetOwner(hit, 'ANCHOR_NONE')
+		BUI.Minimap.PlaceTip(GameTooltip)
+	else
+		local _, middle = hit:GetCenter()
+		GameTooltip:SetOwner(hit, middle > UIParent:GetHeight() / 2 and 'ANCHOR_BOTTOM' or 'ANCHOR_TOP')
+	end
 	GameTooltip:ClearLines()
 	GameTooltip:AddLine(title, 1, 1, 1)
 end
@@ -90,7 +99,15 @@ function HoverPanel:Claim(anchor)
 	return not self:IsShown() or self.fading
 end
 
+-- same spot as the tooltips around the map, unless that's across the map from the text you're on
+function HoverPanel:PlaceByMap(bar)
+	if not IsOnMap(bar) or not bar.config.anchor:find(BUI.Minimap.TipSide()) then return false end
+	BUI.Minimap.PlaceTip(self)
+	return true
+end
+
 function HoverPanel:PlaceAtCursor()
+	if self:PlaceByMap(self.anchor.bar) then return end
 	local scale = UIParent:GetEffectiveScale()
 	local x, y = GetCursorPosition()
 	x, y = x / scale, y / scale
@@ -104,6 +121,7 @@ function HoverPanel:PlaceAtCursor()
 end
 
 function HoverPanel:PlaceAtBar()
+	if self:PlaceByMap(self.anchor.bar) then return end
 	local anchor, bar = self.anchor, self.anchor.bar.frame
 	local scale = self:GetEffectiveScale()
 	local barScale = bar:GetEffectiveScale() / scale

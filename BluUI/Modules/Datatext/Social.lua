@@ -422,6 +422,7 @@ end
 -- under the bar, or above it near the bottom of the screen
 local function PlacePanel()
 	local bar = panel.anchor
+	if panel:PlaceByMap(bar.bar) then return end
 	local scale, barScale = panel:GetEffectiveScale(), bar:GetEffectiveScale()
 	local right = bar:GetLeft() * barScale + panel:GetWidth() * scale
 	local limit = UIParent:GetRight() * UIParent:GetEffectiveScale() - 24
