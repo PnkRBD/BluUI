@@ -28,6 +28,24 @@ local AlertBase = Merge(AnchorBase, {
 	ttsText = '',
 })
 
+-- a number, or one bar split in as many stacks as there can be
+local StackBarBase = Merge(AlertBase, {
+	customText = '',
+	displayMode = 'TEXT',
+	hideWhenEmpty = false,
+	showOnlyInCombat = false,
+	matchAnchorWidth = false,
+	barWidth = 9,
+	barHeight = 14,
+	barSpacing = 1,
+	borderThickness = 1,
+	numberSpot = 'NONE',
+	numberSize = 12,
+	numberColor = { r = 1, g = 1, b = 1, a = 1 },
+	emptyColor = { r = 0.1, g = 0.1, b = 0.1, a = 0.8 },
+	borderColor = { r = 0, g = 0, b = 0, a = 1 },
+})
+
 local BuffFrameBase = {
 	enabled = true,
 	locked = true,
@@ -896,11 +914,19 @@ BUI.Defaults = {
 			textColor = { r = 1.0, g = 0.7, b = 0.3, a = 1 },
 		}),
 
-		mageArcaneSalvo = Merge(AlertBase, {
-			customText = '',
+		mageArcaneSalvo = Merge(StackBarBase, {
 			posY = -130,
 			textSize = 24,
 			textColor = { r = 0.75, g = 0.55, b = 1.0, a = 1 },
+			filledColor = { r = 0.65, g = 0.4, b = 1.0, a = 1 },
+		}),
+
+		mageFreezing = Merge(StackBarBase, {
+			displayMode = 'BARS',
+			posY = -130,
+			textSize = 24,
+			textColor = { r = 0.55, g = 0.85, b = 1.0, a = 1 },
+			filledColor = { r = 0.35, g = 0.7, b = 1.0, a = 1 },
 		}),
 
 		druidLifebloom = Merge(AlertBase, {
