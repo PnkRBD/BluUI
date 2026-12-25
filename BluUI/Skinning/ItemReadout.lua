@@ -178,8 +178,7 @@ function Readout.PaintEnchant(label, hover, enchant)
 	for icon in enchant:gmatch(ATLAS_MARKUP) do icons = icons .. icon end
 	local name = enchant:gsub(ATLAS_MARKUP, ''):gsub('^%s+', ''):gsub('%s+$', ''):gsub('^Enchant%s+[^%-]+%-%s*', '')
 	label:SetText(icons ~= '' and icons .. ' ' .. name or name)
-	local red, green, blue = BUI.Painter.Color('skinText')
-	label:SetTextColor(red, green, blue, 0.95)
+	label:SetTextColor(GREEN_FONT_COLOR:GetRGB())
 	hover.tooltip = name
 end
 
