@@ -215,6 +215,16 @@ local function RecordGeometry(geometry)
 	geometry.point, geometry.relPoint, geometry.x, geometry.y = point, relativePoint, x, y
 end
 
+-- the panel sticks out around the chat. one more pixel, so a drag stops that far from the edge of the screen
+local function KeepOffTheWall()
+	local settings, Widget = Settings(), BUILib.Widget
+	local pixel = BUI.Pixel.PixelSizeFor(ChatFrame1, 1)
+	ChatFrame1:SetClampRectInsets(
+		-Widget.SnapX(settings.insetX + pixel, pixel), Widget.SnapX(settings.insetX + GUTTER + pixel, pixel),
+		Widget.SnapY(settings.insetTop + pixel, pixel), -Widget.SnapY(settings.insetBottom + pixel, pixel)
+	)
+end
+
 local function SnapToPixels()
 	local chat = ChatFrame1
 	local left, bottom = chat:GetLeft(), chat:GetBottom()
@@ -243,15 +253,14 @@ local function SaveGeometry()
 	db.chatGeometry = db.chatGeometry or {}
 	RecordGeometry(db.chatGeometry)
 	FCF_SavePositionAndDimensions(chat)
-	chat:SetClampRectInsets(0, 0, 0, 0)
 	BUI.Datatext.Apply()
 end
 
-local function IsClose(first, second)
-	return math.abs(first - second) < 0.5
-end
-
 local function IsWhereSaved()
+	local function IsClose(first, second)
+		return math.abs(first - second) < 0.5
+	end
+
 	local chat, geometry = ChatFrame1, SavedGeometry()
 	if not geometry then return true end
 	if chat:GetNumPoints() ~= 1 then return false end
@@ -263,7 +272,7 @@ end
 
 local function RestoreGeometry()
 	local chat, geometry = ChatFrame1, SavedGeometry()
-	chat:SetClampRectInsets(0, 0, 0, 0)
+	KeepOffTheWall()
 	if not geometry then return end
 	isPlacing = true
 	chat:SetUserPlaced(true)
@@ -1050,6 +1059,7 @@ end
 
 local function PlacePanel()
 	local settings, edge = Settings(), Settings().borderThickness
+	KeepOffTheWall()
 	panel:ClearAllPoints()
 	panel:SetPoint('BOTTOMLEFT', ChatFrame1, 'BOTTOMLEFT', -settings.insetX, -settings.insetBottom)
 	panel:SetPoint('TOPRIGHT', ChatFrame1, 'TOPRIGHT', settings.insetX + GUTTER, settings.insetTop)
@@ -1092,7 +1102,7 @@ end
 
 local function StartDrag(allowMethod, startMethod, corner)
 	if InCombatLockdown() then return end
-	ChatFrame1:SetClampRectInsets(0, 0, 0, 0)
+	KeepOffTheWall()
 	ChatFrame1[allowMethod](ChatFrame1, true)
 	ChatFrame1[startMethod](ChatFrame1, corner)
 end
@@ -1154,9 +1164,22 @@ local function BuildSizer()
 		sizer:SetAlpha(hovered and 1 or 0.55)
 	end
 	LightGrip(false)
+
+	-- pulling it bigger stops one pixel from the edge too
+	local function LimitSize()
+		local chat, settings, pixel = ChatFrame1, Settings(), BUI.Pixel.PixelSizeFor(ChatFrame1, 1)
+		local minWidth, minHeight = chat:GetResizeBounds()
+		local widest = UIParent:GetWidth() - chat:GetLeft() - settings.insetX - GUTTER - pixel
+		local tallest = UIParent:GetHeight() - chat:GetBottom() - settings.insetTop - pixel
+		chat:SetResizeBounds(minWidth, minHeight, math.max(widest, minWidth), math.max(tallest, minHeight))
+	end
+
 	sizer:SetScript('OnEnter', function() LightGrip(true) end)
 	sizer:SetScript('OnLeave', function() LightGrip(false) end)
-	sizer:SetScript('OnMouseDown', function() StartDrag('SetResizable', 'StartSizing', 'TOPRIGHT') end)
+	sizer:SetScript('OnMouseDown', function()
+		LimitSize()
+		StartDrag('SetResizable', 'StartSizing', 'TOPRIGHT')
+	end)
 	sizer:SetScript('OnMouseUp', StopDrag)
 	UpdateSizer()
 end
@@ -1553,7 +1576,6 @@ local function ApplyChatFrame(chat)
 	local settings = Settings()
 	ApplyShadow(chat)
 	ApplyMessageFont(chat, settings.fontSize)
-	chat:SetClampRectInsets(0, 0, 0, 0)
 	chat:SetFading(settings.msgFade)
 	chat:SetTimeVisible(settings.msgFadeTime)
 	PlaceEditBox(chat)
