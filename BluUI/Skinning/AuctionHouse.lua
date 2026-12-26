@@ -3,10 +3,9 @@ local _, BUI = ...
 local Skin = BUI.Skinning
 local Painter = BUI.Painter
 
-local ROW_ALPHA = { selected = 0.12, hover = 0.08 }
+local ROW_ALPHA = { selected = 0.16, hover = 0.08 }
 local ICON_HOVER_ALPHA = 0.2
 local ROW_INSET = { left = 2, right = 2, top = 1, bottom = 1 }
-local SUMMARY_INSET = 1
 local BID_COIN_LEFT = -5
 local PROGRESS_INSET = -1
 local CONTROL_HEIGHT = 22
@@ -40,7 +39,7 @@ local context = Skin.Define('auctionhouse', {
 })
 local Hook, Once = context.Hook, context.Once
 local Fade, FadeKeys, FadeRegions = context.Fade, context.FadeKeys, context.FadeRegions
-local Shell, Card, Button, ToolButton, Tab = context.Shell, context.Card, context.Button, context.ToolButton, context.Tab
+local Shell, Button, ToolButton, Tab = context.Shell, context.Button, context.ToolButton, context.Tab
 local Dropdown, EditBox, CheckBox, ScrollBar = context.Dropdown, context.EditBox, context.CheckBox, context.ScrollBar
 local Title, Body, Face = context.Title, context.Body, context.Face
 
@@ -341,36 +340,29 @@ local function OnCategoryButton(button, info)
 	Skin.FlatCategoryButton(context, button, level, isSelected, isSelected and IsPicked(level), level == 1 and CATEGORY_SCALE or nil)
 end
 
-local function FitToCard(texture)
+local function FitToRow(texture)
+	texture:SetBlendMode('BLEND')
 	texture:ClearAllPoints()
 	texture:SetPoint('TOPLEFT', ROW_INSET.left, -ROW_INSET.top)
 	texture:SetPoint('BOTTOMRIGHT', -ROW_INSET.right, ROW_INSET.bottom)
 end
 
-local function OnRowSelected(highlight, isShown)
-	Skin.SetActiveEdge(highlight:GetParent(), isShown)
+-- no boxes around the rows, the one you point at or picked just gets lighter
+local function SkinRow(row)
+	local selected, hover = row.SelectedHighlight, row.HighlightTexture
+	Skin.SelectedTexture(selected, ROW_ALPHA.selected)
+	FitToRow(selected)
+	Skin.FlatTexture(hover, 1, 1, 1, ROW_ALPHA.hover)
+	FitToRow(hover)
 end
 
-local function SkinRow(row)
+local function SkinListRow(row)
 	Fade(row:GetNormalTexture())
-	Card(row, ROW_INSET)
-
-	local selected, hover = row.SelectedHighlight, row.HighlightTexture
-	selected:SetBlendMode('BLEND')
-	Skin.SelectedTexture(selected, ROW_ALPHA.selected)
-	FitToCard(selected)
-	hover:SetBlendMode('BLEND')
-	Skin.FlatTexture(hover, 1, 1, 1, ROW_ALPHA.hover)
-	FitToCard(hover)
-
-	if row._buiRow then return end
-	row._buiRow = true
-	Hook(selected, 'SetShown', OnRowSelected)
-	Hook(selected, 'Hide', OnRowSelected)
+	SkinRow(row)
 end
 
 local function OnRowPopulated(row)
-	Once(row, SkinRow)
+	Once(row, SkinListRow)
 end
 
 local function SkinCell(cell)
@@ -389,9 +381,7 @@ end
 
 local function SkinSummaryLine(line)
 	SkinIcon(line)
-	Fade(line.SelectedHighlight)
-	Fade(line.HighlightTexture)
-	Card(line, SUMMARY_INSET)
+	SkinRow(line)
 	Body(line.Text)
 end
 
@@ -407,7 +397,6 @@ local function HookWindow(frame)
 	Hook(TableBuilderMixin, 'ArrangeCells', OnCellsArranged)
 	Hook(AuctionHouseTableHeaderStringMixin, 'Init', context.TableHeader)
 	Hook(AuctionHouseAuctionsSummaryLineMixin, 'Init', OnSummaryLine)
-	Hook(AuctionHouseAuctionsSummaryLineMixin, 'SetSelected', Skin.SetActiveEdge)
 	Hook('PanelTemplates_UpdateTabs', OnTabsUpdated)
 	Hook('SetItemButtonQuality', OnItemButtonQuality)
 end
