@@ -204,16 +204,6 @@ local function NameOption(bar)
 	}
 end
 
-local function FontMenu()
-	local general = BUI.GetDB().general
-	return {
-		entries = fonts,
-		width = MENU_WIDTH,
-		get = function() return general.trackingFont or BUI.C.GLOBAL_OPTION end,
-		set = function(value) general.trackingFont = value ~= BUI.C.GLOBAL_OPTION and value or nil end,
-	}
-end
-
 local function AddSwitch(board, option, tip, After)
 	board:AddSwitch(option.label, option.get, function(value)
 		option.set(value)
@@ -262,7 +252,7 @@ local function AddLookRows(board, bar)
 			Option(bar, 'Frame level', 'frameLevel', { min = 0, max = 100, step = 1 }),
 		} },
 	}, Apply)
-	board:AddTools('Font', 'Cooldown and stack text on every bar', { FontMenu() }, CustomBars.RefreshAllBars)
+	board:AddTools('Font', 'Cooldown and stack text on every bar', { Kit.OwnFont('trackingFont', fonts, { width = MENU_WIDTH }) }, CustomBars.RefreshAllBars)
 	AddTextRow(board, bar, 'Cooldown text', 'Time left on each icon', 'cooldownText', 24, 'showCooldownText')
 	AddTextRow(board, bar, 'Stack text', 'Charges and item counts', 'stackText', 20, 'showStackText')
 end

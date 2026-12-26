@@ -76,6 +76,18 @@ function Kit.Menu(db, key, entries, width)
 	return Kit.Option(db, nil, key, { entries = entries, width = width or 150 })
 end
 
+-- the parts that can have their own font, nothing saved means they use the main one
+function Kit.OwnFont(key, fonts, extra)
+	local general, GLOBAL = BUI.GetDB().general, BUI.C.GLOBAL_OPTION
+	return Mixin({
+		entries = fonts,
+		width = 150,
+		get = function() return general[key] or GLOBAL end,
+		set = function(font) general[key] = font ~= GLOBAL and font or nil end,
+		default = function() return BUI.FactoryOf(general)[key] or GLOBAL end,
+	}, extra or {})
+end
+
 -- half a pixel off and the text wobbles
 function Kit.SnapTo(frame, size)
 	local pixel = Pixel.PixelSizeFor(frame, 1)
@@ -215,6 +227,75 @@ function Kit.AddPlus(ui, board, tip, onClick)
 		Widget.HideTip()
 		onClick(button)
 	end)
+end
+
+local Sample = {}
+
+local function InsideEdge(region)
+	Widget.PixelPoint(region, 'TOPLEFT', nil, nil, 1, -1)
+	Widget.PixelPoint(region, 'BOTTOMRIGHT', nil, nil, -1, 1)
+end
+
+function Sample:AddBox()
+	local box = CreateFrame('Frame', nil, self, 'BackdropTemplate')
+	Widget.HairlineBackdrop(box)
+	box:SetBackdropColor(0.07, 0.07, 0.09)
+	box:SetBackdropBorderColor(0, 0, 0)
+	table.insert(self.boxes, box)
+	return box
+end
+
+function Sample:AddBar(filled)
+	local box = self:AddBox()
+	box.bar = CreateFrame('StatusBar', nil, box)
+	InsideEdge(box.bar)
+	box.bar:SetMinMaxValues(0, 1)
+	box.bar:SetValue(filled)
+	return box
+end
+
+function Sample:AddIcon(texture, size)
+	local box = self:AddBox()
+	box:SetSize(size, size)
+	local icon = box:CreateTexture(nil, 'ARTWORK')
+	icon:SetTexture(texture)
+	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	InsideEdge(icon)
+	return box
+end
+
+function Sample:AddText(parent, words, size, point, x)
+	local text = parent:CreateFontString(nil, 'OVERLAY')
+	text.size = size
+	Pixel.ApplyFont(text, size, self.GetFont())
+	text:SetPoint(point, x, 0)
+	text:SetText(words)
+	table.insert(self.texts, text)
+end
+
+function Sample:PaintEdges(shade)
+	for _, box in ipairs(self.boxes) do box:SetBackdropBorderColor(shade, shade, shade) end
+end
+
+-- the texture and the font can change while the page is open
+function Sample:Paint(red, green, blue, alpha)
+	local texture = BUI.GetGlobalTexture()
+	for _, box in ipairs(self.boxes) do
+		if box.bar then
+			box.bar:SetStatusBarTexture(texture)
+			box.bar:SetStatusBarColor(red, green, blue, alpha)
+		end
+	end
+	for _, text in ipairs(self.texts) do Pixel.ApplyFont(text, text.size, self.GetFont()) end
+end
+
+-- bars, icons and words that look like the ones on your screen, all one button
+function Kit.Sample(parent, GetFont)
+	local sample = Mixin(CreateFrame('Button', nil, parent), Sample)
+	sample.boxes, sample.texts, sample.GetFont = {}, {}, GetFont
+	sample:SetScript('OnEnter', function() sample:PaintEdges(1) end)
+	sample:SetScript('OnLeave', function() sample:PaintEdges(0) end)
+	return sample
 end
 
 function Kit.ShowItemTip(row, itemID)

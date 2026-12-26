@@ -139,13 +139,7 @@ local function MainColor(db, key, name, label, extra)
 end
 
 local function FontOption(key)
-	local general = BUI.GetDB().general
-	return {
-		label = 'Font', entries = fonts, width = MENU_WIDTH,
-		get = function() return general[key] or BUI.C.GLOBAL_OPTION end,
-		set = function(value) general[key] = value ~= BUI.C.GLOBAL_OPTION and value or nil end,
-		default = function() return BUI.FactoryOf(general)[key] or BUI.C.GLOBAL_OPTION end,
-	}
+	return Kit.OwnFont(key, fonts, { label = 'Font' })
 end
 
 local function LayerOption(db, key)

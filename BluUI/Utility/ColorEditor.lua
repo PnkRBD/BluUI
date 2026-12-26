@@ -9,7 +9,7 @@ local function Dispel(token)
 	return { key = Engine.DispelColorKey(token), label = token, def = Engine.DISPEL_DEFAULTS[token] }
 end
 
-local GROUPS = {
+Colors.GROUPS = {
 	{ name = 'Power', colors = {
 		{ key = 'astral', label = 'Astral Power', def = { 0.3, 0.52, 0.9 } },
 		{ key = 'energy', label = 'Energy', def = { 1, 0.85, 0.1 } },
@@ -68,7 +68,7 @@ local RESOURCE_KEYS = {
 }
 
 local entries = {}
-for _, group in ipairs(GROUPS) do
+for _, group in ipairs(Colors.GROUPS) do
 	for _, entry in ipairs(group.colors) do entries[entry.key] = entry end
 end
 
@@ -101,39 +101,38 @@ function Colors.Default(key)
 	return red, green, blue, 1
 end
 
-local function Reset(key)
+function Colors.Set(key, red, green, blue, alpha)
 	local color = Colors.GetStore()[key]
-	color.r, color.g, color.b, color.a = Colors.Default(key)
+	color.r, color.g, color.b, color.a = red, green, blue, alpha
+end
+
+function Colors.Reset(key)
+	Colors.Set(key, Colors.Default(key))
 end
 
 function Colors.ResetGroup(name)
-	for _, group in ipairs(GROUPS) do
+	for _, group in ipairs(Colors.GROUPS) do
 		if group.name == name then
-			for _, entry in ipairs(group.colors) do Reset(entry.key) end
+			for _, entry in ipairs(group.colors) do Colors.Reset(entry.key) end
 		end
 	end
 end
 
-local function Card(entry)
-	local color = Colors.GetStore()[entry.key]
-	return {
-		label = entry.label,
-		def = entry.def,
-		get = function() return color.r, color.g, color.b, color.a end,
-		set = function(red, green, blue, alpha) color.r, color.g, color.b, color.a = red, green, blue, alpha end,
-		reset = function() Reset(entry.key) end,
-	}
+-- the picker never hands back exactly the same number
+function Colors.IsSame(red, green, blue, otherRed, otherGreen, otherBlue)
+	return math.abs(red - otherRed) + math.abs(green - otherGreen) + math.abs(blue - otherBlue) < 0.01
 end
 
--- the page sorts these, so it can't have ours
-function Colors.BuildCards()
-	local cards = {}
-	for groupIndex, group in ipairs(GROUPS) do
-		local colors = {}
-		for index, entry in ipairs(group.colors) do colors[index] = Card(entry) end
-		cards[groupIndex] = { name = group.name, colors = colors }
+function Colors.IsChanged(key)
+	local red, green, blue, alpha = Colors.Get(key)
+	return alpha < 0.99 or not Colors.IsSame(red, green, blue, Colors.Default(key))
+end
+
+function Colors.IsGroupChanged(group)
+	for _, entry in ipairs(group.colors) do
+		if Colors.IsChanged(entry.key) then return true end
 	end
-	return cards
+	return false
 end
 
 function Colors.PowerKey(powerType)

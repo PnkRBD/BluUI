@@ -9,7 +9,6 @@ local CELL = { height = 36, inset = 8, pad = 10, minWidth = 190, columns = 2, sw
 local ICON_SIZE = 24
 local CONTROL_GAP = 12
 local SWITCH_ROOM = 60
-local PICKER = { gap = 10, room = 190, swatch = 22, colorWidth = 112 }
 local HALF_LINE_INSET = 10
 local NEST = { line = 4, indent = 22 }
 
@@ -179,57 +178,6 @@ function Board:AddSwitchRow(name, sub, get, set, room)
 		if button == 'LeftButton' and row:IsMouseOver() then switch.track:Click() end
 	end)
 	return switch, row, title
-end
-
-function Board:AddPicker(name, sub, spec)
-	local kit = self.kit
-	local row = self:AddRow(name, sub, spec.width + PICKER.room, spec.search)
-	local dropdown
-	dropdown = kit.Dropdown(row, spec.width, function() return spec.items(dropdown) end)
-	dropdown:SetPoint('RIGHT', -kit.ROW_INSET, 0)
-
-	local sample = spec.sample and spec.sample(row, PICKER.swatch)
-	if sample then sample:SetPoint('RIGHT', dropdown, 'LEFT', -PICKER.gap, 0) end
-
-	local reset = kit.IconButton(row, 'reset', spec.resetTip, spec.reset)
-	reset:SetPoint('RIGHT', sample or dropdown, 'LEFT', -PICKER.gap, 0)
-
-	local readout
-	if spec.readout then
-		readout = kit.Text(row, '', 11, 'muted')
-		readout:SetPoint('RIGHT', reset, 'LEFT', -PICKER.gap, 0)
-	end
-
-	kit.Bind(row, function()
-		dropdown.label:SetText(spec.label())
-		reset:SetActive(spec.custom())
-		if readout then readout:SetText(spec.readout()) end
-		if spec.paint then spec.paint(sample) end
-	end)
-	return row
-end
-
-function Board:AddColor(name, sub, spec)
-	return self:AddPicker(name, sub, {
-		width = PICKER.colorWidth,
-		sample = function(row, size) return self.kit.Swatch(row, size, spec.pick) end,
-		paint = function(swatch) swatch.fill:SetVertexColor(spec.get()) end,
-		label = function() return spec.custom() and 'Custom' or 'Default' end,
-		readout = function()
-			local red, green, blue, alpha = spec.get()
-			return ('%s   %d%%'):format(Layout.HexColor(red, green, blue), math.round(alpha * 100))
-		end,
-		custom = spec.custom,
-		reset = spec.reset,
-		resetTip = 'Back to default',
-		items = function(dropdown)
-			local isCustom = spec.custom()
-			return {
-				{ text = 'Default', checked = not isCustom, callback = spec.reset },
-				{ text = 'Custom color', checked = isCustom, callback = function() spec.pick(dropdown) end },
-			}
-		end,
-	})
 end
 
 -- two short settings on one row, line in the middle

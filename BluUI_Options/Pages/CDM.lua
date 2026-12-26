@@ -871,19 +871,6 @@ local function SetupBoard(ui, parent, width)
 	return board
 end
 
-local function FontMenu()
-	local general, GLOBAL = BUI.GetDB().general, BUI.C.GLOBAL_OPTION
-	return {
-		entries = fonts,
-		width = MENU_WIDTH,
-		get = function() return general.cdmFont or GLOBAL end,
-		default = function() return BUI.FactoryOf(general).cdmFont or GLOBAL end,
-		set = function(font)
-			general.cdmFont = font ~= GLOBAL and font or nil
-		end,
-	}
-end
-
 local function BehaviorBoard(ui, parent, width)
 	local settings = Settings()
 	local board = NewBoard(ui, parent, width, 'Behavior', 'How the viewers act and what they show.')
@@ -895,7 +882,7 @@ local function BehaviorBoard(ui, parent, width)
 		CDM.MarkAllDirty()
 	end, 'Spell tooltips on hover')
 	board:AddSwitch('Buff time on cooldowns', function() return settings.showBuffDuration end, CDM.SetShowBuffDuration, 'Off shows the cooldown instead')
-	board:AddTools('Font', 'Timer and stack text', { FontMenu() }, CDM.RefreshSkinSettings)
+	board:AddTools('Font', 'Timer and stack text', { Kit.OwnFont('cdmFont', fonts, { width = MENU_WIDTH }) }, CDM.RefreshSkinSettings)
 	return board
 end
 
