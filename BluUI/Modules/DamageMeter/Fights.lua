@@ -38,6 +38,16 @@ Fights.SPANS = {
 }
 Fights.SPAN_ORDER = { 'current', 'overall' }
 
+-- these hurt without a spell to take the picture from
+local HURT_BY = {
+	DROWNING = 'Interface\\Icons\\spell_shadow_demonbreath',
+	FALLING = 'Interface\\Icons\\ability_rogue_quickrecovery',
+	FIRE = 'Interface\\Icons\\spell_fire_fire',
+	LAVA = 'Interface\\Icons\\spell_fire_fire',
+	SLIME = 'Interface\\Icons\\inv_misc_slime_01',
+}
+local HURT_BY_OTHER = 'Interface\\Icons\\ability_creature_cursed_05'
+
 -- the test bars bring their own
 function Fights.UseMeter(meter)
 	Meter = meter
@@ -60,6 +70,15 @@ local function ReadSession(list, span)
 	return Meter.GetCombatSessionFromID(span, list)
 end
 
+-- hunters playing dead end up on the list too. no recap, nobody died
+function Fights.RealDeaths(sources)
+	local deaths = {}
+	for _, source in ipairs(sources) do
+		if source.deathRecapID ~= 0 then table.insert(deaths, source) end
+	end
+	return deaths
+end
+
 local function SharedSession(list, span)
 	if not shared then return ReadSession(list, span) end
 	shared[list] = shared[list] or {}
@@ -72,7 +91,9 @@ function Fights.Players(kind, span)
 	local run = DamageMeter.Runs.Find(span)
 	if run then return DamageMeter.Runs.Players(run, kind) end
 	local session = SharedSession(Fights.KINDS[kind].type, span)
-	return session.combatSources, session.maxAmount, session.totalAmount
+	local sources = session.combatSources
+	if Fights.KINDS[kind].times then sources = Fights.RealDeaths(sources) end
+	return sources, session.maxAmount, session.totalAmount
 end
 
 function Fights.Spells(kind, span, player)
@@ -93,13 +114,61 @@ local function IsNamed(name)
 end
 
 -- pets and whoever hit you go in brackets, but a secret name can't be checked for blank
-function Fights.SpellName(spell)
-	local name = C_Spell.GetSpellName(spell.spellID)
-	local owner = spell.creatureName
-	if not IsNamed(owner) then owner = spell.combatSpellDetails.unitName end
-	if not IsNamed(owner) then return name end
+local function WithOwner(name, owner)
+	if IsSecret(name) or not IsNamed(owner) then return name end
 	owner = Ambiguate(owner, 'short')
 	return name and ('%s (%s)'):format(name, owner) or owner
+end
+
+function Fights.SpellName(spell)
+	local owner = spell.creatureName
+	if not IsNamed(owner) then owner = spell.combatSpellDetails.unitName end
+	return WithOwner(C_Spell.GetSpellName(spell.spellID), owner)
+end
+
+-- comparing a secret throws an error
+local function Equals(value, other)
+	return not IsSecret(value) and value == other
+end
+
+local function NameAndPicture(hit)
+	-- mid-fight it can't be looked up, but it's a readable word already
+	if IsSecret(hit.environmentalType) then return hit.environmentalType, HURT_BY_OTHER end
+	if Equals(hit.event, 'ENVIRONMENTAL_DAMAGE') then
+		local what = hit.environmentalType:upper()
+		return _G['ACTION_ENVIRONMENTAL_DAMAGE_' .. what], HURT_BY[what] or HURT_BY_OTHER
+	end
+	if Equals(hit.event, 'SWING_DAMAGE') or Equals(hit.spellId, nil) then
+		return ACTION_SWING, C_Spell.GetSpellTexture(Constants.DeathRecapConsts.SWING_DAMAGE_SPELL_ID)
+	end
+	return hit.spellName, C_Spell.GetSpellTexture(hit.spellId)
+end
+
+function Fights.HitLook(hit)
+	local name, picture = NameAndPicture(hit)
+	return WithOwner(name, hit.sourceName), picture
+end
+
+-- newest first, so the one that killed them is on top. saved and test deaths carry their own
+function Fights.LastHits(source)
+	if source.hits then return source.hits, source.maxHealth end
+	local death = source.deathRecapID
+	-- runs saved before we kept the hits have no number either
+	if not death or not C_DeathRecap.HasRecapEvents(death) then return {}, 0 end
+	return C_DeathRecap.GetRecapEvents(death), C_DeathRecap.GetRecapMaxHealth(death)
+end
+
+-- the game makes a new list of hits every time, so ask once for each death
+local killers = {}
+
+local function Killer(source)
+	local death = source.deathRecapID
+	if death and killers[death] then return killers[death] end
+	local hits = Fights.LastHits(source)
+	if #hits == 0 then return '' end
+	local name = NameAndPicture(hits[1])
+	if death then killers[death] = name end
+	return name
 end
 
 local function DamageFrom(player, spells)
@@ -164,6 +233,12 @@ function Fights.Short(number, isLonger)
 	return AbbreviateNumbers(number, isLonger and LONGER_NUMBERS or SHORT_NUMBERS)
 end
 
+-- some things just kill you, without a number
+function Fights.HitAmount(hit, isLonger)
+	if Equals(hit.amount, nil) then return '' end
+	return Fights.Short(hit.amount, isLonger)
+end
+
 -- can't divide secrets, so no percent until the fight is over
 function Fights.Share(amount, total)
 	if IsSecret(amount) or IsSecret(total) or total == 0 then return '' end
@@ -174,6 +249,12 @@ local function Clock(seconds)
 	return ('%d:%02d'):format(math.floor(seconds / 60), math.floor(seconds % 60))
 end
 Fights.Clock = Clock
+
+-- mid-fight it's a secret, and it's -1 on the overall list
+local function DeathTime(seconds)
+	if IsSecret(seconds) or seconds < 0 then return '' end
+	return Clock(seconds)
+end
 
 function Fights.Length(span)
 	local seconds = Meter.GetSessionDurationSeconds(Fights.SPANS[span].type)
@@ -199,16 +280,15 @@ function Fights.Past()
 	return fights
 end
 
--- mid-fight the time is a secret, can't turn it into minutes until it's over
-local function DeathTime(seconds)
-	-- -1 on the overall list
-	if IsSecret(seconds) or seconds < 0 then return '' end
-	return 'at ' .. Clock(seconds)
+-- deaths have what killed them and when instead of numbers
+function Fights.Amount(kind, entry, isLonger)
+	if Fights.KINDS[kind].times then return Killer(entry) end
+	return Fights.Short(entry.totalAmount, isLonger)
 end
 
-function Fights.Amount(kind, entry, isLonger)
+function Fights.Rate(kind, entry, isLonger)
 	if Fights.KINDS[kind].times then return DeathTime(entry.deathTimeSeconds) end
-	return Fights.Short(entry.totalAmount, isLonger)
+	return Fights.Short(entry.amountPerSecond, isLonger)
 end
 
 -- your own number for the list under the title, deaths just get counted
