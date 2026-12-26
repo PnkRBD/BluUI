@@ -44,6 +44,17 @@ BUI.PortalData = {
 		[399] = { file = 4550300, top = 0.165, bottom = 0.835 }, -- ruby life
 	},
 
+	-- same thing, raids by instance ID
+	raidPaintings = {
+		[3095] = { file = 8269724, top = 0.165, bottom = 0.835 }, -- kith'ix
+		[3004] = { file = 8039537, top = 0.165, bottom = 0.835 }, -- venomous abyss
+		[2987] = { file = 8122708, top = 0.165, bottom = 0.835 }, -- tidebound grotto
+		[1592] = { file = 7864815, top = 0.165, bottom = 0.835 }, -- sporefall
+		[2939] = { file = 7551422, top = 0.165, bottom = 0.835 }, -- dreamrift
+		[2913] = { file = 7454099, top = 0.165, bottom = 0.835 }, -- quel'danas
+		[2912] = { file = 7488403, top = 0.165, bottom = 0.835 }, -- voidspire
+	},
+
 	-- keys = Mythic+ IDs, names don't work outside English
 	expansions = {
 		{
