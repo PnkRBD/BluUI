@@ -117,6 +117,13 @@ function SpecProfiles.Use(character, name)
 	end
 end
 
+-- your spec takes it too, or the next login puts the old one back
+function SpecProfiles.SwitchTo(name)
+	local character = BUI.db.keys.char
+	if SpecProfiles.IsOn(character) then Store(character).map[PlayerUtil.GetCurrentSpecID()] = name end
+	BUI.db:SetProfile(name)
+end
+
 -- LibDualSpec did this before us
 local function TakeFromLibDualSpec(store, old)
 	store.enabled = old.enabled and true or false
