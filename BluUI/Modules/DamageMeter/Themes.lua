@@ -8,7 +8,7 @@ local NO_COLOR = { 0, 0, 0, 0 }
 -- the settings a theme fills in, each theme remembers what you did to them
 local LOOK = {
 	'opacity', 'fillColor', 'borderColor', 'titleColor', 'trackColor', 'barOpacity',
-	'titleTextColor', 'nameColor', 'numberColor', 'smallNumberColor',
+	'titleTextColor', 'timeColor', 'nameColor', 'numberColor', 'smallNumberColor',
 }
 
 -- behind: the bar sits behind the text

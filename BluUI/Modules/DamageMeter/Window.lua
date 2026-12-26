@@ -198,7 +198,6 @@ function Window:BuildHeader()
 	self.fights = self:IconButton('skull', 'Pick a fight', function() self:PickFight() end)
 
 	self.time = header:CreateFontString(nil, 'OVERLAY')
-	self.time:SetTextColor(unpack(GREY))
 	self.time:SetWordWrap(false)
 	self.time:SetJustifyH('LEFT')
 end
@@ -342,6 +341,7 @@ function Window:Style()
 	self:PlaceHeader(settings)
 	self:PlaceButtons(settings)
 	for _, text in ipairs({ self.title.text, self.time, self.empty }) do ApplyFont(text, settings.titleSize, settings) end
+	self.time:SetTextColor(unpack(settings.timeColor))
 	self:ShowButtons()
 
 	self.timeLength, self.titleWords = nil, nil
