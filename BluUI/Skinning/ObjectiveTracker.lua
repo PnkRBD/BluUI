@@ -489,6 +489,8 @@ end
 
 function Placement.StopDrag(handle)
 	handle:SetScript('OnUpdate', nil)
+	-- pulled past the edge it stops there, so that's the spot to keep
+	Placement.SaveSpot()
 	if IsListChosen() and List.panel then List.Place() end
 end
 
@@ -651,6 +653,8 @@ local function CreateCard(trackerFrame)
 	Pixel.SetTemplate(card, 0, 0, 0, 0, 0, 0, 0, 0, 1)
 	card:Hide()
 	card:HookScript('OnSizeChanged', ClampToCard)
+	-- Blizzard stretches the tracker down the whole screen, and then there's no room left to drag it up or down
+	trackerFrame:HookScript('OnSizeChanged', ClampToCard)
 
 	Hook(trackerFrame, 'SetCollapsed', PlaceCard)
 	Hook(trackerFrame, 'SetAlpha', OnTrackerAlpha)
