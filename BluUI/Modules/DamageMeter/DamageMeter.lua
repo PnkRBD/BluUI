@@ -69,7 +69,37 @@ local function ShowAfterClear()
 	for _, window in ipairs(OpenWindows()) do window:ShowSpan(nil, last) end
 end
 
+-- the fight you died in, till you're fighting again
+local diedIn
+
+-- everybody died and somebody already pulls again. that starts from nothing, so yours stays up
+local function KeepFight()
+	for index, fight in ipairs(Fights.Past()) do
+		if index > 1 and fight.id == diedIn then
+			diedIn = nil
+			for _, window in ipairs(OpenWindows()) do
+				if window:Span() == 'current' then window.past = fight end
+			end
+		end
+	end
+end
+
+local function FightChanged()
+	if diedIn then KeepFight() end
+	QueueDraw()
+end
+
+local function RememberFight()
+	if not UnitIsDeadOrGhost('player') then return end
+	local settings, newest = Settings(), Fights.Past()[1]
+	-- with these off nothing would bring the live one back
+	local comesBack = settings.backToLive and settings.liveFights
+	-- you can die without a fight, like off a cliff
+	if newest and comesBack then diedIn = newest.id end
+end
+
 local function MeterCleared()
+	diedIn = nil
 	Runs.ForgetPulls()
 	ShowAfterClear()
 end
@@ -159,6 +189,7 @@ end
 local function FightStarted()
 	if DamageMeter.IsTesting() then DamageMeter.SetTesting(false) end
 	Runs.last = nil
+	diedIn = nil
 	StartClock()
 	StopHiding()
 	-- the lockdown isn't on yet when this fires
@@ -170,6 +201,7 @@ end
 
 local function FightEnded()
 	StopClock()
+	RememberFight()
 	QueueDraw()
 	UpdateClicks(false)
 	local settings = Settings()
@@ -323,7 +355,7 @@ end
 local function Watch()
 	Events:UnregisterAll('DamageMeter')
 	Events:Register('DAMAGE_METER_COMBAT_SESSION_UPDATED', 'DamageMeter', QueueDraw)
-	Events:Register('DAMAGE_METER_CURRENT_SESSION_UPDATED', 'DamageMeter', QueueDraw)
+	Events:Register('DAMAGE_METER_CURRENT_SESSION_UPDATED', 'DamageMeter', FightChanged)
 	Events:Register('DAMAGE_METER_RESET', 'DamageMeter', MeterCleared)
 	Events:Register('PLAYER_REGEN_DISABLED', 'DamageMeter', FightStarted)
 	-- names and death times open up once the fight is over
