@@ -104,6 +104,8 @@ function IconBars.Settle(bars, layouts, mapWidth, mapHeight)
 			for _, other in ipairs(placed) do
 				if Overlap(box, other) then Move(box, layout, BACK_UP[bar.grow](box, other, Pixel.Scale(bar.spacing))) end
 			end
+			-- without a background the edge of a box is empty, that shouldn't push the map around
+			box.empty = bar.background and 0 or Pixel.PixelSize(1)
 			placed[#placed + 1] = box
 		end
 	end

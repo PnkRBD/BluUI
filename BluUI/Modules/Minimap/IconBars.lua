@@ -105,10 +105,10 @@ local function SetReach(boxes, mapWidth, mapHeight)
 	local before = reach
 	reach = { LEFT = 0, RIGHT = 0, TOP = 0, BOTTOM = 0 }
 	for _, box in ipairs(boxes) do
-		reach.LEFT = math.max(reach.LEFT, -box.left)
-		reach.RIGHT = math.max(reach.RIGHT, box.right - mapWidth)
-		reach.TOP = math.max(reach.TOP, box.top - mapHeight)
-		reach.BOTTOM = math.max(reach.BOTTOM, -box.bottom)
+		reach.LEFT = math.max(reach.LEFT, -box.left - box.empty)
+		reach.RIGHT = math.max(reach.RIGHT, box.right - mapWidth - box.empty)
+		reach.TOP = math.max(reach.TOP, box.top - mapHeight - box.empty)
+		reach.BOTTOM = math.max(reach.BOTTOM, -box.bottom - box.empty)
 	end
 	for side, room in pairs(reach) do
 		if room ~= before[side] then return BUI.Minimap.ApplyPosition() end
