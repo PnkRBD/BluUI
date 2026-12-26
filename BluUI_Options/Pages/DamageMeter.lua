@@ -287,7 +287,7 @@ local function TextGroups(ui, parent, width)
 			LookOption('Total', 'showAmount'),
 			LookOption('Per second', 'showRate'),
 			LookOption('Percent', 'showShare', { tip = 'Shows once the fight is over' }),
-			LookOption('One more digit', 'longNumbers', { tip = '81.3M instead of 81M' }),
+			LookOption('More decimals', 'longNumbers', { tip = '81.3M instead of 81M' }),
 		}),
 	}, Apply)
 	return { board }
