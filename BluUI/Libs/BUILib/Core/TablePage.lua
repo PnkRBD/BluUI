@@ -757,27 +757,26 @@ local function ButtonsWidth(section)
 	return width
 end
 
--- the line stops before the buttons and the reset link
-local function EndTitleLine(section)
+-- right to left, the hidden ones take no room. the line stops before them
+local function PlaceTitleLinks(section)
+	local room = ButtonsWidth(section)
+	for _, link in ipairs(section.titleLinks) do
+		if link:IsShown() then
+			link:SetPoint('RIGHT', section.strip, -room, 0)
+			room = room + link:GetWidth() + SECTION.buttonGap
+		end
+	end
 	if not section.line then return end
 
-	local room = ButtonsWidth(section)
-	local link = section.titleLink
-	if link and link:IsShown() then room = room + link:GetWidth() + SECTION.buttonGap end
 	if room > 0 then room = room - SECTION.buttonGap + SECTION.captionGap end
 	section.line:SetPoint('RIGHT', section.strip, 'RIGHT', -room, 0)
 end
 
 function Section:AddTitleLink(link)
-	self.titleLink = link
-	if self.buttons[1] then
-		link:SetPoint('RIGHT', self.buttons[1], 'LEFT', -SECTION.buttonGap, 0)
-	else
-		link:SetPoint('RIGHT', self.strip)
-	end
-	link:HookScript('OnShow', function() EndTitleLine(self) end)
-	link:HookScript('OnHide', function() EndTitleLine(self) end)
-	EndTitleLine(self)
+	table.insert(self.titleLinks, link)
+	link:HookScript('OnShow', function() PlaceTitleLinks(self) end)
+	link:HookScript('OnHide', function() PlaceTitleLinks(self) end)
+	PlaceTitleLinks(self)
 end
 
 function Section:Measure()
@@ -800,7 +799,7 @@ function Section:Measure()
 	self.panelTop = SECTION.pad + headHeight + (headHeight > 0 and SECTION.panelGap or 0)
 	self.panel:ClearAllPoints()
 	self.panel:SetPoint('TOPLEFT', 0, -self.panelTop)
-	EndTitleLine(self)
+	PlaceTitleLinks(self)
 end
 
 local function SectionTitle(section, text)
@@ -845,7 +844,7 @@ Layout.ExtendKit(function(kit, window)
 	function kit.Section(parent, width, spec)
 		local frame = CreateFrame('Frame', nil, parent)
 		frame:SetWidth(width)
-		local section = setmetatable({ kit = kit, window = window, frame = frame, panelWidth = width, rows = {}, buttons = {} }, Section)
+		local section = setmetatable({ kit = kit, window = window, frame = frame, panelWidth = width, rows = {}, buttons = {}, titleLinks = {} }, Section)
 
 		SectionTitle(section, spec.title)
 		if spec.buttons then SectionButtons(section, spec.buttons) end

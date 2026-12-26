@@ -531,8 +531,10 @@ local function EndDrag(drag, row)
 end
 
 local function ShowGrip(row, isShown)
-	row.grip:SetShown(isShown)
-	row.place:SetShown(not isShown)
+	if not row.keepsGrip then
+		row.grip:SetShown(isShown)
+		row.place:SetShown(not isShown)
+	end
 	if row.onHover then row.onHover(isShown) end
 end
 
@@ -588,9 +590,11 @@ function Board:AddDragRow(label, room, sub, icon, group)
 
 	row.grip = kit.Glyph(row, 'grabber', DRAG.grabber, 'muted')
 	row.grip:SetPoint('LEFT', kit.ROW_INSET, 0)
-	row.grip:Hide()
+	row.keepsGrip = self.keepsGrips
+	row.grip:SetShown(self.keepsGrips)
 	row.place = kit.Text(row, '', 11, 'muted')
 	row.place:SetPoint('CENTER', row.grip)
+	row.place:SetShown(not self.keepsGrips)
 	row:SetScript('OnEnter', function() Grip(drag, row) end)
 	if self.compact then
 		Layout.RowTip(row, sub)
@@ -940,6 +944,8 @@ Layout.ExtendKit(function(kit)
 		board.striped = spec.striped ~= false
 		board.compactRow = spec.compactRow or ROW.compact
 		board.dragRow = spec.dragRow or (spec.compact and board.compactRow or ROW.height)
+		-- without it a row shows its number until you point at it
+		board.keepsGrips = spec.keepsGrips == true
 		board.bands = {}
 		return board
 	end

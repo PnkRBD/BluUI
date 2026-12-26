@@ -299,6 +299,8 @@ local ENTRIES = {
 	{ label = 'Tracked quests', page = 'settings', tab = 12, panel = 'Graphics', keywords = 'untrack all hidden quests watch tracked world quests fps performance lag' },
 	{ label = 'BluUI settings', page = 'settings', tab = 13, panel = 'Danger zone', keywords = 'reset wipe default settings bluui' },
 	{ label = 'Summary after a key', page = 'settings', tab = 3, panel = 'Skinning', keywords = 'position move mythic plus m+ keystone end run overview time deaths loot timed failed' },
+	{ label = 'Fading', page = 'settings', tab = 4, panel = 'When', keywords = 'visibility opacity hide see through combat mounted flying vehicle instance dead override puzzle pet battle order' },
+	{ label = 'What fades', page = 'settings', tab = 4, panel = 'When', keywords = 'visibility opacity unit frames cast bars cooldown manager custom bars buff tracking cd announcer flash markers power' },
 	{ label = 'Unit Frames', page = 'settings', tab = 5, panel = 'Modules', keywords = 'enable disable module' },
 	{ label = 'Cooldown Manager', page = 'settings', tab = 5, panel = 'Modules' },
 	{ label = 'Cast Bars', page = 'settings', tab = 5, panel = 'Modules' },

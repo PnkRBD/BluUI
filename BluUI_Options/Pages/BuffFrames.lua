@@ -389,14 +389,6 @@ local function AddSpellRows(ui, board, kind, onRemoved)
 	if #groups == 0 then board:AddRow('Nothing pinned or hidden') end
 end
 
--- everything but the list itself is in here
-local function AddCog(ui, board, kind, onChanged)
-	local cog = ui.Tool(board.frame, { title = kind.title, options = kind.Options(kind, onChanged) }, Apply)
-	board:AddTitleLink(cog)
-	cog:ClearAllPoints()
-	cog:SetPoint('RIGHT', board.strip)
-end
-
 local function FilterBoard(ui, parent, width, kind, page)
 	local board = ui.Board(parent, width, { compact = true, title = kind.title })
 
@@ -417,7 +409,8 @@ local function FilterBoard(ui, parent, width, kind, page)
 		end,
 	})
 	Kit.AddPlus(ui, board, kind.add, function(button) ui.Popover(button, finder) end)
-	AddCog(ui, board, kind, Refill)
+	-- everything but the list itself is in here
+	board:AddTitleLink(ui.Tool(board.frame, { title = kind.title, options = kind.Options(kind, Refill) }, Apply))
 	AddSpellRows(ui, board, kind, Refill)
 	return board
 end
