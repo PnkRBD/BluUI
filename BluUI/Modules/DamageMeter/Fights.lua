@@ -256,9 +256,22 @@ local function DeathTime(seconds)
 	return Clock(seconds)
 end
 
+-- the game has said 1000 hours before. a day is already way too long
+local LONGEST = 24 * 60 * 60
+
+function Fights.LengthText(seconds)
+	if IsSecret(seconds) or not seconds or seconds > LONGEST then return '' end
+	return Clock(seconds)
+end
+
 function Fights.Length(span)
-	local seconds = Meter.GetSessionDurationSeconds(Fights.SPANS[span].type)
-	return seconds and Clock(seconds) or ''
+	return Fights.LengthText(Meter.GetSessionDurationSeconds(Fights.SPANS[span].type))
+end
+
+-- it divides by those 1000 hours too, so that number is just as wrong
+function Fights.PerSecond(amount, rate, isLonger)
+	if not IsSecret(amount) and amount > rate * LONGEST then return '' end
+	return Fights.Short(rate, isLonger)
 end
 
 function Fights.NameOf(session)
@@ -273,9 +286,7 @@ function Fights.Past()
 	local sessions = Meter.GetAvailableCombatSessions()
 	for index = #sessions, math.max(#sessions - PAST_FIGHTS + 1, 1), -1 do
 		local session = sessions[index]
-		local seconds = session.durationSeconds
-		local length = not IsSecret(seconds) and seconds and Clock(seconds) or ''
-		fights[#fights + 1] = { id = session.sessionID, name = Fights.NameOf(session), length = length }
+		fights[#fights + 1] = { id = session.sessionID, name = Fights.NameOf(session), length = Fights.LengthText(session.durationSeconds) }
 	end
 	return fights
 end
@@ -288,15 +299,16 @@ end
 
 function Fights.Rate(kind, entry, isLonger)
 	if Fights.KINDS[kind].times then return DeathTime(entry.deathTimeSeconds) end
-	return Fights.Short(entry.amountPerSecond, isLonger)
+	return Fights.PerSecond(entry.totalAmount, entry.amountPerSecond, isLonger)
 end
 
 -- your own number for the list under the title, deaths just get counted
 function Fights.Own(kind, span, isLonger)
 	local deaths = 0
+	local Number = Fights.KINDS[kind].byRate and Fights.Rate or Fights.Amount
 	for _, source in ipairs((Fights.Players(kind, span))) do
 		if source.isLocalPlayer then
-			if not Fights.KINDS[kind].times then return Fights.Short(Fights.Measure(kind, source), isLonger) end
+			if not Fights.KINDS[kind].times then return Number(kind, source, isLonger) end
 			deaths = deaths + 1
 		end
 	end

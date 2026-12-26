@@ -366,7 +366,7 @@ function Window:FillTotal(row, amount, rate)
 	row.source, row.isPainted = nil, false
 	Write(row.name, 'Total')
 	Write(row.amount, Fights.Short(amount, settings.longNumbers))
-	Write(row.rate, rate and Fights.Short(rate, settings.longNumbers) or '')
+	Write(row.rate, rate and Fights.PerSecond(amount, rate, settings.longNumbers) or '')
 	Write(row.share, '')
 	PaintBar(row, settings, settings.totalOpacity, unpack(settings.totalColor, 1, 3))
 	PaintWords(row, settings)

@@ -172,12 +172,12 @@ local function ListsOf(saved)
 end
 
 -- a key ends up as one long fight, newest first or it finds the key before this one.
--- too short and it's just the last boss, then overall has to do
+-- too short and it's just the last boss, too long and the game's clock is off, then overall has to do
 local function WholeKey(seconds)
 	local fights = Meter.GetAvailableCombatSessions()
 	for index = #fights, 1, -1 do
 		local length = fights[index].durationSeconds
-		if length and length > seconds / 2 then return fights[index].sessionID, length end
+		if length and length > seconds / 2 and length < seconds * 2 then return fights[index].sessionID, length end
 	end
 end
 
@@ -228,7 +228,7 @@ local function CopyPull(session)
 		number = session.sessionID,
 		name = Fights.NameOf(session),
 		seconds = session.durationSeconds,
-		length = Fights.Clock(session.durationSeconds),
+		length = Fights.LengthText(session.durationSeconds),
 		packed = CopyLists(session.sessionID),
 	})
 end
@@ -272,7 +272,7 @@ end
 local function Save(name, keySeconds)
 	local fight, length = Runs.Everything(keySeconds)
 	local id = 'run' .. GetServerTime()
-	local run = { id = id, name = name, seconds = length, length = Fights.Clock(length), packed = CopyLists(fight), pulls = TakePulls(id) }
+	local run = { id = id, name = name, seconds = length, length = Fights.LengthText(length), packed = CopyLists(fight), pulls = TakePulls(id) }
 	local runs = Runs.List()
 	table.insert(runs, 1, run)
 	runs[KEPT_RUNS + 1] = nil

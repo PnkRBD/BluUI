@@ -111,7 +111,7 @@ local function FillEntries(position, title, entries, most, kind, total, longest,
 		local line = FillLine(position, {
 			name = entry.name or Fights.SpellName(entry),
 			amount = Fights.Short(entry.totalAmount, look.longNumbers),
-			rate = rates and Fights.Short(entry.amountPerSecond, look.longNumbers),
+			rate = rates and Fights.PerSecond(entry.totalAmount, entry.amountPerSecond, look.longNumbers),
 			share = Fights.Share(entry.totalAmount, total),
 		}, WHITE, isSpell)
 		if isSpell then DamageMeter.PaintEntry(line.icon, kind, entry) end
