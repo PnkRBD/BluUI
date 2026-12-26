@@ -87,7 +87,7 @@ Skin.TrackerList = List
 local Tracker = { Glyphs = GLYPHS, QuestIconScale = QUEST_ICON.size / QUEST_ICON.artSize, DOCK_LIST_LEVEL = 60 }
 Skin.Tracker = Tracker
 
-local Dock = { blockerLevel = 50 }
+local Dock = { awayOffset = 20000 }
 local Placement = {}
 local LineCounts = { lines = {}, aligned = {} }
 local QuestItem = { positionKey = 'trackerquestitem', size = 40 }
@@ -276,17 +276,6 @@ function Dock.Hides(module)
 	return Dock.isActive and TRACKERS[module:GetName()]
 end
 
-function Dock.HiddenHeight(trackerFrame)
-	local total = 0
-	for _, module in ipairs(trackerFrame.modules) do
-		local height = module:GetContentsHeight()
-		if height > 0 and Dock.Hides(module) then
-			total = total + height + module.bottomSpacing + trackerFrame.moduleSpacing
-		end
-	end
-	return total
-end
-
 function Dock.ShownHeight(trackerFrame)
 	local total, shownCount = 0, 0
 	for _, module in ipairs(trackerFrame.modules) do
@@ -301,36 +290,28 @@ function Dock.ShownHeight(trackerFrame)
 	return trackerFrame.topModulePadding + total + trackerFrame.bottomModulePadding
 end
 
-function Dock.Blocker()
-	if not Dock.blocker then
-		Dock.blocker = CreateFrame('Frame', nil, UIParent)
-		Dock.blocker:EnableMouse(true)
-		Dock.blocker:Hide()
+-- see-through they still catch the mouse, so off the screen they go
+function Dock.PlaceModules()
+	local offset = Dock.isActive and Dock.awayOffset or 0
+	for name, isListed in pairs(TRACKERS) do
+		if isListed then
+			local module = _G[name]
+			module.Header:SetPoint('TOPLEFT', offset, 0)
+			module.ContentsFrame:SetPoint('LEFT', offset, 0)
+			module.ContentsFrame:SetPoint('RIGHT', offset, 0)
+		end
 	end
-	return Dock.blocker
 end
 
--- the trackers we hide still take clicks, so something has to sit on top of them
-function Dock.Fit()
-	if not card then return end
-	if Dock.isActive then List.RefreshSoon() end
-
-	local trackerFrame = ObjectiveTrackerFrame
-	local height = 0
-	if Dock.isActive and card:IsShown() and not trackerFrame:IsCollapsed() then height = Dock.HiddenHeight(trackerFrame) end
-	if height <= 0 then
-		if Dock.blocker then Dock.blocker:Hide() end
-		return
+-- the reward pop-up hangs off its quest, and that one is off the screen
+function Dock.PlaceToast(manager, _, module, block)
+	if not Dock.Hides(module) or not manager:HasRewardsToastForBlock(block) then return end
+	for toast in manager.rewardsToastPool:EnumerateActive() do
+		if toast.block == block then
+			toast:ClearAllPoints()
+			toast:SetPoint('TOPRIGHT', card, 'BOTTOMLEFT')
+		end
 	end
-
-	local blocker = Dock.Blocker()
-	blocker:SetFrameStrata(trackerFrame:GetFrameStrata())
-	blocker:SetFrameLevel(trackerFrame:GetFrameLevel() + Dock.blockerLevel)
-	blocker:ClearAllPoints()
-	blocker:SetPoint('TOPLEFT', card, 'BOTTOMLEFT')
-	blocker:SetPoint('TOPRIGHT', card, 'BOTTOMRIGHT')
-	blocker:SetHeight(height)
-	blocker:Show()
 end
 
 local function PlaceCard()
@@ -346,16 +327,14 @@ local function PlaceCard()
 	else
 		card:SetHeight(Dock.ShownHeight(trackerFrame) + top * 2)
 	end
-	Dock.Fit()
+	if Dock.isActive then List.RefreshSoon() end
 end
 
 function Dock.Set(isActive)
-	if isActive == Tracker.Docked() then return Dock.Fit() end
+	if isActive == Tracker.Docked() then return end
 
 	Dock.isActive = isActive
-	for name, isListed in pairs(TRACKERS) do
-		if isListed then _G[name]:SetAlpha(isActive and 0 or 1) end
-	end
+	Dock.PlaceModules()
 	PlaceCard()
 	List.Dock()
 end
@@ -1920,6 +1899,7 @@ local function Install(trackerFrame)
 	Hook(trackerFrame, 'UpdateClampOffsets', ClampToCard)
 	Hook(trackerFrame, 'Init', WriteTitle)
 	Hook(trackerFrame, 'Update', UpdateSections)
+	Hook(ObjectiveTrackerManager, 'ShowRewardsToast', Dock.PlaceToast)
 	CreateCard(trackerFrame)
 	EachTracker(HookTracker)
 
