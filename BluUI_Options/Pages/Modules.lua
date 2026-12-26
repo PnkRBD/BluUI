@@ -2,21 +2,21 @@ local BUI = BluUI
 local BUILib = BUI.BUILibClient
 local Kit = BUI.OptionsKit
 
-local SECTIONS = {
-	{ caption = 'Frames and bars', modules = {
+local GROUPS = {
+	{ title = 'Frames and bars', modules = {
 		{ key = 'actionBars', name = 'Action Bars', sub = 'Skinned bars with keybinds and cooldown text' },
 		{ key = 'unitFrames', name = 'Unit Frames', sub = 'Player, target, focus, pet and boss frames' },
 		{ key = 'groupFrames', name = 'Group Frames', sub = 'Party and raid frames' },
 		{ key = 'castBars', name = 'Cast Bars', sub = 'Player, target, focus and boss cast bars' },
 		{ key = 'power', name = 'Power Bars', sub = 'Primary and secondary power bars' },
 	} },
-	{ caption = 'Cooldowns and auras', modules = {
+	{ title = 'Cooldowns and auras', modules = {
 		{ key = 'cdm', name = 'Cooldown Manager', sub = 'Cooldown viewers and custom bars' },
 		{ key = 'auras', name = 'Auras', sub = 'Low health, marks, crosshair and gateway alerts' },
 		{ key = 'buffTracking', name = 'Buff Tracking', sub = 'Trackers for buffs you want to keep up' },
 		{ key = 'buffFrames', name = 'Buffs & Debuffs', sub = 'Your own buff and debuff icons' },
 	} },
-	{ caption = 'Interface', modules = {
+	{ title = 'Interface', modules = {
 		{ key = 'minimap', name = 'Minimap', sub = 'The square minimap and its buttons' },
 		{ key = 'datatext', name = 'Datatext', sub = 'Datatext bars and the minimap stats' },
 		{ key = 'cursor', name = 'Cursor', sub = 'Rings around your cursor' },
@@ -25,69 +25,63 @@ local SECTIONS = {
 		{ key = 'streamerTools', name = 'Streamer Tools', sub = 'Overlays for streaming, like the GCD history' },
 	} },
 }
-local MODULES = {}
-for _, section in ipairs(SECTIONS) do tAppendAll(MODULES, section.modules) end
 
 local function NeedsReload(key)
 	if BUI.ModuleControls[key] then return false end
 	return BUI.IsModuleEnabled(key) ~= (BUI.bootedModules[key] ~= false)
 end
 
-local function Switch(modules, enabled)
-	local needsReload = false
-	for _, module in ipairs(modules) do
-		if BUI.IsModuleEnabled(module.key) ~= enabled then
-			BUI.SetModuleEnabled(module.key, enabled)
-			needsReload = needsReload or NeedsReload(module.key)
+local function AnyNeedsReload()
+	for _, group in ipairs(GROUPS) do
+		for _, module in ipairs(group.modules) do
+			if NeedsReload(module.key) then return true end
 		end
 	end
-	if not needsReload then return end
-
-	BUILib.Toast.Warning('Reload needed', 'Some modules only change after a /reload', { style = 'bar', parent = Kit.Window().frame })
+	return false
 end
 
-local function AreAll(enabled)
-	for _, module in ipairs(MODULES) do
-		if BUI.IsModuleEnabled(module.key) ~= enabled then return false end
-	end
-	return true
-end
-
--- lit while every module is already that way
-local function AllButton(text, enabled)
-	return {
-		text = text, icon = 'check',
-		active = function() return AreAll(enabled) end,
-		onClick = function()
-			Switch(MODULES, enabled)
-			Kit.Repaint()
-		end,
-	}
-end
-
-local function AddModule(ui, board, module)
-	local _, row, title = board:AddSwitchRow(module.name, module.sub,
-		function() return BUI.IsModuleEnabled(module.key) end,
-		function(enabled) Switch({ module }, enabled) end)
+local function AddModule(ui, board, half, module)
+	local key = module.key
+	local row, title = board:AddTools(module.name, module.sub, {
+		half = half,
+		{
+			get = function() return BUI.IsModuleEnabled(key) end,
+			set = function(enabled) BUI.SetModuleEnabled(key, enabled) end,
+		},
+	})
+	local note = ui.Text(row, 'after a reload', 11, 'secondaryText')
 	ui.Bind(row, function()
-		title:SetText(NeedsReload(module.key) and module.name .. ', after reload' or module.name)
+		note:SetPoint('LEFT', title, 'LEFT', math.ceil(title:GetUnboundedStringWidth()) + 8, 0)
+		note:SetShown(NeedsReload(key))
 	end)
+end
+
+local function GroupBoard(ui, parent, width, group)
+	local board = ui.Board(parent, width, { compact = true, title = group.title })
+	for index = 1, #group.modules, 2 do
+		local first, second = group.modules[index], group.modules[index + 1]
+		local left, right
+		if second then left, right = board:AddHalves() end
+		AddModule(ui, board, left, first)
+		if second then AddModule(ui, board, right, second) end
+	end
+	return board
+end
+
+-- a box over the window for every switch was too much, so it's up here once you need it
+local function AddReload(ui, board)
+	local reload = ui.Button(board.frame, 'Reload now', 'bright', BUI.Reload, 'reload')
+	board:AddTitleLink(reload)
+	ui.Bind(board.frame, function() reload:SetShown(AnyNeedsReload()) end)
 end
 
 BUI.ModulesPage = {}
 
 function BUI.ModulesPage.Sections(ui, _, parent, width)
-	local board = ui.Board(parent, width, {
-		compact = true,
-		title = 'Modules',
-		description = 'Turn parts of BluUI on or off. Some only change after a /reload.',
-		buttons = { AllButton('All off', false), AllButton('All on', true) },
-	})
-	for _, section in ipairs(SECTIONS) do
-		board:AddCaption(section.caption)
-		for _, module in ipairs(section.modules) do AddModule(ui, board, module) end
-	end
-	return { board }
+	local boards = {}
+	for index, group in ipairs(GROUPS) do boards[index] = GroupBoard(ui, parent, width, group) end
+	AddReload(ui, boards[1])
+	return boards
 end
 
 -- the pages with their own switch ask this before they flip it

@@ -198,44 +198,27 @@ Layout.ExtendKit(function(kit, window)
 		return switch
 	end
 
-	-- with active given the button is lit or not, and only shows its icon while lit
-	function kit.Button(parent, text, style, onClick, icon, active)
+	function kit.Button(parent, text, style, onClick, icon)
 		local look = BUTTON_STYLES[style or 'secondary']
 		local button = CreateFrame('Button', nil, parent)
 		button:SetHeight(CONTROL_HEIGHT)
 		button:SetScript('OnClick', function() onClick() end)
 
-		local fill
 		if look.outlined then
 			OutlinedBox(button)
 		else
-			fill = window:Fill(button, look.fill)
-			fill:SetAllPoints()
+			window:Fill(button, look.fill):SetAllPoints()
 			kit.Hover(button, look.solid)
 		end
 
-		if icon then
-			button.glyph = kit.Glyph(button, icon, BUTTON.icon, look.text)
-			button.glyph:SetPoint('LEFT', BUTTON.iconX, 0)
-		end
+		if icon then kit.Glyph(button, icon, BUTTON.icon, look.text):SetPoint('LEFT', BUTTON.iconX, 0) end
 		local label = kit.Text(button, text, 12, look.text, nil, 'control')
+		local textX = icon and BUTTON.iconTextX or BUTTON.textX
 		local minWidth = 0
 
 		local function Refresh()
-			local isLit = true
-			if active then
-				isLit = active()
-				look = BUTTON_STYLES[isLit and 'primary' or 'secondary']
-				window:Paint(fill, look.fill)
-			end
-
+			-- a new font has to be on there before it gets measured
 			window:Paint(label, look.text)
-			if icon then
-				window:Paint(button.glyph, look.text)
-				button.glyph:SetShown(isLit)
-			end
-
-			local textX = icon and isLit and BUTTON.iconTextX or BUTTON.textX
 			local width = Widget.EvenSize(textX + label:GetStringWidth() + BUTTON.pad)
 			label:ClearAllPoints()
 			if width < minWidth then
@@ -819,7 +802,7 @@ end
 
 local function SectionButtons(section, buttons)
 	for index, spec in ipairs(buttons) do
-		section.buttons[index] = section.kit.Button(section.frame, spec.text, spec.style, spec.onClick, spec.icon, spec.active)
+		section.buttons[index] = section.kit.Button(section.frame, spec.text, spec.style, spec.onClick, spec.icon)
 	end
 	for index = #buttons - 1, 1, -1 do
 		section.buttons[index]:SetPoint('RIGHT', section.buttons[index + 1], 'LEFT', -SECTION.buttonGap, 0)

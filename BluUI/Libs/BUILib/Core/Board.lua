@@ -4,7 +4,7 @@ local Motion = BUILib.Motion
 local Widget = BUILib.Widget
 
 local ROW = { height = 44, compact = 38 }
-local CAPTION = { height = 44, drop = 5, buttonGap = 10, lineGap = 12 }
+local CAPTION = { height = 44, drop = 5, lineGap = 12 }
 local CELL = { height = 36, inset = 8, pad = 10, minWidth = 190, columns = 2, switchX = 12, labelX = 62, labelInset = 6, packGap = 24 }
 local ICON_SIZE = 24
 local CONTROL_GAP = 12
@@ -85,31 +85,14 @@ function Board:AddHeading(height)
 	return heading
 end
 
-function Board:AddCaption(text, tip, buttons)
+function Board:AddCaption(text)
 	local kit = self.kit
 	local caption = self:AddHeading(CAPTION.height)
-	Layout.RowTip(caption, tip)
 	local label = kit.Text(caption, text:upper(), 11, 'text', nil, 'title')
 	label:SetPoint('LEFT', 0, -CAPTION.drop)
 	local line = kit.CaptionLine(caption, label)
-	if not buttons then
-		line:SetPoint('RIGHT', 0, -CAPTION.drop)
-		return caption, line
-	end
-
-	local leftmost
-	for index = #buttons, 1, -1 do
-		local spec = buttons[index]
-		local button = kit.Button(caption, spec.text, spec.style, spec.onClick, spec.icon, spec.active)
-		if leftmost then
-			button:SetPoint('RIGHT', leftmost, 'LEFT', -CAPTION.buttonGap, 0)
-		else
-			button:SetPoint('RIGHT', 0, -CAPTION.drop)
-		end
-		leftmost = button
-	end
-	line:SetPoint('RIGHT', leftmost, 'LEFT', -CAPTION.lineGap, 0)
-	return caption
+	line:SetPoint('RIGHT', 0, -CAPTION.drop)
+	return caption, line
 end
 
 -- one switch for everything under the heading, Count says how many of them are on
