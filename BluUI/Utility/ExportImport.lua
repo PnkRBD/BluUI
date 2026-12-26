@@ -72,7 +72,7 @@ end
 
 function ExportImport.DecodeImportString(text)
 	text = strtrim(text)
-	if text:sub(1, #PROFILE_PREFIX) ~= PROFILE_PREFIX then return nil, 'Not a BUI2 string' end
+	if text:sub(1, #PROFILE_PREFIX) ~= PROFILE_PREFIX then return nil, 'Not a BluUI profile' end
 
 	local inflated, problem = Inflate(text:sub(#PROFILE_PREFIX + 1))
 	if not inflated then return nil, problem end
@@ -167,17 +167,6 @@ local function KeepImportedLook(look, profileName)
 	look.name = name
 end
 
--- the default drops out of lists too, put it back so nobody gets holes
-local function FillLists(settings, defaults)
-	for key, value in pairs(defaults) do
-		if settings[key] == nil then
-			if type(key) == 'number' then settings[key] = value end
-		elseif type(value) == 'table' and type(settings[key]) == 'table' then
-			FillLists(settings[key], value)
-		end
-	end
-end
-
 -- what already got migrated, or it all runs again on the other side
 local function MigrationMarkers(general)
 	local markers = {}
@@ -191,19 +180,21 @@ local function RestoreMigrationMarkers(profile, data)
 	for key, value in pairs(data._migrations or {}) do profile.general[key] = value end
 end
 
-function ExportImport.ExportSettings()
-	local profile, name = BUI.GetDB(), BUI.db:GetCurrentProfile()
-	local data = { _version = 2, _addon = 'BluUI', _profileName = name }
+function ExportImport.ExportSettings(name)
+	local profile = DeepCopy(BUI.db.profiles[name])
+	-- only the one you're on has its defaults in there
+	MergeDefaults(profile, BUI.Defaults.profile)
+
+	local data = { _version = BUI.Version, _addon = 'BluUI', _profileName = name }
 	for key, value in pairs(profile) do
 		if IsSetting(key) and key ~= 'chatHistory' then data[key] = CopyClean(value) end
 	end
-	FillLists(data, BUI.Defaults.profile)
-
 	data._migrations = MigrationMarkers(profile.general)
-	data._cdmLayoutData = BUI.CDM.Profiles.ExportCurrent()
+	-- your layouts, they have nothing to do with a profile you aren't on
+	if name == BUI.db:GetCurrentProfile() then data._cdmLayoutData = BUI.CDM.Profiles.ExportCurrent() end
 	local saved = FindSavedTheme(profile.windowTheme.name)
 	if saved then data._savedTheme = { name = saved.name, theme = CopyClean(saved.theme) } end
-	return PROFILE_PREFIX .. Pack(data), name
+	return PROFILE_PREFIX .. Pack(data)
 end
 
 local shippedData, factoryProfile
@@ -284,58 +275,10 @@ function ExportImport.RefreshAllModules()
 	BUI.Settings.Apply()
 end
 
-local function HasStringKeys(candidate)
-	for key in pairs(candidate) do
-		if type(key) == 'string' then return true end
-	end
-	return false
-end
-
-local function Classify(saved, defaults, prefix, unknown, deprecated)
-	for key, value in pairs(saved) do
-		if IsSetting(key) then
-			local path = prefix and prefix .. '.' .. key or key
-			local default = defaults[key]
-			if BUI.DeprecatedKeys[path] then
-				table.insert(deprecated, path)
-			elseif default == nil and not BUI.NilDefaultKeys[key] and not BUI.LiveOverrideKeys[path] then
-				table.insert(unknown, path)
-			elseif type(value) == 'table' and type(default) == 'table' and HasStringKeys(default) then
-				Classify(value, default, path, unknown, deprecated)
-			end
-		end
-	end
-
-	-- in a list everybody looks like the first one
-	local first = defaults[1]
-	if type(first) ~= 'table' or not HasStringKeys(first) then return end
-	for key, value in pairs(saved) do
-		if type(key) == 'number' and type(value) == 'table' then
-			Classify(value, first, prefix .. '[' .. key .. ']', unknown, deprecated)
-		end
-	end
-end
-
-function ExportImport.ClassifyData(data)
-	local unknown, deprecated = {}, {}
-	Classify(data, BUI.Defaults.profile, nil, unknown, deprecated)
-	table.sort(unknown)
-	table.sort(deprecated)
-	return unknown, deprecated
-end
-
-local function ProfileName(name)
-	name = type(name) == 'string' and strtrim(name) or ''
+function ExportImport.ProfileName(data)
+	local name = type(data._profileName) == 'string' and strtrim(data._profileName) or ''
 	if name == '' or strlenutf8(name) > NAME_LIMIT then return FALLBACK_NAME end
 	return name
-end
-
-function ExportImport.ImportSettings(text, overwrite)
-	local data, problem = ExportImport.DecodeImportString(text)
-	if not data then return false, problem end
-	local name = ProfileName(data._profileName)
-	local taken = not overwrite and tContains(BUI.db:GetProfiles(), name)
-	return taken and 'conflict' or 'chooser', name, data
 end
 
 local function ApplySections(profile, data, sections)
@@ -350,7 +293,7 @@ local function ApplySections(profile, data, sections)
 	if wanted.customBars and data.customBars then BUI.CustomBars.AdoptProfileSpells() end
 	if wanted.windowTheme then
 		AdoptSavedTheme(data._savedTheme)
-		KeepImportedLook(profile.windowTheme, ProfileName(data._profileName))
+		KeepImportedLook(profile.windowTheme, ExportImport.ProfileName(data))
 	end
 end
 
@@ -386,8 +329,8 @@ local function OfferCDMLayouts(layouts, OnDone)
 	})
 end
 
-local function ShowResult(profileName, count, note)
-	local message = "Now on '" .. profileName .. "'. " .. count .. ' section(s) imported. '
+local function ShowResult(profileName, note)
+	local message = "Now on '" .. profileName .. "'. "
 	if note then message = message .. note .. ' ' end
 	BUI.Modals.Confirm({
 		title = 'Import Complete',
@@ -399,15 +342,12 @@ local function ShowResult(profileName, count, note)
 	})
 end
 
-function ExportImport.StartImport(data, profileName)
-	local current = DeepCopy(BUI.db.profiles[profileName] or {})
-	BUI.ImportChooser.ShowChooser(data, current, function(sections)
-		if #sections == 0 then return end
-		BUI._suppressProfileCallback = true
-		BUI.db:SetProfile(profileName)
-		BUI._suppressProfileCallback = nil
-		ApplySections(BUI.GetDB(), data, sections)
-		ExportImport.RefreshAllModules()
-		OfferCDMLayouts(data._cdmLayoutData, function(note) ShowResult(profileName, #sections, note) end)
-	end)
+function ExportImport.StartImport(data, sections)
+	local name = ExportImport.ProfileName(data)
+	BUI._suppressProfileCallback = true
+	BUI.db:SetProfile(name)
+	BUI._suppressProfileCallback = nil
+	ApplySections(BUI.GetDB(), data, sections)
+	ExportImport.RefreshAllModules()
+	OfferCDMLayouts(data._cdmLayoutData, function(note) ShowResult(name, note) end)
 end

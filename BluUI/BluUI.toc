@@ -70,8 +70,7 @@ Utility\AuraContainerEngine.lua
 Utility\PowerPrediction.lua
 Utility\Scale.lua
 Utility\ExportImport.lua
-Utility\ImportChooser.lua
-Utility\ImportInspector.lua
+Utility\ImportParts.lua
 Utility\SpecProfiles.lua
 Utility\SearchIndex.lua
 Utility\SearchResults.lua

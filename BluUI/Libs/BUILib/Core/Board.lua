@@ -162,6 +162,11 @@ function Board:AddRow(name, sub, room, search)
 	return row, title, subtitle
 end
 
+-- for the row that went in last
+function Board:ShowWhen(isWanted)
+	self.rows[#self.rows].isWanted = isWanted
+end
+
 function Board:AddSwitchRow(name, sub, get, set, room)
 	local kit = self.kit
 	local row, title = self:AddRow(name, sub, SWITCH_ROOM + (room or 0))
@@ -741,7 +746,8 @@ local function MatchRows(board, query)
 	local shown = 0
 	local caption
 	for _, row in ipairs(board.rows) do
-		local isMatch = query == '' or row.search:find(query, 1, true) ~= nil
+		local isWanted = not row.isWanted or row.isWanted()
+		local isMatch = isWanted and (query == '' or row.search:find(query, 1, true) ~= nil)
 		row.isMatch = isMatch and row.kind ~= 'caption'
 		if row.kind == 'caption' then
 			caption = row

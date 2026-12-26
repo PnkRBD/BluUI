@@ -30,6 +30,7 @@ local DISABLED = { alpha = 0.35, lift = 20 }
 local BUTTON_STYLES = {
 	primary = { fill = 'accent', text = 'onAccent', solid = true },
 	control = { text = 'text', outlined = true },
+	bright = { fill = 'text', text = 'card', solid = true },
 	secondary = { fill = 'secondary', text = 'secondaryText' },
 	danger = { fill = 'secondary', text = 'danger' },
 }

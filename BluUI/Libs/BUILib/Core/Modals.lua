@@ -716,10 +716,9 @@ local function LiftPopups(overlay, dialog)
 end
 
 function Modals.Settings(settings)
-	local overlay, dialog, Close = Modals.CreateBase(settings.width, settings.height, not settings.fullscreen, settings.parent)
+	local overlay, dialog, Close = Modals.CreateBase(settings.width, settings.height, true, settings.parent)
 	SettingsHeader(dialog, settings.title, Close)
 	local content = SettingsContent(dialog, settings.width)
-	content.overlay = overlay
 
 	Divider(dialog, 'BOTTOM', 1, SETTINGS.buttonHeight):SetVertexColor(0.12, 0.12, 0.12, 1)
 	Modals.LayoutButtons(dialog, settings.buttons, Close, (SETTINGS.buttonHeight - BUTTON.height) / 2)
