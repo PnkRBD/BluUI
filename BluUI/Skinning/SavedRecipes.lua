@@ -1169,9 +1169,19 @@ function Orders.Install()
 end
 
 function Crafting.Mark(row)
-	local mark = Painter.Tint(row:CreateTexture(nil, 'OVERLAY', nil, 7), 'skinText')
-	mark:SetTexture(BUILib.GetLibMedia('bookmark'))
+	local mark = CreateFrame('Frame', nil, row)
 	mark:SetSize(Pixel.Scale(LIST_MARK.size), Pixel.Scale(LIST_MARK.size))
+	local icon = Painter.Tint(mark:CreateTexture(nil, 'OVERLAY'), 'skinText')
+	icon:SetTexture(BUILib.GetLibMedia('bookmark'))
+	icon:SetAllPoints()
+
+	-- under it, a name that got cut already has its tooltip above
+	mark:SetScript('OnEnter', function() Widget.ShowTip(mark, 'Saved recipe', { anchor = 'BOTTOM' }) end)
+	mark:SetScript('OnLeave', Widget.HideTip)
+	mark:SetMouseMotionEnabled(true)
+	mark:SetMouseClickEnabled(false)
+	-- so the row stays lit, not allowed in a fight
+	if not InCombatLockdown() then mark:SetPropagateMouseMotion(true) end
 	Crafting.marks[row] = mark
 	return mark
 end
