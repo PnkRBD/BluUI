@@ -365,6 +365,7 @@ function Kit.TextBox(box, inset)
 	end)
 	edit:SetScript('OnEscapePressed', edit.ClearFocus)
 	box:EnableMouse(true)
-	box:SetScript('OnMouseDown', function() edit:SetFocus() end)
+	-- not on the way down, the game takes it away again for a click next to the text
+	box:SetScript('OnMouseUp', function() edit:SetFocus() end)
 	return edit, scroll
 end

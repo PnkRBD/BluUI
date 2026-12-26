@@ -311,7 +311,7 @@ local ENTRIES = {
 	{ label = 'Streamer Tools', page = 'settings', tab = 5, panel = 'Modules' },
 
 	{ label = 'Characters', page = 'exportimport', tab = 1, panel = 'Characters', keywords = 'profile by spec specialization switch every character alt' },
-	{ label = 'Export and import', page = 'exportimport', tab = 2, panel = 'Export and import', keywords = 'export import profile share string copy paste inspect' },
+	{ label = 'Export and import', page = 'exportimport', tab = 2, panel = 'Share', keywords = 'export import profile share string copy paste' },
 	{ label = 'Marker bar', page = 'settings', tab = 10, panel = 'Marker bar', keywords = 'raid target markers marker bar icon size spacing only in a group tooltips fade opacity position anchor countdown pull timer' },
 	{ label = 'Theme', page = 'damagemeter', tab = 1, panel = 'Look', keywords = 'damage meter dps look opacity transparent see-through thin lines full bars ember border background color own look per window force copy same on all windows' },
 	{ label = 'Picture', page = 'damagemeter', tab = 1, panel = 'Look', keywords = 'damage meter dps background picture art wallpaper opacity' },
@@ -380,7 +380,7 @@ local TAB_NAMES = {
 		'Combat', 'Automation', 'Markers', 'Celebrations', 'Interface', 'Graphics', 'Danger zone',
 	},
 	minimap = { 'Map', 'Icons', 'Clock and zone', 'Datatext bar', 'Frames', 'Filters' },
-	exportimport = { 'Profiles', 'Export and import', 'Addons' },
+	exportimport = { 'Profiles', 'Share', 'Addons' },
 	damagemeter = { 'Look', 'Title bar', 'Bars', 'Text', 'Windows', 'Behavior' },
 }
 

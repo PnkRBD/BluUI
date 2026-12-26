@@ -6,15 +6,15 @@ local Controls, Layout, Modals, Toast = BUILib.Controls, BUILib.Layout, BUILib.M
 
 local CHARACTERS_SHOWN = 8
 local COUNT = { x = 200, gap = 10 }
-local REALM = { gap = 8, alpha = 0.8 }
+local NOTE = { gap = 8, alpha = 0.8 }
 -- true and not a word, somebody will name a profile that
 local BY_SPEC = true
-local TRANSFER = { pad = 24, headerGap = 8, cardGap = 20, cardPad = 16, box = 150, inset = 10, gap = 10, button = 30 }
+local LINE = { inset = 12, clearRoom = 56, gap = 10 }
 
 local RAIL_GROUPS = {
 	{ title = 'Manage', items = {
 		{ id = 'profiles', label = 'Profiles', icon = 'card' },
-		{ id = 'transfer', label = 'Export and import', icon = 'copy' },
+		{ id = 'share', label = 'Share', icon = 'copy' },
 		{ id = 'addons', label = 'Addons', icon = 'modules5' },
 	} },
 }
@@ -282,6 +282,25 @@ local function OpenIfNew(character, cog)
 	cog:Click()
 end
 
+-- small print right behind the name
+local function AddNote(ui, row, title, control)
+	title:SetWidth(0)
+	local note = ui.Text(row, '', 11, 'text')
+	note:SetPoint('LEFT', title, 'RIGHT', NOTE.gap, 0)
+	note:SetPoint('RIGHT', control, 'LEFT', -NOTE.gap, 0)
+	note:SetWordWrap(false)
+	note:SetAlpha(NOTE.alpha)
+	return note
+end
+
+local function AddInPairs(board, count, Add)
+	for index = 1, count, 2 do
+		local left, right, line = board:AddHalves()
+		Add(left, index)
+		if index < count then Add(right, index + 1) else line:Hide() end
+	end
+end
+
 local function AddCharacter(ui, board, half, character, page)
 	local name, realm = character:match('^(.-) %- (.+)$')
 	local specs, isOn = SpecProfiles.SpecsOf(character), SpecProfiles.IsOn(character)
@@ -292,13 +311,8 @@ local function AddCharacter(ui, board, half, character, page)
 	local row, title = board:AddTools(name .. ' ' .. realm, nil, tools)
 	local class = SpecProfiles.Known(character)
 	title:SetText(class and RAID_CLASS_COLORS[class]:WrapTextInColorCode(name) or name)
-	title:SetWidth(0)
 	local cog = row.controls.specs
-	local place = ui.Text(row, realm, 11, 'text')
-	place:SetPoint('LEFT', title, 'RIGHT', REALM.gap, 0)
-	place:SetPoint('RIGHT', cog or row.controls[1], 'LEFT', -REALM.gap, 0)
-	place:SetWordWrap(false)
-	place:SetAlpha(REALM.alpha)
+	AddNote(ui, row, title, cog or row.controls[1]):SetText(realm)
 
 	if not cog then return end
 	Layout.RowTip(cog, function() return SpecSummary(character, specs) end)
@@ -323,15 +337,9 @@ local function CharacterBoard(ui, parent, width, page)
 	local board = ui.Board(parent, width, { compact = true, title = 'Characters' })
 	local characters = SortedCharacters()
 	local isFolded = #characters > CHARACTERS_SHOWN and not isShowingAll
-	for index = 1, isFolded and CHARACTERS_SHOWN or #characters, 2 do
-		local left, right, line = board:AddHalves()
-		AddCharacter(ui, board, left, characters[index], page)
-		if characters[index + 1] then
-			AddCharacter(ui, board, right, characters[index + 1], page)
-		else
-			line:Hide()
-		end
-	end
+	AddInPairs(board, isFolded and CHARACTERS_SHOWN or #characters, function(half, index)
+		AddCharacter(ui, board, half, characters[index], page)
+	end)
 	if isFolded then AddMoreRow(ui, board, characters, page) end
 	return board
 end
@@ -371,155 +379,229 @@ local function ProfilesPane(ui, parent, width, page)
 	return { CharacterBoard(ui, parent, width, page), ProfileBoard(ui, parent, width) }
 end
 
-local function Summarize(text)
-	if strtrim(text) == '' then return 'Nothing here yet', 'faint' end
-	local profile = BUI.ExportImport.DecodeImportString(text)
-	if not profile then return 'Not a BluUI profile string', 'faint' end
-
-	local sections = 0
-	for key in pairs(profile) do
-		if type(key) == 'string' and not key:match('^_') then sections = sections + 1 end
-	end
-	local name, version = tostring(profile._profileName or '?'), tostring(profile._version or '?')
-	return ('Profile "%s" from v%s, %s, press Import to choose what to take'):format(name, version, Plural(sections, 'section')), 'text'
+-- a whole profile is way too long for a row, so only its first line shows
+local function LineEdit(ui, box, width)
+	local area = CreateFrame('Frame', nil, box)
+	area:SetPoint('TOPLEFT', ui.ROW_INSET - LINE.inset, 0)
+	area:SetPoint('BOTTOMLEFT', ui.ROW_INSET - LINE.inset, 0)
+	area:SetWidth(width)
+	local edit, scroll = Kit.TextBox(area, LINE.inset)
+	scroll:EnableMouseWheel(false)
+	edit:SetSpacing(LINE.inset)
+	-- hidden rows don't know how wide they are
+	edit:SetWidth(width - LINE.inset * 2)
+	return edit, area
 end
 
-local TransferMixin = {}
-
-function TransferMixin:SetReadout(text, role)
-	self.readout:SetText(text)
-	Kit.Window():Paint(self.readout, role)
-end
-
--- what we put in there ourselves already has a line of its own
-function TransferMixin:Fill(text, readout, role)
-	self.ownText = text
-	self.edit:SetText(text)
-	self.edit:SetCursorPosition(0)
-	self:SetReadout(readout, role)
-end
-
-function TransferMixin:OnTextChanged()
-	local text = self.edit:GetText()
-	if text == self.ownText then return end
-	self.ownText = nil
-	self:SetReadout(Summarize(text))
-end
-
-function TransferMixin:Clear()
-	self.edit:SetText('')
-end
-
-function TransferMixin:Inspect()
-	local listing, problem = BUI.ImportInspector.Inspect(self.edit:GetText())
-	if not listing then
-		Warn('Could not read that string', problem or 'It is not a BluUI profile string.')
-		return
-	end
-	self:Fill(listing, 'Readable listing, paste the string again to import it', 'faint')
-end
-
-local function ImportProfile(text, isOverwriting)
-	local outcome, result, profile = BUI.ExportImport.ImportSettings(text, isOverwriting)
-	if outcome == 'chooser' then
-		BUI.ExportImport.StartImport(profile, result)
-		return
-	end
-	if outcome ~= 'conflict' then
-		Warn('Import failed', result or 'That string could not be read.')
-		return
-	end
-	Modals.Confirm({
-		title = 'Profile Exists',
-		message = 'You already have a profile called "' .. result .. '".\n\nOverwrite it with the pasted one?',
-		confirmText = 'Overwrite',
-		onConfirm = function() ImportProfile(text, true) end,
-	})
-end
-
-function TransferMixin:Import()
-	local text = self.edit:GetText()
-	if strtrim(text) == '' then
-		Warn('Nothing to import', 'Paste a profile string into the box first.')
-		return
-	end
-	ImportProfile(text, false)
-end
-
-function TransferMixin:Export()
-	local text, name = BUI.ExportImport.ExportSettings()
-	self:Fill(text, ('Exported "%s", %.1f KB, press Ctrl+C to copy it'):format(name, #text / 1024), 'text')
-	self.edit:SetFocus()
-	self.edit:HighlightText()
-	Notify('Exported "' .. name .. '"', 'Press Ctrl+C to copy it')
-end
-
-function TransferMixin:AddTextBox(ui)
-	local box = CreateFrame('Frame', nil, self)
-	box:SetHeight(TRANSFER.box)
-	box:SetPoint('TOPLEFT', TRANSFER.cardPad, -TRANSFER.cardPad)
-	box:SetPoint('TOPRIGHT', -TRANSFER.cardPad, -TRANSFER.cardPad)
-	ui.Box(box, 'textbox', 'inputEdge')
-
-	local edit, scroll = Kit.TextBox(box, TRANSFER.inset)
-	local hint = ui.Text(box, 'Paste a profile string here, or press Export.', 11, 'faint')
-	hint:SetPoint('TOPLEFT', TRANSFER.inset + 2, -TRANSFER.inset)
-	edit:SetScript('OnCursorChanged', ScrollingEdit_OnCursorChanged)
-	edit:SetScript('OnTextChanged', function()
-		ScrollingEdit_OnTextChanged(edit, scroll)
-		hint:SetShown(edit:GetText() == '')
-		self:OnTextChanged()
-	end)
-	self.edit = edit
+local function AddLine(ui, board, search)
+	local row = board:AddRow('', nil, nil, search)
+	local box = CreateFrame('Frame', nil, row)
+	box:SetAllPoints()
+	ui.Box(box, 'input', 'inputEdge')
 	return box
 end
 
-function TransferMixin:AddFooter(ui, box)
-	self.readout = ui.Text(self, 'Nothing here yet', 11, 'faint')
-	self.readout:SetWordWrap(false)
+local function ExportBoard(ui, parent, width, page)
+	local board = ui.Board(parent, width, { compact = true, title = 'Export' })
+	local name = BUI.db:GetCurrentProfile()
+	local text, box, edit
 
-	local previous
-	for _, action in ipairs({
-		{ text = 'Export', style = 'primary', icon = 'copy' },
-		{ text = 'Import', style = 'control' },
-		{ text = 'Inspect' },
-		{ text = 'Clear' },
-	}) do
-		local button = ui.Button(self, action.text, action.style, function() self[action.text](self) end, action.icon)
-		if previous then
-			button:SetPoint('RIGHT', previous, 'LEFT', -TRANSFER.gap, 0)
-		else
-			button:SetPoint('TOPRIGHT', box, 'BOTTOMRIGHT', 0, -TRANSFER.gap)
-		end
-		previous = button
+	local function Show(newText)
+		text = newText
+		if text then box:RegisterEvent('MODIFIER_STATE_CHANGED') else box:UnregisterEvent('MODIFIER_STATE_CHANGED') end
+		page:Resize()
 	end
-	self.readout:SetPoint('TOPLEFT', box, 'BOTTOMLEFT', 0, -TRANSFER.gap)
-	self.readout:SetPoint('BOTTOMRIGHT', previous, 'BOTTOMLEFT', -TRANSFER.gap, 0)
+	local function Mark()
+		edit:SetText(text)
+		edit:SetFocus()
+		edit:HighlightText()
+	end
+
+	board:AddTools('Profile', 'Export turns it into text you can send to somebody', {
+		{
+			entries = ProfileEntries(),
+			get = function() return name end,
+			set = function(value)
+				name = value
+				Show(nil)
+			end,
+		},
+		{
+			text = 'Export', style = 'control',
+			onClick = function()
+				Show(BUI.ExportImport.ExportSettings(name))
+				Mark()
+			end,
+		},
+	})
+
+	board:AddHeading(4)
+	box = AddLine(ui, board, 'copy string')
+	board:ShowWhen(function() return text ~= nil end)
+	local hint = ui.Text(box, 'Press Ctrl+C', 12, 'text')
+	hint:SetPoint('RIGHT', -ui.ROW_INSET, 0)
+	edit = LineEdit(ui, box, width - 115)
+	edit:SetScript('OnMouseUp', function() edit:HighlightText() end)
+	edit:SetScript('OnTextChanged', function(_, isTyped)
+		if isTyped then Mark() end
+	end)
+	-- any click takes the keyboard away while it still looks marked, and then Ctrl+C opens your character
+	box:SetScript('OnEvent', function(_, _, key, isDown)
+		if isDown ~= 1 or not key:find('CTRL') or GetCurrentKeyBoardFocus() then return end
+		if Kit.Window().frame:IsMouseOver() then Mark() end
+	end)
+
+	-- it's old by the time you come back
+	parent:HookScript('OnHide', function() Show(nil) end)
+	return board
 end
 
-local function TransferBlock(ui, parent, width)
-	local block = CreateFrame('Frame', nil, parent)
-	block:SetWidth(width)
-	local title = ui.Text(block, 'Export and import', 13, 'text')
-	title:SetPoint('TOPLEFT', 0, -(TRANSFER.pad + 2))
-	local description = ui.Text(block, 'Profiles travel as text. Export writes the active profile into the box, ready for Ctrl+C. '
-		.. 'Paste a string into the same box and Import lets you pick which sections to take before anything changes.', 12, 'muted', width)
-	description:SetSpacing(4)
-	description:SetPoint('TOPLEFT', title, 'BOTTOMLEFT', 0, -TRANSFER.headerGap)
+local function ReadProfile(text)
+	local data, problem = BUI.ExportImport.DecodeImportString(text)
+	if not data then return nil, problem end
 
-	local top = TRANSFER.pad + 2 + ui.Height(title) + TRANSFER.headerGap + ui.Height(description) + TRANSFER.cardGap
-	local height = TRANSFER.cardPad * 2 + TRANSFER.box + TRANSFER.gap + TRANSFER.button
-	local card = Mixin(CreateFrame('Frame', nil, block), TransferMixin)
-	card:SetPoint('TOPLEFT', 0, -top)
-	card:SetSize(width, height)
-	ui.RoundBox(card, 8, 'card', 'cardEdge')
-	card:AddFooter(ui, card:AddTextBox(ui))
+	local name = BUI.ExportImport.ProfileName(data)
+	local mine = BUI.db.profiles[name]
+	return {
+		name = name, data = data, isNew = not mine, text = strtrim(text):sub(1, 200),
+		-- older ones just say 2
+		madeWith = type(data._version) == 'string' and 'made with v' .. data._version or '',
+		parts = BUI.ImportParts.Compare(data, mine or {}),
+	}
+end
 
-	local rule = ui.DottedRule(block)
-	rule:SetPoint('BOTTOMLEFT')
-	rule:SetPoint('BOTTOMRIGHT')
-	block:SetHeight(top + height + TRANSFER.pad + 1)
-	return { block }
+local function WantedSections(profile)
+	local sections = {}
+	for _, part in ipairs(profile.parts) do
+		if part.isWanted then
+			for _, section in ipairs(part.changed) do table.insert(sections, section.key) end
+		end
+	end
+	return sections
+end
+
+local function ImportProfile(profile)
+	local function Start()
+		BUI.ExportImport.StartImport(profile.data, WantedSections(profile))
+	end
+	if profile.isNew then
+		Start()
+		return
+	end
+
+	Modals.Confirm({
+		title = 'Profile Exists',
+		message = 'You already have a profile called "' .. profile.name .. '".\n\nReplace the parts you picked?',
+		confirmText = 'Replace',
+		onConfirm = Start,
+	})
+end
+
+local function AddPasteLine(ui, board, width, share)
+	local box = AddLine(ui, board, 'import paste string')
+	local label = ui.Text(box, '', 12, 'text')
+	label:SetPoint('LEFT', ui.ROW_INSET, 0)
+	label:SetPoint('RIGHT', -LINE.clearRoom, 0)
+	label:SetWordWrap(false)
+
+	local edit, area = LineEdit(ui, box, width - LINE.clearRoom)
+	local function Read()
+		local profile, problem = ReadProfile(edit:GetText())
+		edit:SetText('')
+		if profile then share.Show(profile) else Warn('Could not read that', problem) end
+	end
+	edit:SetScript('OnTextChanged', function(_, isTyped)
+		if isTyped then BUILib.Defer(Read) end
+	end)
+
+	local clear = ui.IconButton(box, 'x', 'Clear', function()
+		share.Clear()
+		edit:SetFocus()
+	end, 'danger', Layout.ERASE_SIZE)
+	clear:SetPoint('RIGHT', -ui.ROW_INSET, 0)
+	ui.Bind(box, function()
+		local isPasted = share.IsPasted()
+		label:SetText(share.profile.text)
+		area:SetShown(not isPasted)
+		clear:SetShown(isPasted)
+	end)
+end
+
+local function AddFound(ui, board, share)
+	board:AddHeading(LINE.gap)
+	local row, title = board:AddRow('', nil, nil, 'import')
+	board:ShowWhen(share.IsPasted)
+	local button = ui.Button(row, 'Import', 'bright', function() ImportProfile(share.profile) end)
+	button:SetPoint('RIGHT', -ui.ROW_INSET, 0)
+	local blocker = Layout.DisableWhen(Kit.Window(), function() return #WantedSections(share.profile) == 0 end, row, { button })
+	blocker:SetAllPoints(button)
+	Layout.RowTip(blocker, 'Nothing picked')
+
+	local note = AddNote(ui, row, title, button)
+	ui.Bind(row, function()
+		title:SetText(share.profile.name)
+		note:SetText(share.profile.madeWith)
+	end)
+end
+
+local function PartNote(part, isNew)
+	if not part.isThere then return 'Not in there' end
+	if #part.changed > 0 then return #part.changed .. ' different' end
+	return isNew and 'Same as default' or 'Same as yours'
+end
+
+local function PartTip(part)
+	local names = {}
+	for index, section in ipairs(part.changed) do names[index] = section.name end
+	return table.concat(names, '\n')
+end
+
+local function AddPart(ui, board, half, index, share)
+	local function Part()
+		return share.profile.parts[index]
+	end
+
+	local row, title = board:AddTools(Part().name, nil, {
+		half = half,
+		disabled = function() return #Part().changed == 0 end,
+		{
+			get = function() return Part().isWanted end,
+			set = function(isWanted) Part().isWanted = isWanted end,
+		},
+	})
+	board:ShowWhen(share.IsPasted)
+	Layout.RowTip(row, function() return PartTip(Part()) end)
+	local note = AddNote(ui, row, title, row.controls[1])
+	ui.Bind(note, function() note:SetText(PartNote(Part(), share.profile.isNew)) end)
+end
+
+local function ImportBoard(ui, parent, width, page)
+	local board = ui.Board(parent, width, { compact = true, title = 'Import' })
+	local nothing = { name = '', madeWith = '', text = 'Click here and press Ctrl+V', parts = BUI.ImportParts.Compare({}, {}) }
+	local share = { profile = nothing }
+
+	function share.IsPasted()
+		return share.profile ~= nothing
+	end
+	function share.Show(profile)
+		share.profile = profile
+		page:Resize()
+		Kit.Repaint()
+	end
+	function share.Clear()
+		share.Show(nothing)
+	end
+
+	AddPasteLine(ui, board, width, share)
+	AddFound(ui, board, share)
+	board:AddHeading(LINE.gap)
+	AddInPairs(board, #nothing.parts, function(half, index) AddPart(ui, board, half, index, share) end)
+	parent:HookScript('OnHide', share.Clear)
+	return board
+end
+
+local function SharePane(ui, parent, width, page)
+	return { ExportBoard(ui, parent, width, page), ImportBoard(ui, parent, width, page) }
 end
 
 local function AddonBoard(ui, parent, width)
@@ -535,7 +617,7 @@ local function AddonBoard(ui, parent, width)
 	return { board }
 end
 
-local PANES = { profiles = ProfilesPane, transfer = TransferBlock, addons = AddonBoard }
+local PANES = { profiles = ProfilesPane, share = SharePane, addons = AddonBoard }
 
 BUI.PageEngine.RegisterPage('exportimport', {
 	title = 'Profiles',
@@ -546,7 +628,7 @@ BUI.PageEngine.RegisterPage('exportimport', {
 		local rail = Layout.RailPage(page:GetTab(1), { window = Kit.Window() }, {
 			title = 'Profiles',
 			placeholder = 'Search profiles...',
-			tabs = { 'profiles', 'transfer', 'addons' },
+			tabs = { 'profiles', 'share', 'addons' },
 			rail = { groups = RAIL_GROUPS },
 			build = function(ui, _, parent, width, item, page) return PANES[item.id](ui, parent, width, page) end,
 		})
