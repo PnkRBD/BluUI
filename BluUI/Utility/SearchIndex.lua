@@ -217,6 +217,7 @@ local ENTRIES = {
 	{ label = 'Arcane Salvo', page = 'auras', tab = 3, panel = 'Class', keywords = 'arcane mage salvo stacks bar number barrage missiles' },
 	{ label = 'Freezing', page = 'auras', tab = 3, panel = 'Class', keywords = 'frost mage freezing shatter stacks bar number ice lance target debuff' },
 	{ label = 'Infusion of Light', page = 'auras', tab = 3, panel = 'Class', keywords = 'holy paladin infusion light flash instant judgment proc reminder' },
+	{ label = 'Beacon of Light', page = 'auras', tab = 3, panel = 'Class', keywords = 'holy paladin beacon light faith missing reminder' },
 
 	{ label = 'GCD History', page = 'auras', tab = 2, panel = 'GCD History', keywords = 'gcd history streamer strip enable unlock drag anchor grow direction left right' },
 	{ label = 'Icons', page = 'auras', tab = 2, panel = 'GCD History', keywords = 'gcd icon size max icons spacing zoom border size' },

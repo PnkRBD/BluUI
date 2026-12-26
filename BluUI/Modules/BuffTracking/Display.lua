@@ -311,7 +311,7 @@ local function PaintSplitBar(bar, settings, stacks, isWhole)
 	if spot then bar.number:SetPoint(settings.numberSpot, spot, 0) end
 end
 
-local function StyleText(text, settings)
+function Display.StyleText(text, settings)
 	local color = settings.textColor
 	Pixel.ApplyFont(text, settings.textSize, BUI.GetModuleFont(settings), BUI.GetFontOutline())
 	text:SetTextColor(color.r, color.g, color.b, 1)
@@ -335,7 +335,7 @@ local function AuraText(tracker, config, text)
 
 	local function StyleButton(label)
 		local settings = tracker.GetSettings()
-		StyleText(label, settings)
+		Display.StyleText(label, settings)
 		if not config.counted then label:SetText(settings.customText) end
 	end
 
@@ -350,7 +350,7 @@ local function AuraText(tracker, config, text)
 		if not config.counted then return end
 
 		countFormat = CountFormat(settings.customText)
-		StyleText(text, settings)
+		Display.StyleText(text, settings)
 		text:SetText(countFormat:format(8))
 		width = math.max(height, text:GetStringWidth() + Pixel.Scale(10))
 	end
@@ -494,7 +494,7 @@ function Display.CreateTracker(config)
 			local width = matchedWidth or Pixel.Scale(#bars * settings.barWidth + (#bars - 1) * settings.barSpacing)
 			frame:SetSize(width, Pixel.Scale(settings.barHeight))
 		else
-			StyleText(text, settings)
+			Display.StyleText(text, settings)
 			frame:SnapSize(settings.textSize * 2)
 		end
 	end

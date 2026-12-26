@@ -334,6 +334,7 @@ Modules\BuffTracking\CDMScan.lua
 Modules\BuffTracking\Display.lua
 Modules\BuffTracking\ClassAlerts.lua
 Modules\BuffTracking\Druid.lua
+Modules\BuffTracking\Beacons.lua
 Modules\BuffTracking\BeastCycle.lua
 Modules\BuffTracking\Hunter.lua
 Modules\BuffTracking\PackLeader.lua

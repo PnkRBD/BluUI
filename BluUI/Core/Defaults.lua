@@ -28,6 +28,13 @@ local AlertBase = Merge(AnchorBase, {
 	ttsText = '',
 })
 
+local BeaconBase = Merge(AlertBase, {
+	textSize = 22,
+	showOnlyInCombat = false,
+	groupOnly = true,
+	hideInTown = true,
+})
+
 -- a number, or one bar split in as many stacks as there can be
 local StackBarBase = Merge(AlertBase, {
 	customText = '',
@@ -916,6 +923,18 @@ BUI.Defaults = {
 			posY = -160,
 			textSize = 22,
 			textColor = { r = 1.0, g = 0.7, b = 0.3, a = 1 },
+		}),
+
+		paladinBeaconOfLight = Merge(BeaconBase, {
+			customText = 'BEACON OF LIGHT',
+			posY = -190,
+			textColor = { r = 1.0, g = 0.9, b = 0.55, a = 1 },
+		}),
+
+		paladinBeaconOfFaith = Merge(BeaconBase, {
+			customText = 'BEACON OF FAITH',
+			posY = -220,
+			textColor = { r = 0.65, g = 0.85, b = 1.0, a = 1 },
 		}),
 
 		mageArcaneSalvo = Merge(StackBarBase, {
