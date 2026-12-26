@@ -242,7 +242,7 @@ local function ShowSlotWindow(slot, onChange)
 	})
 	list:SetPoint('TOPLEFT', button, 'BOTTOMLEFT', 0, Pixel.Scale(-8))
 	Fill()
-	Modals.LayoutButtons(dialog, { { text = 'Close', color = Modals.BTN_CONFIRM } }, Close)
+	Modals.LayoutButtons(dialog, { { text = 'Close' } }, Close)
 end
 
 local MANUAL = { width = 400, padding = 30, sectionGap = 18, gap = 6, labelGap = 4, footer = 72 }
@@ -491,8 +491,8 @@ local function ShowManualBuffWindow(settings, entryID, onSaved)
 	window:AddScope()
 	window:Arrange()
 	Modals.LayoutButtons(window.dialog, {
-		{ text = 'Save', color = Modals.BTN_CONFIRM, onClick = function() window:Confirm() end },
-		{ text = 'Cancel', color = Modals.BTN_CANCEL },
+		{ text = 'Save', onClick = function() window:Confirm() end },
+		{ text = 'Cancel' },
 	}, window.Close)
 end
 
@@ -624,8 +624,8 @@ function BUI.ShowCDMIconOverrideModal(spellID, settings, onSaved)
 	end
 	picker.input:SetScript('OnEnterPressed', Save)
 	Modals.LayoutButtons(picker.dialog, {
-		{ text = 'Save', color = Modals.BTN_CONFIRM, onClick = Save },
-		{ text = 'Cancel', color = Modals.BTN_CANCEL },
+		{ text = 'Save', onClick = Save },
+		{ text = 'Cancel' },
 	}, picker.Close)
 end
 
@@ -959,8 +959,8 @@ function BUI.ShowCDMPotionModal(itemID, stored, isForBars, onChanged)
 	window:AddBody()
 	window:Refresh()
 	Modals.LayoutButtons(dialog, {
-		{ text = 'Done', color = Modals.BTN_CONFIRM },
-		{ text = 'Reset', color = Modals.BTN_CANCEL, onClick = function() window:Reset() end },
+		{ text = 'Done' },
+		{ text = 'Reset', onClick = function() window:Reset() end },
 	}, Close)
 end
 
@@ -1296,8 +1296,7 @@ function Alert:AddHeader()
 	AddHeading(header, self.picture, self.name, detail, 3):SetTextColor(0.55, 0.55, 0.58)
 
 	if self.openedFrom then
-		local red, green, blue = Theme.GetAccent()
-		local back = Modals.CreateButton(header, '< ' .. (C_Spell.GetSpellName(self.openedFrom) or 'previous'), { red, green, blue, 1 }, 150)
+		local back = Modals.CreateButton(header, '< ' .. (C_Spell.GetSpellName(self.openedFrom) or 'previous'), 150)
 		back:SetPoint('TOPRIGHT', 0, -6)
 		back:SetScript('OnClick', function() self:Open(self.openedFrom) end)
 	end
@@ -1618,11 +1617,11 @@ end
 
 function Alert:OpenDialog()
 	local buttons = {
-		{ text = 'Save', color = Modals.BTN_CONFIRM, width = 90, onClick = function() self:Save() end },
-		{ text = 'Cancel', color = Modals.BTN_NEUTRAL, width = 90 },
+		{ text = 'Save', width = 90, onClick = function() self:Save() end },
+		{ text = 'Cancel', width = 90 },
 	}
 	if self.isSaved or self.familyAlerts > 0 then
-		table.insert(buttons, { text = 'Remove Alert', color = Modals.BTN_WARNING, width = 110, onClick = function() self:ConfirmRemove() end })
+		table.insert(buttons, { text = 'Remove Alert', isDanger = true, width = 110, onClick = function() self:ConfirmRemove() end })
 	end
 	self.content, self.Close = Modals.Settings({
 		title = 'Alert Settings',

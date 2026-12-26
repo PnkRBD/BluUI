@@ -10,23 +10,9 @@ local CARD = { width = 220, height = 150, gap = 16 }
 local NUMBER = { width = 520, gap = 22, rail = 4, trackHeight = 22, tick = 6 }
 local SETTINGS = { padding = 16, titleHeight = 40, buttonHeight = 56 }
 
-Modals.BTN_CONFIRM = { 0.3, 1, 0.3, 1 }
-Modals.BTN_CANCEL = { 1, 1, 1, 1 }
-Modals.BTN_NEUTRAL = { 0.5, 0.5, 0.5, 1 }
-Modals.BTN_PRIMARY = { 1, 1, 1, 1 }
-Modals.BTN_WARNING = { 1, 0.6, 0.3, 1 }
-
--- a pop-up outside the settings window has no window to ask, it takes the skin colors
-local SKIN_ROLES = { card = 'skinBackground', rule = 'skinBorder', text = 'skinTitle', muted = 'skinText' }
-
 local function WindowOf(frame)
 	while frame and not frame.window do frame = frame:GetParent() end
 	return frame and frame.window
-end
-
-local function Color(dialog, role)
-	if dialog.window then return dialog.window:Color(role) end
-	return BUILib.themeColor(SKIN_ROLES[role])
 end
 
 local function FontOf(dialog, tier)
@@ -129,8 +115,8 @@ function Modals.CreateBase(width, height, bounded, parent)
 
 	local fill = Fill(dialog)
 	fill:SetAllPoints()
-	fill:SetVertexColor(Color(dialog, 'card'))
-	Widget.SetRectColor(Edges(dialog), Color(dialog, 'rule'))
+	fill:SetVertexColor(BUILib.themeColor('skinBackground'))
+	Widget.SetRectColor(Edges(dialog), BUILib.themeColor('skinBorder'))
 
 	local function Close()
 		overlay:Hide()
@@ -139,56 +125,25 @@ function Modals.CreateBase(width, height, bounded, parent)
 	return overlay, dialog, Close
 end
 
-local function SkinButton(button, fill, isWarning)
-	local edges = Edges(button)
-	local function Leave()
-		Widget.SetRectColor(edges, BUILib.themeColor('skinBorder'))
-	end
-
-	Leave()
-	fill:SetVertexColor(BUILib.themeColor('skinBackground'))
-	if isWarning then
-		button.text:SetTextColor(unpack(Modals.BTN_WARNING))
-	else
-		button.text:SetTextColor(BUILib.themeColor('skinText'))
-	end
-	button:SetScript('OnEnter', function() Widget.SetRectColor(edges, Theme.GetAccent()) end)
-	button:SetScript('OnLeave', Leave)
-end
-
-local function WindowButton(button, fill, window, color)
-	local hover = Fill(button, 'BACKGROUND', 1)
-	hover:SetAllPoints()
-	hover:Hide()
-
-	if color == Modals.BTN_CONFIRM then
-		fill:SetVertexColor(window:Color('accent'))
-		hover:SetVertexColor(1, 1, 1, 0.12)
-		button.text:SetTextColor(window:Color('onAccent'))
-	else
-		fill:SetVertexColor(window:Color('secondary'))
-		hover:SetVertexColor(window:Color('hover'))
-		button.text:SetTextColor(window:Color(color == Modals.BTN_WARNING and 'danger' or 'secondaryText'))
-	end
-	button:SetScript('OnEnter', function() hover:Show() end)
-	button:SetScript('OnLeave', function() hover:Hide() end)
-end
-
-function Modals.CreateButton(dialog, text, color, width)
+function Modals.CreateButton(dialog, text, width, isDanger)
 	local button = CreateFrame('Button', nil, dialog)
 	button:SetSize(width or BUTTON.width, BUTTON.height)
 	local fill = Fill(button)
 	fill:SetAllPoints()
+	fill:SetVertexColor(BUILib.themeColor('skinBackground'))
 
 	button.text = Text(button, FontOf(dialog, 'control'), 12)
 	button.text:SetPoint('CENTER')
 	button.text:SetText(text)
+	button.text:SetTextColor(BUILib.themeColor(isDanger and 'danger' or 'skinText'))
 
-	if dialog.window then
-		WindowButton(button, fill, dialog.window, color)
-	else
-		SkinButton(button, fill, color == Modals.BTN_WARNING)
+	local edges = Edges(button)
+	local function Leave()
+		Widget.SetRectColor(edges, BUILib.themeColor('skinBorder'))
 	end
+	Leave()
+	button:SetScript('OnEnter', function() Widget.SetRectColor(edges, Theme.GetAccent()) end)
+	button:SetScript('OnLeave', Leave)
 	return button
 end
 
@@ -198,7 +153,7 @@ function Modals.CreateTitle(dialog, text)
 	title:SetPoint('TOPRIGHT', -DIALOG.padding, DIALOG.titleY)
 	title:SetJustifyH('LEFT')
 	title:SetText(text)
-	title:SetTextColor(Color(dialog, 'text'))
+	title:SetTextColor(BUILib.themeColor('skinTitle'))
 	dialog.title = title
 	return title
 end
@@ -209,7 +164,7 @@ function Modals.CreateMessage(dialog, text, justify, y)
 	message:SetWidth(dialog:GetWidth() - DIALOG.padding * 2)
 	message:SetJustifyH(justify or 'LEFT')
 	message:SetText(text or '')
-	message:SetTextColor(Color(dialog, 'muted'))
+	message:SetTextColor(BUILib.themeColor('skinText'))
 	if justify == 'CENTER' then
 		message:SetPoint('TOP', dialog.title, 'BOTTOM', 0, y or -8)
 	else
@@ -223,16 +178,12 @@ function Modals.CreateInput(dialog, text, width, height)
 	input:SetSize(width, height or 34)
 	input:SetAutoFocus(true)
 	BUILib.WriteFont(input, FontOf(dialog, 'control'), 12, '')
-	input:SetTextColor(Color(dialog, 'text'))
+	input:SetTextColor(BUILib.themeColor('skinTitle'))
 	input:SetTextInsets(12, 12, 0, 0)
 
 	local fill = Fill(input)
 	fill:SetAllPoints()
-	if dialog.window then
-		fill:SetVertexColor(dialog.window:Color('input'))
-	else
-		fill:SetVertexColor(unpack(Theme.bg.input))
-	end
+	fill:SetVertexColor(BUILib.themeColor('input'))
 
 	input:SetText(text or '')
 	input:HighlightText()
@@ -243,9 +194,9 @@ function Modals.LayoutButtons(dialog, buttons, Close, bottom)
 	local used = DIALOG.padding * 2 - BUTTON.gap
 	local previous
 	for _, spec in ipairs(buttons) do
-		local button = Modals.CreateButton(dialog, spec.text, spec.color)
+		local button = Modals.CreateButton(dialog, spec.text, spec.width, spec.isDanger)
 		local fitted = math.ceil(button.text:GetStringWidth() + 28)
-		button:SetWidth(Widget.EvenSize(math.max(spec.width or BUTTON.width, fitted)))
+		button:SetWidth(Widget.EvenSize(math.max(button:GetWidth(), fitted)))
 		button:SetScript('OnClick', function()
 			if spec.onClick then spec.onClick(Close) else Close() end
 		end)
@@ -283,18 +234,18 @@ function Modals.Confirm(settings)
 	end
 
 	local Cancel = CloseThen(settings.onCancel)
-	local buttons = { { text = settings.confirmText, color = Modals.BTN_CONFIRM, onClick = Confirm } }
+	local buttons = { { text = settings.confirmText, onClick = Confirm } }
 	if settings.laterText then
-		table.insert(buttons, { text = settings.laterText, color = Modals.BTN_PRIMARY, onClick = CloseThen(settings.onLater) })
+		table.insert(buttons, { text = settings.laterText, onClick = CloseThen(settings.onLater) })
 	end
-	table.insert(buttons, { text = settings.cancelText or 'Cancel', color = Modals.BTN_CANCEL, onClick = Cancel })
+	table.insert(buttons, { text = settings.cancelText or 'Cancel', onClick = Cancel })
 	Modals.LayoutButtons(dialog, buttons)
 	OnEscape(overlay, Cancel)
 end
 
 function Modals.Message(settings)
 	local overlay, dialog, Close = MessageDialog(settings, DIALOG.height)
-	Modals.LayoutButtons(dialog, { { text = settings.buttonText or 'OK', color = Modals.BTN_CONFIRM } }, Close)
+	Modals.LayoutButtons(dialog, { { text = settings.buttonText or 'OK' } }, Close)
 	return overlay
 end
 
@@ -318,8 +269,8 @@ function Modals.Input(settings)
 	input:SetScript('OnEnterPressed', Confirm)
 	input:SetScript('OnEscapePressed', Close)
 	Modals.LayoutButtons(dialog, {
-		{ text = settings.confirmText or 'OK', color = Modals.BTN_CONFIRM, onClick = Confirm },
-		{ text = settings.cancelText or 'Cancel', color = Modals.BTN_CANCEL },
+		{ text = settings.confirmText or 'OK', onClick = Confirm },
+		{ text = settings.cancelText or 'Cancel' },
 	}, Close)
 end
 
@@ -333,7 +284,7 @@ function Modals.Copy(settings)
 		input:SetText(settings.text)
 		input:HighlightText()
 	end)
-	Modals.LayoutButtons(dialog, { { text = settings.buttonText or 'Done', color = Modals.BTN_CONFIRM } }, Close)
+	Modals.LayoutButtons(dialog, { { text = settings.buttonText or 'Done' } }, Close)
 end
 
 local function Card(parent, spec, Close)
@@ -341,8 +292,8 @@ local function Card(parent, spec, Close)
 	local card = CreateFrame('Button', nil, parent, 'BackdropTemplate')
 	card:SetSize(CARD.width, CARD.height)
 	Widget.HairlineBackdrop(card)
-	card:SetBackdropColor(unpack(Theme.bg.card))
-	card:SetBackdropBorderColor(unpack(Theme.border.default))
+	card:SetBackdropColor(BUILib.themeColor('skinBackground'))
+	card:SetBackdropBorderColor(BUILib.themeColor('skinBorder'))
 
 	if spec.recommended then
 		local badge = Text(card, BUILib.Font, 10, 'OUTLINE')
@@ -356,17 +307,17 @@ local function Card(parent, spec, Close)
 	title:SetPoint('TOP', 0, -68)
 	title:SetWidth(CARD.width - 20)
 	title:SetText(spec.title)
-	title:SetTextColor(unpack(Theme.text.primary))
+	title:SetTextColor(BUILib.themeColor('skinTitle'))
 
 	local description = Text(card, BUILib.Font, 10)
 	description:SetPoint('TOP', title, 'BOTTOM', 0, -6)
 	description:SetWidth(CARD.width - 24)
 	description:SetSpacing(2)
 	description:SetText(spec.desc)
-	description:SetTextColor(unpack(Theme.text.secondary))
+	description:SetTextColor(BUILib.themeColor('skinText'))
 
 	card:SetScript('OnEnter', function() card:SetBackdropBorderColor(red, green, blue, 1) end)
-	card:SetScript('OnLeave', function() card:SetBackdropBorderColor(unpack(Theme.border.default)) end)
+	card:SetScript('OnLeave', function() card:SetBackdropBorderColor(BUILib.themeColor('skinBorder')) end)
 	card:SetScript('OnClick', function()
 		spec.onClick()
 		Close()
@@ -389,7 +340,7 @@ function Modals.CardPicker(settings)
 	local title = Text(dialog, FontOf(dialog, 'title'), 15)
 	title:SetPoint('TOP', 0, DIALOG.titleY)
 	title:SetText(settings.title)
-	title:SetTextColor(Theme.GetAccent())
+	title:SetTextColor(BUILib.themeColor('skinTitle'))
 	dialog.title = title
 	local message = Modals.CreateMessage(dialog, settings.message, 'CENTER')
 
@@ -427,7 +378,7 @@ local function NumberHeader(dialog, settings, Close)
 	local title = Text(dialog, BUILib.Font, 16)
 	title:SetPoint('TOPLEFT', DIALOG.padding, -DIALOG.padding)
 	title:SetText(settings.title)
-	title:SetTextColor(unpack(Theme.text.primary))
+	title:SetTextColor(BUILib.themeColor('skinTitle'))
 	local y = DIALOG.padding + math.ceil(title:GetStringHeight()) + 6
 
 	local message = Text(dialog, BUILib.getBodyFont(), 12)
@@ -436,7 +387,7 @@ local function NumberHeader(dialog, settings, Close)
 	message:SetJustifyH('LEFT')
 	message:SetSpacing(3)
 	message:SetText(settings.message)
-	message:SetTextColor(unpack(Theme.text.muted))
+	message:SetTextColor(BUILib.themeColor('skinText'))
 	y = y + math.ceil(message:GetStringHeight()) + 18
 
 	CloseButton(dialog, 10, Close)
@@ -594,11 +545,11 @@ local function AddField(number, dialog, y)
 	BUILib.Skin.Shell(field, { fill = Theme.bg.input, edge = Theme.border.input })
 	number.field = field
 
-	local accent = { Theme.GetAccent() }
+	local accent, wrong = { Theme.GetAccent() }, { BUILib.themeColor('danger') }
 	local hasFocus = false
 	function number.PaintField(isWrong)
 		local edge = hasFocus and accent or Theme.border.input
-		BUILib.Skin.SetShellEdges(field, isWrong and Modals.BTN_WARNING or edge)
+		BUILib.Skin.SetShellEdges(field, isWrong and wrong or edge)
 	end
 
 	field:SetScript('OnTextChanged', function(_, isTyped)
@@ -648,18 +599,17 @@ function Modals.Number(settings)
 	number.field:SetScript('OnEnterPressed', Confirm)
 	number.field:SetScript('OnEscapePressed', Close)
 	Modals.LayoutButtons(dialog, {
-		{ text = settings.confirmText, color = Modals.BTN_CONFIRM, onClick = Confirm },
-		{ text = 'Cancel', color = Modals.BTN_CANCEL },
+		{ text = settings.confirmText, onClick = Confirm },
+		{ text = 'Cancel' },
 	}, Close)
 	SetNumber(number, settings.value)
 end
 
 local function SettingsHeader(dialog, text, Close)
-	local red, green, blue = Theme.GetAccent()
-	local title = Text(dialog, BUILib.Font, 15, 'OUTLINE')
+	local title = Text(dialog, BUILib.Font, 15)
 	title:SetPoint('TOPLEFT', SETTINGS.padding, -12)
 	title:SetText(text)
-	title:SetTextColor(red, green, blue, 1)
+	title:SetTextColor(BUILib.themeColor('skinTitle'))
 	CloseButton(dialog, 8, Close)
 	AccentDivider(dialog, 1, -SETTINGS.titleHeight)
 end
@@ -720,7 +670,7 @@ function Modals.Settings(settings)
 	SettingsHeader(dialog, settings.title, Close)
 	local content = SettingsContent(dialog, settings.width)
 
-	Divider(dialog, 'BOTTOM', 1, SETTINGS.buttonHeight):SetVertexColor(0.12, 0.12, 0.12, 1)
+	Divider(dialog, 'BOTTOM', 1, SETTINGS.buttonHeight):SetVertexColor(BUILib.themeColor('skinBorder'))
 	Modals.LayoutButtons(dialog, settings.buttons, Close, (SETTINGS.buttonHeight - BUTTON.height) / 2)
 	LiftPopups(overlay, dialog)
 	BUILib.Defer(function() content:Refresh() end)

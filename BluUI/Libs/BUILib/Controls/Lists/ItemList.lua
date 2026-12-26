@@ -95,7 +95,7 @@ function Controls.ShowDragDropPicker(parent, itemID, spellID, onSelect, forceSho
 		card:SetPoint('TOPLEFT', (index - 1) * (CARD.width + CARD.gap), 0)
 	end
 
-	local cancel = Modals.CreateButton(dialog, 'Cancel', Modals.BTN_CANCEL, 100)
+	local cancel = Modals.CreateButton(dialog, 'Cancel', 100)
 	cancel:SetPoint('BOTTOM', 0, 15)
 	cancel:SetScript('OnClick', Close)
 end

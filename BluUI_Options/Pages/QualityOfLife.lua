@@ -377,9 +377,9 @@ local function ShowPreset(preset)
 	end
 
 	Modals.LayoutButtons(dialog, {
-		{ text = 'Apply', color = Modals.BTN_CONFIRM, onClick = CloseAndSet(function(cvar) return preset.values[cvar] end) },
-		{ text = 'Blizzard defaults', color = Modals.BTN_NEUTRAL, onClick = CloseAndSet(C_CVar.GetCVarDefault) },
-		{ text = 'Cancel', color = Modals.BTN_CANCEL },
+		{ text = 'Apply', onClick = CloseAndSet(function(cvar) return preset.values[cvar] end) },
+		{ text = 'Blizzard defaults', onClick = CloseAndSet(C_CVar.GetCVarDefault) },
+		{ text = 'Cancel' },
 	}, Close)
 end
 

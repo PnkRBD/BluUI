@@ -63,7 +63,6 @@ function BUI.CheckPlatynatorPrompt(done)
 	Modals.LayoutButtons(dialog, {
 		{
 			text = 'Import Profile',
-			color = Modals.BTN_CONFIRM,
 			width = 120,
 			onClick = function(dismiss)
 				BUI.ImportPlatynatorProfile()
@@ -72,7 +71,7 @@ function BUI.CheckPlatynatorPrompt(done)
 		},
 		{
 			text = "Don't Show Again",
-			color = Modals.BTN_WARNING,
+			isDanger = true,
 			width = 130,
 			onClick = function(dismiss)
 				BUI.db.global.platynatorDismissedDate = bundledDate
@@ -81,7 +80,6 @@ function BUI.CheckPlatynatorPrompt(done)
 		},
 		{
 			text = 'Cancel',
-			color = Modals.BTN_CANCEL,
 			width = 80,
 		},
 	}, close)
