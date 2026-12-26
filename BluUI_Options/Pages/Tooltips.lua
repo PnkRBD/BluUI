@@ -42,6 +42,8 @@ local CLASS_ICON_CHOICES = {
 local SHOW_CHOICES = {
 	{ value = 'always', text = 'Show' },
 	{ value = 'shift', text = 'Hold Shift' },
+	{ value = 'ctrl', text = 'Hold Ctrl' },
+	{ value = 'alt', text = 'Hold Alt' },
 	{ value = 'never', text = 'Hide' },
 }
 local WORLD_CHOICES = {

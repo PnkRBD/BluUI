@@ -729,9 +729,12 @@ local function Unmute()
 	GameTooltip:SetAlpha(1)
 end
 
+local IS_HELD = { shift = IsShiftKeyDown, ctrl = IsControlKeyDown, alt = IsAltKeyDown }
+
 local function IsHidden(kind)
 	local show = PlacementOf(kind)
-	return show ~= 'always' and not (show == 'shift' and IsShiftKeyDown())
+	if show == 'always' then return false end
+	return show == 'never' or not IS_HELD[show]()
 end
 
 local function ShouldHide(tooltip)
