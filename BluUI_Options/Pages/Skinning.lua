@@ -34,6 +34,8 @@ local KEEP_SPOT = {
 -- these leave something behind when you turn them off
 local RELOAD_SKINS = { chat = true, objectivetracker = true }
 
+local SUMMARY_POSITION = { noCenter = true, noAnchor = true, fields = { posX = 'offsetX', posY = 'offsetY' }, onChange = BUI.KeySummary.OnMoved }
+
 local isWatchingWindow = false
 
 BUI.SkinningPage = {}
@@ -67,6 +69,17 @@ local function AddWindowDragging(board)
 		} },
 		{ get = function() return settings.enabled end, set = MoveFrames.SetEnabled },
 	})
+end
+
+local function AddKeySummary(board)
+	local settings = BUI.GetDB().keySummary
+	board:AddCaption('Mythic+')
+	board:AddTools('Summary after a key', 'Time, deaths, numbers, loot and the keys everybody has now. /bui key brings it back', {
+		BUI.PositionTool(settings, SUMMARY_POSITION),
+		{ icon = 'play', tooltip = 'Show a made up one', onClick = BUI.KeySummary.Try },
+		Kit.Toggle(settings, nil, 'enabled'),
+	})
+	BUI.OnModuleChange('keySummary', Kit.Repaint)
 end
 
 local function TurnSkin(id, skin, enabled)
@@ -152,6 +165,7 @@ function BUI.SkinningPage.Sections(ui, _, parent, width)
 		description = "The BluUI look for Blizzard's windows. Hover a name for what it covers, ones added in an update start off and say new.",
 	})
 	AddWindowDragging(board)
+	AddKeySummary(board)
 	for _, group in ipairs(GROUPS) do AddGroup(ui, board, group, registry) end
 	LockOnClose(registry)
 	return { board }

@@ -1,0 +1,317 @@
+local _, BUI = ...
+
+local KeySummary = BUI.KeySummary
+local Card = BUI.Auras.KeystoneCard
+local Events = BUI.Events
+local Pixel = BUI.Pixel
+local Fights = BUI.DamageMeter.Fights
+local Animation = BUI.Confetti.Animation
+local Controls = BUI.BUILibClient.Controls
+local Widget = BUI.BUILibClient.Widget
+local Color = BUI.ThemeColor
+local Scale = Pixel.Scale
+
+local WINDOW_KEY = 'KeySummary.Window'
+local LINK = 'buikey'
+
+KeySummary.WIDTH, KeySummary.PAD = 940, 16
+KeySummary.GOOD, KeySummary.BAD = { 0.31, 0.83, 0.42 }, { 0.886, 0.341, 0.298 }
+local WIDTH, PAD = KeySummary.WIDTH, KeySummary.PAD
+local GOOD, BAD = KeySummary.GOOD, KeySummary.BAD
+
+-- how far the weapon sticks out over the top, so that much stays free above it
+local HANDLE = 120
+-- from the top down, the line and the table go in between
+local HERO = { height = 168, title = 61, place = 86, time = 112, dimmed = 0.66 }
+local FACTS = { top = 180, height = 48, value = 15, gap = 6, drop = 5 }
+local LINE_TOP, TABLE_TOP = 228, 344
+local FOOTER = { height = 44, button = 25 }
+
+local window
+local shown, picked
+
+local function Settings()
+	return BUI.GetDB().keySummary
+end
+
+local function PassMouse(button)
+	BUI.Dragging.PassTo(button, window)
+end
+KeySummary.PassMouse = PassMouse
+
+-- the weapon hits the title, so the title feels it
+local function AddShake(words)
+	local shake = words:CreateAnimationGroup()
+	for index, down in ipairs({ -5, 8, -5, 3, -1 }) do
+		local step = Animation(shake, 'Translation', 0.045)
+		step:SetOffset(0, down)
+		step:SetOrder(index)
+	end
+	return shake
+end
+
+-- half a pixel smears letters this small, so no CENTER here. extra is what else goes in behind the text
+local function Center(text, wide, top, extra)
+	text:SetPoint('TOPLEFT', Pixel.Snap((wide - text:GetStringWidth() - (extra or 0)) / 2), -Scale(top))
+end
+
+local function BuildHero()
+	local hero = CreateFrame('Frame', nil, window)
+	hero:SetPoint('TOPLEFT')
+	hero:SetPoint('TOPRIGHT')
+	hero:SetHeight(Scale(HERO.height))
+	Card.AddPainting(hero, HERO.height)
+	hero.picture:SetVertexColor(HERO.dimmed, HERO.dimmed, HERO.dimmed)
+
+	-- the weapon and its dust go behind the words
+	local words = CreateFrame('Frame', nil, hero)
+	words:SetAllPoints()
+	words:SetFrameLevel(hero:GetFrameLevel() + 20)
+	words.shake = AddShake(words)
+	hero.title = words:CreateFontString(nil, 'OVERLAY')
+	Pixel.SetFont(hero.title, BUI.C.FONT_PATH, 48, '')
+	hero.title:SetPoint('CENTER', words, 'TOP', 0, -Scale(HERO.title))
+	hero.place = Card.NewText(words, 20)
+	hero.time = Card.NewText(words, 14)
+	hero.words = words
+
+	local close = Controls.Icon(words, { preset = 'close', size = 18, idleColor = { 1, 1, 1, 0.7 }, onClick = KeySummary.Close })
+	close:SetPoint('TOPRIGHT', Scale(-8), Scale(-8))
+	window.hero = hero
+end
+
+local function BuildFact(index)
+	local fact = CreateFrame('Frame', nil, window)
+	fact:SetHeight(Scale(FACTS.height))
+	fact.label = Card.NewText(fact, 11)
+	fact.value = Card.NewText(fact, 19)
+	fact.extra = Card.NewText(fact, 13)
+	window.facts[index] = fact
+	return fact
+end
+
+local function FooterButton(text, width)
+	local button = BUI.Skinning.SmallButton(window, width, FOOTER.button, text)
+	PassMouse(button)
+	return button
+end
+
+local function TurnOff()
+	Settings().enabled = false
+	KeySummary.Close()
+	BUI.NotifyModuleChange('keySummary')
+end
+
+local function AskTurnOff()
+	BUI.Modals.Confirm({
+		title = 'Are you sure?',
+		message = "The summary won't open after your keys anymore. Settings > Skinning turns it back on.",
+		confirmText = "Don't show again",
+		fullscreen = true,
+		onConfirm = TurnOff,
+	})
+end
+
+local function BuildFooter()
+	local quiet = FooterButton("Don't show again", 130)
+	quiet:SetPoint('BOTTOMLEFT', Scale(PAD), Scale(10))
+	quiet:SetScript('OnClick', AskTurnOff)
+	local close = FooterButton('Close', 90)
+	close:SetPoint('BOTTOMRIGHT', -Scale(PAD), Scale(10))
+	close:SetScript('OnClick', KeySummary.Close)
+end
+
+-- 0, 0 is the middle of the top edge
+local function Place()
+	local settings = Settings()
+	window:ClearAllPoints()
+	window:SetPoint('TOP', settings.offsetX, settings.offsetY - Scale(HANDLE))
+	Widget.PinToPixels(window)
+end
+
+local function SaveSpot()
+	local settings = Settings()
+	local x = BUI.Dragging.GetCenterOffset(window)
+	settings.offsetX = math.round(x)
+	settings.offsetY = math.round(window:GetTop() - UIParent:GetTop() + Scale(HANDLE))
+	BUI.NotifyModuleChange('keySummary')
+end
+
+-- the teleport buttons lock the whole window in a fight, so they come off before it starts
+local function OnShow()
+	Events:Register('PLAYER_REGEN_DISABLED', WINDOW_KEY, function() window.people:DropKeys() end)
+	Events:Register('PLAYER_REGEN_ENABLED', WINDOW_KEY, function() window.people:PlaceKeys() end)
+	window.people:PlaceKeys()
+end
+
+local function OnHide()
+	Events:UnregisterAll(WINDOW_KEY)
+	if not InCombatLockdown() then window.people:DropKeys() end
+	Card.ForgetCast()
+end
+
+local function Build()
+	window = Card.NewWindow('BUI_KeySummary')
+	window:SetSize(Scale(WIDTH), Scale(TABLE_TOP + KeySummary.TABLE_HEIGHT + FOOTER.height))
+	BUI.Dragging.MakeDraggable(window, {
+		skipClickThrough = true,
+		wholePixels = true,
+		keepPlacement = true,
+		onRightClick = KeySummary.Close,
+		onPositionChanged = SaveSpot,
+	})
+	table.insert(UISpecialFrames, 'BUI_KeySummary')
+
+	window.facts = {}
+	BuildHero()
+	window.line = KeySummary.NewLine(window)
+	window.line:SetPoint('TOPLEFT', Scale(PAD), -Scale(LINE_TOP))
+	window.people = KeySummary.NewTable(window)
+	window.people:SetPoint('TOPLEFT', 0, -Scale(TABLE_TOP))
+	BuildFooter()
+	window:SetScript('OnShow', OnShow)
+	window:SetScript('OnHide', OnHide)
+	Pixel.OnScaleChange(WINDOW_KEY, Place)
+end
+
+local function PaintHero()
+	local hero, place, _, limit = window.hero, C_ChallengeMode.GetMapUIInfo(shown.map)
+	local left = limit - shown.seconds
+	Card.PaintPicture(hero.picture, WIDTH / HERO.height, shown.map)
+	local level = CreateColor(unpack(shown.isTimed and GOOD or BAD)):WrapTextInColorCode('+' .. shown.level)
+	hero.title:SetText((shown.isTimed and 'KEY TIMED ' or 'KEY FAILED ') .. level)
+	hero.place:SetText(place)
+	Center(hero.place, Scale(WIDTH), HERO.place)
+	hero.time:SetText(Fights.Clock(math.abs(left)) .. (left >= 0 and ' left on the timer' or ' over the timer'))
+	Center(hero.time, Scale(WIDTH), HERO.time)
+end
+
+-- the key you used goes up and to another dungeon, so it's with whoever had that one before
+local function KeyNow(run, level)
+	local maybe
+	for _, person in ipairs(run.people) do
+		if person.keyLevel == level then
+			if person.hadMap == run.map then return Card.DungeonName(person.keyMap) end
+			-- not everybody tells us what they have
+			if not person.hadMap then maybe = Card.DungeonName(person.keyMap) end
+		end
+	end
+	return maybe
+end
+
+local function FactsOf(run)
+	local best = run.best
+	local facts = {
+		{ label = 'Time', value = Fights.Clock(run.seconds) },
+		{ label = 'Your best before', value = best and Fights.Clock(best.seconds) or 'None yet', extra = best and '+' .. best.level },
+		{ label = 'Deaths', value = run.deathCount, extra = run.timeLost > 0 and 'cost ' .. Fights.Clock(run.timeLost) },
+	}
+	-- no rating without a season
+	if run.rating then
+		local gain = run.rating - (run.oldRating or run.rating)
+		table.insert(facts, { label = 'Your rating', value = math.round(run.rating), extra = gain > 0 and '+' .. math.round(gain), isGain = true })
+	end
+	if run.isTimed then
+		local level = run.level + run.upgrades
+		table.insert(facts, { label = 'The key is now', value = '+' .. level, extra = KeyNow(run, level) })
+	end
+	return facts
+end
+
+local function PaintFact(fact, info, wide)
+	fact.label:SetText(info.label)
+	fact.label:SetTextColor(Color('skinLabel'))
+	Center(fact.label, wide, 0)
+	fact.value:SetText(info.value)
+	fact.value:SetTextColor(Color('skinTitle'))
+	fact.extra:SetText(info.extra or '')
+	if info.isGain then
+		fact.extra:SetTextColor(unpack(GOOD))
+	else
+		fact.extra:SetTextColor(Color('skinTitle'))
+	end
+	-- the two count as one, or it hangs to the right
+	Center(fact.value, wide, FACTS.value, info.extra and Scale(FACTS.gap) + fact.extra:GetStringWidth())
+	fact.extra:SetPoint('TOPLEFT', fact.value, Pixel.Snap(fact.value:GetStringWidth() + Scale(FACTS.gap)), -Scale(FACTS.drop))
+end
+
+local function PaintFacts()
+	local facts = FactsOf(shown)
+	local wide = Scale(WIDTH - PAD * 2) / #facts
+	for index, info in ipairs(facts) do
+		local fact = window.facts[index] or BuildFact(index)
+		fact:SetWidth(wide)
+		fact:SetPoint('TOPLEFT', Pixel.Snap(Scale(PAD) + (index - 1) * wide), -Scale(FACTS.top))
+		PaintFact(fact, info, wide)
+		fact:Show()
+	end
+	BUI.Tools.PoolHideFrom(window.facts, #facts + 1)
+end
+
+local function PaintFight()
+	window.line:Paint(shown, picked)
+	window.people:Paint(shown, picked)
+end
+
+-- nothing picked is the whole key, and so is clicking the same one again
+function KeySummary.Pick(fight)
+	picked = fight ~= picked and fight or nil
+	PaintFight()
+end
+
+local function Paint()
+	Card.PaintWindow(window)
+	PaintHero()
+	PaintFacts()
+	PaintFight()
+end
+
+local function IsOpen()
+	return window and window:IsShown()
+end
+
+-- names, loot and keys come in one after the other
+KeySummary.Repaint = BUI.Dispatcher.New(function()
+	if IsOpen() then Paint() end
+end)
+
+function KeySummary.Show(run, hasWeapon)
+	if not window then Build() end
+	window:Hide()
+	shown, picked = run, nil
+	Paint()
+	Place()
+	window:Show()
+	local words = window.hero.words
+	if hasWeapon then KeySummary.DropWeapon(window.hero, function() words.shake:Restart() end) end
+end
+
+function KeySummary.Close()
+	window:Hide()
+end
+
+-- the sliders need something to move
+function KeySummary.OnMoved()
+	if IsOpen() then Place() else KeySummary.Show(KeySummary.Sample()) end
+end
+
+-- there's always the last one, or a made up one
+function KeySummary.Toggle()
+	if IsOpen() then return KeySummary.Close() end
+	local last = BUI.db.char.keySummary
+	if last then
+		KeySummary.Show(last)
+	else
+		BUI.Print('No key finished yet, so this one is made up.')
+		KeySummary.Try()
+	end
+end
+
+function KeySummary.SayInChat(run)
+	local place = C_ChallengeMode.GetMapUIInfo(run.map)
+	BUI.Print(('%s +%d in %s |cff71d5ff|H%s|h[Show summary]|h|r'):format(place, run.level, Fights.Clock(run.seconds), LINK))
+end
+
+LinkUtil.RegisterLinkHandler(LINK, function()
+	if BUI.db.char.keySummary then KeySummary.Show(BUI.db.char.keySummary) end
+end)

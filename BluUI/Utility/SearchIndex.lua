@@ -298,6 +298,7 @@ local ENTRIES = {
 	{ label = 'Restore', page = 'settings', tab = 12, panel = 'Graphics', keywords = 'fps cvar restore original' },
 	{ label = 'Tracked quests', page = 'settings', tab = 12, panel = 'Graphics', keywords = 'untrack all hidden quests watch tracked world quests fps performance lag' },
 	{ label = 'BluUI settings', page = 'settings', tab = 13, panel = 'Danger zone', keywords = 'reset wipe default settings bluui' },
+	{ label = 'Summary after a key', page = 'settings', tab = 3, panel = 'Skinning', keywords = 'position move mythic plus m+ keystone end run overview time deaths loot timed failed' },
 	{ label = 'Unit Frames', page = 'settings', tab = 5, panel = 'Modules', keywords = 'enable disable module' },
 	{ label = 'Cooldown Manager', page = 'settings', tab = 5, panel = 'Modules' },
 	{ label = 'Cast Bars', page = 'settings', tab = 5, panel = 'Modules' },

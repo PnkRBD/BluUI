@@ -249,6 +249,12 @@ Modules\CDAnnouncer\Cooldowns.lua
 Modules\CDAnnouncer\CDAnnouncer.lua
 Modules\CooldownFlash\CooldownFlash.lua
 Modules\StreamerTools\GCDHistory.lua
+Modules\KeySummary\Record.lua
+Modules\KeySummary\Weapon.lua
+Modules\KeySummary\Window.lua
+Modules\KeySummary\Line.lua
+Modules\KeySummary\Table.lua
+Modules\KeySummary\Sample.lua
 Modules\Settings\Automation.lua
 Modules\Settings\Quests.lua
 Modules\Settings\Blizzard.lua

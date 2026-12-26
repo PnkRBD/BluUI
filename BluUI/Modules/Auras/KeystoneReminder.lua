@@ -81,22 +81,13 @@ local function OwnerLabel(unit)
 	return color and color:WrapTextInColorCode(name) or name
 end
 
--- the game only knows some of them, the rest comes along with their key
-local function Score(unit)
-	local summary = C_PlayerInfo.GetPlayerMythicPlusRatingSummary(unit)
-	local score = summary and summary.currentSeasonScore
-	if not IsSecret(score) and score and score > 0 then return score end
-	local key = PartyKeys.ForUnit(unit)
-	if key and key.score and key.score > 0 then return key.score end
-end
-
 local function PartyMembers()
 	local members = {}
 	for _, unit in ipairs(PartyKeys.UNITS) do
 		if UnitExists(unit) then
 			local member = { name = UnitLabel(unit), class = Plain(UnitClassBase(unit)), role = Plain(UnitGroupRolesAssigned(unit)) }
 			member.mapID, member.level = UnitKey(unit)
-			member.score = Score(unit)
+			member.score = PartyKeys.Score(unit)
 			members[#members + 1] = member
 		end
 	end

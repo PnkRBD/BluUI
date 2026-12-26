@@ -297,6 +297,7 @@ BUI.Defaults = {
 		datatextGold = {},
 	},
 	profile = {
+		keySummary = { enabled = true, offsetX = 0, offsetY = 0 },
 		dashboardPage = { startPage = 1, painting = 'dungeons', greeting = true },
 		general = {
 			useClassColorTheme = true,

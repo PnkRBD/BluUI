@@ -50,6 +50,15 @@ function PartyKeys.ForUnit(unit)
 	return name and keys[name]
 end
 
+-- the game only knows some of them, the rest comes along with their key
+function PartyKeys.Score(unit)
+	local summary = C_PlayerInfo.GetPlayerMythicPlusRatingSummary(unit)
+	local score = summary and summary.currentSeasonScore
+	if not BUI.Tools.IsSecretValue(score) and score and score > 0 then return score end
+	local key = PartyKeys.ForUnit(unit)
+	if key and key.score and key.score > 0 then return key.score end
+end
+
 local function LeadsGroup(unit)
 	return unit == 'player' and not IsInGroup() or UnitIsGroupLeader(unit)
 end

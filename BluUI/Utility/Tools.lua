@@ -110,6 +110,25 @@ function Tools.ChallengeMapForActivity(activityName)
 	end
 end
 
+local bossNames = {}
+
+function Tools.BossNames(mapID)
+	if bossNames[mapID] then return bossNames[mapID] end
+	local journalID = C_EncounterJournal.GetInstanceForGameMap(mapID)
+	if not journalID then return end
+
+	-- no names before you pick it
+	EJ_SelectInstance(journalID)
+	local bosses = {}
+	local name = EJ_GetEncounterInfoByIndex(1, journalID)
+	while name do
+		table.insert(bosses, name)
+		name = EJ_GetEncounterInfoByIndex(#bosses + 1, journalID)
+	end
+	bossNames[mapID] = bosses
+	return bosses
+end
+
 function Tools.DungeonScoreColor(score)
 	return C_ChallengeMode.GetDungeonScoreRarityColor(score) or HIGHLIGHT_FONT_COLOR
 end

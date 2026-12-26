@@ -271,6 +271,8 @@ local function PaintSpec(icon, spec, class)
 	end
 end
 
+DamageMeter.PaintSpec = PaintSpec
+
 function DamageMeter.PaintEntry(icon, kind, spell)
 	if kind.units then
 		local unit = spell.combatSpellDetails

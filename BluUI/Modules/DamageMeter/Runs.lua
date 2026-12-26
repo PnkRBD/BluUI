@@ -72,6 +72,22 @@ end
 
 function Runs.ForgetPulls()
 	BUI.db.char.damagePulls = nil
+	BUI.db.char.damageSeen = nil
+end
+
+-- whatever is on the list by now has nothing to do with the next key
+function Runs.SkipOld()
+	Runs.ForgetPulls()
+	local fights = Meter.GetAvailableCombatSessions()
+	local newest = fights[#fights]
+	if newest then BUI.db.char.damageSeen = { number = newest.sessionID, seconds = newest.durationSeconds } end
+end
+
+-- trash adds up in one fight, so an old one that got longer still counts
+local function IsOld(session)
+	local seen = BUI.db.char.damageSeen
+	if not seen or session.sessionID > seen.number then return false end
+	return session.sessionID < seen.number or session.durationSeconds == seen.seconds
 end
 
 local function Copy(from, fields)
@@ -119,6 +135,8 @@ local function CopyList(fight, kind)
 	local saved = { players = {}, spells = {} }
 	local sources = ReadPlayers(fight, kind.type)
 	if kind.times then sources = Fights.RealDeaths(sources) end
+	-- dps and hps have the same spells as damage and healing. without the meter nobody gets to see them
+	local hasSpells = not kind.plain and not kind.times and BUI.IsModuleEnabled('damageMeter')
 	for _, source in ipairs(sources) do
 		local player = Copy(source, PLAYER_FIELDS)
 		player.isSaved = true
@@ -129,8 +147,7 @@ local function CopyList(fight, kind)
 		if player.sourceGUID or player.sourceCreatureID then
 			local key = KeyFor(player.sourceGUID, player.sourceCreatureID)
 			specIcons[key] = source.specIconID
-			-- dps and hps have the same spells as damage and healing
-			if not kind.plain and not kind.times then saved.spells[key] = CopySpells(ReadSpells(fight, kind.type, player)) end
+			if hasSpells then saved.spells[key] = CopySpells(ReadSpells(fight, kind.type, player)) end
 		end
 	end
 	return saved
@@ -143,13 +160,14 @@ local function CopyLists(fight)
 	return Encoding.EncodeBase64(Encoding.CompressString(Encoding.SerializeCBOR(lists)))
 end
 
+function Runs.Unpack(saved)
+	return Encoding.DeserializeCBOR(Encoding.DecompressString(Encoding.DecodeBase64(saved.packed)))
+end
+
 local function ListsOf(saved)
 	-- runs from before the packing
 	if saved.lists then return saved.lists end
-	if not opened[saved.id] then
-		local packed = Encoding.DecompressString(Encoding.DecodeBase64(saved.packed))
-		opened[saved.id] = Encoding.DeserializeCBOR(packed)
-	end
+	opened[saved.id] = opened[saved.id] or Runs.Unpack(saved)
 	return opened[saved.id]
 end
 
@@ -161,6 +179,13 @@ local function WholeKey(seconds)
 		local length = fights[index].durationSeconds
 		if length and length > seconds / 2 then return fights[index].sessionID, length end
 	end
+end
+
+-- no fight number means the overall list
+function Runs.Everything(keySeconds)
+	local fight, length
+	if keySeconds then fight, length = WholeKey(keySeconds) end
+	return fight, length or Meter.GetSessionDurationSeconds(OVERALL) or 0
 end
 
 -- some names stay hidden a while longer than the numbers
@@ -190,7 +215,7 @@ local function NextPull(takesHidden)
 	for _, session in ipairs(Meter.GetAvailableCombatSessions()) do
 		local seconds = session.durationSeconds
 		local isPull = session.sessionID ~= whole and seconds and not IsSecret(seconds) and seconds >= SHORTEST_PULL
-		if isPull and not IsCopied(session) and IsReady(session, takesHidden) then return session end
+		if isPull and not IsOld(session) and not IsCopied(session) and IsReady(session, takesHidden) then return session end
 	end
 end
 
@@ -218,18 +243,20 @@ local function CopyPulls()
 	C_Timer.After(0, CopyPulls)
 end
 
+local CopyNow = BUI.Dispatcher.New(CopyPulls)
+-- again for the names that weren't open yet
+local CopyLate = BUI.Dispatcher.NewDelayed(CopyPulls, SETTLE)
+
 -- once the key is done the game might only have the whole thing left, so grab every pull on the way
 function Runs.FightEnded()
 	local _, instanceType, _, _, _, _, _, map = GetInstanceInfo()
 	if instanceType ~= 'party' then return end
 	-- left the last dungeon halfway
 	if Pulls().map ~= map then BUI.db.char.damagePulls = { map = map } end
-	C_Timer.After(0, CopyPulls)
-	-- again for the names that weren't open yet
-	C_Timer.After(SETTLE, CopyPulls)
+	CopyNow()
+	CopyLate()
 end
 
--- newest first like the rest of the list, the short ones go when there's too many
 local function TakePulls(runID)
 	local pulls = Pulls()
 	Runs.ForgetPulls()
@@ -242,12 +269,9 @@ local function TakePulls(runID)
 end
 
 local function Save(name, keySeconds)
-	local fight, length
-	if keySeconds then fight, length = WholeKey(keySeconds) end
-	if not fight then length = Meter.GetSessionDurationSeconds(OVERALL) or 0 end
-
+	local fight, length = Runs.Everything(keySeconds)
 	local id = 'run' .. GetServerTime()
-	local run = { id = id, name = name, length = Fights.Clock(length), packed = CopyLists(fight), pulls = TakePulls(id) }
+	local run = { id = id, name = name, seconds = length, length = Fights.Clock(length), packed = CopyLists(fight), pulls = TakePulls(id) }
 	local runs = Runs.List()
 	table.insert(runs, 1, run)
 	runs[KEPT_RUNS + 1] = nil
@@ -275,6 +299,21 @@ function Runs.SpecIcon(source)
 	return specIcons[KeyFor(source.sourceGUID, source.sourceCreatureID)]
 end
 
+-- still hidden while somebody is fighting
+function Runs.IsHidden()
+	local first = ReadPlayers(nil, Fights.KINDS.damage.type)[1]
+	return InCombatLockdown() or first and IsSecret(first.totalAmount)
+end
+
+-- the summary after a key wants its numbers saved, the meter might want to keep its fights
+local function CleanUp()
+	if BUI.IsModuleEnabled('damageMeter') and BUI.GetDB().damageMeter.clearOnFinish then
+		Meter.ResetAllCombatSessions()
+	else
+		Runs.SkipOld()
+	end
+end
+
 local SaveAndClear
 
 local function Wait()
@@ -282,13 +321,11 @@ local function Wait()
 end
 
 function SaveAndClear()
-	local players = ReadPlayers(nil, Fights.KINDS.damage.type)
-	local first = players[1]
-	-- still hidden while somebody is fighting
-	if InCombatLockdown() or first and IsSecret(first.totalAmount) then
+	if Runs.IsHidden() then
 		Wait()
 		return
 	end
+	local players = ReadPlayers(nil, Fights.KINDS.damage.type)
 	if finished.tries < NAME_TRIES and HidesNames(players) then
 		finished.tries = finished.tries + 1
 		Wait()
@@ -301,9 +338,12 @@ function SaveAndClear()
 		C_Timer.After(0, SaveAndClear)
 		return
 	end
-	if first then Runs.last = Save(finished.name, finished.seconds) end
+	if players[1] then
+		Runs.last = Save(finished.name, finished.seconds)
+		BUI.NotifyModuleChange('damageRunSaved')
+	end
 	finished = nil
-	Meter.ResetAllCombatSessions()
+	CleanUp()
 end
 
 function Runs.Finish(event)

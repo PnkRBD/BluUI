@@ -44,7 +44,10 @@ function BUI.PositionTool(db, options)
 		local option = Mixin({
 			label = label,
 			get = function() return db[key] end,
-			set = function(value) db[key] = value end,
+			set = function(value)
+				db[key] = value
+				if options.onChange then options.onChange() end
+			end,
 		}, extra)
 		table.insert(rows, option)
 		return option

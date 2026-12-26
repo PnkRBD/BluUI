@@ -69,7 +69,11 @@ local function OnEnter(button)
 	if not button.mapID then return end
 	button.hover:Show()
 	GameTooltip:SetOwner(button, 'ANCHOR_NONE')
-	GameTooltip:SetPoint('TOPRIGHT', button, 'TOPLEFT', -6, 0)
+	if button.tipOnRight then
+		GameTooltip:SetPoint('TOPLEFT', button, 'TOPRIGHT', 6, 0)
+	else
+		GameTooltip:SetPoint('TOPRIGHT', button, 'TOPLEFT', -6, 0)
+	end
 	if button.spellID then
 		GameTooltip:SetSpellByID(button.spellID)
 	else
@@ -124,6 +128,12 @@ end
 castDriver:Hide()
 castDriver:SetScript('OnUpdate', FillCast)
 
+local function WatchCast(button)
+	clicked = button
+	Events:RegisterUnit('UNIT_SPELLCAST_START', 'player', CAST_KEY, OnCastStart)
+	Events:RegisterUnit('UNIT_SPELLCAST_STOP', 'player', CAST_KEY, StopCast)
+end
+
 local function AddCastFill(button)
 	local edge = Pixel.PixelSize(1)
 	button.castFill = button:CreateTexture(nil, 'BACKGROUND', nil, 2)
@@ -137,25 +147,22 @@ local function AddCastFill(button)
 	button.castEdge:SetWidth(edge)
 	button.castEdge:SetColorTexture(1, 1, 1, 0.9)
 	button.castEdge:Hide()
-	button:SetScript('PostClick', function() clicked = button end)
+	button:SetScript('PostClick', WatchCast)
 end
 
--- buttons cover the whole card, so they hand drags and right clicks to it
-local function PassToCard(button, script)
-	button:SetScript(script, function(_, ...) card:GetScript(script)(card, ...) end)
+function Card.ForgetCast()
+	Events:UnregisterAll(CAST_KEY)
+	StopCast()
 end
 
-local function CastButton(id)
-	local button = CreateFrame('Button', nil, card, 'SecureActionButtonTemplate')
+function Card.CastButton(window, id)
+	local button = CreateFrame('Button', nil, window, 'SecureActionButtonTemplate')
 	button:RegisterForClicks('LeftButtonUp')
-	button:RegisterForDrag('LeftButton')
 	button:SetAttribute('type', 'spell')
 	button:SetAttribute('useOnKeyDown', false)
 	button:SetScript('OnEnter', OnEnter)
 	button:SetScript('OnLeave', OnLeave)
-	PassToCard(button, 'OnDragStart')
-	PassToCard(button, 'OnDragStop')
-	PassToCard(button, 'OnMouseUp')
+	BUI.Dragging.PassTo(button, window)
 
 	local edge = Pixel.PixelSize(1)
 	button.hover = button:CreateTexture(nil, 'BORDER')
@@ -175,20 +182,21 @@ local function CastButton(id)
 	return button
 end
 
-local function SetDungeon(button, dungeon, mapID)
+function Card.SetDungeon(button, dungeon, mapID)
 	local spellID = dungeon and BUI.PortalManager.TeleportSpell(dungeon)
 	button.mapID, button.spellID = mapID, spellID
 	button.known = spellID and C_SpellBook.IsSpellInSpellBook(spellID)
 	Events:AfterCombat(button.ApplySpell, button.combatKey)
 end
 
-local function NewText(parent, size, justify)
+function Card.NewText(parent, size, justify)
 	local text = parent:CreateFontString(nil, 'OVERLAY')
 	Pixel.ApplyFont(text, size, BUI.BUILibClient.Font, '')
 	text:SetJustifyH(justify or 'LEFT')
 	text:SetWordWrap(false)
 	return text
 end
+local NewText = Card.NewText
 
 -- text on a painting stays light no matter the theme
 local function HeroText(size, justify)
@@ -198,22 +206,25 @@ local function HeroText(size, justify)
 	return text
 end
 
-local function BuildHero()
-	local hero = CastButton('main')
-	card.hero = hero
-	hero:SetSize(Scale(WIDTH), Scale(HERO_HEIGHT))
-	hero:SetPoint('TOP')
-
+function Card.AddPainting(hero, height)
 	local edge = Pixel.PixelSize(1)
 	hero.picture = hero:CreateTexture(nil, 'BACKGROUND')
 	hero.picture:SetPoint('TOPLEFT', edge, -edge)
 	hero.picture:SetPoint('BOTTOMRIGHT', -edge, 0)
 	local shade = hero:CreateTexture(nil, 'BACKGROUND', nil, 1)
-	shade:SetPoint('TOPLEFT', edge, -Scale(HERO_HEIGHT * 0.3))
+	shade:SetPoint('TOPLEFT', edge, -Scale(height * 0.3))
 	shade:SetPoint('BOTTOMRIGHT', -edge, 0)
 	shade:SetTexture(Widget.WHITE)
 	local red, green, blue = unpack(DARK)
 	shade:SetGradient('VERTICAL', CreateColor(red, green, blue, 0.88), CreateColor(red, green, blue, 0))
+end
+
+local function BuildHero()
+	local hero = Card.CastButton(card, 'main')
+	card.hero = hero
+	hero:SetSize(Scale(WIDTH), Scale(HERO_HEIGHT))
+	hero:SetPoint('TOP')
+	Card.AddPainting(hero, HERO_HEIGHT)
 
 	card.level = HeroText(34, 'RIGHT')
 	card.level:SetPoint('BOTTOMRIGHT', -Scale(PAD), Scale(8))
@@ -225,7 +236,7 @@ local function BuildHero()
 end
 
 local function BuildRow(index)
-	local row = CastButton(index)
+	local row = Card.CastButton(card, index)
 	row:Hide()
 	row:SetSize(Scale(WIDTH), Scale(ROW_HEIGHT))
 	row:SetPoint('TOP', 0, -Scale(HERO_HEIGHT + ROWS_PAD + (index - 1) * ROW_HEIGHT))
@@ -245,14 +256,25 @@ local function BuildRow(index)
 	return row
 end
 
+function Card.NewWindow(name)
+	local window = CreateFrame('Frame', name, UIParent)
+	window:SetFrameStrata('HIGH')
+	window.fill, window.edge = Widget.DrawSquareShape(window, { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, 'BACKGROUND', 0, Pixel.PixelSize(1))
+	window:EnableMouse(true)
+	window:Hide()
+	return window
+end
+
+function Card.PaintWindow(window)
+	local Look, shades = BUI.Premade.Look, BUI.Premade.BESIDE
+	window.fill:SetVertexColor(unpack(Look.Shade(fillShade, shades.background), 1, 4))
+	window.edge:SetVertexColor(unpack(Look.Shade(edgeShade, shades.edge), 1, 4))
+end
+
 function Card.Build(onClose)
 	if card then return card end
-	card = CreateFrame('Frame', 'BUI_KeystoneReminder', UIParent)
+	card = Card.NewWindow('BUI_KeystoneReminder')
 	card:SetSize(Scale(WIDTH), Card.HeightFor(0))
-	card:SetFrameStrata('HIGH')
-	card.fill, card.edge = Widget.DrawSquareShape(card, { 1, 1, 1, 1 }, { 1, 1, 1, 1 }, 'BACKGROUND', 0, Pixel.PixelSize(1))
-	card:EnableMouse(true)
-	card:Hide()
 
 	BuildHero()
 	local close = Controls.Icon(card.hero, { preset = 'close', size = CLOSE_SIZE, idleColor = { 1, 1, 1, 0.7 }, onClick = onClose })
@@ -299,17 +321,11 @@ local function PlayerRole()
 	return spec and GetSpecializationRole(spec)
 end
 
-local function PaintShades()
-	local Look, shades = BUI.Premade.Look, BUI.Premade.BESIDE
-	card.fill:SetVertexColor(unpack(Look.Shade(fillShade, shades.background), 1, 4))
-	card.edge:SetVertexColor(unpack(Look.Shade(edgeShade, shades.edge), 1, 4))
-end
-
 -- info has name, mapID, level, dungeon and owner
 function Card.PaintKey(info)
-	PaintShades()
+	Card.PaintWindow(card)
 	Card.PaintPicture(card.hero.picture, HERO_SHAPE, info.mapID)
-	SetDungeon(card.hero, info.dungeon, info.mapID)
+	Card.SetDungeon(card.hero, info.dungeon, info.mapID)
 	card.name:SetText(info.name)
 	card.owner:SetText(info.owner and info.owner .. ' key' or Card.RoleLabel(PlayerRole()) or '')
 	card.level:SetText(info.level and '+' .. info.level or '')
@@ -325,7 +341,7 @@ local function PaintRow(row, member)
 	end
 
 	local dungeon = Card.DungeonName(member.mapID)
-	SetDungeon(row, dungeon, dungeon and member.mapID)
+	Card.SetDungeon(row, dungeon, dungeon and member.mapID)
 	row.dungeon:SetText(dungeon or 'No key')
 	row.dungeon:SetTextColor(Color('skinTitle'))
 	row.level:SetText(dungeon and '+' .. member.level or '')
@@ -358,12 +374,6 @@ end
 -- it has cast buttons on it, so it can't show or hide in combat
 function Card.SetShown(shown)
 	isWanted = shown
-	if shown then
-		Events:RegisterUnit('UNIT_SPELLCAST_START', 'player', CAST_KEY, OnCastStart)
-		Events:RegisterUnit('UNIT_SPELLCAST_STOP', 'player', CAST_KEY, StopCast)
-	else
-		Events:UnregisterAll(CAST_KEY)
-		StopCast()
-	end
+	if not shown then Card.ForgetCast() end
 	if card then Events:AfterCombat(ApplyShown, SHOWN_KEY) end
 end

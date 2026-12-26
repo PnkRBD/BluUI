@@ -202,23 +202,6 @@ local function SeasonCurrencies()
 	return currencies
 end
 
-local bossNames = {}
-local function BossNames(mapID)
-	if bossNames[mapID] then return bossNames[mapID] end
-	local journalID = C_EncounterJournal.GetInstanceForGameMap(mapID)
-	if not journalID then return end
-
-	EJ_SelectInstance(journalID)
-	local bosses = {}
-	local name = EJ_GetEncounterInfoByIndex(1, journalID)
-	while name do
-		table.insert(bosses, name)
-		name = EJ_GetEncounterInfoByIndex(#bosses + 1, journalID)
-	end
-	bossNames[mapID] = bosses
-	return bosses
-end
-
 local function ScoreProfile()
 	return RaiderIO and RaiderIO.GetProfile('player')
 end
@@ -237,7 +220,7 @@ local function ScoredRaid()
 	for _, entry in ipairs(raids.progress) do
 		local source = entry.raid
 		if current[source] and (not raid or raid.mapID == source.mapId) then
-			raid = raid or { name = source.name, mapID = source.mapId, bossCount = source.bossCount, bosses = BossNames(source.mapId), kills = {} }
+			raid = raid or { name = source.name, mapID = source.mapId, bossCount = source.bossCount, bosses = BUI.Tools.BossNames(source.mapId), kills = {} }
 			-- it's their table, don't write in it
 			raid.kills[entry.difficulty] = CopyTable(entry.killsPerBoss)
 		end

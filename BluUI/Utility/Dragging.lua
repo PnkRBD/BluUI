@@ -205,6 +205,14 @@ function Dragging.MakeDraggable(frame, options)
 	frame:RefreshDragState()
 end
 
+-- buttons cover the window under them, so they hand drags and right clicks to it
+function Dragging.PassTo(button, window)
+	button:RegisterForDrag('LeftButton')
+	for _, script in ipairs({ 'OnDragStart', 'OnDragStop', 'OnMouseUp' }) do
+		button:SetScript(script, function(_, ...) window:GetScript(script)(window, ...) end)
+	end
+end
+
 function Dragging.Release(frame)
 	for _, script in ipairs({ 'OnDragStart', 'OnDragStop', 'OnMouseDown', 'OnMouseUp', 'OnUpdate' }) do frame:SetScript(script, nil) end
 	frame:SetMovable(false)
