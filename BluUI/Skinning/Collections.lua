@@ -120,6 +120,15 @@ local function SkinHeirloom(journal, button)
 	RefreshPaging(journal)
 end
 
+local function HeirloomHeading(heading)
+	FadeRegions(heading)
+	Skin.TipFont(heading.text, 'title', 1.2)
+end
+
+local function SkinHeirloomHeadings(journal)
+	for _, heading in ipairs(journal.heirloomHeaderFrames) do Once(heading, HeirloomHeading) end
+end
+
 local function EachToy(Act)
 	for index = 1, TOY_COUNT do Act(ToyBox.iconsFrame['spellButton' .. index]) end
 end
@@ -163,6 +172,7 @@ local function SkinHeirlooms(journal)
 	Dropdown(journal.ClassDropdown)
 	Panel(journal.iconsFrame)
 	Paging(journal.PagingFrame)
+	SkinHeirloomHeadings(journal)
 end
 
 local function SkinWardrobe(wardrobe)
@@ -217,6 +227,7 @@ context.Window('CollectionsJournal', {
 		Hook('PetJournal_InitPetButton', SkinPet)
 		Hook('ToySpellButton_UpdateButton', SkinToy)
 		Hook(HeirloomsJournal, 'UpdateButton', SkinHeirloom)
+		Hook(HeirloomsJournal, 'LayoutCurrentPage', SkinHeirloomHeadings)
 		Hook(WardrobeCollectionFrame.ItemsCollectionFrame, 'UpdateItems', RefreshPaging)
 		Hook(WardrobeSetsScrollFrameButtonMixin, 'Init', SkinSet)
 		Hook('PanelTemplates_UpdateTabs', function(frame)

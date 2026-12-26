@@ -58,8 +58,8 @@ local function SkinHeader(header)
 	header._buiDivider = header._buiDivider or context.Line(header, header.Border, false, 20, 0, 'OVERLAY')
 end
 
-local function SkinPages(book)
-	for _, element in book.PagedSpellsFrame:EnumerateFrames() do
+local function SkinPages(pages)
+	for _, element in pages:EnumerateFrames() do
 		if element.Button then
 			SkinSpell(element)
 		elseif element.Border then
@@ -95,7 +95,7 @@ local function SkinSpellBook(book)
 	context.SegmentTabs(book.CategoryTabSystem)
 	SkinSearch(book)
 	context.Paging(book.PagedSpellsFrame.PagingControls)
-	SkinPages(book)
+	SkinPages(book.PagedSpellsFrame)
 end
 
 local function SkinPoints(display)
@@ -242,17 +242,18 @@ context.Window('PlayerSpellsFrame', {
 		SkinLoadoutDialog(ClassTalentLoadoutEditDialog)
 		SkinHeroDialog(HeroTalentsSelectionDialog)
 	end,
-	show = function(frame)
-		Skin.RefreshTabSystem(frame.TabSystem)
-		SkinPages(frame.SpellBookFrame)
-	end,
+	show = function(frame) Skin.RefreshTabSystem(frame.TabSystem) end,
 	install = function(frame)
-		Hook(SpellBookItemMixin, 'UpdateVisuals', SkinSpell)
-		Hook(SpellBookItemMixin, 'OnIconEnter', OnSpellEnter)
-		Hook(SpellBookItemMixin, 'OnIconLeave', OnSpellLeave)
-		Hook(SpellBookItemMixin, 'OnIconMouseDown', OnSpellPressed)
-		Hook(SpellBookItemMixin, 'OnIconMouseUp', OnSpellPressed)
-		Hook(SpellBookHeaderMixin, 'Init', SkinHeader)
+		-- outfits are a copy of the spells, so they need their own hooks
+		for _, mixin in ipairs({ SpellBookItemMixin, SpellBookOutfitItemMixin }) do
+			Hook(mixin, 'UpdateVisuals', SkinSpell)
+			Hook(mixin, 'OnIconEnter', OnSpellEnter)
+			Hook(mixin, 'OnIconLeave', OnSpellLeave)
+			Hook(mixin, 'OnIconMouseDown', OnSpellPressed)
+			Hook(mixin, 'OnIconMouseUp', OnSpellPressed)
+		end
+		-- the headings can't be hooked, so go over the page every time it's drawn
+		Hook(frame.SpellBookFrame.PagedSpellsFrame, 'DisplayViewsForCurrentPage', SkinPages)
 		Hook(PvPTalentListButtonMixin, 'Update', SkinPvpTalent)
 		Hook(frame.SpecFrame, 'UpdateSpecFrame', SkinSpecs)
 		Hook(HeroTalentsSelectionDialog, 'ShowDialog', SkinHeroSpecs)
