@@ -1,6 +1,7 @@
 local _, BUI = ...
 
 local Auras = BUI.Auras
+local Engine = BUI.AuraEngine
 local Events = BUI.Events
 local Pixel = BUI.Pixel
 
@@ -10,10 +11,7 @@ Auras.HuntersMark = HuntersMark
 local EVENT_KEY = 'HuntersMark'
 local SPELL = 257284
 local WINDOW = { width = 420, height = 60 }
--- the container is 1 wide while the target has no mark and SLIDE wide once it does
-local SLIDE = 10000
-local EMPTY_WIDTH = 1
-local GAP = 2
+local TARGET = { 'target' }
 
 local EVENTS = {
 	'PLAYER_REGEN_DISABLED', 'PLAYER_REGEN_ENABLED', 'PLAYER_UPDATE_RESTING', 'ZONE_CHANGED_NEW_AREA',
@@ -22,9 +20,8 @@ local EVENTS = {
 
 local isHunter = select(2, UnitClass('player')) == 'HUNTER'
 
-local frame, clip, container
-local callout, text, icon, pulse
-local tracking, wantsTracking = false, false
+local frame, window
+local text, icon, pulse
 local targetDead
 
 local function GetDB() return BUI.GetDB().auras end
@@ -43,14 +40,14 @@ local function NeedsMark()
 end
 
 local function Update()
-	callout:SetShown(not GetDB().markLocked or NeedsMark())
+	window.callout:SetShown(not GetDB().markLocked or NeedsMark())
 end
 
 local UpdateSoon = BUI.Dispatcher.New(Update)
 
 local function OnTarget()
 	targetDead = UnitIsDeadOrGhost('target')
-	if tracking then container:UpdateAllAuras() end
+	if GetDB().markLocked then Engine.WatchMissing(window, TARGET) end
 	Update()
 end
 
@@ -61,60 +58,15 @@ local function OnTargetHealth()
 	UpdateSoon()
 end
 
-local function BindContainer()
-	if not container or tracking == wantsTracking then return end
-	tracking = wantsTracking
-	if tracking then
-		container:Show()
-		BUI.AuraEngine.BindUnit(container, 'target')
-	else
-		BUI.AuraEngine.BindUnit(container, nil)
-		container:Hide()
-	end
-end
-
-local function SetTracking(wanted)
-	wantsTracking = wanted
-	Events:AfterCombat(BindContainer, 'Auras.MarkBind')
-end
-
--- target auras can be secret, so we never ask. the mark makes the container
--- wide and that pushes the callout out of the window
-local function BuildContainer()
-	clip = CreateFrame('Frame', nil, frame)
-	clip:SetAllPoints()
-	clip:SetClipsChildren(true)
-	clip:EnableMouse(false)
-	clip._buiSkipMouseWalk = true
-
-	container = BUI.AuraEngine.NewContainer(clip, true, 1)
-	container:SetPoint('TOPRIGHT', clip, 'TOPLEFT', -GAP, 0)
-	container:SetFlowLayoutAnchorPoint('TOPLEFT')
-	container:EnableMouse(false)
-	container:SetUnit('target')
-	container:AddAuraGroup('markMissing', 'HARMFUL', {
-		maxFrameCount = 1,
-		candidateFilters = { includeSpellIDs = { [SPELL] = true } },
-		layout = { elementWidth = SLIDE, elementHeight = WINDOW.height },
-		initializeFrame = function(button)
-			button:SetAlpha(0)
-			button:EnableMouse(false)
-		end,
-	})
-	BUI.AuraEngine.BindUnit(container, nil)
-	container:Hide()
-end
-
 local function BuildCallout()
-	callout = CreateFrame('Frame', nil, clip, 'DisableUntrustedLayoutScriptsTemplate')
-	callout:SetSize(WINDOW.width, WINDOW.height)
-	callout:SetFrameLevel(clip:GetFrameLevel() + 5)
-	callout:EnableMouse(false)
+	window = Engine.NewMissingWindow(frame, SPELL, 'HARMFUL')
+	window:SetAllPoints()
+	window.callout:SetSize(WINDOW.width, WINDOW.height)
 
-	text = callout:CreateFontString(nil, 'OVERLAY')
+	text = window.callout:CreateFontString(nil, 'OVERLAY')
 	text:SetJustifyH('CENTER')
 
-	icon = callout:CreateTexture(nil, 'ARTWORK')
+	icon = window.callout:CreateTexture(nil, 'ARTWORK')
 	icon:SetTexture(C_Spell.GetSpellTexture(SPELL))
 	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
@@ -132,7 +84,6 @@ local function Build()
 	frame:SetFrameStrata('HIGH')
 	frame:SetFrameLevel(98)
 	frame:Hide()
-	BuildContainer()
 	BuildCallout()
 	BUI.Dragging.MakeAnchoredAlert(frame, {
 		settings = Place,
@@ -163,13 +114,6 @@ local function Style()
 		text:SetPoint('CENTER')
 	end
 	if db.markPulse and db.markShowIcon then pulse:Play() else pulse:Stop() end
-
-	callout:ClearAllPoints()
-	if db.markLocked then
-		callout:SetPoint('TOPLEFT', container, 'TOPLEFT', GAP + EMPTY_WIDTH, 0)
-	else
-		callout:SetPoint('TOPLEFT')
-	end
 end
 
 local function WatchEvents()
@@ -183,8 +127,8 @@ end
 
 function HuntersMark.Disable()
 	Events:UnregisterAll(EVENT_KEY)
-	SetTracking(false)
 	if not frame then return end
+	Engine.StopMissing(window)
 	frame:Hide()
 	pulse:Stop()
 end
@@ -205,8 +149,8 @@ function HuntersMark.Refresh()
 	BUI.Dragging.SetLocked(frame, db.markLocked)
 	WatchEvents()
 	frame:Show()
-	SetTracking(db.markLocked)
-	Update()
+	if not db.markLocked then Engine.StopMissing(window) end
+	OnTarget()
 end
 
 Auras.Add('markWarning', HuntersMark, { settings = 'auras', key = 'markLocked' })

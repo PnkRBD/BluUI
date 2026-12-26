@@ -181,9 +181,9 @@ local function TextAlert(board, alert)
 	alert.eye = UnlockEye
 	alert.position = { selfTag = alert.frame }
 	alert.build = function(db, Board, Refresh)
-		local page = Board(alert.title, 'What it shows and how it sounds.')
+		local page = Board(alert.title, alert.quiet and 'What it shows and when.' or 'What it shows and how it sounds.')
 		AddTextRow(page, db, alert)
-		AddSoundRow(page, db, alert)
+		if not alert.quiet then AddSoundRow(page, db, alert) end
 		if alert.extra then alert.extra(page, db, Refresh) end
 	end
 	Alert(board, alert)
@@ -575,8 +575,28 @@ local function Frost(Board)
 	})
 end
 
+local function AddBeaconSwitches(page, db, Refresh)
+	Switch(page, db, 'Only in combat', 'showOnlyInCombat', Refresh)
+	Switch(page, db, 'Only in a group', 'groupOnly', Refresh)
+	Switch(page, db, 'Hide in town', 'hideInTown', Refresh)
+end
+
 local function Holy(Board)
-	local board = Board('Holy', 'Reminders for Holy procs.')
+	local beacons = Board('Beacons', 'Reminders for a beacon that is on nobody. The eye on a row lets you drag it, right-click the text to lock it again.')
+	TextAlert(beacons, {
+		key = 'paladinBeaconOfLight', frame = 'BUI_PaladinBeaconOfLight', spell = 53563, quiet = true,
+		title = 'Beacon of Light',
+		description = 'Text while nobody in your group has your Beacon of Light',
+		extra = AddBeaconSwitches,
+	})
+	TextAlert(beacons, {
+		key = 'paladinBeaconOfFaith', frame = 'BUI_PaladinBeaconOfFaith', spell = 156910, quiet = true,
+		title = 'Beacon of Faith',
+		description = 'Text while nobody in your group has your Beacon of Faith, only with the talent',
+		extra = AddBeaconSwitches,
+	})
+
+	local board = Board('Procs', 'Reminders for Holy procs.')
 	TextAlert(board, {
 		key = 'paladinInfusionOfLight', frame = 'BUI_PaladinInfusionOfLight', spell = 54149, counted = true,
 		title = 'Infusion of Light',

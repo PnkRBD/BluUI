@@ -95,6 +95,8 @@ local GROUPS = {
 		{ key = 'paladinInfusionOfLight', name = 'Paladin Infusion of Light' },
 		{ key = 'paladinHandOfDivinity', name = 'Paladin Hand of Divinity' },
 		{ key = 'paladinEmpyreanLegacy', name = 'Paladin Empyrean Legacy' },
+		{ key = 'paladinBeaconOfLight', name = 'Paladin Beacon of Light' },
+		{ key = 'paladinBeaconOfFaith', name = 'Paladin Beacon of Faith' },
 	}},
 	{ header = 'Layout', sections = {
 		{ key = 'framePositions', name = 'Frame Positions' },

@@ -17,6 +17,10 @@ local NAMEPLATE_ONLY = 'INCLUDE_NAME_PLATE_ONLY'
 -- every set in a container gets this many places in the row
 local SET_SIZE = 100
 
+-- wider than any window we'd push something out of
+local SLIDE = 10000
+local LINK_GAP = 2
+
 local DISPEL_TYPES = { 'Magic', 'Curse', 'Disease', 'Poison', 'Bleed' }
 local DISPEL_KEYS = {
 	Magic = 'dispel_magic',
@@ -919,6 +923,69 @@ end
 function Engine.SyncAuraBarDriver(driver, wanted, spells, stamp, width, height, style, newBar, maxStacks)
 	driver.countFormat, driver.newBar, driver.maxStacks = '%d', newBar, maxStacks
 	SyncDriver(driver, DressBar, wanted, spells, stamp, width, height, style)
+end
+
+-- something that's up while none of the units have the aura. auras can be secret, so we never ask:
+-- a link is 1 wide until its unit has the aura, then it's SLIDE wide and pushes the callout out of the window
+function Engine.NewMissingWindow(parent, spellID, filter)
+	local window = CreateFrame('Frame', nil, parent)
+	window:SetClipsChildren(true)
+	window:EnableMouse(false)
+	window._buiSkipMouseWalk = true
+	window.spells, window.filter, window.links = { [spellID] = true }, filter, {}
+
+	window.callout = CreateFrame('Frame', nil, window, 'DisableUntrustedLayoutScriptsTemplate')
+	window.callout:SetFrameLevel(window:GetFrameLevel() + 5)
+	window.callout:EnableMouse(false)
+	return window
+end
+
+local function NewLink(window, index)
+	local link = Engine.NewContainer(window, false, 1)
+	link:SetFlowLayoutAnchorPoint('TOPLEFT')
+	link:EnableMouse(false)
+	-- the group goes first, Blizzard won't let it hang on another link without one
+	link:AddAuraGroup('missing', window.filter, {
+		maxFrameCount = 1,
+		candidateFilters = { includeSpellIDs = window.spells },
+		layout = { elementWidth = SLIDE, elementHeight = 1 },
+		initializeFrame = function(button)
+			button:SetAlpha(0)
+			button:EnableMouse(false)
+		end,
+	})
+	if index == 1 then
+		link:SetPoint('TOPRIGHT', window, 'TOPLEFT', -LINK_GAP, 0)
+	else
+		link:SetPoint('TOPRIGHT', window.links[index - 1], 'TOPLEFT')
+	end
+	window.links[index] = link
+	return link
+end
+
+local function DropLinks(window, first)
+	for index = first, #window.links do
+		window.links[index]:Hide()
+		Engine.BindUnit(window.links[index], nil)
+	end
+end
+
+function Engine.WatchMissing(window, units)
+	for index, unit in ipairs(units) do
+		local link = window.links[index] or NewLink(window, index)
+		link:Show()
+		Engine.RebindUnit(link, unit)
+	end
+	DropLinks(window, #units + 1)
+	window.callout:ClearAllPoints()
+	window.callout:SetPoint('TOPLEFT', window.links[#units], 'TOPLEFT', LINK_GAP + #units, 0)
+end
+
+-- the callout just stays put, for dragging it around
+function Engine.StopMissing(window)
+	DropLinks(window, 1)
+	window.callout:ClearAllPoints()
+	window.callout:SetPoint('TOPLEFT')
 end
 
 BUI.Events:Once('PLAYER_ENTERING_WORLD', 'AuraEngine.Hatch', function()
