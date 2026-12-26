@@ -32,8 +32,7 @@ local function WhenNamed(itemID, callback)
 end
 
 local function FullName(itemID)
-	local name, rank = C_Item.GetItemNameByID(itemID), Lookup.CraftedQuality(itemID)
-	return rank > 0 and ('%s (rank %d)'):format(name, rank) or name
+	return C_Item.GetItemNameByID(itemID) .. Lookup.RankMark(itemID)
 end
 
 local function Entry(itemID)

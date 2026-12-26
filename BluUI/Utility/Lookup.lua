@@ -57,6 +57,12 @@ function Lookup.CraftedQuality(itemID)
 	return info.quality, info.iconInventory
 end
 
+-- the same little mark the auction house puts behind a name
+function Lookup.RankMark(itemID)
+	local info = Lookup.CraftedQualityInfo(itemID)
+	return info and ' ' .. CreateAtlasMarkup(info.iconChat, 17, 15, 1, 0) or ''
+end
+
 local venomstones = {}
 
 local function IsVenomstone(itemID)
