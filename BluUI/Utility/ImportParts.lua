@@ -114,6 +114,11 @@ local function IsSame(left, right)
 	return tCompare(left, right, math.huge)
 end
 
+-- one part out of another profile, the rest of yours stays
+function ImportParts.CopyFrom(name, key)
+	BUI.GetDB()[key] = Filled(BUI.db.profiles[name][key], key)
+end
+
 -- every part of what somebody sent, and what in it isn't the same as in the profile it goes into
 function ImportParts.Compare(data, profile)
 	local function IsThere(section)

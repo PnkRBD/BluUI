@@ -20,7 +20,7 @@ local MENU_WIDTH = 150
 local SLIDER_WIDTH = 184
 
 -- more than three get too thin to see anything, the mouse wheel shows the rest
-local PREVIEW = { inset = 16, window = 164, most = 3, mostReal = 12, apart = 24, captionY = 17 }
+local PREVIEW = { inset = 16, window = 164, most = 3, mostReal = 12, apart = 24, captionY = 17, menu = 122 }
 -- same cottage as the cursor page
 local PREVIEW_ART = { atlas = 'housing-dashboard-bg-empty', top = 0.15, shade = 0.85 }
 
@@ -531,6 +531,13 @@ function Preview:Caption(count)
 	return 'Changing only ' .. ListName(picked)
 end
 
+-- a profile that never changed its meter has nothing saved
+local function CopySources()
+	return tFilter(Kit.SortedProfiles(), function(name)
+		return name ~= BUI.db:GetCurrentProfile() and BUI.db.profiles[name].damageMeter ~= nil
+	end, true)
+end
+
 -- right to left, only the ones that do something right now
 function Preview:PlaceButtons(count)
 	local pane = Pane()
@@ -538,6 +545,7 @@ function Preview:PlaceButtons(count)
 	local hasOwn = picked ~= nil and LOOK_PANES[pane] == true and Themes.HasOwn(picked)
 	local shown = {
 		{ self.back, picked ~= nil },
+		{ self.copy, not picked and #CopySources() > 0 },
 		{ self.remove, canAdd and picked ~= nil and count > 1 },
 		{ self.drop, hasOwn },
 		{ self.force, hasOwn },
@@ -676,6 +684,28 @@ local function DropOwnLook()
 	Kit.Repaint()
 end
 
+local function ConfirmCopy(name)
+	BUILib.Modals.Confirm({
+		parent = Kit.Window().frame,
+		title = 'Copy damage meter',
+		message = ('Replace your damage meter with the one from "%s"? Its windows and where they sit come along too.'):format(name),
+		confirmText = 'Copy',
+		cancelText = 'Cancel',
+		onConfirm = function()
+			DamageMeter.CopyFrom(name)
+			Kit.RebuildPage()
+		end,
+	})
+end
+
+local function CopyItems()
+	local items = {}
+	for index, name in ipairs(CopySources()) do
+		items[index] = { text = name, callback = function() ConfirmCopy(name) end }
+	end
+	return items
+end
+
 local function BuildPreview(card, ui)
 	local stage = CreateFrame('Frame', nil, card)
 	stage:SetAllPoints()
@@ -687,6 +717,9 @@ local function BuildPreview(card, ui)
 	preview.caption = ui.Shadowed(stage, '', 12)
 	preview.caption:SetPoint('TOPLEFT', PREVIEW.inset, -PREVIEW.captionY)
 	preview.back = ui.Button(stage, 'Back to all', 'control', function() preview:Pick() end)
+	preview.copy = ui.Dropdown(stage, PREVIEW.menu, CopyItems)
+	preview.copy.label:SetText('Copy from...')
+	Layout.RowTip(preview.copy, 'Another profile, all of its damage meter settings. It asks first')
 	preview.remove = ui.Button(stage, 'Remove', 'control', RemoveWindow)
 	preview.drop = ui.Button(stage, 'Same as the rest', 'control', DropOwnLook)
 	preview.force = ui.Button(stage, 'Use on all windows', 'control', UseEverywhere)

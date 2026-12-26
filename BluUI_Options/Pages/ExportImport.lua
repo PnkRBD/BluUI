@@ -1,7 +1,7 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
 local Kit = BUI.OptionsKit
-local SpecProfiles = BUI.SpecProfiles
+local SpecProfiles, SortedProfiles = BUI.SpecProfiles, Kit.SortedProfiles
 local Controls, Layout, Modals, Toast = BUILib.Controls, BUILib.Layout, BUILib.Modals, BUILib.Toast
 
 local CHARACTERS_SHOWN = 8
@@ -33,12 +33,6 @@ end
 
 local function Plural(count, noun)
 	return count .. ' ' .. noun .. (count == 1 and '' or 's')
-end
-
-local function SortedProfiles()
-	local names = BUI.db:GetProfiles()
-	table.sort(names, function(first, second) return first:lower() < second:lower() end)
-	return names
 end
 
 local function MoveEveryone(oldName, newName)

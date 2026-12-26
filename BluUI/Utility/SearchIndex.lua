@@ -321,7 +321,7 @@ local ENTRIES = {
 	{ label = 'Export', page = 'exportimport', tab = 2, panel = 'Export', keywords = 'export profile share string copy' },
 	{ label = 'Import', page = 'exportimport', tab = 2, panel = 'Import', keywords = 'import profile share string paste' },
 	{ label = 'Marker bar', page = 'settings', tab = 10, panel = 'Marker bar', keywords = 'raid target markers marker bar icon size spacing only in a group tooltips fade opacity position anchor countdown pull timer' },
-	{ label = 'Theme', page = 'damagemeter', tab = 1, panel = 'Look', keywords = 'damage meter dps look opacity transparent see-through thin lines full bars ember border background color own look per window force copy same on all windows' },
+	{ label = 'Theme', page = 'damagemeter', tab = 1, panel = 'Look', keywords = 'damage meter dps look opacity transparent see-through thin lines full bars ember border background color own look per window force copy same on all windows from another profile' },
 	{ label = 'Picture', page = 'damagemeter', tab = 1, panel = 'Look', keywords = 'damage meter dps background picture art wallpaper opacity' },
 	{ label = 'Title bar', page = 'damagemeter', tab = 2, panel = 'Title bar', keywords = 'damage meter dps title header height bottom color text size fight time clock' },
 	{ label = 'Buttons', page = 'damagemeter', tab = 2, panel = 'Title bar', keywords = 'damage meter dps title buttons icons size lock clear pick a fight options' },

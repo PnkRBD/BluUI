@@ -403,5 +403,13 @@ function DamageMeter.Refresh()
 	Draw()
 end
 
+-- not the saved runs, those are your character's
+function DamageMeter.CopyFrom(name)
+	DamageMeter.DropStretches()
+	DamageMeter.ForgetSides()
+	BUI.ImportParts.CopyFrom(name, 'damageMeter')
+	DamageMeter.Refresh()
+end
+
 Events:OnLogin('DamageMeter', DamageMeter.Refresh)
 BUI.RegisterModuleControl('damageMeter', DamageMeter.Refresh)

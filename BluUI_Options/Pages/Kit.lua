@@ -413,6 +413,12 @@ function Kit.ClearRows(board)
 	wipe(board.rows)
 end
 
+function Kit.SortedProfiles()
+	local names = BUI.db:GetProfiles()
+	table.sort(names, function(first, second) return first:lower() < second:lower() end)
+	return names
+end
+
 -- how many characters are on a profile, and if you are one of them
 function Kit.ProfileUsers(name)
 	local count = 0
