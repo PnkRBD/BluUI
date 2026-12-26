@@ -10,7 +10,6 @@ local DIALOG = { width = 660, height = 720, padding = 24, listTop = 76, listBott
 local READOUT = { gap = 16, arrow = 10, arrowGap = 8 }
 local GATE = { padding = 24, bleed = 8 }
 local STEP_GAP = 0.3
-local CELEBRATIONS = { { value = 'confetti', text = 'Confetti' }, { value = 'weapon', text = 'Your weapon' } }
 
 local BOARDS = {
 	combat = {
@@ -219,28 +218,6 @@ local function SettingBoard(ui, parent, width, spec)
 		if #spec.headers > 1 then board:AddCaption(header) end
 		for _, item in ipairs(SettingsUnder(header)) do AddSetting(ui, board, item) end
 	end
-	return board
-end
-
-local function CelebrationBoard(ui, parent, width)
-	local settings = BUI.GetDB().celebrations
-	local board = ui.Board(parent, width, {
-		compact = true,
-		title = 'Celebrations',
-		description = 'Confetti, or the weapon in your hands coming down, when something goes right.',
-	})
-	board:AddTools('Style', 'Your weapon also shows your time, deaths and the rating you gained', {
-		Kit.Menu(settings, 'style', CELEBRATIONS),
-		{ icon = 'play', tooltip = 'Play it now', onClick = BUI.Celebrations.Try },
-	})
-
-	local function AddSwitch(label, sub, key)
-		board:AddSwitchRow(label, sub, function() return settings[key] end, function(value) settings[key] = value end)
-	end
-
-	AddSwitch('Timed keys', 'When you finish a Mythic+ key in time', 'timedKey')
-	AddSwitch('Raid bosses', 'When your raid kills a boss', 'raidBoss')
-	AddSwitch('Dungeon bosses', 'When your group kills a dungeon boss, keys included', 'dungeonBoss')
 	return board
 end
 
@@ -726,7 +703,6 @@ end
 
 -- the Settings page puts these in its list
 BUI.QualityOfLife = {
-	celebrations = Pane(CelebrationBoard),
 	graphics = Pane(GraphicsBoard),
 	danger = Pane(DangerBoard),
 }

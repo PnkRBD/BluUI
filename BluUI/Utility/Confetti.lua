@@ -20,8 +20,6 @@ local COLORS = {
 	{ 0.35, 0.62, 1 }, { 1, 1, 1 }, { 0.95, 0.5, 0.85 },
 }
 
-local screenHost
-
 local function Between(low, high)
 	return low + math.random() * (high - low)
 end
@@ -182,18 +180,4 @@ function Confetti.Burst(host)
 	layer.clock, layer.shot, layer.dropped = 0, 0, 0
 	layer:SetScript('OnUpdate', ThrowMore)
 	layer:Show()
-end
-
-function Confetti.IsOnScreen()
-	return screenHost ~= nil and screenHost.confettiLayer:IsShown()
-end
-
-function Confetti.BurstOnScreen()
-	if not screenHost then
-		screenHost = CreateFrame('Frame', 'BUI_Confetti', UIParent)
-		screenHost:SetAllPoints(UIParent)
-		screenHost:SetFrameStrata('FULLSCREEN_DIALOG')
-		screenHost:EnableMouse(false)
-	end
-	Confetti.Burst(screenHost)
 end

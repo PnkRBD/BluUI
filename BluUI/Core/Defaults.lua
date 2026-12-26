@@ -297,7 +297,6 @@ BUI.Defaults = {
 		datatextGold = {},
 	},
 	profile = {
-		celebrations = { style = 'confetti', timedKey = false, raidBoss = false, dungeonBoss = false },
 		dashboardPage = { startPage = 1, painting = 'dungeons', greeting = true },
 		general = {
 			useClassColorTheme = true,

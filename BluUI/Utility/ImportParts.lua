@@ -58,7 +58,6 @@ local PARTS = {
 		{ key = 'mythicLoot', name = 'Mythic+ Loot' },
 		{ key = 'automation', name = 'Automation' },
 		{ key = 'combatLogging', name = 'Combat Logging' },
-		{ key = 'celebrations', name = 'Celebrations' },
 	}},
 	{ name = 'Combat', sections = {
 		{ key = 'damageMeter', name = 'Damage Meter' },

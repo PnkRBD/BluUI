@@ -264,28 +264,21 @@ function Card.Build(onClose)
 	return card
 end
 
-local function PaintingOf(instanceMapID)
-	for mapID, painting in pairs(BUI.PortalData.paintings) do
-		if select(6, C_ChallengeMode.GetMapUIInfo(mapID)) == instanceMapID then return painting end
-	end
-	return BUI.PortalData.raidPaintings[instanceMapID]
-end
-
 -- whatever has no painting yet uses its journal picture
-local function PictureFor(mapID, instanceMapID)
+local function PictureFor(mapID)
+	-- not every group is for a key
+	if not mapID then return end
 	local painting = BUI.PortalData.paintings[mapID]
-	if mapID then instanceMapID = select(6, C_ChallengeMode.GetMapUIInfo(mapID)) end
-	if instanceMapID and not painting then painting = PaintingOf(instanceMapID) end
 	if painting then
 		return painting.file, { right = 1, top = painting.top, bottom = painting.bottom, shape = SCREEN_SHAPE / (painting.bottom - painting.top) }
 	end
+	local instanceMapID = select(6, C_ChallengeMode.GetMapUIInfo(mapID))
 	local journalID = instanceMapID and C_EncounterJournal.GetInstanceForGameMap(instanceMapID)
 	if journalID then return select(5, EJ_GetInstanceInfo(journalID)), JOURNAL end
 end
 
--- outside a key there's no Mythic+ ID, just the instance you're in
-function Card.PaintPicture(picture, shape, mapID, instanceMapID)
-	local file, crop = PictureFor(mapID, instanceMapID)
+function Card.PaintPicture(picture, shape, mapID)
+	local file, crop = PictureFor(mapID)
 	picture:SetShown(file ~= nil)
 	if not file then return end
 
