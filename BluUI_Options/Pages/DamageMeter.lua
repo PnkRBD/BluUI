@@ -194,7 +194,11 @@ local function TitleGroups(ui, parent, width)
 	board:AddTools('Title bar', 'How high it is, where it sits and its text', {
 		LookColor('Title bar color', 'titleColor', { disabled = HasChatLook }),
 		Size('Title bar', { TitleHeightOption() }),
-		Letters('Title bar', { LookRange('Text size', 'titleSize', 8, 16), LookColor('Text color', 'titleTextColor') }),
+		Letters('Title bar', {
+			LookRange('Text size', 'titleSize', 8, 16),
+			LookColor('Text color', 'titleTextColor'),
+			LookColor('Fight time color', 'timeColor'),
+		}),
 		Cog('Title bar', { LookOption('At the bottom', 'titleBottom'), LookOption('Fight time', 'showTime') }),
 	}, Apply)
 	board:AddTools('Buttons', 'They show when you point at the window', {
@@ -280,10 +284,12 @@ local function TextGroups(ui, parent, width)
 		Cog('Names', { LookOption('Class color', 'classNames'), LookOption('Rank number', 'ranks'), LookOption('Realm names', 'realms') }),
 	}, Apply)
 	board:AddTools('Numbers', 'The main one is what the list is sorted by', {
-		LookColor('Main number color', 'numberColor'),
-		LookColor('Other numbers color', 'smallNumberColor'),
+		LookColor('Main number color', 'numberColor', { disabled = function() return look.classNumber end }),
+		LookColor('Other numbers color', 'smallNumberColor', { disabled = function() return look.classSmallNumbers end }),
 		Letters('Numbers', { LookFollows('Text size', 'numberSize', 'textSize', 8, 18) }),
 		Cog('Numbers', {
+			LookOption('Main number in class color', 'classNumber'),
+			LookOption('Other numbers in class color', 'classSmallNumbers'),
 			LookOption('Total', 'showAmount'),
 			LookOption('Per second', 'showRate'),
 			LookOption('Percent', 'showShare', { tip = 'Shows once the fight is over' }),

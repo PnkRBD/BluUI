@@ -216,7 +216,7 @@ end
 function Window:PlaceRowColumns(row, kindName)
 	local settings = self:Settings()
 	local kind, behind = Fights.KINDS[kindName], Themes.Of(settings).behind
-	local shown = ShownColumns(kind, settings)
+	local shown = ShownColumns(kind, settings, self:Span())
 	row.columns = shown
 	local used, numberSize = 0, NumberSize(settings)
 	for _, column in ipairs(COLUMNS) do
@@ -234,16 +234,14 @@ function Window:PlaceRowColumns(row, kindName)
 	PlaceText(row, row.name, 'RIGHT', -used - 4, behind)
 	if kind.times then SplitRow(row, -numberSize * 2, behind) end
 
-	-- the number it sorts by is the bright one, unless it's the only one
-	local bright, dim = row.amount, row.rate
-	if (kind.byRate and shown.rate) or not shown.amount then bright, dim = dim, bright end
-	bright:SetTextColor(unpack(settings.numberColor))
-	dim:SetTextColor(unpack(settings.smallNumberColor))
-	row.share:SetTextColor(unpack(settings.smallNumberColor))
+	-- the number it sorts by is the main one, unless it's the only one
+	row.main, row.other = row.amount, row.rate
+	if (kind.byRate and shown.rate) or not shown.amount then row.main, row.other = row.rate, row.amount end
+	row.isPainted = false
 end
 
 function Window:PlaceColumns(kind)
-	self.placedKind = kind
+	self.placedKind, self.placedSpan = kind, self:Span()
 	for _, row in ipairs(self.rows) do self:PlaceRowColumns(row, kind) end
 end
 
@@ -295,17 +293,28 @@ function DamageMeter.PaintFill(row, settings, class, isMe)
 	PaintBar(row, settings, nil, unpack(settings.barColor, 1, 3))
 end
 
+local function ColorText(text, classColor, own)
+	if classColor then
+		text:SetTextColor(classColor:GetRGB())
+	else
+		text:SetTextColor(unpack(own))
+	end
+end
+
+-- the total bar is everyone, so it has no class color
+local function PaintWords(row, settings, color)
+	ColorText(row.name, settings.classNames and color, settings.nameColor)
+	ColorText(row.main, settings.classNumber and color, settings.numberColor)
+	ColorText(row.other, settings.classSmallNumbers and color, settings.smallNumberColor)
+	ColorText(row.share, settings.classSmallNumbers and color, settings.smallNumberColor)
+end
+
 -- mostly the same class as last time, so there's nothing to paint
 local function PaintRow(row, settings, class, isMe)
 	if row.isPainted and row.paintedClass == class and row.paintedMe == isMe then return end
 	row.isPainted, row.paintedClass, row.paintedMe = true, class, isMe
-	local color = ClassColor(class)
 	DamageMeter.PaintFill(row, settings, class, isMe)
-	if settings.classNames then
-		row.name:SetTextColor(color:GetRGB())
-	else
-		row.name:SetTextColor(unpack(settings.nameColor))
-	end
+	PaintWords(row, settings, ClassColor(class))
 end
 
 local function ShowName(row, settings, rank, name)
@@ -358,7 +367,7 @@ function Window:FillTotal(row, amount, rate)
 	Write(row.rate, rate and Fights.Short(rate, settings.longNumbers) or '')
 	Write(row.share, '')
 	PaintBar(row, settings, settings.totalOpacity, unpack(settings.totalColor, 1, 3))
-	row.name:SetTextColor(unpack(settings.nameColor))
+	PaintWords(row, settings)
 	row.line:SetMinMaxValues(0, 1)
 	row.line:SetValue(1)
 	row:Show()
