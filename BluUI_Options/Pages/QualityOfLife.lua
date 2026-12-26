@@ -184,7 +184,7 @@ local function AddMovable(board, item)
 	local settings = BUI.GetDB()[item.db]
 	board:AddTools(item.label, item.sub, {
 		BUI.PositionTool(settings, { noCenter = true, noAnchor = true }),
-		Kit.Toggle(settings, nil, 'showAnchor', { icon = 'eye', tooltip = 'Unlock to drag it' }),
+		Kit.Toggle(settings, nil, 'showAnchor', { icon = 'eye', tooltip = 'Unlock to drag it', onChange = item.onChange }),
 		Kit.Toggle(settings, nil, item.key),
 	}, item.onChange)
 	BUI.OnModuleChange(item.db, Kit.Repaint)

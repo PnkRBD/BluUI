@@ -102,7 +102,7 @@ end
 
 local function UpdateIndicator()
 	local settings = Settings()
-	local shown = settings.showAnchor or settings.showIndicator and LoggingCombat()
+	local shown = settings.showAnchor or settings.showIndicator and C_ChatInfo.IsLoggingCombat()
 	if shown and not indicator then
 		BuildIndicator()
 		StyleIndicator()
@@ -126,7 +126,7 @@ local function StartLog(saved, logging)
 end
 
 local function StopLog(saved, logging)
-	if saved.startedCombatLog and logging ~= false then
+	if saved.startedCombatLog and logging then
 		LoggingCombat(false)
 		Announce(false)
 	end
@@ -134,8 +134,8 @@ local function StopLog(saved, logging)
 end
 
 local function ApplyLogging()
-	-- saved, the log keeps running through a reload. nil when you ask too fast
-	local saved, logging = BUI.db.global, LoggingCombat()
+	-- saved, the log keeps running through a reload. LoggingCombat() goes quiet when you ask too often
+	local saved, logging = BUI.db.global, C_ChatInfo.IsLoggingCombat()
 	if Settings().enabled and WantsLog() then
 		StartLog(saved, logging)
 	else
