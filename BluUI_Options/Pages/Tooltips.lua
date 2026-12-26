@@ -65,7 +65,8 @@ local PLACES = {
 local SAMPLES = { 'player', 'npc', 'item' }
 local SAMPLE_NAMES = { player = 'Player', npc = 'NPC', item = 'Items and spells' }
 local LEGENDARY = Enum.ItemQuality.Legendary
-local SULFURAS_ID = 17182
+-- legendary and it stacks, so it shows everything
+local SPLINTER = { name = 'Splinter of Atiesh', id = 22726, maxStack = 40 }
 local INVINCIBLE_ID = 363
 local SAMPLE_SCORE = 2914
 -- a guard from the other side, so the name is red and there is a faction to color
@@ -178,7 +179,12 @@ local function ContentGroups(ui, parent, width)
 	end
 	if picked == 'player' then Add('Players', PlayerRows(settings)) end
 	if picked ~= 'item' then Add('Players and NPCs', UnitRows(settings)) end
-	Add('NPCs, items and spells', { { Toggle(settings, 'Show IDs', 'showIDs') } })
+	Add('NPCs, items and spells', {
+		{
+			Toggle(settings, 'Show IDs', 'showIDs'),
+			Toggle(settings, 'Max stack', 'showMaxStack', { tip = 'How many of an item fit in one bag slot' }),
+		},
+	})
 	return groups
 end
 
@@ -359,11 +365,11 @@ end
 local function ItemSample(settings)
 	local quality = ITEM_QUALITY_COLORS[LEGENDARY]
 	local lines = CreateFromMixins(Lines)
-	lines:Add(Colored('Sulfuras, Hand of Ragnaros', { quality.r, quality.g, quality.b }), nil, 'titleSize')
-	lines:Add('Two-Hand', 'Mace')
-	lines:Add(Colored('Hurls a fiery ball', { 0, 1, 0 }))
+	lines:Add(Colored(SPLINTER.name, { quality.r, quality.g, quality.b }), nil, 'titleSize')
+	lines:Add('Soulbound')
 	lines:Add('Small print', nil, 'smallSize')
-	if settings.showIDs then lines:AddPair('Item ID', tostring(SULFURAS_ID)) end
+	if settings.showMaxStack then lines:AddPair('Max stack', tostring(SPLINTER.maxStack)) end
+	if settings.showIDs then lines:AddPair('Item ID', tostring(SPLINTER.id)) end
 	return { lines = lines, border = settings.qualityBorder and quality or nil }
 end
 
@@ -382,6 +388,7 @@ local EVERYTHING = {
 	showTargetedBy = true,
 	showMount = true,
 	showMythicScore = true,
+	showMaxStack = true,
 	showIDs = true,
 }
 

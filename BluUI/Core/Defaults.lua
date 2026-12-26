@@ -625,6 +625,7 @@ BUI.Defaults = {
 				classBorder = true,
 				healthText = 'name',
 				showIDs = true,
+				showMaxStack = true,
 				showTarget = true,
 				showTargetedBy = true,
 				showRole = true,

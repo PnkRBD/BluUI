@@ -240,6 +240,14 @@ function Tooltip.AddID(tooltip, data)
 	AddPair(tooltip, label, tostring(id))
 end
 
+function Tooltip.AddMaxStack(tooltip, data)
+	if not Settings().showMaxStack or IsSecret(data.type) or data.type ~= DataType.Item then return end
+	if IsSecret(data.id) or not data.id then return end
+	local most = C_Item.GetItemMaxStackSizeByID(data.id)
+	-- nobody needs a 1 on their sword
+	if most and most > 1 then AddPair(tooltip, 'Max stack', tostring(most)) end
+end
+
 function Unit.Token(data)
 	if IsSecret(data.type) or data.type ~= DataType.Unit then return nil end
 	if IsSecret(data.guid) or not data.guid then return nil end
@@ -722,6 +730,7 @@ function Tooltip.OnData(tooltip, data)
 	SetTint(tooltip, ContentColor(data))
 	Tooltip.AddHealth(tooltip, data)
 	if tooltip == GameTooltip then Unit.Decorate(data) end
+	Tooltip.AddMaxStack(tooltip, data)
 	Tooltip.AddID(tooltip, data)
 	if tooltip == GameTooltip then Place.Beside() end
 end
