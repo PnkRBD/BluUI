@@ -685,10 +685,12 @@ local function DropOwnLook()
 end
 
 local function ConfirmCopy(name)
+	local isMirrored = Settings().followChat == 'mirror'
+	local windows = isMirrored and 'come along too and stay mirrored to your chat' or 'and where they sit come along too'
 	BUILib.Modals.Confirm({
 		parent = Kit.Window().frame,
 		title = 'Copy damage meter',
-		message = ('Replace your damage meter with the one from "%s"? Its windows and where they sit come along too.'):format(name),
+		message = ('Replace your damage meter with the one from "%s"? Its windows %s.'):format(name, windows),
 		confirmText = 'Copy',
 		cancelText = 'Cancel',
 		onConfirm = function()

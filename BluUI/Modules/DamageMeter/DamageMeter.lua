@@ -403,11 +403,13 @@ function DamageMeter.Refresh()
 	Draw()
 end
 
--- not the saved runs, those are your character's
+-- not the saved runs, those are your character's. mirrored is about your chat, so that stays too
 function DamageMeter.CopyFrom(name)
+	local isMirrored = Settings().followChat == 'mirror'
 	DamageMeter.DropStretches()
 	DamageMeter.ForgetSides()
 	BUI.ImportParts.CopyFrom(name, 'damageMeter')
+	if isMirrored then Settings().followChat = 'mirror' end
 	DamageMeter.Refresh()
 end
 
