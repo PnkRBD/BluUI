@@ -257,6 +257,7 @@ function Runs.FightEnded()
 	CopyLate()
 end
 
+-- newest first like the runs, the short ones go when there's too many
 local function TakePulls(runID)
 	local pulls = Pulls()
 	Runs.ForgetPulls()

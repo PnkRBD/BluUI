@@ -180,23 +180,25 @@ function Window:FightChoice(fight)
 	}
 end
 
+-- these come newest first, the list goes down to now
 function Window:PastChoices()
-	local choices = {}
-	for index, fight in ipairs(Fights.Past()) do choices[index] = self:FightChoice(fight) end
+	local choices, fights = {}, Fights.Past()
+	for index = #fights, 1, -1 do table.insert(choices, self:FightChoice(fights[index])) end
 	return choices
 end
 
 -- the run you're on has its pulls under it
 function Window:RunChoices()
-	local choices = {}
-	for _, run in ipairs(Runs.List()) do
+	local choices, runs = {}, Runs.List()
+	for index = #runs, 1, -1 do
+		local run = runs[index]
 		local choice = self:FightChoice(run)
 		table.insert(choices, choice)
 		local pulls = run.pulls or {}
 		choice.staysOpen = #pulls > 0
 		if Runs.Holds(run, self:Span()) then
-			for _, pull in ipairs(pulls) do
-				local pullChoice = self:FightChoice(pull)
+			for position = #pulls, 1, -1 do
+				local pullChoice = self:FightChoice(pulls[position])
 				pullChoice.indent = PULL_INDENT
 				table.insert(choices, pullChoice)
 			end
@@ -215,8 +217,8 @@ function Window:FillFights()
 			Pick = function() self:ShowSpan(span) end,
 		}
 	end
-	local groups = { live }
-	for _, choices in ipairs({ self:RunChoices(), self:PastChoices() }) do
+	local groups = {}
+	for _, choices in ipairs({ self:RunChoices(), self:PastChoices(), live }) do
 		if #choices > 0 then table.insert(groups, choices) end
 	end
 	PaintSwitch(self, false)
