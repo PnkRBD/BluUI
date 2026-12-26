@@ -335,10 +335,10 @@ end
 -- how many characters are on a profile, and if you are one of them
 function Kit.ProfileUsers(name)
 	local count = 0
-	for _, used in pairs(BUI.db.sv.profileKeys) do
-		if used == name then count = count + 1 end
+	for character in pairs(BUI.db.sv.profileKeys) do
+		if BUI.SpecProfiles.Uses(character, name) then count = count + 1 end
 	end
-	return count, BUI.db.sv.profileKeys[BUI.db.keys.char] == name
+	return count, BUI.SpecProfiles.Uses(BUI.db.keys.char, name)
 end
 
 -- fills a box with text you can scroll, for the long strings

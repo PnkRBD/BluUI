@@ -1,9 +1,14 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
 local Kit = BUI.OptionsKit
+local SpecProfiles = BUI.SpecProfiles
 local Controls, Layout, Modals, Toast = BUILib.Controls, BUILib.Layout, BUILib.Modals, BUILib.Toast
 
-local PROFILE_COLUMN = 344
+local CHARACTERS_SHOWN = 8
+local COUNT = { x = 200, gap = 10 }
+local REALM = { gap = 8, alpha = 0.8 }
+-- true and not a word, somebody will name a profile that
+local BY_SPEC = true
 local TRANSFER = { pad = 24, headerGap = 8, cardGap = 20, cardPad = 16, box = 150, inset = 10, gap = 10, button = 30 }
 
 local RAIL_GROUPS = {
@@ -12,10 +17,11 @@ local RAIL_GROUPS = {
 		{ id = 'transfer', label = 'Export and import', icon = 'copy' },
 		{ id = 'addons', label = 'Addons', icon = 'modules5' },
 	} },
-	{ title = 'Automation', items = {
-		{ id = 'specs', label = 'Spec profiles', icon = 'shuffle' },
-	} },
 }
+
+local isShowingAll = false
+-- the one that just went on by spec, its box opens by itself
+local justSplit
 
 local function Notify(title, message)
 	Toast.Success(title, message, { style = 'bar', parent = Kit.Window().frame })
@@ -29,41 +35,18 @@ local function Plural(count, noun)
 	return count .. ' ' .. noun .. (count == 1 and '' or 's')
 end
 
-local function UsageText(name)
-	local count, isMine = Kit.ProfileUsers(name)
-	if isMine and count == 1 then return 'This character only' end
-	if isMine then return 'This character and ' .. Plural(count - 1, 'other') end
-	if count == 0 then return 'Not used by any character' end
-	return 'Used by ' .. Plural(count, 'character')
-end
-
--- nil when no spec is on it
-local function SpecsUsing(name)
-	local SpecProfiles = BUI.SpecProfiles
-	if not SpecProfiles.IsEnabled() then return nil end
-	local specs = {}
-	for _, spec in ipairs(SpecProfiles.GetPlayerSpecs()) do
-		if SpecProfiles.GetProfileForSpec(spec.id) == name then table.insert(specs, spec.name) end
-	end
-	return specs[1] and table.concat(specs, ', ')
-end
-
-local function DescribeProfile(name)
-	local specs = SpecsUsing(name)
-	return UsageText(name) .. (specs and ', paired with ' .. specs or '')
-end
-
 local function SortedProfiles()
-	local names = {}
-	for _, name in ipairs(BUI.db:GetProfiles()) do table.insert(names, name) end
+	local names = BUI.db:GetProfiles()
 	table.sort(names, function(first, second) return first:lower() < second:lower() end)
 	return names
 end
 
--- the other characters keep their own list, no new name means they forget it
-local function ReplaceName(oldName, newName)
-	local global = BUI.db.global
+local function MoveEveryone(oldName, newName)
+	local global, profileKeys = BUI.db.global, BUI.db.sv.profileKeys
 	if global.defaultProfile == oldName then global.defaultProfile = newName end
+	for character, name in pairs(profileKeys) do
+		if name == oldName then profileKeys[character] = newName end
+	end
 	for _, character in pairs(BUI.db.sv.char) do
 		local specProfiles = character.specProfiles
 		for specID, name in pairs(specProfiles and specProfiles.map or {}) do
@@ -72,27 +55,7 @@ local function ReplaceName(oldName, newName)
 	end
 end
 
-local function SwitchTo(name)
-	BUI.db:SetProfile(name)
-	Notify('Now using "' .. name .. '"', DescribeProfile(name))
-end
-
-local function RequestSwitch(name)
-	if name == BUI.db:GetCurrentProfile() then return end
-	if not BUI.SpecProfiles.IsEnabled() then
-		SwitchTo(name)
-		return
-	end
-	Modals.Confirm({
-		title = 'Spec Profiles Are On',
-		message = 'This character picks its profile from your specialization.\n\nSwitching to "' .. name
-			.. '" works now, but the next spec change will override it.',
-		confirmText = 'Switch Anyway',
-		onConfirm = function() SwitchTo(name) end,
-	})
-end
-
-local function CreateProfile(name, copyFrom, isSwitching)
+local function CreateProfile(name, copyFrom)
 	local previous = BUI.db:GetCurrentProfile()
 	BUI._suppressProfileCallback = true
 	BUI.db:SetProfile(name)
@@ -102,27 +65,21 @@ local function CreateProfile(name, copyFrom, isSwitching)
 		BUI.ExportImport.ApplyDefaultProfile(BUI.GetDB())
 	end
 	BUI.MigrateProfile(BUI.GetDB())
-	if not isSwitching then BUI.db:SetProfile(previous) end
+	BUI.db:SetProfile(previous)
 	BUI._suppressProfileCallback = nil
 	BUI.ExportImport.RefreshAllModules()
+	Notify('Created "' .. name .. '"', 'Pick it next to a character to use it')
 end
 
 local function RenameProfile(oldName, newName)
-	local profileKeys = BUI.db.sv.profileKeys
-	local characters = {}
-	for character, name in pairs(profileKeys) do
-		if name == oldName then table.insert(characters, character) end
-	end
-
 	-- no rename in the library, so it's a copy and the old one goes
 	local previous = BUI.db:GetCurrentProfile()
 	BUI._suppressProfileCallback = true
 	BUI.db:SetProfile(newName)
 	BUI.db:CopyProfile(oldName, true)
 	if previous ~= oldName then BUI.db:SetProfile(previous) end
+	MoveEveryone(oldName, newName)
 	BUI.db:DeleteProfile(oldName, true)
-	for _, character in ipairs(characters) do profileKeys[character] = newName end
-	ReplaceName(oldName, newName)
 	BUI._suppressProfileCallback = nil
 
 	Notify('Renamed to "' .. newName .. '"', 'Was "' .. oldName .. '"')
@@ -130,16 +87,16 @@ local function RenameProfile(oldName, newName)
 end
 
 local function DeleteProfile(name)
+	-- first, or the library forgets those characters
+	MoveEveryone(name, 'Default')
 	BUI.db:DeleteProfile(name, true)
-	ReplaceName(name, nil)
-	Notify('Deleted "' .. name .. '"', 'Characters that used it fall back to Default')
+	Notify('Deleted "' .. name .. '"', 'Characters that used it are on Default')
 	Kit.RebuildPage()
 end
 
 local function UseEverywhere(name)
-	local profileKeys = BUI.db.sv.profileKeys
-	for character in pairs(profileKeys) do profileKeys[character] = name end
 	BUI.db.global.defaultProfile = name
+	for character in pairs(BUI.db.sv.profileKeys) do SpecProfiles.Use(character, name) end
 	Notify('"' .. name .. '" set on every character', 'New characters will start on it too')
 	Kit.RebuildPage()
 end
@@ -158,42 +115,23 @@ local function AskName(spec)
 	Modals.Input(spec)
 end
 
-local function AskNewEmpty()
+local function AskNew()
 	AskName({
 		title = 'New Profile',
 		message = 'Starts from BluUI defaults.',
 		defaultText = '',
 		confirmText = 'Create',
-		onName = function(name)
-			CreateProfile(name, nil, true)
-			Notify('Now using "' .. name .. '"', 'Started from BluUI defaults')
-		end,
+		onName = function(name) CreateProfile(name) end,
 	})
 end
 
-local function AskNewCopy(source)
+local function AskCopy(source)
 	AskName({
-		title = 'New Profile',
-		message = 'Starts as a copy of "' .. source .. '".',
-		defaultText = source .. ' Copy',
-		confirmText = 'Create',
-		onName = function(name)
-			CreateProfile(name, source, true)
-			Notify('Now using "' .. name .. '"', 'Copied from "' .. source .. '"')
-		end,
-	})
-end
-
-local function AskDuplicate(source)
-	AskName({
-		title = 'Duplicate Profile',
+		title = 'Copy Profile',
 		message = 'Name the copy of "' .. source .. '".',
 		defaultText = source .. ' Copy',
 		confirmText = 'Create',
-		onName = function(name)
-			CreateProfile(name, source, false)
-			Notify('Created "' .. name .. '"', 'Copy of "' .. source .. '"')
-		end,
+		onName = function(name) CreateProfile(name, source) end,
 	})
 end
 
@@ -236,7 +174,7 @@ local function ConfirmEverywhere(name)
 	Modals.Confirm({
 		title = 'Use Everywhere',
 		message = 'Put all of your characters on "' .. name
-			.. '", including ones you create later?\n\nTo undo this, set each character back by hand.',
+			.. '", including ones you create later? The ones on By spec stop switching.\n\nTo undo this, set each character back by hand.',
 		confirmText = 'Apply',
 		onConfirm = function() UseEverywhere(name) end,
 	})
@@ -269,117 +207,168 @@ local function OpenCopyMenu(name, anchor)
 	OpenMenu(items, anchor)
 end
 
-local function OpenNewMenu(anchor)
-	local current = BUI.db:GetCurrentProfile()
-	OpenMenu({
-		{ text = 'Create A Profile', title = true },
-		{ text = 'Empty profile', callback = AskNewEmpty },
-		{ text = 'Copy of "' .. current .. '"', callback = function() AskNewCopy(current) end },
-	}, anchor)
-end
-
 local function OpenProfileMenu(name, anchor)
-	local isActive = name == BUI.db:GetCurrentProfile()
-	local lock = name == 'Default' and 'locked' or nil
-	local deleteLock = isActive and 'in use' or lock
-	local items = { { text = name, title = true } }
-
-	local function Add(text, Action, note)
-		table.insert(items, { text = text, sub = note, disabled = note ~= nil, callback = function() Action(name) end })
-	end
-
-	if not isActive then Add('Use on this character', RequestSwitch) end
-	Add('Duplicate...', AskDuplicate)
-	Add('Rename...', AskRename, lock)
-	if isActive then
-		Add('Reset to defaults', ConfirmReset)
+	local items = {}
+	if name == BUI.db:GetCurrentProfile() then
+		items[1] = { text = 'Reset to defaults', callback = function() ConfirmReset(name) end }
 		-- wait for this menu to close, or it takes the next one with it
-		Add('Copy another profile in...', function() BUILib.Defer(function() OpenCopyMenu(name, anchor) end) end)
+		items[2] = { text = 'Copy another profile in...', callback = function() BUILib.Defer(function() OpenCopyMenu(name, anchor) end) end }
 	end
-	Add('Use on every character', ConfirmEverywhere)
-	table.insert(items, { separator = true })
-	Add('Delete...', ConfirmDelete, deleteLock)
-	items[#items].color = { BUI.ThemeColor('danger') }
+	table.insert(items, { text = 'Use on every character', callback = function() ConfirmEverywhere(name) end })
 	OpenMenu(items, anchor)
 end
 
-local function ProfileCard(name)
-	local isActive = name == BUI.db:GetCurrentProfile()
-	local specs = SpecsUsing(name)
-	local note = name == 'Default' and 'Built in, cannot be removed' or nil
+-- you first, then whoever was on last
+local function SortedCharacters()
+	local lastSeen = {}
+	for character in pairs(BUI.db.sv.profileKeys) do lastSeen[character] = select(2, SpecProfiles.Known(character)) or 0 end
+	lastSeen[BUI.db.keys.char] = math.huge
+
+	local characters = GetKeysArray(lastSeen)
+	table.sort(characters, function(first, second)
+		if lastSeen[first] ~= lastSeen[second] then return lastSeen[first] > lastSeen[second] end
+		return first < second
+	end)
+	return characters
+end
+
+local function ProfileEntries()
+	local entries = {}
+	for index, name in ipairs(SortedProfiles()) do entries[index] = { value = name, text = name } end
+	return entries
+end
+
+local function ProfileTool(character, canSplit, page)
+	local entries = ProfileEntries()
+	if canSplit then table.insert(entries, 1, { value = BY_SPEC, text = 'By spec' }) end
 	return {
-		name = name,
-		sub = UsageText(name),
-		note = specs and 'Paired with ' .. specs or note,
-		active = isActive,
-		activeText = 'Active',
-		useText = 'Use',
-		menuTip = 'More',
-		onUse = function() RequestSwitch(name) end,
-		onMenu = function(anchor) OpenProfileMenu(name, anchor) end,
+		-- last in the row, so they line up with or without a cog
+		slot = 'box', entries = entries,
+		get = function() return SpecProfiles.IsOn(character) or BUI.db.sv.profileKeys[character] end,
+		set = function(value)
+			if value == BY_SPEC then
+				justSplit = character
+				SpecProfiles.Start(character)
+			else
+				SpecProfiles.Use(character, value)
+			end
+			Kit.RebuildPane(page)
+		end,
 	}
 end
 
-local function ProfileDeck(ui, parent, width)
-	local cards = {}
-	for index, name in ipairs(SortedProfiles()) do cards[index] = ProfileCard(name) end
-	return ui.Deck(parent, width, {
-		title = 'Profiles',
-		description = 'A profile is one complete set of BluUI settings. Every character uses one at a time.',
-		cards = cards,
-		blank = { label = 'New profile', sub = 'Empty, or a copy of the active one', onClick = OpenNewMenu },
-	})
+local function SpecTool(character, specs)
+	local options = {}
+	for index, spec in ipairs(specs) do
+		options[index] = {
+			label = spec.name, entries = ProfileEntries(),
+			get = function() return SpecProfiles.ProfileFor(character, spec.id) end,
+			set = function(name) SpecProfiles.Give(character, spec.id, name) end,
+		}
+	end
+	return { key = 'specs', width = 270, options = options }
 end
 
-local function PairedProfile(spec)
-	return BUI.SpecProfiles.GetProfileForSpec(spec.id) or BUI.db:GetCurrentProfile()
+local function SpecSummary(character, specs)
+	local lines = {}
+	for index, spec in ipairs(specs) do lines[index] = spec.name .. ': ' .. SpecProfiles.ProfileFor(character, spec.id) end
+	return table.concat(lines, '\n')
 end
 
-local function SpecMenu(spec)
-	local entries = {}
-	for index, name in ipairs(SortedProfiles()) do entries[index] = { value = name, text = name } end
-	return Kit.MenuItems(entries, PairedProfile(spec), function(name)
-		BUI.SpecProfiles.SetSpecProfile(spec.id, name)
-		Kit.Repaint()
+local function OpenIfNew(character, cog)
+	-- the page can build twice after a switch, only one of them is still there
+	if justSplit ~= character or not cog:IsVisible() then return end
+	justSplit = nil
+	cog:Click()
+end
+
+local function AddCharacter(ui, board, half, character, page)
+	local name, realm = character:match('^(.-) %- (.+)$')
+	local specs, isOn = SpecProfiles.SpecsOf(character), SpecProfiles.IsOn(character)
+	-- it can be on without us knowing the class, from before anybody wrote that down
+	local tools = { half = half, ProfileTool(character, isOn or #specs > 0, page) }
+	if isOn and #specs > 0 then table.insert(tools, SpecTool(character, specs)) end
+
+	local row, title = board:AddTools(name .. ' ' .. realm, nil, tools)
+	local class = SpecProfiles.Known(character)
+	title:SetText(class and RAID_CLASS_COLORS[class]:WrapTextInColorCode(name) or name)
+	title:SetWidth(0)
+	local cog = row.controls.specs
+	local place = ui.Text(row, realm, 11, 'text')
+	place:SetPoint('LEFT', title, 'RIGHT', REALM.gap, 0)
+	place:SetPoint('RIGHT', cog or row.controls[1], 'LEFT', -REALM.gap, 0)
+	place:SetWordWrap(false)
+	place:SetAlpha(REALM.alpha)
+
+	if not cog then return end
+	Layout.RowTip(cog, function() return SpecSummary(character, specs) end)
+	BUILib.Defer(function() OpenIfNew(character, cog) end)
+end
+
+local function AddMoreRow(ui, board, characters, page)
+	-- their names too, so the search finds this row
+	local names = table.concat(characters, ' ', CHARACTERS_SHOWN + 1)
+	local row, title = board:AddRow(#characters - CHARACTERS_SHOWN .. ' more', nil, nil, names)
+	title:ClearAllPoints()
+	title:SetPoint('CENTER')
+	ui.Hover(row)
+	row:EnableMouse(true)
+	row:SetScript('OnMouseUp', function()
+		isShowingAll = true
+		Kit.RebuildPane(page)
 	end)
 end
 
-local function AddSpecRow(ui, section, spec)
-	local row = section:AddRow(spec.name)
-	local icon = row:CreateTexture(nil, 'ARTWORK')
-	icon:SetSize(28, 28)
-	icon:SetPoint('LEFT', ui.AVATAR_X, 0)
-	icon:SetTexture(spec.icon)
-	icon:SetMask(BUILib.GetLibMedia('circle_mask'))
-	ui.RowTitle(row, spec.name, 'Loaded whenever you play ' .. spec.name, ui.NAME_X, 260)
-
-	local dropdown = ui.Dropdown(row, 200, function() return SpecMenu(spec) end)
-	dropdown:SetPoint('LEFT', PROFILE_COLUMN, 0)
-	ui.Bind(row, function()
-		row:SetAlpha(BUI.SpecProfiles.IsEnabled() and 1 or 0.4)
-		dropdown.label:SetText(PairedProfile(spec))
-	end)
+local function CharacterBoard(ui, parent, width, page)
+	local board = ui.Board(parent, width, { compact = true, title = 'Characters' })
+	local characters = SortedCharacters()
+	local isFolded = #characters > CHARACTERS_SHOWN and not isShowingAll
+	for index = 1, isFolded and CHARACTERS_SHOWN or #characters, 2 do
+		local left, right, line = board:AddHalves()
+		AddCharacter(ui, board, left, characters[index], page)
+		if characters[index + 1] then
+			AddCharacter(ui, board, right, characters[index + 1], page)
+		else
+			line:Hide()
+		end
+	end
+	if isFolded then AddMoreRow(ui, board, characters, page) end
+	return board
 end
 
-local function SpecSection(ui, parent, width)
-	local SpecProfiles = BUI.SpecProfiles
-	local specs = SpecProfiles.GetPlayerSpecs()
-	if #specs == 0 then return nil end
-
-	local section = ui.Section(parent, width, {
-		title = 'Spec profiles',
-		description = 'Let the specialization choose the profile. Changing spec loads the profile paired with it.',
-		columns = { { 'Specialization', ui.AVATAR_X }, { 'Profile', PROFILE_COLUMN } },
+local function AddProfile(ui, board, name)
+	local isDefault, isMine = name == 'Default', name == BUI.db:GetCurrentProfile()
+	local row, title
+	row, title = board:AddTools(name, nil, {
+		{ icon = 'copy', tooltip = 'Make a copy', onClick = function() AskCopy(name) end },
+		{
+			icon = 'pencil', tooltip = 'Rename', onClick = function() AskRename(name) end,
+			disabled = function() return isDefault end, disabledTip = 'Default keeps its name',
+		},
+		{ key = 'more', icon = 'cog', tooltip = 'Options', onClick = function() OpenProfileMenu(name, row.controls.more) end },
+		{
+			slot = 'erase', icon = 'x', size = Layout.ERASE_SIZE, hover = 'danger', tooltip = 'Delete', onClick = function() ConfirmDelete(name) end,
+			disabled = function() return isDefault or isMine end,
+			disabledTip = isMine and 'You are on it, so it can\'t be deleted' or 'Default can\'t be deleted',
+		},
 	})
-	local row = section:AddRow('switch profile with spec')
-	ui.RowTitle(row, 'Switch profile with spec', 'Off keeps whichever profile you picked by hand', ui.ROW_INSET, 380)
-	ui.Switch(row, SpecProfiles.IsEnabled, function(enabled)
-		SpecProfiles.SetEnabled(enabled)
-		Kit.Repaint()
-	end):SetPoint('RIGHT', -ui.ROW_INSET, 0)
+	title:SetPoint('RIGHT', row, 'LEFT', COUNT.x - COUNT.gap, 0)
+	Layout.RowTip(row, function() return title:IsTruncated() and name end)
 
-	for _, spec in ipairs(specs) do AddSpecRow(ui, section, spec) end
-	return section
+	local count = ui.Text(row, '', 12, 'text')
+	count:SetPoint('LEFT', COUNT.x, 0)
+	ui.Bind(count, function() count:SetText(Plural(Kit.ProfileUsers(name), 'character')) end)
+end
+
+local function ProfileBoard(ui, parent, width)
+	local board = ui.Board(parent, width, { compact = true, title = 'Profiles' })
+	Kit.AddPlus(ui, board, 'New profile', AskNew)
+	for _, name in ipairs(SortedProfiles()) do AddProfile(ui, board, name) end
+	return board
+end
+
+local function ProfilesPane(ui, parent, width, page)
+	return { CharacterBoard(ui, parent, width, page), ProfileBoard(ui, parent, width) }
 end
 
 local function Summarize(text)
@@ -530,23 +519,23 @@ local function TransferBlock(ui, parent, width)
 	rule:SetPoint('BOTTOMLEFT')
 	rule:SetPoint('BOTTOMRIGHT')
 	block:SetHeight(top + height + TRANSFER.pad + 1)
-	return block
+	return { block }
 end
 
 local function AddonBoard(ui, parent, width)
 	local board = ui.Board(parent, width, { title = 'Other addons', description = 'Give the BluUI nameplate profile to Platynator.' })
 	if not (Platynator and Platynator.API and Platynator.API.ImportString) then
 		board:AddRow('Nothing to import', 'This fills in when Platynator is installed')
-		return board
+		return { board }
 	end
 
 	local note = 'Adds the BluUI profile to Platynator. Updated ' .. BUI.PlatynatorProfileDate .. '.'
 	local row = board:AddRow('Platynator nameplates', note, 150)
 	ui.Button(row, 'Import', 'control', BUI.ImportPlatynatorProfile):SetPoint('RIGHT', -ui.ROW_INSET, 0)
-	return board
+	return { board }
 end
 
-local PANES = { profiles = ProfileDeck, transfer = TransferBlock, addons = AddonBoard, specs = SpecSection }
+local PANES = { profiles = ProfilesPane, transfer = TransferBlock, addons = AddonBoard }
 
 BUI.PageEngine.RegisterPage('exportimport', {
 	title = 'Profiles',
@@ -557,9 +546,9 @@ BUI.PageEngine.RegisterPage('exportimport', {
 		local rail = Layout.RailPage(page:GetTab(1), { window = Kit.Window() }, {
 			title = 'Profiles',
 			placeholder = 'Search profiles...',
-			tabs = { 'profiles', 'transfer', 'addons', 'specs' },
+			tabs = { 'profiles', 'transfer', 'addons' },
 			rail = { groups = RAIL_GROUPS },
-			build = function(ui, _, parent, width, item) return { PANES[item.id](ui, parent, width) } end,
+			build = function(ui, _, parent, width, item, page) return PANES[item.id](ui, parent, width, page) end,
 		})
 		pageFrame._page = rail.adapter
 		page:AutoRefresh()

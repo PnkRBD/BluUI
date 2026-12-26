@@ -35,7 +35,6 @@
     <Script file="Core\Rail.lua"/>
     <Script file="Core\RailPage.lua"/>
     <Script file="Core\Cards.lua"/>
-    <Script file="Core\Deck.lua"/>
     <Script file="Core\Board.lua"/>
     <Script file="Core\GroupBoard.lua"/>
     <Script file="Core\SplitPage.lua"/>
