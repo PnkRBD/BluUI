@@ -200,8 +200,8 @@ local function TitleGroups(ui, parent, width)
 	board:AddTools('Buttons', 'They show when you point at the window', {
 		Size('Buttons', { LookRange('Icon size', 'titleIcons', 8, 20, { step = 2 }) }),
 		Cog('Buttons', {
-			LookOption('Pick a fight', 'showFights'), LookOption('Clear', 'showClear'),
-			LookOption('Options', 'showCog'), LookOption('Lock', 'showLock'),
+			LookOption('Pick a fight', 'showFights'), LookOption('Options', 'showCog'),
+			LookOption('Clear', 'showClear'), LookOption('Lock', 'showLock'),
 		}),
 	}, Apply)
 	return { board }
