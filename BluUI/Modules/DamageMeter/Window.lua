@@ -14,8 +14,8 @@ local BUTTON = { room = 6, height = 20, color = { 0.79, 0.79, 0.82 } }
 -- right to left
 local BUTTONS = {
 	{ name = 'lock', setting = 'showLock' },
-	{ name = 'cog', setting = 'showCog' },
 	{ name = 'clear', setting = 'showClear' },
+	{ name = 'cog', setting = 'showCog' },
 	{ name = 'fights', setting = 'showFights' },
 }
 local ART = BUI.C.BASE_MEDIA_PATH .. 'DamageMeter\\'
