@@ -933,6 +933,8 @@ end
 function Panel.Build()
 	local panel = Skin.CreatePanelWindow('Saved recipes', Panel.Dismiss)
 	Panel.frame = panel
+	-- part of the auction house, or your bags end up between the two
+	panel:SetParent(AuctionHouseFrame)
 	panel:SetWidth(Pixel.Scale(PANEL.width))
 	panel:EnableMouse(true)
 	panel.tabs = Panel.Segments(panel, { 'Recipes', 'Restock' }, Panel.PickTab)
@@ -953,7 +955,6 @@ function Panel.Open()
 	local panel, gap = Panel.frame, Pixel.Scale(PANEL.gap)
 	panel:SetPoint('TOPLEFT', AuctionHouseFrame, 'TOPRIGHT', gap, 0)
 	panel:SetPoint('BOTTOMLEFT', AuctionHouseFrame, 'BOTTOMRIGHT', gap, 0)
-	panel:SetFrameStrata(AuctionHouseFrame:GetFrameStrata())
 	panel:Show()
 	Panel.opener:Hide()
 	Panel.Paint()
