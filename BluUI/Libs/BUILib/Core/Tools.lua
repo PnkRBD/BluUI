@@ -145,6 +145,13 @@ local function PopoverSeparator(kit, frame, y)
 	rule:SetPoint('TOPRIGHT', -POPOVER.pad, -y)
 end
 
+-- tip is for why it's off
+local function GreyOut(window, spec, parent, frame)
+	local blocker = Layout.DisableWhen(window, spec.disabled, parent, { frame })
+	blocker:SetAllPoints(frame)
+	Layout.RowTip(blocker, spec.disabledTip)
+end
+
 -- hands back the row and how wide it wants to be
 local function OptionRow(kit, window, frame, option, after)
 	local row = CreateFrame('Frame', nil, frame)
@@ -165,11 +172,7 @@ local function OptionRow(kit, window, frame, option, after)
 	-- label is the longest it gets then, that's what the box is sized for
 	if option.labelNow then kit.Bind(row, function() label:SetText(option.labelNow()) end) end
 	Layout.RowTip(row, option.tip)
-	if option.disabled then
-		local blocker = Layout.DisableWhen(window, option.disabled, row, { row })
-		blocker:SetAllPoints(row)
-		Layout.RowTip(blocker, option.disabledTip)
-	end
+	if option.disabled then GreyOut(window, option, row, row) end
 	return row, math.ceil(label:GetUnboundedStringWidth()) + POPOVER.labelGap + room
 end
 
@@ -426,9 +429,7 @@ Layout.ExtendKit(function(kit, window)
 			-- a column per icon left holes in the rows, so they all go together
 			local slot = Layout.ToolSlot(tool)
 			if slot == 'toggle' then slot = 'icon' end
-			if tool.disabled and tool.disabled ~= tools.disabled then
-				Layout.DisableWhen(window, tool.disabled, row, { control }):SetAllPoints(control)
-			end
+			if tool.disabled and tool.disabled ~= tools.disabled then GreyOut(window, tool, row, control) end
 			controls[tool.key or given[tool]] = control
 			groups[slot] = groups[slot] or {}
 			table.insert(groups[slot], control)

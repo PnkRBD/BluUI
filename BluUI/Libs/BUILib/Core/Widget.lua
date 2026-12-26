@@ -407,8 +407,8 @@ function Widget.DrawCardShape(frame, radius, fillColor, edgeColor, layer, subLay
 	return fill, edge
 end
 
-function Widget.DrawOutline(frame, radius, color, layer, subLayer, inset)
-	return RoundShape(frame, 'outline', radius, color, layer, subLayer, inset or 0)
+function Widget.DrawOutline(frame, radius, color, layer, subLayer)
+	return RoundShape(frame, 'outline', radius, color, layer, subLayer, 0)
 end
 
 function Widget.RoundedInput(frame)

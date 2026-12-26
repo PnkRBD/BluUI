@@ -628,20 +628,6 @@ Layout.ExtendKit(function(kit, window)
 		return avatar
 	end
 
-	function kit.Status(parent, text)
-		local status = CreateFrame('Frame', nil, parent)
-		kit.Disc(status, 7, 'accent'):SetPoint('LEFT')
-		local label = kit.Text(status, text, 12, 'text')
-		label:SetPoint('LEFT', 14, 0)
-
-		window:Bind(status, function()
-			-- it can get here before the label did, and then it measures the old font
-			window:Paint(label, 'text')
-			status:SetSize(14 + math.ceil(label:GetStringWidth()), 16)
-		end)
-		return status
-	end
-
 	function kit.RowTitle(row, name, sub, x, width)
 		local title = kit.Text(row, name, 12, 'text', width)
 		title:SetPoint('LEFT', x, sub and ROW.titleLift or 0)
