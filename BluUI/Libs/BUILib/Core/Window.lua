@@ -148,11 +148,6 @@ function Window:Repaint()
 	end
 end
 
-function Window:ApplyTheme(theme)
-	self.theme = theme
-	self:Repaint()
-end
-
 function Window:SetMode(mode)
 	self.theme.mode = mode
 	self:Repaint()

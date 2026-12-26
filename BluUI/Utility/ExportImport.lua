@@ -222,9 +222,15 @@ local function RefreshWindow()
 	BUI.ApplyScale()
 	BUI.Scale.SyncButtons()
 	BUI.BUILibClient.SetFont(BUI.WindowFont())
-	if BUI.PageEngine.window then BUI.PageEngine.window:ApplyTheme(BUI.GetDB().windowTheme) end
-	-- after the font, the rows are as tall as their text
-	BUI.PageEngine.RebuildAllPages()
+
+	local window = BUI.PageEngine.window
+	if window then
+		-- the look first, rows are as tall as their text
+		window.theme = BUI.GetDB().windowTheme
+		-- the old pages still read the profile you left, painting those breaks
+		BUI.PageEngine.RebuildAllPages()
+		window:Repaint()
+	end
 	BUI.Painter.Repaint()
 end
 
