@@ -195,7 +195,11 @@ local function NextPull(takesHidden)
 end
 
 local function CopyPull(session)
-	table.insert(Pulls(), {
+	local pulls = Pulls()
+	local last = pulls[#pulls]
+	-- the clock runs on a bit after a fight, the longer copy replaces the first one
+	if last and last.number == session.sessionID then table.remove(pulls) end
+	table.insert(pulls, {
 		number = session.sessionID,
 		name = Fights.NameOf(session),
 		seconds = session.durationSeconds,
@@ -206,7 +210,8 @@ end
 
 -- one a frame, all of them at once is a hitch
 local function CopyPulls()
-	if InCombatLockdown() then return end
+	-- you're dead but the rest fights on, half a pull is no good
+	if InCombatLockdown() or BUI.Tools.IsGroupInCombat() then return end
 	local session = NextPull(false)
 	if not session then return end
 	CopyPull(session)
