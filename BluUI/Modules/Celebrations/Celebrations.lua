@@ -36,7 +36,7 @@ local function KeyWin(run)
 	-- no rating without a season
 	local rating = run.newOverallDungeonScore
 	if rating then table.insert(facts, { label = 'Rating', from = run.oldOverallDungeonScore or rating, to = rating }) end
-	return { title = 'KEY TIMED +' .. run.level, place = place, facts = facts }
+	return { title = 'KEY TIMED +' .. run.level, place = place, keyMap = run.mapChallengeModeID, facts = facts }
 end
 
 local function BossWin(name)
@@ -48,7 +48,8 @@ local function BossWin(name)
 	}
 	-- reloading mid-fight loses the start
 	if fightStart then table.insert(facts, 1, { label = 'Fight', text = Fights.Clock(GetTime() - fightStart) }) end
-	return { title = 'BOSS SLAIN', place = name, facts = facts }
+	local instance = select(8, GetInstanceInfo())
+	return { title = 'BOSS SLAIN', place = name, keyMap = C_ChallengeMode.GetActiveChallengeMapID(), instance = instance, facts = facts }
 end
 
 local function OnBossStart()
@@ -80,7 +81,8 @@ end
 
 function Celebrations.Try()
 	if Settings().style == 'confetti' then return Confetti.BurstOnScreen() end
-	SAMPLE.place = BUI.Auras.KeystoneCard.DungeonName(C_ChallengeMode.GetMapTable()[1])
+	SAMPLE.keyMap = C_ChallengeMode.GetMapTable()[1]
+	SAMPLE.place = BUI.Auras.KeystoneCard.DungeonName(SAMPLE.keyMap)
 	WeaponDrop.Play(SAMPLE)
 end
 

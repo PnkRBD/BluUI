@@ -7,14 +7,18 @@ local WeaponDrop = {}
 BUI.WeaponDrop = WeaponDrop
 
 -- everything is laid out for a screen this high, then scaled to yours. more makes it all smaller
-local SCREEN = 3000
+local SCREEN = 4000
 -- how far above the middle it sits
-local LIFT = 900
+local LIFT = 1368
 local TIME = { arrive = 0.2, fall = 0.16, hit = 0.5, shake = 0.3, still = 1.6, leave = 4.8, fade = 0.5 }
 
-local WEAPON = { length = 570, tip = -42, lean = 0.13, turn = math.rad(110), flip = -2.4, spin = 5, fromX = 90, fromY = 1200 }
--- same shape as Blizzard's artifact window, that's the only one we know the zoom of
-local VIEW = { width = 1.455 * SCREEN, inset = 0.143 * SCREEN, camera = 4, tall = 0.286 }
+-- a warrior's swing on the way down, Colossus Smash when it hits
+local SOUND = { swing = 20298, hit = 23738 }
+
+-- the tip ends up halfway down the title
+local WEAPON = { length = 506, tip = -137, lean = 0.13, turn = math.rad(110), flip = -2.4, spin = 5, fromX = 90, fromY = 1200 }
+-- same shape as Blizzard's artifact window. tall is how much fits in it, measured off screenshots
+local VIEW = { width = 1.455 * SCREEN, inset = 0.143 * SCREEN, camera = 4, tall = 0.322 }
 local ASHBRINGER = 22691
 local LIGHT = {
 	omnidirectional = false,
@@ -35,13 +39,15 @@ local DUST_COUNT = 24
 local STONE_COUNT = 20
 
 local TITLE_FONT, FONT = 'Accidental Presidency', BUI.C.WINDOW_FONT
-local SIZE = { title = 145, place = 49, number = 64, gain = 43, label = 35 }
-local FACTS = { y = -336, width = 230, height = 92, up = 23, line = 4, gap = 12, wait = 0.45, delay = 0.12, count = 0.7 }
+local SIZE = { title = 145, place = 54, number = 66, gain = 47, label = 40 }
+local FACTS = { y = -336, width = 230, height = 92, up = 23, line = 4, gap = 12, wait = 0.45, count = 0.7 }
 
--- dark behind the words, gone at both ends
-local BAND = { width = 2670, height = 410, edge = 800, open = 0.35 }
-local DARK = { 0.02, 0.024, 0.035, 0.86 }
-local THIN = { 1, 1, 1, 0.55 }
+-- a painting of the place behind the words, the weapon sticks out over the top. dimmed so you can read them
+local BOX = { width = 2106, height = 656, top = 129, line = 4, narrow = 0.6, open = 0.35 }
+local DIMMED = 0.66
+local EDGE = { 0.145, 0.145, 0.176 }
+-- a few old places have no picture at all
+local DARK = { 0.02, 0.024, 0.035 }
 local DIVIDER = 0.22
 
 local BANNERS = { 'ChallengeModeCompleteBanner', 'BossBanner' }
@@ -146,9 +152,16 @@ local function Pose(model, angle, spin, x, y)
 	model:SetCameraTarget(model:TransformCameraSpaceToModelSpace(MODELFRAME_UI_CAMERA_TARGET):GetXYZ())
 end
 
-local function Text(parent, font, size)
+local function WholePixels(size)
+	local _, screenHeight = GetPhysicalScreenSize()
+	local pixel = SCREEN / screenHeight
+	return math.round(size / pixel) * pixel
+end
+
+-- half a pixel smears letters this small. it's centered, so the size has to be even
+local function Text(parent, size)
 	local text = parent:CreateFontString()
-	BUI.SetFont(text, BUI.FetchFont(font), size, '')
+	BUI.SetFont(text, BUI.FetchFont(FONT), WholePixels(size / 2) * 2, '')
 	return text
 end
 
@@ -172,25 +185,25 @@ end
 local function NewFact(index)
 	local fact = CreateFrame('Frame', nil, show.words)
 	fact:SetSize(FACTS.width, FACTS.height)
-	fact.number = Text(fact, FONT, SIZE.number)
-	fact.number:SetPoint('CENTER', 0, FACTS.up)
+	fact.number = Text(fact, SIZE.number)
+	fact.number:SetPoint('CENTER', 0, WholePixels(FACTS.up))
 	-- your dps can be secret, and nobody gets to measure that. so the rating has its own
-	fact.rating = Text(fact, FONT, SIZE.number)
-	fact.label = Text(fact, FONT, SIZE.label)
-	fact.label:SetPoint('CENTER', 0, -36)
+	fact.rating = Text(fact, SIZE.number)
+	fact.label = Text(fact, SIZE.label)
+	fact.label:SetPoint('CENTER', 0, WholePixels(-36))
 	fact.gain = CreateFrame('Frame', nil, fact)
 	fact.gain:SetSize(90, SIZE.gain)
-	fact.gain.text = Text(fact.gain, FONT, SIZE.gain)
+	fact.gain.text = Text(fact.gain, SIZE.gain)
 	fact.gain.text:SetPoint('LEFT')
 	fact.gain.text:SetTextColor(0.29, 0.89, 0.44)
 	if index > 1 then
 		local divider = fact:CreateTexture()
 		divider:SetColorTexture(1, 1, 1, DIVIDER)
-		divider:SetSize(FACTS.line, FACTS.height)
+		divider:SetSize(WholePixels(FACTS.line), FACTS.height)
 		divider:SetPoint('CENTER', fact, 'LEFT')
 	end
 
-	fact.arrival = Arrival(fact, FACTS.wait + index * FACTS.delay)
+	fact.arrival = Arrival(fact, FACTS.wait)
 	fact.arrival:SetScript('OnFinished', function() CountUp(fact) end)
 	fact.pop = fact.gain:CreateAnimationGroup()
 	fact.pop:SetToFinalAlpha(true)
@@ -211,20 +224,22 @@ local function SetFact(fact, info, x)
 	fact:SetShown(info ~= nil)
 	if not info then return end
 
-	fact:SetPoint('CENTER', x, FACTS.y)
+	fact:SetPoint('CENTER', WholePixels(x), WholePixels(FACTS.y))
 	fact.label:SetText(info.label)
 	fact.from, fact.to = info.from, info.to
 	fact.number:SetText(info.text or '')
 	fact.rating:SetShown(info.to ~= nil)
 	if not info.to then return end
 
+	-- same color your score has in tooltips
+	fact.rating:SetTextColor(BUI.Tools.DungeonScoreColor(info.to):GetRGB())
 	-- held on its left, or it wobbles while it counts
 	fact.rating:SetText(BreakUpLargeNumbers(info.to))
-	local half = fact.rating:GetStringWidth() / 2
-	fact.rating:SetPoint('LEFT', fact, 'CENTER', -half, FACTS.up)
+	local half = WholePixels(fact.rating:GetStringWidth() / 2)
+	fact.rating:SetPoint('LEFT', fact, 'CENTER', -half, WholePixels(FACTS.up))
 	fact.counted = info.from
 	fact.rating:SetText(BreakUpLargeNumbers(info.from))
-	fact.gain:SetPoint('LEFT', fact, 'CENTER', half + FACTS.gap, 16)
+	fact.gain:SetPoint('LEFT', fact, 'CENTER', WholePixels(half + FACTS.gap), WholePixels(16))
 	fact.gain.text:SetText('+' .. info.to - info.from)
 end
 
@@ -245,7 +260,12 @@ local function QuietBanners()
 	end
 end
 
+local function Play(sound)
+	PlaySound(sound, BUI.GetDB().general.soundChannel)
+end
+
 local function Land()
+	Play(SOUND.hit)
 	for _, flight in ipairs(show.debris) do flight:Restart() end
 	show.placeArrival:Play()
 	for _, fact in ipairs(show.facts) do fact.arrival:Play() end
@@ -262,6 +282,10 @@ local function Drop(stage, clock)
 	local shake = age > 0 and math.max(1 - age / TIME.shake, 0) * math.sin(age * 70) * 12 or 0
 	stage:SetPoint('CENTER', 0, shake)
 
+	local isFalling = fallen > 0
+	if isFalling and not stage.isFalling then Play(SOUND.swing) end
+	stage.isFalling = isFalling
+
 	local hasLanded = age > 0
 	if hasLanded and not stage.hasLanded then Land() end
 	stage.hasLanded = hasLanded
@@ -277,6 +301,8 @@ Motion.RegisterProperty('weaponDrop', nil, Drop)
 local function Clear()
 	show:Hide()
 	show.life:Stop()
+	-- cut off halfway it skips to the end, that shouldn't make a sound
+	show.stage.isFalling, show.stage.hasLanded = true, true
 	Motion.Finish(show.stage, 'weaponDrop')
 	show.model:ClearModel()
 	show.ruler:ClearModel()
@@ -304,8 +330,9 @@ local function Start()
 	show:SetAlpha(1)
 	show.model:SetModelAlpha(1)
 	show.life:Restart()
-	-- a scale animation shrinks every piece on its own, so the band goes wider instead
-	Motion.To(show.band, 'width', BAND.width, BAND.open, { from = BAND.edge * 2, easing = Motion.Ease.outCubic })
+	-- a scale animation shrinks every piece on its own, so the box goes wider instead
+	local wide = WholePixels(BOX.width)
+	Motion.To(show.box, 'width', wide, BOX.open, { from = wide * BOX.narrow, easing = Motion.Ease.outCubic })
 end
 
 local function OnWeaponLoaded(model)
@@ -348,33 +375,28 @@ local function AddWeapon()
 	show.ruler:SetOnModelLoadedCallback(OnRulerLoaded)
 end
 
-local function Strip(band, y, height, color)
-	local red, green, blue, alpha = unpack(color)
-	local clear, solid = CreateColor(red, green, blue, 0), CreateColor(red, green, blue, alpha)
+local function AddBox()
+	local box = CreateFrame('Frame', nil, show)
+	box:SetHeight(WholePixels(BOX.height))
+	box:SetPoint('TOP', show, 'CENTER', 0, WholePixels(LIFT + BOX.top))
+	local edge = box:CreateTexture()
+	edge:SetColorTexture(unpack(EDGE))
+	edge:SetAllPoints()
 
-	local function Piece(from, to)
-		local piece = band:CreateTexture()
-		piece:SetColorTexture(1, 1, 1)
-		piece:SetGradient('HORIZONTAL', from, to)
-		piece:SetSize(BAND.edge, height)
-		return piece
-	end
-
-	local left, middle, right = Piece(clear, solid), Piece(solid, solid), Piece(solid, clear)
-	left:SetPoint('TOPLEFT', 0, -y)
-	right:SetPoint('TOPRIGHT', 0, -y)
-	middle:SetPoint('TOPLEFT', left, 'TOPRIGHT')
-	middle:SetPoint('BOTTOMRIGHT', right, 'BOTTOMLEFT')
-end
-
-local function AddBand()
-	local band = CreateFrame('Frame', nil, show)
-	band:SetHeight(BAND.height)
-	band:SetPoint('TOP', show, 'CENTER', 0, LIFT + GROUND)
-	Strip(band, 0, BAND.height, DARK)
-	Strip(band, 0, 4, THIN)
-	Strip(band, BAND.height - 4, 4, THIN)
-	show.band = band
+	-- the picture stays put while the box opens over it
+	local line = WholePixels(BOX.line)
+	local window = CreateFrame('Frame', nil, box)
+	window:SetPoint('TOPLEFT', line, -line)
+	window:SetPoint('BOTTOMRIGHT', -line, line)
+	window:SetClipsChildren(true)
+	local dark = window:CreateTexture(nil, 'BACKGROUND')
+	dark:SetColorTexture(unpack(DARK))
+	dark:SetAllPoints()
+	show.picture = window:CreateTexture()
+	show.picture:SetSize(BOX.width, BOX.height)
+	show.picture:SetPoint('CENTER')
+	show.picture:SetVertexColor(DIMMED, DIMMED, DIMMED)
+	show.box = box
 end
 
 local function NewShow()
@@ -388,19 +410,22 @@ local function NewShow()
 	show.life:SetScript('OnFinished', Leave)
 	show.stage = CreateFrame('Frame', nil, show)
 	show.stage:SetSize(SCREEN, SCREEN)
-	AddBand()
+	-- over the picture, that one is two levels up already
+	show.stage:SetFrameLevel(show:GetFrameLevel() + 2)
+	AddBox()
 	AddWeapon()
 
-	local dust, stones = Layer(2), Layer(4)
-	show.words = Layer(3)
+	local dust, stones = Layer(2), Layer(3)
+	show.words = Layer(4)
 	show.debris, show.facts = {}, {}
 	for _ = 1, DUST_COUNT do table.insert(show.debris, NewPuff(dust)) end
 	for index = 1, STONE_COUNT do table.insert(show.debris, NewStone(stones, index)) end
 
-	show.title = Text(show.words, TITLE_FONT, SIZE.title)
+	show.title = show.words:CreateFontString()
+	BUI.SetFont(show.title, BUI.FetchFont(TITLE_FONT), SIZE.title, '')
 	show.title:SetPoint('CENTER', 0, -120)
-	show.place = Text(show.words, FONT, SIZE.place)
-	show.place:SetPoint('CENTER', 0, -215)
+	show.place = Text(show.words, SIZE.place)
+	show.place:SetPoint('CENTER', 0, WholePixels(-215))
 	show.placeArrival = Arrival(show.place, FACTS.wait)
 	for index = 1, 3 do show.facts[index] = NewFact(index) end
 	show:SetScript('OnHide', Clear)
@@ -419,6 +444,7 @@ function WeaponDrop.Play(win)
 	-- the interface scale can change between two of these
 	show:SetScale(UIParent:GetHeight() / SCREEN)
 	show.win = win
+	BUI.Auras.KeystoneCard.PaintPicture(show.picture, BOX.width / BOX.height, win.keyMap, win.instance)
 	Motion.To(show, 'alpha', 0, 0)
 	show:Show()
 	LoadWeapon(show.model)

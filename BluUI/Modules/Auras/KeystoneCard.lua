@@ -264,25 +264,32 @@ function Card.Build(onClose)
 	return card
 end
 
--- next season's dungeons use their journal picture until they get a painting
-local function PictureFor(mapID)
+local function PaintingOf(instanceMapID)
+	for mapID, painting in pairs(BUI.PortalData.paintings) do
+		if select(6, C_ChallengeMode.GetMapUIInfo(mapID)) == instanceMapID then return painting end
+	end
+	return BUI.PortalData.raidPaintings[instanceMapID]
+end
+
+-- whatever has no painting yet uses its journal picture
+local function PictureFor(mapID, instanceMapID)
 	local painting = BUI.PortalData.paintings[mapID]
+	if mapID then instanceMapID = select(6, C_ChallengeMode.GetMapUIInfo(mapID)) end
+	if instanceMapID and not painting then painting = PaintingOf(instanceMapID) end
 	if painting then
 		return painting.file, { right = 1, top = painting.top, bottom = painting.bottom, shape = SCREEN_SHAPE / (painting.bottom - painting.top) }
 	end
-	local instanceMapID = select(6, C_ChallengeMode.GetMapUIInfo(mapID))
 	local journalID = instanceMapID and C_EncounterJournal.GetInstanceForGameMap(instanceMapID)
 	if journalID then return select(5, EJ_GetInstanceInfo(journalID)), JOURNAL end
 end
 
-local function PaintPicture(mapID)
-	local picture = card.hero.picture
-	local file, crop
-	if mapID then file, crop = PictureFor(mapID) end
+-- outside a key there's no Mythic+ ID, just the instance you're in
+function Card.PaintPicture(picture, shape, mapID, instanceMapID)
+	local file, crop = PictureFor(mapID, instanceMapID)
 	picture:SetShown(file ~= nil)
 	if not file then return end
 
-	local across, down = HERO_SHAPE / crop.shape, 1
+	local across, down = shape / crop.shape, 1
 	-- wider than the picture, so cut some height off instead
 	if across > 1 then across, down = 1, 1 / across end
 	local left = (1 - across) / 2 * crop.right
@@ -308,7 +315,7 @@ end
 -- info has name, mapID, level, dungeon and owner
 function Card.PaintKey(info)
 	PaintShades()
-	PaintPicture(info.mapID)
+	Card.PaintPicture(card.hero.picture, HERO_SHAPE, info.mapID)
 	SetDungeon(card.hero, info.dungeon, info.mapID)
 	card.name:SetText(info.name)
 	card.owner:SetText(info.owner and info.owner .. ' key' or Card.RoleLabel(PlayerRole()) or '')
