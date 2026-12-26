@@ -495,7 +495,9 @@ function Panel.PaintBaseRow(row, view, isNext)
 		C_Item.RequestLoadItemDataByID(view.itemID)
 	end
 	row.icon:SetTexture(C_Item.GetItemIconByID(view.itemID))
-	row.name:SetText(name or '')
+	-- recipe rows have buttons for the rank
+	local mark = view.isRestock and BUI.Lookup.RankMark(view.itemID) or ''
+	row.name:SetText(name and name .. mark or '')
 	row.cost:SetText(Panel.CostText(view))
 	if view.standing == 'bought' then
 		row.cost:SetTextColor(unpack(BOUGHT_COLOR))
@@ -763,8 +765,7 @@ function Restock.NeedText(view)
 	local text = ('have %d of %d'):format(view.have, view.count)
 	if view.inMail > 0 then text = ('%s, %d in the mail'):format(text, view.inMail) end
 	if view.missing > 0 then text = ('%s, buys %d'):format(text, view.missing) end
-	local rank = BUI.Lookup.CraftedQuality(view.itemID)
-	return rank > 0 and ('Rank %d, %s'):format(rank, text) or text
+	return text
 end
 
 function Restock.Groups()
