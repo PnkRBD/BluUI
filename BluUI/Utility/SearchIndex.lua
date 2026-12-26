@@ -377,7 +377,7 @@ local TAB_NAMES = {
 	unitframes = { 'Appearance', 'Tags', 'Player', 'Target', 'Target of target', 'Focus', 'Pet', 'Boss', 'Filters', 'General', 'Party', 'Raid', 'Group filters' },
 	settings = {
 		'Appearance', 'Sound', 'Skinning', 'Visibility', 'Modules', 'Help', 'Theme',
-		'Combat', 'Automation', 'Markers', 'Celebrations', 'Interface', 'Graphics', 'Danger zone',
+		'Combat', 'Automation', 'Markers', 'Celebrations', 'Interface', 'Graphics', 'Danger zone', 'Restock',
 	},
 	minimap = { 'Map', 'Icons', 'Clock and zone', 'Datatext bar', 'Frames', 'Filters' },
 	exportimport = { 'Profiles', 'Share', 'Addons' },
