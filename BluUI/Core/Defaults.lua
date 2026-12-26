@@ -639,6 +639,7 @@ BUI.Defaults = {
 				awayTags = true,
 				showMount = true,
 				showMythicScore = true,
+				showItemLevel = false,
 				scale = 100,
 				cursorOffsetX = 16,
 				cursorOffsetY = 0,

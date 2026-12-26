@@ -10,6 +10,8 @@ local SKIN_ID = 'tooltips'
 local WINDOW_FONT = 'LIBRARY'
 local INLINE_ICON_SIZE = 14
 local CORNER_ICON = { size = 18, out = 10 }
+-- in seconds, reach 1 is how far the game lets you inspect
+local INSPECT = { delay = 0.3, retry = 2, keep = 120, reach = 1 }
 
 local TOOLTIPS = {
 	'GameTooltip', 'ShoppingTooltip1', 'ShoppingTooltip2', 'ItemRefTooltip', 'ItemRefShoppingTooltip1', 'ItemRefShoppingTooltip2',
@@ -248,12 +250,16 @@ function Tooltip.AddMaxStack(tooltip, data)
 	if most and most > 1 then AddPair(tooltip, 'Max stack', tostring(most)) end
 end
 
+function Unit.FromGUID(guid)
+	local unit = UnitTokenFromGUID(guid)
+	if IsSecret(unit) then return nil end
+	return unit
+end
+
 function Unit.Token(data)
 	if IsSecret(data.type) or data.type ~= DataType.Unit then return nil end
 	if IsSecret(data.guid) or not data.guid then return nil end
-	local unit = UnitTokenFromGUID(data.guid)
-	if IsSecret(unit) then return nil end
-	return unit
+	return Unit.FromGUID(data.guid)
 end
 
 -- the percent can be secret. formatting it is fine, looking at it is not
@@ -354,6 +360,61 @@ function Unit.AddMount(unit)
 	-- red when you don't have it, spelled out it made the tooltip way too wide
 	if not isCollected then name = ColorCode(Painter.Color('danger')) .. name .. '|r' end
 	AddPair(GameTooltip, 'Mount', ('|T%s:0|t %s'):format(icon, name))
+end
+
+-- the game doesn't know somebody's item level until you inspect them
+local ItemLevel = { known = {} }
+
+function ItemLevel.CanAsk(unit)
+	if InCombatLockdown() or not CanInspect(unit) or not CheckInteractDistance(unit, INSPECT.reach) then return false end
+	-- asking about somebody else empties an open inspect window. neither exists until you use it once
+	if InspectFrame and InspectFrame.unit then return false end
+	return not (PlayerSpellsFrame and PlayerSpellsFrame:IsInspecting())
+end
+
+function ItemLevel.OnReady(_, guid)
+	if guid ~= ItemLevel.asked then return end
+	BUI.Events:Unregister('INSPECT_READY', SKIN_ID)
+	local unit = Unit.FromGUID(guid)
+	local level = unit and C_PaperDollInfo.GetInspectItemLevel(unit) or 0
+	if level == 0 then return end
+
+	local person = ItemLevel.known[guid]
+	person.level, person.askAgain = tostring(math.floor(level)), GetTime() + INSPECT.keep
+	-- still on them, so fill in the dots
+	if ItemLevel.shown == guid then _G['GameTooltipTextRight' .. ItemLevel.line]:SetText(person.level) end
+end
+
+function ItemLevel.Ask(guid)
+	local unit = ItemLevel.shown == guid and Unit.FromGUID(guid)
+	if not unit or not ItemLevel.CanAsk(unit) then
+		ItemLevel.known[guid].askAgain = 0
+		return
+	end
+	ItemLevel.asked = guid
+	BUI.Events:Register('INSPECT_READY', SKIN_ID, ItemLevel.OnReady)
+	NotifyInspect(unit)
+end
+
+function ItemLevel.Add(unit, guid)
+	local isYou = UnitIsUnit(unit, 'player')
+	if IsSecret(isYou) then return end
+	if isYou then
+		local _, equipped = GetAverageItemLevel()
+		return AddPair(GameTooltip, 'Item level', tostring(math.floor(equipped)))
+	end
+
+	local person = ItemLevel.known[guid] or { askAgain = 0 }
+	local canAsk = ItemLevel.CanAsk(unit)
+	if not person.level and not canAsk then return end
+	AddPair(GameTooltip, 'Item level', person.level or '...')
+	ItemLevel.shown, ItemLevel.line = guid, GameTooltip:NumLines()
+
+	-- unit frames fill theirs in again five times a second
+	if not canAsk or GetTime() < person.askAgain then return end
+	person.askAgain = GetTime() + INSPECT.retry
+	ItemLevel.known[guid] = person
+	C_Timer.After(INSPECT.delay, function() ItemLevel.Ask(guid) end)
 end
 
 function Unit.AddMythicScore(unit)
@@ -472,7 +533,9 @@ local function CreateCorner()
 	corners[GameTooltip] = { icon = icon, edge = edge }
 end
 
-function Unit.HideCorner(tooltip)
+-- what the last player left behind
+function Unit.Clear(tooltip)
+	if tooltip == GameTooltip then ItemLevel.shown = nil end
 	local corner = corners[tooltip]
 	if not corner then return end
 	corner.icon:Hide()
@@ -538,7 +601,7 @@ end
 
 -- the order matters: each step reads the text the one before it left behind
 function Unit.Decorate(data)
-	Unit.HideCorner(GameTooltip)
+	Unit.Clear(GameTooltip)
 	local unit = Unit.Token(data)
 	if not unit then return end
 	local isPlayer = UnitIsPlayer(unit)
@@ -561,6 +624,7 @@ function Unit.Decorate(data)
 	if settings.showTarget then Unit.AddTarget(unit) end
 	if settings.showTargetedBy then Unit.AddTargetedBy(unit) end
 	if isPlayer and settings.showMount then Unit.AddMount(unit) end
+	if isPlayer and settings.showItemLevel then ItemLevel.Add(unit, data.guid) end
 	if isPlayer and settings.showMythicScore then Unit.AddMythicScore(unit) end
 end
 
@@ -738,7 +802,7 @@ end
 function Tooltip.OnHide(tooltip)
 	if tooltip == GameTooltip then Unmute() end
 	SetTint(tooltip, nil)
-	Unit.HideCorner(tooltip)
+	Unit.Clear(tooltip)
 end
 
 function Tooltip.DressHeader(header)
@@ -886,7 +950,7 @@ function Tooltip.Disable()
 	Unmute()
 	for tooltip in pairs(dressed) do
 		Tooltip.Undress(tooltip)
-		Unit.HideCorner(tooltip)
+		Unit.Clear(tooltip)
 	end
 	for region in pairs(faded) do region:SetAlpha(1) end
 	wipe(dressed)
@@ -914,7 +978,7 @@ context.Hook('ContainerFrameItemButton_CalculateItemTooltipAnchors', function(bu
 context.Hook(GameTooltip, 'SetObjectTooltipPosition', Place.OnObject)
 context.Hook(GameTooltip, 'SetOwner', function()
 	Unmute()
-	Unit.HideCorner(GameTooltip)
+	Unit.Clear(GameTooltip)
 end)
 context.Hook(GameTooltip, 'FadeOut', Place.OnFade)
 context.Hook(QueueStatusFrame, 'GetEntry', Tooltip.DressQueueEntries)

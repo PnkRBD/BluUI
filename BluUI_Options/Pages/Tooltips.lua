@@ -153,7 +153,10 @@ local function PlayerRows(settings)
 			Toggle(settings, 'Mythic+ score', 'showMythicScore', { tip = 'Their rating this season' }),
 			Toggle(settings, 'Mount', 'showMount', { tip = 'What they are riding, red when you are missing it' }),
 		},
-		{ Toggle(settings, 'Role', 'showRole', { tip = 'Only for people in your group' }) },
+		{
+			Toggle(settings, 'Role', 'showRole', { tip = 'Only for people in your group' }),
+			Toggle(settings, 'Item level', 'showItemLevel', { tip = 'Has to inspect them first, so it takes a second and only works up close and out of combat' }),
+		},
 	}
 end
 
@@ -340,6 +343,10 @@ local function PlayerSample(settings)
 		local name, _, icon = C_MountJournal.GetMountInfoByID(INVINCIBLE_ID)
 		lines:AddPair('Mount', ('|T%s:0|t %s'):format(icon, name))
 	end
+	if settings.showItemLevel then
+		local _, equipped = GetAverageItemLevel()
+		lines:AddPair('Item level', tostring(math.floor(equipped)))
+	end
 	if settings.showMythicScore then lines:AddPair('Mythic+ score', ScoreText()) end
 
 	return {
@@ -387,6 +394,7 @@ local EVERYTHING = {
 	showTarget = true,
 	showTargetedBy = true,
 	showMount = true,
+	showItemLevel = true,
 	showMythicScore = true,
 	showMaxStack = true,
 	showIDs = true,

@@ -125,6 +125,7 @@ local ENTRIES = {
 	{ label = 'Mythic+ score', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip rating m+ score' },
 	{ label = 'Mount', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip mount riding collected' },
 	{ label = 'Role', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip tank healer damage' },
+	{ label = 'Item level', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip ilvl gear inspect player' },
 	{ label = 'Health', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip health percent hp' },
 	{ label = 'Colored lines', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip colour level guild reaction hostile' },
 	{ label = 'Target', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip targeted by targeting' },
