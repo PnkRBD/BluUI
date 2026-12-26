@@ -14,7 +14,7 @@ local LINE = { inset = 12, clearRoom = 56, gap = 10 }
 local RAIL_GROUPS = {
 	{ title = 'Manage', items = {
 		{ id = 'profiles', label = 'Profiles', icon = 'card' },
-		{ id = 'share', label = 'Share', icon = 'copy' },
+		{ id = 'share', label = 'Export and import', icon = 'copy' },
 		{ id = 'addons', label = 'Addons', icon = 'modules5' },
 	} },
 }
