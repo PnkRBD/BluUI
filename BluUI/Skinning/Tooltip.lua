@@ -651,6 +651,7 @@ end
 local function KindOf(owner)
 	if not owner or owner:IsForbidden() then return nil end
 	if owner == UIParent or owner == WorldFrame then return 'world' end
+	if owner.tooltipKind then return owner.tooltipKind end
 	if owner.GetBagID or owner.GetBankTabID then return 'bags' end
 	if owner.GetCooldownID then return 'cdm' end
 	if owner.unit or owner:GetAttribute('unit') then return 'units' end
@@ -728,12 +729,15 @@ local function Unmute()
 	GameTooltip:SetAlpha(1)
 end
 
+local function IsHidden(kind)
+	local show = PlacementOf(kind)
+	return show ~= 'always' and not (show == 'shift' and IsShiftKeyDown())
+end
+
 local function ShouldHide(tooltip)
 	if tooltip ~= GameTooltip or tooltip:IsForbidden() then return false end
 	local kind = KindOf(tooltip:GetOwner())
-	if not kind then return false end
-	local show = PlacementOf(kind)
-	return show ~= 'always' and not (show == 'shift' and IsShiftKeyDown())
+	return kind ~= nil and IsHidden(kind)
 end
 
 -- true tells the game to leave the tooltip empty. Guard would swallow it, so this one checks the skin itself
@@ -786,6 +790,21 @@ function Place.OnDefaultAnchor(tooltip, parent)
 	if tooltip ~= GameTooltip or tooltip:GetAnchorType() ~= 'ANCHOR_NONE' then return end
 	Place.ToCursor(tooltip, parent)
 	Place.ToSpot(tooltip, parent)
+end
+
+-- for tips we write line by line, the game has no data for those. false when it should stay away
+function Tooltip.Open(owner, anchor)
+	local where = 'beside'
+	if Enabled() then
+		if IsHidden(owner.tooltipKind) then return false end
+		where = select(2, PlacementOf(owner.tooltipKind))
+	end
+	if where == 'beside' then
+		GameTooltip:SetOwner(owner, anchor)
+	else
+		GameTooltip_SetDefaultAnchor(GameTooltip, owner)
+	end
+	return true
 end
 
 -- feasts and such, the game has its own way for those

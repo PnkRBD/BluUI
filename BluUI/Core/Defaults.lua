@@ -655,6 +655,7 @@ BUI.Defaults = {
 					actions = CopyTable(TooltipPlace),
 					bags = CopyTable(TooltipPlace),
 					cdm = CopyTable(TooltipPlace),
+					markers = { show = 'always', where = 'beside', combatShow = 'always', combatWhere = 'beside' },
 				},
 			},
 			experiencebarSettings = {

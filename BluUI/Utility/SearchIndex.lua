@@ -140,6 +140,7 @@ local ENTRIES = {
 	{ label = 'Action bars', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip placement anchor cursor mouse hide combat position' },
 	{ label = 'Bags and bank', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip placement anchor cursor mouse hide combat position' },
 	{ label = 'Cooldowns', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip placement cdm anchor cursor mouse hide combat position' },
+	{ label = 'Markers', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip placement marker bar raid anchor cursor mouse hide combat position' },
 	{ label = 'Hide instantly', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip fade out slow linger disappear' },
 	{ label = 'Left or right', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip placement offset distance cursor' },
 	{ label = 'Bar', page = 'power', tab = 1, panel = 'Primary', keywords = 'mana rage energy focus power primary enable source automatic look number layer strata width height size class color background transparent see through opacity' },

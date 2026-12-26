@@ -31,8 +31,7 @@ local function Settings()
 end
 
 local function ShowTip(tile)
-	if not Settings().tooltips then return end
-	GameTooltip:SetOwner(tile, 'ANCHOR_TOP')
+	if not Settings().tooltips or not BUI.TooltipSkin.Open(tile, 'ANCHOR_TOP') then return end
 	GameTooltip:AddLine(tile.title, 1, 1, 1)
 	for _, line in ipairs(tile.lines) do GameTooltip:AddLine(line, 0.7, 0.7, 0.7) end
 	GameTooltip:Show()
@@ -108,7 +107,7 @@ local function DressTile(tile, title, lines)
 	tile:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.12)
 	tile:SetPushedTexture(WHITE)
 	tile:GetPushedTexture():SetVertexColor(1, 1, 1, 0.2)
-	tile.title, tile.lines = title, lines
+	tile.title, tile.lines, tile.tooltipKind = title, lines, 'markers'
 	tile:SetScript('OnEnter', ShowTip)
 	tile:SetScript('OnLeave', GameTooltip_Hide)
 	WatchHover(tile)

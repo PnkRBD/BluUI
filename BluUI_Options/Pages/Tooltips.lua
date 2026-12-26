@@ -60,6 +60,7 @@ local PLACES = {
 	{ key = 'actions', label = 'Action bars', tip = 'Spells and items on your bars', choices = WHERE_CHOICES },
 	{ key = 'bags', label = 'Bags and bank', tip = 'Items in your bags and bank', choices = WHERE_CHOICES },
 	{ key = 'cdm', label = 'Cooldowns', tip = 'Icons and bars in the cooldown manager', choices = WHERE_CHOICES },
+	{ key = 'markers', label = 'Markers', tip = 'Buttons on the marker bar', choices = WHERE_CHOICES },
 }
 
 local SAMPLES = { 'player', 'npc', 'item' }
