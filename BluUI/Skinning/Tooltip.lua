@@ -86,7 +86,7 @@ local function WeakKeys()
 end
 local shells, dressed, hooked, faded, tints, scales, corners = WeakKeys(), WeakKeys(), WeakKeys(), WeakKeys(), WeakKeys(), WeakKeys(), WeakKeys()
 local queueEntries = WeakKeys()
-local fonts = {}
+local fonts, mountSources = {}, {}
 local isMuted = false
 
 local Tooltip, Unit, Place = {}, {}, {}
@@ -349,17 +349,33 @@ function Unit.MountID(unit)
 	end
 end
 
+-- the game keeps it as one text, like 'Vendor: Somebody|nZone: Somewhere' with colors in it
+function Tooltip.MountSource(mountID)
+	if mountSources[mountID] then return mountSources[mountID] end
+	local _, _, source = C_MountJournal.GetMountInfoExtraByID(mountID)
+	local lines = {}
+	for line in (source or ''):gsub('|n', '\n'):gmatch('[^\r\n]+') do
+		local plain = strtrim((line:gsub('|cn[^:]*:', ''):gsub('|c%x%x%x%x%x%x%x%x', ''):gsub('|r', '')))
+		local label, text = plain:match('^(.-):%s*(.+)$')
+		if plain ~= '' then table.insert(lines, { label = label or 'From', text = text or plain }) end
+	end
+	mountSources[mountID] = lines
+	return lines
+end
+
 function Unit.AddMount(unit)
 	-- keys and raids lock auras out of combat too
 	if InCombatLockdown() or BUI.Tools.ShouldAurasBeSecret() or BUI.Tools.AuraQueriesBlocked() then return end
 	local mountID = Unit.MountID(unit)
 	if not mountID then return end
-	local name, _, icon, _, _, _, _, _, _, _, isCollected = C_MountJournal.GetMountInfoByID(mountID)
+	local name, _, _, _, _, _, _, _, _, _, isCollected = C_MountJournal.GetMountInfoByID(mountID)
 	if not name then return end
 
 	-- red when you don't have it, spelled out it made the tooltip way too wide
 	if not isCollected then name = ColorCode(Painter.Color('danger')) .. name .. '|r' end
-	AddPair(GameTooltip, 'Mount', ('|T%s:0|t %s'):format(icon, name))
+	AddPair(GameTooltip, 'Mount', name)
+	if not Settings().showMountSource then return end
+	for _, line in ipairs(Tooltip.MountSource(mountID)) do AddPair(GameTooltip, line.label, line.text) end
 end
 
 -- the game doesn't know somebody's item level until you inspect them
@@ -426,19 +442,11 @@ function Unit.AddMythicScore(unit)
 	AddPair(GameTooltip, 'Mythic+ score', color and color:WrapTextInColorCode(tostring(score)) or tostring(score))
 end
 
-function Unit.ShowGuildRank(unit)
-	local guildName, rankName = GetGuildInfo(unit)
-	if IsSecret(guildName) or IsSecret(rankName) or not guildName or not rankName then return end
-	for index = 2, 4 do
-		local line, text = ReadLine(index)
-		if line and text:find(guildName, 1, true) then
-			local right = _G['GameTooltipTextRight' .. index]
-			right:SetText(rankName)
-			right:SetTextColor(Painter.Color('skinLabel'))
-			right:Show()
-			return
-		end
-	end
+function Tooltip.GuildText(settings, guildName, rankName)
+	local color = settings.lineColors and ColorCode(unpack(GUILD_COLOR)) or ''
+	local text = ('<%s%s|r>'):format(color, guildName)
+	if settings.showGuildRank and rankName then text = ('%s [%s%s|r]'):format(text, color, rankName) end
+	return text
 end
 
 function Unit.HideTitle(unit)
@@ -472,49 +480,62 @@ function Unit.LevelColor(unit)
 	return LEVEL_COLORS[FindInTable(QuestDifficultyColors, GetCreatureDifficultyColor(level))]
 end
 
--- turns 'Level %s' into a pattern that finds the number and where it sits
+-- turns 'Level %s' into a pattern that finds the number and what comes after it
 local function LevelPattern()
 	if not TOOLTIP_UNIT_LEVEL:find('%s', 1, true) then return nil end
 	local escaped = TOOLTIP_UNIT_LEVEL:gsub('[%^%$%(%)%.%[%]%*%+%-%?]', '%%%0')
-	return (escaped:gsub('%%s', '()([%%d%%?]+)()', 1))
+	return '^' .. escaped:gsub('%%s', '([%%d%%?]+)(.*)', 1)
 end
 local levelPattern = LevelPattern()
 
-function Unit.ColorLevel(line, text, unit)
+-- '90 Night Elf', everybody knows the number is the level
+function Unit.WriteLevel(line, text, unit)
 	if not levelPattern then return false end
-	local first, level, after = text:match(levelPattern)
-	if not first then return false end
-	local color = Unit.LevelColor(unit)
-	if color then line:SetText(text:sub(1, first - 1) .. ColorCode(unpack(color)) .. level .. '|r' .. text:sub(after)) end
+	local level, rest = text:match(levelPattern)
+	if not level then return false end
+	local color = Settings().lineColors and Unit.LevelColor(unit)
+	if color then level = ColorCode(unpack(color)) .. level .. '|r' end
+	line:SetText(level .. rest:gsub('%s*%(' .. PLAYER .. '%)$', ''))
 	return true
 end
 
-function Unit.ColorPlayerLines(unit)
-	local guildName = GetGuildInfo(unit)
-	if IsSecret(guildName) then guildName = nil end
+function Unit.WritePlayerLines(unit)
+	local settings = Settings()
+	local guildName, rankName = GetGuildInfo(unit)
+	if IsSecret(guildName) or IsSecret(rankName) then guildName = nil end
 	local className, classFile = UnitClass(unit)
 	if IsSecret(className) then className = nil end
-	local classColor = ClassColor(classFile)
+	local classColor = settings.lineColors and ClassColor(classFile)
 
 	for index = 2, GameTooltip:NumLines() do
 		local line, text = ReadLine(index)
 		if line then
 			if guildName and text:find(guildName, 1, true) then
-				ColorLine(line, GUILD_COLOR)
-			elseif not Unit.ColorLevel(line, text, unit) and className and classColor and text:find(className, 1, true) then
+				line:SetText(Tooltip.GuildText(settings, guildName, rankName))
+			elseif not Unit.WriteLevel(line, text, unit) and className and classColor and text:find(className, 1, true) then
 				line:SetTextColor(classColor.r, classColor.g, classColor.b)
 			end
 		end
 	end
 end
 
-function Unit.ColorCreatureLines(unit)
-	local color = Unit.ReactionColor(unit)
+function Unit.WriteCreatureLines(unit)
+	local color = Settings().lineColors and Unit.ReactionColor(unit)
 	if color then ColorLine(GameTooltipTextLeft1, color) end
 	for index = 2, GameTooltip:NumLines() do
 		local line, text = ReadLine(index)
-		if line then Unit.ColorLevel(line, text, unit) end
+		if line then Unit.WriteLevel(line, text, unit) end
 	end
+end
+
+-- true keeps the line out. emptying it afterwards would leave a hole
+function Unit.SkipFaction(tooltip, line)
+	if tooltip ~= GameTooltip or not Enabled() or Settings().showFaction then return end
+	if issecrettable(line) or IsSecret(line.leftText) or not FACTION_COLORS[line.leftText] then return end
+	local data = tooltip:GetProcessingTooltipInfo().tooltipData
+	local unit = not issecrettable(data) and Unit.Token(data)
+	local isPlayer = unit and UnitIsPlayer(unit)
+	return not IsSecret(isPlayer) and isPlayer
 end
 
 function Unit.ColorFaction()
@@ -612,14 +633,13 @@ function Unit.Decorate(data)
 		if not settings.showTitles then Unit.HideTitle(unit) end
 		Unit.AddClassIcon(unit)
 		if settings.classNames then Unit.ColorName(unit) end
-		if settings.lineColors then Unit.ColorPlayerLines(unit) end
+		Unit.WritePlayerLines(unit)
 		if settings.specIcon then Unit.AddSpecIcon(unit) end
-	elseif settings.lineColors then
-		Unit.ColorCreatureLines(unit)
+	else
+		Unit.WriteCreatureLines(unit)
 	end
 	if settings.factionColors then Unit.ColorFaction() end
 	if isPlayer and settings.awayTags then Unit.AddAwayTag(unit) end
-	if isPlayer and settings.showGuildRank then Unit.ShowGuildRank(unit) end
 	if settings.showRole then Unit.AddRole(unit) end
 	if settings.showTarget then Unit.AddTarget(unit) end
 	if settings.showTargetedBy then Unit.AddTargetedBy(unit) end
@@ -984,6 +1004,7 @@ context.Hook(GameTooltip, 'FadeOut', Place.OnFade)
 context.Hook(QueueStatusFrame, 'GetEntry', Tooltip.DressQueueEntries)
 context.Hook(TooltipComparisonManager, 'AnchorShoppingTooltips', Tooltip.OnCompare)
 TooltipDataProcessor.AddTooltipPreCall(TooltipDataProcessor.AllTypes, Place.OnBeforeData)
+TooltipDataProcessor.AddLinePreCall(Enum.TooltipDataLineType.None, Unit.SkipFaction)
 TooltipDataProcessor.AddTooltipPostCall(TooltipDataProcessor.AllTypes, Guard(Tooltip.OnData))
 
 context.OnDisable(Tooltip.Disable)

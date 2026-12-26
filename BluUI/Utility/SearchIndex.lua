@@ -124,6 +124,8 @@ local ENTRIES = {
 	{ label = 'Away and busy tags', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip afk dnd away busy' },
 	{ label = 'Mythic+ score', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip rating m+ score' },
 	{ label = 'Mount', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip mount riding collected' },
+	{ label = 'Mount source', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip mount vendor drop achievement where from' },
+	{ label = 'Faction', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip horde alliance player' },
 	{ label = 'Role', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip tank healer damage' },
 	{ label = 'Item level', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip ilvl gear inspect player' },
 	{ label = 'Health', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip health percent hp' },

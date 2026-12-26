@@ -15,11 +15,11 @@ local WHERE_WIDTH = 128
 local OFFSET = 100
 local SPOT_RANGE = { x = 1500, y = 1000 }
 
-local PREVIEW = { inset = 18, gap = 28, label = 24, outline = 5, dim = 0.45, hoverAlpha = 0.5, realGap = 6 }
+local PREVIEW = { inset = 18, insetDown = 10, gap = 28, label = 24, outline = 5, dim = 0.45, hoverAlpha = 0.5, realGap = 6 }
 -- how much of the preview each one gets, stays put no matter what's in it
 local SHARES = { player = 0.38, npc = 0.33, item = 0.29 }
 local PREVIEW_ART = { file = 'Interface\\AddOns\\BluUI\\Media\\Textures\\library_blur.tga' }
-local TIP = { padding = 10, lineGap = 3, columnGap = 24 }
+local TIP = { padding = 10, lineGap = 2, columnGap = 24 }
 
 local RAIL_GROUPS = {
 	{ title = 'Tooltips', items = {
@@ -151,11 +151,18 @@ local function PlayerRows(settings)
 		},
 		{
 			Toggle(settings, 'Mythic+ score', 'showMythicScore', { tip = 'Their rating this season' }),
+			Toggle(settings, 'Item level', 'showItemLevel', { tip = 'Has to inspect them first, so it takes a second and only works up close and out of combat' }),
+		},
+		{
 			Toggle(settings, 'Mount', 'showMount', { tip = 'What they are riding, red when you are missing it' }),
+			Toggle(settings, 'Mount source', 'showMountSource', {
+				tip = 'The vendor, boss or achievement it comes from',
+				disabled = function() return not settings.showMount end,
+			}),
 		},
 		{
 			Toggle(settings, 'Role', 'showRole', { tip = 'Only for people in your group' }),
-			Toggle(settings, 'Item level', 'showItemLevel', { tip = 'Has to inspect them first, so it takes a second and only works up close and out of combat' }),
+			Toggle(settings, 'Faction', 'showFaction', { tip = 'The Horde or Alliance line' }),
 		},
 	}
 end
@@ -281,7 +288,7 @@ local function LineColor(settings, color)
 end
 
 local function LevelText(settings, difficulty)
-	return TOOLTIP_UNIT_LEVEL:format(Colored(UnitLevel('player'), LineColor(settings, Tooltip.COLORS.level[difficulty])))
+	return Colored(UnitLevel('player'), LineColor(settings, Tooltip.COLORS.level[difficulty]))
 end
 
 local function FactionText(settings, name)
@@ -327,21 +334,22 @@ local function PlayerSample(settings)
 
 	local guildName, rankName = GetGuildInfo('player')
 	if not guildName then guildName, rankName = 'Your guild', 'Member' end
-	local rank = settings.showGuildRank and Colored(rankName, { Painter.Color('skinLabel') }) or nil
-	lines:Add(Colored(guildName, LineColor(settings, Tooltip.COLORS.guild)), rank)
+	lines:Add(Tooltip.GuildText(settings, guildName, rankName))
 
 	lines:Add(LevelText(settings, 'difficult') .. ' ' .. UnitRace('player'))
 	local spec, role = SpecText(settings, className, classFile)
 	lines:Add(spec)
 	local _, faction = UnitFactionGroup('player')
-	lines:Add(FactionText(settings, faction))
+	if settings.showFaction then lines:Add(FactionText(settings, faction)) end
 
 	if settings.healthText == 'bottom' then lines:AddPair('Health', '86%') end
 	if settings.showRole then lines:AddPair('Role', Tooltip.ROLE_NAMES[role or 'DAMAGER']) end
 	lines:AddTargets(settings, ClassColored('Jaina', 'MAGE'))
 	if settings.showMount then
-		local name, _, icon = C_MountJournal.GetMountInfoByID(INVINCIBLE_ID)
-		lines:AddPair('Mount', ('|T%s:0|t %s'):format(icon, name))
+		lines:AddPair('Mount', (C_MountJournal.GetMountInfoByID(INVINCIBLE_ID)))
+		-- the real one shows all of it, there's no room for that in here
+		local source = settings.showMountSource and Tooltip.MountSource(INVINCIBLE_ID)[1]
+		if source then lines:AddPair(source.label, source.text) end
 	end
 	if settings.showItemLevel then
 		local _, equipped = GetAverageItemLevel()
@@ -390,10 +398,12 @@ local EVERYTHING = {
 	classIcon = 'name',
 	specIcon = true,
 	showGuildRank = true,
+	showFaction = true,
 	showRole = true,
 	showTarget = true,
 	showTargetedBy = true,
 	showMount = true,
+	showMountSource = true,
 	showItemLevel = true,
 	showMythicScore = true,
 	showMaxStack = true,
@@ -553,7 +563,7 @@ end
 -- text that doesn't fit shrinks in all three, so they still match
 function Preview:Fit(settings)
 	local room = self.width - PREVIEW.inset * 2 - PREVIEW.gap * (#self.samples - 1)
-	local roomDown = self.height - PREVIEW.inset * 2 - PREVIEW.label
+	local roomDown = self.height - PREVIEW.insetDown * 2 - PREVIEW.label
 	local boxScale = math.min(1, settings.scale / 100)
 	local scale = boxScale
 	-- text isn't exactly as wide at another scale, so the second round checks the first
@@ -570,7 +580,7 @@ function Preview:Fit(settings)
 		tip:SetScale(scale)
 		sample.width = SnapTo(tip, width * boxScale / scale)
 		sample.frame:SetSize(width, roomDown + PREVIEW.label)
-		sample.frame:SetPoint('TOPLEFT', SnapTo(self.stage, x), -PREVIEW.inset)
+		sample.frame:SetPoint('TOPLEFT', SnapTo(self.stage, x), -PREVIEW.insetDown)
 		tip:SetPoint('TOPLEFT', SnapTo(tip, width * (1 - boxScale) / 2 / scale), -SnapTo(tip, PREVIEW.label / scale))
 		x = x + width + PREVIEW.gap
 	end
