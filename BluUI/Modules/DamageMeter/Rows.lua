@@ -186,9 +186,11 @@ function Window:StyleRow(row, position)
 	end
 end
 
-local function ShownColumns(kind, settings)
+local function ShownColumns(kind, settings, span)
+	-- what killed them, and when. overall has no times
+	if kind.times then return { amount = true, rate = span ~= 'overall' } end
 	-- a count has nothing per second, so its number always shows
-	if not kind.rates then return { amount = true, share = settings.showShare and not kind.times } end
+	if not kind.rates then return { amount = true, share = settings.showShare } end
 	return { amount = settings.showAmount, rate = settings.showRate, share = settings.showShare }
 end
 
@@ -197,6 +199,17 @@ local function PlaceText(row, text, side, offset, behind)
 		text:SetPoint(side, row.words, side, offset + (side == 'LEFT' and 6 or -6), 0)
 	else
 		text:SetPoint('BOTTOM' .. side, row.line, 'TOP' .. side, offset, 3)
+	end
+end
+
+-- a spell needs more room than a number, so with deaths it gets half the row
+local function SplitRow(row, middle, behind)
+	if behind then
+		row.name:SetPoint('RIGHT', row.words, 'CENTER', middle - 4, 0)
+		row.amount:SetPoint('LEFT', row.words, 'CENTER', middle, 0)
+	else
+		row.name:SetPoint('BOTTOMRIGHT', row.line, 'TOP', middle - 4, 3)
+		row.amount:SetPoint('BOTTOMLEFT', row.line, 'TOP', middle, 3)
 	end
 end
 
@@ -219,6 +232,7 @@ function Window:PlaceRowColumns(row, kindName)
 	row.name:ClearAllPoints()
 	PlaceText(row, row.name, 'LEFT', 0, behind)
 	PlaceText(row, row.name, 'RIGHT', -used - 4, behind)
+	if kind.times then SplitRow(row, -numberSize * 2, behind) end
 
 	-- the number it sorts by is the bright one, unless it's the only one
 	local bright, dim = row.amount, row.rate
@@ -237,6 +251,7 @@ local function PaintPicture(icon, picture)
 	icon:SetTexture(picture)
 	icon:SetTexCoord(ICON_CROP, 1 - ICON_CROP, ICON_CROP, 1 - ICON_CROP)
 end
+DamageMeter.PaintPicture = PaintPicture
 
 local function PaintClass(icon, class)
 	local atlas = class and GetClassAtlas(class)
@@ -324,7 +339,7 @@ function Window:FillRow(row, entry, rank, most, total)
 
 	local measure, isLonger, columns = Fights.Measure(kind, entry), settings.longNumbers, row.columns
 	if columns.amount then Write(row.amount, Fights.Amount(kind, entry, isLonger)) end
-	if columns.rate then Write(row.rate, Fights.Short(entry.amountPerSecond, isLonger)) end
+	if columns.rate then Write(row.rate, Fights.Rate(kind, entry, isLonger)) end
 	if columns.share then Write(row.share, Fights.Share(measure, total)) end
 
 	local smoothing = Enum.StatusBarInterpolation

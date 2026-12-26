@@ -28,6 +28,14 @@ local PLAYERS = {
 }
 -- these split everyone's damage between them
 local ENEMIES = { { name = 'Big Test Dummy', share = 0.74 }, { name = 'Small Test Dummy', share = 0.26 } }
+local HEALTH = 820000
+-- how they died, the last hit first like the game has it
+local LAST_HITS = {
+	{ event = 'SPELL_DAMAGE', spellId = 133, spellName = 'Fireball', sourceName = 'Big Test Dummy', amount = 342000, currentHP = 151000, timestamp = 0 },
+	{ event = 'SWING_DAMAGE', sourceName = 'Small Test Dummy', amount = 96000, currentHP = 247000, timestamp = -0.8 },
+	{ event = 'SPELL_DAMAGE', spellId = 116, spellName = 'Frostbolt', sourceName = 'Big Test Dummy', amount = 218000, currentHP = 465000, timestamp = -1.9 },
+	{ event = 'SPELL_DAMAGE', spellId = 133, spellName = 'Fireball', sourceName = 'Big Test Dummy', amount = 355000, currentHP = HEALTH, timestamp = -3.4 },
+}
 local SPELLS = { { id = 133, share = 0.42 }, { id = 116, share = 0.25 }, { id = 20271, share = 0.18 }, { id = 35395, share = 0.1 }, { id = 585, share = 0.05 } }
 
 -- what the first one gets in this many seconds
@@ -103,6 +111,8 @@ local function Source(kind, fake, index)
 		amountPerSecond = rate,
 		isLocalPlayer = fake.isMe == true,
 		deathTimeSeconds = 7 * index,
+		hits = LAST_HITS,
+		maxHealth = HEALTH,
 	}
 end
 

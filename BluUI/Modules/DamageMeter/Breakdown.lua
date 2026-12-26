@@ -5,7 +5,7 @@ local Fights = DamageMeter.Fights
 local Window = DamageMeter.Window
 local IsSecret = BUI.Tools.IsSecretValue
 
-local WIDTH = 330
+local WIDTH = { spells = 330, death = 420 }
 local LINE_HEIGHT = 20
 local TEXT_SIZE = 12
 local INSET = 8
@@ -130,6 +130,49 @@ local function PlacePanel(window)
 	end
 end
 
+local function ShowPanel(window, width, position)
+	for index = position, #lines do lines[index]:Hide() end
+	panel:SnapSize(width, (position - 1) * LINE_HEIGHT + 8)
+	PlacePanel(window)
+	panel:Show()
+end
+
+local function BeforeDeath(hit, last)
+	if IsSecret(hit.timestamp) then return '' end
+	return ('%.1fs'):format(hit.timestamp - last.timestamp)
+end
+
+local function FillHit(position, hit, last, health, class)
+	local name, picture = Fights.HitLook(hit)
+	local line = FillLine(position, {
+		name = name,
+		amount = Fights.HitAmount(hit, look.longNumbers),
+		rate = BeforeDeath(hit, last),
+		share = Fights.Share(hit.currentHP, health),
+	}, WHITE, true)
+	DamageMeter.PaintPicture(line.icon, picture)
+	-- the bar is what they had left
+	line.line:SetMinMaxValues(0, health)
+	line.line:SetValue(hit.currentHP)
+	DamageMeter.PaintFill(line, look, class)
+	line.line:Show()
+end
+
+-- reads down to the one that killed them
+local function FillDeath(window, source)
+	local hits, health = Fights.LastHits(source)
+	if #hits == 0 then
+		panel:Hide()
+		return
+	end
+
+	local name = Ambiguate(source.name, 'short')
+	FillLine(1, { name = name, amount = 'Hit', rate = 'Time', share = 'Health' }, GREY, false).line:Hide()
+	local shown = math.min(#hits, look.hoverSpells)
+	for index = shown, 1, -1 do FillHit(shown - index + 2, hits[index], hits[1], health, source.classFilename) end
+	ShowPanel(window, WIDTH.death, shown + 2)
+end
+
 local function Fill(window, player)
 	local listed, span = window:Kind(), window:Span()
 	local kindName = Fights.KINDS[listed].plain or listed
@@ -150,15 +193,12 @@ local function Fill(window, player)
 		end
 	end
 
-	for index = position, #lines do lines[index]:Hide() end
-	panel:SnapSize(WIDTH, (position - 1) * LINE_HEIGHT + 8)
-	PlacePanel(window)
-	panel:Show()
+	ShowPanel(window, WIDTH.spells, position)
 end
 
 function Window:ShowBreakdown(row)
 	look = self:Settings()
-	if self.player or not look.hover or Fights.KINDS[self:Kind()].times then return end
+	if self.player or not look.hover then return end
 	self.hovered = row
 	for _, line in ipairs(lines) do StyleLine(line, look) end
 	self:RefreshBreakdown()
@@ -169,7 +209,12 @@ function Window:RefreshBreakdown()
 	if not row then return end
 	if not panel then BuildPanel() end
 
-	local player = row:IsShown() and row.source and Fights.PlayerFrom(row.source)
+	local source = row:IsShown() and row.source
+	if source and Fights.KINDS[self:Kind()].times then
+		FillDeath(self, source)
+		return
+	end
+	local player = source and Fights.PlayerFrom(source)
 	if player then
 		Fill(self, player)
 	else

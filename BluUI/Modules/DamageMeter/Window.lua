@@ -473,7 +473,7 @@ function Window:Draw()
 	ShowText(self.empty, #entries == 0)
 
 	local kind = self:Kind()
-	if self.placedKind ~= kind then self:PlaceColumns(kind) end
+	if self.placedKind ~= kind or self.placedSpan ~= self:Span() then self:PlaceColumns(kind) end
 	local total = settings.showShare and Fights.Total(kind, entries) or 0
 	local own = settings.alwaysMe and not self.player and OwnEntry(entries, self.scroll + count)
 	local shown = math.min(count, #entries)

@@ -21,6 +21,7 @@ local NAME_TRIES = 15
 local PLAYER_FIELDS = { 'name', 'sourceGUID', 'sourceCreatureID', 'classFilename', 'totalAmount', 'amountPerSecond', 'isLocalPlayer', 'deathTimeSeconds' }
 local SPELL_FIELDS = { 'spellID', 'totalAmount', 'amountPerSecond', 'creatureName' }
 local UNIT_FIELDS = { 'unitName', 'unitClassFilename' }
+local HIT_FIELDS = { 'event', 'spellId', 'spellName', 'sourceName', 'environmentalType', 'amount', 'currentHP', 'timestamp' }
 
 -- clearing wipes the game's own fights, so a finished run gets copied here first
 local Runs = {}
@@ -107,13 +108,23 @@ local function CopySpells(spells)
 	return copies
 end
 
+local function CopyHits(player, source)
+	local hits, maxHealth = Fights.LastHits(source)
+	if IsSecret(maxHealth) then return end
+	player.hits, player.maxHealth = {}, maxHealth
+	for index, hit in ipairs(hits) do player.hits[index] = Copy(hit, HIT_FIELDS) end
+end
+
 local function CopyList(fight, kind)
 	local saved = { players = {}, spells = {} }
-	for _, source in ipairs(ReadPlayers(fight, kind.type)) do
+	local sources = ReadPlayers(fight, kind.type)
+	if kind.times then sources = Fights.RealDeaths(sources) end
+	for _, source in ipairs(sources) do
 		local player = Copy(source, PLAYER_FIELDS)
 		player.isSaved = true
 		-- never leave anybody out, a class says enough
 		player.name = player.name or LOCALIZED_CLASS_NAMES_MALE[player.classFilename] or UNKNOWN
+		if kind.times then CopyHits(player, source) end
 		table.insert(saved.players, player)
 		if player.sourceGUID or player.sourceCreatureID then
 			local key = KeyFor(player.sourceGUID, player.sourceCreatureID)
