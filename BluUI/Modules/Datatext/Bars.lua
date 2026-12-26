@@ -170,11 +170,22 @@ local function WriteText(bar, index, entry, value)
 	bar.halves.right:SetText(right)
 end
 
+-- a text is a little wider than its letters, that's a hole when another one starts right behind it
+local function HoleBetween(left, right)
+	ruler:SetText(left)
+	local apart = ruler:GetWidth()
+	ruler:SetText(right)
+	apart = apart + ruler:GetWidth()
+	ruler:SetText(left .. right)
+	return apart - ruler:GetWidth()
+end
+
 -- measured with two digits a side wherever you stand, so the separator has no reason to move
 local function MeasureHalves(bar, entry)
 	local left, right = entry.Halves(bar.config, Datatext.ValueColor(bar.config), 'Sample')
 	left = Datatext.Label(bar.config, entry) .. left
 	bar.separatorAt = TextWidth(left)
+	bar.separatorHole = HoleBetween(left, right)
 	return TextWidth(left .. right)
 end
 
@@ -183,7 +194,7 @@ local function PlaceHalves(bar, corner, left, down)
 	for _, text in pairs(bar.halves) do text:ClearAllPoints() end
 	bar.halves.label:SetPoint('LEFT', bar.frame, corner, left, down)
 	bar.halves.left:SetPoint('RIGHT', bar.frame, corner, separator, down)
-	bar.halves.right:SetPoint('LEFT', bar.frame, corner, separator, down)
+	bar.halves.right:SetPoint('LEFT', bar.frame, corner, separator - bar.separatorHole, down)
 end
 
 -- texts only get wider until the next Apply, or the bar twitches all day
