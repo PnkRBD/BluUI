@@ -345,7 +345,7 @@ end
 function ExportImport.StartImport(data, sections)
 	local name = ExportImport.ProfileName(data)
 	BUI._suppressProfileCallback = true
-	BUI.db:SetProfile(name)
+	BUI.SpecProfiles.SwitchTo(name)
 	BUI._suppressProfileCallback = nil
 	ApplySections(BUI.GetDB(), data, sections)
 	ExportImport.RefreshAllModules()

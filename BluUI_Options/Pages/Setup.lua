@@ -108,7 +108,7 @@ local function CommitProfile()
 	RestoreLook()
 
 	BUI._suppressProfileCallback = true
-	BUI.db:SetProfile(name)
+	BUI.SpecProfiles.SwitchTo(name)
 	if isNew then BUI.ExportImport.ApplyDefaultProfile(BUI.GetDB()) end
 	BUI.MigrateProfile(BUI.GetDB())
 	BUI._suppressProfileCallback = nil
