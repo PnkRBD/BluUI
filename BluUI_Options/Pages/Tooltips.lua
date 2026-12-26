@@ -70,6 +70,8 @@ local LEGENDARY = Enum.ItemQuality.Legendary
 local SPLINTER = { name = 'Splinter of Atiesh', id = 22726, maxStack = 40 }
 local INVINCIBLE_ID = 363
 local SAMPLE_SCORE = 2914
+-- for when you have no title on, or the switch changes nothing
+local SAMPLE_TITLE = 'Elder %s'
 -- a guard from the other side, so the name is red and there is a faction to color
 local GUARDS = {
 	Horde = { name = 'Stormwind City Guard', id = 68, faction = FACTION_ALLIANCE },
@@ -178,7 +180,13 @@ local function UnitRows(settings)
 			Toggle(settings, 'Target', 'showTarget', { tip = 'Who they are targeting' }),
 			Toggle(settings, 'Targeted by', 'showTargetedBy', { tip = 'Who in your group is targeting them' }),
 		},
-		{ Toggle(settings, 'Faction color', 'factionColors', { tip = 'Horde in red, Alliance in blue' }) },
+		{
+			Toggle(settings, 'Faction color', 'factionColors', {
+				tip = 'Horde in red, Alliance in blue',
+				-- players only have that line when it's switched on
+				disabled = function() return picked == 'player' and not settings.showFaction end,
+			}),
+		},
 	}
 end
 
@@ -298,7 +306,11 @@ local function FactionText(settings, name)
 end
 
 local function PlayerName(settings, classFile)
-	local name = settings.showTitles and UnitPVPName('player') or UnitName('player')
+	local name = UnitName('player')
+	if settings.showTitles then
+		local titled = UnitPVPName('player')
+		name = titled ~= name and titled or SAMPLE_TITLE:format(name)
+	end
 	if settings.classNames then name = ClassColored(name, classFile) end
 	if settings.classIcon == 'name' then
 		local size = Tooltip.INLINE_ICON_SIZE
