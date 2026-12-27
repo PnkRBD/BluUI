@@ -651,7 +651,13 @@ end
 context.Window('MerchantFrame', {
 	skin = BuildWindow,
 	show = OpenMerchant,
-	install = function(frame) frame:HookScript('OnHide', CloseMerchantWindow) end,
+	install = function(frame)
+		frame:HookScript('OnHide', CloseMerchantWindow)
+		-- runs right after the currency buttons get made, and turns the mouse back on for long prices
+		context.Hook('MerchantFrame_Update', function()
+			if frame._buiSuppressActive then Skin.SuppressBlizzardFrame(frame) end
+		end)
+	end,
 	enable = function(frame) Skin.ReserveWidth(frame, Scale(WIDTH), UIParent) end,
 })
 

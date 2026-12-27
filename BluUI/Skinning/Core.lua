@@ -195,28 +195,36 @@ function Skin.ScaleOption(key, onChange)
 	}
 end
 
-local function MuteMouse(parent, wasEnabled, depth)
-	for _, child in ipairs({ parent:GetChildren() }) do
-		if not child.__buiKeepMouse then
-			wasEnabled[child] = child:IsMouseEnabled()
-			child:EnableMouse(false)
-			if depth > 1 then MuteMouse(child, wasEnabled, depth - 1) end
-		end
+local function MuteMouse(frame, muted, lists)
+	if frame.__buiKeepMouse then return end
+	-- new rows show up with the mouse on, so a list goes away completely
+	if frame.ScrollTarget then
+		if frame:IsShown() then lists[frame] = true end
+		frame:Hide()
+		return
 	end
+
+	local clicks, motion, wheel = frame:IsMouseClickEnabled(), frame:IsMouseMotionEnabled(), frame:IsMouseWheelEnabled()
+	if clicks or motion or wheel then
+		muted[frame] = { clicks = clicks, motion = motion, wheel = wheel }
+		frame:EnableMouse(false)
+		frame:EnableMouseWheel(false)
+	end
+	for _, child in ipairs({ frame:GetChildren() }) do MuteMouse(child, muted, lists) end
 end
 
--- hiding the merchant window sends the merchant away, so it stays open and see-through
+-- hiding the merchant window sends the merchant away, so it stays open and see-through.
+-- a second call catches buttons Blizzard made or switched on since
 function Skin.SuppressBlizzardFrame(frame)
 	if not frame then return end
 	if not frame._buiSuppressActive then
 		frame._buiSuppressActive = true
 		frame._buiSavedAlpha = frame:GetAlpha()
-		frame._buiSavedMouse = frame:IsMouseEnabled()
-		frame._buiSavedChildMouse = {}
-		MuteMouse(frame, frame._buiSavedChildMouse, 3)
+		frame._buiSavedMouse = {}
+		frame._buiHiddenLists = {}
 	end
 	frame:SetAlpha(0)
-	frame:EnableMouse(false)
+	MuteMouse(frame, frame._buiSavedMouse, frame._buiHiddenLists)
 end
 
 function Skin.RestoreBlizzardFrame(frame)
@@ -224,11 +232,15 @@ function Skin.RestoreBlizzardFrame(frame)
 	frame._buiSuppressActive = false
 
 	frame:SetAlpha(frame._buiSavedAlpha)
-	frame:EnableMouse(frame._buiSavedMouse)
-	for child, wasEnabled in pairs(frame._buiSavedChildMouse) do child:EnableMouse(wasEnabled) end
+	for button, mouse in pairs(frame._buiSavedMouse) do
+		button:SetMouseClickEnabled(mouse.clicks)
+		button:SetMouseMotionEnabled(mouse.motion)
+		button:EnableMouseWheel(mouse.wheel)
+	end
+	for list in pairs(frame._buiHiddenLists) do list:Show() end
 	frame._buiSavedAlpha = nil
 	frame._buiSavedMouse = nil
-	frame._buiSavedChildMouse = nil
+	frame._buiHiddenLists = nil
 	BUI.MoveFrames.OnFrameRestored(frame)
 end
 

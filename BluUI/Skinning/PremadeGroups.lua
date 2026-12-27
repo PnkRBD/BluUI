@@ -2009,6 +2009,7 @@ do
 	end
 
 	function HookSearchBox()
+		LFGListFrame.SearchPanel.AutoCompleteFrame.__buiKeepMouse = true
 		for _, script in ipairs({ 'OnTextChanged', 'OnEditFocusGained', 'OnEditFocusLost', 'OnCursorChanged' }) do
 			SearchBox():HookScript(script, MirrorText)
 		end

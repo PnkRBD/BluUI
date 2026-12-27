@@ -99,15 +99,8 @@ local function SkinPopup(popup)
 	end
 end
 
--- hiding the character frame turned the mouse off on everything in it
-local function RestoreMouse(popup)
-	for child, hadMouse in pairs(CharacterFrame._buiSavedChildMouse or {}) do
-		if child == popup or child:GetParent() == popup then child:EnableMouse(hadMouse) end
-	end
-end
-
 -- resizing their list while it shows taints it
-local function Park()
+function Transfer.Park()
 	if parked or InCombatLockdown() or TokenFrame:IsVisible() then return end
 	local list, popup = TokenFrame.ScrollBox, TokenFramePopup
 	list:ClearAllPoints()
@@ -116,7 +109,6 @@ local function Park()
 	popup:SetIgnoreParentAlpha(true)
 	popup:SetFrameStrata('DIALOG')
 	popup:SetClampedToScreen(true)
-	RestoreMouse(popup)
 	if not pickButton then
 		SkinPopup(popup)
 		pickButton = ClickHelper('BUI_WarbandPick')
@@ -164,7 +156,7 @@ function Transfer.RowAction(row)
 	if not row.info.isAccountTransferable or not UsesSheet() then return end
 	wantedCurrency = row.info.currencyID
 	if not TokenFrame:IsVisible() then
-		Park()
+		Transfer.Park()
 		if IsModifierKeyDown() or not parked then return ClickTab('Currency') end
 		return 'macro', OPEN_MACRO
 	end
@@ -257,7 +249,7 @@ function Currency.SheetAction()
 	if Currency.slide.IsOpen() then return Currency.LeaveAction() end
 	if TokenFrame:IsVisible() then return end
 	Transfer.ListWarband()
-	Park()
+	Transfer.Park()
 	return ClickTab('Currency')
 end
 
@@ -266,12 +258,16 @@ function Currency.LeaveAction()
 	if UsesSheet() and TokenFrame:IsVisible() then return ClickTab('Character') end
 end
 
+-- the sheet turns the mouse off in the character frame, but these two we still need
+TokenFrame.ScrollBox.__buiKeepMouse = true
+TokenFramePopup.__buiKeepMouse = true
+
 TokenFrame:HookScript('OnShow', function()
 	AimAtWanted()
 	FollowTabSoon()
 end)
 TokenFrame:HookScript('OnHide', function()
-	if UsesSheet() then Park() else Unpark() end
+	if UsesSheet() then Transfer.Park() else Unpark() end
 	FollowTabSoon()
 end)
 CurrencyTransferMenu:HookScript('OnShow', OnTransferShown)

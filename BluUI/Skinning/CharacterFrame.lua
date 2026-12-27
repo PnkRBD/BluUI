@@ -2533,7 +2533,7 @@ end
 context.Window('CharacterFrame', {
 	show = function()
 		if HasOtherSheet() then return end
-		if not CharacterFrame._buiSuppressActive then Skin.SuppressBlizzardFrame(CharacterFrame) end
+		Skin.SuppressBlizzardFrame(CharacterFrame)
 		context.Fade(CharacterModelScene)
 		context.Fade(CharacterModelScene.ControlFrame)
 		C_Timer.After(0, function()
@@ -2542,7 +2542,9 @@ context.Window('CharacterFrame', {
 	end,
 	install = function() CharacterFrame:HookScript('OnHide', context.Guard(HideSheet)) end,
 	enable = function()
-		if not HasOtherSheet() then ReserveRoom() end
+		if HasOtherSheet() then return end
+		ReserveRoom()
+		BUI.CurrencyManager.Transfer.Park()
 	end,
 })
 
