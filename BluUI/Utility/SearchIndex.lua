@@ -134,7 +134,7 @@ local ENTRIES = {
 	{ label = 'Faction color', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip horde alliance colour' },
 	{ label = 'Show IDs', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip spell id item id npc id quest id achievement currency mount pet which' },
 	{ label = 'Max stack', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip item stack size bags' },
-	{ label = 'All tooltips', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip default spot position move drag test tooltip corner screen anchor placement' },
+	{ label = 'Everything', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip placement anchor cursor mouse hide combat position all at once default spot move drag test corner screen' },
 	{ label = 'In the world', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip placement anchor cursor mouse hide combat position' },
 	{ label = 'Unit frames', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip placement anchor cursor mouse hide combat position' },
 	{ label = 'Action bars', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip placement anchor cursor mouse hide combat position' },

@@ -2,6 +2,7 @@ local BUI = BluUI
 local Layout = BUI.BUILibClient.Layout
 local Painter = BUI.Painter
 local Pixel = BUI.Pixel
+local Widget = BUI.BUILibClient.Widget
 local Skin = BUI.Skinning
 local Tooltip = BUI.TooltipSkin
 local Kit = BUI.OptionsKit
@@ -64,6 +65,8 @@ local PLACES = {
 	{ key = 'cdm', label = 'Cooldowns', tip = 'Icons and bars in the cooldown manager', choices = WHERE_CHOICES },
 	{ key = 'markers', label = 'Markers', tip = 'Buttons on the marker bar', choices = WHERE_CHOICES },
 }
+-- what the reset hands to the row that does all six
+local SHIPPED = 'shipped'
 local IDS = { 'item', 'spell', 'npc', 'quest', 'achievement', 'currency', 'mount', 'pet' }
 
 local SAMPLES = { 'player', 'npc', 'item' }
@@ -263,41 +266,98 @@ local function SpotOption(settings)
 	return option
 end
 
-local function SpotGroup(ui, parent, width, settings)
+-- the pin and the eye at the end of the heading, right one first
+local function AddSpotTools(ui, board, settings)
 	local isGame = { disabled = function() return settings.defaultSpot == 'game' end }
-	local board = Group(ui, parent, width, 'Default spot', {})
-	board:AddTools('All tooltips', 'Where they go, unless you picked something else below', {
-		Kit.Position({
-			SpotOption(settings),
-			Kit.Pixels(Range(settings, 'Left or right', 'spotX', -SPOT_RANGE.x, SPOT_RANGE.x, isGame)),
-			Kit.Pixels(Range(settings, 'Up or down', 'spotY', -SPOT_RANGE.y, SPOT_RANGE.y, isGame)),
-		}),
-		Kit.Eye('Show a test tooltip, drag it where you want them', function() return test ~= nil and test.tip:IsShown() end, function(value) test:SetShown(value) end),
-	}, MoveTest)
+	local box = { title = 'Default spot', options = {
+		SpotOption(settings),
+		Kit.Pixels(Range(settings, 'Left or right', 'spotX', -SPOT_RANGE.x, SPOT_RANGE.x, isGame)),
+		Kit.Pixels(Range(settings, 'Up or down', 'spotY', -SPOT_RANGE.y, SPOT_RANGE.y, isGame)),
+	} }
+	BUI.AddDefaults(box, MoveTest)
+
+	board:AddTitleLink(ui.Tool(board.frame, Kit.Eye('Show a test tooltip, drag it where you want them', function()
+		return test ~= nil and test.tip:IsShown()
+	end, function(value) test:SetShown(value) end)))
+	local pin
+	pin = ui.IconButton(board.frame, 'location', 'Default spot', function() ui.Popover(pin, box, MoveTest) end)
+	board:AddTitleLink(pin)
+end
+
+-- there is nothing to sit next to out in the world
+local function ValueFor(place, value)
+	return place.key == 'world' and value == 'beside' and 'default' or value
+end
+
+-- one menu for all six
+local function EverythingMenu(placement, key, entries, width)
+	local function IsChanged()
+		for _, place in ipairs(PLACES) do
+			local db = placement[place.key]
+			if db[key] ~= BUI.FactoryOf(db)[key] then return true end
+		end
+		return false
+	end
+
+	return {
+		entries = entries, width = width,
+		get = function()
+			local value = placement.units[key]
+			for _, place in ipairs(PLACES) do
+				if placement[place.key][key] ~= ValueFor(place, value) then return 'Mixed' end
+			end
+			return value
+		end,
+		set = function(value)
+			for _, place in ipairs(PLACES) do
+				local db = placement[place.key]
+				db[key] = value == SHIPPED and BUI.FactoryOf(db)[key] or ValueFor(place, value)
+			end
+		end,
+		default = function() return IsChanged() and SHIPPED or nil end,
+	}
+end
+
+local function PlacementGroup(ui, parent, width, settings)
+	local placement = settings.placement
+	local board = Group(ui, parent, width, 'Out of combat and in combat', {})
+	AddSpotTools(ui, board, settings)
+	local function AddPlace(label, tip, Menu, source, choices)
+		local left, right = board:AddHalves()
+		board:AddTools(label, tip, {
+			half = left,
+			Menu(source, 'show', SHOW_CHOICES, SHOW_WIDTH), Menu(source, 'where', choices, WHERE_WIDTH),
+		})
+		board:AddTools('In combat', nil, {
+			half = right,
+			Menu(source, 'combatShow', SHOW_CHOICES, SHOW_WIDTH), Menu(source, 'combatWhere', choices, WHERE_WIDTH),
+		})
+		return left:GetParent()
+	end
+
+	local everything = AddPlace('Everything', 'Changes all six below, also the ones you already set', EverythingMenu, placement, WHERE_CHOICES)
+	-- a search doesn't look at the heading
+	local entry = board.rows[#board.rows]
+	entry.search = entry.search .. ' default spot position test tooltip'
+	local line = ui.Fill(everything, 'captionLine', 'ARTWORK')
+	line:SetPoint('BOTTOMLEFT')
+	line:SetPoint('BOTTOMRIGHT')
+	Widget.HairlineHeight(line)
+	for _, place in ipairs(PLACES) do AddPlace(place.label, place.tip, Kit.Menu, placement[place.key], place.choices) end
 	return board
+end
+
+local function DistanceGroup(ui, parent, width, title, settings, keyX, keyY)
+	return Group(ui, parent, width, title, {
+		{ Range(settings, 'Left or right', keyX, -OFFSET, OFFSET), Range(settings, 'Up or down', keyY, -OFFSET, OFFSET) },
+	})
 end
 
 local function AnchorGroups(ui, parent, width)
 	local settings = Settings()
-	local board = Group(ui, parent, width, 'Out of combat and in combat', {})
-	for _, place in ipairs(PLACES) do
-		local db = settings.placement[place.key]
-		local left, right = board:AddHalves()
-		board:AddTools(place.label, place.tip, {
-			half = left,
-			Kit.Menu(db, 'show', SHOW_CHOICES, SHOW_WIDTH), Kit.Menu(db, 'where', place.choices, WHERE_WIDTH),
-		})
-		board:AddTools('In combat', nil, {
-			half = right,
-			Kit.Menu(db, 'combatShow', SHOW_CHOICES, SHOW_WIDTH), Kit.Menu(db, 'combatWhere', place.choices, WHERE_WIDTH),
-		})
-	end
 	return {
-		SpotGroup(ui, parent, width, settings),
-		board,
-		Group(ui, parent, width, 'Distance from the cursor', {
-			{ Range(settings, 'Left or right', 'cursorOffsetX', -OFFSET, OFFSET), Range(settings, 'Up or down', 'cursorOffsetY', -OFFSET, OFFSET) },
-		}),
+		PlacementGroup(ui, parent, width, settings),
+		DistanceGroup(ui, parent, width, 'Distance from the cursor', settings, 'cursorOffsetX', 'cursorOffsetY'),
 		Group(ui, parent, width, 'When you look away', {
 			{ Toggle(settings, 'Hide instantly', 'hideInstantly', { tip = 'Gone right away, no slow fade' }) },
 		}),

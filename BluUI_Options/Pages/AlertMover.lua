@@ -158,6 +158,19 @@ local function Restore(options, after)
 	if after then after() end
 end
 
+local function DefaultsRow(onClick)
+	return { label = 'Defaults', text = 'Reset', onClick = onClick, separator = true }
+end
+
+-- for a box that isn't on a row, those get theirs from the board
+function BUI.AddDefaults(box, after)
+	local options = ResettableOptions({ box })
+	table.insert(box.options, DefaultsRow(function()
+		Restore(options, after)
+		Repaint()
+	end))
+end
+
 function BUI.ResetTool(ui, tooltip, isChanged, reset)
 	return { slot = 'icon', reset = true, build = function(parent)
 		local button = ui.IconButton(parent, 'reset', tooltip, reset, 'text', nil, 'accent')
@@ -225,7 +238,7 @@ function ResetLinks:AddTools(tools, after, AddRow)
 		Repaint()
 	end
 	for _, tool in ipairs(tools) do
-		if tool.options then table.insert(tool.options, { label = 'Defaults', text = 'Reset', onClick = Reset, separator = true }) end
+		if tool.options then table.insert(tool.options, DefaultsRow(Reset)) end
 	end
 
 	local row, title, subtitle = AddRow(function()
