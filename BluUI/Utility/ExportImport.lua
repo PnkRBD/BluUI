@@ -212,6 +212,15 @@ function ExportImport.FactoryProfile()
 	return factoryProfile
 end
 
+-- what it would look like, without switching to it
+function ExportImport.ReadProfile(data)
+	local profile = {}
+	CopySettings(data, profile)
+	RestoreMigrationMarkers(profile, data)
+	BUI.MigrateProfile(profile)
+	return profile
+end
+
 local function ApplyEverything(profile, data)
 	CopySettings(data, profile)
 	RestoreMigrationMarkers(profile, data)

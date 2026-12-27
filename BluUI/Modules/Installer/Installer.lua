@@ -37,9 +37,23 @@ Installer.FRAME_STYLES = {
 	} },
 }
 
--- nil until you pick one
+local function LooksLike(settings, look)
+	for key, value in pairs(look) do
+		local mine = settings[key]
+		local isSame = mine == value or type(value) == 'table' and tCompare(mine, value)
+		-- everybody drags the opacity around, it's still the same look
+		if not isSame and key ~= 'healthBarAlpha' then return false end
+	end
+	return true
+end
+
+-- a profile that never picked one can still look like one, nil if it doesn't
 function Installer.AppliedStyle()
-	local _, style = FindInTableIf(Installer.FRAME_STYLES, function(style) return style.key == BUI.GetDB().unitFrames.frameStyle end)
+	local settings = BUI.GetDB().unitFrames
+	local _, style = FindInTableIf(Installer.FRAME_STYLES, function(style)
+		if settings.frameStyle then return style.key == settings.frameStyle end
+		return LooksLike(settings, style.uf)
+	end)
 	return style
 end
 

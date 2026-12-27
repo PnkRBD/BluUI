@@ -26,7 +26,7 @@ local STEPS = {
 	{ id = 'profile', label = 'Profile', sub = 'Start from one' },
 	{ id = 'scale', label = 'Scale', sub = 'Sharp on your monitor' },
 	{ id = 'skins', label = 'Skins', sub = 'Dark windows' },
-	{ id = 'theme', label = 'Theme', sub = 'Your bars, your colors' },
+	{ id = 'theme', label = 'Unit frames', sub = 'Pick a look' },
 	{ id = 'bars', label = 'Action bars', sub = 'Ours or yours' },
 	{ id = 'nameplates', label = 'Nameplates', sub = 'Ours or yours' },
 	{ id = 'finish', label = 'Finish', sub = 'Check and reload' },
@@ -63,10 +63,7 @@ local SUITE_PREFIX = '^EllesmereUI'
 
 local INSTALL_NOTES = 'Made at 1440p with a scale of 0.5333\nOther screens may need a few things moved'
 
-local AFTER_PROFILE = {
-	scale = 'Next: scale, skins, unit frames, action bars and nameplates.',
-	bars = 'Next: action bars and nameplates.',
-}
+local AFTER_PROFILE = 'Next: scale, skins, unit frames, action bars and nameplates.'
 
 -- what got picked since the window opened
 local session
@@ -89,18 +86,28 @@ local function LookPlaces(profile)
 end
 
 local function CaptureLook(profile)
-	local look = { scale = profile.uiScale.scale }
-	for index, place in ipairs(LookPlaces(profile)) do look[index] = CopyValue(place[1][place[2]]) end
-	return look
+	local theme = {}
+	for index, place in ipairs(LookPlaces(profile)) do theme[index] = CopyValue(place[1][place[2]]) end
+	return { theme = theme, scale = profile.uiScale.scale }
 end
 
-local function WriteTheme(profile, look)
-	for index, place in ipairs(LookPlaces(profile)) do place[1][place[2]] = CopyValue(look[index]) end
+local function WriteTheme(profile, theme)
+	for index, place in ipairs(LookPlaces(profile)) do place[1][place[2]] = CopyValue(theme[index]) end
 end
 
-local function RestoreLook()
-	WriteTheme(BUI.GetDB(), session.openingLook)
-	BUI.GetDB().uiScale.scale = session.openingLook.scale
+local function WriteLook(look)
+	local profile = BUI.GetDB()
+	WriteTheme(profile, look.theme)
+	profile.uiScale.scale = look.scale
+end
+
+local function ShowLook(look)
+	WriteLook(look)
+	BUI.Events:AfterCombat(function()
+		BUI.ApplyScale()
+		BUI.Scale.SyncButtons()
+		BUI.ExportImport.RefreshAllModules()
+	end, 'Setup.ShowLook')
 end
 
 local function ProfileExists(name)
@@ -128,22 +135,30 @@ local function PickedInstall()
 	return BestInstall(PickedInstalls())
 end
 
-local function PickedProfile()
-	if session.choice == 'own' then return session.ownName end
-	local picked = session.import
-	if session.choice == 'install' then picked = PickedInstall() end
-	return picked and picked.name
+-- nil when you make your own
+local function PickedSource()
+	if session.choice == 'install' then return PickedInstall() end
+	if session.choice == 'import' then return session.import end
+end
+
+local function IsCurrent(source)
+	return source ~= nil and source.name == BUI.db:GetCurrentProfile()
+end
+
+local function SourceProfile(source)
+	local ExportImport = BUI.ExportImport
+	if session.choice == 'import' then return ExportImport.ReadProfile(source.data) end
+	if not ProfileExists(source.name) then return ExportImport.ReadProfile(ExportImport.DecodeImportString(source.data)) end
+
+	local profile = CopyTable(BUI.db.profiles[source.name])
+	-- only the one you're on has its defaults in there
+	ExportImport.MergeDefaults(profile, BUI.Defaults.profile)
+	return profile
 end
 
 local function RestoreOpeningLook()
-	if session.isFinishing or not (session.visited.scale or session.visited.theme) then return end
-	if PickedProfile() == BUI.db:GetCurrentProfile() then return end
-	BUI.Events:AfterCombat(function()
-		RestoreLook()
-		BUI.ApplyScale()
-		BUI.Scale.SyncButtons()
-		BUI.ExportImport.RefreshAllModules()
-	end, 'Setup.RestoreOpeningLook')
+	if session.isFinishing or not session.hasStarted or IsCurrent(session.source) then return end
+	ShowLook(session.openingLook)
 end
 
 local function FreshProfileName(base)
@@ -342,14 +357,13 @@ local function SwitchRival(rival, isPicked)
 end
 
 local function ApplyBars()
-	if not session.visited.bars then return end
 	for _, rival in ipairs(RivalBars()) do SwitchRival(rival, RunsBars(rival)) end
 	C_AddOns.SaveAddOns()
 	BUI.db.char.wantsBartenderProfile = session.bars == 'other' and session.barAddon == 'bui' or nil
 end
 
 local function ApplyNameplates()
-	if not session.visited.nameplates or not C_AddOns.IsAddOnLoaded('Platynator') then return end
+	if not C_AddOns.IsAddOnLoaded('Platynator') then return end
 	-- they just answered, so no popup about it later
 	if session.nameplates == 'bui' then BUI.ImportPlatynatorProfile() else BUI.DismissPlatynatorProfile() end
 end
@@ -360,11 +374,6 @@ local function ProfileProblem()
 	if session.choice ~= 'own' then return nil end
 	if session.ownName == '' then return 'Give it a name first.' end
 	if ProfileExists(session.ownName) then return ('You already have a profile called %s.'):format(session.ownName) end
-end
-
-local function AfterProfile()
-	-- the other two come with a look of their own, so skip those steps
-	return session.choice == 'own' and 'scale' or 'bars'
 end
 
 local function Field(kit, row)
@@ -568,6 +577,42 @@ local function ChoiceStep(kit, parent, width, window, spec)
 	return frame, forward
 end
 
+-- all but the experience bar, that one is never on after a setup
+local function SkinnedWindows()
+	local _, order = BUI.Skinning.GetSkinRegistry()
+	local windows = {}
+	for _, id in ipairs(order) do
+		if id ~= 'experiencebar' then windows[id] = true end
+	end
+	return windows, CountTable(windows)
+end
+
+local function HasSkins(profile)
+	for id in pairs(SkinnedWindows()) do
+		if profile.skinning[id] ~= false then return true end
+	end
+	return false
+end
+
+-- the next steps start on what the picked profile has
+local function StartOnPicked()
+	local source = PickedSource()
+	session.hasStarted = true
+	if source == session.source then return end
+
+	local profile = BUI.GetDB()
+	session.source = source
+	session.startLook = session.openingLook
+	if source and not IsCurrent(source) then
+		profile = SourceProfile(source)
+		session.startLook = CaptureLook(profile)
+	end
+	session.isSkinned = not source or HasSkins(profile)
+	session.pickedSkins = false
+	session.scale = nil
+	ShowLook(session.startLook)
+end
+
 local function Profile(kit, parent, width, page, window)
 	local frame, forward = ChoiceStep(kit, parent, width, window, {
 		title = 'Pick a profile',
@@ -580,10 +625,11 @@ local function Profile(kit, parent, width, page, window)
 			window:Repaint()
 			page:RefreshRail()
 		end,
-		Footnote = function() return ProfileProblem() or AFTER_PROFILE[AfterProfile()] end,
+		Footnote = function() return ProfileProblem() or AFTER_PROFILE end,
 		Next = function()
-			session.done.profile = true
-			ShowStep(page, AfterProfile())
+			StartOnPicked()
+			for _, step in ipairs({ 'scale', 'skins', 'theme' }) do page:Rebuild(step) end
+			NextStep(page, 'scale')
 		end,
 		Back = function() page:Select('welcome') end,
 	})
@@ -703,16 +749,6 @@ local function Scale(kit, parent, width, page)
 	return frame
 end
 
--- all but the experience bar, that one is never on after a setup
-local function SkinnedWindows()
-	local _, order = BUI.Skinning.GetSkinRegistry()
-	local windows = {}
-	for _, id in ipairs(order) do
-		if id ~= 'experiencebar' then windows[id] = true end
-	end
-	return windows, CountTable(windows)
-end
-
 local function MockRow(mock, index)
 	local row = CreateFrame('Frame', nil, mock)
 	row:SetPoint('TOPLEFT', 8, -34 - (index - 1) * 18)
@@ -810,6 +846,7 @@ local function Skins(kit, parent, width, page)
 
 	local function Pick(isSkinned)
 		session.isSkinned = isSkinned
+		session.pickedSkins = true
 		page:Rebuild('skins')
 	end
 
@@ -977,9 +1014,16 @@ local function AddThemeRows(kit, frame, y, width, Apply)
 	end
 end
 
+local function ThemeLead()
+	if session.choice == 'own' then return 'Pick a look. The preview shows your real frames, and it changes as you click.' end
+	-- an imported one can have a name as long as this line
+	if session.choice == 'import' then return 'This profile already has a look. Keep it, or pick another one.' end
+	local other = #PickedInstalls() > 1 and 'one for all of them' or 'another one'
+	return ('%s already has a look. Keep it, or pick %s.'):format(session.source.name, other)
+end
+
 local function Theme(kit, parent, width, page)
-	local frame, y = StepFrame(kit, parent, width, 'Unit frames',
-		'Pick a look. The preview shows your real frames, and it changes as you click.')
+	local frame, y = StepFrame(kit, parent, width, 'Unit frames', ThemeLead())
 	AddStyleTiles(kit, frame, y, width, page)
 	y = y + THEME.height + THEME.gap
 	local band = kit.ArtCard(frame, width, THEME.band, ART)
@@ -1040,7 +1084,7 @@ local function Bars(kit, parent, width, page, window)
 			return changes and changes .. ' when you finish.' or 'No other bar addons change.'
 		end,
 		Next = function() NextStep(page, 'nameplates') end,
-		Back = function() page:Select(session.choice == 'own' and 'theme' or 'profile') end,
+		Back = function() page:Select('theme') end,
 	}))
 end
 
@@ -1073,7 +1117,7 @@ local function ProfileSummary()
 	if session.choice == 'own' then return session.ownName, 'A new profile, made when you finish' end
 	if session.choice == 'import' then return session.import.name, 'Imported when you finish' end
 
-	local name, more = PickedProfile(), #PickedInstalls() - 1
+	local name, more = PickedInstall().name, #PickedInstalls() - 1
 	if more > 0 then return name, ('And %d more, added when you finish'):format(more) end
 	return name, ProfileExists(name) and 'The way you left it' or 'Added when you finish'
 end
@@ -1085,6 +1129,7 @@ local function ScaleSummary()
 end
 
 local function SkinsSummary()
+	if session.source and not session.pickedSkins then return 'Unchanged', 'From the profile' end
 	if not session.isSkinned then return 'Off', "Blizzard windows keep Blizzard's look" end
 	local _, count = SkinnedWindows()
 	return 'All', ('All %d windows get the dark look'):format(count)
@@ -1092,7 +1137,7 @@ end
 
 local function ThemeSummary()
 	local style = BUI.Installer.AppliedStyle()
-	if not style then return 'Unchanged', 'Pick a look on the Theme step' end
+	if not style then return 'Unchanged', 'Pick a look on the Unit frames step' end
 	return style.name, BUI.Installer.MatchesGroupFrames() and 'Party and raid frames match' or 'Party and raid frames keep their own look'
 end
 
@@ -1127,8 +1172,7 @@ local function AddSummaryCard(kit, window, frame, x, y, width, spec, page)
 	local change = kit.Text(card, 'Change', 11, 'faint')
 	change:SetPoint('RIGHT', card, 'TOPRIGHT', -TILE.pad, -(TILE.pad + SUMMARY.avatar / 2))
 
-	local picked, note = 'Unchanged', 'From the profile'
-	if session.visited[spec.step] then picked, note = spec.Read() end
+	local picked, note = spec.Read()
 	local value = OneLine(kit, card, picked, spec.size or SUMMARY.readout, 'text', width - TILE.pad * 2)
 	value:SetPoint('BOTTOMLEFT', card, 'TOPLEFT', TILE.pad, 6 - SUMMARY.noteY)
 	OneLine(kit, card, note, 11, 'muted', width - TILE.pad * 2):SetPoint('TOPLEFT', TILE.pad, -SUMMARY.noteY)
@@ -1144,13 +1188,14 @@ local function AddSummaryCard(kit, window, frame, x, y, width, spec, page)
 	card:SetScript('OnClick', function() page:Select(spec.step) end)
 end
 
--- what you picked in the other steps, into the profile you're on
+-- your own profile gets every pick, the others only what you changed
 local function WritePicks(look)
-	local profile = BUI.GetDB()
-	if session.visited.theme then WriteTheme(profile, look) end
-	if session.visited.scale and look.scale then profile.uiScale.scale = look.scale end
-	if session.visited.skins then BUI.Skinning.WriteSkinsEnabled(session.isSkinned and SkinnedWindows() or {}) end
-	if session.visited.bars then profile.modules.actionBars = session.bars == 'ours' end
+	local profile, start = BUI.GetDB(), session.startLook
+	local isOwn = not session.source
+	if isOwn or not tCompare(look.theme, start.theme, 2) then WriteTheme(profile, look.theme) end
+	if look.scale and (isOwn or look.scale ~= start.scale) then profile.uiScale.scale = look.scale end
+	if isOwn or session.pickedSkins then BUI.Skinning.WriteSkinsEnabled(session.isSkinned and SkinnedWindows() or {}) end
+	profile.modules.actionBars = session.bars == 'ours'
 end
 
 local function SwitchTo(name)
@@ -1195,7 +1240,7 @@ local function FinishSetup(window)
 		session.isFinishing = true
 		-- the steps change the profile you came in with, so hand it back the way it was
 		local look = CaptureLook(BUI.GetDB())
-		RestoreLook()
+		WriteLook(session.openingLook)
 		LOADERS[session.choice](look)
 		ApplyBars()
 		ApplyNameplates()
@@ -1239,7 +1284,7 @@ BUI.OptionsWindow.New('setup', {
 			isSkinned = true,
 			bars = 'ours', barAddon = barAddon and barAddon.key,
 			nameplates = C_AddOns.IsAddOnLoaded('Platynator') and 'bui' or 'mine',
-			visited = {}, done = {},
+			done = {},
 		}
 		shell:RebuildPage('setup')
 	end,
@@ -1249,7 +1294,6 @@ BUI.OptionsWindow.New('setup', {
 			title = 'Setup BluUI',
 			rail = { style = 'steps', groups = { { items = STEPS } }, isDone = function(step) return session.done[step.id] end },
 			build = function(kit, _, parent, width, step, page)
-				session.visited[step.id] = true
 				return { BUILDERS[step.id](kit, parent, width, page, shell.window) }
 			end,
 		})
