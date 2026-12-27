@@ -8,7 +8,7 @@ local GLOBAL_OPTION = BUI.C.GLOBAL_OPTION
 local SELECTED, MUTED, IDLE = Skin.SELECTED_COLOR, Skin.MUTED_COLOR, Skin.GLYPH_IDLE
 
 local BUTTON = { size = 22, icon = 12, hover = { 1, 1, 1, 0.12 } }
-local TABS = { strata = 'MEDIUM', lift = 10, textPad = 4, sidePad = 20, lineHeight = 2, linePad = 3 }
+local TABS = { strata = 'MEDIUM', lift = 10, textPad = 4, lineHeight = 2, linePad = 3 }
 local GUTTER, SIZER = 10, 16
 local MAX_HISTORY = 64
 
@@ -851,13 +851,10 @@ local function AlignTab(tab)
 		return
 	end
 
-	-- Blizzard makes most of them 90 wide no matter the name, and counts on it once they scroll
-	local width, nameWidth = tab:GetWidth(), tab._buiText:GetUnboundedStringWidth()
-	if not IsSecret(nameWidth) and not GeneralDockManager.overflowButton:IsShown() then
-		width = math.min(width, math.ceil(nameWidth) + TABS.sidePad)
-		tab:SetWidth(width)
-	end
-	tab._buiText:SetWidth(math.max(1, width - TABS.textPad * 2))
+	local width = math.max(1, tab:GetWidth() - TABS.textPad * 2)
+	if tab._buiTextWidth == width then return end
+	tab._buiTextWidth = width
+	tab._buiText:SetWidth(width)
 	FitTabLine(tab)
 end
 
