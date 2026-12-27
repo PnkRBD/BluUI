@@ -273,15 +273,12 @@ local function Button(parent, text, onClick)
 	local button = CreateFrame('Button', nil, parent)
 	button:SetSize(80, 28)
 
-	button.fill = Solid(button, 'BACKGROUND', 0, { 0.16, 0.17, 0.2, 1 })
-	button.fill:SetAllPoints()
-
+	Solid(button, 'BACKGROUND', 0, { 0.16, 0.17, 0.2, 1 }):SetAllPoints()
 	local hover = Solid(button, 'BACKGROUND', 2, { 1, 1, 1, 0.1 })
 	hover:SetAllPoints()
 	hover:Hide()
 
-	button.label = Controls.Text(button, text, 12, { 0.86, 0.88, 0.9, 1 })
-	button.label:SetPoint('CENTER')
+	Controls.Text(button, text, 12, { 0.86, 0.88, 0.9, 1 }):SetPoint('CENTER')
 
 	button:SetScript('OnEnter', function() hover:Show() end)
 	button:SetScript('OnLeave', function() hover:Hide() end)
@@ -549,14 +546,6 @@ function Picker:BuildButtons()
 	done:SetPoint('BOTTOMRIGHT', -PAD, PAD)
 	local cancel = Button(self, 'Cancel', function() self:Hide() end)
 	cancel:SetPoint('RIGHT', done, 'LEFT', -8, 0)
-
-	local function PaintDone()
-		local red, green, blue = Theme.GetAccent()
-		done.fill:SetVertexColor(red, green, blue, 1)
-		done.label:SetTextColor(Theme.ReadableOn(red, green, blue))
-	end
-	PaintDone()
-	Theme.RegisterAccentElement(done, PaintDone)
 end
 
 function Picker:Set(key, fraction)

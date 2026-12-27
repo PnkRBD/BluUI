@@ -451,7 +451,7 @@ local function ImportBoard(ui, parent, width, page)
 	local board = ui.Board(parent, width, {
 		title = 'Import',
 		description = 'Copy custom bars from another character on this account. Copies keep their icons and settings and land at the center of the screen.',
-		buttons = #characters > 0 and { { text = 'Import', icon = 'copy', style = 'primary', onClick = Import } } or nil,
+		buttons = #characters > 0 and { { text = 'Import', icon = 'copy', style = 'control', onClick = Import } } or nil,
 	})
 	if #characters == 0 then
 		board:AddRow('Nothing to import', 'No other character on this account has custom bars yet')
