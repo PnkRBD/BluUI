@@ -1357,18 +1357,18 @@ BUI.Defaults = {
 		customBars = {},
 
 		social = {
-			autoAcceptParty = true,
+			autoAcceptParty = false,
 			autoConfirmRole = false,
 			includeGuild = true,
 		},
 
 		automation = {
 			fasterLooting = true,
-			autoRepair = true,
-			autoRepairGuildFunds = true,
+			autoRepair = false,
+			autoRepairGuildFunds = false,
 			autoRepairShowSummary = true,
-			sellJunk = true,
-			autoKeystone = true,
+			sellJunk = false,
+			autoKeystone = false,
 			autoDismount = false,
 			autoAcceptQuests = false,
 			autoCompleteQuests = false,
