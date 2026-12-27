@@ -32,7 +32,9 @@ Core\Defaults.lua
 Core\Migrations.lua
 
 Data\PlatynatorProfile.lua
+Data\BartenderProfile.lua
 Data\DefaultProfile.lua
+Data\Installs.lua
 Data\Portals.lua
 Data\PetDebuffs.lua
 

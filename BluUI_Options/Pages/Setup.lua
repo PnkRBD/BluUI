@@ -3,7 +3,6 @@ local BUILib = BUI.BUILibClient
 local Kit = BUI.OptionsKit
 local Widget = BUILib.Widget
 
-local BLU_PROFILE = 'Blu'
 local SCALE_KEY = 'Setup.ScaleApply'
 local COLUMNS = 3
 local CARD_RADIUS = 8
@@ -11,21 +10,22 @@ local CARD_RADIUS = 8
 local STEP = { pad = 24, height = 580, button = 30, gap = 28 }
 local TILE = { gap = 16, pad = 20 }
 local HERO = { width = 180, height = 240 }
-local PROFILE = { height = 124, avatar = 32 }
+local CHOICE = { top = 81, room = 426, textX = 52, textWidth = 340 }
+local FIELD = { width = 330, height = 38, right = 14, inset = 14, clearRoom = 40 }
 local SCALE = { height = 108, pad = 18, readout = 44 }
 local MOCK = { width = 172, height = 80, tab = 22 }
 local SKIN = { height = 238, inset = 12, preview = 150, gap = 20 }
 local THEME = { height = 110, swatchWidth = 96, swatchHeight = 34, band = 124, gap = 16, row = 48, control = 300 }
-local BARS = { height = 72, gap = 10, textX = 66, stateRight = 52, stateWidth = 120 }
-local SUMMARY = { height = 148, avatar = 28, readout = 40 }
+local SUMMARY = { height = 148, avatar = 28, readout = 40, name = 18, noteY = 108 }
 
 local STEPS = {
 	{ id = 'welcome', label = 'Welcome', sub = 'What this does' },
 	{ id = 'profile', label = 'Profile', sub = 'Start from one' },
 	{ id = 'scale', label = 'Scale', sub = 'Sharp on your monitor' },
-	{ id = 'skins', label = 'Skins', sub = 'Blizzard windows, but dark' },
+	{ id = 'skins', label = 'Skins', sub = 'Dark windows' },
 	{ id = 'theme', label = 'Theme', sub = 'Your bars, your colors' },
 	{ id = 'bars', label = 'Action bars', sub = 'Ours or yours' },
+	{ id = 'nameplates', label = 'Nameplates', sub = 'Ours or yours' },
 	{ id = 'finish', label = 'Finish', sub = 'Check and reload' },
 }
 
@@ -56,9 +56,14 @@ local BLIZZARD_BACKDROP = {
 }
 
 local BAR_ADDONS = { 'Bartender4', 'Dominos', 'Neuron', 'RazerNaga' }
--- one of these is enough to get asked about the bars
-local OTHER_UI = { 'Tukui', 'Baganator', 'Bagnon', 'AdiBags', 'ArkInventory', 'BetterBags' }
 local SUITE_PREFIX = '^EllesmereUI'
+
+local INSTALL_NOTES = 'Made at 1440p with a scale of 0.5333\nOther screens may need a few things moved'
+
+local AFTER_PROFILE = {
+	scale = 'Next: scale, skins, unit frames, action bars and nameplates.',
+	bars = 'Next: action bars and nameplates.',
+}
 
 -- what got picked since the window opened
 local session
@@ -99,26 +104,37 @@ local function ProfileExists(name)
 	return tContains(BUI.db:GetProfiles(), name)
 end
 
--- the steps change the profile you came in with, so hand it back the way it was
-local function CommitProfile()
-	local name = session.profile
-	if name == BUI.db:GetCurrentProfile() then return end
-	local look = CaptureLook(BUI.GetDB())
-	local isNew = not ProfileExists(name)
-	RestoreLook()
+local function PickedInstalls()
+	local picked = {}
+	for _, install in ipairs(BUI.Installs) do
+		if session.picked[install.name] then table.insert(picked, install) end
+	end
+	return picked
+end
 
-	BUI._suppressProfileCallback = true
-	BUI.SpecProfiles.SwitchTo(name)
-	if isNew then BUI.ExportImport.ApplyDefaultProfile(BUI.GetDB()) end
-	BUI.MigrateProfile(BUI.GetDB())
-	BUI._suppressProfileCallback = nil
+-- yours if there is one for your class
+local function BestInstall(installs)
+	local class = UnitClassBase('player')
+	for _, install in ipairs(installs) do
+		if install.class == class then return install end
+	end
+	return installs[1]
+end
 
-	if session.visited.theme then WriteTheme(BUI.GetDB(), look) end
-	if session.visited.scale and look.scale then BUI.GetDB().uiScale.scale = look.scale end
+local function PickedInstall()
+	return BestInstall(PickedInstalls())
+end
+
+local function PickedProfile()
+	if session.choice == 'own' then return session.ownName end
+	local picked = session.import
+	if session.choice == 'install' then picked = PickedInstall() end
+	return picked and picked.name
 end
 
 local function RestoreOpeningLook()
-	if session.isFinishing or session.profile == session.openingProfile then return end
+	if session.isFinishing or not (session.visited.scale or session.visited.theme) then return end
+	if PickedProfile() == BUI.db:GetCurrentProfile() then return end
 	BUI.Events:AfterCombat(function()
 		RestoreLook()
 		BUI.ApplyScale()
@@ -127,16 +143,7 @@ local function RestoreOpeningLook()
 	end, 'Setup.RestoreOpeningLook')
 end
 
-local function UsageText(name)
-	local count, isMine = Kit.ProfileUsers(name)
-	if isMine and count == 1 then return 'This character only' end
-	if isMine then return ('This character and %d more'):format(count - 1) end
-	if count == 0 then return 'Not used by any character yet' end
-	return ('Used by %d character%s'):format(count, count == 1 and '' or 's')
-end
-
-local function FreshProfileName()
-	local base = UnitName('player')
+local function FreshProfileName(base)
 	local name, suffix = base, 1
 	while ProfileExists(name) do
 		suffix = suffix + 1
@@ -170,13 +177,14 @@ end
 
 local function AddFooter(kit, frame, y, text, Forward, Back)
 	frame:SetHeight(math.max(y + STEP.button + STEP.pad + 1, STEP.height))
-	local forward = kit.Button(frame, text, 'primary', Forward)
+	local forward = kit.Button(frame, text, 'secondary', Forward)
 	forward:SetPoint('BOTTOMRIGHT', 0, STEP.pad + 1)
 	if Back then kit.Button(frame, 'Back', 'secondary', Back):SetPoint('RIGHT', forward, 'LEFT', -10, 0) end
 
 	local rule = kit.DottedRule(frame)
 	rule:SetPoint('BOTTOMLEFT')
 	rule:SetPoint('BOTTOMRIGHT')
+	return forward
 end
 
 local function TileWidth(width, columns)
@@ -199,23 +207,6 @@ local function OneLine(kit, parent, text, size, role, width, fontRole)
 	return label
 end
 
-local function LogoAvatar(parent)
-	local logo = parent:CreateTexture(nil, 'ARTWORK')
-	logo:SetTexture(BUI.C.ICON_PATH)
-	logo:SetSize(PROFILE.avatar, PROFILE.avatar)
-	return logo
-end
-
--- a whole letter, some of them take more than one byte
-local function FirstLetter(word)
-	return (word:match('[%z\1-\127\194-\244][\128-\191]*') or ''):upper()
-end
-
-local function InitialsAvatar(kit, parent, name)
-	local first, second = name:match('^%s*(%S*)%s*(%S*)')
-	return kit.Initials(parent, PROFILE.avatar, FirstLetter(first) .. FirstLetter(second))
-end
-
 local function Hero(frame)
 	local hero = CreateFrame('PlayerModel', nil, frame)
 	hero:SetSize(HERO.width, HERO.height)
@@ -234,11 +225,11 @@ local function Welcome(kit, parent, width, page)
 		'A few quick picks and you are back in the game. Everything applies as you go and nothing is permanent, '
 		.. 'so change your mind later in settings.', width - HERO.width - STEP.pad)
 	for index, line in ipairs({
-		"Start from Blu's profile, one of yours, or your own",
+		'Pick one that is ready to play, import a profile, or make your own',
 		'Pick a scale that is sharp on your screen',
 		'Decide if Blizzard windows get the dark look',
 		'Pick how your unit frames look',
-		'Choose who runs your action bars',
+		'Choose your action bars and nameplates',
 		'Check the summary and reload',
 	}) do
 		local disc = kit.Disc(frame, 20, 'secondary')
@@ -293,28 +284,37 @@ local function RivalBars()
 	return rivals
 end
 
-local function NeedsBarsStep()
-	if #RivalBars() > 0 then return true end
-	for _, name in ipairs(OTHER_UI) do
-		if C_AddOns.DoesAddOnExist(name) and IsOnHere(name) then return true end
+-- bartender is in there twice, once with our profile
+local function BarAddons()
+	local addons = {}
+	for _, rival in ipairs(RivalBars()) do
+		local label = rival.label
+		if rival.name == 'Bartender4' then
+			table.insert(addons, { key = 'bui', name = rival.name, owner = rival.owner, label = 'BUI Bartender4 profile' })
+			label = 'Your own Bartender4 profile'
+		end
+		table.insert(addons, { key = rival.name, name = rival.name, owner = rival.owner, label = label })
 	end
-	for _, name in ipairs(SuiteAddons()) do
-		if IsOnHere(name) then return true end
-	end
-	return false
+	return addons
 end
 
-local function BarOptions()
-	local isOurs = BUI.GetDB().modules.actionBars ~= false
-	local options = { { key = 'ours', title = "BluUI's action bars", owner = 'BluUI', isOn = isOurs } }
-	local rivals = RivalBars()
-	for _, rival in ipairs(rivals) do
-		table.insert(options, { key = rival.name, title = rival.label, owner = rival.owner, isOn = rival.isOn, isRival = true })
+local function PickedBarAddon()
+	local _, addon = FindInTableIf(BarAddons(), function(addon) return addon.key == session.barAddon end)
+	return addon
+end
+
+local function RunsBars(rival)
+	return session.bars == 'other' and PickedBarAddon().name == rival.name
+end
+
+local function BarChanges()
+	local changes = {}
+	if session.bars == 'other' and session.barAddon == 'bui' then table.insert(changes, 'Bartender4 gets the BUI profile') end
+	for _, rival in ipairs(RivalBars()) do
+		local isPicked = RunsBars(rival)
+		if rival.isOn ~= isPicked then table.insert(changes, rival.label .. (isPicked and ' turns on' or ' turns off')) end
 	end
-	if #rivals == 0 then
-		table.insert(options, { key = 'blizzard', title = "Blizzard's action bars", owner = 'Blizzard', isOn = not isOurs })
-	end
-	return options, #rivals > 0
+	return changes[1] and table.concat(changes, ', ')
 end
 
 local function EnableWithDependencies(name, character, seen)
@@ -340,61 +340,251 @@ end
 
 local function ApplyBars()
 	if not session.visited.bars then return end
-	BUI.GetDB().modules.actionBars = session.bars == 'ours'
-	for _, rival in ipairs(RivalBars()) do SwitchRival(rival, rival.name == session.bars) end
+	for _, rival in ipairs(RivalBars()) do SwitchRival(rival, RunsBars(rival)) end
 	C_AddOns.SaveAddOns()
+	BUI.db.char.wantsBartenderProfile = session.bars == 'other' and session.barAddon == 'bui' or nil
 end
 
-local function PickProfile(page, tile)
-	session.profile, session.isNewProfile = tile.name, tile.isNew == true
-	page:Rebuild('profile')
+local function ApplyNameplates()
+	if not session.visited.nameplates or not C_AddOns.IsAddOnLoaded('Platynator') then return end
+	-- they just answered, so no popup about it later
+	if session.nameplates == 'bui' then BUI.ImportPlatynatorProfile() else BUI.DismissPlatynatorProfile() end
 end
 
-local function ProfileTiles()
-	local current = session.openingProfile
-	local tiles = { { name = BLU_PROFILE, title = BLU_PROFILE, note = "Bluhu's profile, ready to play" } }
-	if current ~= BLU_PROFILE then table.insert(tiles, { name = current, title = current, note = UsageText(current) }) end
-
-	local fresh = session.isNewProfile and session.profile or FreshProfileName()
-	table.insert(tiles, {
-		name = fresh, title = 'Make your own', isNew = true,
-		note = ('A new profile called %s, starting from the defaults'):format(fresh),
-	})
-	return tiles
+local function ProfileProblem()
+	if session.choice == 'import' and not session.import then return 'Paste a profile first.' end
+	if session.choice == 'install' and not next(session.picked) then return 'Pick at least one first.' end
+	if session.choice ~= 'own' then return nil end
+	if session.ownName == '' then return 'Give it a name first.' end
+	if ProfileExists(session.ownName) then return ('You already have a profile called %s.'):format(session.ownName) end
 end
 
-local function ProfileAvatar(kit, card, tile)
-	if tile.isNew then return kit.IconAvatar(card, PROFILE.avatar, 'plus') end
-	if tile.name == BLU_PROFILE then return LogoAvatar(card) end
-	return InitialsAvatar(kit, card, tile.name)
+local function AfterProfile()
+	-- the other two come with a look of their own, so skip those steps
+	return session.choice == 'own' and 'scale' or 'bars'
 end
 
-local function Profile(kit, parent, width, page)
-	local frame, y = StepFrame(kit, parent, width, 'Pick a profile',
-		"A profile is one full set of BluUI settings. Start from Blu's, keep the one you're on, or make your own. "
-		.. 'The next steps change whichever one you pick.')
-	local tiles = ProfileTiles()
-	local tileWidth = TileWidth(width, COLUMNS)
-	local textWidth = tileWidth - TILE.pad * 2
-	for index, tile in ipairs(tiles) do
-		local x, down = TileSpot(index, tileWidth, PROFILE.height)
-		local isPicked = session.isNewProfile == (tile.isNew == true) and session.profile == tile.name
-		local card = kit.ChoiceCard(frame, x, y + down, tileWidth, PROFILE.height, isPicked, function() PickProfile(page, tile) end)
-		ProfileAvatar(kit, card, tile):SetPoint('TOPLEFT', TILE.pad, -TILE.pad)
-		local title = OneLine(kit, card, tile.title, 13, 'text', textWidth)
-		title:SetPoint('TOPLEFT', TILE.pad, -(TILE.pad + PROFILE.avatar + 14))
-		kit.Text(card, tile.note, 11, 'muted', textWidth):SetPoint('TOPLEFT', title, 'BOTTOMLEFT', 0, -6)
+local function Field(kit, row)
+	local field = CreateFrame('Frame', nil, row)
+	field:SetSize(FIELD.width, FIELD.height)
+	field:SetPoint('RIGHT', -FIELD.right, 0)
+	kit.Box(field, 'input', 'inputEdge')
+	return field
+end
+
+local function ImportNote()
+	local found = session.import
+	if found then return found.name .. '   ' .. found.madeWith end
+	return session.importProblem or ''
+end
+
+local function ImportField(kit, row, window, Pick)
+	local field = Field(kit, row)
+	local label = OneLine(kit, field, '', 12, 'text', FIELD.width - FIELD.inset - FIELD.clearRoom)
+	label:SetPoint('LEFT', FIELD.inset, 0)
+	local note = OneLine(kit, row, '', 12, 'text', FIELD.width)
+	note:SetPoint('TOPLEFT', field, 'BOTTOMLEFT', 0, -10)
+
+	local area = CreateFrame('Frame', nil, field)
+	area:SetAllPoints()
+	local edit = Kit.LineEdit(window, area, FIELD.width, FIELD.inset)
+	local function Read()
+		session.import, session.importProblem = BUI.ImportParts.Read(edit:GetText())
+		if session.import then session.import.name = FreshProfileName(session.import.name) end
+		edit:SetText('')
+		Pick('import')
 	end
+	edit:SetScript('OnTextChanged', function(_, isTyped)
+		if isTyped then BUILib.Defer(Read) end
+	end)
+	edit:SetScript('OnEditFocusGained', function() Pick('import') end)
 
-	AddFooter(kit, frame, y + TilesHeight(#tiles, PROFILE.height) + STEP.gap, 'Next', function()
-		if session.profile ~= BLU_PROFILE then
-			NextStep(page, 'scale')
-			return
-		end
-		-- that one comes with a look of its own, so skip those steps
-		session.done.profile = true
-		ShowStep(page, NeedsBarsStep() and 'bars' or 'finish')
-	end, function() page:Select('welcome') end)
+	local clear = kit.IconButton(field, 'x', 'Clear', function()
+		session.import = nil
+		Pick('import')
+		edit:SetFocus()
+	end, 'danger')
+	clear:SetPoint('RIGHT', -8, 0)
+	kit.Bind(field, function()
+		local found = session.import
+		label:SetText(found and found.text or 'Click here and press Ctrl+V')
+		window:Paint(label, found and 'text' or 'faint')
+		note:SetText(ImportNote())
+		area:SetShown(not found)
+		clear:SetShown(found ~= nil)
+	end)
+end
+
+local function NameField(kit, row, _, Pick)
+	local field = Field(kit, row)
+	local edit = kit.EditBox(field)
+	edit:SetPoint('LEFT', FIELD.inset, 0)
+	edit:SetPoint('RIGHT', -FIELD.inset, 0)
+	edit:SetHeight(FIELD.height)
+	edit:SetMaxLetters(50)
+	edit:SetText(session.ownName)
+	local hint = kit.Hint(edit, 'Profile name', 'faint')
+	edit:SetScript('OnTextChanged', function(_, isTyped)
+		hint:SetShown(edit:GetText() == '')
+		if not isTyped then return end
+		session.ownName = strtrim(edit:GetText())
+		Pick('own')
+	end)
+	hint:SetShown(session.ownName == '')
+	edit:SetScript('OnEditFocusGained', function() Pick('own') end)
+	edit:SetScript('OnEnterPressed', edit.ClearFocus)
+	edit:SetScript('OnEscapePressed', edit.ClearFocus)
+	kit.ClickToType(field, edit)
+end
+
+local function InstallItems(Pick)
+	local items = {}
+	for _, install in ipairs(BUI.Installs) do
+		table.insert(items, {
+			text = install.name,
+			sub = ProfileExists(install.name) and 'Already yours' or nil,
+			checked = session.picked[install.name] == true,
+			callback = function(item)
+				item.checked = not item.checked
+				session.picked[install.name] = item.checked or nil
+				Pick('install')
+				return true
+			end,
+		})
+	end
+	return items
+end
+
+local function ListField(kit, row, Items)
+	local field = kit.Dropdown(row, FIELD.width, Items)
+	field:SetHeight(FIELD.height)
+	field:SetPoint('RIGHT', -FIELD.right, 0)
+	field.label:SetPoint('LEFT', FIELD.inset, 0)
+	return field
+end
+
+local function InstallField(kit, row, _, Pick)
+	local field = ListField(kit, row, function() return InstallItems(Pick) end)
+	local notes = kit.Text(row, INSTALL_NOTES, 12, 'text', FIELD.width)
+	notes:SetSpacing(4)
+	notes:SetPoint('TOPLEFT', field, 'BOTTOMLEFT', 0, -8)
+
+	kit.Bind(field, function()
+		local more = #PickedInstalls() - 1
+		local label = more < 0 and 'Pick one or more' or PickedInstall().name
+		if more > 0 then label = ('%s and %d more'):format(label, more) end
+		field.label:SetText(label)
+	end)
+end
+
+local function InstallWords()
+	local start = PickedInstall()
+	if not start then return 'Pick an install', 'You can pick more than one' end
+
+	local note = 'Ready to play'
+	if #PickedInstalls() > 1 then
+		note = 'You start on this one, the others get added too'
+	elseif ProfileExists(start.name) then
+		note = 'You already have this one, it stays the way you left it'
+	end
+	return start.name, note
+end
+
+local PROFILES = {
+	{ key = 'install', Words = InstallWords, Side = InstallField },
+	{ key = 'import', title = 'Import a profile', note = 'Bring one in from somebody else', Side = ImportField },
+	{ key = 'own', title = 'Make your own', note = 'Starts on the defaults, you change it in the next steps', Side = NameField },
+}
+
+local function AddRowLine(kit, frame, y)
+	local line = kit.Fill(frame, 'captionLine', 'ARTWORK')
+	line:SetPoint('TOPLEFT', 0, -y)
+	line:SetPoint('TOPRIGHT', 0, -y)
+	Widget.HairlineHeight(line)
+end
+
+-- spec.field is where in the session the pick goes
+local function AddChoice(kit, window, frame, y, height, choice, spec)
+	local row = CreateFrame('Button', nil, frame)
+	row:SetPoint('TOPLEFT', 0, -y)
+	row:SetPoint('TOPRIGHT', 0, -y)
+	row:SetHeight(height)
+	local missing = choice.Missing and choice.Missing()
+	if missing then
+		row:SetAlpha(0.4)
+	else
+		row:SetScript('OnClick', function() spec.Pick(choice.key) end)
+		kit.Hover(row)
+	end
+	AddRowLine(kit, frame, y)
+
+	local mark = kit.Fill(row, 'accent', 'ARTWORK')
+	mark:SetPoint('TOPLEFT')
+	mark:SetPoint('BOTTOMLEFT')
+	Widget.HairlineWidth(mark, 2)
+	local check = kit.Glyph(row, 'check', 16, 'accent')
+	check:SetPoint('CENTER', row, 'LEFT', CHOICE.textX / 2, 0)
+
+	-- not kit.Text, that one goes back to the window font
+	local title = row:CreateFontString(nil, 'OVERLAY')
+	BUILib.WriteFont(title, BUI.C.FONT_PATH, 24, '')
+	window:Paint(title, 'text')
+	title:SetPoint('BOTTOMLEFT', row, 'LEFT', CHOICE.textX, -4)
+	local note = OneLine(kit, row, '', 12, 'text', CHOICE.textWidth)
+	note:SetPoint('TOPLEFT', row, 'LEFT', CHOICE.textX, -8)
+	if choice.Side and not missing then choice.Side(kit, row, window, spec.Pick) end
+
+	kit.Bind(row, function()
+		local isPicked = session[spec.field] == choice.key
+		mark:SetShown(isPicked)
+		check:SetShown(isPicked)
+		local name, words = choice.title, missing or choice.note
+		if choice.Words then name, words = choice.Words() end
+		title:SetText(name)
+		note:SetText(words)
+	end)
+end
+
+local function ChoiceStep(kit, parent, width, window, spec)
+	local frame = CreateFrame('Frame', nil, parent)
+	frame:SetWidth(width)
+	kit.Text(frame, spec.title, 18, 'text'):SetPoint('TOPLEFT', 0, -(STEP.pad + 1))
+	kit.Text(frame, spec.lead, 12, 'text'):SetPoint('TOPLEFT', 0, -51)
+
+	local height = CHOICE.room / #spec.choices
+	for index, choice in ipairs(spec.choices) do
+		AddChoice(kit, window, frame, CHOICE.top + (index - 1) * height, height, choice, spec)
+	end
+	local bottom = CHOICE.top + CHOICE.room
+	AddRowLine(kit, frame, bottom)
+
+	local forward = AddFooter(kit, frame, bottom + 18, 'Next', spec.Next, spec.Back)
+	local footnote = kit.Text(frame, '', 12, 'text')
+	footnote:SetPoint('LEFT', frame, 'BOTTOMLEFT', 0, STEP.pad + 1 + STEP.button / 2)
+	kit.Bind(frame, function() footnote:SetText(spec.Footnote()) end)
+	return frame, forward
+end
+
+local function Profile(kit, parent, width, page, window)
+	local frame, forward = ChoiceStep(kit, parent, width, window, {
+		title = 'Pick a profile',
+		lead = 'Pick one that is ready to play, bring one in, or make your own. Only hunter and paladin are ready so far.',
+		field = 'choice', choices = PROFILES,
+		Pick = function(choice)
+			session.choice = choice
+			-- the later steps depend on this one, so no jumping ahead anymore
+			session.done = { welcome = true }
+			window:Repaint()
+			page:RefreshRail()
+		end,
+		Footnote = function() return ProfileProblem() or AFTER_PROFILE[AfterProfile()] end,
+		Next = function()
+			session.done.profile = true
+			ShowStep(page, AfterProfile())
+		end,
+		Back = function() page:Select('welcome') end,
+	})
+	BUILib.Layout.DisableWhen(window, function() return ProfileProblem() ~= nil end, frame, { forward }):SetAllPoints(forward)
 	return frame
 end
 
@@ -802,85 +992,85 @@ local function Theme(kit, parent, width, page)
 	return frame
 end
 
-local function AddonAvatar(parent, name)
-	local atlas = C_AddOns.GetAddOnMetadata(name, 'IconAtlas')
-	local texture = C_AddOns.GetAddOnMetadata(name, 'IconTexture')
-	if not texture and not atlas then return nil end
-
-	local icon = parent:CreateTexture(nil, 'ARTWORK')
-	icon:SetSize(PROFILE.avatar, PROFILE.avatar)
-	if atlas then
-		icon:SetAtlas(atlas)
-		return icon
+local function BarAddonItems(Pick)
+	local items = {}
+	for _, addon in ipairs(BarAddons()) do
+		table.insert(items, {
+			text = addon.label,
+			checked = session.bars == 'other' and addon.key == session.barAddon,
+			callback = function()
+				session.barAddon = addon.key
+				Pick('other')
+			end,
+		})
 	end
-	icon:SetTexture(texture)
-	-- the game's own icons are square with a border
-	if texture:lower():find('^interface.icons.') then
-		icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-		icon:SetMask(BUILib.GetLibMedia('circle_mask'))
-	end
-	return icon
+	return items
 end
 
-local function BarAvatar(kit, row, option)
-	if option.key == 'ours' then return LogoAvatar(row) end
-	if option.key == 'blizzard' then return kit.IconAvatar(row, PROFILE.avatar, 'order') end
-	return AddonAvatar(row, option.key) or InitialsAvatar(kit, row, option.owner)
+local function BarAddonField(kit, row, _, Pick)
+	local field = ListField(kit, row, function() return BarAddonItems(Pick) end)
+	kit.Bind(field, function() field.label:SetText(PickedBarAddon().label) end)
 end
 
-local function BarNote(option)
-	if option.key == 'ours' then return 'Built into BluUI' end
-	if option.key == 'blizzard' then return "The game's own action bars" end
-	return option.isOn and 'Installed and on right now' or 'Installed, switched off on this character'
+local BARS = {
+	{ key = 'blizzard', title = "Blizzard's bars", note = 'Leave them the way they are' },
+	{ key = 'ours', title = "BluUI's bars", note = 'Built into BluUI' },
+	{
+		key = 'other', title = "Somebody else's", note = 'Our Bartender4 profile, or the bar addon you have', Side = BarAddonField,
+		Missing = function() return not session.barAddon and "You don't have another bar addon" end,
+	},
+}
+
+local function Bars(kit, parent, width, page, window)
+	return (ChoiceStep(kit, parent, width, window, {
+		title = 'Action bars',
+		lead = 'Only one can run your bars. Pick one and the rest gets switched off.',
+		field = 'bars', choices = BARS,
+		Pick = function(choice)
+			session.bars = choice
+			window:Repaint()
+		end,
+		Footnote = function()
+			local changes = BarChanges()
+			return changes and changes .. ' when you finish.' or 'No other bar addons change.'
+		end,
+		Next = function() NextStep(page, 'nameplates') end,
+		Back = function() page:Select(session.choice == 'own' and 'theme' or 'profile') end,
+	}))
 end
 
-local function BarState(option, isPicked)
-	if isPicked then return option.isOn and 'Stays on' or 'Turns on' end
-	return option.isOn and 'Turns off' or 'Stays off'
-end
+local NAMEPLATES = {
+	{
+		key = 'bui', title = 'BUI Platynator profile', note = 'Added next to yours',
+		Missing = function() return not C_AddOns.IsAddOnLoaded('Platynator') and 'You need Platynator for this one' end,
+	},
+	{ key = 'mine', title = 'Keep mine', note = 'Whatever you have now stays' },
+}
 
-local function AddBarRow(kit, frame, y, width, option, page)
-	local isPicked = option.key == session.bars
-	local row = kit.ChoiceCard(frame, 0, y, width, BARS.height, isPicked, function()
-		session.bars = option.key
-		page:Rebuild('bars')
-	end)
-	BarAvatar(kit, row, option):SetPoint('LEFT', TILE.pad, 0)
-	row.ring:ClearAllPoints()
-	row.ring:SetPoint('RIGHT', -TILE.pad, 0)
-
-	local textWidth = width - BARS.textX - BARS.stateRight - BARS.stateWidth - TILE.pad
-	OneLine(kit, row, option.title, 14, 'text', textWidth, 'title'):SetPoint('BOTTOMLEFT', row, 'LEFT', BARS.textX, 2)
-	OneLine(kit, row, BarNote(option), 11, 'muted', textWidth):SetPoint('TOPLEFT', row, 'LEFT', BARS.textX, -4)
-	local state = kit.Text(row, BarState(option, isPicked), 13, isPicked and 'text' or 'muted', BARS.stateWidth, 'title')
-	state:SetJustifyH('RIGHT')
-	state:SetPoint('RIGHT', -BARS.stateRight, 0)
-end
-
-local function Bars(kit, parent, width, page)
-	local options, hasRivals = BarOptions()
-	local isStillThere = FindInTableIf(options, function(option) return option.key == session.bars end)
-	if not isStillThere then session.bars = 'ours' end
-
-	local text = "Pick who runs your action bars. BluUI's bars, or the game's own."
-	if hasRivals then
-		text = "Our action bars don't get along with other bar addons. Pick the one you want and we'll switch the rest off."
-	end
-	local frame, y = StepFrame(kit, parent, width, 'Action bars', text)
-	for _, option in ipairs(options) do
-		AddBarRow(kit, frame, y, width, option, page)
-		y = y + BARS.height + BARS.gap
-	end
-	AddFooter(kit, frame, y - BARS.gap + STEP.gap, 'Next', function() NextStep(page, 'finish') end, function()
-		page:Select(session.profile == BLU_PROFILE and 'profile' or 'theme')
-	end)
-	return frame
+local function Nameplates(kit, parent, width, page, window)
+	return (ChoiceStep(kit, parent, width, window, {
+		title = 'Nameplates',
+		lead = 'We have a Platynator profile that goes with the rest. Your own profiles stay.',
+		field = 'nameplates', choices = NAMEPLATES,
+		Pick = function(choice)
+			session.nameplates = choice
+			window:Repaint()
+		end,
+		Footnote = function()
+			return session.nameplates == 'bui' and 'Platynator gets the BUI profile when you finish.' or 'Your nameplates stay the way they are.'
+		end,
+		Next = function() NextStep(page, 'finish') end,
+		Back = function() page:Select('bars') end,
+	}))
 end
 
 local function ProfileSummary()
-	if session.isNewProfile then return session.profile, 'A new profile, made when you finish' end
-	if not ProfileExists(session.profile) then return session.profile, "Bluhu's profile, added when you finish" end
-	return session.profile, UsageText(session.profile)
+	if session.choice == 'own' then return session.ownName, 'A new profile, made when you finish' end
+	if session.choice == 'import' then return session.import.name, 'Imported when you finish' end
+
+	local name, more = PickedProfile(), #PickedInstalls() - 1
+	if more > 0 then return name, ('And %d more, added when you finish'):format(more) end
+	return name, ProfileExists(name) and 'The way you left it' or 'Added when you finish'
 end
 
 local function ScaleSummary()
@@ -890,7 +1080,6 @@ local function ScaleSummary()
 end
 
 local function SkinsSummary()
-	if not session.visited.skins then return 'Unchanged', 'From the profile' end
 	if not session.isSkinned then return 'Off', "Blizzard windows keep Blizzard's look" end
 	local _, count = SkinnedWindows()
 	return 'All', ('Every one of the %d Blizzard windows gets the dark look'):format(count)
@@ -903,26 +1092,23 @@ local function ThemeSummary()
 end
 
 local function BarsSummary()
-	if not session.visited.bars then
-		return BUI.GetDB().modules.actionBars ~= false and 'BluUI' or 'Off', 'From the profile'
-	end
-	local owner, changes = 'BluUI', {}
-	for _, option in ipairs((BarOptions())) do
-		local isPicked = option.key == session.bars
-		if isPicked then owner = option.owner end
-		if option.isRival and option.isOn ~= isPicked then
-			table.insert(changes, option.title .. (isPicked and ' turns on' or ' turns off'))
-		end
-	end
-	return owner, changes[1] and table.concat(changes, ', ') or 'No other bar addons change'
+	local owner = session.bars == 'ours' and 'BluUI' or 'Blizzard'
+	if session.bars == 'other' then owner = PickedBarAddon().owner end
+	return owner, BarChanges() or 'No other bar addons change'
+end
+
+local function NameplatesSummary()
+	if session.nameplates == 'bui' then return 'BUI', 'Added to Platynator' end
+	return 'Yours', 'They stay the way they are'
 end
 
 local SUMMARY_CARDS = {
-	{ step = 'profile', icon = 'card', label = 'Profile', Read = ProfileSummary },
+	{ step = 'profile', icon = 'card', label = 'Profile', size = SUMMARY.name, Read = ProfileSummary },
 	{ step = 'scale', icon = 'resize', label = 'Scale', Read = ScaleSummary },
 	{ step = 'skins', icon = 'eye', label = 'Skins', Read = SkinsSummary },
 	{ step = 'theme', icon = 'layout', label = 'Unit frames', Read = ThemeSummary },
 	{ step = 'bars', icon = 'order', label = 'Action bars', Read = BarsSummary },
+	{ step = 'nameplates', icon = 'card', label = 'Nameplates', Read = NameplatesSummary },
 }
 
 local function AddSummaryCard(kit, window, frame, x, y, width, spec, page)
@@ -936,10 +1122,11 @@ local function AddSummaryCard(kit, window, frame, x, y, width, spec, page)
 	local change = kit.Text(card, 'Change', 11, 'faint')
 	change:SetPoint('RIGHT', card, 'TOPRIGHT', -TILE.pad, -(TILE.pad + SUMMARY.avatar / 2))
 
-	local picked, note = spec.Read()
-	local value = OneLine(kit, card, picked, SUMMARY.readout, 'text', width - TILE.pad * 2)
-	value:SetPoint('TOPLEFT', TILE.pad, -(TILE.pad + SUMMARY.avatar + 14))
-	OneLine(kit, card, note, 11, 'muted', width - TILE.pad * 2):SetPoint('TOPLEFT', value, 'BOTTOMLEFT', 0, -6)
+	local picked, note = 'Unchanged', 'From the profile'
+	if session.visited[spec.step] then picked, note = spec.Read() end
+	local value = OneLine(kit, card, picked, spec.size or SUMMARY.readout, 'text', width - TILE.pad * 2)
+	value:SetPoint('BOTTOMLEFT', card, 'TOPLEFT', TILE.pad, 6 - SUMMARY.noteY)
+	OneLine(kit, card, note, 11, 'muted', width - TILE.pad * 2):SetPoint('TOPLEFT', TILE.pad, -SUMMARY.noteY)
 
 	card:SetScript('OnEnter', function()
 		window:Paint(edge, 'faint')
@@ -952,13 +1139,68 @@ local function AddSummaryCard(kit, window, frame, x, y, width, spec, page)
 	card:SetScript('OnClick', function() page:Select(spec.step) end)
 end
 
-local function FinishSetup()
+-- what you picked in the other steps, into the profile you're on
+local function WritePicks(look)
+	local profile = BUI.GetDB()
+	if session.visited.theme then WriteTheme(profile, look) end
+	if session.visited.scale and look.scale then profile.uiScale.scale = look.scale end
+	if session.visited.skins then BUI.Skinning.WriteSkinsEnabled(session.isSkinned and SkinnedWindows() or {}) end
+	if session.visited.bars then profile.modules.actionBars = session.bars == 'ours' end
+end
+
+local function SwitchTo(name)
+	BUI._suppressProfileCallback = true
+	BUI.SpecProfiles.SwitchTo(name)
+	BUI._suppressProfileCallback = nil
+end
+
+local function LoadInstall(install, look)
+	local isNew = not ProfileExists(install.name)
+	SwitchTo(install.name)
+	if isNew then BUI.ExportImport.ApplyInstall(BUI.GetDB(), install) end
+	BUI.MigrateProfile(BUI.GetDB())
+	WritePicks(look)
+end
+
+local LOADERS = {
+	install = function(look)
+		local start = PickedInstall()
+		for _, install in ipairs(PickedInstalls()) do
+			if install ~= start then LoadInstall(install, look) end
+		end
+		-- last, it's the one you stay on
+		LoadInstall(start, look)
+	end,
+	import = function(look)
+		local import = session.import
+		BUI.ExportImport.LoadProfile(import.name, import.data, BUI.ImportParts.Wanted(BUI.ImportParts.Compare(import.data, {})))
+		BUI.MigrateProfile(BUI.GetDB())
+		WritePicks(look)
+	end,
+	own = function(look)
+		SwitchTo(session.ownName)
+		BUI.ExportImport.ApplyDefaultProfile(BUI.GetDB())
+		BUI.MigrateProfile(BUI.GetDB())
+		WritePicks(look)
+	end,
+}
+
+local function FinishSetup(window)
 	BUI.Events:AfterCombat(function()
 		session.isFinishing = true
-		CommitProfile()
-		if session.visited.skins then BUI.Skinning.WriteSkinsEnabled(session.isSkinned and SkinnedWindows() or {}) end
+		-- the steps change the profile you came in with, so hand it back the way it was
+		local look = CaptureLook(BUI.GetDB())
+		RestoreLook()
+		LOADERS[session.choice](look)
 		ApplyBars()
-		BUI.Reload()
+		ApplyNameplates()
+		if session.choice == 'import' then
+			-- its pop-ups would open behind this window
+			window:Hide()
+			BUI.ExportImport.FinishImport(session.import.name, session.import.data)
+		else
+			BUI.Reload()
+		end
 	end, 'Setup.Finish')
 end
 
@@ -973,23 +1215,26 @@ local function Finish(kit, parent, width, page, window)
 	frame:SetScript('OnShow', function() BUI.Confetti.Burst(window.frame) end)
 
 	y = y + TilesHeight(#SUMMARY_CARDS, SUMMARY.height) + STEP.gap
-	AddFooter(kit, frame, y, 'Finish and reload', FinishSetup, function()
-		local hadBars = session.profile ~= BLU_PROFILE or NeedsBarsStep()
-		page:Select(hadBars and 'bars' or 'profile')
-	end)
+	AddFooter(kit, frame, y, 'Finish and reload', function() FinishSetup(window) end, function() page:Select('nameplates') end)
 	return frame
 end
 
-local BUILDERS = { welcome = Welcome, profile = Profile, scale = Scale, skins = Skins, theme = Theme, bars = Bars, finish = Finish }
+local BUILDERS = { welcome = Welcome, profile = Profile, scale = Scale, skins = Skins, theme = Theme, bars = Bars, nameplates = Nameplates, finish = Finish }
 
 BUI.OptionsWindow.New('setup', {
 	globalName = 'BluUISetupFrame',
 	onOpen = function(shell)
-		local profile = BUI.db:GetCurrentProfile()
+		local install = BestInstall(BUI.Installs)
+		local hasInstall = install.class == UnitClassBase('player')
+		local barAddon = BarAddons()[1]
 		session = {
-			openingProfile = profile, openingLook = CaptureLook(BUI.GetDB()),
-			profile = profile, isNewProfile = false,
-			isSkinned = true, bars = 'ours',
+			openingLook = CaptureLook(BUI.GetDB()),
+			choice = hasInstall and 'install' or 'own',
+			picked = hasInstall and { [install.name] = true } or {},
+			ownName = '',
+			isSkinned = true,
+			bars = 'ours', barAddon = barAddon and barAddon.key,
+			nameplates = C_AddOns.IsAddOnLoaded('Platynator') and 'bui' or 'mine',
 			visited = {}, done = {},
 		}
 		shell:RebuildPage('setup')

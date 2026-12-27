@@ -593,22 +593,11 @@ local function Tab(kit, window, parent, text)
 end
 
 Layout.ExtendKit(function(kit, window)
-	local function Avatar(parent, size)
+	function kit.IconAvatar(parent, size, icon)
 		local avatar = CreateFrame('Frame', nil, parent)
 		avatar:SetSize(size, size)
 		kit.Disc(avatar, size, 'secondary'):SetPoint('CENTER')
-		return avatar
-	end
-
-	function kit.IconAvatar(parent, size, icon)
-		local avatar = Avatar(parent, size)
 		kit.Glyph(avatar, icon, 13, 'secondaryText', 'OVERLAY'):SetPoint('CENTER')
-		return avatar
-	end
-
-	function kit.Initials(parent, size, text)
-		local avatar = Avatar(parent, size)
-		window:Text(avatar, text, 11, 'secondaryText'):SetPoint('CENTER')
 		return avatar
 	end
 

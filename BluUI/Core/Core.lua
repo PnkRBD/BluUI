@@ -231,6 +231,7 @@ function Addon:OnEnable()
 	BUI.BUILibClient.SetFont(BUI.WindowFont())
 
 	StartModules()
+	BUI.Events:AfterCombat(BUI.ImportBartenderProfile, 'Core.BartenderProfile')
 	BUI.ReassertBUILib()
 	RebuildPagesOnSpecChange()
 

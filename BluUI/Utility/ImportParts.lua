@@ -119,6 +119,16 @@ function ImportParts.CopyFrom(name, key)
 	BUI.GetDB()[key] = Filled(BUI.db.profiles[name][key], key)
 end
 
+function ImportParts.Read(text)
+	local data, problem = BUI.ExportImport.DecodeImportString(text)
+	if not data then return nil, problem end
+	return {
+		name = BUI.ExportImport.ProfileName(data), data = data, text = strtrim(text):sub(1, 200),
+		-- older ones just say 2
+		madeWith = type(data._version) == 'string' and 'made with v' .. data._version or '',
+	}
+end
+
 -- every part of what somebody sent, and what in it isn't the same as in the profile it goes into
 function ImportParts.Compare(data, profile)
 	local function IsThere(section)
@@ -137,4 +147,14 @@ function ImportParts.Compare(data, profile)
 		parts[index] = { name = part.name, isThere = ContainsIf(part.sections, IsThere), changed = changed, isWanted = #changed > 0 }
 	end
 	return parts
+end
+
+function ImportParts.Wanted(parts)
+	local sections = {}
+	for _, part in ipairs(parts) do
+		if part.isWanted then
+			for _, section in ipairs(part.changed) do table.insert(sections, section.key) end
+		end
+	end
+	return sections
 end

@@ -27,6 +27,31 @@ function BUI.QueueStartupCheck(check)
 	if not running then RunNext() end
 end
 
+local function WriteProfile(saved, settings)
+	saved.profiles = saved.profiles or {}
+	saved.profiles[BUI_PROFILE] = CopyTable(settings)
+end
+
+-- setup asks for it, but bartender can still be off until the reload
+function BUI.ImportBartenderProfile()
+	local character = BUI.db.char
+	if not character.wantsBartenderProfile then return end
+	character.wantsBartenderProfile = nil
+	if not C_AddOns.IsAddOnLoaded('Bartender4') then return end
+
+	local db = Bartender4.db
+	if not tContains(db:GetProfiles(), BUI_PROFILE) then
+		-- straight into its settings, a profile it makes itself gets blizzard's layout
+		WriteProfile(db.sv, BUI.BartenderProfile.profile)
+		for name, settings in pairs(BUI.BartenderProfile.modules) do WriteProfile(db:GetNamespace(name).sv, settings) end
+	end
+	db:SetProfile(BUI_PROFILE)
+
+	-- only different when it has a profile for every spec
+	local spec = C_SpecializationInfo.GetSpecialization()
+	if db:GetDualSpecProfile(spec) ~= BUI_PROFILE then db:SetDualSpecProfile(BUI_PROFILE, spec) end
+end
+
 function BUI.ImportPlatynatorProfile()
 	local imported, problem = pcall(Platynator.API.ImportString, BUI.PlatynatorProfileString, BUI_PROFILE)
 	if not imported then

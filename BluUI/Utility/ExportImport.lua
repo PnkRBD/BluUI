@@ -212,10 +212,19 @@ function ExportImport.FactoryProfile()
 	return factoryProfile
 end
 
-function ExportImport.ApplyDefaultProfile(profile)
-	CopySettings(ShippedData(), profile)
-	RestoreMigrationMarkers(profile, ShippedData())
+local function ApplyEverything(profile, data)
+	CopySettings(data, profile)
+	RestoreMigrationMarkers(profile, data)
 	BUI.CustomBars.AdoptProfileSpells()
+end
+
+function ExportImport.ApplyDefaultProfile(profile)
+	ApplyEverything(profile, ShippedData())
+end
+
+function ExportImport.ApplyInstall(profile, install)
+	local data = ExportImport.DecodeImportString(install.data)
+	ApplyEverything(profile, data)
 end
 
 local function RefreshWindow()
@@ -348,12 +357,14 @@ local function ShowResult(profileName, note)
 	})
 end
 
-function ExportImport.StartImport(data, sections)
-	local name = ExportImport.ProfileName(data)
+function ExportImport.LoadProfile(name, data, sections)
 	BUI._suppressProfileCallback = true
 	BUI.SpecProfiles.SwitchTo(name)
 	BUI._suppressProfileCallback = nil
 	ApplySections(BUI.GetDB(), data, sections)
+end
+
+function ExportImport.FinishImport(name, data)
 	ExportImport.RefreshAllModules()
 	OfferCDMLayouts(data._cdmLayoutData, function(note) ShowResult(name, note) end)
 end

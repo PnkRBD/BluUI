@@ -432,9 +432,8 @@ function Kit.ProfileUsers(name)
 	return count, BUI.SpecProfiles.Uses(BUI.db.keys.char, name)
 end
 
--- fills a box with text you can scroll, for the long strings
-function Kit.TextBox(box, inset)
-	local window = Kit.Window()
+-- a whole profile is way too long for a row, so only its first line shows
+function Kit.LineEdit(window, box, width, inset)
 	local scroll = CreateFrame('ScrollFrame', nil, box)
 	scroll:SetPoint('TOPLEFT', inset, -inset)
 	scroll:SetPoint('BOTTOMRIGHT', -inset, inset)
@@ -444,19 +443,16 @@ function Kit.TextBox(box, inset)
 	edit:SetMaxLetters(0)
 	edit:SetAutoFocus(false)
 	BUI.SetFont(edit, BUILib.Font, 11, '')
+	edit:SetSpacing(inset)
+	-- hidden rows don't know how wide they are
+	edit:SetWidth(width - inset * 2)
 	window:Paint(edit, 'text')
 	window:SetFontRole(edit, 'control')
 	scroll:SetScrollChild(edit)
 
-	scroll:SetScript('OnSizeChanged', function(_, width) edit:SetWidth(width) end)
-	scroll:EnableMouseWheel(true)
-	scroll:SetScript('OnMouseWheel', function(_, delta)
-		local range = math.max(0, edit:GetHeight() - scroll:GetHeight())
-		scroll:SetVerticalScroll(math.clamp(scroll:GetVerticalScroll() - delta * 40, 0, range))
-	end)
 	edit:SetScript('OnEscapePressed', edit.ClearFocus)
 	box:EnableMouse(true)
 	-- not on the way down, the game takes it away again for a click next to the text
 	box:SetScript('OnMouseUp', function() edit:SetFocus() end)
-	return edit, scroll
+	return edit
 end

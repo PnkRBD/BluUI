@@ -373,18 +373,12 @@ local function ProfilesPane(ui, parent, width, page)
 	return { CharacterBoard(ui, parent, width, page), ProfileBoard(ui, parent, width) }
 end
 
--- a whole profile is way too long for a row, so only its first line shows
 local function LineEdit(ui, box, width)
 	local area = CreateFrame('Frame', nil, box)
 	area:SetPoint('TOPLEFT', ui.ROW_INSET - LINE.inset, 0)
 	area:SetPoint('BOTTOMLEFT', ui.ROW_INSET - LINE.inset, 0)
 	area:SetWidth(width)
-	local edit, scroll = Kit.TextBox(area, LINE.inset)
-	scroll:EnableMouseWheel(false)
-	edit:SetSpacing(LINE.inset)
-	-- hidden rows don't know how wide they are
-	edit:SetWidth(width - LINE.inset * 2)
-	return edit, area
+	return Kit.LineEdit(Kit.Window(), area, width, LINE.inset), area
 end
 
 local function AddLine(ui, board, search)
@@ -451,32 +445,19 @@ local function ExportBoard(ui, parent, width, page)
 end
 
 local function ReadProfile(text)
-	local data, problem = BUI.ExportImport.DecodeImportString(text)
-	if not data then return nil, problem end
+	local profile, problem = BUI.ImportParts.Read(text)
+	if not profile then return nil, problem end
 
-	local name = BUI.ExportImport.ProfileName(data)
-	local mine = BUI.db.profiles[name]
-	return {
-		name = name, data = data, isNew = not mine, text = strtrim(text):sub(1, 200),
-		-- older ones just say 2
-		madeWith = type(data._version) == 'string' and 'made with v' .. data._version or '',
-		parts = BUI.ImportParts.Compare(data, mine or {}),
-	}
-end
-
-local function WantedSections(profile)
-	local sections = {}
-	for _, part in ipairs(profile.parts) do
-		if part.isWanted then
-			for _, section in ipairs(part.changed) do table.insert(sections, section.key) end
-		end
-	end
-	return sections
+	local mine = BUI.db.profiles[profile.name]
+	profile.isNew = not mine
+	profile.parts = BUI.ImportParts.Compare(profile.data, mine or {})
+	return profile
 end
 
 local function ImportProfile(profile)
 	local function Start()
-		BUI.ExportImport.StartImport(profile.data, WantedSections(profile))
+		BUI.ExportImport.LoadProfile(profile.name, profile.data, BUI.ImportParts.Wanted(profile.parts))
+		BUI.ExportImport.FinishImport(profile.name, profile.data)
 	end
 	if profile.isNew then
 		Start()
@@ -516,6 +497,7 @@ local function AddPasteLine(ui, board, width, share)
 	ui.Bind(box, function()
 		local isPasted = share.IsPasted()
 		label:SetText(share.profile.text)
+		Kit.Window():Paint(label, isPasted and 'text' or 'faint')
 		area:SetShown(not isPasted)
 		clear:SetShown(isPasted)
 	end)
@@ -527,7 +509,7 @@ local function AddFound(ui, board, share)
 	board:ShowWhen(share.IsPasted)
 	local button = ui.Button(row, 'Import', 'bright', function() ImportProfile(share.profile) end)
 	button:SetPoint('RIGHT', -ui.ROW_INSET, 0)
-	local blocker = Layout.DisableWhen(Kit.Window(), function() return #WantedSections(share.profile) == 0 end, row, { button })
+	local blocker = Layout.DisableWhen(Kit.Window(), function() return #BUI.ImportParts.Wanted(share.profile.parts) == 0 end, row, { button })
 	blocker:SetAllPoints(button)
 	Layout.RowTip(blocker, 'Nothing picked')
 
