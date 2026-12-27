@@ -15,6 +15,7 @@ end
 local function EdgeSize()
 	return Pixel.Scale(Pixel.ClampBorder(UnitFrames.GetSettings().borderSize))
 end
+UnitFrames.EdgeSize = EdgeSize
 
 local function FrameSize(unitSettings)
 	return Pixel.Scale(unitSettings.width), BUI.Anchor.GetAnchorHeight(unitSettings) or Pixel.Scale(unitSettings.height)

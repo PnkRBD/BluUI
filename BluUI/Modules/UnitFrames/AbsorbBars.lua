@@ -67,10 +67,7 @@ function UnitFrames.AnchorAbsorb(absorb, health, healthTexture, direction, fill)
 	if absorb.Excess then AnchorExcess(absorb.Excess, health, healthTexture, fill, direction == 'left') end
 end
 
-local function Fit(bars)
-	local health = bars.__owner.Health
-	local isVertical = health:GetOrientation() == 'VERTICAL'
-	local length = isVertical and health:GetHeight() or health:GetWidth()
+local function SetLengths(bars, length, isVertical)
 	local function SetLength(bar)
 		if isVertical then bar:SetHeight(length) else bar:SetWidth(length) end
 	end
@@ -79,8 +76,14 @@ local function Fit(bars)
 	if bars.Damage.Excess then SetLength(bars.Damage.Excess) end
 end
 
-function UnitFrames.FitAbsorbBars(frame)
-	Fit(frame.AbsorbBars)
+local function Fit(bars)
+	local health = bars.__owner.Health
+	local isVertical = health:GetOrientation() == 'VERTICAL'
+	SetLengths(bars, isVertical and health:GetHeight() or health:GetWidth(), isVertical)
+end
+
+function UnitFrames.FitAbsorbBars(frame, width)
+	SetLengths(frame.AbsorbBars, width)
 end
 
 local function Fill(bar, maxHealth, amount)

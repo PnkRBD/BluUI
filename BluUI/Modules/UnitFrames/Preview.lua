@@ -128,7 +128,8 @@ local function FillBars(frame, unitSettings, absorbs)
 		frame.Power:SetStatusBarColor(red, green, blue)
 	end
 
-	UnitFrames.FitAbsorbBars(frame)
+	-- in a window it isn't placed yet, and then the health bar says it's 0 wide
+	UnitFrames.FitAbsorbBars(frame, frame:GetWidth() - UnitFrames.EdgeSize() * 2)
 	UnitFrames.FillAbsorb(frame.Absorb, 100, absorbs == 'healAbsorb' and 0 or SAMPLE.absorb)
 	UnitFrames.FillAbsorb(frame.HealAbsorb, 100, (absorbs == 'healAbsorb' or absorbs == 'both') and SAMPLE.healAbsorb or 0)
 end
