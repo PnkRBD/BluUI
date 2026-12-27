@@ -318,7 +318,8 @@ function Unit.AddTarget(unit)
 end
 
 function Unit.AddTargetedBy(unit)
-	if not IsInGroup() then return end
+	-- dungeons and raids keep it a secret, no point asking 20 people
+	if not IsInGroup() or C_RestrictedActions.IsAddOnRestrictionActive(Enum.AddOnRestrictionType.Map) then return end
 
 	local names = {}
 	local function Check(member)
