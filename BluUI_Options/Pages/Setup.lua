@@ -18,6 +18,9 @@ local SKIN = { height = 238, inset = 12, preview = 150, gap = 20 }
 local THEME = { height = 110, swatchWidth = 96, swatchHeight = 34, band = 124, gap = 16, row = 48, control = 300 }
 local SUMMARY = { height = 148, avatar = 28, readout = 40, name = 18, noteY = 108 }
 
+-- something behind the bars, or you can't tell glass from solid
+local ART = { file = 'Interface\\AddOns\\BluUI\\Media\\Textures\\vale_blur.tga' }
+
 local STEPS = {
 	{ id = 'welcome', label = 'Welcome', sub = 'What this does' },
 	{ id = 'profile', label = 'Profile', sub = 'Start from one' },
@@ -833,20 +836,22 @@ local function StyleSwatch(kit, tile, style)
 	swatch:SetSize(THEME.swatchWidth, THEME.swatchHeight)
 	swatch:SetPoint('TOPLEFT', TILE.pad, -TILE.pad)
 	kit.Box(swatch, 'input', 'rule')
+	local inside = kit.ArtCard(swatch, THEME.swatchWidth - 2, THEME.swatchHeight - 2, ART)
+	inside:SetPoint('CENTER')
 
 	local red, green, blue = 0, 0, 0
 	if not style.dark then red, green, blue = BUI.Tools.GetUnitClassColor('player') end
-	local health = swatch:CreateTexture(nil, 'ARTWORK')
+	local health = inside:CreateTexture(nil, 'ARTWORK')
 	health:SetTexture(Widget.WHITE)
-	Widget.PixelPoint(health, 'TOPLEFT', nil, nil, 1, -1)
-	Widget.PixelPoint(health, 'BOTTOMLEFT', nil, nil, 1, 1)
+	health:SetPoint('TOPLEFT')
+	health:SetPoint('BOTTOMLEFT')
 	health:SetWidth((THEME.swatchWidth - 2) * 0.72)
 	health:SetVertexColor(red, green, blue, style.glass and 0.45 or 1)
 
-	local missing = swatch:CreateTexture(nil, 'ARTWORK')
+	local missing = inside:CreateTexture(nil, 'ARTWORK')
 	missing:SetTexture(Widget.WHITE)
 	missing:SetPoint('TOPLEFT', health, 'TOPRIGHT')
-	Widget.PixelPoint(missing, 'BOTTOMRIGHT', nil, nil, -1, 1)
+	missing:SetPoint('BOTTOMRIGHT')
 	missing:SetVertexColor(unpack(style.uf.bgColor))
 end
 
@@ -875,8 +880,8 @@ local function AddStage(kit, band)
 	stage:SetClipsChildren(true)
 	themeStage = stage
 
-	local captions = { kit.Text(stage, 'PLAYER', 9, 'faint'), kit.Text(stage, 'TARGET', 9, 'faint') }
-	local notice = kit.Text(stage, 'Preview after combat', 12, 'muted')
+	local captions = { kit.Shadowed(stage, 'PLAYER', 9), kit.Shadowed(stage, 'TARGET', 9) }
+	local notice = kit.Shadowed(stage, 'Preview after combat', 12)
 	notice:SetPoint('CENTER')
 
 	local function Paint()
@@ -886,7 +891,7 @@ local function AddStage(kit, band)
 		if isLocked then return end
 
 		UnitFrames.ClearStage(stage)
-		local spots = { UnitFrames.StagePair(stage, kit, 320, 80, 18, { bare = true, absorbs = 'both' }) }
+		local spots = { UnitFrames.StagePair(stage, 320, 80, 18, { bare = true, absorbs = 'both' }) }
 		for index, x in ipairs(spots) do
 			captions[index]:ClearAllPoints()
 			captions[index]:SetPoint('CENTER', x, 12 - THEME.band / 2)
@@ -977,7 +982,7 @@ local function Theme(kit, parent, width, page)
 		'Pick a look. The preview shows your real frames, and it changes as you click.')
 	AddStyleTiles(kit, frame, y, width, page)
 	y = y + THEME.height + THEME.gap
-	local band = kit.PreviewBand(frame, width, THEME.band)
+	local band = kit.ArtCard(frame, width, THEME.band, ART)
 	band:SetPoint('TOPLEFT', 0, -y)
 	local PaintStage = AddStage(kit, band)
 	y = y + THEME.band + THEME.gap

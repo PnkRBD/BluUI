@@ -516,7 +516,7 @@ function UnitFrames.StageLocked()
 end
 
 local function Stage(stage)
-	stages[stage] = stages[stage] or { frames = {}, plates = {} }
+	stages[stage] = stages[stage] or { frames = {} }
 	return stages[stage]
 end
 
@@ -551,8 +551,8 @@ local function PrepareStageFrame(stage, unitType, index, options)
 	return frame
 end
 
--- kit is the options page's drawing kit. returns nothing in combat
-function UnitFrames.StageInto(stage, kit, unitType, index, maxWidth, maxHeight, options)
+-- returns nothing in combat
+function UnitFrames.StageInto(stage, unitType, index, maxWidth, maxHeight, options)
 	if UnitFrames.StageLocked() then return end
 	local frame = PrepareStageFrame(stage, unitType, index, options)
 	local scale = math.min(1, maxWidth / frame:GetWidth(), maxHeight / frame:GetHeight())
@@ -560,13 +560,6 @@ function UnitFrames.StageInto(stage, kit, unitType, index, maxWidth, maxHeight, 
 
 	local staged = Stage(stage)
 	staged.frames[#staged.frames + 1] = frame
-	if not staged.plates[frame] then
-		local plate = kit.Fill(stage, 'control', 'BACKGROUND')
-		plate:SetPoint('TOPLEFT', frame, 'TOPLEFT')
-		plate:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT')
-		staged.plates[frame] = plate
-	end
-	staged.plates[frame]:Show()
 	return frame, frame:GetWidth() * scale, frame:GetHeight() * scale
 end
 
@@ -576,9 +569,9 @@ function UnitFrames.PlaceStaged(frame, stage, x, y)
 	frame:SetPoint('CENTER', stage, 'CENTER', x / scale, y / scale)
 end
 
-function UnitFrames.StagePair(stage, kit, maxWidth, maxHeight, gap, options)
-	local player, playerWidth = UnitFrames.StageInto(stage, kit, 'player', nil, maxWidth, maxHeight, options)
-	local target, targetWidth = UnitFrames.StageInto(stage, kit, 'target', nil, maxWidth, maxHeight, options)
+function UnitFrames.StagePair(stage, maxWidth, maxHeight, gap, options)
+	local player, playerWidth = UnitFrames.StageInto(stage, 'player', nil, maxWidth, maxHeight, options)
+	local target, targetWidth = UnitFrames.StageInto(stage, 'target', nil, maxWidth, maxHeight, options)
 	if not player or not target then return end
 	local playerX, targetX = -(playerWidth / 2 + gap), targetWidth / 2 + gap
 	UnitFrames.PlaceStaged(player, stage, playerX, 0)
@@ -589,7 +582,6 @@ end
 function UnitFrames.ClearStage(stage)
 	local staged = Stage(stage)
 	for _, frame in ipairs(staged.frames) do
-		staged.plates[frame]:Hide()
 		-- another window may have grabbed it already
 		if frame:GetParent() == stage then
 			frame:Hide()

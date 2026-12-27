@@ -362,8 +362,8 @@ local function RefreshFilters()
 	RefreshPreview()
 end
 
-local function StagePair(stage, kit, captions)
-	local playerX, targetX = UnitFrames.StagePair(stage, kit, PREVIEW.pairWidth, PREVIEW.frame, PREVIEW.gap)
+local function StagePair(stage, captions)
+	local playerX, targetX = UnitFrames.StagePair(stage, PREVIEW.pairWidth, PREVIEW.frame, PREVIEW.gap)
 	for index, x in ipairs({ playerX, targetX }) do
 		captions[index]:ClearAllPoints()
 		captions[index]:SetPoint('CENTER', stage, 'CENTER', x, 16 - PREVIEW.height / 2)
@@ -371,10 +371,10 @@ local function StagePair(stage, kit, captions)
 	end
 end
 
-local function StageBosses(stage, kit)
+local function StageBosses(stage)
 	local boss = Settings().boss
-	local first, _, height = UnitFrames.StageInto(stage, kit, 'boss', 1, PREVIEW.width, PREVIEW.boss)
-	local second = UnitFrames.StageInto(stage, kit, 'boss', 2, PREVIEW.width, PREVIEW.boss)
+	local first, _, height = UnitFrames.StageInto(stage, 'boss', 1, PREVIEW.width, PREVIEW.boss)
+	local second = UnitFrames.StageInto(stage, 'boss', 2, PREVIEW.width, PREVIEW.boss)
 	local offset = (height + boss.spacing * first:GetScale()) / 2
 	if boss.growthDirection ~= 'DOWN' then offset = -offset end
 	UnitFrames.PlaceStaged(first, stage, 0, offset)
@@ -398,11 +398,11 @@ local function BuildPreview(band, kit)
 		if IsGroupPane(selected) then
 			note:SetText('Party and raid frames preview in the world, use the eye on their rows')
 		elseif selected == 'appearance' or selected == 'filters' then
-			StagePair(stage, kit, captions)
+			StagePair(stage, captions)
 		elseif selected == 'boss' or selected == 'tags' and tagUnit == 'boss' then
-			StageBosses(stage, kit)
+			StageBosses(stage)
 		else
-			local frame = UnitFrames.StageInto(stage, kit, selected == 'tags' and tagUnit or selected, nil, PREVIEW.width, PREVIEW.frame)
+			local frame = UnitFrames.StageInto(stage, selected == 'tags' and tagUnit or selected, nil, PREVIEW.width, PREVIEW.frame)
 			UnitFrames.PlaceStaged(frame, stage, 0, 0)
 		end
 	end
