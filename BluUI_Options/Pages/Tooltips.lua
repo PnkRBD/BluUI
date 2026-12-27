@@ -104,6 +104,29 @@ local function PaletteColor(db, label, key, role, extra)
 	}, extra or {})
 end
 
+-- a title goes with the name until you pick a color, and back on the name's color it does again
+local function TitleColor(settings)
+	local function NameColor()
+		if not settings.classNames then return Painter.Color('skinText') end
+		local _, classFile = UnitClass('player')
+		return C_ClassColor.GetClassColor(classFile):GetRGB()
+	end
+	return {
+		kind = 'swatch', label = 'Title color', tooltip = 'Title color',
+		get = function()
+			if settings.titleColor then return unpack(settings.titleColor) end
+			return NameColor()
+		end,
+		set = function(red, green, blue)
+			local nameRed, nameGreen, nameBlue = NameColor()
+			local isSame = red == nameRed and green == nameGreen and blue == nameBlue
+			settings.titleColor = not isSame and { red, green, blue } or nil
+		end,
+		default = NameColor,
+		disabled = function() return not settings.showTitles end,
+	}
+end
+
 local function RefreshPreview()
 	preview:Refresh()
 end
@@ -150,9 +173,18 @@ local function PlayerRows(settings)
 			Option(settings, 'Class icon', 'classIcon', { entries = CLASS_ICON_CHOICES, width = MENU_WIDTH }),
 			Toggle(settings, 'Spec icon', 'specIcon'),
 		},
-		{ Toggle(settings, 'Class color names', 'classNames'), Toggle(settings, 'Player titles', 'showTitles') },
 		{
-			Toggle(settings, 'Guild rank', 'showGuildRank'),
+			Toggle(settings, 'Class color names', 'classNames'),
+			Toggle(settings, 'Player titles', 'showTitles', { beside = TitleColor(settings) }),
+		},
+		{
+			Toggle(settings, 'Guild rank', 'showGuildRank', {
+				beside = Kit.Color(settings, 'Guild color', 'guildColor', {
+					opacity = false,
+					disabled = function() return not settings.lineColors end,
+					disabledTip = 'Switch on Colored lines first',
+				}),
+			}),
 			Toggle(settings, 'Away and busy tags', 'awayTags', { tip = '<AFK> or <DND> after the name' }),
 		},
 		{
@@ -285,8 +317,8 @@ end
 -- left and right text of every line, in the order the real one adds them
 local Lines = {}
 
-function Lines:Add(left, right, size)
-	table.insert(self, { left = left, right = right, size = size or 'fontSize' })
+function Lines:Add(left, right, size, color)
+	table.insert(self, { left = left, right = right, size = size or 'fontSize', color = color })
 end
 
 function Lines:AddPair(label, value)
@@ -314,12 +346,9 @@ local function FactionText(settings, name)
 end
 
 local function PlayerName(settings, classFile)
-	local name = UnitName('player')
-	if settings.showTitles then
-		local titled = UnitPVPName('player')
-		name = titled ~= name and titled or SAMPLE_TITLE:format(name)
-	end
-	if settings.classNames then name = ClassColored(name, classFile) end
+	local plain, titled = UnitName('player'), UnitPVPName('player')
+	if titled == plain then titled = SAMPLE_TITLE:format(plain) end
+	local name = Tooltip.TitledName(settings, titled, plain)
 	if settings.classIcon == 'name' then
 		local size = Tooltip.INLINE_ICON_SIZE
 		name = CreateAtlasMarkup(GetClassAtlas(classFile), size, size) .. ' ' .. name
@@ -351,7 +380,8 @@ end
 local function PlayerSample(settings)
 	local className, classFile = UnitClass('player')
 	local lines = CreateFromMixins(Lines)
-	lines:Add(PlayerName(settings, classFile), settings.healthText == 'name' and '86%' or nil, 'titleSize')
+	local nameColor = settings.classNames and C_ClassColor.GetClassColor(classFile) or nil
+	lines:Add(PlayerName(settings, classFile), settings.healthText == 'name' and '86%' or nil, 'titleSize', nameColor)
 
 	local guildName, rankName = GetGuildInfo('player')
 	if not guildName then guildName, rankName = 'Your guild', 'Member' end
@@ -455,6 +485,7 @@ function Sample:WriteLine(index, content, settings)
 		text:SetTextColor(Painter.Color('skinText'))
 		text:Show()
 	end
+	if content.color then line.left:SetTextColor(content.color:GetRGB()) end
 	line.font = font
 	return line
 end

@@ -79,7 +79,6 @@ local LEVEL_COLORS = {
 	trivial = { 0.6, 0.6, 0.66 },
 }
 local FACTION_COLORS = { [FACTION_HORDE] = { 0.95, 0.38, 0.38 }, [FACTION_ALLIANCE] = { 0.38, 0.62, 1 } }
-local GUILD_COLOR = { 0.72, 0.62, 1 }
 local AWAY_COLOR = { 1, 0.62, 0.25 }
 
 local context = Skin.Define(SKIN_ID, {
@@ -104,7 +103,7 @@ local Tooltip, Unit, Place = {}, {}, {}
 BUI.TooltipSkin = Tooltip
 Tooltip.WINDOW_FONT, Tooltip.ROLE_NAMES, Tooltip.ID_LABELS = WINDOW_FONT, ROLE_NAMES, ID_LABELS
 Tooltip.CORNER_ICON, Tooltip.INLINE_ICON_SIZE = CORNER_ICON, INLINE_ICON_SIZE
-Tooltip.COLORS = { reaction = REACTION_COLORS, level = LEVEL_COLORS, faction = FACTION_COLORS, guild = GUILD_COLOR, away = AWAY_COLOR }
+Tooltip.COLORS = { reaction = REACTION_COLORS, level = LEVEL_COLORS, faction = FACTION_COLORS, away = AWAY_COLOR }
 
 local function Settings()
 	return BUI.GetDB().skinning.tooltipSettings
@@ -455,19 +454,27 @@ function Unit.AddMythicScore(unit)
 end
 
 function Tooltip.GuildText(settings, guildName, rankName)
-	local color = settings.lineColors and ColorCode(unpack(GUILD_COLOR)) or ''
+	local color = settings.lineColors and ColorCode(unpack(settings.guildColor)) or ''
 	local text = ('<%s%s|r>'):format(color, guildName)
 	if settings.showGuildRank and rankName then text = ('%s [%s%s|r]'):format(text, color, rankName) end
 	return text
 end
 
-function Unit.HideTitle(unit)
+-- the title can be on either side. names are only letters, so nothing to escape
+function Tooltip.TitledName(settings, titled, name)
+	if not settings.showTitles then return name end
+	if not settings.titleColor then return titled end
+	local color = ColorCode(unpack(settings.titleColor))
+	return color .. titled:gsub(name, '|r%0' .. color, 1) .. '|r'
+end
+
+function Unit.WriteTitle(unit)
 	local line, text = ReadLine(1)
 	local titled = UnitPVPName(unit)
 	local plain = UnitName(unit)
 	if not line or IsSecret(titled) or IsSecret(plain) or not titled or not plain or titled == plain then return end
 	local first = text:find(titled, 1, true)
-	if first then line:SetText(text:sub(1, first - 1) .. plain .. text:sub(first + #titled)) end
+	if first then line:SetText(text:sub(1, first - 1) .. Tooltip.TitledName(Settings(), titled, plain) .. text:sub(first + #titled)) end
 end
 
 function Unit.ColorName(unit)
@@ -642,7 +649,7 @@ function Unit.Decorate(data)
 
 	local settings = Settings()
 	if isPlayer then
-		if not settings.showTitles then Unit.HideTitle(unit) end
+		if settings.titleColor or not settings.showTitles then Unit.WriteTitle(unit) end
 		Unit.AddClassIcon(unit)
 		if settings.classNames then Unit.ColorName(unit) end
 		Unit.WritePlayerLines(unit)

@@ -634,6 +634,7 @@ BUI.Defaults = {
 				showTitles = true,
 				classNames = true,
 				lineColors = true,
+				guildColor = { 0.72, 0.62, 1 },
 				classIcon = 'corner',
 				specIcon = true,
 				factionColors = true,
