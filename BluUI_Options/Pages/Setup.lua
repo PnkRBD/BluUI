@@ -1082,7 +1082,7 @@ end
 local function SkinsSummary()
 	if not session.isSkinned then return 'Off', "Blizzard windows keep Blizzard's look" end
 	local _, count = SkinnedWindows()
-	return 'All', ('Every one of the %d Blizzard windows gets the dark look'):format(count)
+	return 'All', ('All %d windows get the dark look'):format(count)
 end
 
 local function ThemeSummary()
