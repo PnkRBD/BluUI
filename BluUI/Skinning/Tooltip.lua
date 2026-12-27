@@ -96,7 +96,7 @@ end
 local shells, dressed, hooked, faded, tints, scales, corners = WeakKeys(), WeakKeys(), WeakKeys(), WeakKeys(), WeakKeys(), WeakKeys(), WeakKeys()
 local queueEntries = WeakKeys()
 local fonts, mountSources = {}, {}
-local isMuted = false
+local isMuted, isCentered = false, false
 
 local Tooltip, Unit, Place = {}, {}, {}
 -- the options page paints its samples with these
@@ -779,8 +779,20 @@ function Place.Beside()
 	if where ~= 'beside' then return end
 
 	local settings = Settings()
+	local x, y = settings.cursorOffsetX, settings.cursorOffsetY
 	GameTooltip:ClearAllPoints()
-	GameTooltip:SetPoint('BOTTOMLEFT', owner, 'TOPRIGHT', settings.cursorOffsetX, settings.cursorOffsetY)
+	-- both of them, that's how Blizzard's bags do it too
+	GameTooltip:SetAnchorType('ANCHOR_RIGHT', x, y)
+	GameTooltip:SetPoint('BOTTOMLEFT', owner, 'TOPRIGHT', x, y)
+end
+
+-- the game ignores a distance when it's right at the cursor. on the right side it doesn't, so go there and take half the width off
+function Place.Center(tooltip, width)
+	if not isCentered or tooltip:IsAnchoringRestricted() then return end
+	-- no math with a secret width, that one goes without the distance
+	if IsSecret(width) then return tooltip:SetAnchorType('ANCHOR_CURSOR') end
+	local settings = Settings()
+	tooltip:SetAnchorType('ANCHOR_CURSOR_RIGHT', settings.atCursorX - math.round(width / 2), settings.atCursorY)
 end
 
 -- only right behind the game's own SetOwner, anywhere else ours would wipe the lines
@@ -793,6 +805,8 @@ function Place.ToCursor(tooltip, owner)
 	if not cursor then return end
 	local settings = Settings()
 	tooltip:SetOwner(owner, cursor.anchor, cursor.side * settings.cursorOffsetX, settings.cursorOffsetY)
+	isCentered = where == 'cursor' and (settings.atCursorX ~= 0 or settings.atCursorY ~= 0)
+	Place.Center(tooltip, tooltip:GetWidth())
 end
 
 -- for everything that isn't sent to the cursor or next to its icon
@@ -915,6 +929,8 @@ function Tooltip.OnCompare(manager)
 	for _, compare in ipairs(compares or {}) do
 		if compare:IsShown() and not compare:IsForbidden() and not compare:IsAnchoringRestricted() then SpaceCompare(compare) end
 	end
+	-- the game may have moved it to make room
+	if manager.tooltip == GameTooltip then Place.Center(GameTooltip, GameTooltip:GetWidth()) end
 end
 
 function Tooltip.FontPath()
@@ -1038,10 +1054,12 @@ context.Hook('GameTooltip_SetDefaultAnchor', Place.OnDefaultAnchor)
 context.Hook('ContainerFrameItemButton_CalculateItemTooltipAnchors', function(button, tooltip) Place.ToCursor(tooltip, button) end)
 context.Hook(GameTooltip, 'SetObjectTooltipPosition', Place.OnObject)
 context.Hook(GameTooltip, 'SetOwner', function()
+	isCentered = false
 	Unmute()
 	Unit.Clear(GameTooltip)
 end)
 context.Hook(GameTooltip, 'FadeOut', Place.OnFade)
+GameTooltip:HookScript('OnSizeChanged', Guard(Place.Center))
 context.Hook(QueueStatusFrame, 'GetEntry', Tooltip.DressQueueEntries)
 context.Hook(TooltipComparisonManager, 'AnchorShoppingTooltips', Tooltip.OnCompare)
 TooltipDataProcessor.AddTooltipPreCall(TooltipDataProcessor.AllTypes, Place.OnBeforeData)
