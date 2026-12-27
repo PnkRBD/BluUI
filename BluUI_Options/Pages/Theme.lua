@@ -4,6 +4,7 @@ local Controls = BUILib.Controls
 local Layout = BUILib.Layout
 local Modals = BUILib.Modals
 local Toast = BUILib.Toast
+local Difference = BUI.ThemeColors.Difference
 local Kit = BUI.OptionsKit
 local Window = Kit.Window
 
@@ -45,64 +46,6 @@ local OTHER_FONTS = {
 	{ role = 'control', name = 'Controls', tip = 'Dropdowns, buttons and the search field' },
 }
 
--- shown sits on the row, more is behind the cog
-local COLOR_ROWS = {
-	{
-		name = 'Window', tip = 'What everything sits on',
-		shown = {
-			{ role = 'page', name = 'Page', tip = 'Behind everything in the window. Opacity is in the color picker' },
-			{ role = 'panel', name = 'Panels', tip = 'Tables and grouped settings. Opacity is in the color picker' },
-			{ role = 'card', name = 'Cards', tip = 'Dashboard, help and profile cards' },
-		},
-		more = {
-			{ role = 'cardEdge', name = 'Card outline', tip = 'The thin line around each card' },
-			{ role = 'sidebar', name = 'Sidebar', tip = 'Behind the page list' },
-			{ role = 'sidebarEdge', name = 'Sidebar edge', tip = 'The line beside the page list' },
-			{ role = 'rule', name = 'Lines', tip = 'Between rows and beside the rail' },
-			{ role = 'dots', name = 'Dots', tip = 'Under headers, tabs and sections' },
-		},
-	},
-	{
-		name = 'Top bar', tip = 'The bar with the window name',
-		shown = {
-			{ role = 'bar', name = 'Bar', tip = 'Fill behind the title' },
-			{ role = 'barText', name = 'Title', tip = 'The window name' },
-		},
-	},
-	{
-		name = 'Text', tip = 'Everything you read in here',
-		shown = {
-			{ role = 'text', name = 'Text', tip = 'Titles, names and values' },
-			{ role = 'muted', name = 'Descriptions', tip = 'Copy under titles' },
-		},
-		more = {
-			{ role = 'faint', name = 'Hints', tip = 'Column headings and placeholders' },
-			{ role = 'reset', name = 'Reset links', tip = 'Reset and Reset all on every page. Default is your accent color' },
-		},
-	},
-	{
-		name = 'Controls', tip = 'What you click on',
-		shown = {
-			{ role = 'input', name = 'Inputs', tip = 'Dropdowns, buttons, number boxes and the search field' },
-			{ role = 'control', name = 'Slider tracks', tip = 'The part of a slider that isn\'t filled' },
-			{ role = 'secondary', name = 'Buttons', tip = 'The grey ones, the colored buttons follow your accent color' },
-		},
-	},
-	{
-		name = 'Blizzard windows', tip = 'Every game window with our skin on it',
-		shown = {
-			{ role = 'skinBackground', name = 'Background', tip = 'Behind every skinned game window. Opacity is in the color picker' },
-			{ role = 'skinBorder', name = 'Borders', tip = 'Window, button and icon outlines' },
-		},
-		more = {
-			{ role = 'skinTitle', name = 'Titles', tip = 'Headings and names' },
-			{ role = 'skinText', name = 'Text', tip = 'Body text and buttons' },
-			{ role = 'skinLabel', name = 'Labels', tip = 'Captions and disabled text' },
-			{ role = 'skinLine', name = 'Lines', tip = 'Dividers under titles. Opacity is in the color picker' },
-		},
-	},
-}
-
 local function Store()
 	return BUI.GetDB().windowTheme
 end
@@ -113,10 +56,6 @@ end
 
 local function ToastOptions()
 	return { style = 'bar', parent = Window().frame }
-end
-
-local function Difference(wanted, red, green, blue, alpha)
-	return math.abs(red - wanted[1]) + math.abs(green - wanted[2]) + math.abs(blue - wanted[3]) + math.abs(alpha - (wanted[4] or 1))
 end
 
 local function PresetMatches(preset)
@@ -284,7 +223,8 @@ local function ThemeTool(page)
 end
 
 local function MoreTool(ui, page)
-	return { slot = 'icon', build = function(row)
+	-- left of the drop-down, so it lines up with the one under it
+	return { slot = 'swatch', build = function(row)
 		local button
 		button = ui.IconButton(row, 'more', 'Save, import, export', function() OpenThemeMenu(button, page) end)
 		return button
@@ -352,55 +292,22 @@ local function FontOption(entry, page)
 	}
 end
 
-local function ColorOption(entry)
-	local role = entry.role
-
-	local function Default()
-		return Layout.DefaultColor(role, Window():GetMode())
-	end
-
-	return {
-		kind = 'swatch',
-		label = entry.name,
-		tip = entry.tip,
-		tooltip = entry.name .. '\n' .. entry.tip,
-		opacity = true,
-		get = function() return Window():Color(role) end,
-		-- any change by hand means it's not that preset or saved theme anymore
-		set = function(red, green, blue, alpha)
-			local store, mode = Store(), Window():GetMode()
-			local isDefault = Difference(Default(), red, green, blue, alpha) < 0.001
-			store[mode] = store[mode] or {}
-			store[mode][role] = not isDefault and { red, green, blue, alpha } or nil
-			store.name = nil
-			if role:sub(1, 4) == 'skin' then BUI.Painter.Repaint() end
-		end,
-		default = function()
-			local color = Default()
-			return color[1], color[2], color[3], color[4] or 1
-		end,
-	}
-end
-
-local function MapOptions(entries, MakeOption, page)
+local function OtherFonts(page)
 	local options = {}
-	for index, entry in ipairs(entries) do options[index] = MakeOption(entry, page) end
-	return options
+	for index, entry in ipairs(OTHER_FONTS) do options[index] = FontOption(entry, page) end
+
+	local tool = Kit.Letters('Other fonts', options)
+	tool.slot = 'swatch'
+	return tool
 end
 
 BUI.ThemePage = {}
 
 function BUI.ThemePage.Sections(ui, _, parent, width, page)
-	local look = Kit.Board(ui, parent, width, 'Theme')
-	look:AddTools('Theme', 'A finished look for the whole window, it clears your other color changes', { ThemeTool(page), MoreTool(ui, page) })
-	look:AddTools(BASE_FONT.name, BASE_FONT.tip, { FontOption(BASE_FONT, page), Kit.Letters('Other fonts', MapOptions(OTHER_FONTS, FontOption, page)) })
+	local look = Kit.Board(ui, parent, width, 'Look')
+	local left, right = look:AddHalves()
+	look:AddTools('Theme', 'A finished look for the whole window, it clears your other color changes', { half = left, ThemeTool(page), MoreTool(ui, page) })
+	look:AddTools(BASE_FONT.name, BASE_FONT.tip, { half = right, FontOption(BASE_FONT, page), OtherFonts(page) })
 	Kit.AddRow(look, { SIZE, SEPARATOR })
-
-	local colors = Kit.Board(ui, parent, width, 'Colors')
-	for _, row in ipairs(COLOR_ROWS) do
-		local tools = MapOptions(row.shown, ColorOption)
-		if row.more then table.insert(tools, Kit.Cog(row.name, MapOptions(row.more, ColorOption))) end
-		colors:AddTools(row.name, row.tip, tools)
-	end
-	return { look, colors }
+	return { look, BUI.ThemeColors.Board(ui, parent, width) }
 end

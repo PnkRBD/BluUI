@@ -41,6 +41,7 @@ Pages\Bloodlust.lua
 Pages\SecondaryStats.lua
 Pages\Visibility.lua
 Pages\Skinning.lua
+Pages\ThemeColors.lua
 Pages\Theme.lua
 Pages\Modules.lua
 Pages\Settings.lua
