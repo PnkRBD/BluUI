@@ -43,7 +43,6 @@ Pages\Visibility.lua
 Pages\Skinning.lua
 Pages\Theme.lua
 Pages\Modules.lua
-Pages\Help.lua
 Pages\Settings.lua
 Pages\ExportImport.lua
 Pages\Setup.lua

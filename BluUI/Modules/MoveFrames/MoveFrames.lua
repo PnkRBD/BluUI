@@ -349,52 +349,6 @@ function MoveFrames.ResetPositions()
 	if anyShown and not InCombatLockdown() then UpdateUIPanelPositions() end
 end
 
-local function NameOf(frame)
-	return frame and (frame:GetName() or 'unnamed')
-end
-
-local function Describe(spot)
-	return ('%s to %s %s %.1f %.1f'):format(spot.point, spot.relativeTo, spot.relativePoint, spot.x, spot.y)
-end
-
-local function DescribePoint(spot)
-	if not spot then return 'unknown' end
-	spot = CopyTable(spot, true)
-	spot.relativeTo = NameOf(spot.relativeTo) or 'parent'
-	return Describe(spot)
-end
-
-local function AddToReport(lines, window)
-	local frame, saved = window.frame, MoveFrames.GetConfig().positions[window.path]
-	if not saved and not window.dropped and not window.wasDragged then return end
-	local facts = {
-		window.path .. ': ' .. DescribePoint(ReadPoint(frame, 1)),
-		'shown ' .. tostring(frame:IsShown()),
-		'parent ' .. (NameOf(frame:GetParent()) or 'none'),
-		'user placed ' .. tostring(frame:IsUserPlaced()),
-		'moving ' .. tostring(window.moving == true),
-	}
-	if saved then table.insert(facts, 'saved ' .. Describe(saved)) end
-	if window.dropped then table.insert(facts, 'dropped ' .. DescribePoint(window.dropped)) end
-	table.insert(lines, table.concat(facts, ', '))
-end
-
--- goes in the bug report people copy from the Help page
-function MoveFrames.Report()
-	local config = MoveFrames.GetConfig()
-	local lines, hooked = {}, {}
-	for _, window in pairs(windows) do
-		hooked[window.path] = true
-		AddToReport(lines, window)
-	end
-	for path in pairs(config.positions) do
-		if not hooked[path] then table.insert(lines, path .. ' (not hooked)') end
-	end
-	table.sort(lines)
-	table.insert(lines, 1, ('Mode %s, active %s, blocked by %s'):format(config.positionMode, tostring(MoveFrames.IsActive()), tostring(MoveFrames.blockedBy)))
-	return lines
-end
-
 Events:OnLogin('MoveFrames', function()
 	for _, addonName in ipairs(CONFLICTING_ADDONS) do
 		if C_AddOns.IsAddOnLoaded(addonName) then MoveFrames.blockedBy = addonName end

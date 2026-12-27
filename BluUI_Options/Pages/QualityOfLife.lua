@@ -644,7 +644,26 @@ local DANGER_ROWS = {
 	},
 }
 
-local function AddDangerRow(ui, board, cards, spec)
+-- only hears the events while you can see the row
+local function Listen(row, events, Update)
+	local listener = CreateFrame('Frame', nil, row)
+	listener:SetScript('OnEvent', function() Update() end)
+
+	local function Start()
+		FrameUtil.RegisterFrameForEvents(listener, events)
+		Update()
+	end
+
+	row:HookScript('OnShow', Start)
+	row:HookScript('OnHide', function() listener:UnregisterAllEvents() end)
+	if row:IsVisible() then
+		Start()
+	else
+		Update()
+	end
+end
+
+local function AddDangerRow(ui, board, spec)
 	local row, _, sub = board:AddRow(spec.title, ' ')
 	local needsSome, previous = {}, nil
 	for _, action in ipairs(spec.buttons) do
@@ -659,7 +678,7 @@ local function AddDangerRow(ui, board, cards, spec)
 		if not action.always then table.insert(needsSome, button) end
 	end
 
-	cards.Listen(row, spec.events, function()
+	Listen(row, spec.events, function()
 		local count, text = spec.read()
 		sub:SetText(text)
 		for _, button in ipairs(needsSome) do
@@ -685,12 +704,11 @@ local function AddDangerGate(ui, board)
 end
 
 local function DangerBoard(ui, parent, width)
-	local cards = Layout.CardKit(Kit.Window())
 	local board = ui.Board(parent, width, {
 		title = 'Danger zone',
 		description = 'Delete loadouts, macros or quests, or put every BluUI setting back. None of it can be undone.',
 	})
-	for _, spec in ipairs(DANGER_ROWS) do AddDangerRow(ui, board, cards, spec) end
+	for _, spec in ipairs(DANGER_ROWS) do AddDangerRow(ui, board, spec) end
 	AddDangerGate(ui, board)
 	return board
 end

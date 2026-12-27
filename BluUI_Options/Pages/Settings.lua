@@ -9,7 +9,6 @@ local RAIL_GROUPS = {
 		{ id = 'sound', label = 'Sound', icon = 'sound' },
 		{ id = 'visibility', label = 'Visibility', icon = 'eye' },
 		{ id = 'modules', label = 'Modules', icon = 'modules5' },
-		{ id = 'help', label = 'Help', icon = 'question' },
 	} },
 	{ title = 'Playing', items = {
 		{ id = 'combat', label = 'Combat', icon = 'power' },
@@ -28,7 +27,7 @@ local RAIL_GROUPS = {
 }
 -- the search looks these up by number, not in the order of the list above
 local TAB_IDS = {
-	'appearance', 'sound', 'skinning', 'visibility', 'modules', 'help', 'theme',
+	'appearance', 'sound', 'skinning', 'visibility', 'modules', 'theme',
 	'combat', 'automation', 'markers', 'interface', 'graphics', 'danger', 'restock',
 }
 local MENU_WIDTH = 200
@@ -69,7 +68,6 @@ local PANES = {
 	theme = BUI.ThemePage,
 	sound = SoundPage,
 	modules = BUI.ModulesPage,
-	help = BUI.HelpPage,
 	appearance = BUI.AppearancePage,
 	skinning = BUI.SkinningPage,
 	visibility = BUI.VisibilityPage,
