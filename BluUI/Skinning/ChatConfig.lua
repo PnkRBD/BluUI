@@ -5,6 +5,7 @@ local Skin = BUI.Skinning
 local TREE_DEPTH = 7
 local EDGE = Skin.TIP_TAB_INSET
 local FOOTER_GAP = 4
+local ROW_LIGHT = 0.08
 local LIST = { left = 7, pad = 5, scrollGap = 26, edge = 1 }
 local BOX_ART = { 'Center', 'TopEdge', 'BottomEdge', 'LeftEdge', 'RightEdge', 'TopLeftCorner', 'TopRightCorner', 'BottomLeftCorner', 'BottomRightCorner', 'NineSlice', 'Bg', 'BG', 'Background', 'Border', 'Inset', 'InsetFrame' }
 
@@ -73,7 +74,23 @@ local function Swatch(swatch)
 	swatch:HookScript('OnLeave', function() Skin.TipShellEdges(swatch, false) end)
 end
 
+local function LightRow(row, owner)
+	local light = context.Own(owner:CreateTexture(nil, 'HIGHLIGHT'))
+	light:SetAllPoints(row)
+	Skin.SelectedTexture(light, ROW_LIGHT)
+end
+
+-- on most pages only the checkbox feels the mouse, channels you can drag feel it on the whole row
+local function LightCheckRow(row)
+	if row._buiLit then return end
+	row._buiLit = true
+	LightRow(row, row)
+	LightRow(row, row.CheckButton)
+end
+
 local function CheckRow(row)
+	Fade(row.NineSlice)
+	LightCheckRow(row)
 	Check(row.CheckButton)
 	Face(row.BlankText)
 	Swatch(row.ColorSwatch)
@@ -81,8 +98,15 @@ local function CheckRow(row)
 end
 
 local function SwatchRow(row)
+	Fade(row.NineSlice)
 	Face(NamedText(row, 'Text'))
 	Swatch(_G[row:GetName() .. 'ColorSwatch'])
+end
+
+local function ChannelBox(row)
+	Fade(row.NineSlice)
+	Face(row.Text)
+	context.Button(row.Button)
 end
 
 local function NavButton(button)
@@ -355,6 +379,7 @@ Hook('ChatConfig_CreateCheckboxes', OnCheckboxesCreated)
 Hook('ChatConfig_CreateTieredCheckboxes', OnCheckboxesCreated)
 Hook('TextToSpeechFrame_CreateCheckboxes', OnCheckboxesCreated)
 Hook('ChatConfig_CreateColorSwatches', RowsCreated('Swatch', SwatchRow))
+Hook('ChatConfig_CreateBoxes', RowsCreated('Box', ChannelBox))
 Hook('ChatConfig_UpdateCombatTabs', RefreshCombatTabs)
 Hook(ChatConfigFrame.ChatTabManager, 'UpdateSelection', RefreshChatTabs)
 Hook(ChatConfigFrame.ChatTabManager, 'UpdateWidth', RefreshChatTabs)
