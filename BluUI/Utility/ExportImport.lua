@@ -197,10 +197,20 @@ function ExportImport.ExportSettings(name)
 	return PROFILE_PREFIX .. Pack(data)
 end
 
+-- nobody new asked for these, they can switch them on later
+local START_OFF = {
+	automation = { sellJunk = false, autoRepair = false, autoRepairGuildFunds = false, autoKeystone = false },
+	combatLogging = { enabled = false },
+	social = { autoAcceptParty = false },
+}
+
 local shippedData, factoryProfile
 
 local function ShippedData()
-	shippedData = shippedData or ExportImport.DecodeImportString(BUI.DefaultProfileString)
+	if not shippedData then
+		shippedData = ExportImport.DecodeImportString(BUI.DefaultProfileString)
+		for section, settings in pairs(START_OFF) do MergeTable(shippedData[section], settings) end
+	end
 	return shippedData
 end
 
