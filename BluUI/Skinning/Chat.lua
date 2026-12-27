@@ -688,18 +688,18 @@ local function History()
 	return db.chatHistory
 end
 
-local function RememberLine(line)
-	if IsSecret(line) then return end
-	line = strtrim(line)
-	local command, history = line:match('^(/%S+)'), History()
-	if line == '' or command and IsSecureCmd(command) or history[#history] == line then return end
-	table.insert(history, line)
-	while #history > MAX_HISTORY do table.remove(history, 1) end
-end
-
 local function AddEditHistory(editBox)
 	-- no place means they're on the line they were typing, that's the draft
 	local place, draft
+
+	local function RememberLine(line)
+		if IsSecret(line) then return end
+		line = strtrim(line)
+		local command, history = line:match('^(/%S+)'), History()
+		if line == '' or command and IsSecureCmd(command) or history[#history] == line then return end
+		table.insert(history, line)
+		while #history > MAX_HISTORY do table.remove(history, 1) end
+	end
 
 	local function Older(history)
 		if not place then place, draft = #history + 1, editBox:GetText() end
@@ -1750,6 +1750,89 @@ local function InstallChat(chat)
 	Hook(ChatAlertFrame, 'UpdateAnchors', LayoutButtonsLater)
 end
 
+local RestoreMessages
+do
+	local KEPT_LINES = 100
+	-- only people talking, loot and login spam can go
+	local TALK = {
+		CHAT_MSG_SAY = true, CHAT_MSG_YELL = true, CHAT_MSG_EMOTE = true, CHAT_MSG_TEXT_EMOTE = true,
+		CHAT_MSG_WHISPER = true, CHAT_MSG_WHISPER_INFORM = true, CHAT_MSG_BN_WHISPER = true, CHAT_MSG_BN_WHISPER_INFORM = true,
+		CHAT_MSG_GUILD = true, CHAT_MSG_GUILD_DISCORD = true, CHAT_MSG_OFFICER = true,
+		CHAT_MSG_PARTY = true, CHAT_MSG_PARTY_LEADER = true,
+		CHAT_MSG_RAID = true, CHAT_MSG_RAID_LEADER = true, CHAT_MSG_RAID_WARNING = true,
+		CHAT_MSG_INSTANCE_CHAT = true, CHAT_MSG_INSTANCE_CHAT_LEADER = true,
+		CHAT_MSG_CHANNEL = true, CHAT_MSG_COMMUNITIES_CHANNEL = true,
+	}
+	local isRestored = false
+
+	-- the numbers in these start over every login, an old one would open somebody else
+	local function DropOldLinks(text)
+		text = text:gsub('|HBNplayer.-|h(.-)|h', '%1')
+		text = text:gsub('|Hdiscorduser.-|h(.-)|h', '%1')
+		return (text:gsub('(|Hplayer:[^:|]+):[^|]*|h', '%1|h'))
+	end
+
+	-- same for the names of Battle.net friends, so they get their tag
+	local function NameFriend(text, accountID)
+		if not text:find('|K', 1, true) then return text end
+		local account = accountID and C_BattleNet.GetAccountInfoByID(accountID)
+		if not account or not account.battleTag then return end
+		return (text:gsub('|K.-|k', (account.battleTag:gsub('#.*', ''))))
+	end
+
+	local function TextToKeep(entry)
+		if entry._buiKept then return entry.message end
+		if not entry.extraData then return end
+		local event, arguments = entry.extraData[4], entry.extraData[5]
+		if not TALK[event] or IsSecret(entry.message) or C_ChatInfo.IsChatLineCensored(arguments[11]) then return end
+		return NameFriend(DropOldLinks(entry.message), arguments[13])
+	end
+
+	-- newest first
+	local function LinesToKeep(chat)
+		local lines = {}
+		for index = 1, chat:GetNumMessages() do
+			local entry = chat.historyBuffer:GetEntryAtIndex(index)
+			local text = TextToKeep(entry)
+			if text then table.insert(lines, { text, entry.r, entry.g, entry.b }) end
+			if #lines == KEPT_LINES then break end
+		end
+		return lines
+	end
+
+	local function SaveMessages()
+		local saved = wipe(BUI.db.char.chatMessages)
+		if not Enabled() or not Settings().keepMessages then return end
+		for _, chat in ipairs(frames) do
+			local lines = LinesToKeep(chat)
+			if #lines > 0 and not chat.isTemporary then saved[chat:GetID()] = lines end
+		end
+	end
+
+	local function PutBack(chat, lines)
+		for _, line in ipairs(lines) do
+			if chat.historyBuffer:IsFull() then break end
+			chat:BackFillMessage(unpack(line))
+			chat.historyBuffer:GetEntryAtIndex(chat:GetNumMessages())._buiKept = true
+		end
+		chat._buiSB.Update()
+	end
+
+	function RestoreMessages()
+		if isRestored then return end
+		isRestored = true
+		local character = BUI.db.char
+		character.chatMessages = character.chatMessages or {}
+		-- on PLAYER_LOGOUT the defaults are gone already
+		BUI.db.RegisterCallback(context, 'OnDatabaseShutdown', SaveMessages)
+		if not Settings().keepMessages then return end
+		for _, chat in ipairs(frames) do
+			local lines = character.chatMessages[chat:GetID()]
+			if lines then PutBack(chat, lines) end
+		end
+	end
+end
+
 local function PlaceChat()
 	RestoreGeometry()
 	PlaceButtonBar()
@@ -1762,6 +1845,7 @@ local function EnableChat()
 	SkinChatFrames()
 	for _, chat in ipairs(frames) do chat._buiSB:Show() end
 	ApplySettings()
+	RestoreMessages()
 	if Settings().chatHidden or isChatHidden then ApplyChatHidden() end
 	PlaceChat()
 	C_Timer.After(0.5, PlaceChat)
@@ -2010,6 +2094,7 @@ do
 		board:AddSwitch('Abbreviate channel names', Reader('abbreviateChannels'), Writer('abbreviateChannels'))
 		board:AddSwitch('Fade old messages', Reader('msgFade'), WriterAndApply('msgFade'), 'Messages fade out after a while')
 		board:AddSwitch('Fade when not hovered', Reader('mouseoverFade'), SetHoverFade, 'The chat fades until the cursor is over it')
+		board:AddSwitch('Keep messages', Reader('keepMessages'), Writer('keepMessages'), 'What people said is back after a reload or login')
 		board:AddSwitch('Input history', Reader('editHistory'), Writer('editHistory'), 'Up and down arrows step through what you typed')
 		board:AddSwitch('Hide chat completely', Reader('chatHidden'), SetChatHidden, 'Hide every chat window and tab')
 		board:AddTools('Details', 'Timestamp and link colors, timestamp format, scroll speed and fade timing', {

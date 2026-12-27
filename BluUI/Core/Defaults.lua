@@ -582,6 +582,7 @@ BUI.Defaults = {
 				editboxPosition = 'BOTTOM',
 				editboxHeight = 22,
 				editHistory = true,
+				keepMessages = true,
 				dragToMove = true,
 				msgFade = false,
 				msgFadeTime = 120,
