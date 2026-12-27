@@ -599,13 +599,13 @@ local function SharePane(ui, parent, width, page)
 end
 
 local function AddonBoard(ui, parent, width)
-	local board = ui.Board(parent, width, { title = 'Other addons', description = 'Give the BluUI nameplate profile to Platynator.' })
+	local board = ui.Board(parent, width, { title = 'Other addons', description = 'Give the BUI nameplate profile to Platynator.' })
 	if not (Platynator and Platynator.API and Platynator.API.ImportString) then
 		board:AddRow('Nothing to import', 'This fills in when Platynator is installed')
 		return { board }
 	end
 
-	local note = 'Adds the BluUI profile to Platynator. Updated ' .. BUI.PlatynatorProfileDate .. '.'
+	local note = 'Adds the BUI profile to Platynator. Updated ' .. BUI.PlatynatorProfileDate .. '.'
 	local row = board:AddRow('Platynator nameplates', note, 150)
 	ui.Button(row, 'Import', 'control', BUI.ImportPlatynatorProfile):SetPoint('RIGHT', -ui.ROW_INSET, 0)
 	return { board }

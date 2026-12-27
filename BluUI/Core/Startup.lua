@@ -1,6 +1,9 @@
 local _, BUI = ...
 local Modals = BUI.Modals
 
+-- what our profile is called in other addons
+local BUI_PROFILE = 'BUI'
+
 local waiting = {}
 local running = false
 
@@ -25,7 +28,7 @@ function BUI.QueueStartupCheck(check)
 end
 
 function BUI.ImportPlatynatorProfile()
-	local imported, problem = pcall(Platynator.API.ImportString, BUI.PlatynatorProfileString, 'BluUI')
+	local imported, problem = pcall(Platynator.API.ImportString, BUI.PlatynatorProfileString, BUI_PROFILE)
 	if not imported then
 		geterrorhandler()(problem)
 		BUI.Print('Platynator import failed: ' .. problem)
@@ -33,7 +36,11 @@ function BUI.ImportPlatynatorProfile()
 	end
 
 	BUI.db.global.platynatorImportedDate = BUI.PlatynatorProfileDate
-	BUI.Print("Platynator profile 'BluUI' imported!")
+	BUI.Print("Platynator profile 'BUI' imported!")
+end
+
+function BUI.DismissPlatynatorProfile()
+	BUI.db.global.platynatorDismissedDate = BUI.PlatynatorProfileDate
 end
 
 local function PlatynatorPromptDue()
@@ -50,14 +57,13 @@ function BUI.CheckPlatynatorPrompt(done)
 		return
 	end
 
-	local bundledDate = BUI.PlatynatorProfileDate
 	local overlay, dialog, close = Modals.CreateBase(440, 170, false)
 	overlay:HookScript('OnHide', done)
 
 	Modals.CreateTitle(dialog, 'Platynator Detected')
 	Modals.CreateMessage(dialog,
-		'Recommended: Import the BluUI Platynator profile.\n'
-		.. 'Last updated: ' .. bundledDate
+		'Recommended: Import the BUI Platynator profile.\n'
+		.. 'Last updated: ' .. BUI.PlatynatorProfileDate
 	)
 
 	Modals.LayoutButtons(dialog, {
@@ -74,7 +80,7 @@ function BUI.CheckPlatynatorPrompt(done)
 			isDanger = true,
 			width = 130,
 			onClick = function(dismiss)
-				BUI.db.global.platynatorDismissedDate = bundledDate
+				BUI.DismissPlatynatorProfile()
 				dismiss()
 			end,
 		},
