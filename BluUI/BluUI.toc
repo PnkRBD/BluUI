@@ -53,7 +53,6 @@ Utility\Math.lua
 Utility\TimeFormat.lua
 Utility\Keybinds.lua
 Utility\Pixel.lua
-Utility\Confetti.lua
 Utility\GlowManager.lua
 Utility\TTS.lua
 Utility\Anchors.lua

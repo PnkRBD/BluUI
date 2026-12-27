@@ -1,7 +1,6 @@
 local _, BUI = ...
 
 local KeySummary = BUI.KeySummary
-local Animation = BUI.Confetti.Animation
 local Motion = BUI.BUILibClient.Motion
 
 -- laid out for a view this high, then scaled down onto the painting
@@ -39,6 +38,13 @@ local STONE_COUNT = 20
 local BANNERS = { 'ChallengeModeCompleteBanner', 'BossBanner' }
 
 local view
+
+local function Animation(group, kind, seconds)
+	local animation = group:CreateAnimation(kind)
+	animation:SetDuration(seconds)
+	return animation
+end
+KeySummary.Animation = Animation
 
 local function Cut(texture, left, top, size)
 	texture:SetTexture(SHEET.file)

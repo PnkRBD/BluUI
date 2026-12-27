@@ -1212,7 +1212,6 @@ local function Finish(kit, parent, width, page, window)
 		local x, down = TileSpot(index, cardWidth, SUMMARY.height)
 		AddSummaryCard(kit, window, frame, x, y + down, cardWidth, spec, page)
 	end
-	frame:SetScript('OnShow', function() BUI.Confetti.Burst(window.frame) end)
 
 	y = y + TilesHeight(#SUMMARY_CARDS, SUMMARY.height) + STEP.gap
 	AddFooter(kit, frame, y, 'Finish and reload', function() FinishSetup(window) end, function() page:Select('nameplates') end)
