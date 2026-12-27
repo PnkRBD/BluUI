@@ -132,7 +132,7 @@ local ENTRIES = {
 	{ label = 'Colored lines', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip colour level guild reaction hostile' },
 	{ label = 'Target', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip targeted by targeting' },
 	{ label = 'Faction color', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip horde alliance colour' },
-	{ label = 'Show IDs', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip spell id item id npc id quest id' },
+	{ label = 'Show IDs', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip spell id item id npc id quest id achievement currency mount pet which' },
 	{ label = 'Max stack', page = 'tooltips', tab = 2, panel = 'Content', keywords = 'tooltip item stack size bags' },
 	{ label = 'All tooltips', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip default spot position move drag test tooltip corner screen anchor placement' },
 	{ label = 'In the world', page = 'tooltips', tab = 3, panel = 'Anchors', keywords = 'tooltip placement anchor cursor mouse hide combat position' },

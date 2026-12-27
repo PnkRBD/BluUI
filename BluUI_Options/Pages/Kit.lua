@@ -181,13 +181,17 @@ function Kit.MenuItems(entries, current, onPick)
 	return items
 end
 
--- two to a row, one on its own gets all of it
+local function AddOption(board, half, option, after)
+	board:AddTools(option.label, option.tip, { half = half, disabled = option.disabled, option, option.beside }, after)
+end
+
+-- two to a row, one on its own gets all of it. beside is a color or a cog that goes with the switch
 function Kit.AddRow(board, options, after)
 	local first, second = unpack(options)
 	local left, right
 	if second then left, right = board:AddHalves() end
-	board:AddTools(first.label, first.tip, { half = left, disabled = first.disabled, first }, after)
-	if second then board:AddTools(second.label, second.tip, { half = right, disabled = second.disabled, second }, after) end
+	AddOption(board, left, first, after)
+	if second then AddOption(board, right, second, after) end
 end
 
 function Kit.Board(ui, parent, width, title)

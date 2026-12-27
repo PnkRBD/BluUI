@@ -41,17 +41,27 @@ local CURSOR_ANCHORS = {
 
 local ROLE_NAMES = { TANK = 'Tank', HEALER = 'Healer', DAMAGER = 'Damage' }
 local ID_LABELS = {
-	[DataType.Item] = 'Item ID',
-	[DataType.Toy] = 'Item ID',
-	[DataType.Spell] = 'Spell ID',
-	[DataType.Macro] = 'Spell ID',
-	[DataType.UnitAura] = 'Spell ID',
-	[DataType.Mount] = 'Mount ID',
-	[DataType.Unit] = 'NPC ID',
-	[DataType.Currency] = 'Currency ID',
-	[DataType.Achievement] = 'Achievement ID',
-	[DataType.Quest] = 'Quest ID',
-	[DataType.BattlePet] = 'Pet ID',
+	item = 'Item ID',
+	spell = 'Spell ID',
+	npc = 'NPC ID',
+	quest = 'Quest ID',
+	achievement = 'Achievement ID',
+	currency = 'Currency ID',
+	mount = 'Mount ID',
+	pet = 'Pet ID',
+}
+local ID_KINDS = {
+	[DataType.Item] = 'item',
+	[DataType.Toy] = 'item',
+	[DataType.Spell] = 'spell',
+	[DataType.Macro] = 'spell',
+	[DataType.UnitAura] = 'spell',
+	[DataType.Mount] = 'mount',
+	[DataType.Unit] = 'npc',
+	[DataType.Currency] = 'currency',
+	[DataType.Achievement] = 'achievement',
+	[DataType.Quest] = 'quest',
+	[DataType.BattlePet] = 'pet',
 }
 
 local REACTION_COLORS = {
@@ -92,7 +102,7 @@ local isMuted = false
 local Tooltip, Unit, Place = {}, {}, {}
 -- the options page paints its samples with these
 BUI.TooltipSkin = Tooltip
-Tooltip.WINDOW_FONT, Tooltip.ROLE_NAMES = WINDOW_FONT, ROLE_NAMES
+Tooltip.WINDOW_FONT, Tooltip.ROLE_NAMES, Tooltip.ID_LABELS = WINDOW_FONT, ROLE_NAMES, ID_LABELS
 Tooltip.CORNER_ICON, Tooltip.INLINE_ICON_SIZE = CORNER_ICON, INLINE_ICON_SIZE
 Tooltip.COLORS = { reaction = REACTION_COLORS, level = LEVEL_COLORS, faction = FACTION_COLORS, guild = GUILD_COLOR, away = AWAY_COLOR }
 
@@ -228,9 +238,10 @@ local function MacroSpellID(data)
 end
 
 function Tooltip.AddID(tooltip, data)
-	if not Settings().showIDs or IsSecret(data.type) or not data.type then return end
-	local label = ID_LABELS[data.type]
-	if not label then return end
+	local settings = Settings()
+	if not settings.showIDs or IsSecret(data.type) or not data.type then return end
+	local kind = ID_KINDS[data.type]
+	if not kind or not settings.ids[kind] then return end
 
 	local id = data.id
 	if data.type == DataType.Unit then
@@ -239,7 +250,7 @@ function Tooltip.AddID(tooltip, data)
 		id = MacroSpellID(data)
 	end
 	if IsSecret(id) or type(id) ~= 'number' or id <= 0 then return end
-	AddPair(tooltip, label, tostring(id))
+	AddPair(tooltip, ID_LABELS[kind], tostring(id))
 end
 
 function Tooltip.AddMaxStack(tooltip, data)

@@ -64,6 +64,7 @@ local PLACES = {
 	{ key = 'cdm', label = 'Cooldowns', tip = 'Icons and bars in the cooldown manager', choices = WHERE_CHOICES },
 	{ key = 'markers', label = 'Markers', tip = 'Buttons on the marker bar', choices = WHERE_CHOICES },
 }
+local IDS = { 'item', 'spell', 'npc', 'quest', 'achievement', 'currency', 'mount', 'pet' }
 
 local SAMPLES = { 'player', 'npc', 'item' }
 local SAMPLE_NAMES = { player = 'Player', npc = 'NPC', item = 'Items and spells' }
@@ -200,9 +201,14 @@ local function ContentGroups(ui, parent, width)
 	end
 	if picked == 'player' then Add('Players', PlayerRows(settings)) end
 	if picked ~= 'item' then Add('Players and NPCs', UnitRows(settings)) end
+
+	local ids = {}
+	for index, kind in ipairs(IDS) do ids[index] = Toggle(settings.ids, Tooltip.ID_LABELS[kind], kind) end
+	local idCog = Kit.Cog('IDs', ids)
+	idCog.disabled = function() return not settings.showIDs end
 	Add('NPCs, items and spells', {
 		{
-			Toggle(settings, 'Show IDs', 'showIDs'),
+			Toggle(settings, 'Show IDs', 'showIDs', { tip = 'The cog has which ones', beside = idCog }),
 			Toggle(settings, 'Max stack', 'showMaxStack', { tip = 'How many of an item fit in one bag slot' }),
 		},
 	})
@@ -388,7 +394,7 @@ local function NpcSample(settings)
 	lines:Add(FactionText(settings, guard.faction))
 	if settings.healthText == 'bottom' then lines:AddPair('Health', '62%') end
 	lines:AddTargets(settings, 'You')
-	if settings.showIDs then lines:AddPair('NPC ID', tostring(guard.id)) end
+	if settings.showIDs and settings.ids.npc then lines:AddPair(Tooltip.ID_LABELS.npc, tostring(guard.id)) end
 	return { lines = lines }
 end
 
@@ -399,7 +405,7 @@ local function ItemSample(settings)
 	lines:Add('Soulbound')
 	lines:Add('Small print', nil, 'smallSize')
 	if settings.showMaxStack then lines:AddPair('Max stack', tostring(SPLINTER.maxStack)) end
-	if settings.showIDs then lines:AddPair('Item ID', tostring(SPLINTER.id)) end
+	if settings.showIDs and settings.ids.item then lines:AddPair(Tooltip.ID_LABELS.item, tostring(SPLINTER.id)) end
 	return { lines = lines, border = settings.qualityBorder and quality or nil }
 end
 
@@ -423,6 +429,7 @@ local EVERYTHING = {
 	showMythicScore = true,
 	showMaxStack = true,
 	showIDs = true,
+	ids = { item = true, npc = true },
 }
 
 local Sample = {}

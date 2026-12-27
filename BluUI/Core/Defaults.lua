@@ -625,6 +625,7 @@ BUI.Defaults = {
 				classBorder = true,
 				healthText = 'name',
 				showIDs = true,
+				ids = { item = true, spell = true, npc = true, quest = true, achievement = true, currency = true, mount = true, pet = true },
 				showMaxStack = true,
 				showTarget = true,
 				showTargetedBy = false,
