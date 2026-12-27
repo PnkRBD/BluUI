@@ -1802,7 +1802,8 @@ do
 		if not Enabled() or not Settings().keepMessages then return end
 		for _, chat in ipairs(frames) do
 			local lines = LinesToKeep(chat)
-			if #lines > 0 and not chat.isTemporary then saved[chat:GetID()] = lines end
+			-- the combat log gets wiped by the game anyway
+			if #lines > 0 and chat ~= ChatFrame2 and not chat.isTemporary then saved[chat:GetID()] = lines end
 		end
 	end
 
