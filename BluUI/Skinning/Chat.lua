@@ -7,7 +7,7 @@ local SharedMedia = LibStub('LibSharedMedia-3.0')
 local GLOBAL_OPTION = BUI.C.GLOBAL_OPTION
 local SELECTED, MUTED, IDLE = Skin.SELECTED_COLOR, Skin.MUTED_COLOR, Skin.GLYPH_IDLE
 
-local BUTTON = { size = 22, icon = 12, hover = { 1, 1, 1, 0.12 } }
+local BUTTON = { size = 22, icon = 12, lock = 14, hover = { 1, 1, 1, 0.12 } }
 local TABS = { strata = 'MEDIUM', lift = 10, textPad = 4, lineHeight = 2, linePad = 3 }
 local GUTTER, SIZER = 10, 16
 local MAX_HISTORY = 64
@@ -1240,12 +1240,8 @@ end
 
 local function PaintLock()
 	local lock, locked = buttonBar.lock, Settings().locked
-	lock.tip = locked and 'Unlock chat' or 'Lock chat'
-	if locked then
-		lock.icon:SetVertexColor(MUTED[1], MUTED[2], MUTED[3], 1)
-	else
-		lock.icon:SetVertexColor(1, 1, 1, 1)
-	end
+	lock.tip = BUI.DamageMeter.LockTip(locked)
+	BUI.DamageMeter.PaintLock(lock.icon, locked)
 end
 
 local function ToggleLock(lock)
@@ -1264,6 +1260,8 @@ local function BuildButtonBar()
 	buttonBar.cog = BarButton('cog', 'Chat settings', OpenSettings)
 	buttonBar.copy = BarButton('copy', 'Copy chat', ToggleCopyWindow)
 	buttonBar.lock = BarButton('lock', nil, ToggleLock)
+	-- the meter's pictures have some air around them
+	buttonBar.lock.icon:SetSize(BUTTON.lock, BUTTON.lock)
 	PaintLock()
 end
 

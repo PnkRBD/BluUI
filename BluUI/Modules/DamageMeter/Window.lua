@@ -169,6 +169,16 @@ function Window:IconButton(art, tip, onClick)
 	return button
 end
 
+-- the chat has the same lock
+function DamageMeter.PaintLock(icon, locked)
+	Widget.SetGlyph(icon, ART .. (locked and 'lock' or 'unlock'))
+	icon:SetVertexColor(unpack(locked and WHITE or UNLOCKED))
+end
+
+function DamageMeter.LockTip(locked)
+	return locked and 'Unlock to move and resize' or 'Lock in place'
+end
+
 function Window:BuildLock()
 	self.lock = self:IconButton('lock', nil, function()
 		DamageMeter.ToggleLock()
@@ -179,7 +189,7 @@ function Window:BuildLock()
 end
 
 function Window:ShowLockTip()
-	ShowTip(self.lock, self:Settings().locked and 'Unlock to move and resize' or 'Lock in place')
+	ShowTip(self.lock, DamageMeter.LockTip(self:Settings().locked))
 end
 
 function Window:BuildHeader()
@@ -356,8 +366,7 @@ function Window:ShowButtons()
 	for _, button in ipairs(BUTTONS) do self[button.name]:SetShown(over and settings[button.setting]) end
 	local isWarning = settings.showLock and not locked and not self.isPreview
 	if isWarning then self.lock:Show() end
-	self.lock.glyph:SetTexture(ART .. (locked and 'lock' or 'unlock'))
-	self.lock.glyph:SetVertexColor(unpack(locked and WHITE or UNLOCKED))
+	DamageMeter.PaintLock(self.lock.glyph, locked)
 	self.time:SetPoint('RIGHT', isWarning and -self:ButtonWidth() - 7 or -9, 0)
 	ShowText(self.time, settings.showTime and (self.isPreview or not over))
 end
