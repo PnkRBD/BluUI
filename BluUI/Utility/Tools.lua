@@ -510,7 +510,7 @@ end
 
 function Tools.AddPageWatermark(frame)
 	local mark = frame:CreateTexture(nil, 'BACKGROUND', nil, 1)
-	mark:SetTexture(BUI.C.ICON_PATH)
+	mark:SetTexture(BUI.C.LOGO_PATH)
 	mark:SetSize(BUI.Pixel.Scale(520), BUI.Pixel.Scale(520))
 	mark:SetPoint('CENTER')
 	mark:SetVertexColor(1, 1, 1, 0.06)

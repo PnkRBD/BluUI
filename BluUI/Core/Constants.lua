@@ -5,7 +5,9 @@ BUI.C = {}
 BUI.C.BASE_MEDIA_PATH = [[Interface\AddOns\BluUI\Media\]]
 BUI.C.MEDIA_PATH = BUI.C.BASE_MEDIA_PATH .. [[Textures\]]
 BUI.C.FONT_PATH = BUI.C.BASE_MEDIA_PATH .. [[Fonts\gotham_narrow_ultra.ttf]]
-BUI.C.ICON_PATH = BUI.C.BASE_MEDIA_PATH .. [[Icon\logo_small]]
+BUI.C.ICON_PATH = BUI.C.BASE_MEDIA_PATH .. [[Icon\logo_tiny]]
+BUI.C.ROUND_ICON_PATH = BUI.C.BASE_MEDIA_PATH .. [[Icon\logo_tiny_round]]
+BUI.C.LOGO_PATH = BUI.C.BASE_MEDIA_PATH .. [[Icon\logo_small]]
 BUI.C.BLIZZARD_FONT = [[Fonts\FRIZQT__.TTF]]
 
 BUI.C.FALLBACK_TEXTURE = [[Interface\Buttons\WHITE8X8]]

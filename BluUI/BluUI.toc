@@ -5,7 +5,7 @@
 ## Version: 5.25.0
 ## Category: BluUI
 ## SavedVariables: BluUI_DB
-## IconTexture: Interface\AddOns\BluUI\Media\Icon\logo_small
+## IconTexture: Interface\AddOns\BluUI\Media\Icon\logo_tiny
 ## X-Curse-Project-ID: 1648531
 
 Libs\LibStub\LibStub.lua

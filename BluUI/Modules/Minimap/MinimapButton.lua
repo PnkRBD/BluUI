@@ -5,7 +5,7 @@ local LibDBIcon = LibStub('LibDBIcon-1.0')
 local launcher = LibStub('LibDataBroker-1.1'):NewDataObject(BUI.ADDON_NAME, {
 	type = 'launcher',
 	text = BUI.ADDON_NAME,
-	icon = BUI.C.ICON_PATH,
+	icon = BUI.C.ROUND_ICON_PATH,
 	OnClick = function(_, button)
 		if button == 'LeftButton' then BUI.PageEngine.Toggle() end
 	end,

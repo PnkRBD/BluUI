@@ -6,7 +6,7 @@
 ## Category: BluUI
 ## Dependencies: BluUI
 ## LoadOnDemand: 1
-## IconTexture: Interface\AddOns\BluUI\Media\Icon\logo_small
+## IconTexture: Interface\AddOns\BluUI\Media\Icon\logo_tiny
 
 Windows.lua
 Pages\AlertMover.lua
