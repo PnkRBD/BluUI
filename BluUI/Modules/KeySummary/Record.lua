@@ -304,9 +304,10 @@ local function Listen(key, events)
 	for event, callback in pairs(events) do Events:Register(event, key, callback) end
 end
 
-local function OnKeyStart(_, map)
+local function OnKeyStart()
 	if not BUI.GetDB().keySummary.enabled then return end
-	NewRun(map)
+	-- the event sends the dungeon's own number, the finish goes by the key's
+	NewRun(C_ChallengeMode.GetActiveChallengeMapID())
 	pulledAt = nil
 	wipe(wasDead)
 	Runs.SkipOld()
