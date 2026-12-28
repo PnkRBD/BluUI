@@ -14,6 +14,7 @@ local MENU_WIDTH = 150
 local SHOW_WIDTH = 90
 local WHERE_WIDTH = 128
 local OFFSET = 100
+local SLIDER_WIDTH = 184
 local SPOT_RANGE = { x = 1500, y = 1000 }
 
 local PREVIEW = { inset = 18, insetDown = 10, gap = 28, label = 24, outline = 5, dim = 0.45, hoverAlpha = 0.5, realGap = 6 }
@@ -252,10 +253,25 @@ end
 
 local function MoveTest()
 	Tooltip.MoveSpot()
-	if test then Tooltip.HangTest(test.tip) end
+	if not test then return end
+	test:Refresh()
+	Tooltip.HangTest(test.tip)
 end
 
--- a new spot starts from zero
+-- in pixels, 0 touches the edge
+local function SpotDistance(settings, key, middleLabel, longest)
+	return {
+		label = 'From the bottom', step = 1, width = SLIDER_WIDTH,
+		labelNow = function() return Kit.WALL_LABELS[Tooltip.SpotWall(key)] or middleLabel end,
+		disabled = function() return settings.defaultSpot == 'game' end,
+		range = function() return Tooltip.SpotWall(key) and 0 or -longest, longest end,
+		get = function() return math.round(Pixel.ToPixels(Tooltip.SpotDistance(key))) end,
+		set = function(pixels) Tooltip.SetSpotDistance(key, Pixel.FromPixels(pixels)) end,
+		default = function() return Tooltip.SpotWall(key) and 1 or 0 end,
+	}
+end
+
+-- a new spot starts one pixel off the edge
 local function SpotOption(settings)
 	local option = Option(settings, 'Spot', 'defaultSpot', { entries = SPOT_CHOICES, width = MENU_WIDTH })
 	local Set = option.set
@@ -268,11 +284,10 @@ end
 
 -- the pin and the eye at the end of the heading, right one first
 local function AddSpotTools(ui, board, settings)
-	local isGame = { disabled = function() return settings.defaultSpot == 'game' end }
 	local box = { title = 'Default spot', options = {
 		SpotOption(settings),
-		Kit.Pixels(Range(settings, 'Left or right', 'spotX', -SPOT_RANGE.x, SPOT_RANGE.x, isGame)),
-		Kit.Pixels(Range(settings, 'Up or down', 'spotY', -SPOT_RANGE.y, SPOT_RANGE.y, isGame)),
+		SpotDistance(settings, 'spotX', 'Left or right', SPOT_RANGE.x),
+		SpotDistance(settings, 'spotY', 'Up or down', SPOT_RANGE.y),
 	} }
 	BUI.AddDefaults(box, MoveTest)
 
@@ -742,8 +757,13 @@ function Test:Refresh()
 	if not self.tip:IsShown() then return end
 	local settings = Settings()
 	self.tip:SetScale(settings.scale / 100)
+	-- a drag stops one pixel from the edge, the sliders can put it right at it
 	local pixel = Pixel.PixelSizeFor(self.tip, 1)
-	self.tip:SetClampRectInsets(-pixel, pixel, pixel, -pixel)
+	local function Stop(key, side)
+		if Tooltip.SpotWall(key) ~= side then return pixel end
+		return math.min(math.round(Pixel.ToPixels(Tooltip.SpotDistance(key))), 1) * pixel
+	end
+	self.tip:SetClampRectInsets(-Stop('spotX', 'LEFT'), Stop('spotX', 'RIGHT'), Stop('spotY', 'TOP'), -Stop('spotY', 'BOTTOM'))
 	self:Draw(settings)
 end
 
@@ -763,6 +783,7 @@ local function BuildTest()
 		showHint = true, hintText = 'Drag it, right-click when you are done',
 		onPositionChanged = function()
 			Tooltip.SaveSpot(tip)
+			test:Refresh()
 			Tooltip.HangTest(tip)
 			Kit.Repaint()
 		end,

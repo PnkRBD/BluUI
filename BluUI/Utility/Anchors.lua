@@ -148,6 +148,35 @@ local function PrefixedKeys(prefix)
 	return keys
 end
 
+-- sliders can put things closer to the edge of the screen than a drag. those gaps are saved per side, in pixels
+local NO_GAPS = {}
+
+function Anchor.EdgeGaps(left, bottom, width, height)
+	local gaps = {}
+	gaps.LEFT, gaps.RIGHT = Pixel.WallGaps(left, width, UIParent:GetWidth())
+	gaps.BOTTOM, gaps.TOP = Pixel.WallGaps(bottom, height, UIParent:GetHeight())
+	return gaps
+end
+
+-- once it's away from an edge, that gap is history
+function Anchor.DropGaps(gaps, left, bottom, width, height)
+	local near = Anchor.EdgeGaps(left, bottom, width, height)
+	for side in pairs(gaps) do
+		if not near[side] then gaps[side] = nil end
+	end
+end
+
+function Anchor.OffTheWalls(gaps, left, bottom, width, height)
+	gaps = gaps or NO_GAPS
+	return Pixel.OffTheWall(left, width, UIParent:GetWidth(), gaps.LEFT, gaps.RIGHT),
+		Pixel.OffTheWall(bottom, height, UIParent:GetHeight(), gaps.BOTTOM, gaps.TOP)
+end
+
+-- a drag stops one pixel from the edge, unless it's touching it already
+function Anchor.DragStop(gaps, side)
+	return math.min((gaps or NO_GAPS)[side] or 1, 1)
+end
+
 -- reads and writes markPosX when you ask for posX
 function Anchor.PrefixedSettings(GetSettings, prefix)
 	local keys = PrefixedKeys(prefix)

@@ -108,6 +108,11 @@ local function FindLimits(side)
 	pull.least[side], pull.most[side] = math.min(least, 1), math.max(most, 1)
 end
 
+-- one that touches the edge already has nowhere to go
+local function RoomLeft(distance)
+	return math.max(distance - Pixel.PixelSize(1), 0)
+end
+
 local function StartPull(handle, window, way, split)
 	DamageMeter.DropStretches()
 	DamageMeter.SaveSpots()
@@ -126,8 +131,8 @@ local function StartPull(handle, window, way, split)
 		top = edges.top,
 		width = edges.right - edges.left,
 		height = edges.top - edges.bottom,
-		roomAcross = (way.x < 0 and edges.left or UIParent:GetWidth() - edges.right) - Pixel.PixelSize(1),
-		roomDown = (way.y < 0 and UIParent:GetHeight() - edges.top or edges.bottom) - Pixel.PixelSize(1),
+		roomAcross = RoomLeft(way.x < 0 and edges.left or UIParent:GetWidth() - edges.right),
+		roomDown = RoomLeft(way.y < 0 and UIParent:GetHeight() - edges.top or edges.bottom),
 		scale = window.frame:GetEffectiveScale(),
 		cursorX = x,
 		cursorY = y,
@@ -150,6 +155,7 @@ end
 local function StopPull(handle)
 	if not pull or pull.handle ~= handle then return end
 	handle:SetScript('OnUpdate', nil)
+	DamageMeter.DropOldGaps(pull.rows)
 	pull = nil
 	DamageMeter.Refresh()
 	BUI.NotifyModuleChange('damageMeterLook')

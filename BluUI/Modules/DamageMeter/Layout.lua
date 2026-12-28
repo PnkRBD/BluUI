@@ -244,8 +244,9 @@ end
 
 local function KeepOnScreen(plan)
 	local left, top = plan.left, plan.top
-	plan.left = Pixel.OffTheWall(left, plan.width, UIParent:GetWidth())
-	plan.top = Pixel.OffTheWall(top - plan.height, plan.height, UIParent:GetHeight()) + plan.height
+	local bottom
+	plan.left, bottom = BUI.Anchor.OffTheWalls(plan.gaps, left, top - plan.height, plan.width, plan.height)
+	plan.top = bottom + plan.height
 	-- calm is when nothing that's already there has to move
 	plan.isCalm = not plan.isTight and math.abs(plan.left - left) < NUDGE and math.abs(plan.top - top) < NUDGE
 end
@@ -262,7 +263,7 @@ function DamageMeter.Plan(held, target, sideName)
 	local rows, side = Rows(target), SIDES[sideName]
 	local fitted = target.fitted and rows or held[1][1].fitted and held or nil
 	local edges = Edges(rows)
-	local plan = { rows = rows, sizes = Mixin(SizesOf(rows), SizesOf(held)), fitted = fitted, left = edges.left, top = edges.top }
+	local plan = { rows = rows, sizes = Mixin(SizesOf(rows), SizesOf(held)), fitted = fitted, left = edges.left, top = edges.top, gaps = rows[1][1]:Choice().gaps }
 	-- the chat says how big they are together
 	local box = fitted and Edges(fitted) or edges
 	plan.width, plan.height = box.right - box.left, box.top - box.bottom

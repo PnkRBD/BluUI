@@ -303,7 +303,10 @@ function DamageMeter.UseLayout(window, counts)
 	DamageMeter.SaveSpots()
 	local total = 0
 	for _, count in ipairs(counts) do total = total + count end
-	local spot, block = DamageMeter.Edges(DamageMeter.Rows(window)), GatherWindows(window, total)
+	local rows = DamageMeter.Rows(window)
+	local spot = DamageMeter.Edges(rows)
+	spot.gaps = rows[1][1]:Choice().gaps
+	local block = GatherWindows(window, total)
 	DamageMeter.LinkAs(block, counts, spot)
 	DamageMeter.Refresh()
 	BUI.NotifyModuleChange('damageMeterWindows')

@@ -1,6 +1,7 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
 local Layout = BUILib.Layout
+local Pixel = BUI.Pixel
 local Widget = BUILib.Widget
 
 local RAIL_GROUPS = {
@@ -328,6 +329,31 @@ local function SizeOption(label, side)
 	}
 end
 
+-- in pixels, 0 touches the edge
+local function EdgeOption(label, edge)
+	local function Index()
+		return picked or OpenIndexes()[1]
+	end
+	local function IsTaken()
+		local window = DamageMeter.windows[Index()]
+		return not IsOn() or not window or window.mirrored or not picked and #DamageMeter.Blocks() > 1
+	end
+	local function Pixels(value)
+		return math.round(Pixel.ToPixels(value))
+	end
+	return {
+		label = label, step = 1, width = SLIDER_WIDTH, noReset = true, disabled = IsTaken,
+		tip = 'With more than one window, click the one you want to move in the preview first. Linked ones move together',
+		range = function()
+			if not DamageMeter.windows[Index()] then return 0, 1 end
+			local _, room = DamageMeter.EdgeDistance(Index(), edge)
+			return 0, Pixels(room)
+		end,
+		get = function() return DamageMeter.windows[Index()] and Pixels((DamageMeter.EdgeDistance(Index(), edge))) or 0 end,
+		set = function(value) DamageMeter.SetEdgeDistance(Index(), edge, Pixel.FromPixels(value)) end,
+	}
+end
+
 local function CountOption()
 	return {
 		label = 'How many', min = 1, max = MOST_WINDOWS, step = 1, width = SLIDER_WIDTH,
@@ -389,8 +415,9 @@ end
 local function WindowGroups(ui, parent, width)
 	local db = Settings()
 	local board = Kit.Board(ui, parent, width, 'Windows')
-	board:AddTools('Windows', 'When they show, how big they are and how many you have', {
+	board:AddTools('Windows', 'When they show, where they sit, how big they are and how many you have', {
 		Menu(db, 'show', SHOW),
+		Kit.Position({ EdgeOption('From the left', 'left'), EdgeOption('From the bottom', 'bottom') }),
 		Size('Windows', { SizeOption('Width', 'width'), SizeOption('Height', 'height') }),
 		Cog('Windows', {
 			CountOption(),

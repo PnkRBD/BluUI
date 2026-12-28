@@ -685,7 +685,7 @@ end
 local spot = CreateFrame('Frame', nil, UIParent)
 spot:SetSize(1, 1)
 
--- away from the wall, 0 and 0 is one pixel off it
+-- away from the wall, a saved 0 is one pixel off it
 local function WallStep(point)
 	local x = point:find('LEFT') and 1 or point:find('RIGHT') and -1 or 0
 	local y = point:find('BOTTOM') and 1 or point:find('TOP') and -1 or 0
@@ -710,7 +710,28 @@ function Tooltip.MoveSpot()
 	local pixel = Pixel.PixelSize(1)
 	local stepX, stepY = WallStep(point)
 	spot:ClearAllPoints()
-	spot:SetPoint(point, settings.spotX + stepX * pixel, settings.spotY + stepY * pixel)
+	spot:SetPoint(point, Pixel.Snap(settings.spotX + stepX * pixel), Pixel.Snap(settings.spotY + stepY * pixel))
+end
+
+-- which side it counts from and which way that goes, no side when it's in the middle
+function Tooltip.SpotWall(key)
+	local point = Settings().defaultSpot
+	local stepX, stepY = WallStep(point)
+	local step = key == 'spotX' and stepX or key == 'spotY' and stepY
+	if point == 'game' or step == 0 then return nil, 1 end
+	if key == 'spotX' then return step > 0 and 'LEFT' or 'RIGHT', step end
+	return step > 0 and 'BOTTOM' or 'TOP', step
+end
+
+-- for the sliders, there 0 touches the edge
+function Tooltip.SpotDistance(key)
+	local side, step = Tooltip.SpotWall(key)
+	return Settings()[key] * step + (side and Pixel.PixelSize(1) or 0)
+end
+
+function Tooltip.SetSpotDistance(key, distance)
+	local side, step = Tooltip.SpotWall(key)
+	Settings()[key] = (distance - (side and Pixel.PixelSize(1) or 0)) * step
 end
 
 -- the test one on the options page goes where the real ones do

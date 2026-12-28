@@ -22,6 +22,8 @@ Kit.SPOTS = {
 	{ value = 'BOTTOMRIGHT', text = 'Bottom right' },
 }
 
+Kit.WALL_LABELS = { LEFT = 'From the left', RIGHT = 'From the right', TOP = 'From the top', BOTTOM = 'From the bottom' }
+
 function Kit.Window()
 	return BUI.PageEngine.window
 end

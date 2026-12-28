@@ -41,7 +41,6 @@ local DIFFICULTY_STYLES = {
 	{ value = 'letters', text = 'Letters' },
 	{ value = 'icon', text = 'Icon' },
 }
-local WALL_LABELS = { LEFT = 'From the left', RIGHT = 'From the right', TOP = 'From the top', BOTTOM = 'From the bottom' }
 local PLACE_CHOICES = {
 	{ value = false, text = 'Bar' },
 	{ value = true, text = 'Flyout' },
@@ -868,7 +867,7 @@ end
 local function MapDistance(axis, longest, middleLabel)
 	return {
 		label = longest, step = 1,
-		labelNow = function() return WALL_LABELS[MinimapModule.WallOf(axis)] or middleLabel end,
+		labelNow = function() return Kit.WALL_LABELS[MinimapModule.WallOf(axis)] or middleLabel end,
 		range = function()
 			local least, most = MinimapModule.GetRange(axis)
 			if MinimapModule.WallOf(axis) then least = 0 end

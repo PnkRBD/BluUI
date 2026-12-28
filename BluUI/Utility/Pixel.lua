@@ -82,12 +82,21 @@ function Pixel.PixelSizeFor(frame, pixels)
 	return Pixel.ClampBorder(pixels) * perfectScale / frame:GetEffectiveScale()
 end
 
--- anything this close to the edge of the screen ends up one pixel from it
-function Pixel.OffTheWall(start, size, screen)
-	local pixel, reach = Pixel.PixelSize(1), Pixel.PixelSize(WALL_REACH)
-	if start < reach then return pixel end
-	if start + size > screen - reach then return screen - size - pixel end
+-- anything this close to the edge of the screen ends up one pixel from it, or as many as its slider says
+function Pixel.OffTheWall(start, size, screen, lowGap, highGap)
+	local reach = Pixel.PixelSize(WALL_REACH)
+	if start < reach then return Pixel.FromPixels(lowGap or 1) end
+	if start + size > screen - reach then return screen - size - Pixel.FromPixels(highGap or 1) end
 	return start
+end
+
+-- how many pixels it is from both edges, nil when it isn't near that one
+function Pixel.WallGaps(start, size, screen)
+	local function Gap(distance)
+		local pixels = math.max(floor(Pixel.ToPixels(distance) + 0.5), 0)
+		return pixels <= WALL_REACH and pixels or nil
+	end
+	return Gap(start), Gap(screen - start - size)
 end
 
 -- somebody turned snapping back on, so the next change turns it off again

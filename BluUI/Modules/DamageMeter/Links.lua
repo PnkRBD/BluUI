@@ -1,6 +1,7 @@
 local _, BUI = ...
 
 local Pixel = BUI.Pixel
+local Anchor = BUI.Anchor
 local Widget = BUI.BUILibClient.Widget
 local IsSecret = BUI.Tools.IsSecretValue
 
@@ -140,7 +141,13 @@ function DamageMeter.ChatTitleHeight(index)
 end
 
 local function MirroredSpot()
-	return { left = UIParent:GetWidth() - chatBox.left - chatBox.width, top = chatBox.top }
+	local chat = BUI.GetDB().chatGeometry
+	local gaps = chat and chat.gaps or {}
+	return {
+		left = UIParent:GetWidth() - chatBox.left - chatBox.width,
+		top = chatBox.top,
+		gaps = { LEFT = gaps.RIGHT, RIGHT = gaps.LEFT, TOP = gaps.TOP, BOTTOM = gaps.BOTTOM },
+	}
 end
 
 -- how they split the chat's size right now
@@ -208,13 +215,14 @@ local function PlaceBlock(rows)
 
 	frame:SetClampedToScreen(true)
 	-- one pixel bigger than they are, so a drag stops that far from the edge of the screen
-	frame:SetClampRectInsets(-pixel, width - frame:GetWidth() + pixel, pixel, frame:GetHeight() - height - pixel)
+	local function Stop(side) return Anchor.DragStop(spot.gaps, side) * pixel end
+	frame:SetClampRectInsets(-Stop('LEFT'), width - frame:GetWidth() + Stop('RIGHT'), Stop('TOP'), frame:GetHeight() - height - Stop('BOTTOM'))
 	-- never moved, so bottom right, one above the other
 	local left = spot.left or UIParent:GetWidth() - width - 20
 	local top = spot.top or height + 40 + (first.index - 1) * (height + 20)
-	left = Pixel.OffTheWall(left, width, UIParent:GetWidth())
-	top = Pixel.OffTheWall(top - height, height, UIParent:GetHeight()) + height
-	Widget.PlaceOnPixels(frame, left, top)
+	local bottom
+	left, bottom = Anchor.OffTheWalls(spot.gaps, left, top - height, width, height)
+	Widget.PlaceOnPixels(frame, left, bottom + height)
 	-- not before the first one is down, or two of them hang off each other
 	HangOnFirst(rows)
 end
@@ -238,6 +246,37 @@ function DamageMeter.Place()
 		ShowHandles(rows)
 	end
 	DamageMeter.ShowTools()
+end
+
+local function BlockBox(rows)
+	local edges = Edges(rows)
+	return { left = edges.left, bottom = edges.bottom, width = edges.right - edges.left, height = edges.top - edges.bottom }
+end
+
+function DamageMeter.DropOldGaps(rows)
+	local gaps, box = rows[1][1]:Choice().gaps, BlockBox(rows)
+	if gaps then Anchor.DropGaps(gaps, box.left, box.bottom, box.width, box.height) end
+end
+
+-- linked ones count as one, so it's the outside of all of them. hands back how far it can go too
+function DamageMeter.EdgeDistance(index, edge)
+	local box = BlockBox(Rows(windows[index]))
+	if edge == 'left' then return box.left, UIParent:GetWidth() - box.width end
+	return box.bottom, UIParent:GetHeight() - box.height
+end
+
+function DamageMeter.SetEdgeDistance(index, edge, distance)
+	DamageMeter.DropStretches()
+	DamageMeter.SaveSpots()
+	local rows = Rows(windows[index])
+	local box = BlockBox(rows)
+	box[edge] = distance
+	Mixin(rows[1][1]:Choice(), {
+		left = box.left,
+		top = box.bottom + box.height,
+		gaps = Anchor.EdgeGaps(box.left, box.bottom, box.width, box.height),
+	})
+	DamageMeter.Place()
 end
 
 local PlaceLater = BUI.Dispatcher.New(function()
@@ -285,7 +324,12 @@ end
 local function Link(rows)
 	local group = FreeGroup()
 	for number, row in ipairs(rows) do
-		for slot, window in ipairs(row) do Mixin(window:Choice(), { row = number, slot = slot, group = group }) end
+		for slot, window in ipairs(row) do
+			local choice = window:Choice()
+			choice.row, choice.slot, choice.group = number, slot, group
+			-- only the first one has those, and you get it from whoever asked
+			choice.gaps = nil
+		end
 	end
 end
 
@@ -293,7 +337,7 @@ end
 local function TakePlan(plan)
 	Link(plan.rows)
 	for window, box in pairs(plan.boxes) do TakeSize(window, plan.fitted and plan.sizes[window] or box) end
-	Mixin(plan.rows[1][1]:Choice(), { left = plan.left, top = plan.top })
+	Mixin(plan.rows[1][1]:Choice(), { left = plan.left, top = plan.top, gaps = plan.gaps })
 end
 
 -- the last one touched is on top, or you can't get at it
@@ -324,7 +368,7 @@ function DamageMeter.LinkAs(block, counts, spot)
 	end
 	Link(rows)
 	DamageMeter.ForgetSides()
-	Mixin(block[1]:Choice(), { left = spot.left, top = spot.top })
+	Mixin(block[1]:Choice(), { left = spot.left, top = spot.top, gaps = spot.gaps })
 end
 
 -- next to it if there's room, whatever side that is
@@ -433,6 +477,7 @@ end
 
 function DamageMeter.Dropped(window)
 	DamageMeter.SaveSpots()
+	DamageMeter.DropOldGaps(Rows(window))
 	DamageMeter.ForgetSides()
 	local plan = DamageMeter.TakeLanding()
 	if plan then TakePlan(plan) end
@@ -478,6 +523,7 @@ function DamageMeter.StartDrag(window)
 	if not dragged.frame.dragActive then return end
 	local rows = Rows(dragged)
 	StopMirroring(Flat(rows))
+	DamageMeter.DropOldGaps(rows)
 	BringUp(Flat(rows))
 	DamageMeter.WatchLanding(rows)
 end

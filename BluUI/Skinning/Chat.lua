@@ -210,19 +210,39 @@ local function SavedGeometry()
 	return geometry and geometry.w and geometry
 end
 
+-- one table, this file is out of room for more locals
+local Edges = {}
+
+function Edges.SavedGaps()
+	local geometry = BUI.GetDB().chatGeometry
+	return geometry and geometry.gaps
+end
+
+-- the panel sticks out around the chat, and that's the part you see
+function Edges.PanelRect()
+	local settings, left, bottom, width, height = Settings(), ChatFrame1:GetRect()
+	return left - settings.insetX, bottom - settings.insetBottom, width + settings.insetX * 2 + GUTTER, height + settings.insetBottom + settings.insetTop
+end
+
+function Edges.DropOldGaps()
+	local gaps = Edges.SavedGaps()
+	if gaps and not IsSecret(ChatFrame1:GetLeft()) then BUI.Anchor.DropGaps(gaps, Edges.PanelRect()) end
+end
+
 local function RecordGeometry(geometry)
 	local point, _, relativePoint, x, y = ChatFrame1:GetPoint(1)
 	geometry.w, geometry.h = ChatFrame1:GetSize()
 	geometry.point, geometry.relPoint, geometry.x, geometry.y = point, relativePoint, x, y
 end
 
--- the panel sticks out around the chat. one more pixel, so a drag stops that far from the edge of the screen
-local function KeepOffTheWall()
+-- one more pixel than the panel, so a drag stops that far from the edge of the screen
+function Edges.KeepOffTheWall()
 	local settings, Widget = Settings(), BUILib.Widget
-	local pixel = BUI.Pixel.PixelSizeFor(ChatFrame1, 1)
+	local pixel, gaps = BUI.Pixel.PixelSizeFor(ChatFrame1, 1), Edges.SavedGaps()
+	local function Stop(side) return BUI.Anchor.DragStop(gaps, side) * pixel end
 	ChatFrame1:SetClampRectInsets(
-		-Widget.SnapX(settings.insetX + pixel, pixel), Widget.SnapX(settings.insetX + GUTTER + pixel, pixel),
-		Widget.SnapY(settings.insetTop + pixel, pixel), -Widget.SnapY(settings.insetBottom + pixel, pixel)
+		-Widget.SnapX(settings.insetX + Stop('LEFT'), pixel), Widget.SnapX(settings.insetX + GUTTER + Stop('RIGHT'), pixel),
+		Widget.SnapY(settings.insetTop + Stop('TOP'), pixel), -Widget.SnapY(settings.insetBottom + Stop('BOTTOM'), pixel)
 	)
 end
 
@@ -234,18 +254,20 @@ local function SnapToPixels()
 	local pixel = BUI.Pixel.PixelSizeFor(chat, 1)
 	local width, height = chat:GetSize()
 	width, height = Widget.SnapX(width, pixel), Widget.SnapY(height, pixel)
-	-- the panel sticks out around the chat, and that's the part you see
-	local settings, OffTheWall = Settings(), BUI.Pixel.OffTheWall
-	left = OffTheWall(left - settings.insetX, width + settings.insetX * 2 + GUTTER, UIParent:GetWidth()) + settings.insetX
-	bottom = OffTheWall(bottom - settings.insetBottom, height + settings.insetBottom + settings.insetTop, UIParent:GetHeight()) + settings.insetBottom
+	local settings = Settings()
+	left, bottom = BUI.Anchor.OffTheWalls(
+		Edges.SavedGaps(), left - settings.insetX, bottom - settings.insetBottom,
+		width + settings.insetX * 2 + GUTTER, height + settings.insetBottom + settings.insetTop
+	)
 	chat:SetSize(width, height)
 	chat:ClearAllPoints()
-	chat:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', Widget.SnapX(left, pixel), Widget.SnapY(bottom, pixel))
+	chat:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', Widget.SnapX(left + settings.insetX, pixel), Widget.SnapY(bottom + settings.insetBottom, pixel))
 end
 
 local function SaveGeometry()
 	local chat = ChatFrame1
 	if chat:GetNumPoints() > 1 then return end
+	Edges.DropOldGaps()
 	isPlacing = true
 	SnapToPixels()
 	isPlacing = false
@@ -273,7 +295,7 @@ end
 
 local function RestoreGeometry()
 	local chat, geometry = ChatFrame1, SavedGeometry()
-	KeepOffTheWall()
+	Edges.KeepOffTheWall()
 	if not geometry then return end
 	isPlacing = true
 	chat:SetUserPlaced(true)
@@ -1055,7 +1077,7 @@ end
 
 local function PlacePanel()
 	local settings = Settings()
-	KeepOffTheWall()
+	Edges.KeepOffTheWall()
 	panel:ClearAllPoints()
 	panel:SetPoint('BOTTOMLEFT', ChatFrame1, 'BOTTOMLEFT', -settings.insetX, -settings.insetBottom)
 	panel:SetPoint('TOPRIGHT', ChatFrame1, 'TOPRIGHT', settings.insetX + GUTTER, settings.insetTop)
@@ -1133,7 +1155,8 @@ end
 
 local function StartDrag(allowMethod, startMethod, corner)
 	if InCombatLockdown() then return end
-	KeepOffTheWall()
+	Edges.DropOldGaps()
+	Edges.KeepOffTheWall()
 	ChatFrame1[allowMethod](ChatFrame1, true)
 	ChatFrame1[startMethod](ChatFrame1, corner)
 end
@@ -1195,12 +1218,13 @@ local function BuildSizer()
 	end
 	LightGrip(false)
 
-	-- pulling it bigger stops one pixel from the edge too
+	-- pulling it bigger stops at the same spot
 	local function LimitSize()
 		local chat, settings, pixel = ChatFrame1, Settings(), BUI.Pixel.PixelSizeFor(ChatFrame1, 1)
+		local gaps, DragStop = Edges.SavedGaps(), BUI.Anchor.DragStop
 		local minWidth, minHeight = chat:GetResizeBounds()
-		local widest = UIParent:GetWidth() - chat:GetLeft() - settings.insetX - GUTTER - pixel
-		local tallest = UIParent:GetHeight() - chat:GetBottom() - settings.insetTop - pixel
+		local widest = UIParent:GetWidth() - chat:GetLeft() - settings.insetX - GUTTER - DragStop(gaps, 'RIGHT') * pixel
+		local tallest = UIParent:GetHeight() - chat:GetBottom() - settings.insetTop - DragStop(gaps, 'TOP') * pixel
 		chat:SetResizeBounds(minWidth, minHeight, math.max(widest, minWidth), math.max(tallest, minHeight))
 	end
 
@@ -2148,33 +2172,44 @@ do
 		PaintPreview()
 	end
 
-	-- 0 is the panel one pixel off the edge, and the text starts a bit further in
-	local function ChatBox()
-		local settings, pixel = Settings(), BUI.Pixel.PixelSize(1)
-		local across, up = settings.insetX + pixel, settings.insetBottom + pixel
-		local width, height = ChatFrame1:GetSize()
+	local function PutChatAt(left, bottom)
+		ChatFrame1:ClearAllPoints()
+		ChatFrame1:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', left, bottom)
+		SaveGeometry()
+	end
+
+	local function SizeSlider(label, side, low, high)
 		return {
-			w = math.round(width),
-			h = math.round(height),
-			x = math.round(ChatFrame1:GetLeft() - across),
-			y = math.round(ChatFrame1:GetBottom() - up),
-			across = across,
-			up = up,
+			label = label, min = low, max = high, step = 1,
+			get = function() return math.round(ChatFrame1['Get' .. side](ChatFrame1)) end,
+			set = function(value)
+				if InCombatLockdown() then return end
+				local left, bottom = ChatFrame1:GetLeft(), ChatFrame1:GetBottom()
+				ChatFrame1['Set' .. side](ChatFrame1, value)
+				PutChatAt(left, bottom)
+			end,
 		}
 	end
 
-	local function BoxSlider(part, label, low, high)
+	local function PanelBox()
+		local left, bottom, width, height = Edges.PanelRect()
+		return { left = left, bottom = bottom, width = width, height = height }
+	end
+
+	-- in pixels, 0 touches the edge
+	local function EdgeSlider(label, edge, side)
 		return {
-			label = label, min = low, max = high, step = 1,
-			get = function() return ChatBox()[part] end,
-			set = function(value)
+			label = label, step = 1,
+			range = function() return 0, math.floor(BUI.Pixel.ToPixels(UIParent['Get' .. side](UIParent) - PanelBox()[side:lower()])) end,
+			get = function() return math.round(BUI.Pixel.ToPixels(PanelBox()[edge])) end,
+			set = function(pixels)
 				if InCombatLockdown() then return end
-				local box = ChatBox()
-				box[part] = value
-				ChatFrame1:SetSize(box.w, box.h)
-				ChatFrame1:ClearAllPoints()
-				ChatFrame1:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', box.x + box.across, box.y + box.up)
-				SaveGeometry()
+				local db, settings, box = BUI.GetDB(), Settings(), PanelBox()
+				box[edge] = BUI.Pixel.FromPixels(pixels)
+				db.chatGeometry = db.chatGeometry or {}
+				db.chatGeometry.gaps = BUI.Anchor.EdgeGaps(box.left, box.bottom, box.width, box.height)
+				Edges.KeepOffTheWall()
+				PutChatAt(box.left + settings.insetX, box.bottom + settings.insetBottom)
 			end,
 		}
 	end
@@ -2189,12 +2224,12 @@ do
 		local screenWidth, screenHeight = math.floor(GetScreenWidth()), math.floor(GetScreenHeight())
 		board:AddTools('Layout', 'Where the panel sits, its size and padding, and how it moves', {
 			Cog('Position', 'Position', {
-				BoxSlider('x', 'From the left', 0, screenWidth),
-				BoxSlider('y', 'From the bottom', 0, screenHeight),
+				EdgeSlider('From the left', 'left', 'Width'),
+				EdgeSlider('From the bottom', 'bottom', 'Height'),
 			}, 'location'),
 			Cog('Size and padding', 'Size', {
-				BoxSlider('w', 'Width', 200, math.max(screenWidth, 400)),
-				BoxSlider('h', 'Height', 80, math.max(screenHeight, 200)),
+				SizeSlider('Width', 'Width', 200, math.max(screenWidth, 400)),
+				SizeSlider('Height', 'Height', 80, math.max(screenHeight, 200)),
 				Slider('Side padding', 'insetX', 0, 20),
 				Slider('Top bar height', 'insetTop', 12, 40),
 				Slider('Bottom padding', 'insetBottom', 0, 20),
