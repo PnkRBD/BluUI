@@ -4,6 +4,9 @@ local Widget = BUILib.Widget
 
 local GROUP = { gap = 14, caption = 20 }
 local ITEM = { height = 28, gap = 2, inset = 14, icon = 13, labelX = 38, countWidth = 56, bar = 2, restAlpha = 0.7 }
+-- the pencil and the x on a line, and the box you type a new name in
+local TOOLS = { size = 20, inset = 4 }
+local FIELD = { height = 24, overlap = 10 }
 local UNDER = { x = 52, icon = 9, iconRoom = 17 }
 local STEP = { height = 50, disc = 24, labelX = 42 }
 
@@ -30,6 +33,64 @@ local function LabelX(item, hasIcons)
 	return hasIcons and ITEM.labelX or ITEM.inset
 end
 
+local function NameField(rail, kit, button, item, x)
+	local left = x - FIELD.overlap
+	local field = kit.Input(button, rail.width - left - TOOLS.inset, {
+		square = true, get = function() return Value(item.label) end, set = item.onRename,
+	})
+	field:SetPoint('LEFT', left, 0)
+	field:SetHeight(FIELD.height)
+	field:Hide()
+
+	-- the game keeps you typing until something else wants the keyboard
+	field:SetScript('OnShow', function() field:RegisterEvent('GLOBAL_MOUSE_DOWN') end)
+	field:SetScript('OnHide', function() field:UnregisterEvent('GLOBAL_MOUSE_DOWN') end)
+	field:SetScript('OnEvent', function()
+		if not field:IsMouseOver() then field.edit:ClearFocus() end
+	end)
+	return field
+end
+
+-- on the line you have open, and on the one you point at
+local function AddLineTools(rail, kit, button, item, label, x)
+	local field = NameField(rail, kit, button, item, x)
+	local rename, erase
+
+	local function ShowTools()
+		local isNaming = field:IsShown()
+		local hasTools = not isNaming and (rail:IsSelected(item) or button:IsMouseOver())
+		rename:SetShown(hasTools)
+		erase:SetShown(hasTools)
+		label:SetShown(not isNaming)
+		label:SetWidth(rail.width - x - (hasTools and TOOLS.size * 2 + TOOLS.inset or ITEM.inset))
+	end
+
+	rename = kit.IconButton(button, 'pencil', 'Rename', function()
+		field.edit:SetText(Value(item.label))
+		field:Show()
+		field.edit:SetFocus()
+		field.edit:HighlightText()
+		ShowTools()
+	end)
+	erase = kit.IconButton(button, 'x', 'Delete', item.onDelete, 'danger')
+	erase:SetPoint('RIGHT', -TOOLS.inset, 0)
+	rename:SetPoint('RIGHT', erase, 'LEFT')
+	field.edit:HookScript('OnEditFocusLost', function()
+		field:Hide()
+		ShowTools()
+	end)
+
+	button:HookScript('OnEnter', ShowTools)
+	button:HookScript('OnLeave', ShowTools)
+	-- the line thinks you left when you're on one of its icons
+	for _, tool in ipairs({ rename, erase }) do
+		tool:SetWidth(TOOLS.size)
+		tool:HookScript('OnEnter', function() button:GetScript('OnEnter')(button) end)
+		tool:HookScript('OnLeave', function() button:GetScript('OnLeave')(button) end)
+	end
+	return ShowTools
+end
+
 local function ItemButton(rail, kit, item, hasIcons)
 	local window = rail.window
 	local button = CreateFrame('Button', nil, rail.frame)
@@ -50,6 +111,7 @@ local function ItemButton(rail, kit, item, hasIcons)
 	label:SetWordWrap(false)
 	local count = kit.Text(button, '', 11, 'faint')
 	count:SetPoint('RIGHT', -ITEM.inset, 0)
+	local ShowTools = item.onRename and AddLineTools(rail, kit, button, item, label, x)
 
 	function button.Refresh()
 		local isSelected = rail:IsSelected(item)
@@ -66,6 +128,7 @@ local function ItemButton(rail, kit, item, hasIcons)
 			button.texture:SetAlpha(isSelected and 1 or ITEM.restAlpha)
 		end
 		count:SetText(Value(item.count) or '')
+		if ShowTools then ShowTools() end
 	end
 
 	return button

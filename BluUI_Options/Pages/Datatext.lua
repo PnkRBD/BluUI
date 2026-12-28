@@ -52,7 +52,12 @@ local function ConfirmDelete(config, index)
 		confirmText = 'Delete', cancelText = 'Cancel',
 		onConfirm = function()
 			Datatext.DeleteBar(index)
-			selected = 1
+			-- the one you have open stays open
+			if index == selected then
+				selected = 1
+			elseif index < selected then
+				selected = selected - 1
+			end
 			Kit.RebuildPage()
 		end,
 	})
@@ -173,18 +178,6 @@ local function ShowSwitch(config)
 	}
 end
 
-local function NameOption(config)
-	return {
-		kind = 'input', placeholder = 'Name', width = TEXT_WIDTH,
-		get = function() return config.name end,
-		set = function(name)
-			if name == '' then return end
-			config.name = name
-			Kit.RebuildPage()
-		end,
-	}
-end
-
 local function LabelEye(entry, config, after)
 	return {
 		icon = 'eye', tooltip = 'Show "' .. entry.label .. '" before the value',
@@ -287,7 +280,7 @@ function BUI.DatatextsBoard(ui, parent, width, config, page, after)
 end
 
 -- a panel is a bar without the text
-local function SettingsBoard(ui, parent, width, config, index)
+local function SettingsBoard(ui, parent, width, config)
 	local isPanel = Datatext.IsPanel(config)
 	local name = isPanel and 'Panel' or 'Bar'
 	local board = Kit.Board(ui, parent, width, config.name)
@@ -322,11 +315,6 @@ local function SettingsBoard(ui, parent, width, config, index)
 		}, Apply)
 		board:AddTools('Mouse', 'What happens when you point at it', { Kit.Cog('Mouse', MouseOptions(config)) }, Apply)
 	end
-
-	board:AddTools('Name', nil, {
-		NameOption(config),
-		{ text = 'Delete', onClick = function() ConfirmDelete(config, index) end },
-	})
 	return board
 end
 
@@ -336,7 +324,7 @@ local function Panes(ui, _, parent, width, item, page)
 
 	local config = Datatext.GetBars()[item.index]
 	if not BUI.FactoryOf(config) then BUI.SetFactory(config, Datatext.NewBarDefaults(config.kind)) end
-	local settings = SettingsBoard(ui, parent, width, config, item.index)
+	local settings = SettingsBoard(ui, parent, width, config)
 	if Datatext.IsPanel(config) then return { settings } end
 	return { BUI.DatatextsBoard(ui, parent, width, config, page, Apply), settings }
 end
@@ -381,12 +369,23 @@ local function AddBar(kind)
 	Kit.RebuildPage()
 end
 
+local function Rename(config, name)
+	name = strtrim(name)
+	if name == '' then return end
+	config.name = name
+	Kit.RebuildPage()
+end
+
 local function RailGroups()
 	indexByID = {}
 	local bars, panels = {}, {}
 	for index, config in ipairs(Datatext.GetBars()) do
 		local isPanel = Datatext.IsPanel(config)
-		local item = { id = LineID(config, index), label = config.name, icon = isPanel and 'panel' or 'textbar', index = index }
+		local item = {
+			id = LineID(config, index), label = config.name, icon = isPanel and 'panel' or 'textbar', index = index,
+			onRename = function(name) Rename(config, name) end,
+			onDelete = function() ConfirmDelete(config, index) end,
+		}
 		indexByID[item.id] = index
 		table.insert(isPanel and panels or bars, item)
 	end
