@@ -4,9 +4,9 @@ local KeySummary = BUI.KeySummary
 local Motion = BUI.BUILibClient.Motion
 
 -- laid out for a view this high, then scaled down onto the painting
-local HIGH, SCALE = 4000, 0.36
+local HIGH, SCALE = 4000, 0.27
 -- how far the middle of all that is below the top of the window
-local BELOW = 1419
+local BELOW = 1379
 local TIME = { fall = 0.16, hit = 0.5, shake = 0.3, still = 1.6 }
 
 -- a warrior's swing on the way down, Colossus Smash when it hits

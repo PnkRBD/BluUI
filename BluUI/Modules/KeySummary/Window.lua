@@ -14,18 +14,20 @@ local Scale = Pixel.Scale
 local WINDOW_KEY = 'KeySummary.Window'
 local LINK = 'buikey'
 
-KeySummary.WIDTH, KeySummary.PAD = 940, 16
+KeySummary.WIDTH, KeySummary.PAD = 680, 12
 KeySummary.GOOD, KeySummary.BAD = { 0.31, 0.83, 0.42 }, { 0.886, 0.341, 0.298 }
 local WIDTH, PAD = KeySummary.WIDTH, KeySummary.PAD
 local GOOD, BAD = KeySummary.GOOD, KeySummary.BAD
 
 -- how far the weapon sticks out over the top, so that much stays free above it
-local HANDLE = 120
+local HANDLE = 100
 -- from the top down, the line and the table go in between
-local HERO = { height = 168, title = 61, place = 86, time = 112, dimmed = 0.66 }
-local FACTS = { top = 180, height = 48, value = 15, gap = 6, drop = 5 }
-local LINE_TOP, TABLE_TOP = 228, 344
-local FOOTER = { height = 44, button = 25 }
+local HERO = { height = 92, title = 35, place = 59, gap = 9, dimmed = 0.66 }
+local FACTS = { top = 101, height = 40, value = 13, gap = 6 }
+local LINE_TOP, TABLE_TOP = 141, 210
+local FOOTER = { height = 36, button = 23, bottom = 7, hint = 360 }
+-- puts the small text on the same line as the bigger one before it
+local DROP = 3
 
 local window
 local shown, picked
@@ -55,6 +57,12 @@ local function Center(text, wide, top, extra)
 	text:SetPoint('TOPLEFT', Pixel.Snap((wide - text:GetStringWidth() - (extra or 0)) / 2), -Scale(top))
 end
 
+-- the two count as one, or it hangs to the right
+local function CenterBoth(big, small, wide, top, gap)
+	Center(big, wide, top, Scale(gap) + small:GetStringWidth())
+	small:SetPoint('TOPLEFT', big, Pixel.Snap(big:GetStringWidth() + Scale(gap)), -Scale(DROP))
+end
+
 local function BuildHero()
 	local hero = CreateFrame('Frame', nil, window)
 	hero:SetPoint('TOPLEFT')
@@ -69,10 +77,10 @@ local function BuildHero()
 	words:SetFrameLevel(hero:GetFrameLevel() + 20)
 	words.shake = AddShake(words)
 	hero.title = words:CreateFontString(nil, 'OVERLAY')
-	Pixel.SetFont(hero.title, BUI.C.FONT_PATH, 48, '')
+	Pixel.SetFont(hero.title, BUI.C.FONT_PATH, 36, '')
 	hero.title:SetPoint('CENTER', words, 'TOP', 0, -Scale(HERO.title))
-	hero.place = Card.NewText(words, 20)
-	hero.time = Card.NewText(words, 14)
+	hero.place = Card.NewText(words, 16)
+	hero.time = Card.NewText(words, 13)
 	hero.words = words
 
 	local close = Controls.Icon(words, { preset = 'close', size = 18, idleColor = { 1, 1, 1, 0.7 }, onClick = KeySummary.Close })
@@ -84,7 +92,7 @@ local function BuildFact(index)
 	local fact = CreateFrame('Frame', nil, window)
 	fact:SetHeight(Scale(FACTS.height))
 	fact.label = Card.NewText(fact, 11)
-	fact.value = Card.NewText(fact, 19)
+	fact.value = Card.NewText(fact, 17)
 	fact.extra = Card.NewText(fact, 13)
 	window.facts[index] = fact
 	return fact
@@ -113,12 +121,13 @@ local function AskTurnOff()
 end
 
 local function BuildFooter()
-	local quiet = FooterButton("Don't show again", 130)
-	quiet:SetPoint('BOTTOMLEFT', Scale(PAD), Scale(10))
+	local quiet = FooterButton("Don't show again", 110)
+	quiet:SetPoint('BOTTOMLEFT', Scale(PAD), Scale(FOOTER.bottom))
 	quiet:SetScript('OnClick', AskTurnOff)
-	local close = FooterButton('Close', 90)
-	close:SetPoint('BOTTOMRIGHT', -Scale(PAD), Scale(10))
+	local close = FooterButton('Close', 72)
+	close:SetPoint('BOTTOMRIGHT', -Scale(PAD), Scale(FOOTER.bottom))
 	close:SetScript('OnClick', KeySummary.Close)
+	window.hint = Card.NewText(window, 11)
 end
 
 -- 0, 0 is the middle of the top edge
@@ -181,9 +190,8 @@ local function PaintHero()
 	local level = CreateColor(unpack(shown.isTimed and GOOD or BAD)):WrapTextInColorCode('+' .. shown.level)
 	hero.title:SetText((shown.isTimed and 'KEY TIMED ' or 'KEY FAILED ') .. level)
 	hero.place:SetText(place)
-	Center(hero.place, Scale(WIDTH), HERO.place)
 	hero.time:SetText(Fights.Clock(math.abs(left)) .. (left >= 0 and ' left on the timer' or ' over the timer'))
-	Center(hero.time, Scale(WIDTH), HERO.time)
+	CenterBoth(hero.place, hero.time, Scale(WIDTH), HERO.place, HERO.gap)
 end
 
 -- the key you used goes up and to another dungeon, so it's with whoever had that one before
@@ -230,9 +238,7 @@ local function PaintFact(fact, info, wide)
 	else
 		fact.extra:SetTextColor(Color('skinTitle'))
 	end
-	-- the two count as one, or it hangs to the right
-	Center(fact.value, wide, FACTS.value, info.extra and Scale(FACTS.gap) + fact.extra:GetStringWidth())
-	fact.extra:SetPoint('TOPLEFT', fact.value, Pixel.Snap(fact.value:GetStringWidth() + Scale(FACTS.gap)), -Scale(FACTS.drop))
+	CenterBoth(fact.value, fact.extra, wide, FACTS.value, info.extra and FACTS.gap or 0)
 end
 
 local function PaintFacts()
@@ -248,9 +254,16 @@ local function PaintFacts()
 	BUI.Tools.PoolHideFrom(window.facts, #facts + 1)
 end
 
+local function PaintHint()
+	window.hint:SetText(picked and KeySummary.FightText(shown.fights, picked) or 'Click a boss or a pull to see just that one')
+	window.hint:SetTextColor(Color('skinLabel'))
+	Center(window.hint, Scale(WIDTH), FOOTER.hint)
+end
+
 local function PaintFight()
 	window.line:Paint(shown, picked)
 	window.people:Paint(shown, picked)
+	PaintHint()
 end
 
 -- nothing picked is the whole key, and so is clicking the same one again

@@ -10,23 +10,23 @@ local Scale = BUI.Pixel.Scale
 
 local WIDTH, PAD = KeySummary.WIDTH, KeySummary.PAD
 -- all odd like the text in them, or it ends up half a pixel off
-local HEADER, ROW, ICON = 25, 27, 21
+local HEADER, ROW, ICON = 23, 23, 17
 local FULL_PARTY = 5
 KeySummary.TABLE_HEIGHT = HEADER + ROW * FULL_PARTY
 
 -- right is where the numbers end, the header ends there too
 local COLUMNS = {
-	{ kind = 'rating', label = 'Rating', right = 176 },
-	{ kind = 'damage', label = 'DPS', right = 258, isRate = true },
-	{ kind = 'healing', label = 'HPS', right = 308, isRate = true },
-	{ kind = 'interrupts', label = 'Kicks', right = 354 },
-	{ kind = 'dispels', label = 'Dispels', right = 410 },
-	{ kind = 'avoidable', label = 'Avoidable', right = 480 },
-	{ kind = 'deaths', label = 'Deaths', right = 536 },
+	{ kind = 'rating', label = 'Rating', right = 152 },
+	{ kind = 'damage', label = 'DPS', right = 218, isRate = true },
+	{ kind = 'healing', label = 'HPS', right = 260, isRate = true },
+	{ kind = 'interrupts', label = 'Kicks', right = 298 },
+	{ kind = 'dispels', label = 'Dispels', right = 344 },
+	{ kind = 'avoidable', label = 'Avoidable', right = 403 },
+	{ kind = 'deaths', label = 'Deaths', right = 445 },
 }
-local GAIN = { left = 181 }
-local LOOT = { left = 556, width = 198, most = 3 }
-local DUNGEON = { left = 762, right = 894 }
+local GAIN = { left = 157 }
+local LOOT = { left = 462, most = 3 }
+local DUNGEON = { left = 532, right = 640 }
 
 -- numbers for everybody, one row each
 local People = {}
@@ -90,13 +90,10 @@ end
 
 local function NewItem(row)
 	local item = CreateFrame('Button', nil, row)
-	item:SetHeight(Scale(ROW))
+	item:SetSize(Scale(ICON), Scale(ROW))
 	item.icon = item:CreateTexture(nil, 'ARTWORK')
 	item.icon:SetSize(Scale(ICON), Scale(ICON))
 	item.icon:SetPoint('LEFT')
-	item.name = Card.NewText(item, 13)
-	item.name:SetPoint('LEFT', item.icon, 'RIGHT', Scale(7), 0)
-	item.name:SetPoint('RIGHT')
 	item:SetScript('OnEnter', ShowItem)
 	item:SetScript('OnLeave', GameTooltip_Hide)
 	LightRow(item, row)
@@ -142,7 +139,7 @@ local function NewRow(people)
 		row.numbers[index] = Card.NewText(row, 13, 'RIGHT')
 		PlaceRight(row.numbers[index], row, column.right)
 	end
-	row.name:SetPoint('RIGHT', row, 'LEFT', Scale(COLUMNS[1].right - 40), 0)
+	row.name:SetPoint('RIGHT', row, 'LEFT', Scale(COLUMNS[1].right - 30), 0)
 	AddKeyWords(row)
 	return row
 end
@@ -194,18 +191,14 @@ function People:PaintHeaders()
 	for _, text in ipairs(self.plain) do text:SetTextColor(Color('skinLabel')) end
 end
 
--- one has room for its name, more are just icons
+-- just icons, the name is in the tooltip
 local function PaintLoot(row, loot)
-	local isAlone = #loot == 1
 	local count = math.min(#loot, LOOT.most)
 	for index = 1, count do
 		local item, link = PoolGet(row.items, index, NewItem, row), loot[index]
 		item.link = link
-		item:SetWidth(Scale(isAlone and LOOT.width or ICON))
 		item:SetPoint('LEFT', Scale(LOOT.left + (index - 1) * (ICON + 4)), 0)
 		DamageMeter.PaintPicture(item.icon, C_Item.GetItemIconByID(link))
-		-- the name in the link has its color already, just not the brackets
-		item.name:SetText(isAlone and link:gsub('|H.-|h%[(.-)%]|h', '%1') or '')
 		item:Show()
 	end
 	PoolHideFrom(row.items, count + 1)

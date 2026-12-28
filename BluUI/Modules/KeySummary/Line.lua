@@ -10,10 +10,11 @@ local Pixel = BUI.Pixel
 local Scale = Pixel.Scale
 
 local WIDTH = KeySummary.WIDTH - KeySummary.PAD * 2
-local TRACK = { top = 32, height = 24, color = { 0.106, 0.106, 0.133 }, trash = { 0.235, 0.239, 0.29 } }
-local NAMES = { top = 60, gap = 10 }
-local TABS = { top = 86, height = 23, gap = 18 }
-local TICK = { width = 3, over = 4, skull = 16, skullGap = 13 }
+local TRACK = { top = 28, height = 18, color = { 0.106, 0.106, 0.133 }, trash = { 0.235, 0.239, 0.29 } }
+local NAMES = { top = 50, gap = 10 }
+-- in the empty corner over everybody's names
+local TAB = { top = 69, height = 20 }
+local TICK = { width = 3, over = 3, skull = 14, skullGap = 12 }
 -- how much of the timer each upgrade gives you
 local LIMITS = { { share = 0.6, label = '+3' }, { share = 0.8, label = '+2' }, { share = 1, label = '+1' } }
 
@@ -88,8 +89,11 @@ end
 
 local function NewTab(line)
 	local tab = CreateFrame('Button', nil, line)
-	tab.text = Card.NewText(tab, 15)
+	tab.text = Card.NewText(tab, 14)
 	tab.text:SetPoint('LEFT')
+	tab.text:SetText('Whole key')
+	tab:SetSize(tab.text:GetStringWidth(), Scale(TAB.height))
+	tab:SetPoint('TOPLEFT', 0, -Scale(TAB.top))
 	tab.line = tab:CreateTexture(nil, 'ARTWORK')
 	tab.line:SetPoint('BOTTOMLEFT')
 	tab.line:SetPoint('BOTTOMRIGHT')
@@ -102,7 +106,7 @@ end
 
 function KeySummary.NewLine(window)
 	local line = Mixin(CreateFrame('Frame', nil, window), Line)
-	line:SetSize(Scale(WIDTH), Scale(TABS.top + TABS.height))
+	line:SetSize(Scale(WIDTH), Scale(TAB.top + TAB.height))
 	local track = CreateFrame('Frame', nil, line)
 	track:SetSize(Scale(WIDTH), Scale(TRACK.height))
 	track:SetPoint('TOPLEFT', 0, -Scale(TRACK.top))
@@ -111,13 +115,7 @@ function KeySummary.NewLine(window)
 	fill:SetColorTexture(unpack(TRACK.color))
 	line.track = track
 	line.pieces, line.ticks, line.limits, line.names = {}, {}, {}, {}
-
 	line.whole = NewTab(line)
-	line.whole:SetPoint('TOPLEFT', 0, -Scale(TABS.top))
-	line.one = NewTab(line)
-	line.one:SetPoint('LEFT', line.whole, 'RIGHT', Scale(TABS.gap), 0)
-	line.hint = Card.NewText(line, 11, 'RIGHT')
-	line.hint:SetPoint('RIGHT', line, 'TOPRIGHT', 0, -Scale(TABS.top + TABS.height / 2))
 	return line
 end
 
@@ -134,6 +132,10 @@ local function NameOf(fights, fight)
 	local boss = NextBoss(fights, index)
 	if not boss then return 'Last pulls' end
 	return index == 1 and 'First pulls' or 'Pulls before ' .. boss
+end
+
+function KeySummary.FightText(fights, fight)
+	return ('%s, %s'):format(NameOf(fights, fight), Fights.Clock(fight.till - fight.from))
 end
 
 local function ShortName(run, guid)
@@ -170,7 +172,7 @@ function Line:PaintPieces(run, picked)
 			piece.fill:SetColorTexture(unpack(TRACK.trash))
 		end
 		piece.fight = fight
-		piece.tip = ('%s, %s'):format(NameOf(run.fights, fight), Fights.Clock(fight.till - fight.from))
+		piece.tip = KeySummary.FightText(run.fights, fight)
 		piece:Show()
 	end
 	PoolHideFrom(self.pieces, #run.fights + 1)
@@ -218,19 +220,9 @@ function Line:PaintNames(run)
 	PoolHideFrom(self.names, count + 1)
 end
 
-local function PaintTab(tab, text, isOn)
-	tab.text:SetText(text)
-	tab.text:SetTextColor(Color(isOn and 'skinTitle' or 'skinLabel'))
-	tab.line:SetShown(isOn)
-	tab:SetSize(tab.text:GetStringWidth(), Scale(TABS.height))
-end
-
-function Line:PaintTabs(run, picked)
-	PaintTab(self.whole, 'Whole key', not picked)
-	self.one:SetShown(picked ~= nil)
-	if picked then PaintTab(self.one, ('%s  %s'):format(NameOf(run.fights, picked), Fights.Clock(picked.till - picked.from)), true) end
-	self.hint:SetText(picked and 'Click Whole key to go back' or 'Click a boss or a pull to see just that one')
-	self.hint:SetTextColor(Color('skinLabel'))
+function Line:PaintTab(picked)
+	self.whole.text:SetTextColor(Color(picked and 'skinLabel' or 'skinTitle'))
+	self.whole.line:SetShown(not picked)
 end
 
 function Line:Paint(run, picked)
@@ -240,5 +232,5 @@ function Line:Paint(run, picked)
 	self:PaintPieces(run, picked)
 	self:PaintDeaths(run)
 	self:PaintNames(run)
-	self:PaintTabs(run, picked)
+	self:PaintTab(picked)
 end
