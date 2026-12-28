@@ -39,10 +39,6 @@ function GroupFrames.ContainerRules(auraSettings, kind)
 	return rules
 end
 
-function GroupFrames.FeedsExclusions(kind)
-	return KINDS[kind].feedsExclusions == true
-end
-
 local function HasAnyToken(filter, tokens)
 	if not filter then return false end
 	filter = filter .. '|'
@@ -118,6 +114,27 @@ end
 local function ExcludeRules(settings, kind)
 	local source = KINDS[kind].excludes
 	if source and settings[source].enabled then return GroupFrames.ContainerRules(settings[source], source) end
+end
+
+-- a hunter's mark never lands on your own group
+local function OnMembers(examples)
+	return tFilter(examples, function(example) return example.member end, true)
+end
+
+function GroupFrames.Examples(settings, kind)
+	local rules = GroupFrames.ContainerRules(settings[kind], kind)
+	return OnMembers(AuraRules.Examples(KINDS[kind].polarity, rules, ExcludeRules(settings, kind)))
+end
+
+-- what none of the rows show
+function GroupFrames.HiddenExamples(settings, polarity)
+	local shown = {}
+	for kind, row in pairs(KINDS) do
+		if row.polarity == polarity and settings[kind].enabled then
+			for _, example in ipairs(GroupFrames.Examples(settings, kind)) do shown[example] = true end
+		end
+	end
+	return tFilter(OnMembers(AuraRules.EXAMPLES[polarity]), function(example) return not shown[example] end, true)
 end
 
 local function ContainerStyle(settings, kind)

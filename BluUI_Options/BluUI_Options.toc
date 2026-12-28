@@ -33,6 +33,7 @@ Pages\CDM.lua
 Pages\CDAnnouncer.lua
 Pages\CooldownFlash.lua
 Pages\Bars.lua
+Pages\GroupPreview.lua
 Pages\UnitFrames.lua
 Pages\GroupFrames.lua
 Pages\StreamerTools.lua

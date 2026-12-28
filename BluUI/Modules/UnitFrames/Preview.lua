@@ -3,20 +3,13 @@ local _, BUI = ...
 local UnitFrames = BUI.UnitFrames
 local Pixel = BUI.Pixel
 local Engine = BUI.AuraEngine
+local Examples = BUI.AuraRules.Examples
 local GetAccent = BUI.BUILibClient.Colors.GetAccent
 
 local TEST_ORDER = { 'player', 'target', 'targettarget', 'focus', 'pet', 'boss' }
 local LIVE_ELEMENTS = { 'Health', 'Power', 'AbsorbBars' }
 local CLASSES = { 'WARRIOR', 'PRIEST', 'MAGE', 'ROGUE', 'SHAMAN', 'DRUID', 'PALADIN', 'HUNTER', 'WARLOCK', 'DEATHKNIGHT' }
 local NAMES = { 'Arthas', 'Jaina', 'Thrall', 'Sylvanas', 'Illidan', 'Tyrande', "Gul'dan", 'Anduin', 'Valeera', 'Bolvar' }
-local ICONS = {
-	'Interface\\Icons\\spell_shadow_ritualofsacrifice',
-	'Interface\\Icons\\spell_holy_holybolt',
-	'Interface\\Icons\\spell_nature_rejuvenation',
-	'Interface\\Icons\\spell_fire_flamebolt',
-	'Interface\\Icons\\spell_frost_frostbolt02',
-	'Interface\\Icons\\spell_nature_lightningshield',
-}
 local DEBUFF_TYPES = { 'Magic', 'Curse', 'Poison', 'Disease' }
 local CAST_ICONS = { 136243, 136235, 136168, 136175 }
 local CAST_SPEED = 25
@@ -184,14 +177,12 @@ local function PaintDebuff(icon, index, style)
 	local dispelType = style.showDispelType and DEBUFF_TYPES[index]
 	if dispelType then red, green, blue = Engine.DispelColorRGB(dispelType) end
 	Pixel.SetBorderColor(icon, red, green, blue, 1)
-	icon.texture:SetTexture(Pick(ICONS, index))
 	icon.stacks:SetText(index > 2 and tostring(index) or '')
 	icon.countdown:SetText(tostring(10 + index))
 end
 
 local function PaintBuff(icon, index, style)
 	Pixel.SetBorderColor(icon, unpack(style.baseColor))
-	icon.texture:SetTexture(Pick(ICONS, index + 2))
 	icon.stacks:SetText('')
 	icon.countdown:SetText(tostring(30 + index * 5))
 end
@@ -202,9 +193,10 @@ local function CreateAuraRow(frame, Paint)
 	return { holder = holder, icons = {}, Paint = Paint }
 end
 
-local function FillAuraRow(row, style)
+-- the examples repeat, or you couldn't see how many fit
+local function FillAuraRow(row, style, examples)
 	row.style = style
-	row.count = style.shown and style.max or 0
+	row.count = style.shown and #examples > 0 and style.max or 0
 	for index = 1, math.max(#row.icons, row.count) do
 		local icon = row.icons[index] or CreateIcon(row.holder)
 		row.icons[index] = icon
@@ -212,6 +204,7 @@ local function FillAuraRow(row, style)
 		if index <= row.count then
 			icon:SnapSize(style.size)
 			StyleIconTexts(icon, style)
+			icon.texture:SetTexture(Pick(examples, index).icon)
 			row.Paint(icon, index, style)
 		end
 	end
@@ -271,8 +264,8 @@ local function ShowAuras(frame)
 	local debuffStyle = UnitFrames.ResolveAuraStyle(unitSettings, true)
 	local buffStyle = UnitFrames.ResolveAuraStyle(unitSettings, false)
 	local followerStyle, leaderStyle, stacked = UnitFrames.ResolveAuraFlow(unitSettings, debuffStyle, buffStyle)
-	FillAuraRow(debuffs, debuffStyle)
-	FillAuraRow(buffs, buffStyle)
+	FillAuraRow(debuffs, debuffStyle, Examples('HARMFUL', UnitFrames.GetAuraRules(frame.unitType, true)))
+	FillAuraRow(buffs, buffStyle, Examples('HELPFUL', UnitFrames.GetAuraRules(frame.unitType, false)))
 
 	local leader, follower = debuffs, buffs
 	if leaderStyle == buffStyle then leader, follower = buffs, debuffs end

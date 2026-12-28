@@ -186,7 +186,8 @@ local function BuildPopover(kit, window, anchor, spec, after)
 	end
 
 	local rows = {}
-	for index, option in ipairs(spec.options or {}) do
+	-- with a build of its own the options are only there for the search
+	for index, option in ipairs(not spec.build and spec.options or {}) do
 		if option.separator then
 			PopoverSeparator(kit, frame, y + POPOVER.separator)
 			y = y + POPOVER.separator * 2

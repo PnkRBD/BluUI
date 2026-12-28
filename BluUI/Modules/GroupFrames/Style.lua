@@ -154,18 +154,22 @@ local function CreateBar(frame, texture)
 	return bar
 end
 
-local function BuildHealth(frame, settings, texture)
+local function CreateHealth(frame, settings, texture)
 	local health = CreateBar(frame, texture)
 	-- the missing part of the bar when health is see-through
 	health.Deficit = health:CreateTexture(nil, 'ARTWORK', nil, -1)
 	health.Deficit:SetTexture(texture)
 	health.Deficit:Hide()
 	ApplyFillDirection(health, settings)
+	frame.Health = health
+	return health
+end
 
+local function BuildHealth(frame, settings, texture)
+	local health = CreateHealth(frame, settings, texture)
 	health.PostUpdateColor = PostUpdateHealthColor
 	health.UpdateColor = UpdateHealthColor
 	health.Override = UpdateHealthValue
-	frame.Health = health
 	frame:RegisterEvent('UNIT_FLAGS', CatchUpHealth)
 	frame:RegisterEvent('PLAYER_FLAGS_CHANGED', CatchUpHealth)
 end
@@ -387,14 +391,48 @@ function GroupFrames.ApplyGeometry(frame, settings)
 	frame.HpText:SetShown(settings.showHpText)
 end
 
+local function TextureHealth(health, settings, texture)
+	health:SetStatusBarTexture(texture)
+	health.bg:SetTexture(texture)
+	health.Deficit:SetTexture(texture)
+	ApplyFillDirection(health, settings)
+end
+
 function GroupFrames.ApplyBarTextures(child, settings)
 	local texture = BUI.Tools.ResolveBarTexture(settings.statusbarTexture)
-	child.Health:SetStatusBarTexture(texture)
-	child.Health.bg:SetTexture(texture)
-	child.Health.Deficit:SetTexture(texture)
+	TextureHealth(child.Health, settings, texture)
 	child.Power:SetStatusBarTexture(texture)
 	child.Power.bg:SetTexture(texture)
-	ApplyFillDirection(child.Health, settings)
+end
+
+-- only a drawing for the settings window, nobody sits in it
+function GroupFrames.StageMember(parent, section, decoy)
+	local member = CreateFrame('Frame', nil, parent)
+	member.section, member.decoy = section, decoy
+	member.auraSamples = {}
+	Pixel.SetTemplate(member, 0, 0, 0, 0, 0, 0, 0, 0, 1)
+
+	local settings = GroupFrames.GetDB()[section]
+	local health = CreateHealth(member, settings, BUI.Tools.ResolveBarTexture(settings.statusbarTexture))
+	local edge = Pixel.PixelSize(1)
+	health:SetPoint('TOPLEFT', edge, -edge)
+	health:SetPoint('BOTTOMRIGHT', -edge, edge)
+	health:SetMinMaxValues(0, 1)
+	health:SetValue(decoy.health)
+	member.NameText = health:CreateFontString(nil, 'OVERLAY')
+	return member
+end
+
+function GroupFrames.PaintStageMember(member, settings)
+	local name, limit = member.NameText, settings.nameMaxLength
+	TextureHealth(member.Health, settings, BUI.Tools.ResolveBarTexture(settings.statusbarTexture))
+	GroupFrames.ApplyFrameColors(member, settings)
+	ColorHealth(member, nil, false, false)
+	GroupFrames.ApplyTextSettings(name, member.Health, settings.name, BUI.GetFontByName(settings.font))
+	ColorText(name, settings.classColorNames, settings.name.color, member)
+	name:SetText(limit > 0 and BUI.Tools.TruncateName(member.decoy.name, limit) or member.decoy.name)
+	name:SetShown(settings.showName)
+	member:SetSize(Scale(GroupFrames.FrameWidth(settings)), Scale(settings.height))
 end
 
 local function UpdateRange(frame)

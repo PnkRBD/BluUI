@@ -1,18 +1,18 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
 local Controls, Layout = BUILib.Controls, BUILib.Layout
-local Window = BUI.OptionsKit.Window
+local Kit = BUI.OptionsKit
+local Window = Kit.Window
 
 local INPUT_WIDTH = 260
 local RESULTS_WIDTH = 280
 local STRIP = { icon = 26, gap = 4, most = 12 }
-local RULES = { width = 320, height = 254, list = 176, listY = 34 }
+local BOX = { width = 700, kind = 40, top = 26, headY = 22, closeX = 12, slider = 176, menu = 168 }
 local DEFAULT_ICON = 134400
 local OTHER_KIND = { HELPFUL = 'debuff', HARMFUL = 'buff' }
 local SWITCH_KEYS = { 'only', 'anyone' }
 
 local ENEMIES_ONLY_TIP = 'Blizzard does not let addons hide this debuff on you or your group, so it only hides on enemies.'
-local RULES_TIP = 'Pick which auras show here. The top rule claims its auras first; untick a rule to hide what it claims'
 local LONGER_TIP = 'Hides auras that last longer than this, and auras with no duration'
 
 local AuraLists = {}
@@ -236,7 +236,7 @@ function AuraLists.Pinned(ui, parent, width, page, options)
 		if AuraLists.WrongKind(item.id, polarity) then sub = ('%s, a %s, never shows here'):format(sub, OTHER_KIND[polarity]) end
 		AddSpellRow(board, item.icon or DEFAULT_ICON, item.name, sub, 'Unpin ' .. item.name, function() Pin(item.id, nil) end)
 	end
-	if #items == 0 then board:AddRow('Nothing pinned', 'Only the rules decide what shows') end
+	if #items == 0 then board:AddRow('Nothing pinned', 'Only the What shows switches decide') end
 	return board
 end
 
@@ -249,72 +249,100 @@ function AuraLists.ShareCell(board, label)
 	end, 'Both frame modules use one combined blacklist')
 end
 
-local function HideRule(rules, id, hide)
-	rules.hidden = rules.hidden or {}
-	rules.hidden[id] = hide or nil
-	if not next(rules.hidden) then rules.hidden = nil end
+local function BoxHead(ui, frame, pad, title, Reset)
+	ui.Text(frame, title, 14, 'text'):SetPoint('TOPLEFT', pad, -pad)
+	local close = ui.IconButton(frame, 'x', 'Close', function() frame:Hide() end)
+	close:SetPoint('RIGHT', frame, 'TOPRIGHT', -BOX.closeX, -BOX.headY)
+	ui.Button(frame, 'Defaults', 'secondary', Reset):SetPoint('RIGHT', close, 'LEFT', -8, 0)
 end
 
-local function FillRules(list, rules)
+local function BoxRows(ui, frame, pad, width, spec, Fill)
+	local holder = CreateFrame('Frame', nil, frame)
+	holder:SetPoint('TOPLEFT', pad, -BOX.top)
+	local board = ui.Board(holder, width, spec)
+	board.isLast = true
+	Fill(board)
+
+	local height = board:Layout(0, '')
+	holder:SetSize(width, height)
+	frame:SetHeight(BOX.top + height + pad)
+end
+
+local function AddKind(ui, board, id, half, options)
 	local AuraRules = BUI.AuraRules
-	list:ClearItems()
-	for _, id in ipairs(rules) do
-		local shown = not (rules.hidden and rules.hidden[id])
-		local item = list:AddItem(AuraRules.Icon(id), AuraRules.Label(id), id, true, shown)
-		item.data.tip = AuraRules.Description(id)
+	local rule = AuraRules.BY_ID[id]
+	local row, _, note = board:AddTools(rule.label, rule.note, {
+		half = half,
+		{
+			get = function() return AuraRules.IsShown(options.getRules(), id) end,
+			set = function(shown) AuraRules.SetShown(options.getRules(), id, shown, options.kinds) end,
+		},
+	}, options.onChanged)
+	row:SetHeight(BOX.kind)
+	Layout.RowTip(row, rule.desc)
+	ui.Bind(row, function()
+		note:SetText(AuraRules.KeepsHidden(options.getRules(), id) and 'Always hidden, even if another one fits' or rule.note)
+	end)
+end
+
+local function BuildRules(ui, frame, pad, width, options)
+	BoxHead(ui, frame, pad, options.title, function()
+		local factory = BUI.FactoryOf(options.settings)
+		-- nothing shipped for this frame, then the module fills it in
+		options.settings[options.key] = factory and factory[options.key] and CopyTable(factory[options.key])
+		options.onChanged()
+		Window():Repaint()
+	end)
+
+	local heading = options.polarity == 'HARMFUL' and 'Show these debuffs' or 'Show these buffs'
+	BoxRows(ui, frame, pad, width, { title = heading, compactRow = BOX.kind }, function(board)
+		for index = 1, #options.kinds, 2 do
+			local first, second = options.kinds[index], options.kinds[index + 1]
+			if second then
+				local left, right = board:AddHalves()
+				AddKind(ui, board, first, left, options)
+				AddKind(ui, board, second, right, options)
+			else
+				AddKind(ui, board, first, nil, options)
+			end
+		end
+	end)
+end
+
+-- row says which kinds it offers, key is where settings keeps the list
+function AuraLists.Rules(ui, options)
+	local rules = options.getRules()
+	options.kinds = BUI.AuraRules.Kinds(options.row, rules)
+	-- only one kind and it's on, the row has a switch for that already
+	if #options.kinds == 1 and BUI.AuraRules.IsShown(rules, options.kinds[1]) then return nil end
+
+	return {
+		kind = 'options', icon = 'filter', tooltip = 'What shows', width = BOX.width, onShow = options.onOpen,
+		build = function(frame, pad, _, width) BuildRules(ui, frame, pad, width, options) end,
+	}
+end
+
+local function RestoreShipped(options)
+	for _, option in ipairs(options) do
+		if option.default then option.set(option.default()) end
 	end
 end
 
-local function RuleList(panel, rules, onChanged)
-	return Controls.ItemList(panel, {
-		width = panel.width,
-		height = RULES.list,
-		hideID = true,
-		orderable = true,
-		showCheckbox = true,
-		onRemove = function(item)
-			tDeleteItem(rules, item.id)
-			HideRule(rules, item.id, false)
-			onChanged()
-		end,
-		onReorder = function(items)
-			for index, item in ipairs(items) do rules[index] = item.id end
-			onChanged()
-		end,
-		onCheckboxChange = function(id, shown)
-			HideRule(rules, id, not shown)
-			onChanged()
-		end,
-	})
-end
+-- the cog, two settings to a row
+function AuraLists.Placement(ui, spec)
+	for _, option in ipairs(spec.options) do option.width = option.entries and BOX.menu or BOX.slider end
 
-local function BuildRules(panel, options, rules)
-	local list = RuleList(panel, rules, options.onChanged)
-	list:SetPoint('TOPLEFT', 0, -RULES.listY)
-	FillRules(list, rules)
-
-	local entries = BUI.AuraRules.DropdownItems(options.polarity, options.withoutSorts)
-	local picker = Controls.Dropdown(panel, entries, nil, function(id)
-		if tContains(rules, id) then return end
-		table.insert(rules, id)
-		FillRules(list, rules)
-		options.onChanged()
-	end, 'Add a rule', panel.width)
-	picker:SetPoint('TOPLEFT', 0, 0)
-end
-
-function AuraLists.Rules(ui, options)
-	return { build = function(row)
-		local button
-		button = ui.Button(row, 'Priority rules', 'secondary', function()
-			local rules = options.getRules()
-			Controls.Popover({
-				anchor = button, width = RULES.width, height = RULES.height, title = 'PRIORITY RULES, TOP WINS',
-				bg = { Window():Color('input') }, border = { Window():Color('inputEdge') },
-				build = function(panel) BuildRules(panel, options, rules) end,
-			})
+	local function Build(frame, pad, _, width)
+		BoxHead(ui, frame, pad, spec.title, function()
+			RestoreShipped(spec.options)
+			spec.onChanged()
+			Window():Repaint()
 		end)
-		Layout.RowTip(button, RULES_TIP)
-		return button
-	end }
+		BoxRows(ui, frame, pad, width, { title = 'Size and position', compact = true }, function(board)
+			for index = 1, #spec.options, 2 do
+				Kit.AddRow(board, { spec.options[index], spec.options[index + 1] }, spec.onChanged)
+			end
+		end)
+	end
+	return { kind = 'options', options = spec.options, width = BOX.width, onShow = spec.onOpen, build = Build }
 end

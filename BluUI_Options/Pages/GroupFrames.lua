@@ -139,6 +139,7 @@ end
 local function Refresher(key)
 	return function()
 		GroupFrames.Refresh(key)
+		Shared.RefreshPreview()
 		if key == 'raid' then BUI.UnitFrames.RefreshLifeVisuals() end
 	end
 end
@@ -146,6 +147,7 @@ end
 local function Recolorer(key)
 	return function()
 		GroupFrames.RefreshColors()
+		Shared.RefreshPreview()
 		if key == 'raid' then BUI.UnitFrames.RefreshLifeVisuals() end
 	end
 end
@@ -413,10 +415,15 @@ local function IsOutside(settings)
 	return settings.anchorPoint ~= settings.relativePoint
 end
 
+local function PlacementOf(settings)
+	return PLACEMENT_BY_POINTS[settings.anchorPoint .. ':' .. settings.relativePoint]
+end
+
 local function PlacementOption(settings)
 	return {
 		label = 'Anchor', entries = BUI.C.TEXT_PLACEMENT_OPTIONS,
-		get = function() return PLACEMENT_BY_POINTS[settings.anchorPoint .. ':' .. settings.relativePoint] end,
+		get = function() return PlacementOf(settings) end,
+		default = function() return PlacementOf(BUI.FactoryOf(settings)) end,
 		set = function(value)
 			local wasOutside = IsOutside(settings)
 			settings.anchorPoint, settings.relativePoint = BUI.Tools.ResolvePlacement(value)
@@ -430,18 +437,19 @@ local function PlacementOption(settings)
 	}
 end
 
+-- anchor first, it moves the offsets
 local function AuraIconOptions(settings)
 	return {
-		Option(settings, 'Max per rule', 'max', { min = 1, max = 20, step = 1 }),
-		Option(settings, 'Hide longer than', 'maxDuration', { entries = AuraLists.MAX_DURATIONS }),
-		Option(settings, 'Per row', 'perRow', { min = 1, max = 20, step = 1 }),
-		Option(settings, 'Icon size', 'size', { min = 10, max = 48, step = 1 }),
-		Option(settings, 'Icon spacing', 'spacing', { min = 0, max = 10, step = 1 }),
-		Option(settings, 'Row spacing', 'rowSpacing', { min = 0, max = 10, step = 1 }),
-		Option(settings, 'Grow', 'growDirection', { entries = GROWTHS }),
 		PlacementOption(settings),
+		Option(settings, 'Grow', 'growDirection', { entries = GROWTHS }),
 		Offset(settings, 'Horizontal', 'offsetX', AURA_RANGE),
 		Offset(settings, 'Vertical', 'offsetY', AURA_RANGE),
+		Option(settings, 'Icon size', 'size', { min = 10, max = 48, step = 1 }),
+		Option(settings, 'Icon spacing', 'spacing', { min = 0, max = 10, step = 1 }),
+		Option(settings, 'Per row', 'perRow', { min = 1, max = 20, step = 1 }),
+		Option(settings, 'Row spacing', 'rowSpacing', { min = 0, max = 10, step = 1 }),
+		Option(settings, 'Max of each kind', 'max', { min = 1, max = 20, step = 1 }),
+		Option(settings, 'Hide longer than', 'maxDuration', { entries = AuraLists.MAX_DURATIONS }),
 	}
 end
 
@@ -462,30 +470,44 @@ local function AuraTextOptions(settings)
 	}
 end
 
+local function AddAuraRow(ui, board, key, kind, Refresh)
+	local settings = Settings()[key][kind.key]
+	local title = ('%s %s'):format(key == 'party' and 'Party' or 'Raid', kind.title:lower())
+	local function ShowHidden() Shared.ShowHidden(kind.polarity) end
+
+	local tools = {
+		AuraLists.Placement(ui, { title = title, options = AuraIconOptions(settings), onChanged = Refresh, onOpen = ShowHidden }),
+		{ icon = 'text', title = kind.title, options = AuraTextOptions(settings) },
+		Eye('Show sample icons on the frames', function() return GroupFrames.IsAuraPreviewing(key, kind.key) end, function(value)
+			GroupFrames.PreviewAuraKind(key, kind.key, value)
+		end),
+		Toggle(settings, nil, 'enabled'),
+	}
+	local filter = AuraLists.Rules(ui, {
+		title = title,
+		row = kind.key,
+		polarity = kind.polarity,
+		settings = settings,
+		key = 'rules',
+		getRules = function() return GroupFrames.ContainerRules(settings, kind.key) end,
+		onChanged = Refresh,
+		onOpen = ShowHidden,
+	})
+	if filter then table.insert(tools, filter) end
+	board:AddTools(kind.title, kind.description, tools, Refresh)
+end
+
 local function AuraBoard(ui, parent, width, key)
-	local function Refresh() GroupFrames.Refresh(key, true) end
+	local function Refresh()
+		GroupFrames.Refresh(key, true)
+		Shared.RefreshPreview()
+	end
 
 	local board = ui.Board(parent, width, {
 		title = 'Auras',
-		description = 'Buffs, debuffs, defensives and crowd control on each member. The eye shows sample icons on the frames.',
+		description = 'The filter icon picks what shows, the cog is where it shows. The eye puts sample icons on the real frames.',
 	})
-	for _, kind in ipairs(AURA_KINDS) do
-		local settings = Settings()[key][kind.key]
-		board:AddTools(kind.title, kind.description, {
-			AuraLists.Rules(ui, {
-				getRules = function() return GroupFrames.ContainerRules(settings, kind.key) end,
-				polarity = kind.polarity,
-				withoutSorts = GroupFrames.FeedsExclusions(kind.key),
-				onChanged = Refresh,
-			}),
-			{ title = kind.title, options = AuraIconOptions(settings) },
-			{ icon = 'text', title = kind.title, options = AuraTextOptions(settings) },
-			Eye('Show sample icons on the frames', function() return GroupFrames.IsAuraPreviewing(key, kind.key) end, function(value)
-				GroupFrames.PreviewAuraKind(key, kind.key, value)
-			end),
-			Toggle(settings, nil, 'enabled'),
-		}, Refresh)
-	end
+	for _, kind in ipairs(AURA_KINDS) do AddAuraRow(ui, board, key, kind, Refresh) end
 	return board
 end
 

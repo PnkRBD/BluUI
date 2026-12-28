@@ -382,6 +382,7 @@ local function StageBosses(stage)
 end
 
 local function BuildPreview(band, kit)
+	local group = BUI.GroupPreview(band, kit)
 	local stage = CreateFrame('Frame', nil, band)
 	stage:SetAllPoints()
 	stage:SetClipsChildren(true)
@@ -390,13 +391,18 @@ local function BuildPreview(band, kit)
 	note:SetPoint('CENTER')
 
 	function band:Update()
+		local isGroup = selected == 'party' or selected == 'raid'
+		group:SetShown(isGroup)
+		stage:SetShown(not isGroup)
+		if isGroup then return group:Paint(selected) end
+
 		note:SetText('')
 		for _, caption in ipairs(captions) do caption:Hide() end
 		if UnitFrames.StageLocked() then return note:SetText('Preview after combat') end
 
 		UnitFrames.ClearStage(stage)
 		if IsGroupPane(selected) then
-			note:SetText('Party and raid frames preview in the world, use the eye on their rows')
+			note:SetText('Open Party or Raid to see them here')
 		elseif selected == 'appearance' or selected == 'filters' then
 			StagePair(stage, captions)
 		elseif selected == 'boss' or selected == 'tags' and tagUnit == 'boss' then
@@ -405,6 +411,10 @@ local function BuildPreview(band, kit)
 			local frame = UnitFrames.StageInto(stage, selected == 'tags' and tagUnit or selected, nil, PREVIEW.width, PREVIEW.frame)
 			UnitFrames.PlaceStaged(frame, stage, 0, 0)
 		end
+	end
+	function band:ShowHidden(polarity)
+		group:SetHiddenKind(polarity)
+		band:Update()
 	end
 	band:HookScript('OnShow', band.Update)
 	UnitFrames.WatchStage(stage, function() band:Update() end)
@@ -790,7 +800,7 @@ local function FilterBoards(ui, parent, width, page)
 		shared,
 		AuraLists.Pinned(ui, parent, width, page, {
 			polarity = 'HELPFUL', title = 'Pinned buffs', list = filters.buffWhitelist, onChange = RefreshFilters,
-			description = 'Shown first on friendly units, on top of whatever the buff rules match. Blizzard does not let addons pick out enemy buffs by spell.',
+			description = 'Shown first on friendly units, on top of the buffs you picked under What shows. Blizzard does not let addons pick out enemy buffs by spell.',
 			only = Toggle(filters, 'Only show pinned buffs', 'buffWhitelistOnly', {
 				tip = 'Only your pinned buffs show. Enemies then show no buffs, since Blizzard blocks picking their buffs by spell',
 			}),
@@ -802,7 +812,7 @@ local function FilterBoards(ui, parent, width, page)
 		}),
 		AuraLists.Pinned(ui, parent, width, page, {
 			polarity = 'HARMFUL', title = 'Pinned debuffs', list = filters.debuffWhitelist, onChange = RefreshFilters,
-			description = 'Shown first on enemies, on top of whatever the debuff rules match. Blizzard does not let addons pick out debuffs on you or your group by spell.',
+			description = 'Shown first on enemies, on top of the debuffs you picked under What shows. Blizzard does not let addons pick out debuffs on you or your group by spell.',
 			only = Toggle(filters, 'Only show pinned debuffs', 'debuffWhitelistOnly', {
 				tip = 'Only your pinned debuffs show. You and your group then show no debuffs, since Blizzard blocks picking those by spell',
 			}),
@@ -1048,7 +1058,7 @@ local function AuraSizeOptions(unitSettings, prefix)
 		AuraOption(unitSettings, prefix, 'Icon size', 'IconSize', { min = 12, max = 80, step = 1 }),
 		AuraOption(unitSettings, prefix, 'Spacing', 'Spacing', { min = 0, max = 10, step = 1 }),
 		{
-			label = 'Max per rule', min = 1, max = prefix == 'debuff' and 16 or 32, step = 1,
+			label = 'Max of each kind', min = 1, max = prefix == 'debuff' and 16 or 32, step = 1,
 			get = Most,
 			set = function(value) unitSettings[maxKey] = value end,
 		},
@@ -1084,12 +1094,17 @@ local function AuraTextOptions(unitSettings, prefix)
 	return options
 end
 
-local function AddAuraRow(ui, board, unitKey, prefix)
+local function AddAuraRow(ui, board, unit, prefix)
+	local unitKey = unit.key
 	local isDebuff = prefix == 'debuff'
 	local unitSettings = Settings()[unitKey]
 	local title = isDebuff and 'Debuffs' or 'Buffs'
 	board:AddTools(title, isDebuff and 'Debuff icons attached to the frame' or 'Buff icons attached to the frame', {
 		AuraLists.Rules(ui, {
+			title = ('%s %s'):format(unit.label, title:lower()),
+			row = (unitKey == 'player' and 'player' or 'enemy') .. title,
+			settings = unitSettings,
+			key = isDebuff and 'debuffRules' or 'buffRules',
 			getRules = function() return UnitFrames.GetAuraRules(unitKey, isDebuff) end,
 			polarity = isDebuff and 'HARMFUL' or 'HELPFUL',
 			onChanged = RefreshFrames,
@@ -1107,14 +1122,14 @@ local function AddAuraRow(ui, board, unitKey, prefix)
 	}, RefreshFrames)
 end
 
-local function AuraBoard(ui, parent, width, unitKey)
+local function AuraBoard(ui, parent, width, unit)
 	local board = ui.Board(parent, width, {
 		title = 'Auras',
-		description = 'Debuff and buff icons attached to the frame. Priority rules decide which auras claim the slots.',
+		description = 'Debuff and buff icons attached to the frame. The filter icon has a switch for every kind.',
 	})
-	AddAuraRow(ui, board, unitKey, 'debuff')
-	AddAuraRow(ui, board, unitKey, 'buff')
-	board:AddTools('Flow', 'How buffs and debuffs share space', { Menu(Settings()[unitKey], 'auraFlow', AURA_FLOWS, 230) }, RefreshFrames)
+	AddAuraRow(ui, board, unit, 'debuff')
+	AddAuraRow(ui, board, unit, 'buff')
+	board:AddTools('Flow', 'How buffs and debuffs share space', { Menu(Settings()[unit.key], 'auraFlow', AURA_FLOWS, 230) }, RefreshFrames)
 	return board
 end
 
@@ -1196,7 +1211,7 @@ end
 local function UnitBoards(ui, parent, width, unitKey)
 	local _, unit = FindInTableIf(UNITS, function(entry) return entry.key == unitKey end)
 	local boards = { FrameGrid(ui, parent, width, unit), TextGrid(ui, parent, width, unitKey) }
-	if UnitFrames.AURA_UNITS[unitKey] then table.insert(boards, AuraBoard(ui, parent, width, unitKey)) end
+	if UnitFrames.AURA_UNITS[unitKey] then table.insert(boards, AuraBoard(ui, parent, width, unit)) end
 	if unitKey == 'boss' then
 		table.insert(boards, StackingBoard(ui, parent, width))
 		table.insert(boards, CastBarBoard(ui, parent, width))
@@ -1299,6 +1314,8 @@ BUI.UnitFramesPage = {
 	DispelColor = DispelColor,
 	Offset = Offset,
 	AskReload = AskReload,
+	RefreshPreview = RefreshPreview,
+	ShowHidden = function(polarity) preview:ShowHidden(polarity) end,
 }
 
 BUI.PageEngine.RegisterPage('unitframes', {

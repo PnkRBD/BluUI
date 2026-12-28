@@ -3,151 +3,222 @@ local _, BUI = ...
 local AuraRules = {}
 BUI.AuraRules = AuraRules
 
--- one aura can match a few of these, the rule highest on the list gets it
+-- one aura can match a few of these, whichever comes first in the saved list gets it
 local CATALOG = {
 	{
-		id = 'dispellable', polarity = 'HARMFUL', label = 'Dispellable By Me',
+		id = 'dispellable', polarity = 'HARMFUL',
+		label = 'I can dispel', note = 'You can remove it',
 		desc = 'Debuffs you can dispel.',
 		engineFilter = 'HARMFUL|RAID',
-		icon = 135894,
 	},
 	{
-		id = 'groupDispellable', polarity = 'HARMFUL', label = 'Dispellable By My Group',
-		desc = 'Debuffs someone in your group can dispel.',
+		id = 'groupDispellable', polarity = 'HARMFUL',
+		label = 'My group can dispel', note = 'Someone here can remove it',
+		desc = 'Debuffs you or someone in your group can dispel. The ones you can dispel are in here too.',
 		engineFilter = 'HARMFUL|RAID_PLAYER_DISPELLABLE',
-		icon = 'Interface\\Icons\\Spell_Holy_DispelMagic',
 	},
 	{
-		id = 'crowdControl', polarity = 'HARMFUL', label = 'Crowd Control',
+		id = 'crowdControl', polarity = 'HARMFUL',
+		label = 'Crowd control', note = 'Stuns, fears and roots',
 		desc = 'Stuns, fears, roots and other loss-of-control effects.',
 		engineFilter = 'HARMFUL|CROWD_CONTROL',
-		icon = 136071,
 	},
 	{
-		id = 'bossAura', polarity = 'HARMFUL', label = 'Boss & Role Debuffs',
+		id = 'bossAura', polarity = 'HARMFUL',
+		label = 'Boss debuffs', note = 'From the boss, plus tank swaps',
 		desc = 'Encounter debuffs, plus the ones Blizzard flags for your role, like tank swap debuffs.',
 		engineCandidates = { isBossOrRoleAura = true },
-		icon = 237555,
 	},
 	{
-		id = 'npcHarmful', polarity = 'HARMFUL', label = 'Debuffs From NPCs',
+		id = 'npcHarmful', polarity = 'HARMFUL',
+		label = 'Debuffs from monsters', note = 'Bosses too, but never players',
 		desc = 'Debuffs from monsters and bosses, not from players or their pets.',
 		engineCandidates = { isFromPlayerOrPlayerPet = false },
-		icon = 'Interface\\Icons\\Spell_Shadow_DeathScream',
 	},
 	{
-		id = 'priorityDebuff', polarity = 'HARMFUL', label = 'Priority Debuffs',
+		id = 'priorityDebuff', polarity = 'HARMFUL',
+		label = 'Blizzard\'s top debuffs', note = 'First on Blizzard\'s raid frames',
 		desc = 'Debuffs Blizzard\'s own raid frames always put first.',
 		engineCandidates = { isPriorityAura = true },
-		icon = C_Spell.GetSpellTexture(589),
 	},
 	{
-		id = 'raidFrameDebuffs', polarity = 'HARMFUL', label = 'Raid Frame Debuffs',
+		id = 'raidFrameDebuffs', polarity = 'HARMFUL',
+		label = 'Blizzard\'s raid debuffs', note = 'On Blizzard\'s raid frames in combat',
 		desc = 'The debuffs Blizzard\'s own raid frames show in combat.',
 		engineFilter = 'HARMFUL|RAID_IN_COMBAT',
-		icon = 'Interface\\Icons\\INV_Misc_GroupNeedMore',
 	},
 	{
-		id = 'anyDispellable', polarity = 'HARMFUL', label = 'Dispellable By Anyone',
+		id = 'anyDispellable', polarity = 'HARMFUL',
+		label = 'Anything dispellable', note = 'Even if nobody here can remove it',
 		desc = 'Debuffs with a dispel type (Magic, Curse, Disease, Poison, Bleed), dispellable by anyone.',
 		engineFilter = 'HARMFUL|DISPELLABLE',
-		icon = 135739,
 	},
 	{
-		id = 'mineHarmful', polarity = 'HARMFUL', label = 'My Debuffs',
-		desc = 'Debuffs you applied.',
+		id = 'mineHarmful', polarity = 'HARMFUL',
+		label = 'All my debuffs', note = 'Every debuff you cast',
+		desc = 'Every debuff you cast. Your main debuffs are in here too.',
 		engineFilter = 'HARMFUL|PLAYER',
-		icon = 132212,
 	},
 	{
-		id = 'mineKeyDebuffs', polarity = 'HARMFUL', label = 'My Tracked Debuffs',
+		id = 'mineKeyDebuffs', polarity = 'HARMFUL',
+		label = 'My main debuffs', note = 'Like DoTs, the ones worth watching',
 		desc = 'Your debuffs the game says to keep an eye on, like DoTs. Leaves out crowd control.',
 		engineFilter = 'HARMFUL|PLAYER|!CROWD_CONTROL',
 		engineCandidates = { nameplateShowPersonal = true },
-		icon = C_Spell.GetSpellTexture(172),
 	},
 	{
-		id = 'keyDebuffs', polarity = 'HARMFUL', label = 'Major Debuffs',
+		id = 'keyDebuffs', polarity = 'HARMFUL',
+		label = 'Big debuffs', note = 'From anyone, like Mortal Strike',
 		desc = 'Big debuffs from anyone that the game shows to everyone. Leaves out crowd control.',
 		engineFilter = 'HARMFUL|!CROWD_CONTROL',
 		engineCandidates = { nameplateShowAll = true, nameplateShowPersonal = false },
-		icon = C_Spell.GetSpellTexture(12294),
 	},
 	{
-		id = 'bigDefensive', polarity = 'HELPFUL', label = 'Big Defensives',
+		id = 'bigDefensive', polarity = 'HELPFUL',
+		label = 'Big defensives', note = 'Major cooldowns, like Shield Wall',
 		desc = 'Major personal damage-reduction cooldowns.',
 		engineFilter = 'HELPFUL|BIG_DEFENSIVE',
-		icon = 132362,
 	},
 	{
-		id = 'externalDefensive', polarity = 'HELPFUL', label = 'External Defensives',
-		desc = 'Defensives cast on the unit by someone else.',
+		id = 'externalDefensive', polarity = 'HELPFUL',
+		label = 'Defensives from others', note = 'Like Pain Suppression',
+		desc = 'Defensives cast on them by someone else.',
 		engineFilter = 'HELPFUL|EXTERNAL_DEFENSIVE|!BIG_DEFENSIVE',
-		icon = 135936,
 	},
 	{
-		id = 'mineHelpful', polarity = 'HELPFUL', label = 'My Buffs',
-		desc = 'Buffs you applied.',
+		id = 'mineHelpful', polarity = 'HELPFUL',
+		label = 'All my buffs', note = 'Every buff you cast',
+		desc = 'Every buff you cast. Your healing buffs are in here too.',
 		engineFilter = 'HELPFUL|PLAYER',
-		icon = 135932,
 	},
 	{
-		id = 'important', polarity = 'HELPFUL', label = 'Important Buffs',
-		desc = 'Important buffs no other rule shows. The rules below it show important buffs first.',
+		id = 'important', polarity = 'HELPFUL',
+		label = 'Important buffs', note = 'Marked as important by Blizzard',
+		desc = 'Buffs Blizzard marks as important. They go first.',
 		engineFilter = 'HELPFUL|IMPORTANT',
 		sortFirst = 'ImportantOnly',
-		icon = C_Spell.GetSpellTexture(10060),
 	},
 	{
-		id = 'bossBuff', polarity = 'HELPFUL', label = 'Boss & Role Buffs',
+		id = 'bossBuff', polarity = 'HELPFUL',
+		label = 'Boss buffs', note = 'From the boss fight',
 		desc = 'Encounter buffs, plus the ones Blizzard flags for your role.',
 		engineCandidates = { isBossOrRoleAura = true },
-		icon = 237555,
 	},
 	{
-		id = 'stealable', polarity = 'HELPFUL', label = 'Stealable Buffs',
+		id = 'stealable', polarity = 'HELPFUL',
+		label = 'Stealable buffs', note = 'A mage can steal these',
 		desc = 'Buffs Blizzard marks as stealable, the ones a mage can take off an enemy.',
 		engineCandidates = { isStealable = true },
-		icon = C_Spell.GetSpellTexture(30449),
 	},
 	{
-		id = 'fromPlayers', polarity = 'HELPFUL', label = 'Buffs From Players',
-		desc = 'Buffs any player or their pet cast, like a friend\'s own buffs and procs. Leaves out NPC buffs.',
+		id = 'fromPlayers', polarity = 'HELPFUL',
+		label = 'Buffs from players', note = 'Never from monsters',
+		desc = 'Buffs any player or their pet cast, like their own buffs and procs. Yours are in here too.',
 		engineCandidates = { isFromPlayerOrPlayerPet = true },
-		icon = C_Spell.GetSpellTexture(21562),
 	},
 	{
-		id = 'canApply', polarity = 'HELPFUL', label = 'Buffs I Can Cast',
-		desc = 'Buffs you could put on the unit yourself.',
+		id = 'canApply', polarity = 'HELPFUL',
+		label = 'Buffs I can cast', note = 'No matter who cast them',
+		desc = 'Buffs you could cast on them yourself.',
 		engineCandidates = { canApplyAura = true },
-		icon = C_Spell.GetSpellTexture(1126),
 	},
 	{
-		id = 'mineRaidCombat', polarity = 'HELPFUL', label = 'My Healing Buffs',
+		id = 'mineRaidCombat', polarity = 'HELPFUL',
+		label = 'My healing buffs', note = 'HoTs and shields, no food or flasks',
 		desc = 'Buffs you cast that raid frames track (HoTs, externals, absorbs). Hides procs, food and flasks.',
 		engineFilter = 'HELPFUL|PLAYER|RAID_IN_COMBAT',
-		icon = 136041,
 	},
 	{
-		id = 'raidRelevant', polarity = 'HELPFUL', label = 'Raid-Relevant Buffs',
+		id = 'raidRelevant', polarity = 'HELPFUL',
+		label = 'Group buffs', note = 'The ones that matter in a group',
 		desc = 'Buffs that matter in group content; hides world-buff noise.',
 		engineFilter = 'HELPFUL|RAID',
-		icon = 135987,
 	},
 	{
-		id = 'allHarmful', polarity = 'HARMFUL', label = 'All Debuffs',
-		desc = 'Everything harmful not blacklisted.',
-		icon = 136207,
+		id = 'allHarmful', polarity = 'HARMFUL',
+		label = 'Everything else', note = 'Whatever fits none of these',
+		desc = 'Every debuff the others don\'t show. Blacklisted ones stay hidden.',
 	},
 	{
-		id = 'allHelpful', polarity = 'HELPFUL', label = 'All Buffs',
-		desc = 'Everything helpful not blacklisted.',
-		icon = 135938,
+		id = 'allHelpful', polarity = 'HELPFUL',
+		label = 'Everything else', note = 'Whatever fits none of these',
+		desc = 'Every buff the others don\'t show. Blacklisted ones stay hidden.',
 	},
 }
 
 AuraRules.BY_ID = {}
 for _, rule in ipairs(CATALOG) do AuraRules.BY_ID[rule.id] = rule end
+
+-- the switches in the settings go by this, and so do the icons. 'all' takes the rest, so it's always last
+local ORDERS = {
+	enemyDebuffs = {
+		'mineKeyDebuffs', 'mineHarmful', 'keyDebuffs', 'crowdControl', 'bossAura', 'npcHarmful',
+		'dispellable', 'groupDispellable', 'anyDispellable', 'priorityDebuff', 'raidFrameDebuffs', 'allHarmful',
+	},
+	enemyBuffs = {
+		'bossBuff', 'important', 'stealable', 'fromPlayers', 'mineRaidCombat', 'mineHelpful',
+		'bigDefensive', 'externalDefensive', 'canApply', 'raidRelevant', 'allHelpful',
+	},
+	playerDebuffs = {
+		'bossAura', 'npcHarmful', 'priorityDebuff', 'raidFrameDebuffs', 'dispellable', 'groupDispellable',
+		'anyDispellable', 'crowdControl', 'keyDebuffs', 'mineKeyDebuffs', 'mineHarmful', 'allHarmful',
+	},
+	playerBuffs = {
+		'mineRaidCombat', 'mineHelpful', 'bigDefensive', 'externalDefensive', 'important',
+		'raidRelevant', 'canApply', 'fromPlayers', 'bossBuff', 'allHelpful',
+	},
+	-- the group frames have four rows, so each one only gets what fits it
+	buffs = { 'mineRaidCombat', 'mineHelpful', 'important', 'fromPlayers', 'bossBuff', 'allHelpful' },
+	debuffs = {
+		'bossAura', 'npcHarmful', 'dispellable', 'groupDispellable', 'anyDispellable',
+		'priorityDebuff', 'raidFrameDebuffs', 'allHarmful',
+	},
+	bigDef = { 'bigDefensive', 'externalDefensive' },
+	crowdControl = { 'crowdControl' },
+}
+
+local ICONS = 'Interface\\Icons\\'
+-- made up auras for the previews, with every rule they fit. the ones with a member show in the party and raid picture
+AuraRules.EXAMPLES = {
+	HARMFUL = {
+		{ icon = ICONS .. 'ability_hunter_quickshot', fits = { 'mineKeyDebuffs', 'mineHarmful' } },
+		{ icon = ICONS .. 'ability_hunter_markedfordeath', fits = { 'mineHarmful' } },
+		{ icon = ICONS .. 'spell_frost_chainsofice', fits = { 'mineHarmful', 'crowdControl' } },
+		{ icon = ICONS .. 'ability_warrior_savageblow', fits = { 'keyDebuffs' } },
+		{
+			icon = ICONS .. 'achievement_boss_ragnaros', member = 1, words = 'A tank swap from the boss', stacks = 3,
+			fits = { 'bossAura', 'npcHarmful', 'priorityDebuff', 'raidFrameDebuffs' },
+		},
+		{ icon = ICONS .. 'spell_shadow_deathscream', member = 1, words = 'A small debuff from a monster', fits = { 'npcHarmful' } },
+		{
+			icon = ICONS .. 'ability_creature_poison_02', member = 2, words = 'A poison you can dispel', stacks = 2, dispel = 'Poison',
+			fits = { 'npcHarmful', 'dispellable', 'groupDispellable', 'anyDispellable', 'raidFrameDebuffs' },
+		},
+		{
+			icon = ICONS .. 'spell_shadow_curseofmannoroth', member = 3, words = 'A curse nobody here can dispel', dispel = 'Curse',
+			fits = { 'npcHarmful', 'anyDispellable' },
+		},
+		{ icon = ICONS .. 'ability_rogue_kidneyshot', member = 3, words = 'A stun from a monster', fits = { 'crowdControl', 'npcHarmful' } },
+		{ icon = ICONS .. 'ability_monk_sparring', member = 2, words = 'A debuff they put on themselves', fits = {} },
+	},
+	HELPFUL = {
+		{ icon = ICONS .. 'spell_arcane_arcane02', fits = { 'stealable' } },
+		{ icon = ICONS .. 'achievement_boss_ragnaros', member = 2, words = 'A buff from the boss fight', fits = { 'bossBuff' } },
+		{ icon = ICONS .. 'spell_holy_powerinfusion', member = 3, words = 'Power Infusion from a priest', fits = { 'important', 'fromPlayers' } },
+		{ icon = ICONS .. 'ability_warrior_shieldwall', member = 1, words = 'Shield Wall', fits = { 'bigDefensive', 'fromPlayers' } },
+		{ icon = ICONS .. 'spell_holy_painsupression', member = 3, words = 'Pain Suppression from a priest', fits = { 'externalDefensive', 'fromPlayers' } },
+		{
+			icon = ICONS .. 'spell_holy_renew', member = 1, words = 'Your Renew', stacks = 2,
+			fits = { 'mineRaidCombat', 'mineHelpful', 'canApply', 'fromPlayers' },
+		},
+		{
+			icon = ICONS .. 'spell_holy_wordfortitude', member = 2, words = 'Your Fortitude',
+			fits = { 'mineHelpful', 'canApply', 'raidRelevant', 'fromPlayers' },
+		},
+		{ icon = ICONS .. 'spell_misc_food', member = 2, words = 'Food', fits = { 'fromPlayers' } },
+		{ icon = ICONS .. 'ability_defend', member = 1, words = 'A buff from a monster', fits = {} },
+	},
+}
 
 AuraRules.UNIT_DEFAULTS = {
 	player = { buff = { 'mineRaidCombat' }, debuff = { 'allHarmful' } },
@@ -186,28 +257,70 @@ function AuraRules.DropSortRules(rules)
 	if not next(hidden) then rules.hidden = nil end
 end
 
-function AuraRules.DropdownItems(polarity, withoutSorts)
-	local items = {}
-	for _, rule in ipairs(CATALOG) do
-		if rule.polarity == polarity and not (withoutSorts and rule.sortFirst) then
-			items[#items + 1] = { value = rule.id, text = rule.label, tip = rule.desc }
+function AuraRules.Description(id)
+	return AuraRules.BY_ID[id].desc
+end
+
+local function TakesRest(id)
+	return id == 'allHarmful' or id == 'allHelpful'
+end
+
+-- somebody can still have one on that we don't offer here anymore
+function AuraRules.Kinds(row, rules)
+	local kinds = CopyTable(ORDERS[row])
+	for _, id in ipairs(rules) do
+		if AuraRules.BY_ID[id] and not tContains(kinds, id) then
+			local isLast = TakesRest(kinds[#kinds])
+			table.insert(kinds, isLast and #kinds or #kinds + 1, id)
 		end
 	end
-	return items
+	return kinds
 end
 
--- saved lists can still have rules in them that are gone by now
-function AuraRules.Label(id)
-	local rule = AuraRules.BY_ID[id]
-	return rule and rule.label or id
+function AuraRules.IsShown(rules, id)
+	return tContains(rules, id) and not (rules.hidden and rules.hidden[id])
 end
 
-function AuraRules.Icon(id)
-	local rule = AuraRules.BY_ID[id]
-	return rule and rule.icon or 134400
+-- old lists can have rules that keep their auras hidden from the rest
+function AuraRules.KeepsHidden(rules, id)
+	return rules.hidden ~= nil and rules.hidden[id] == true and not AuraRules.BY_ID[id].sortFirst
 end
 
-function AuraRules.Description(id)
-	local rule = AuraRules.BY_ID[id]
-	return rule and rule.desc
+function AuraRules.SetShown(rules, id, shown, kinds)
+	if rules.hidden then
+		rules.hidden[id] = nil
+		if not next(rules.hidden) then rules.hidden = nil end
+	end
+	if not shown then return tDeleteItem(rules, id) end
+	if tContains(rules, id) then return end
+
+	local places = tInvert(kinds)
+	local index = 1
+	while rules[index] and (places[rules[index]] or 0) < places[id] do index = index + 1 end
+	table.insert(rules, index, id)
+end
+
+local function Fits(example, id)
+	return TakesRest(id) or tContains(example.fits, id)
+end
+
+-- same as the engine does it: the first rule that fits decides. taken is what another row already shows
+function AuraRules.Examples(polarity, rules, taken)
+	local examples, decided = {}, {}
+	for _, example in ipairs(AuraRules.EXAMPLES[polarity]) do
+		for _, id in ipairs(taken or {}) do
+			if AuraRules.IsShown(taken, id) and Fits(example, id) then decided[example] = true end
+		end
+	end
+
+	for _, id in ipairs(rules) do
+		local shown = AuraRules.IsShown(rules, id)
+		for _, example in ipairs(AuraRules.EXAMPLES[polarity]) do
+			if not decided[example] and Fits(example, id) and (shown or AuraRules.KeepsHidden(rules, id)) then
+				decided[example] = true
+				if shown then table.insert(examples, example) end
+			end
+		end
+	end
+	return examples
 end

@@ -6,20 +6,13 @@ local Scale = Pixel.Scale
 
 local ICON_CROP = 0.08
 
-local SAMPLES = {
-	buffs = { { spell = 21562, stack = 3 }, { spell = 1459 }, { spell = 6673, stack = 2 } },
-	debuffs = { { spell = 589, dispel = 'Magic' }, { spell = 980, dispel = 'Curse', stack = 4 }, { spell = 703, dispel = 'Poison' } },
-	bigDef = { { spell = 642 } },
-	crowdControl = { { spell = 5782, dispel = 'Magic' }, { spell = 118, dispel = 'Magic' } },
-}
-
 local active = {}
 
 local function EachSectionChild(section, Visit)
 	if section == 'party' then GroupFrames.EachPartyChild(Visit) else GroupFrames.EachRaidChild(Visit) end
 end
 
-local function CreateIcon(holder)
+function GroupFrames.CreateExampleIcon(holder)
 	local icon = CreateFrame('Frame', nil, holder)
 	Pixel.SetTemplate(icon, 0, 0, 0, 1, 0, 0, 0, 1, 1)
 	local edge = Pixel.PixelSize(1)
@@ -31,24 +24,25 @@ local function CreateIcon(holder)
 	return icon
 end
 
-local function SetSample(icon, sample, auras)
-	icon.texture:SetTexture(C_Spell.GetSpellTexture(sample.spell))
+local function SetExample(icon, example, auras)
+	icon.example = example
+	icon.texture:SetTexture(example.icon)
 	local red, green, blue = 0, 0, 0
-	if sample.dispel then red, green, blue = BUI.AuraEngine.DispelColorRGB(sample.dispel) end
+	if example.dispel then red, green, blue = BUI.AuraEngine.DispelColorRGB(example.dispel) end
 	Pixel.SetBorderColor(icon, red, green, blue, 1)
 
-	icon.count:SetShown(sample.stack ~= nil)
-	if not sample.stack then return end
+	icon.count:SetShown(example.stacks ~= nil)
+	if not example.stacks then return end
 	local anchor = BUI.AuraEngine.StackAnchors[auras.stackPos]
 	Pixel.ApplyFont(icon.count, auras.stackSize, STANDARD_TEXT_FONT, 'OUTLINE')
 	icon.count:ClearAllPoints()
 	icon.count:SetPoint(anchor[1], icon, anchor[1], anchor[2] + auras.stackOffsetX, anchor[3] + auras.stackOffsetY)
-	icon.count:SetText(sample.stack)
+	icon.count:SetText(example.stacks)
 end
 
-local function LayoutIcons(holder, kind, auras)
+local function LayoutIcons(holder, auras, examples, count)
 	local size, gap, rowGap = Scale(auras.size), Scale(auras.spacing), Scale(auras.rowSpacing)
-	local count, perRow = math.max(1, auras.max), math.max(1, auras.perRow)
+	local perRow = math.max(1, auras.perRow)
 	local growX, growY = GroupFrames.ResolveGrowth(auras.anchorPoint, auras.growDirection)
 	local corner = (growY == 'UP' and 'BOTTOM' or 'TOP') .. (growX == 'RIGHT' and 'LEFT' or 'RIGHT')
 	local stepX = (size + gap) * (growX == 'RIGHT' and 1 or -1)
@@ -56,16 +50,15 @@ local function LayoutIcons(holder, kind, auras)
 	local columns, rows = math.min(count, perRow), math.ceil(count / perRow)
 	holder:SetSize(columns * (size + gap) - gap, rows * (size + rowGap) - rowGap)
 
-	local samples = SAMPLES[kind]
 	for index = 1, math.max(count, #holder.icons) do
-		local icon = holder.icons[index] or CreateIcon(holder)
+		local icon = holder.icons[index] or GroupFrames.CreateExampleIcon(holder)
 		holder.icons[index] = icon
 		icon:SetShown(index <= count)
 		if index <= count then
 			icon:SetSize(size, size)
 			icon:ClearAllPoints()
 			icon:SetPoint(corner, holder, corner, (index - 1) % perRow * stepX, math.floor((index - 1) / perRow) * stepY)
-			SetSample(icon, samples[(index - 1) % #samples + 1], auras)
+			SetExample(icon, examples[(index - 1) % #examples + 1], auras)
 		end
 	end
 end
@@ -79,19 +72,23 @@ local function CreateHolder(child, kind)
 	return holder
 end
 
-local function ShowSamples(child, kind, auras)
+-- with a count over what there is they repeat
+function GroupFrames.ShowExamples(child, kind, auras, examples, count)
 	local holder = child.auraSamples[kind] or CreateHolder(child, kind)
+	if #examples == 0 then return holder:Hide() end
+
 	holder:ClearAllPoints()
 	holder:SetPoint(auras.anchorPoint, child, auras.relativePoint, Scale(auras.offsetX), Scale(auras.offsetY))
-	LayoutIcons(holder, kind, auras)
+	LayoutIcons(holder, auras, examples, count)
 	holder:Show()
 end
 
 local function PaintSection(section, kind, enabled)
-	local auras = GroupFrames.GetDB()[section][kind]
+	local settings = GroupFrames.GetDB()[section]
+	local auras, examples = settings[kind], GroupFrames.Examples(settings, kind)
 	EachSectionChild(section, function(child)
 		if enabled then
-			ShowSamples(child, kind, auras)
+			GroupFrames.ShowExamples(child, kind, auras, examples, math.max(1, auras.max))
 		elseif child.auraSamples[kind] then
 			child.auraSamples[kind]:Hide()
 		end
