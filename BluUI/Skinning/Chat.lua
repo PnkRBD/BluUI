@@ -8,6 +8,7 @@ local GLOBAL_OPTION = BUI.C.GLOBAL_OPTION
 local SELECTED, MUTED, IDLE = Skin.SELECTED_COLOR, Skin.MUTED_COLOR, Skin.GLYPH_IDLE
 
 local BUTTON = { size = 22, icon = 12, lock = 14, hover = { 1, 1, 1, 0.12 } }
+local COLUMN = { width = 18, pad = 2, line = 0.1, shade = 0.22 }
 local TABS = { strata = 'MEDIUM', lift = 10, textPad = 4, lineHeight = 2, linePad = 3 }
 local GUTTER, SIZER = 10, 16
 local MAX_HISTORY = 64
@@ -28,8 +29,17 @@ local BUTTON_SPOTS = {
 	{ value = 'TABS', text = 'In the tab line' },
 	{ value = 'RIGHT', text = 'Right side' },
 	{ value = 'LEFT', text = 'Left side' },
-	{ value = 'TOP', text = 'Above' },
-	{ value = 'BOTTOM', text = 'Below' },
+}
+-- in the order they sit, the ones with a frame are Blizzard's
+local CHAT_BUTTONS = {
+	{ key = 'settings', label = 'Settings', glyph = 'cog' },
+	{ key = 'copy', label = 'Copy chat', glyph = 'copy' },
+	{ key = 'lock', label = 'Lock', glyph = 'lock' },
+	{ key = 'menu', label = 'Chat menu', glyph = 'more', frame = 'ChatFrameMenuButton' },
+	{ key = 'friends', label = 'Friends', glyph = 'profile', frame = 'QuickJoinToastButton' },
+	{ key = 'channels', label = 'Channels', atlas = 'chatframe-button-icon-voicechat', frame = 'ChatFrameChannelButton' },
+	{ key = 'deafen', label = 'Deafen', atlas = 'chatframe-button-icon-speaker-on', frame = 'ChatFrameToggleVoiceDeafenButton', needsVoice = true },
+	{ key = 'mute', label = 'Mute', atlas = 'chatframe-button-icon-mic-on', frame = 'ChatFrameToggleVoiceMuteButton', needsVoice = true },
 }
 local TAB_STYLES = {
 	{ value = 'UNDERLINE', text = 'Underline' },
@@ -51,14 +61,6 @@ local EDIT_BOX_EDGES = {
 	INSIDE_TOP = { 'TOP', 'TOP' },
 	INSIDE_BOTTOM = { 'BOTTOM', 'BOTTOM' },
 }
--- same for the buttons, then which way they stand off
-local BUTTON_EDGES = {
-	RIGHT = { 'TOPLEFT', 'TOPRIGHT', 1, 0 },
-	LEFT = { 'TOPRIGHT', 'TOPLEFT', -1, 0 },
-	TOP = { 'BOTTOMRIGHT', 'TOPRIGHT', 0, 1 },
-	BOTTOM = { 'TOPRIGHT', 'BOTTOMRIGHT', 0, -1 },
-}
-local OPPOSITE = { RIGHT = 'LEFT', LEFT = 'RIGHT', TOP = 'BOTTOM', BOTTOM = 'TOP' }
 local OLD_EDIT_BOX_NAMES = { ABOVE = 'TOP', BELOW = 'BOTTOM' }
 
 local SHORT_CHANNELS = { LookingForGroup = 'LFG', LocalDefense = 'Defense', General = 'Gen', Services = 'Svc' }
@@ -89,6 +91,8 @@ local FRIENDS_ART = {
 local panel, buttonBar, mover, sizer, copyWindow
 local frames, tabs = {}, {}
 local dressed = {}
+-- what the buttons take from the text when they're on a side
+local column = { spot = 'TABS', room = 0 }
 local isPlacing, isChatHidden, isConflicted, tabsMoved = false, false, false, false
 local shownBefore = {}
 local fader = CreateFrame('Frame')
@@ -151,12 +155,9 @@ local function TabOf(chat)
 	return _G[chat:GetName() .. 'Tab']
 end
 
-local function SocialButtons()
-	return { ChatFrameMenuButton, QuickJoinToastButton }
-end
-
-local function VoiceButtons()
-	return { ChatFrameChannelButton, ChatFrameToggleVoiceDeafenButton, ChatFrameToggleVoiceMuteButton }
+-- a chat you pulled out has no buttons in it
+local function ColumnRoom(chat, spot)
+	return chat.isDocked and column.spot == spot and column.room or 0
 end
 
 local function HideTexture(texture)
@@ -304,7 +305,7 @@ end
 -- the tabs stop where the buttons start
 local function PlaceDockEnd()
 	local settings, room = Settings(), 0
-	if settings.buttonSpot == 'TABS' and buttonBar then
+	if settings.buttonSpot == 'TABS' and buttonBar and buttonBar:IsShown() then
 		room = math.max(buttonBar:GetWidth() + TabLineInset() - settings.insetX - GUTTER + 4, 0)
 	end
 	GeneralDockManager:SetPoint('BOTTOMRIGHT', ChatFrame1, 'TOPRIGHT', -room, 0)
@@ -357,7 +358,7 @@ local function RegisterUrlLinks()
 	end)
 end
 
-local DecorateMessage
+local DecorateMessage, DecorateText
 do
 	local function ColorCode(color)
 		return '|cff' .. BUI.Hex(unpack(color))
@@ -418,7 +419,7 @@ do
 		return not format:gsub('%%[aAbBcCdDeHIjMmnpRrSTtUuVWwXxYyZz%%]', ''):find('%', 1, true)
 	end
 
-	local function DecorateText(text)
+	function DecorateText(text)
 		local settings = Settings()
 		text = ShortenChannels(text)
 		if settings.urlCopy then text = LinkUrls(text) end
@@ -989,30 +990,17 @@ local function SkinTab(tab, chat)
 	LiftFrame(tab, GeneralDockManager:GetFrameLevel() + 3)
 end
 
--- the other side when there's no room on the one you picked
-local function ButtonSpot()
-	local spot = Settings().buttonSpot
-	if spot == 'TABS' or not panel:GetLeft() then return spot end
-	local needed = BUTTON.size + BUI.Pixel.PixelSize(1)
-	local room = {
-		LEFT = panel:GetLeft(), RIGHT = UIParent:GetRight() - panel:GetRight(),
-		BOTTOM = panel:GetBottom(), TOP = UIParent:GetTop() - panel:GetTop(),
-	}
-	local other = OPPOSITE[spot]
-	return room[spot] < needed and room[other] >= needed and other or spot
-end
-
 local function PlaceEditBox(chat)
 	local settings, editBox, spot = Settings(), chat.editBox, EditBoxSpot()
 	local edge, chatEdge = unpack(EDIT_BOX_EDGES[spot])
-	local y = 0
+	local left, right, y = -settings.insetX, settings.insetX, 0
 	if spot == 'TOP' then y = settings.insetTop end
 	if spot == 'BOTTOM' then y = -settings.insetBottom end
-	-- past the buttons when both are on the same side
-	if spot == ButtonSpot() then y = y + (spot == 'TOP' and 1 or -1) * (BUTTON.size + BUI.Pixel.PixelSize(1)) end
+	-- inside it stops at the buttons
+	if edge == chatEdge then left, right = left + ColumnRoom(chat, 'LEFT'), right - ColumnRoom(chat, 'RIGHT') end
 	editBox:ClearAllPoints()
-	editBox:SetPoint(edge .. 'LEFT', chat, chatEdge .. 'LEFT', -settings.insetX, y)
-	editBox:SetPoint(edge .. 'RIGHT', chat, chatEdge .. 'RIGHT', settings.insetX, y)
+	editBox:SetPoint(edge .. 'LEFT', chat, chatEdge .. 'LEFT', left, y)
+	editBox:SetPoint(edge .. 'RIGHT', chat, chatEdge .. 'RIGHT', right, y)
 	editBox:SetHeight(settings.editboxHeight)
 	editBox:SetClampedToScreen(true)
 end
@@ -1057,20 +1045,25 @@ local function SkinEditBox(chat)
 	editBox:HookScript('OnEditFocusLost', function() editBox:SetBackdropBorderColor(BorderColor()) end)
 end
 
+local function PlaceStrip(box)
+	local strip, edge = box.strip, Settings().borderThickness
+	strip:ClearAllPoints()
+	strip:SetPoint('TOPLEFT', box, 'TOPLEFT', edge, -edge)
+	strip:SetPoint('TOPRIGHT', box, 'TOPRIGHT', -edge, -edge)
+	strip:SetHeight(Settings().insetTop)
+end
+
 local function PlacePanel()
-	local settings, edge = Settings(), Settings().borderThickness
+	local settings = Settings()
 	KeepOffTheWall()
 	panel:ClearAllPoints()
 	panel:SetPoint('BOTTOMLEFT', ChatFrame1, 'BOTTOMLEFT', -settings.insetX, -settings.insetBottom)
 	panel:SetPoint('TOPRIGHT', ChatFrame1, 'TOPRIGHT', settings.insetX + GUTTER, settings.insetTop)
-	panel.strip:ClearAllPoints()
-	panel.strip:SetPoint('TOPLEFT', panel, 'TOPLEFT', edge, -edge)
-	panel.strip:SetPoint('TOPRIGHT', panel, 'TOPRIGHT', -edge, -edge)
-	panel.strip:SetHeight(settings.insetTop)
+	PlaceStrip(panel)
 end
 
-local function PaintPanel()
-	local settings, square = Settings(), panel.square
+local function PaintSquare(square)
+	local settings = Settings()
 	local red, green, blue, alpha = PanelColor()
 	local texture = settings.bgTexture ~= 'SOLID' and SharedMedia:Fetch('statusbar', settings.bgTexture)
 	if texture then
@@ -1088,15 +1081,53 @@ local function PaintPanel()
 	square.right:SetWidth(settings.borderThickness)
 end
 
-local function PlaceButtonBar()
-	local spot = ButtonSpot()
-	buttonBar:ClearAllPoints()
-	if spot == 'TABS' then
+local function AddColumnArt(bar)
+	bar.shade = bar:CreateTexture(nil, 'BACKGROUND')
+	bar.shade:SetAllPoints()
+	bar.shade:SetColorTexture(0, 0, 0, COLUMN.shade)
+	bar.line = bar:CreateTexture(nil, 'BORDER')
+	bar.line:SetColorTexture(1, 1, 1, COLUMN.line)
+end
+
+local PlaceButtons
+do
+	-- from the tab line all the way down, with a line on the side of the text
+	local function PlaceColumn(bar, box, buttons, step)
+		local spot, edge = Settings().buttonSpot, Settings().borderThickness
+		local textSide = spot == 'RIGHT' and 'LEFT' or 'RIGHT'
+		bar:SetPoint('TOP' .. spot, box.strip, 'BOTTOM' .. spot)
+		bar:SetPoint('BOTTOM' .. spot, box, 'BOTTOM' .. spot, spot == 'RIGHT' and -edge or edge, edge)
+		bar:SetWidth(COLUMN.width)
+		bar.line:ClearAllPoints()
+		bar.line:SetPoint('TOP' .. textSide)
+		bar.line:SetPoint('BOTTOM' .. textSide)
+		bar.line:SetWidth(BUI.Pixel.PixelSize(1))
+		for index, button in ipairs(buttons) do button:SetPoint('TOP', 0, -COLUMN.pad - (index - 1) * step) end
+	end
+
+	local function PlaceRow(bar, box, buttons, step)
 		local top = math.floor((Settings().insetTop - BUTTON.size) / 2)
-		buttonBar:SetPoint('TOPRIGHT', panel, 'TOPRIGHT', -TabLineInset(), -top)
-	else
-		local gap, point, panelPoint, x, y = BUI.Pixel.PixelSize(1), unpack(BUTTON_EDGES[spot])
-		buttonBar:SetPoint(point, panel, panelPoint, x * gap, y * gap)
+		bar:SetPoint('TOPRIGHT', box, 'TOPRIGHT', -TabLineInset(), -top)
+		bar:SetSize((#buttons - 1) * step + BUTTON.size, BUTTON.size)
+		for index, button in ipairs(buttons) do button:SetPoint('TOPLEFT', (index - 1) * step, 0) end
+	end
+
+	-- box is the panel, or the small one on the settings page
+	function PlaceButtons(bar, box, buttons)
+		bar:SetShown(#buttons > 0)
+		if #buttons == 0 then return end
+
+		local isColumn = Settings().buttonSpot ~= 'TABS'
+		local Place = isColumn and PlaceColumn or PlaceRow
+		local size = isColumn and COLUMN.width or BUTTON.size
+		bar.shade:SetShown(isColumn)
+		bar.line:SetShown(isColumn)
+		bar:ClearAllPoints()
+		for _, button in ipairs(buttons) do
+			button:ClearAllPoints()
+			button:SetSize(size, size)
+		end
+		Place(bar, box, buttons, size + BUI.Pixel.PixelSize(1))
 	end
 end
 
@@ -1110,7 +1141,6 @@ end
 local function StopDrag()
 	ChatFrame1:StopMovingOrSizing()
 	SaveGeometry()
-	PlaceButtonBar()
 end
 
 local function UpdateMover()
@@ -1213,8 +1243,6 @@ end
 
 local function BarButton(name, tip, onClick)
 	local button = CreateFrame('Button', nil, buttonBar)
-	button:SetFrameStrata('MEDIUM')
-	button:SetSize(BUTTON.size, BUTTON.size)
 	AddLight(button)
 	button.tip = tip
 	button.icon = button:CreateTexture(nil, 'ARTWORK')
@@ -1255,9 +1283,10 @@ end
 
 local function BuildButtonBar()
 	buttonBar = CreateFrame('Frame', nil, panel)
-	buttonBar:SetSize(BUTTON.size, BUTTON.size)
-	buttonBar:SetClampedToScreen(true)
-	buttonBar.cog = BarButton('cog', 'Chat settings', OpenSettings)
+	-- the chat would get the clicks otherwise
+	buttonBar:SetFrameStrata('MEDIUM')
+	AddColumnArt(buttonBar)
+	buttonBar.settings = BarButton('cog', 'Chat settings', OpenSettings)
 	buttonBar.copy = BarButton('copy', 'Copy chat', ToggleCopyWindow)
 	buttonBar.lock = BarButton('lock', nil, ToggleLock)
 	-- the meter's pictures have some air around them
@@ -1271,7 +1300,7 @@ local function BuildPanel()
 	panel:SetFrameLevel(math.max(0, ChatFrame1:GetFrameLevel() - 1))
 	panel.square = BUILib.Skin.SquarePanel(panel, { bg = { PanelColor() }, border = { BorderColor() } })
 	panel.strip = panel:CreateTexture(nil, 'BORDER')
-	panel.strip:SetColorTexture(0, 0, 0, 0.22)
+	panel.strip:SetColorTexture(0, 0, 0, COLUMN.shade)
 	PlacePanel()
 	C_Timer.After(0, BUI.Datatext.Apply)
 	BuildButtonBar()
@@ -1280,145 +1309,185 @@ local function BuildPanel()
 	RegisterUrlLinks()
 end
 
-local function SetArtAlpha(button, alpha)
-	for _, getter in ipairs(STATE_ART) do
-		local texture = button[getter](button)
-		if texture then texture:SetAlpha(alpha) end
-	end
+local function PlaceScrollBar(chat)
+	local settings, bar = Settings(), chat._buiSB
+	local inset = settings.borderThickness + 2
+	local x = settings.insetX + GUTTER - inset - 2 - ColumnRoom(chat, 'RIGHT')
+	bar:ClearAllPoints()
+	bar:SetPoint('TOP', chat, 'TOPRIGHT', x, -inset)
+	bar:SetPoint('BOTTOM', chat, 'BOTTOMRIGHT', x, inset - settings.insetBottom)
 end
 
-local function AddGlyph(button, name)
-	button._buiGlyph = button._buiGlyph or button:CreateTexture(nil, 'OVERLAY')
-	PlaceGlyph(button._buiGlyph, name)
-	button._buiGlyph:Show()
+local function FitToColumn(chat)
+	chat:MarkLayoutDirty()
+	PlaceScrollBar(chat)
+	PlaceEditBox(chat)
 end
 
-local function SkinVoiceButton(button)
-	SetArtAlpha(button, 0)
-	button.Icon:SetDesaturated(true)
-	button.Icon:SetSize(BUTTON.icon, BUTTON.icon)
-	if button._buiVoiceHook then return end
-	button._buiVoiceHook = true
-	local function HideHighlight()
-		local highlight = dressed[button] and button:GetHighlightTexture()
-		if highlight then highlight:SetAlpha(0) end
-	end
-	Hook(button, 'SetHighlight', HideHighlight)
-	Hook(button, 'UpdateHighlight', HideHighlight)
-end
-
-local function SkinFriendsButton(button)
-	for key in pairs(FRIENDS_ART) do
-		local texture = button[key]
-		texture:SetTexture(nil)
-		if not texture._buiBlankHook then
-			texture._buiBlankHook = true
-			Hook(texture, 'SetAtlas', function()
-				if dressed[button] then texture:SetTexture(nil) end
-			end)
+local ReleaseButton
+do
+	local function SetArtAlpha(button, alpha)
+		for _, getter in ipairs(STATE_ART) do
+			local texture = button[getter](button)
+			if texture then texture:SetAlpha(alpha) end
 		end
 	end
-	button.FriendCount:Hide()
-	button.QueueCount:Hide()
-	AddGlyph(button, 'profile')
-end
 
-local function SkinButton(button)
-	if button == ChatFrameMenuButton then
+	local function AddGlyph(button, name)
+		button._buiGlyph = button._buiGlyph or button:CreateTexture(nil, 'OVERLAY')
+		PlaceGlyph(button._buiGlyph, name)
+		button._buiGlyph:Show()
+	end
+
+	local function SkinVoiceButton(button)
 		SetArtAlpha(button, 0)
-		AddGlyph(button, 'more')
-	elseif button == QuickJoinToastButton then
-		SkinFriendsButton(button)
-	else
-		SkinVoiceButton(button)
+		button.Icon:SetDesaturated(true)
+		button.Icon:SetSize(BUTTON.icon, BUTTON.icon)
+		if button._buiVoiceHook then return end
+		button._buiVoiceHook = true
+		local function HideHighlight()
+			local highlight = dressed[button] and button:GetHighlightTexture()
+			if highlight then highlight:SetAlpha(0) end
+		end
+		Hook(button, 'SetHighlight', HideHighlight)
+		Hook(button, 'UpdateHighlight', HideHighlight)
 	end
-end
 
-local function HookButton(button)
-	if button._buiBarHook then return end
-	button._buiBarHook = true
-	-- the only one Blizzard gives no tooltip
-	local tip = button == ChatFrameMenuButton and 'Chat menu'
-	button:HookScript('OnEnter', function()
+	local function SkinFriendsButton(button)
+		for key in pairs(FRIENDS_ART) do
+			local texture = button[key]
+			texture:SetTexture(nil)
+			if not texture._buiBlankHook then
+				texture._buiBlankHook = true
+				Hook(texture, 'SetAtlas', function()
+					if dressed[button] then texture:SetTexture(nil) end
+				end)
+			end
+		end
+		button.FriendCount:Hide()
+		button.QueueCount:Hide()
+		AddGlyph(button, 'profile')
+	end
+
+	local function SkinButton(button)
+		if button == ChatFrameMenuButton then
+			SetArtAlpha(button, 0)
+			AddGlyph(button, 'more')
+		elseif button == QuickJoinToastButton then
+			SkinFriendsButton(button)
+		else
+			SkinVoiceButton(button)
+		end
+	end
+
+	local function HookButton(button)
+		if button._buiBarHook then return end
+		button._buiBarHook = true
+		-- the only one Blizzard gives no tooltip
+		local tip = button == ChatFrameMenuButton and 'Chat menu'
+		button:HookScript('OnEnter', function()
+			if not dressed[button] then return end
+			LightButton(button, true)
+			if tip then ShowButtonTip(button, tip) end
+			WakeChat()
+		end)
+		button:HookScript('OnLeave', function()
+			if not dressed[button] then return end
+			LightButton(button, false)
+			if tip then GameTooltip:Hide() end
+		end)
+		button:HookScript('OnShow', LayoutButtonsLater)
+		button:HookScript('OnHide', LayoutButtonsLater)
+	end
+
+	local function AdoptButton(button)
+		button._buiOrigParent = button._buiOrigParent or button:GetParent()
+		button:SetParent(buttonBar)
+		button:SetFrameLevel(buttonBar:GetFrameLevel() + 1)
+		if button.UpdateVisibleState then button:UpdateVisibleState() end
+		if dressed[button] then return end
+		dressed[button] = true
+		AddLight(button)
+		SkinButton(button)
+		HookButton(button)
+	end
+
+	function ReleaseButton(button)
 		if not dressed[button] then return end
-		LightButton(button, true)
-		if tip then ShowButtonTip(button, tip) end
-		WakeChat()
-	end)
-	button:HookScript('OnLeave', function()
-		if not dressed[button] then return end
+		dressed[button] = nil
 		LightButton(button, false)
-		if tip then GameTooltip:Hide() end
-	end)
-	button:HookScript('OnShow', LayoutButtonsLater)
-	button:HookScript('OnHide', LayoutButtonsLater)
-end
-
-local function AdoptButton(button)
-	button._buiOrigParent = button._buiOrigParent or button:GetParent()
-	button:SetParent(buttonBar)
-	button:SetFrameLevel(buttonBar:GetFrameLevel() + 1)
-	button:SetSize(BUTTON.size, BUTTON.size)
-	if button.UpdateVisibleState then button:UpdateVisibleState() end
-	if dressed[button] then return end
-	dressed[button] = true
-	AddLight(button)
-	SkinButton(button)
-	HookButton(button)
-end
-
-local function ReleaseButton(button)
-	if not dressed[button] then return end
-	dressed[button] = nil
-	LightButton(button, false)
-	SetArtAlpha(button, 1)
-	if button._buiGlyph then button._buiGlyph:Hide() end
-	if button == QuickJoinToastButton then
-		for key, atlas in pairs(FRIENDS_ART) do button[key]:SetAtlas(atlas) end
-		button.FriendCount:Show()
-		button.QueueCount:Show()
-	elseif button ~= ChatFrameMenuButton then
-		button.Icon:SetDesaturated(false)
-		button.Icon:SetSize(button.fixedIconWidth, button.fixedIconHeight)
+		SetArtAlpha(button, 1)
+		if button._buiGlyph then button._buiGlyph:Hide() end
+		if button == QuickJoinToastButton then
+			for key, atlas in pairs(FRIENDS_ART) do button[key]:SetAtlas(atlas) end
+			button.FriendCount:Show()
+			button.QueueCount:Show()
+		elseif button ~= ChatFrameMenuButton then
+			button.Icon:SetDesaturated(false)
+			button.Icon:SetSize(button.fixedIconWidth, button.fixedIconHeight)
+		end
+		button:SetParent(button._buiOrigParent)
+		button._buiOrigParent = nil
 	end
-	button:SetParent(button._buiOrigParent)
-	button._buiOrigParent = nil
-end
 
-function LayoutButtons()
-	if not Enabled() or not panel then return end
-	local settings = Settings()
-	buttonBar:SetShown(not settings.chatHidden)
-	buttonBar.copy:SetShown(settings.showCopyButton)
-
-	local adopted = {}
-	if not settings.hideVoiceButtons then tAppendAll(adopted, VoiceButtons()) end
-	if not settings.hideButtons then tAppendAll(adopted, SocialButtons()) end
-	for _, button in ipairs(adopted) do AdoptButton(button) end
-
-	local buttons = { buttonBar.cog, buttonBar.copy, buttonBar.lock }
-	local gap, offset = BUI.Pixel.PixelSize(1), 0
-	local isColumn = settings.buttonSpot == 'LEFT' or settings.buttonSpot == 'RIGHT'
-	tAppendAll(buttons, adopted)
-	for _, button in ipairs(buttons) do
-		button:ClearAllPoints()
-		button:SetPoint('TOPLEFT', buttonBar, 'TOPLEFT', isColumn and 0 or offset, isColumn and -offset or 0)
-		if button:IsShown() then offset = offset + BUTTON.size + gap end
+	-- Deafen and Mute only show while you're in voice chat
+	local function ShownButtons()
+		local shown, wanted = {}, Settings().buttons
+		for _, spec in ipairs(CHAT_BUTTONS) do
+			local button, isWanted = spec.frame and _G[spec.frame] or buttonBar[spec.key], wanted[spec.key]
+			if not spec.frame then
+				button:SetShown(isWanted)
+			elseif isWanted then
+				AdoptButton(button)
+			end
+			if isWanted and button:IsShown() then table.insert(shown, button) end
+		end
+		return shown
 	end
-	local length = offset - gap
-	buttonBar:SetSize(isColumn and BUTTON.size or length, isColumn and length or BUTTON.size)
-	PlaceButtonBar()
-	PlaceDockEnd()
+
+	local function SetColumn(spot, room)
+		if column.spot == spot and column.room == room then return end
+		column.spot, column.room = spot, room
+		for _, chat in ipairs(frames) do FitToColumn(chat) end
+	end
+
+	function LayoutButtons()
+		if not Enabled() or not panel then return end
+		local settings, buttons = Settings(), ShownButtons()
+		local hasColumn = settings.buttonSpot ~= 'TABS' and #buttons > 0
+		PlaceButtons(buttonBar, panel, buttons)
+		if settings.chatHidden then buttonBar:Hide() end
+		PlaceDockEnd()
+		SetColumn(settings.buttonSpot, hasColumn and COLUMN.width + settings.borderThickness or 0)
+	end
 end
 
 local function LineWidth(chat)
 	local _, fontSize = chat:GetFont()
-	return chat:GetWidth() - math.floor(fontSize / 2)
+	return chat:GetWidth() - math.floor(fontSize / 2) - ColumnRoom(chat, 'LEFT') - ColumnRoom(chat, 'RIGHT')
 end
 
-local function NarrowLines(chat)
-	local width = LineWidth(chat)
-	for _, line in ipairs(chat.visibleLines) do line:SetWidth(width) end
+local FitLines
+do
+	-- the bar with the filters goes over the top of the combat log
+	local function FitLogFilters(chat)
+		local bar = CombatLogQuickButtonFrame_Custom
+		if not bar then return end
+		bar:SetPoint('BOTTOMLEFT', chat, 'TOPLEFT', ColumnRoom(chat, 'LEFT'), 3)
+		bar:SetPoint('BOTTOMRIGHT', chat, 'TOPRIGHT', chat.ScrollBar:GetWidth() - ColumnRoom(chat, 'RIGHT'), 3)
+	end
+
+	function FitLines(chat)
+		local width, left = LineWidth(chat), ColumnRoom(chat, 'LEFT')
+		local first = chat.visibleLines[1]
+		for _, line in ipairs(chat.visibleLines) do line:SetWidth(width) end
+		-- the others hang on the first one
+		if first and left > 0 then
+			local point = first:GetPoint(1)
+			first:SetPoint(point, chat, point, left, 0)
+		end
+		if chat == ChatFrame2 then FitLogFilters(chat) end
+	end
 end
 
 local function Ruler(chat)
@@ -1504,15 +1573,6 @@ local function AddMouse(chat)
 	chat:HookScript('OnHyperlinkLeave', GameTooltip_Hide)
 end
 
-local function PlaceScrollBar(chat)
-	local settings, bar = Settings(), chat._buiSB
-	local inset = settings.borderThickness + 2
-	local x = settings.insetX + GUTTER - inset - 2
-	bar:ClearAllPoints()
-	bar:SetPoint('TOP', chat, 'TOPRIGHT', x, -inset)
-	bar:SetPoint('BOTTOM', chat, 'BOTTOMRIGHT', x, inset - settings.insetBottom)
-end
-
 local function AddScrollBar(chat)
 	local lastOffset, lastCount, lastHeight
 	local bar = ScrollBar(chat, {
@@ -1553,7 +1613,7 @@ local function BuildChatFrame(chat)
 	table.insert(frames, chat)
 	AddScrollBar(chat)
 	Hook(chat, 'AddMessage', OnMessage)
-	Hook(chat, 'RefreshLayout', NarrowLines)
+	Hook(chat, 'RefreshLayout', FitLines)
 	AddMouse(chat)
 	StripChatFrame(chat)
 	ApplyMessageFont(chat, Settings().fontSize)
@@ -1600,13 +1660,14 @@ local function ApplySettings()
 	if not panel or not Enabled() then return end
 	local settings = Settings()
 	PlacePanel()
-	PaintPanel()
+	PaintSquare(panel.square)
 	PlaceDock()
 	ApplyTimestampCVar()
 	for _, chat in ipairs(frames) do ApplyChatFrame(chat) end
 
-	for _, button in ipairs(SocialButtons()) do ManageHidden(button, settings.hideButtons) end
-	for _, button in ipairs(VoiceButtons()) do ManageHidden(button, settings.hideVoiceButtons) end
+	for _, spec in ipairs(CHAT_BUTTONS) do
+		if spec.frame then ManageHidden(_G[spec.frame], not settings.buttons[spec.key]) end
+	end
 	CollapseTab(ChatFrame2Tab, settings.hideLogTab)
 	StyleTabs()
 	RefreshPulses()
@@ -1713,7 +1774,6 @@ local function PutChatBack()
 	RestoreGeometry()
 	PlaceDock()
 	PlacePanel()
-	PlaceButtonBar()
 	PlaceEditBox(ChatFrame1)
 	PlaceScrollBar(ChatFrame1)
 	UpdateMover()
@@ -1741,6 +1801,12 @@ local function InstallChat(chat)
 	end
 	HookTabs()
 	HookGeometry(chat)
+	-- pulled out or put back
+	for _, name in ipairs({ 'FCFDock_AddChatFrame', 'FCFDock_RemoveChatFrame' }) do
+		Hook(name, function(_, moved)
+			if moved._buiSB then FitToColumn(moved) end
+		end)
+	end
 	Hook('FCF_SetChatWindowFontSize', OnBlizzardFontSize)
 	Hook(ChatAlertFrame, 'UpdateAnchors', LayoutButtonsLater)
 end
@@ -1829,11 +1895,6 @@ do
 	end
 end
 
-local function PlaceChat()
-	RestoreGeometry()
-	PlaceButtonBar()
-end
-
 local function EnableChat()
 	if isConflicted then return end
 	if not panel then BuildPanel() end
@@ -1843,8 +1904,8 @@ local function EnableChat()
 	ApplySettings()
 	RestoreMessages()
 	if Settings().chatHidden or isChatHidden then ApplyChatHidden() end
-	PlaceChat()
-	C_Timer.After(0.5, PlaceChat)
+	RestoreGeometry()
+	C_Timer.After(0.5, RestoreGeometry)
 end
 
 local function ReleaseTab(tab)
@@ -1863,15 +1924,17 @@ local function DisableChat()
 	for _, chat in ipairs(frames) do
 		chat:SetAlpha(1)
 		chat._buiSB:Hide()
+		chat:MarkLayoutDirty()
 		ManageHidden(chat.buttonFrame, false)
 	end
 	for _, tab in ipairs(tabs) do ReleaseTab(tab) end
 
-	local buttons = SocialButtons()
-	tAppendAll(buttons, VoiceButtons())
-	for _, button in ipairs(buttons) do
-		ReleaseButton(button)
-		ManageHidden(button, false)
+	for _, spec in ipairs(CHAT_BUTTONS) do
+		local button = spec.frame and _G[spec.frame]
+		if button then
+			ReleaseButton(button)
+			ManageHidden(button, false)
+		end
 	end
 	CollapseTab(ChatFrame2Tab, false)
 	ApplyTimestampCVar()
@@ -1890,6 +1953,151 @@ function context.info.reset()
 	if isChatHidden then ApplyChatHidden() end
 end
 
+-- the chat on its settings page, made up people but your own look
+local PaintPreview
+do
+	local PREVIEW = {
+		width = 600, height = 192, tabPad = 14, scrollAlpha = 0.2,
+		tabs = { 'General', 'Log', 'Party', 'Whisper' },
+		art = { file = 'Interface\\AddOns\\BluUI\\Media\\Textures\\library_blur.tga' },
+	}
+	-- newest first
+	local PREVIEW_LINES = {
+		{ color = { 1, 1, 0 }, text = 'Quest accepted: A Cold Welcome' },
+		{ color = { 0.67, 0.67, 1 }, text = '|Hchannel:PARTY|h[Party]|h [Nettle]: pulling in 5' },
+		{ color = { 1, 0.75, 0.75 }, text = '|Hchannel:channel:2|h[2. Trade - City]|h [Sable]: selling flasks and feasts, cheaper than the auction house, whisper me' },
+		{ color = { 1, 0.5, 1 }, text = '[Oakley] whispers: the logs are on www.example.com/raid' },
+		{ color = { 0.25, 1, 0.25 }, text = '|Hchannel:GUILD|h[Guild]|h [Jyf]: down, give me 10 and I will bring the plate one, he owes me a run from last week anyway' },
+		{ color = { 0.25, 1, 0.25 }, text = '|Hchannel:GUILD|h[Guild]|h [Tarn]: keys tonight?' },
+		{ color = { 1, 0.75, 0.75 }, text = '|Hchannel:channel:1|h[1. General - Elwynn Forest]|h [Marrowick]: anyone know where the forge is' },
+	}
+
+	local preview
+
+	local function PreviewTab(name, order)
+		local tab = CreateFrame('Frame', nil, preview)
+		tab.name, tab.order = name, order
+		tab._buiText = tab:CreateFontString(nil, 'OVERLAY')
+		tab._buiText:SetPoint('CENTER')
+		AddTabArt(tab)
+		return tab
+	end
+
+	local function PreviewButton(spec)
+		local button = CreateFrame('Frame', nil, preview.bar)
+		button.spec = spec
+		button.icon = button:CreateTexture(nil, 'ARTWORK')
+		if spec.glyph then
+			PlaceGlyph(button.icon, spec.glyph)
+		else
+			button.icon:SetPoint('CENTER')
+			button.icon:SetSize(BUTTON.icon, BUTTON.icon)
+			button.icon:SetAtlas(spec.atlas)
+			button.icon:SetDesaturated(true)
+		end
+		if spec.key == 'lock' then button.icon:SetSize(BUTTON.lock, BUTTON.lock) end
+		BUILib.Layout.RowTip(button, spec.label)
+		return button
+	end
+
+	local function PaintPreviewTabs(settings)
+		local x = settings.insetX
+		for _, tab in ipairs(preview.tabs) do
+			local text, isSelected = tab._buiText, tab.order == 1
+			ApplyShadow(text)
+			BUI.SetFont(text, ChatFont(), settings.tabFontSize, settings.tabFontFlags)
+			text:SetText(settings.tabUppercase and tab.name:upper() or tab.name)
+			tab:SetSize(text:GetStringWidth() + PREVIEW.tabPad * 2, settings.insetTop)
+			tab:SetPoint('TOPLEFT', x, 0)
+			PaintTab(tab, isSelected)
+			tab:SetAlpha(isSelected and settings.selectedAlpha or settings.dockedAlpha)
+			local isHidden = tab.name == 'Log' and settings.hideLogTab
+			tab:SetShown(not isHidden)
+			if not isHidden then x = x + tab:GetWidth() end
+		end
+	end
+
+	local function PaintPreviewButtons()
+		local shown = {}
+		for _, button in ipairs(preview.buttons) do
+			local isShown = Settings().buttons[button.spec.key]
+			button:SetShown(isShown)
+			if isShown then table.insert(shown, button) end
+			if button.spec.key == 'lock' then BUI.DamageMeter.PaintLock(button.icon, Settings().locked) end
+		end
+		PlaceButtons(preview.bar, preview, shown)
+		return #shown > 0 and Settings().buttonSpot
+	end
+
+	local function PaintPreviewText(settings, spot)
+		local room = COLUMN.width + settings.borderThickness
+		local left, right = settings.insetX, settings.insetX + GUTTER
+		if spot == 'LEFT' then left = left + room end
+		if spot == 'RIGHT' then right = right + room end
+		preview.text:ClearAllPoints()
+		preview.text:SetPoint('TOPLEFT', left, -settings.insetTop)
+		preview.text:SetPoint('BOTTOMRIGHT', -right, settings.insetBottom)
+
+		for index, line in ipairs(preview.lines) do
+			ApplyShadow(line)
+			BUI.SetFont(line, ChatFont(), settings.fontSize, settings.fontFlags)
+			line:SetWidth(PREVIEW.width - left - right - math.floor(settings.fontSize / 2))
+			line:SetText(DecorateText(PREVIEW_LINES[index].text))
+		end
+
+		local inset = settings.borderThickness + 2
+		local x = inset + 2 + right - settings.insetX - GUTTER
+		preview.scroll:ClearAllPoints()
+		preview.scroll:SetPoint('TOP', preview, 'TOPRIGHT', -x, -settings.insetTop - inset)
+		preview.scroll:SetPoint('BOTTOM', preview, 'BOTTOMRIGHT', -x, inset)
+	end
+
+	function PaintPreview()
+		local settings = Settings()
+		preview:SetShown(not settings.chatHidden)
+		PaintSquare(preview.square)
+		PlaceStrip(preview)
+		PaintPreviewTabs(settings)
+		PaintPreviewText(settings, PaintPreviewButtons())
+	end
+
+	local function BuildPreview(band, kit)
+		local card = kit.ArtCard(band, band:GetWidth() - 2, band:GetHeight() - 2, PREVIEW.art)
+		card:SetPoint('CENTER')
+		preview = CreateFrame('Frame', nil, card)
+		preview:SetPoint('CENTER')
+		preview:SetSize(PREVIEW.width, PREVIEW.height)
+		preview.square = BUILib.Skin.SquarePanel(preview, { bg = { PanelColor() }, border = { BorderColor() } })
+		preview.strip = preview:CreateTexture(nil, 'BORDER')
+		preview.strip:SetColorTexture(0, 0, 0, COLUMN.shade)
+
+		preview.tabs = {}
+		for order, name in ipairs(PREVIEW.tabs) do preview.tabs[order] = PreviewTab(name, order) end
+		preview.bar = CreateFrame('Frame', nil, preview)
+		AddColumnArt(preview.bar)
+		preview.buttons = {}
+		for index, spec in ipairs(CHAT_BUTTONS) do preview.buttons[index] = PreviewButton(spec) end
+
+		preview.text = CreateFrame('Frame', nil, preview)
+		preview.text:SetClipsChildren(true)
+		preview.lines = {}
+		for index, entry in ipairs(PREVIEW_LINES) do
+			local line = preview.text:CreateFontString(nil, 'ARTWORK')
+			line:SetJustifyH('LEFT')
+			line:SetIndentedWordWrap(true)
+			line:SetTextColor(unpack(entry.color))
+			line:SetPoint('BOTTOMLEFT', preview.lines[index - 1] or preview.text, index > 1 and 'TOPLEFT' or 'BOTTOMLEFT')
+			preview.lines[index] = line
+		end
+		preview.scroll = preview:CreateTexture(nil, 'ARTWORK')
+		preview.scroll:SetColorTexture(1, 1, 1, PREVIEW.scrollAlpha)
+		preview.scroll:SetWidth(4)
+		kit.Bind(preview, PaintPreview)
+	end
+
+	context.info.preview = { height = BUILib.Layout.PREVIEW_HEIGHT, build = BuildPreview }
+end
+
 -- too many locals for one file otherwise
 do
 	local function Reader(key)
@@ -1898,13 +2106,6 @@ do
 
 	local function Writer(key)
 		return function(value) Settings()[key] = value end
-	end
-
-	local function WriterAndApply(key)
-		return function(value)
-			Settings()[key] = value
-			ApplySettings()
-		end
 	end
 
 	local function Slider(label, key, low, high)
@@ -1919,8 +2120,8 @@ do
 		}
 	end
 
-	local function Check(label, key)
-		return { label = label, get = Reader(key), set = Writer(key) }
+	local function Check(label, key, tip)
+		return { label = label, tip = tip, get = Reader(key), set = Writer(key) }
 	end
 
 	local function Choice(label, key, entries)
@@ -1940,6 +2141,11 @@ do
 
 	local function Cog(tooltip, title, options, icon)
 		return { icon = icon, tooltip = tooltip, title = title, options = options }
+	end
+
+	local function Apply()
+		ApplySettings()
+		PaintPreview()
 	end
 
 	-- 0 is the panel one pixel off the edge, and the text starts a bit further in
@@ -1998,7 +2204,7 @@ do
 				Check('Drag the top bar to move', 'dragToMove'),
 				Check('Show the resize grip', 'showSizer'),
 			}),
-		}, ApplySettings)
+		}, Apply)
 	end
 
 	local function PanelBoard(ui, parent, width)
@@ -2011,23 +2217,23 @@ do
 				Choice('Outline', 'fontFlags', OUTLINES),
 				Check('Shadow', 'fontShadow'),
 			}),
-		}, ApplySettings)
+		}, Apply)
 		board:AddTools('Background', 'Color, opacity and texture behind the messages', {
 			{
 				kind = 'swatch', tooltip = 'Background color and opacity', opacity = true, get = PanelColor,
 				set = function(red, green, blue, alpha) Settings().bgColor, Settings().bgAlpha = { red, green, blue }, alpha end,
 			},
 			Choice(nil, 'bgTexture', TextureChoices()),
-		}, ApplySettings)
+		}, Apply)
 		board:AddTools('Border', 'The edge around the panel', {
 			Swatch('Border color', 'borderColor'),
 			Cog('Thickness', 'Border', { Slider('Thickness', 'borderThickness', 1, 4) }),
 			Check(nil, 'showBorder'),
-		}, ApplySettings)
+		}, Apply)
 		board:AddTools('Edit box', 'Where you type, and how tall it is', {
 			{ entries = EDIT_BOX_CHOICES, get = EditBoxSpot, set = Writer('editboxPosition') },
 			Cog('Height', 'Edit box', { Slider('Height', 'editboxHeight', 16, 40) }),
-		}, ApplySettings)
+		}, Apply)
 		AddLayoutTools(board)
 		return board
 	end
@@ -2042,7 +2248,7 @@ do
 				Check('Uppercase names', 'tabUppercase'),
 				Check('Hide the combat log tab', 'hideLogTab'),
 			}),
-		}, ApplySettings)
+		}, Apply)
 		board:AddTools('Colors', 'Background tabs, the active tab and how see-through they are', {
 			Swatch('Background tabs', 'inactiveColor'),
 			Swatch('Active tab', 'selectedColor'),
@@ -2050,49 +2256,67 @@ do
 				Percent('Active tab', 'selectedAlpha', 10),
 				Percent('Background tabs', 'dockedAlpha', 0),
 			}),
-		}, ApplySettings)
+		}, Apply)
 		board:AddTools('Flash on message', 'Pulse a background tab when a message arrives', {
 			Swatch('Flash color', 'flashColor'),
 			Check(nil, 'tabFlash'),
-		}, ApplySettings)
+		}, Apply)
 		return board
+	end
+
+	local function ButtonSwitch(index)
+		local spec = CHAT_BUTTONS[index]
+		return {
+			label = spec.label,
+			tip = spec.needsVoice and 'Only there while you are in voice chat',
+			get = function() return Settings().buttons[spec.key] end,
+			set = function(shown) Settings().buttons[spec.key] = shown end,
+		}
+	end
+
+	local function AddRows(board, rows)
+		for _, options in ipairs(rows) do BUI.OptionsKit.AddRow(board, options, Apply) end
 	end
 
 	local function ButtonsBoard(ui, parent, width)
-		local board = ui.Board(parent, width, { title = 'Chat buttons', description = 'Settings, copy, lock and the ones the game adds.' })
-		board:AddTools('Button spot', 'Where the chat buttons sit', { Choice(nil, 'buttonSpot', BUTTON_SPOTS) }, ApplySettings)
-		board:AddSwitch('Copy chat button', Reader('showCopyButton'), WriterAndApply('showCopyButton'))
-		board:AddSwitch('Hide menu and social buttons', Reader('hideButtons'), WriterAndApply('hideButtons'))
-		board:AddSwitch('Hide voice buttons', Reader('hideVoiceButtons'), WriterAndApply('hideVoiceButtons'))
+		local board = ui.Board(parent, width, { compact = true, title = 'Chat buttons' })
+		-- ours on the left, the game's on the right
+		AddRows(board, {
+			{ Choice('Button spot', 'buttonSpot', BUTTON_SPOTS) },
+			{ ButtonSwitch(1), ButtonSwitch(4) },
+			{ ButtonSwitch(2), ButtonSwitch(5) },
+			{ ButtonSwitch(3), ButtonSwitch(6) },
+			{ ButtonSwitch(7), ButtonSwitch(8) },
+		})
 		return board
 	end
 
-	local function SetHoverFade(enabled)
-		Settings().mouseoverFade = enabled
-		if enabled and panel then
-			StartFader()
-		else
-			StopFader()
-		end
+	local function ChannelNumbers()
+		return {
+			label = 'Channel numbers',
+			get = function() return not Settings().hideChannelNumbers end,
+			set = function(shown) Settings().hideChannelNumbers = not shown end,
+		}
 	end
 
-	local function SetChatHidden(hidden)
-		Settings().chatHidden = hidden
-		ApplyChatHidden()
+	local function HideChat()
+		local option = Check('Hide chat', 'chatHidden', 'Hide every chat window and tab')
+		option.set = function(hidden)
+			Settings().chatHidden = hidden
+			ApplyChatHidden()
+		end
+		return option
 	end
 
 	local function MessagesBoard(ui, parent, width)
-		local board = ui.Board(parent, width, { title = 'Messages', description = 'What each line shows, fading and history.' })
-		board:AddSwitch('Timestamps', Reader('timestamps'), WriterAndApply('timestamps'), 'The time in front of each line')
-		board:AddSwitch('Clickable links', Reader('urlCopy'), Writer('urlCopy'), 'Turn web addresses into links you can copy')
-		board:AddSwitch('Link tooltips', Reader('hoverTooltips'), Writer('hoverTooltips'), 'Tooltips when hovering links')
-		board:AddSwitch('Hide channel numbers', Reader('hideChannelNumbers'), Writer('hideChannelNumbers'))
-		board:AddSwitch('Abbreviate channel names', Reader('abbreviateChannels'), Writer('abbreviateChannels'))
-		board:AddSwitch('Fade old messages', Reader('msgFade'), WriterAndApply('msgFade'), 'Messages fade out after a while')
-		board:AddSwitch('Fade when not hovered', Reader('mouseoverFade'), SetHoverFade, 'The chat fades until the cursor is over it')
-		board:AddSwitch('Keep messages', Reader('keepMessages'), Writer('keepMessages'), 'What people said is back after a reload or login')
-		board:AddSwitch('Input history', Reader('editHistory'), Writer('editHistory'), 'Up and down arrows step through what you typed')
-		board:AddSwitch('Hide chat completely', Reader('chatHidden'), SetChatHidden, 'Hide every chat window and tab')
+		local board = ui.Board(parent, width, { compact = true, title = 'Messages' })
+		AddRows(board, {
+			{ Check('Timestamps', 'timestamps', 'The time in front of each line'), Check('Clickable links', 'urlCopy', 'Turn web addresses into links you can copy') },
+			{ ChannelNumbers(), Check('Short channel names', 'abbreviateChannels') },
+			{ Check('Link tooltips', 'hoverTooltips', 'Tooltips when hovering links'), Check('Input history', 'editHistory', 'Up and down arrows step through what you typed') },
+			{ Check('Fade old messages', 'msgFade', 'Messages fade out after a while'), Check('Fade when not hovered', 'mouseoverFade', 'The chat fades until the cursor is over it') },
+			{ Check('Keep messages', 'keepMessages', 'What people said is back after a reload or login'), HideChat() },
+		})
 		board:AddTools('Details', 'Timestamp and link colors, timestamp format, scroll speed and fade timing', {
 			Swatch('Timestamp color', 'timestampColor'),
 			Swatch('Link color', 'urlColor'),
@@ -2103,7 +2327,7 @@ do
 				Slider('Hover fade delay (sec)', 'fadeDelay', 0, 10),
 			}),
 			{ text = 'Clear history', onClick = function() wipe(History()) end },
-		}, ApplySettings)
+		}, Apply)
 		return board
 	end
 

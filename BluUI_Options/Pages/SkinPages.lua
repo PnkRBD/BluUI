@@ -41,6 +41,7 @@ local function RegisterSkinPage(id, title)
 				disabled = function() return not BUI.Skinning.IsSkinEnabled(id) end,
 				back = { label = 'skins', onClick = function() BUI.PageEngine.NavigateToTab('settings', 'skinning') end },
 				tools = PageTools(id, skin),
+				preview = skin.preview,
 				tabs = { { label = title, build = function(ui, _, parent, width) return skin.buildBoards(ui, parent, width) end } },
 			})
 			pageFrame._page = page

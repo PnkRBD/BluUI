@@ -589,9 +589,10 @@ BUI.Defaults = {
 				mouseoverFade = false,
 				fadeDelay = 2,
 				showSizer = true,
-				hideButtons = true,
-				hideVoiceButtons = true,
-				showCopyButton = true,
+				buttons = {
+					settings = true, copy = true, lock = true, menu = false,
+					friends = false, channels = false, deafen = false, mute = false,
+				},
 				buttonSpot = 'TABS',
 				locked = false,
 				chatHidden = false,

@@ -1,6 +1,6 @@
 local _, BUI = ...
 
-local PROFILE_MIGRATION_VERSION = 47
+local PROFILE_MIGRATION_VERSION = 48
 
 local SECTIONS = { 'party', 'raid' }
 local UNITS = { 'player', 'target', 'targettarget', 'focus', 'focustarget', 'pet', 'boss', 'arena', 'party' }
@@ -798,6 +798,19 @@ Step('_tooltipTextSizes', function(profile)
 
 	tooltip.titleSize = tooltip.fontSize + 1
 	tooltip.smallSize = tooltip.fontSize - 1
+end)
+
+-- two of the old three hid a whole bunch at once. above and below are gone
+Step('_chatButtonSwitches', function(profile)
+	local chat = Child(Child(profile, 'skinning'), 'chatSettings')
+	if not chat then return end
+
+	local buttons = Claim(chat, 'buttons')
+	if chat.showCopyButton == false then buttons.copy = false end
+	if chat.hideButtons == false then buttons.menu, buttons.friends = true, true end
+	if chat.hideVoiceButtons == false then buttons.channels, buttons.deafen, buttons.mute = true, true, true end
+	if chat.buttonSpot == 'TOP' or chat.buttonSpot == 'BOTTOM' then chat.buttonSpot = 'TABS' end
+	Clear(chat, { 'showCopyButton', 'hideButtons', 'hideVoiceButtons' })
 end)
 
 local function RunStep(step, profile, general)
