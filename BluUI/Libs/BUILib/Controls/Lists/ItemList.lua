@@ -131,8 +131,6 @@ local function ResultsDropdown(anchor, onPick)
 	dropdown:SetBackdropColor(0.12, 0.12, 0.12, 0.98)
 	dropdown:SetBackdropBorderColor(0.4, 0.4, 0.4, 1)
 	dropdown:Hide()
-	dropdown:SetScript('OnShow', function() Controls.openMenus = Controls.openMenus + 1 end)
-	dropdown:SetScript('OnHide', function() Controls.openMenus = Controls.openMenus - 1 end)
 
 	local rows = {}
 	for index = 1, 10 do

@@ -6,9 +6,6 @@ local Widget = BUILib.Widget
 local ROW_HEIGHT = 22
 local INSET = Widget.PANEL_INSET
 
--- a popover won't close while one of these is open
-Controls.openMenus = 0
-
 function Controls.MouseDown()
 	return IsMouseButtonDown('LeftButton') or IsMouseButtonDown('RightButton')
 end
@@ -88,14 +85,12 @@ local function WatchMenu(menu)
 end
 
 local function MenuShown(menu)
-	Controls.openMenus = Controls.openMenus + 1
 	menu:Raise()
 	menu.buttonTop = menu.button:GetTop()
 	menu:SetScript('OnUpdate', WatchMenu)
 end
 
 local function MenuHidden(menu)
-	Controls.openMenus = Controls.openMenus - 1
 	menu:SetScript('OnUpdate', nil)
 end
 

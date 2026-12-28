@@ -17,7 +17,6 @@
     <Script file="Controls\Inputs\TextBox.lua"/>
     <Script file="Controls\Menus\Dropdown.lua"/>
     <Script file="Controls\Menus\ContextMenu.lua"/>
-    <Script file="Controls\Menus\Popover.lua"/>
     <Script file="Controls\Color\ColorSwatch.lua"/>
     <Script file="Controls\Inputs\TickEditor.lua"/>
     <Script file="Controls\Containers\ScrollFrame.lua"/>
