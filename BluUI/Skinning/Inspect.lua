@@ -26,13 +26,16 @@ local SLOTS = {
 	{ name = 'SecondaryHand', side = 'RIGHT', enchant = 'weapon' },
 }
 local SLOT_CONTENT = { 'icon', 'IconOverlay', 'IconOverlay2', 'searchOverlay' }
-local LABEL = { gap = 5, line = 13, enchantWidth = 100 }
+-- wide enough for the text on both sides and somebody in the middle
+local WIDTH = 490
+local LABEL = { gap = 5, line = 13, enchantWidth = 130 }
 local GEMS = { size = 14, pad = 1, inset = 2 }
 local PVP_BRACKETS = { 'RatedBG', 'Arena2v2', 'Arena3v3', 'RatedSoloShuffle', 'RatedBGBlitz' }
 
 local slotButtons = {}
 local overlay, itemLevelText, ratingText
 local isSkinned = false
+local gameWidth
 
 local context = Skin.Define('inspect', {
 	name = 'Inspect',
@@ -47,6 +50,15 @@ end
 
 local function ApplyScale()
 	InspectFrame:SetScale(Settings().inspectScale / 100)
+end
+
+-- the game hangs these off the left side, the rest finds its own way
+local function SetWindowWidth(width)
+	local shift = (width - InspectFrame:GetWidth()) / 2
+	InspectFrame:SetWidth(width)
+	for _, region in ipairs({ InspectModelFrame, InspectMainHandSlot, InspectPVPFrame.BG, InspectGuildFrameBanner }) do
+		region:AdjustPointsOffset(shift, 0)
+	end
 end
 
 local function IsKnown(value)
@@ -281,6 +293,8 @@ end
 
 local function SkinWindow(frame)
 	isSkinned = true
+	gameWidth = gameWidth or frame:GetWidth()
+	SetWindowWidth(WIDTH)
 	context.Chrome(frame)
 	context.Shell(frame.Inset)
 	Skin.RegisterTabStrip(frame, { InspectFrameTab1, InspectFrameTab2, InspectFrameTab3, TalentsTab() }, context)
@@ -324,6 +338,7 @@ end
 context.Window('InspectFrame', { skin = SkinWindow, show = RefreshWindow, install = InstallWindow, enable = ApplyScale })
 
 context.OnDisable(function()
+	if isSkinned then SetWindowWidth(gameWidth) end
 	isSkinned = false
 	StopWaitingForItems()
 	if overlay then overlay:Hide() end
