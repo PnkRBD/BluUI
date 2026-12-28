@@ -6,6 +6,7 @@ local SetColorTex = BUI.Tools.SetColorTex
 local TextSetting = UnitFrames.TextSetting
 
 local TEXT_MARGIN = { x = 4, y = 1 }
+local PORTRAIT = { sides = { player = 'LEFT', target = 'RIGHT' }, middle = 0.9 }
 
 function UnitFrames.StyleBar(bar)
 	bar:SetStatusBarTexture(UnitFrames.GetTexture())
@@ -21,32 +22,86 @@ local function FrameSize(unitSettings)
 	return Pixel.Scale(unitSettings.width), BUI.Anchor.GetAnchorHeight(unitSettings) or Pixel.Scale(unitSettings.height)
 end
 
+-- pets copy the player settings too, but they don't get one
+local function PortraitSpot(frame, unitSettings)
+	return PORTRAIT.sides[frame.unitType] and unitSettings.portrait or 'none'
+end
+
+local function PlaceInside(portrait, frame, side, height, edge)
+	local corner = 'TOP' .. side
+	portrait:SetSize(height - edge, height - edge * 2)
+	portrait:SetPoint(corner, frame, corner, side == 'LEFT' and edge or -edge, -edge)
+	portrait.Face:SetWidth(height - edge * 2)
+end
+
+-- the head sits in the middle of a model, so half of it hangs out past the end of the bar
+local function PlaceBehind(portrait, frame, side, healthHeight, zoom)
+	local middle = healthHeight * PORTRAIT.middle
+	local width = (frame:GetWidth() - EdgeSize() * 2 - middle) * 2
+	local model = portrait.Model
+	portrait:SetAllPoints(frame.Health)
+	portrait.Face:SetWidth(healthHeight)
+	model:ClearAllPoints()
+	model:SetSize(width, healthHeight)
+	model:SetPoint('CENTER', portrait, side, side == 'LEFT' and middle or -middle, 0)
+	-- the wider it is the closer the game zooms in, a square has it right
+	model.distance = math.sqrt((1 + (width / healthHeight) ^ 2) / 2) * 100 / zoom
+end
+
+local function PlacePortrait(frame, spot, height, healthHeight)
+	local portrait, side = frame.Portrait, PORTRAIT.sides[frame.unitType]
+	portrait:ClearAllPoints()
+	portrait.Face:ClearAllPoints()
+	UnitFrames.AttachSide(portrait.Face, side, portrait, side)
+	portrait.Back:SetShown(spot == 'inside')
+	if spot == 'inside' then
+		PlaceInside(portrait, frame, side, height, EdgeSize())
+	else
+		PlaceBehind(portrait, frame, side, healthHeight, UnitFrames.GetUnitSettings(frame.unitType).portraitZoom)
+	end
+end
+
 local function LayoutBars(frame, unitSettings, height)
 	local edge = EdgeSize()
+	local spot = PortraitSpot(frame, unitSettings)
+	-- inside the frame it takes its square off the outer end of the bars
+	frame.portraitWidth = spot == 'inside' and height - edge or 0
+	local isLeft = PORTRAIT.sides[frame.unitType] == 'LEFT'
+	local left = isLeft and frame.portraitWidth or 0
+	local right = isLeft and 0 or frame.portraitWidth
+	frame.TextOverlay:ClearAllPoints()
+	frame.TextOverlay:SetPoint('TOPLEFT', left, 0)
+	frame.TextOverlay:SetPoint('BOTTOMRIGHT', -right, 0)
+	left, right = left + edge, right + edge
+
 	local powerHeight = Pixel.Scale(unitSettings.powerHeight)
 
-	local health = frame.Health
+	local health, healthHeight = frame.Health, height - edge * 2
 	health:ClearAllPoints()
-	health:SetPoint('TOPLEFT', frame, 'TOPLEFT', edge, -edge)
-	health:SetPoint('TOPRIGHT', frame, 'TOPRIGHT', -edge, -edge)
+	health:SetPoint('TOPLEFT', frame, 'TOPLEFT', left, -edge)
+	health:SetPoint('TOPRIGHT', frame, 'TOPRIGHT', -right, -edge)
 	if unitSettings.showPower then
-		local healthHeight = height - edge * 3 - powerHeight
+		healthHeight = healthHeight - edge - powerHeight
 		health:SetHeight(healthHeight)
 
 		local separator = frame.PowerBorderFrame
 		separator:SetHeight(edge)
 		separator:ClearAllPoints()
-		separator:SetPoint('TOPLEFT', frame, 'TOPLEFT', edge, -(edge + healthHeight))
-		separator:SetPoint('TOPRIGHT', frame, 'TOPRIGHT', -edge, -(edge + healthHeight))
+		separator:SetPoint('TOPLEFT', frame, 'TOPLEFT', left, -(edge + healthHeight))
+		separator:SetPoint('TOPRIGHT', frame, 'TOPRIGHT', -right, -(edge + healthHeight))
 	else
-		health:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -edge, edge)
+		health:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -right, edge)
 	end
 
 	local power = frame.Power
 	power:ClearAllPoints()
-	power:SetPoint('BOTTOMLEFT', frame, 'BOTTOMLEFT', edge, edge)
-	power:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -edge, edge)
+	power:SetPoint('BOTTOMLEFT', frame, 'BOTTOMLEFT', left, edge)
+	power:SetPoint('BOTTOMRIGHT', frame, 'BOTTOMRIGHT', -right, edge)
 	power:SetHeight(powerHeight)
+
+	if spot == 'none' then return end
+	if not frame.Portrait then UnitFrames.CreatePortrait(frame) end
+	PlacePortrait(frame, spot, height, healthHeight)
 end
 
 local function FitNameWidth(frame)
@@ -104,6 +159,19 @@ local function StylePower(frame, settings, unitSettings)
 	if not power.prediction then return end
 	BUI.PowerPrediction.Restyle(power.prediction, UnitFrames.GetTexture(), unpack(unitSettings.powerPredictionColor, 1, 4))
 	BUI.PowerPrediction.SetActive(power.prediction, unitSettings.powerPrediction)
+end
+
+local function StylePortrait(frame, unitSettings)
+	local portrait = frame.Portrait
+	if not portrait then return end
+	local isOn = PortraitSpot(frame, unitSettings) ~= 'none'
+	if not isOn then
+		frame:DisableElement('Portrait')
+	elseif not frame.frozen then
+		frame:EnableElement('Portrait')
+	end
+	portrait:SetShown(isOn)
+	if isOn and frame.frozen then UnitFrames.PaintPortrait(frame, 'player') end
 end
 
 local function StyleAbsorb(frame, bar, settings, prefix)
@@ -192,6 +260,7 @@ function UnitFrames.ApplySettings(frame)
 	StyleBorder(frame, settings)
 	StyleBackground(frame, settings)
 	StylePower(frame, settings, unitSettings)
+	StylePortrait(frame, unitSettings)
 	StyleAbsorbs(frame, settings)
 	StyleTexts(frame, settings, unitSettings)
 	StyleIcons(frame, settings, unitSettings)

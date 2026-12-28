@@ -295,7 +295,10 @@ end
 
 -- visibility fade and range fade share one alpha
 function UnitFrames.PaintOpacity(frame)
-	frame:SetAlpha((frame.opacity or 1) * (frame.rangeAlpha or 1))
+	local alpha = (frame.opacity or 1) * (frame.rangeAlpha or 1)
+	frame:SetAlpha(alpha)
+	-- models don't fade along with their frame
+	if frame.Portrait then frame.Portrait.Model:SetModelAlpha(alpha) end
 end
 
 function UnitFrames.ApplyFrameOpacity(frame, opacity)

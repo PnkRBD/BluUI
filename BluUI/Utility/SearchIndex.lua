@@ -18,6 +18,7 @@ local ENTRIES = {
 	{ label = 'Custom tags', page = 'unitframes', tab = 2, panel = 'Tags', keywords = 'custom tag text element font layer anchor' },
 	{ label = 'Tag reference', page = 'unitframes', tab = 2, panel = 'Tags', keywords = 'tag list reference copy' },
 	{ label = 'Frame', page = 'unitframes', tab = 3, panel = 'Player frame', keywords = 'player frame position anchor size width height preview enable' },
+	{ label = 'Portrait', page = 'unitframes', tab = 3, panel = 'Player frame', keywords = 'portrait face class icon 3d model picture character target zoom' },
 	{ label = 'Power prediction', page = 'unitframes', tab = 3, panel = 'Player frame', keywords = 'power prediction combat border aggro border' },
 	{ label = 'Name', page = 'unitframes', tab = 3, panel = 'Player frame', keywords = 'name text color position size friendly hostile' },
 	{ label = 'Health', page = 'unitframes', tab = 3, panel = 'Text', keywords = 'health text power text name status tag position size custom name' },

@@ -7,7 +7,7 @@ local Examples = BUI.AuraRules.Examples
 local GetAccent = BUI.BUILibClient.Colors.GetAccent
 
 local TEST_ORDER = { 'player', 'target', 'targettarget', 'focus', 'pet', 'boss' }
-local LIVE_ELEMENTS = { 'Health', 'Power', 'AbsorbBars' }
+local LIVE_ELEMENTS = { 'Health', 'Power', 'AbsorbBars', 'Portrait' }
 local CLASSES = { 'WARRIOR', 'PRIEST', 'MAGE', 'ROGUE', 'SHAMAN', 'DRUID', 'PALADIN', 'HUNTER', 'WARLOCK', 'DEATHKNIGHT' }
 local NAMES = { 'Arthas', 'Jaina', 'Thrall', 'Sylvanas', 'Illidan', 'Tyrande', "Gul'dan", 'Anduin', 'Valeera', 'Bolvar' }
 local DEBUFF_TYPES = { 'Magic', 'Curse', 'Poison', 'Disease' }
@@ -122,7 +122,7 @@ local function FillBars(frame, unitSettings, absorbs)
 	end
 
 	-- in a window it isn't placed yet, and then the health bar says it's 0 wide
-	UnitFrames.FitAbsorbBars(frame, frame:GetWidth() - UnitFrames.EdgeSize() * 2)
+	UnitFrames.FitAbsorbBars(frame, frame:GetWidth() - UnitFrames.EdgeSize() * 2 - frame.portraitWidth)
 	UnitFrames.FillAbsorb(frame.Absorb, 100, absorbs == 'healAbsorb' and 0 or SAMPLE.absorb)
 	UnitFrames.FillAbsorb(frame.HealAbsorb, 100, (absorbs == 'healAbsorb' or absorbs == 'both') and SAMPLE.healAbsorb or 0)
 end

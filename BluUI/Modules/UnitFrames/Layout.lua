@@ -10,10 +10,12 @@ local UnitHealth = UnitHealth
 local UnitHealthMax = UnitHealthMax
 local UnitIsConnected = UnitIsConnected
 local UnitIsDeadOrGhost = UnitIsDeadOrGhost
+local IsSecret = BUI.Tools.IsSecretValue
 
 local OVERFLOW_WIDTH = 6
 local LEVELS = { text = 20, icons = 50 }
 local LEADER_ATLAS = 'UI-HUD-UnitFrame-Player-Group-LeaderIcon'
+local PORTRAIT_TURN = math.rad(30)
 local ASSISTANT_ATLAS = 'UI-HUD-UnitFrame-Party-PortraitOn-Icon-Assist'
 local HEALTH_VALUE_EVENTS = { UNIT_HEALTH = true, UNIT_MAXHEALTH = true }
 local POWER_VALUE_EVENTS = { UNIT_POWER_FREQUENT = true, UNIT_MAXPOWER = true }
@@ -202,7 +204,6 @@ end
 
 local function CreateTexts(frame)
 	local overlay = CreateFrame('Frame', nil, frame)
-	overlay:SetAllPoints(frame)
 	overlay:SetFrameLevel(frame:GetFrameLevel() + LEVELS.text)
 	overlay:EnableMouse(false)
 	frame.TextOverlay = overlay
@@ -235,6 +236,114 @@ local function CreateIcons(frame)
 	end
 	frame.LeaderIndicator = GroupIcon(LEADER_ATLAS, BUI.Tools.UnitLeadsGroup)
 	frame.AssistantIndicator = GroupIcon(ASSISTANT_ATLAS, BUI.Tools.UnitAssistsGroup)
+end
+
+-- dungeons keep some units secret, asking for the model of one is an error
+local function HasModel(unit)
+	return UnitIsConnected(unit) and UnitIsVisible(unit) and not C_Secrets.ShouldUnitIdentityBeSecret(unit)
+end
+
+local function ShowModel(model, unit)
+	model:ClearModel()
+	model:SetPortraitZoom(1)
+	model:SetPosition(0, 0, 0)
+	model:SetUnit(unit)
+end
+
+local function UseCamera(model, index)
+	model:SetCamera(index)
+	model:MakeCurrentCameraCustom()
+	local x, y, z = model:GetCameraPosition()
+	local targetX, targetY, targetZ = model:GetCameraTarget()
+	return math.sqrt((x - targetX) ^ 2 + (y - targetY) ^ 2 + (z - targetZ) ^ 2)
+end
+
+-- a model has one for the face and one for the whole body, in any order. the face one is closer
+local function UseFaceCamera(model)
+	local first, second = UseCamera(model, 0), UseCamera(model, 1)
+	if second == 0 or first <= second then UseCamera(model, 0) end
+end
+
+-- every model has a portrait camera of its own, some see the left cheek and some the right one.
+-- models can't be flipped, so ours always goes to the side that has them look at the middle
+local function AimCamera(model)
+	UseFaceCamera(model)
+	local x, y, z = model:GetCameraPosition()
+	local targetX, targetY, targetZ = model:GetCameraTarget()
+	local ahead, across = x - targetX, y - targetY
+	if across * model.side < 0 then targetY = -targetY end
+
+	-- a few stare right at you, those get turned a bit
+	local angle = math.max(math.abs(math.atan2(across, ahead)), PORTRAIT_TURN) * model.side
+	local reach = math.sqrt(ahead ^ 2 + across ^ 2) * model.distance
+	model:SetCameraTarget(targetX, targetY, targetZ)
+	model:SetCameraPosition(
+		targetX + math.cos(angle) * reach,
+		targetY + math.sin(angle) * reach,
+		targetZ + (z - targetZ) * model.distance
+	)
+end
+
+-- the first way to stand is the calm one. in the others they lean over and the face leaves its spot
+local function StandCalmly(model)
+	model:SetAnimation(0, 0)
+end
+
+local function OnModelLoaded(model)
+	StandCalmly(model)
+	AimCamera(model)
+end
+
+local function ShowFace(face, unit, wantsClassIcon)
+	local _, class = UnitClass(unit)
+	if wantsClassIcon and UnitIsPlayer(unit) and not IsSecret(class) and class then
+		face:SetAtlas('classicon-' .. class)
+		return
+	end
+	-- the class icon leaves its own cut behind
+	face:SetTexCoord(0, 1, 0, 1)
+	SetPortraitTexture(face, unit, true)
+end
+
+function UnitFrames.PaintPortrait(frame, unit)
+	local portrait, unitSettings = frame.Portrait, UnitFrames.GetUnitSettings(frame.unitType)
+	local isBehind = unitSettings.portrait == 'behind'
+	local showsModel = isBehind and HasModel(unit)
+	portrait.Model:SetShown(showsModel)
+	portrait.Face:SetShown(not showsModel)
+	if showsModel then
+		ShowModel(portrait.Model, unit)
+		UnitFrames.PaintOpacity(frame)
+	else
+		ShowFace(portrait.Face, unit, unitSettings.portraitClassIcon and not isBehind)
+	end
+end
+
+local function UpdatePortrait(frame, _, unit)
+	if not unit or frame.__unit == unit then UnitFrames.PaintPortrait(frame, frame.__unit) end
+end
+
+function UnitFrames.CreatePortrait(frame)
+	local portrait = CreateFrame('Frame', nil, frame)
+	portrait:SetFrameLevel(frame.Health:GetFrameLevel() + 1)
+	portrait:SetClipsChildren(true)
+
+	portrait.Back = portrait:CreateTexture(nil, 'BACKGROUND')
+	portrait.Back:SetAllPoints()
+	portrait.Back:SetColorTexture(0, 0, 0)
+	portrait.Face = portrait:CreateTexture(nil, 'ARTWORK')
+	portrait.Model = CreateFrame('PlayerModel', nil, portrait)
+	portrait.Model:SetFrameLevel(portrait:GetFrameLevel())
+	portrait.Model.side = frame.unitType == 'player' and -1 or 1
+	portrait.Model:SetScript('OnModelLoaded', OnModelLoaded)
+	portrait.Model:SetScript('OnAnimFinished', StandCalmly)
+
+	portrait.Override = UpdatePortrait
+	-- previews get no events, and a model is gone once it was hidden
+	portrait:SetScript('OnShow', function()
+		if frame.frozen then UnitFrames.PaintPortrait(frame, 'player') end
+	end)
+	frame.Portrait = portrait
 end
 
 local function SetHovered(frame, hovered)
