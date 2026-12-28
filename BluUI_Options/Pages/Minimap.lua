@@ -864,16 +864,18 @@ local function ShippedMapSize()
 	return scale and MinimapModule.SizePixelsAt(scale)
 end
 
+-- in pixels, 0 touches the edge
 local function MapDistance(axis, longest, middleLabel)
 	return {
 		label = longest, step = 1,
 		labelNow = function() return WALL_LABELS[MinimapModule.WallOf(axis)] or middleLabel end,
 		range = function()
 			local least, most = MinimapModule.GetRange(axis)
-			return math.ceil(least), math.floor(most)
+			if MinimapModule.WallOf(axis) then least = 0 end
+			return math.ceil(Pixel.ToPixels(least)), math.floor(Pixel.ToPixels(most))
 		end,
-		get = function() return math.round(MinimapModule.GetDistance(axis)) end,
-		set = function(value) MinimapModule.SetDistance(axis, value) end,
+		get = function() return math.round(Pixel.ToPixels(MinimapModule.GetDistance(axis))) end,
+		set = function(value) MinimapModule.SetDistance(axis, Pixel.FromPixels(value)) end,
 	}
 end
 

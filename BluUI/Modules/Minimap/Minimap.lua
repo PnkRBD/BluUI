@@ -11,8 +11,8 @@ local LDBIcon = LibStub('LibDBIcon-1.0')
 local SQUARE_MASK = BUI.C.FALLBACK_TEXTURE
 local SCREEN_OFFSET = -20
 
-Minimap.ACROSS = { saved = 'minimapScreenX', low = 'LEFT', high = 'RIGHT', ScreenSize = UIParent.GetWidth }
-Minimap.DOWN = { saved = 'minimapScreenY', low = 'BOTTOM', high = 'TOP', ScreenSize = UIParent.GetHeight }
+Minimap.ACROSS = { saved = 'minimapScreenX', touches = 'minimapTouchesX', low = 'LEFT', high = 'RIGHT', ScreenSize = UIParent.GetWidth }
+Minimap.DOWN = { saved = 'minimapScreenY', touches = 'minimapTouchesY', low = 'BOTTOM', high = 'TOP', ScreenSize = UIParent.GetHeight }
 
 local border, unlockOverlay
 local started = false
@@ -148,10 +148,11 @@ local function WallGap(side)
 	return ReachOf(side) + Pixel.PixelSize(1)
 end
 
+-- a drag stops one pixel from the edge, only the slider goes closer
 function Minimap.GetRange(axis)
 	local room = axis.ScreenSize(UIParent) - WoWMinimap:GetWidth() * MapScale()
 	local lowGap, highGap = WallGap(axis.low), WallGap(axis.high)
-	if Minimap.WallOf(axis) then return 0, room - lowGap - highGap end
+	if Minimap.WallOf(axis) then return Pixel.PixelSize(1), room - lowGap - highGap + Pixel.PixelSize(1) end
 	return lowGap - room / 2, room / 2 - highGap
 end
 
@@ -166,18 +167,19 @@ end
 -- the map's own scale counts in its offsets
 local function ToOffset(axis, distance)
 	local wall = Minimap.WallOf(axis)
-	if wall then distance = distance + WallGap(wall) end
+	if wall then distance = distance + ReachOf(wall) end
 	return distance * Direction(axis) / MapScale()
 end
 
 local function FromOffset(axis, offset)
 	local wall = Minimap.WallOf(axis)
 	local distance = offset * Direction(axis) * MapScale()
-	return wall and distance - WallGap(wall) or distance
+	return wall and distance - ReachOf(wall) or distance
 end
 
--- 0 is one pixel off the edge, or dead center
+-- 0 touches the edge, or is dead center
 function Minimap.GetDistance(axis)
+	if Settings()[axis.touches] then return 0 end
 	return KeepOnScreen(axis, FromOffset(axis, Settings()[axis.saved] or SCREEN_OFFSET))
 end
 
@@ -200,9 +202,13 @@ function Minimap.ApplyPosition()
 	BUI.Datatext.AnchorMinimapBar()
 end
 
--- a plain 0 stays at the edge no matter what the border or the bars do later
+-- 0 used to be one pixel off, so a saved 0 still is and touching has its own switch.
+-- both stay at the edge no matter what the border or the bars do later
 local function SaveDistance(axis, distance)
-	Settings()[axis.saved] = distance == 0 and 0 or ToOffset(axis, distance)
+	local settings, wall = Settings(), Minimap.WallOf(axis)
+	local isAtEdge = wall and distance <= Pixel.PixelSize(1)
+	settings[axis.touches] = wall and distance == 0 or nil
+	settings[axis.saved] = (isAtEdge or distance == 0) and 0 or ToOffset(axis, distance)
 end
 
 function Minimap.SetDistance(axis, distance)
@@ -216,9 +222,13 @@ local function SetDistances(across, down)
 	Minimap.ApplyPosition()
 end
 
+local function HomeOf(axis)
+	return Minimap.WallOf(axis) and Pixel.PixelSize(1) or 0
+end
+
 function Minimap.SetSpot(spot)
 	Settings().minimapSpot = spot
-	SetDistances(0, 0)
+	SetDistances(HomeOf(Minimap.ACROSS), HomeOf(Minimap.DOWN))
 end
 
 -- a new size or border stays as far from the edge as the old one
@@ -268,14 +278,21 @@ function Minimap.TooltipByMap(owner)
 	end
 end
 
+local function DragDistance(axis, start, moved)
+	local distance = start + moved * Direction(axis)
+	-- touching stays touching until you pull it away
+	if start == 0 and Minimap.WallOf(axis) and distance < Pixel.PixelSize(1) then return 0 end
+	return KeepOnScreen(axis, distance)
+end
+
 local function MakeDraggable(overlay)
 	local startAcross, startDown, startCursorX, startCursorY, across, down
 
 	local function DragMap()
 		local cursorX, cursorY = GetCursorPosition()
 		local uiScale = UIParent:GetEffectiveScale()
-		across = KeepOnScreen(Minimap.ACROSS, startAcross + (cursorX - startCursorX) / uiScale * Direction(Minimap.ACROSS))
-		down = KeepOnScreen(Minimap.DOWN, startDown + (cursorY - startCursorY) / uiScale * Direction(Minimap.DOWN))
+		across = DragDistance(Minimap.ACROSS, startAcross, (cursorX - startCursorX) / uiScale)
+		down = DragDistance(Minimap.DOWN, startDown, (cursorY - startCursorY) / uiScale)
 		PlaceMap(across, down)
 	end
 
