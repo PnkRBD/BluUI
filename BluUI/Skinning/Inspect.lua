@@ -85,7 +85,8 @@ end
 
 local function ColorEdge(button)
 	if button.hasItem and InspectFrame.unit then
-		Skin.SetIconEdgeColor(button.icon, Skin.QualityColor(GetInventoryItemID(InspectFrame.unit, button:GetID())))
+		-- the item number alone has no idea what it got upgraded to
+		Skin.SetIconEdgeColor(button.icon, Skin.QualityColor(GetInventoryItemLink(InspectFrame.unit, button:GetID())))
 	else
 		Skin.SetIconEdgeColor(button.icon)
 	end
