@@ -11,6 +11,7 @@ local HIDE_IN_COMBAT = [[ if name == 'state-combat' and value == '1' then self:H
 -- one invisible secure button for everybody, it sits on top of whatever the mouse is over
 local relay
 local current
+local dragged
 local specs = setmetatable({}, { __mode = 'k' })
 
 local function RunScript(host, script, ...)
@@ -58,13 +59,31 @@ end
 local function OnDragStart()
 	if not current or not current:GetScript('OnDragStart') then return end
 	ClearClicks()
-	RunScript(current, 'OnDragStart')
+	dragged = current
+	RunScript(dragged, 'OnDragStart')
+end
+
+local function StopDrag()
+	local host = dragged
+	dragged = nil
+	if host then RunScript(host, 'OnDragStop') end
 end
 
 local function OnDragStop()
-	if not current or not current:GetScript('OnDragStop') then return end
-	RunScript(current, 'OnDragStop')
+	if not dragged then return end
+	StopDrag()
 	Release()
+end
+
+-- what you drag leaves the button behind. hide it then and nobody hears you let go
+local function OnLeave()
+	if not dragged then Release() end
+end
+
+-- combat can take it away in the middle of a drag
+local function OnHide()
+	current = nil
+	StopDrag()
 end
 
 local function Build()
@@ -75,12 +94,12 @@ local function Build()
 	relay:SetPropagateMouseMotion(true)
 	relay:SetAttribute('_onattributechanged', HIDE_IN_COMBAT)
 	RegisterAttributeDriver(relay, 'state-combat', '[combat] 1; 0')
-	relay:SetScript('OnLeave', Release)
+	relay:SetScript('OnLeave', OnLeave)
 	relay:SetScript('PreClick', OnPreClick)
 	relay:SetScript('PostClick', OnPostClick)
 	relay:SetScript('OnDragStart', OnDragStart)
 	relay:SetScript('OnDragStop', OnDragStop)
-	relay:HookScript('OnHide', function() current = nil end)
+	relay:HookScript('OnHide', OnHide)
 	relay:Hide()
 end
 
@@ -97,7 +116,7 @@ local function PlaceOver(host)
 end
 
 local function OnHostEnter(host)
-	if InCombatLockdown() or current == host then return end
+	if InCombatLockdown() or dragged or current == host then return end
 	if not relay then Build() end
 	if not SetClick(host) or not PlaceOver(host) then return end
 	current = host
@@ -105,7 +124,7 @@ local function OnHostEnter(host)
 end
 
 local function OnHostHide(host)
-	if current == host then Release() end
+	if current == host and not dragged then Release() end
 end
 
 function SecureRelay.Attach(host, spec)
