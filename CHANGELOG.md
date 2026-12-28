@@ -1,3 +1,78 @@
+# 5.25.0
+
+BluUI gets its own damage meter, a summary after every Mythic+ key, portraits, a new Setup and settings pages with live previews.
+
+**Please check these after updating**
+
+Auto repair, repairing with guild money, selling junk, putting your key in and accepting invites are off by default now. If you never changed them yourself they turn off with this update, so switch the ones you want back on under Settings, Automation.
+
+Celebrations, the confetti and the Help page are gone.
+
+**Damage meter**
+
+A new damage meter that you switch on from the Modules page. It comes in four looks: Thin lines, Full bars, See-through and Ember. Open more windows, link them together, or let them match your chat. Click a player to see their spells, look back at earlier fights and keys, and see what killed someone in the deaths list. You can copy the whole setup from another profile.
+
+**Mythic+**
+
+When a key ends, a window shows how the run went. Bring it back any time with /bui key.
+
+The group card has dungeon art, scores and a teleport button with a cast bar. The key re-roll alert shows your new key when a run ends, and teleports are found in every game language.
+
+**Setup**
+
+Setup offers ready-made hunter and paladin profiles, importing your own, and steps for action bars and nameplates. Opening it no longer deletes profiles nobody uses, and trying a scale no longer sticks to your old profile.
+
+**Unit, party and raid frames**
+
+The player and target frames can show a portrait, inside the frame or behind the bar.
+
+Pick which buffs and debuffs show with plain switches, and see the result on the party and raid pages. The new Filters page has a live preview, can pin or hide single buffs and debuffs, and can hide buffs over 2 hours.
+
+**Tooltips**
+
+Player tooltips show class and spec icons, Mythic+ score, faction colour, away tags, and the mount with where it comes from. Item level of other players can be turned on. Items show how many fit in a stack.
+
+Pick which IDs show, the text sizes, the colour of guild names and titles, and where tooltips go by default. They can wait for Shift, Ctrl or Alt, and hide instantly instead of fading.
+
+**Minimap**
+
+Pick a spot on the screen for the minimap, and a distance of 0 touches the edge. Each icon bar has its own page, the difficulty icon has its own size and position, and the right-click menu is smaller. The flyout button turns red when BugSack catches an error.
+
+**Chat**
+
+Your last 100 messages are back after a reload. Chat buttons can sit in the tab line or on any side of the chat, and you pick which ones show.
+
+**Power, cast bar and alerts**
+
+The Power page has a live preview, and Automatic skips mana on specs that never look at it. The secondary bar has the same options as the primary one.
+
+The tick marks on channelled spells were redone from the game's own spell timings.
+
+Holy Paladins get beacon reminders and an Empyrean Legacy alert, and Mages get stack bars for Arcane Salvo and Freezing. Buff alerts keep working after a reload inside a key.
+
+Cursor rings come in new shapes, with a thickness setting and a dot.
+
+**Auction house, professions and the Great Vault**
+
+Restock is a list of things you want to keep in your bags. Make it under Settings, then buy what's missing from the panel beside the auction house. Saved recipes have a bookmark in the recipe list, and recrafts can be saved too. The Great Vault shows how many bonus rolls you have.
+
+**Objective tracker**
+
+The tracker has a position setting, drags up and down in keys again, and its lines no longer overlap. You can turn the camera next to the dungeon objectives again.
+
+**Settings window**
+
+The Dashboard is new, with paintings for the week and your characters. Datatext, Appearance, Theme, Visibility, Modules, Skinning and Profiles have new pages, most with a live preview. Profiles lists every character with its profile, and export and import fit on one page. Quality of life and Markers moved into Settings. All pop-ups share one look, the minimized window is one small bar, and /bui photo hides everything but the settings window.
+
+**Fixes**
+
+Fixed bugs in the Cooldown Manager, power bars, minimap, tooltips, tracker, character and inspect windows, auction house, quest windows and profile imports. Macros are no longer deleted in combat. Hidden Blizzard windows behind ours no longer react to the mouse.
+
+**Under the hood**
+
+Most of the code was cleaned up and a lot of unused code is gone. Settings last saved before version 5.5 are no longer converted.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
 # 5.24.0
 
 The main power bar can be see-through, and power bars no longer snap back when the Cooldown Manager is off.
