@@ -320,10 +320,15 @@ local function OnNameUpdate(frame)
 	GroupFrames.ApplyTextColors(frame, GroupFrames.SettingsForFrame(frame))
 end
 
-local function BuildText(frame, settings)
+local function TextLayer(frame)
 	local layer = CreateFrame('Frame', nil, frame.Health)
 	layer:SetAllPoints()
 	layer:SetFrameLevel(frame.Health:GetFrameLevel() + 5)
+	return layer
+end
+
+local function BuildText(frame, settings)
+	local layer = TextLayer(frame)
 	for _, field in ipairs({ 'NameText', 'HpText', 'StatusText', 'PowerText' }) do
 		frame[field] = layer:CreateFontString(nil, 'OVERLAY')
 	end
@@ -419,8 +424,23 @@ function GroupFrames.StageMember(parent, section, decoy)
 	health:SetPoint('BOTTOMRIGHT', -edge, edge)
 	health:SetMinMaxValues(0, 1)
 	health:SetValue(decoy.health)
-	member.NameText = health:CreateFontString(nil, 'OVERLAY')
+
+	local textParent = health
+	if decoy.absorb then
+		BuildAbsorb(member, settings)
+		textParent = TextLayer(member)
+	end
+	member.NameText = textParent:CreateFontString(nil, 'OVERLAY')
 	return member
+end
+
+local function PaintStageShields(member, settings)
+	local width, height = member:GetSize()
+	local isVertical = UnitFrames.FillDirection(settings.fillDirection).orientation == 'VERTICAL'
+	GroupFrames.ApplyAbsorbToChild(member, settings)
+	UnitFrames.FitAbsorbBars(member, (isVertical and height or width) - Pixel.PixelSize(1) * 2, isVertical)
+	UnitFrames.FillAbsorb(member.Absorb, 1, member.decoy.absorb)
+	UnitFrames.FillAbsorb(member.HealAbsorb, 1, member.decoy.healAbsorb)
 end
 
 function GroupFrames.PaintStageMember(member, settings)
@@ -433,6 +453,7 @@ function GroupFrames.PaintStageMember(member, settings)
 	name:SetText(limit > 0 and BUI.Tools.TruncateName(member.decoy.name, limit) or member.decoy.name)
 	name:SetShown(settings.showName)
 	member:SetSize(Scale(GroupFrames.FrameWidth(settings)), Scale(settings.height))
+	if member.Absorb then PaintStageShields(member, settings) end
 end
 
 local function UpdateRange(frame)

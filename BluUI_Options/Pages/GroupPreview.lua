@@ -6,10 +6,13 @@ local GroupFrames = BUI.GroupFrames
 local ART = { file = 'Interface\\AddOns\\BluUI\\Media\\Textures\\raven_blur.tga' }
 local FRAMES = { x = 26, width = 460, height = 126 }
 local HIDDEN = { right = 26, title = 42, y = 64, icon = 26, gap = 3, alpha = 0.45 }
+local SAMPLE = { health = 0.82 }
 -- the party gets room for icons that sit next to a frame
-local GRIDS = { party = { columns = 3, count = 3, room = 34 }, raid = { columns = 4, count = 12, room = 0 } }
+local GRIDS = {
+	party = { section = 'party', layouts = { { columns = 3, count = 3 } }, room = 34, width = FRAMES.width, height = FRAMES.height, sample = SAMPLE },
+	raid = { section = 'raid', layouts = { { columns = 4, count = 12 } }, room = 0, width = FRAMES.width, height = FRAMES.height, sample = SAMPLE },
+}
 
-local HEALTH = 0.82
 local PEOPLE = {
 	{ name = 'Tank', class = 'WARRIOR' },
 	{ name = 'Healer', class = 'PRIEST' },
@@ -25,33 +28,56 @@ local PEOPLE = {
 	{ name = 'Demon', class = 'DEMONHUNTER' },
 }
 
-local function CreateGrid(card, section)
-	local grid = CreateFrame('Frame', nil, card)
-	grid:SetPoint('LEFT', FRAMES.x, 0)
-	grid.members = {}
-	for index = 1, GRIDS[section].count do
-		local person = PEOPLE[index]
-		grid.members[index] = GroupFrames.StageMember(grid, section, { name = person.name, class = person.class, health = HEALTH })
-	end
-	return grid
+local function FitLayout(spec, layout, width, height, gap)
+	local gapAcross = gap + spec.room
+	local rows = layout.count / layout.columns
+	local gridWidth = layout.columns * (width + gapAcross) - gapAcross
+	local gridHeight = rows * (height + gap) - gap
+	return {
+		columns = layout.columns, count = layout.count,
+		width = gridWidth, height = gridHeight,
+		scale = math.min(1, spec.width / gridWidth, spec.height / gridHeight),
+	}
 end
 
-local function PlaceMembers(grid, section, settings)
-	local columns = GRIDS[section].columns
-	local gap = BUI.Pixel.Scale(settings.spacing)
-	local gapAcross = gap + GRIDS[section].room
+-- some have long frames and some have tall ones, take the layout that shows them biggest
+local function PickLayout(spec, width, height, gap)
+	local best
+	for _, layout in ipairs(spec.layouts) do
+		local fit = FitLayout(spec, layout, width, height, gap)
+		if not best or fit.scale > best.scale then best = fit end
+	end
+	return best
+end
+
+local function PaintGrid(grid)
+	local spec = grid.spec
+	local settings = GroupFrames.GetDB()[spec.section]
 	for _, member in ipairs(grid.members) do GroupFrames.PaintStageMember(member, settings) end
 
 	local width, height = grid.members[1]:GetSize()
+	local gap = BUI.Pixel.Scale(settings.spacing)
+	local layout = PickLayout(spec, width, height, gap)
 	for index, member in ipairs(grid.members) do
-		local column, row = (index - 1) % columns, math.floor((index - 1) / columns)
-		member:SetPoint('TOPLEFT', column * (width + gapAcross), -row * (height + gap))
+		local column, row = (index - 1) % layout.columns, math.floor((index - 1) / layout.columns)
+		member:SetPoint('TOPLEFT', column * (width + gap + spec.room), -row * (height + gap))
+		member:SetShown(index <= layout.count)
 	end
+	grid:SetSize(layout.width, layout.height)
+	grid:SetScale(layout.scale)
+end
 
-	local rows = #grid.members / columns
-	local gridWidth, gridHeight = columns * (width + gapAcross) - gapAcross, rows * (height + gap) - gap
-	grid:SetSize(gridWidth, gridHeight)
-	grid:SetScale(math.min(1, FRAMES.width / gridWidth, FRAMES.height / gridHeight))
+-- Setup shows these too
+function BUI.GroupGrid(parent, spec)
+	local grid = CreateFrame('Frame', nil, parent)
+	grid.spec, grid.members, grid.Paint = spec, {}, PaintGrid
+
+	local count = 0
+	for _, layout in ipairs(spec.layouts) do count = math.max(count, layout.count) end
+	for index = 1, count do
+		grid.members[index] = GroupFrames.StageMember(grid, spec.section, Mixin({}, PEOPLE[index], spec.sample))
+	end
+	return grid
 end
 
 local function AddTip(icon)
@@ -121,9 +147,12 @@ function BUI.GroupPreview(band, kit)
 
 	function card:Paint(section)
 		local settings = GroupFrames.GetDB()[section]
-		grids[section] = grids[section] or CreateGrid(card, section)
+		if not grids[section] then
+			grids[section] = BUI.GroupGrid(card, GRIDS[section])
+			grids[section]:SetPoint('LEFT', FRAMES.x, 0)
+		end
 		for key, grid in pairs(grids) do grid:SetShown(key == section) end
-		PlaceMembers(grids[section], section, settings)
+		grids[section]:Paint()
 		PaintAuras(grids[section], settings)
 		PaintHidden(hidden, settings, polarity)
 	end

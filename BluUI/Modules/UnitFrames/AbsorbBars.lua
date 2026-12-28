@@ -82,8 +82,8 @@ local function Fit(bars)
 	SetLengths(bars, isVertical and health:GetHeight() or health:GetWidth(), isVertical)
 end
 
-function UnitFrames.FitAbsorbBars(frame, width)
-	SetLengths(frame.AbsorbBars, width)
+function UnitFrames.FitAbsorbBars(frame, length, isVertical)
+	SetLengths(frame.AbsorbBars, length, isVertical)
 end
 
 local function Fill(bar, maxHealth, amount)

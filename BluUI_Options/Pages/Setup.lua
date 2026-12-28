@@ -16,6 +16,19 @@ local SCALE = { height = 108, pad = 18, readout = 44 }
 local MOCK = { width = 172, height = 80, tab = 22 }
 local SKIN = { height = 238, inset = 12, preview = 150, gap = 20 }
 local THEME = { height = 110, swatchWidth = 96, swatchHeight = 34, band = 124, gap = 16, row = 48, control = 300 }
+-- player and target on the left, the groups next to them
+local PREVIEW = { units = 444, unit = 190, height = 80, gap = 12, captionY = 12 - THEME.band / 2 }
+local SAMPLE = { health = 0.75, absorb = 0.15, healAbsorb = 0.1 }
+local GROUPS = {
+	{
+		section = 'party', caption = 'PARTY', x = 520, width = 136, height = PREVIEW.height, room = 0, sample = SAMPLE,
+		layouts = { { columns = 1, count = 3 }, { columns = 2, count = 4 } },
+	},
+	{
+		section = 'raid', caption = 'RAID', x = 680, width = 136, height = PREVIEW.height, room = 0, sample = SAMPLE,
+		layouts = { { columns = 3, count = 9 } },
+	},
+}
 local SUMMARY = { height = 148, avatar = 28, readout = 40, name = 18, noteY = 108 }
 
 -- something behind the bars, or you can't tell glass from solid
@@ -49,6 +62,7 @@ local UNIT_LOOK_KEYS = {
 	'frameStyle', 'matchGroups', 'transparentHealth', 'healthBarAlpha', 'classColorHealth', 'classColorPower',
 	'bgColor', 'healthColor', 'shieldColor', 'healAbsorbColor',
 }
+local PORTRAIT_UNITS = { 'player', 'target' }
 local GROUP_LOOK_KEYS = { 'transparentHealth', 'healthOpacity', 'useClassColor', 'healthColor', 'bgColor' }
 
 local BLIZZARD_BACKDROP = {
@@ -77,6 +91,7 @@ end
 local function LookPlaces(profile)
 	local places = {}
 	for _, key in ipairs(UNIT_LOOK_KEYS) do table.insert(places, { profile.unitFrames, key }) end
+	for _, unit in ipairs(PORTRAIT_UNITS) do table.insert(places, { profile.unitFrames[unit], 'portrait' }) end
 	for _, group in ipairs({ profile.groupFrames.party, profile.groupFrames.raid }) do
 		for _, key in ipairs(GROUP_LOOK_KEYS) do table.insert(places, { group, key }) end
 		table.insert(places, { group.absorb, 'color' })
@@ -101,13 +116,22 @@ local function WriteLook(look)
 	profile.uiScale.scale = look.scale
 end
 
-local function ShowLook(look)
-	WriteLook(look)
+local function HasPortraits()
+	local settings = BUI.GetDB().unitFrames
+	return ContainsIf(PORTRAIT_UNITS, function(unit) return settings[unit].portrait ~= 'none' end)
+end
+
+local function SetPortraits(isOn)
+	local settings = BUI.GetDB().unitFrames
+	for _, unit in ipairs(PORTRAIT_UNITS) do settings[unit].portrait = isOn and 'behind' or 'none' end
+end
+
+local function ApplyLook()
 	BUI.Events:AfterCombat(function()
 		BUI.ApplyScale()
 		BUI.Scale.SyncButtons()
 		BUI.ExportImport.RefreshAllModules()
-	end, 'Setup.ShowLook')
+	end, 'Setup.ApplyLook')
 end
 
 local function ProfileExists(name)
@@ -158,7 +182,8 @@ end
 
 local function RestoreOpeningLook()
 	if session.isFinishing or not session.hasStarted or IsCurrent(session.source) then return end
-	ShowLook(session.openingLook)
+	WriteLook(session.openingLook)
+	ApplyLook()
 end
 
 local function FreshProfileName(base)
@@ -597,9 +622,9 @@ end
 -- the next steps start on what the picked profile has
 local function StartOnPicked()
 	local source = PickedSource()
-	session.hasStarted = true
-	if source == session.source then return end
+	if session.hasStarted and source == session.source then return end
 
+	session.hasStarted = true
 	local profile = BUI.GetDB()
 	session.source = source
 	session.startLook = session.openingLook
@@ -610,7 +635,10 @@ local function StartOnPicked()
 	session.isSkinned = not source or HasSkins(profile)
 	session.pickedSkins = false
 	session.scale = nil
-	ShowLook(session.startLook)
+	WriteLook(session.startLook)
+	-- a new profile starts without them, whatever the one you came in with has
+	if not source then SetPortraits(false) end
+	ApplyLook()
 end
 
 local function Profile(kit, parent, width, page, window)
@@ -913,7 +941,9 @@ local function AddStage(kit, band)
 	local UnitFrames = BUI.UnitFrames
 	if themeStage then UnitFrames.ReleaseStage(themeStage) end
 	local stage = CreateFrame('Frame', nil, band)
-	stage:SetAllPoints()
+	stage:SetPoint('TOPLEFT')
+	stage:SetPoint('BOTTOMLEFT')
+	stage:SetWidth(PREVIEW.units)
 	stage:SetClipsChildren(true)
 	themeStage = stage
 
@@ -928,10 +958,10 @@ local function AddStage(kit, band)
 		if isLocked then return end
 
 		UnitFrames.ClearStage(stage)
-		local spots = { UnitFrames.StagePair(stage, 320, 80, 18, { bare = true, absorbs = 'both' }) }
+		local spots = { UnitFrames.StagePair(stage, PREVIEW.unit, PREVIEW.height, PREVIEW.gap, { bare = true, absorbs = 'both' }) }
 		for index, x in ipairs(spots) do
 			captions[index]:ClearAllPoints()
-			captions[index]:SetPoint('CENTER', x, 12 - THEME.band / 2)
+			captions[index]:SetPoint('CENTER', x, PREVIEW.captionY)
 			captions[index]:Show()
 		end
 	end
@@ -941,10 +971,31 @@ local function AddStage(kit, band)
 	return Paint
 end
 
-local function MatchSwitch(kit, row)
-	return kit.Switch(row, BUI.Installer.MatchesGroupFrames, function(isOn)
+local function AddGroupGrids(kit, band)
+	local grids = {}
+	for index, spec in ipairs(GROUPS) do
+		local spot = CreateFrame('Frame', nil, band)
+		spot:SetSize(spec.width, spec.height)
+		spot:SetPoint('CENTER', band, 'LEFT', spec.x, 0)
+		kit.Shadowed(spot, spec.caption, 9):SetPoint('CENTER', 0, PREVIEW.captionY)
+		grids[index] = BUI.GroupGrid(spot, spec)
+		grids[index]:SetPoint('CENTER')
+		grids[index]:Paint()
+	end
+	return grids
+end
+
+local function MatchSwitch(kit, cell, Apply)
+	return kit.Switch(cell, BUI.Installer.MatchesGroupFrames, function(isOn)
 		BUI.Installer.SetMatchGroupFrames(isOn)
-		BUI.Installer.SyncGroupFrames()
+		Apply()
+	end)
+end
+
+local function PortraitSwitch(kit, cell, Apply)
+	return kit.Switch(cell, HasPortraits, function(isOn)
+		SetPortraits(isOn)
+		Apply()
 	end)
 end
 
@@ -988,23 +1039,39 @@ local function AbsorbSwatches(kit, row, Apply)
 end
 
 local THEME_ROWS = {
-	{ title = 'Match party and raid frames', note = 'Party and raid frames get the same look', Control = MatchSwitch },
-	{ title = 'Health fill opacity', note = 'How see-through the health bar is', Control = OpacitySlider },
-	{ title = 'Absorb colors', note = 'Shields and heal absorbs on the health bar', Control = AbsorbSwatches },
+	{
+		{ title = 'Match party and raid frames', note = 'Party and raid frames get the same look', Control = MatchSwitch },
+		{ title = 'Character portraits', note = 'Faces in the player and target frames', Control = PortraitSwitch },
+	},
+	{ { title = 'Health fill opacity', note = 'How see-through the health bar is', Control = OpacitySlider } },
+	{ { title = 'Absorb colors', note = 'Shields and heal absorbs on the health bar', Control = AbsorbSwatches } },
 }
+
+local function AddThemeCell(kit, row, index, width, spec, Apply)
+	local cell = CreateFrame('Frame', nil, row)
+	cell:SetPoint('TOPLEFT', (index - 1) * width, 0)
+	cell:SetSize(width, THEME.row)
+	kit.Text(cell, spec.title, 13, 'text'):SetPoint('BOTTOMLEFT', cell, 'LEFT', TILE.pad, 2)
+	kit.Text(cell, spec.note, 11, 'muted'):SetPoint('TOPLEFT', cell, 'LEFT', TILE.pad, -4)
+	spec.Control(kit, cell, Apply):SetPoint('RIGHT', -TILE.pad, 0)
+	if index == 1 then return end
+
+	local rule = kit.Fill(cell, 'cardEdge', 'ARTWORK')
+	rule:SetPoint('TOPLEFT', 0, -10)
+	rule:SetPoint('BOTTOMLEFT', 0, 10)
+	Widget.HairlineWidth(rule)
+end
 
 local function AddThemeRows(kit, frame, y, width, Apply)
 	local card = CreateFrame('Frame', nil, frame)
 	card:SetPoint('TOPLEFT', 0, -y)
 	card:SetSize(width, #THEME_ROWS * THEME.row)
 	kit.RoundBox(card, CARD_RADIUS, 'card', 'cardEdge')
-	for index, spec in ipairs(THEME_ROWS) do
+	for index, cells in ipairs(THEME_ROWS) do
 		local row = CreateFrame('Frame', nil, card)
 		row:SetPoint('TOPLEFT', 0, -(index - 1) * THEME.row)
 		row:SetSize(width, THEME.row)
-		kit.Text(row, spec.title, 13, 'text'):SetPoint('BOTTOMLEFT', row, 'LEFT', TILE.pad, 2)
-		kit.Text(row, spec.note, 11, 'muted'):SetPoint('TOPLEFT', row, 'LEFT', TILE.pad, -4)
-		spec.Control(kit, row, Apply):SetPoint('RIGHT', -TILE.pad, 0)
+		for position, spec in ipairs(cells) do AddThemeCell(kit, row, position, width / #cells, spec, Apply) end
 		if index > 1 then
 			local rule = kit.Fill(row, 'cardEdge', 'ARTWORK')
 			rule:SetPoint('TOPLEFT', TILE.pad, 0)
@@ -1029,12 +1096,14 @@ local function Theme(kit, parent, width, page)
 	local band = kit.ArtCard(frame, width, THEME.band, ART)
 	band:SetPoint('TOPLEFT', 0, -y)
 	local PaintStage = AddStage(kit, band)
+	local grids = AddGroupGrids(kit, band)
 	y = y + THEME.band + THEME.gap
 
 	AddThemeRows(kit, frame, y, width, BUI.Dispatcher.NewDelayed(function()
 		BUI.UnitFrames:Refresh()
 		BUI.Installer.SyncGroupFrames()
 		PaintStage()
+		for _, grid in ipairs(grids) do grid:Paint() end
 	end, 0.15))
 	y = y + #THEME_ROWS * THEME.row + STEP.gap
 	AddFooter(kit, frame, y, 'Next', function() NextStep(page, 'bars') end, function() page:Select('skins') end)
