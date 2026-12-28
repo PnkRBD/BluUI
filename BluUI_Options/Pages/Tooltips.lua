@@ -383,7 +383,7 @@ function Lines:Add(left, right, size, color)
 end
 
 function Lines:AddPair(label, value)
-	self:Add(Colored(label, { Painter.Color('skinLabel') }), value)
+	self:Add(Tooltip.PairText(label, value))
 end
 
 function Lines:AddTargets(settings, target)

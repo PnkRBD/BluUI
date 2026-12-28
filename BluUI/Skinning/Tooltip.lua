@@ -182,14 +182,18 @@ local function SetTint(tooltip, red, green, blue)
 	PaintEdges(tooltip)
 end
 
-local function AddPair(tooltip, label, text)
-	local labelRed, labelGreen, labelBlue = Painter.Color('skinLabel')
-	local red, green, blue = Painter.Color('skinText')
-	tooltip:AddDoubleLine(label, text, labelRed, labelGreen, labelBlue, red, green, blue)
-end
-
 local function ColorCode(red, green, blue)
 	return ('|cff%02x%02x%02x'):format(math.floor(red * 255), math.floor(green * 255), math.floor(blue * 255))
+end
+
+function Tooltip.PairText(label, text)
+	return ('%s%s:|r %s'):format(ColorCode(Painter.Color('skinLabel')), label, text)
+end
+
+-- one line, the game leaves a huge gap between left and right text
+local function AddPair(tooltip, label, text)
+	local red, green, blue = Painter.Color('skinText')
+	tooltip:AddLine(Tooltip.PairText(label, text), red, green, blue)
 end
 
 local function QualityColor(data)
@@ -409,7 +413,7 @@ function ItemLevel.OnReady(_, guid)
 	local person = ItemLevel.known[guid]
 	person.level, person.askAgain = tostring(math.floor(level)), GetTime() + INSPECT.keep
 	-- still on them, so fill in the dots
-	if ItemLevel.shown == guid then _G['GameTooltipTextRight' .. ItemLevel.line]:SetText(person.level) end
+	if ItemLevel.shown == guid then _G['GameTooltipTextLeft' .. ItemLevel.line]:SetText(Tooltip.PairText('Item level', person.level)) end
 end
 
 function ItemLevel.Ask(guid)
