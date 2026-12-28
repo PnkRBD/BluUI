@@ -42,14 +42,13 @@ local function CardFrame(window, onRestore)
 	return card
 end
 
-local function CardHeading(window, card, icon)
-	local logo = card:CreateTexture(nil, 'ARTWORK')
+local function AddHeading(window, parent, icon, text, x)
+	local logo = parent:CreateTexture(nil, 'ARTWORK')
 	logo:SetSize(CARD.logo, CARD.logo)
-	logo:SetPoint('LEFT', CARD.logoX, 0)
+	logo:SetPoint('LEFT', x, 0)
 	logo:SetTexture(icon)
-	logo:SetMask(BUILib.GetLibMedia('circle_mask'))
 
-	local heading = window:Text(card, '', BAR.titleSize, 'barText')
+	local heading = window:Text(parent, text, BAR.titleSize, 'barText')
 	heading:SetPoint('LEFT', logo, 'RIGHT', CARD.textGap, 0)
 	return heading
 end
@@ -72,7 +71,7 @@ local function MinimizedCard(window, config, windowClose)
 	end
 
 	local card = CardFrame(window, config.card.onRestore)
-	local heading = CardHeading(window, card, config.icon)
+	local heading = AddHeading(window, card, config.icon, '', CARD.logoX)
 
 	local function HideCard()
 		isMinimized = false
@@ -118,7 +117,7 @@ local function TitleBar(window, config)
 	window:Fill(bar, 'bar'):SetAllPoints()
 
 	if config.brand ~= false then
-		window:Text(bar, Widget.StripColorCodes(config.title), BAR.titleSize, 'barText'):SetPoint('LEFT', BAR.titleX, 0)
+		AddHeading(window, bar, config.icon, Widget.StripColorCodes(config.title), BAR.titleX)
 	end
 
 	local close = BarIcon(window, bar, 'x', 'Close', function() window:Hide() end)
