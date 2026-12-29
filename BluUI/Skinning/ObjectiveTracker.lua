@@ -365,27 +365,6 @@ local function SyncCard()
 	if card then card:SetShown(Enabled() and not IsOffScreen() and ObjectiveTrackerFrame:IsVisible()) end
 end
 
-local function ClampToCard()
-	if not card or not Enabled() or stashScale then return end
-	if InCombatLockdown() then return BUI.Events:AfterCombat(ClampToCard, 'Skinning.TrackerClamp') end
-
-	local trackerFrame = ObjectiveTrackerFrame
-	local left, bottom = card:GetLeft(), card:GetBottom()
-	local frameLeft, frameBottom = trackerFrame:GetLeft(), trackerFrame:GetBottom()
-	if not IsFiniteNumber(left) or not IsFiniteNumber(bottom) or not IsFiniteNumber(frameLeft) or not IsFiniteNumber(frameBottom) then return end
-
-	local ratio = card:GetEffectiveScale() / trackerFrame:GetEffectiveScale()
-	local insets = {
-		left * ratio - frameLeft,
-		card:GetRight() * ratio - trackerFrame:GetRight(),
-		card:GetTop() * ratio - trackerFrame:GetTop(),
-		bottom * ratio - frameBottom,
-	}
-	if card.insets and tCompare(card.insets, insets) then return end
-	card.insets = insets
-	trackerFrame:SetClampRectInsets(unpack(insets))
-end
-
 -- the tracker and our list sit in the same saved spot
 function Placement.Position()
 	if not Enabled() then return nil end
@@ -394,17 +373,26 @@ function Placement.Position()
 	return settings.sharedSpot and settings.listPosition or nil
 end
 
+-- only the part you see has to stay on the screen, Blizzard's frame can be as tall as all of it
+function Placement.KeepOnScreen(position)
+	local width, height = card:GetSize()
+	local screenWidth, screenHeight = UIParent:GetSize()
+	return math.clamp(position.x, math.min(width - screenWidth, 0), 0), math.clamp(position.y, math.min(height - screenHeight, 0), 0)
+end
+
 function Placement.MoveTo(position)
 	local trackerFrame = ObjectiveTrackerFrame
 	local parent = trackerFrame:GetParent()
 	local parentRight, parentTop = parent:GetRight(), parent:GetTop()
 	if not IsFiniteNumber(parentRight) or not IsFiniteNumber(parentTop) then return end
 
+	local x, y = Placement.KeepOnScreen(position)
 	local screenScale = UIParent:GetEffectiveScale()
 	local parentScale = parent:GetEffectiveScale()
 	local trackerScale = trackerFrame:GetEffectiveScale()
-	local right = (UIParent:GetRight() + position.x - Pixel.PixelSize(CARD.right)) * screenScale
-	local top = (UIParent:GetTop() + position.y - Pixel.PixelSize(CARD.top)) * screenScale
+	local right = (UIParent:GetRight() + x - Pixel.PixelSize(CARD.right)) * screenScale
+	local top = (UIParent:GetTop() + y - Pixel.PixelSize(CARD.top)) * screenScale
+	trackerFrame:SetClampedToScreen(false)
 	trackerFrame:ClearAllPointsBase()
 	trackerFrame:SetPointBase('TOPRIGHT', parent, 'TOPRIGHT', (right - parentRight * parentScale) / trackerScale, (top - parentTop * parentScale) / trackerScale)
 	Placement.isMoved = true
@@ -416,6 +404,7 @@ function Placement.Restore()
 
 	local trackerFrame = ObjectiveTrackerFrame
 	local scale = trackerFrame:GetScale()
+	trackerFrame:SetClampedToScreen(true)
 	trackerFrame:ClearAllPointsBase()
 	trackerFrame:SetPointBase(home.point, home.relativeTo, home.relativePoint, home.x / scale, home.y / scale)
 	Placement.isMoved = false
@@ -423,7 +412,8 @@ end
 
 function Placement.Apply()
 	local position = Placement.Position()
-	if stashScale or Placement.isEditing then return end
+	-- logging in during a key gets here before there is a card
+	if not card or stashScale or Placement.isEditing then return end
 	if not position and not Placement.isMoved then return end
 	if not ObjectiveTrackerFrame:CanChangeProtectedState() then
 		return BUI.Events:AfterCombat(Placement.Apply, 'Skinning.TrackerPlacement')
@@ -505,7 +495,9 @@ function Placement.NewHandle(header)
 end
 
 function Placement.OnEditModeDrag(trackerFrame)
-	if not stashScale and trackerFrame.isDragging then Placement.isEditing = true end
+	if stashScale or not trackerFrame.isDragging then return end
+	Placement.isEditing = true
+	trackerFrame:SetClampedToScreen(false)
 end
 
 function Placement.OnEditModeDrop()
@@ -594,7 +586,6 @@ function Stash.Set(isStashed)
 		Stash.Back()
 	end
 	SyncCard()
-	ClampToCard()
 end
 
 function Tracker.Sync()
@@ -631,9 +622,8 @@ local function CreateCard(trackerFrame)
 	card:SetFrameLevel(0)
 	Pixel.SetTemplate(card, 0, 0, 0, 0, 0, 0, 0, 0, 1)
 	card:Hide()
-	card:HookScript('OnSizeChanged', ClampToCard)
-	-- Blizzard stretches the tracker down the whole screen, and then there's no room left to drag it up or down
-	trackerFrame:HookScript('OnSizeChanged', ClampToCard)
+	-- it can grow past the bottom
+	card:HookScript('OnSizeChanged', Placement.Apply)
 
 	Hook(trackerFrame, 'SetCollapsed', PlaceCard)
 	Hook(trackerFrame, 'SetAlpha', OnTrackerAlpha)
@@ -1896,7 +1886,6 @@ local function Install(trackerFrame)
 	AddMenuButtons()
 	EventRegistry:RegisterCallback('OnQuestBlockHeader.OnEnter', Guard(OnQuestTitleEnter), context)
 
-	Hook(trackerFrame, 'UpdateClampOffsets', ClampToCard)
 	Hook(trackerFrame, 'Init', WriteTitle)
 	Hook(trackerFrame, 'Update', UpdateSections)
 	Hook(ObjectiveTrackerManager, 'ShowRewardsToast', Dock.PlaceToast)
@@ -1950,7 +1939,6 @@ local function RestoreTracker()
 	for _, part in ipairs(ownParts) do part:Hide() end
 	for _, backdrop in pairs(barBackdrops) do backdrop:Hide() end
 	card:Hide()
-	card.insets = nil
 	for button in pairs(questButtons) do
 		button:SetScale(1)
 		button:ClearAllPoints()
@@ -1963,7 +1951,6 @@ local function RestoreTracker()
 	for bar, height in pairs(thinBarHeights) do RestoreThinBar(bar, height) end
 
 	ObjectiveTrackerFrame.NineSlice:SetAlpha(ObjectiveTrackerManager.backgroundAlpha)
-	ObjectiveTrackerFrame:UpdateClampOffsets()
 	ApplyWraps()
 	ApplyHeaderRow()
 	Tracker.HideTip()
