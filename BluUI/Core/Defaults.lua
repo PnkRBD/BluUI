@@ -1357,19 +1357,20 @@ BUI.Defaults = {
 
 		customBars = {},
 
+		-- auto accept, repair, junk and keystone stay on for old profiles, the shipped ones turn them off for new ones
 		social = {
-			autoAcceptParty = false,
+			autoAcceptParty = true,
 			autoConfirmRole = false,
 			includeGuild = true,
 		},
 
 		automation = {
 			fasterLooting = true,
-			autoRepair = false,
-			autoRepairGuildFunds = false,
+			autoRepair = true,
+			autoRepairGuildFunds = true,
 			autoRepairShowSummary = true,
-			sellJunk = false,
-			autoKeystone = false,
+			sellJunk = true,
+			autoKeystone = true,
 			autoDismount = false,
 			autoAcceptQuests = false,
 			autoCompleteQuests = false,
