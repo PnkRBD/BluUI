@@ -17,7 +17,7 @@ local OFFSET = 100
 local SLIDER_WIDTH = 184
 local SPOT_RANGE = { x = 1500, y = 1000 }
 
-local PREVIEW = { inset = 18, insetDown = 10, gap = 28, label = 24, outline = 5, dim = 0.45, hoverAlpha = 0.5, realGap = 6 }
+local PREVIEW = { inset = 18, insetDown = 10, gap = 28, label = 24, outline = 5, dim = 0.45, hoverAlpha = 0.5, realGap = 6, menuLevel = 10 }
 -- how much of the preview each one gets, stays put no matter what's in it
 local SHARES = { player = 0.38, npc = 0.33, item = 0.29 }
 local PREVIEW_ART = { file = 'Interface\\AddOns\\BluUI\\Media\\Textures\\library_blur.tga' }
@@ -794,6 +794,26 @@ local function BuildTest()
 	})
 end
 
+local function CopyFrom(name)
+	Tooltip.CopyFrom(name)
+	MoveTest()
+end
+
+-- bottom right, the item one never gets that long
+local function AddCopyMenu(ui, stage)
+	local menu = Kit.CopyMenu(ui, stage, {
+		title = 'Copy tooltips', tip = 'Another profile, all of its tooltip settings. It asks first',
+		Profiles = Kit.OtherProfiles, Copy = CopyFrom,
+		Question = function(name)
+			return ('Replace your tooltip settings with the ones from "%s"? That is everything in Look, Content and Anchors.'):format(name)
+		end,
+	})
+	menu:SetPoint('BOTTOMRIGHT', -PREVIEW.inset, PREVIEW.insetDown)
+	-- the boxes take clicks all the way down
+	menu:SetFrameLevel(stage:GetFrameLevel() + PREVIEW.menuLevel)
+	ui.Bind(menu, function() menu:SetShown(#Kit.OtherProfiles() > 0) end)
+end
+
 local function BuildPreview(card, ui)
 	local stage = CreateFrame('Frame', nil, card)
 	stage:SetAllPoints()
@@ -801,6 +821,7 @@ local function BuildPreview(card, ui)
 	if not test then BuildTest() end
 	preview = Mixin({ stage = stage, width = card:GetWidth(), height = card:GetHeight(), samples = {} }, Preview)
 	for index, key in ipairs(SAMPLES) do preview.samples[index] = BuildSample(stage, ui, key) end
+	AddCopyMenu(ui, stage)
 	ui.Bind(stage, RefreshPreview)
 	-- a font that wasn't loaded yet measures wrong, so look again every time it opens
 	stage:SetScript('OnShow', function()

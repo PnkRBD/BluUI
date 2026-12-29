@@ -103,7 +103,7 @@ local PARTS = {
 -- with the defaults back in, nobody saves those
 local function Filled(settings, key)
 	local default = BUI.Defaults.profile[key]
-	if settings == nil then return default end
+	if settings == nil then return BUI.Tools.DeepCopy(default) end
 	local filled = CopyClean(settings)
 	if type(filled) == 'table' and type(default) == 'table' then MergeDefaults(filled, default) end
 	return filled
@@ -114,9 +114,13 @@ local function IsSame(left, right)
 	return tCompare(left, right, math.huge)
 end
 
+function ImportParts.Take(name, key)
+	return Filled(BUI.db.profiles[name][key], key)
+end
+
 -- one part out of another profile, the rest of yours stays
 function ImportParts.CopyFrom(name, key)
-	BUI.GetDB()[key] = Filled(BUI.db.profiles[name][key], key)
+	BUI.GetDB()[key] = ImportParts.Take(name, key)
 end
 
 function ImportParts.Read(text)

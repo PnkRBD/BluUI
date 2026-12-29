@@ -78,14 +78,15 @@ function BUI.PositionTool(db, options)
 	return BUI.OptionsKit.Position(rows)
 end
 
--- which shipped table belongs to which saved one, false when there isn't any
+-- which shipped table belongs to which saved one, false when there isn't any.
+-- copying from another profile puts new ones inside old ones, so it always goes all the way down
 local factoryOf = setmetatable({}, { __mode = 'k' })
 
 function BUI.SetFactory(live, factory)
 	factoryOf[live] = factory
 	for key, value in pairs(factory) do
 		local child = live[key]
-		if type(value) == 'table' and type(child) == 'table' and not factoryOf[child] then BUI.SetFactory(child, value) end
+		if type(value) == 'table' and type(child) == 'table' then BUI.SetFactory(child, factoryOf[child] or value) end
 	end
 end
 

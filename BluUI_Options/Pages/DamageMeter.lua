@@ -21,7 +21,7 @@ local MENU_WIDTH = 150
 local SLIDER_WIDTH = 184
 
 -- more than three get too thin to see anything, the mouse wheel shows the rest
-local PREVIEW = { inset = 16, window = 164, most = 3, mostReal = 12, apart = 24, captionY = 17, menu = 122 }
+local PREVIEW = { inset = 16, window = 164, most = 3, mostReal = 12, apart = 24, captionY = 17 }
 -- same cottage as the cursor page
 local PREVIEW_ART = { atlas = 'housing-dashboard-bg-empty', top = 0.15, shade = 0.85 }
 
@@ -560,9 +560,7 @@ end
 
 -- a profile that never changed its meter has nothing saved
 local function CopySources()
-	return tFilter(Kit.SortedProfiles(), function(name)
-		return name ~= BUI.db:GetCurrentProfile() and BUI.db.profiles[name].damageMeter ~= nil
-	end, true)
+	return tFilter(Kit.OtherProfiles(), function(name) return BUI.db.profiles[name].damageMeter ~= nil end, true)
 end
 
 -- right to left, only the ones that do something right now
@@ -711,28 +709,10 @@ local function DropOwnLook()
 	Kit.Repaint()
 end
 
-local function ConfirmCopy(name)
+local function CopyQuestion(name)
 	local isMirrored = Settings().followChat == 'mirror'
 	local windows = isMirrored and 'come along too and stay mirrored to your chat' or 'and where they sit come along too'
-	BUILib.Modals.Confirm({
-		parent = Kit.Window().frame,
-		title = 'Copy damage meter',
-		message = ('Replace your damage meter with the one from "%s"? Its windows %s.'):format(name, windows),
-		confirmText = 'Copy',
-		cancelText = 'Cancel',
-		onConfirm = function()
-			DamageMeter.CopyFrom(name)
-			Kit.RebuildPage()
-		end,
-	})
-end
-
-local function CopyItems()
-	local items = {}
-	for index, name in ipairs(CopySources()) do
-		items[index] = { text = name, callback = function() ConfirmCopy(name) end }
-	end
-	return items
+	return ('Replace your damage meter with the one from "%s"? Its windows %s.'):format(name, windows)
 end
 
 local function BuildPreview(card, ui)
@@ -746,9 +726,10 @@ local function BuildPreview(card, ui)
 	preview.caption = ui.Shadowed(stage, '', 12)
 	preview.caption:SetPoint('TOPLEFT', PREVIEW.inset, -PREVIEW.captionY)
 	preview.back = ui.Button(stage, 'Back to all', 'control', function() preview:Pick() end)
-	preview.copy = ui.Dropdown(stage, PREVIEW.menu, CopyItems)
-	preview.copy.label:SetText('Copy from...')
-	Layout.RowTip(preview.copy, 'Another profile, all of its damage meter settings. It asks first')
+	preview.copy = Kit.CopyMenu(ui, stage, {
+		title = 'Copy damage meter', tip = 'Another profile, all of its damage meter settings. It asks first',
+		Profiles = CopySources, Question = CopyQuestion, Copy = DamageMeter.CopyFrom,
+	})
 	preview.remove = ui.Button(stage, 'Remove', 'control', RemoveWindow)
 	preview.drop = ui.Button(stage, 'Same as the rest', 'control', DropOwnLook)
 	preview.force = ui.Button(stage, 'Use on all windows', 'control', UseEverywhere)

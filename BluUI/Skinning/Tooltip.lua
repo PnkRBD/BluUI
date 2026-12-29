@@ -1085,6 +1085,13 @@ function Tooltip.Repaint()
 	Tooltip.DressAuras()
 end
 
+-- if they're on at all stays yours, that one needs a reload
+function Tooltip.CopyFrom(name)
+	BUI.GetDB().skinning.tooltipSettings = BUI.ImportParts.Take(name, 'skinning').tooltipSettings
+	Place.CarryOldCursorSetting()
+	Tooltip.Repaint()
+end
+
 context.Hook('SharedTooltip_SetBackdropStyle', Tooltip.OnStyle)
 context.Hook('GameTooltip_SetDefaultAnchor', Place.OnDefaultAnchor)
 context.Hook('ContainerFrameItemButton_CalculateItemTooltipAnchors', function(button, tooltip) Place.ToCursor(tooltip, button) end)

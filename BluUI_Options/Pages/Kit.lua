@@ -5,6 +5,7 @@ local Controls, Widget = BUILib.Controls, BUILib.Widget
 
 local SLIDER_WIDTH = 184
 local PLUS = { size = 22, icon = 10, gap = 12 }
+local COPY_WIDTH = 122
 local FINDER = { width = 360, row = 30, icon = 20, shown = 8, gap = 8, blockedAlpha = 0.35 }
 
 local Kit = {}
@@ -423,6 +424,38 @@ function Kit.SortedProfiles()
 	local names = BUI.db:GetProfiles()
 	table.sort(names, function(first, second) return first:lower() < second:lower() end)
 	return names
+end
+
+function Kit.OtherProfiles()
+	return tFilter(Kit.SortedProfiles(), function(name) return name ~= BUI.db:GetCurrentProfile() end, true)
+end
+
+-- the menu that takes a page's settings out of another profile
+function Kit.CopyMenu(ui, parent, copy)
+	local function Confirm(name)
+		BUILib.Modals.Confirm({
+			parent = Kit.Window().frame,
+			title = copy.title,
+			message = copy.Question(name),
+			confirmText = 'Copy',
+			cancelText = 'Cancel',
+			onConfirm = function()
+				copy.Copy(name)
+				Kit.RebuildPage()
+			end,
+		})
+	end
+
+	local menu = ui.Dropdown(parent, COPY_WIDTH, function()
+		local items = {}
+		for index, name in ipairs(copy.Profiles()) do
+			items[index] = { text = name, callback = function() Confirm(name) end }
+		end
+		return items
+	end)
+	menu.label:SetText('Copy from...')
+	BUILib.Layout.RowTip(menu, copy.tip)
+	return menu
 end
 
 -- how many characters are on a profile, and if you are one of them
