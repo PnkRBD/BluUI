@@ -1,3 +1,37 @@
+# 5.26.0
+
+Backups for your macros, keybinds, bars, Edit Mode and settings, one tooltip spot for every profile, and a party preview that shows everything.
+
+**Please check these after updating**
+
+Auto repair, repairing with guild money, selling junk, putting your key in and accepting invites are back on for existing profiles. Only new profiles start with them off. If you had switched any of them off yourself, switch them off again under Settings.
+
+**Backups**
+
+A new Backups page under Profiles. BluUI saves your macros, keybinds, action bars, Edit Mode layouts and settings the first time you log in each day, if anything changed. Weekly backups can be switched on, and the disk icon saves one right away. Open a backup to see what's different and restore the parts you want. What you have now is saved first, so you can always go back.
+
+**Tooltips**
+
+The tooltip spot can be the same on every profile, and a profile that wants its own can opt out. Tooltip settings can be copied from another profile. Tooltips now use the same spot in and out of combat.
+
+**Party and raid frames**
+
+The preview on the Party and Raid pages now shows the power bar, absorbs, borders, texts, icons and dispel colors, so you can see what each setting does.
+
+**Setup**
+
+Setup shows your party and raid frames next to the player and target, and has a switch for portraits.
+
+**Other changes**
+
+The key level in the group list is gold so it stands out. The summary after a key no longer shows the weapon, the sound stays. A distance of 0 touches the edge of the screen for the chat, the damage meter and tooltips too. The minimap icon, addon list and settings window have a new logo.
+
+**Fixes**
+
+The looks in Setup apply again, and the screen no longer stays dark after closing it. The objective tracker can be dragged all the way down. Item icons on the character panel and bag bar stay zoomed in. The Warband icon no longer covers the score in tooltips.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
+
 # 5.25.0
 
 BluUI gets its own damage meter, a summary after every Mythic+ key, portraits, a new Setup and settings pages with live previews.
