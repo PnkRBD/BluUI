@@ -5,7 +5,6 @@ local Card = BUI.Auras.KeystoneCard
 local Events = BUI.Events
 local Pixel = BUI.Pixel
 local Fights = BUI.DamageMeter.Fights
-local Animation = KeySummary.Animation
 local Controls = BUI.BUILibClient.Controls
 local Widget = BUI.BUILibClient.Widget
 local Color = BUI.ThemeColor
@@ -19,8 +18,8 @@ KeySummary.GOOD, KeySummary.BAD = { 0.31, 0.83, 0.42 }, { 0.886, 0.341, 0.298 }
 local WIDTH, PAD = KeySummary.WIDTH, KeySummary.PAD
 local GOOD, BAD = KeySummary.GOOD, KeySummary.BAD
 
--- how far the weapon sticks out over the top, so that much stays free above it
-local HANDLE = 100
+-- 0, 0 sits this far under the top edge
+local TOP_GAP = 100
 -- from the top down, the line and the table go in between
 local HERO = { height = 92, title = 35, place = 59, gap = 9, dimmed = 0.66 }
 local FACTS = { top = 101, height = 40, value = 13, gap = 6 }
@@ -28,6 +27,10 @@ local LINE_TOP, TABLE_TOP = 141, 210
 local FOOTER = { height = 36, button = 23, bottom = 7, hint = 360 }
 -- puts the small text on the same line as the bigger one before it
 local DROP = 3
+
+-- a warrior's swing, then Colossus Smash
+local SOUND = { swing = 20298, hit = 23738, gap = 0.34 }
+local BANNERS = { 'ChallengeModeCompleteBanner', 'BossBanner' }
 
 local window
 local shown, picked
@@ -41,15 +44,17 @@ local function PassMouse(button)
 end
 KeySummary.PassMouse = PassMouse
 
--- the weapon hits the title, so the title feels it
-local function AddShake(words)
-	local shake = words:CreateAnimationGroup()
-	for index, down in ipairs({ -5, 8, -5, 3, -1 }) do
-		local step = Animation(shake, 'Translation', 0.045)
-		step:SetOffset(0, down)
-		step:SetOrder(index)
+local function Play(sound)
+	PlaySound(sound, BUI.GetDB().general.soundChannel)
+end
+
+-- Blizzard has a banner of its own for these, right on top of ours
+local function SetBannerAlpha(alpha)
+	for _, name in ipairs(BANNERS) do
+		-- the keystone one isn't loaded until the first key is done
+		local banner = _G[name]
+		if banner then banner:SetAlpha(alpha) end
 	end
-	return shake
 end
 
 -- half a pixel smears letters this small, so no CENTER here. extra is what else goes in behind the text
@@ -71,19 +76,13 @@ local function BuildHero()
 	Card.AddPainting(hero, HERO.height)
 	hero.picture:SetVertexColor(HERO.dimmed, HERO.dimmed, HERO.dimmed)
 
-	-- the weapon and its dust go behind the words
-	local words = CreateFrame('Frame', nil, hero)
-	words:SetAllPoints()
-	words:SetFrameLevel(hero:GetFrameLevel() + 20)
-	words.shake = AddShake(words)
-	hero.title = words:CreateFontString(nil, 'OVERLAY')
+	hero.title = hero:CreateFontString(nil, 'OVERLAY')
 	Pixel.SetFont(hero.title, BUI.C.FONT_PATH, 36, '')
-	hero.title:SetPoint('CENTER', words, 'TOP', 0, -Scale(HERO.title))
-	hero.place = Card.NewText(words, 16)
-	hero.time = Card.NewText(words, 13)
-	hero.words = words
+	hero.title:SetPoint('CENTER', hero, 'TOP', 0, -Scale(HERO.title))
+	hero.place = Card.NewText(hero, 16)
+	hero.time = Card.NewText(hero, 13)
 
-	local close = Controls.Icon(words, { preset = 'close', size = 18, idleColor = { 1, 1, 1, 0.7 }, onClick = KeySummary.Close })
+	local close = Controls.Icon(hero, { preset = 'close', size = 18, idleColor = { 1, 1, 1, 0.7 }, onClick = KeySummary.Close })
 	close:SetPoint('TOPRIGHT', Scale(-8), Scale(-8))
 	window.hero = hero
 end
@@ -130,11 +129,10 @@ local function BuildFooter()
 	window.hint = Card.NewText(window, 11)
 end
 
--- 0, 0 is the middle of the top edge
 local function Place()
 	local settings = Settings()
 	window:ClearAllPoints()
-	window:SetPoint('TOP', settings.offsetX, settings.offsetY - Scale(HANDLE))
+	window:SetPoint('TOP', settings.offsetX, settings.offsetY - Scale(TOP_GAP))
 	Widget.PinToPixels(window)
 end
 
@@ -142,7 +140,7 @@ local function SaveSpot()
 	local settings = Settings()
 	local x = BUI.Dragging.GetCenterOffset(window)
 	settings.offsetX = math.round(x)
-	settings.offsetY = math.round(window:GetTop() - UIParent:GetTop() + Scale(HANDLE))
+	settings.offsetY = math.round(window:GetTop() - UIParent:GetTop() + Scale(TOP_GAP))
 	BUI.NotifyModuleChange('keySummary')
 end
 
@@ -155,6 +153,7 @@ end
 
 local function OnHide()
 	Events:UnregisterAll(WINDOW_KEY)
+	SetBannerAlpha(1)
 	if not InCombatLockdown() then window.people:DropKeys() end
 	Card.ForgetCast()
 end
@@ -288,15 +287,26 @@ KeySummary.Repaint = BUI.Dispatcher.New(function()
 	if IsOpen() then Paint() end
 end)
 
-function KeySummary.Show(run, hasWeapon)
+local function Celebrate()
+	-- photo mode, alt-z or a cutscene
+	if not UIParent:IsVisible() then return end
+	Play(SOUND.swing)
+	C_Timer.After(SOUND.gap, function()
+		if IsOpen() then Play(SOUND.hit) end
+	end)
+	RunNextFrame(function()
+		if IsOpen() then SetBannerAlpha(0) end
+	end)
+end
+
+function KeySummary.Show(run, isFresh)
 	if not window then Build() end
 	window:Hide()
 	shown, picked = run, nil
 	Paint()
 	Place()
 	window:Show()
-	local words = window.hero.words
-	if hasWeapon then KeySummary.DropWeapon(window.hero, function() words.shake:Restart() end) end
+	if isFresh then Celebrate() end
 end
 
 function KeySummary.Close()
