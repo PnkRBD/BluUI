@@ -80,6 +80,8 @@ local LEVEL_COLORS = {
 }
 local FACTION_COLORS = { [FACTION_HORDE] = { 0.95, 0.38, 0.38 }, [FACTION_ALLIANCE] = { 0.38, 0.62, 1 } }
 local AWAY_COLOR = { 1, 0.62, 0.25 }
+-- the Warband icon behind the score label, it sits half on the text
+local SCORE_ICON = '%s*|TInterface\\AddOns\\RaiderIO\\icons\\icons:[^|]*|t$'
 
 local context = Skin.Define(SKIN_ID, {
 	name = 'Tooltips',
@@ -461,6 +463,12 @@ function Unit.AddMythicScore(unit)
 	if IsSecret(score) or type(score) ~= 'number' or score <= 0 then return end
 	local color = C_ChallengeMode.GetDungeonScoreRarityColor(score)
 	AddPair(GameTooltip, 'Mythic+ score', color and color:WrapTextInColorCode(tostring(score)) or tostring(score))
+end
+
+function Unit.DropScoreIcon(tooltip, label)
+	if IsSecret(label) or type(label) ~= 'string' then return end
+	local text, found = label:gsub(SCORE_ICON, '')
+	if found > 0 then _G['GameTooltipTextLeft' .. tooltip:NumLines()]:SetText(text) end
 end
 
 function Tooltip.GuildText(settings, guildName, rankName)
@@ -1101,6 +1109,7 @@ context.Hook(GameTooltip, 'SetOwner', function()
 	Unit.Clear(GameTooltip)
 end)
 context.Hook(GameTooltip, 'FadeOut', Place.OnFade)
+context.Hook(GameTooltip, 'AddDoubleLine', Unit.DropScoreIcon)
 GameTooltip:HookScript('OnSizeChanged', Guard(Place.Center))
 context.Hook(QueueStatusFrame, 'GetEntry', Tooltip.DressQueueEntries)
 context.Hook(TooltipComparisonManager, 'AnchorShoppingTooltips', Tooltip.OnCompare)
