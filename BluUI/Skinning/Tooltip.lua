@@ -768,7 +768,6 @@ end
 
 local function PlacementOf(kind)
 	local placement = Settings().placement[kind]
-	if InCombatLockdown() then return placement.combatShow, placement.combatWhere end
 	return placement.show, placement.where
 end
 

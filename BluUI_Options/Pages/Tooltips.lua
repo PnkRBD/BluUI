@@ -335,22 +335,11 @@ end
 
 local function PlacementGroup(ui, parent, width, settings)
 	local placement = settings.placement
-	local board = Group(ui, parent, width, 'Out of combat and in combat', {})
+	local board = Group(ui, parent, width, 'Where they show', {})
 	AddSpotTools(ui, board, settings)
-	local function AddPlace(label, tip, Menu, source, choices)
-		local left, right = board:AddHalves()
-		board:AddTools(label, tip, {
-			half = left,
-			Menu(source, 'show', SHOW_CHOICES, SHOW_WIDTH), Menu(source, 'where', choices, WHERE_WIDTH),
-		})
-		board:AddTools('In combat', nil, {
-			half = right,
-			Menu(source, 'combatShow', SHOW_CHOICES, SHOW_WIDTH), Menu(source, 'combatWhere', choices, WHERE_WIDTH),
-		})
-		return left:GetParent()
-	end
-
-	local everything = AddPlace('Everything', 'Changes all six below, also the ones you already set', EverythingMenu, placement, WHERE_CHOICES)
+	local everything = board:AddTools('Everything', 'Changes all six below, also the ones you already set', {
+		EverythingMenu(placement, 'show', SHOW_CHOICES, SHOW_WIDTH), EverythingMenu(placement, 'where', WHERE_CHOICES, WHERE_WIDTH),
+	})
 	-- a search doesn't look at the heading
 	local entry = board.rows[#board.rows]
 	entry.search = entry.search .. ' default spot position test tooltip'
@@ -358,7 +347,19 @@ local function PlacementGroup(ui, parent, width, settings)
 	line:SetPoint('BOTTOMLEFT')
 	line:SetPoint('BOTTOMRIGHT')
 	Widget.HairlineHeight(line)
-	for _, place in ipairs(PLACES) do AddPlace(place.label, place.tip, Kit.Menu, placement[place.key], place.choices) end
+
+	local function AddPlace(place, half)
+		local db = placement[place.key]
+		board:AddTools(place.label, place.tip, {
+			half = half,
+			Kit.Menu(db, 'show', SHOW_CHOICES, SHOW_WIDTH), Kit.Menu(db, 'where', place.choices, WHERE_WIDTH),
+		})
+	end
+	for index = 1, #PLACES, 2 do
+		local left, right = board:AddHalves()
+		AddPlace(PLACES[index], left)
+		AddPlace(PLACES[index + 1], right)
+	end
 	return board
 end
 

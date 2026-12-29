@@ -1,6 +1,6 @@
 local _, BUI = ...
 
-local PROFILE_MIGRATION_VERSION = 48
+local PROFILE_MIGRATION_VERSION = 49
 
 local SECTIONS = { 'party', 'raid' }
 local UNITS = { 'player', 'target', 'targettarget', 'focus', 'focustarget', 'pet', 'boss', 'arena', 'party' }
@@ -811,6 +811,12 @@ Step('_chatButtonSwitches', function(profile)
 	if chat.hideVoiceButtons == false then buttons.channels, buttons.deafen, buttons.mute = true, true, true end
 	if chat.buttonSpot == 'TOP' or chat.buttonSpot == 'BOTTOM' then chat.buttonSpot = 'TABS' end
 	Clear(chat, { 'showCopyButton', 'hideButtons', 'hideVoiceButtons' })
+end)
+
+-- combat had its own, now it's the same one all the time
+Step('_oneTooltipPlace', function(profile)
+	local tooltip = Child(Child(profile, 'skinning'), 'tooltipSettings')
+	for _, place in EachTable(tooltip and tooltip.placement) do Clear(place, { 'combatShow', 'combatWhere' }) end
 end)
 
 local function RunStep(step, profile, general)
