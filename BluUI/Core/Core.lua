@@ -167,6 +167,8 @@ function Addon:OnInitialize()
 	for _, event in ipairs({ 'OnProfileChanged', 'OnProfileCopied', 'OnProfileReset' }) do
 		BUI.db.RegisterCallback(BUI, event, 'OnProfileChanged')
 	end
+	-- the old profile gets emptied right after this, the pages still read it
+	BUI.db.RegisterCallback(BUI, 'OnProfileShutdown', BUI.PageEngine.MarkPagesStale)
 
 	BUI.RunMigrations()
 	BUI.Skinning.SeedSkinStates()
