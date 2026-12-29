@@ -556,6 +556,7 @@ local function DispelBoard(ui, parent, width, key)
 	local function Refresh()
 		GroupFrames.RestyleAllDispelBadges()
 		GroupFrames.Refresh(key, true)
+		Shared.RefreshPreview()
 	end
 
 	local board = ui.Board(parent, width, { title = 'Dispels', description = 'Color the frame while a member has a dispellable debuff.' })
@@ -594,6 +595,7 @@ local function IndicatorBoard(ui, parent, width, key)
 			} },
 			Eye('Preview it on the frames', function() return GroupFrames.IsIndicatorPreviewing(indicator.kind) end, function(value)
 				GroupFrames.PreviewIndicator(indicator.kind, value)
+				Shared.RefreshPreview()
 			end),
 			Toggle(settings, nil, 'enabled'),
 		}, Refresher(key))

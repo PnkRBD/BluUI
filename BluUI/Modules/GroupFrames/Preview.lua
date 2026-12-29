@@ -87,7 +87,7 @@ local TAGS = {
 	['blu:pwrpct'] = function(decoy) return ('%d%%'):format(math.round(decoy.power * 100)) end,
 }
 
-local function FillTags(text, decoy)
+function GroupFrames.FillTags(text, decoy)
 	return (text:gsub('%[([^%]]+)%]', function(tag) return TAGS[tag] and TAGS[tag](decoy) end))
 end
 
@@ -99,13 +99,13 @@ end
 local function PaintText(child, decoy, settings)
 	local limit = settings.nameMaxLength
 	SetSampleText(child, child.NameText, limit > 0 and BUI.Tools.TruncateName(decoy.name, limit) or decoy.name)
-	SetSampleText(child, child.HpText, FillTags(GroupFrames.HealthTag(settings), decoy))
-	SetSampleText(child, child.PowerText, FillTags(settings.pwrText.format, decoy))
+	SetSampleText(child, child.HpText, GroupFrames.FillTags(GroupFrames.HealthTag(settings), decoy))
+	SetSampleText(child, child.PowerText, GroupFrames.FillTags(settings.pwrText.format, decoy))
 	SetSampleText(child, child.StatusText, '')
 end
 
 local function PaintBars(child, decoy, settings)
-	local health, power = child.Health, child.Power
+	local health = child.Health
 	health:SetMinMaxValues(0, 1)
 	health:SetValue(decoy.health)
 	health:Show()
@@ -116,11 +116,7 @@ local function PaintBars(child, decoy, settings)
 	child.Absorb:SetShown(settings.absorb.enabled and decoy.absorb > 0)
 	child.HealAbsorb:Hide()
 
-	local red, green, blue = BUI.oUF.colors.power[decoy.powerType]:GetRGB()
-	power:SetMinMaxValues(0, 1)
-	power:SetValue(decoy.power)
-	power:SetStatusBarColor(red, green, blue)
-	GroupFrames.TintPowerBackground(power, red, green, blue)
+	GroupFrames.FillDecoyPower(child.Power, decoy)
 end
 
 local function StopLiveElements(child)

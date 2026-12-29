@@ -4,13 +4,15 @@ local Layout = BUILib.Layout
 local GroupFrames = BUI.GroupFrames
 
 local ART = { file = 'Interface\\AddOns\\BluUI\\Media\\Textures\\raven_blur.tga' }
-local FRAMES = { x = 26, width = 460, height = 126 }
+local FRAMES = { x = 26, width = 460, height = 126, party = 134 }
 local HIDDEN = { right = 26, title = 42, y = 64, icon = 26, gap = 3, alpha = 0.45 }
-local SAMPLE = { health = 0.82 }
 -- the party gets room for icons that sit next to a frame
 local GRIDS = {
-	party = { section = 'party', layouts = { { columns = 3, count = 3 } }, room = 34, width = FRAMES.width, height = FRAMES.height, sample = SAMPLE },
-	raid = { section = 'raid', layouts = { { columns = 4, count = 12 } }, room = 0, width = FRAMES.width, height = FRAMES.height, sample = SAMPLE },
+	party = {
+		section = 'party', room = 34, width = FRAMES.width, height = FRAMES.party,
+		layouts = { { columns = 3, count = 5 }, { columns = 2, count = 5 }, { columns = 5, count = 5 } },
+	},
+	raid = { section = 'raid', room = 0, width = FRAMES.width, height = FRAMES.height, layouts = { { columns = 4, count = 12 } } },
 }
 
 local PEOPLE = {
@@ -28,9 +30,32 @@ local PEOPLE = {
 	{ name = 'Demon', class = 'DEMONHUNTER' },
 }
 
+local function Details(role, powerType, health, power, changes)
+	return Mixin({
+		role = role, powerType = powerType, health = health, power = power, absorb = 0, healAbsorb = 0,
+		maxHealth = 9000000, maxPower = powerType == 'MANA' and 500000 or 100, icons = {},
+	}, changes or {})
+end
+
+-- everyone shows something else, so every setting has a place to show up
+local DETAILS = {
+	Details('TANK', 'RAGE', 0.62, 0.55, { absorb = 0.25, border = 'targetBorder', icons = { leader = true, combat = true } }),
+	Details('HEALER', 'MANA', 0.85, 0.7, { healAbsorb = 0.25, border = 'mouseoverBorder', dispel = 'Poison' }),
+	Details('DAMAGER', 'MANA', 0.9, 0.4, { absorb = 0.12, hasAggro = true }),
+	Details('DAMAGER', 'ENERGY', 0, 0, { status = 'Dead' }),
+	Details('DAMAGER', 'MANA', 0.74, 0.8, { healAbsorb = 0.12, icons = { raidTarget = true } }),
+	Details('DAMAGER', 'FOCUS', 0.95, 0.6),
+	Details('HEALER', 'MANA', 0.8, 0.5),
+	Details('DAMAGER', 'MANA', 0.7, 0.75),
+	Details('DAMAGER', 'MANA', 1, 0.9),
+	Details('TANK', 'RUNIC_POWER', 0.55, 0.35, { absorb = 0.2 }),
+	Details('DAMAGER', 'ENERGY', 0.88, 0.65),
+	Details('DAMAGER', 'FURY', 0.78, 0.45),
+}
+
 local function FitLayout(spec, layout, width, height, gap)
 	local gapAcross = gap + spec.room
-	local rows = layout.count / layout.columns
+	local rows = math.ceil(layout.count / layout.columns)
 	local gridWidth = layout.columns * (width + gapAcross) - gapAcross
 	local gridHeight = rows * (height + gap) - gap
 	return {
@@ -75,7 +100,7 @@ function BUI.GroupGrid(parent, spec)
 	local count = 0
 	for _, layout in ipairs(spec.layouts) do count = math.max(count, layout.count) end
 	for index = 1, count do
-		grid.members[index] = GroupFrames.StageMember(grid, spec.section, Mixin({}, PEOPLE[index], spec.sample))
+		grid.members[index] = GroupFrames.StageMember(grid, spec.section, Mixin({}, PEOPLE[index], spec.sample or DETAILS[index]))
 	end
 	return grid
 end

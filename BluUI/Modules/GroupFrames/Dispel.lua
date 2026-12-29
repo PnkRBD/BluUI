@@ -212,6 +212,10 @@ local function ShowSample(frame, dispelType)
 	sample:Show()
 end
 
+function GroupFrames.PaintStageDispel(member)
+	if member.decoy.dispel then ShowSample(member, member.decoy.dispel) end
+end
+
 local function HideSample(frame)
 	if not frame.unit then return end
 	frame.dispelPreviewing = nil

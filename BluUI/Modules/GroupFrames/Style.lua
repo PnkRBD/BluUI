@@ -221,7 +221,12 @@ local function BuildPower(frame, texture)
 end
 
 local function PowerAllowed(settings, frame)
-	return not settings.healerOnlyPower or not frame.unit or GroupFrames.FrameRole(frame) == 'HEALER'
+	local isEmpty = not frame.unit and not frame.decoy
+	return not settings.healerOnlyPower or isEmpty or GroupFrames.FrameRole(frame) == 'HEALER'
+end
+
+local function WantsPowerBar(settings, frame)
+	return settings.showPower and settings.powerHeight > 0 and PowerAllowed(settings, frame)
 end
 
 local function JustifyFor(anchor)
@@ -347,12 +352,11 @@ end
 local function PlaceBars(frame, settings, hasPower)
 	local health, power = frame.Health, frame.Power
 	local edge = Pixel.PixelSize(1)
+	power:SetShown(hasPower)
 	health:ClearAllPoints()
 	health:SetPoint('TOPLEFT', edge, -edge)
 	if not hasPower then
 		health:SetPoint('BOTTOMRIGHT', -edge, edge)
-		if frame:IsElementEnabled('Power') then frame:DisableElement('Power') end
-		power:Hide()
 		return
 	end
 
@@ -363,11 +367,16 @@ local function PlaceBars(frame, settings, hasPower)
 	power:SetPoint('TOPLEFT', health, 'BOTTOMLEFT')
 	power:SetPoint('TOPRIGHT', health, 'BOTTOMRIGHT')
 	power:SetHeight(height)
-	if not frame.decoy and not frame:IsElementEnabled('Power') then
+end
+
+local function SyncPowerElement(frame, wanted)
+	local isEnabled = frame:IsElementEnabled('Power')
+	if not wanted then
+		if isEnabled then frame:DisableElement('Power') end
+	elseif not isEnabled and not frame.decoy then
 		frame:EnableElement('Power', frame:GetAttribute('oUF-guessUnit'))
-		if frame.unit then power:ForceUpdate() end
+		if frame.unit then frame.Power:ForceUpdate() end
 	end
-	power:Show()
 end
 
 local function SyncPowerText(frame, settings, shown)
@@ -389,9 +398,10 @@ function GroupFrames.ApplyGeometry(frame, settings)
 	local resized = math.abs(currentWidth - width) > 0.1 or math.abs(currentHeight - height) > 0.1
 	if resized and not InCombatLockdown() then frame:SetSize(width, height) end
 
-	local allowed = PowerAllowed(settings, frame)
-	PlaceBars(frame, settings, allowed and settings.showPower and settings.powerHeight > 0)
-	SyncPowerText(frame, settings, allowed and settings.showPwrText)
+	local hasPower = WantsPowerBar(settings, frame)
+	PlaceBars(frame, settings, hasPower)
+	SyncPowerElement(frame, hasPower)
+	SyncPowerText(frame, settings, settings.showPwrText and PowerAllowed(settings, frame))
 	frame.NameText:SetShown(settings.showName)
 	frame.HpText:SetShown(settings.showHpText)
 end
@@ -406,8 +416,29 @@ end
 function GroupFrames.ApplyBarTextures(child, settings)
 	local texture = BUI.Tools.ResolveBarTexture(settings.statusbarTexture)
 	TextureHealth(child.Health, settings, texture)
+	if not child.Power then return end
 	child.Power:SetStatusBarTexture(texture)
 	child.Power.bg:SetTexture(texture)
+end
+
+function GroupFrames.FillDecoyPower(power, decoy)
+	local red, green, blue = BUI.oUF.colors.power[decoy.powerType]:GetRGB()
+	power:SetMinMaxValues(0, 1)
+	power:SetValue(decoy.power)
+	power:SetStatusBarColor(red, green, blue)
+	GroupFrames.TintPowerBackground(power, red, green, blue)
+end
+
+local function BuildStageDetails(member, settings, layer)
+	BuildPower(member, BUI.Tools.ResolveBarTexture(settings.statusbarTexture))
+	for _, field in ipairs({ 'HpText', 'StatusText', 'PowerText' }) do
+		member[field] = layer:CreateFontString(nil, 'OVERLAY')
+	end
+	GroupFrames.BuildIndicators(member, settings)
+	member.Selection = BUI.Tools.OutlineFrame(member, GroupFrames.Layers.selection)
+	if member.section ~= 'party' then return end
+	member.ThreatIndicator = BUI.Tools.AggroOutline(member, GroupFrames.Layers.aggro)
+	GroupFrames.BuildKeystone(member, settings)
 end
 
 -- only a drawing for the settings window, nobody sits in it
@@ -431,6 +462,8 @@ function GroupFrames.StageMember(parent, section, decoy)
 		textParent = TextLayer(member)
 	end
 	member.NameText = textParent:CreateFontString(nil, 'OVERLAY')
+	-- Setup only needs a bar and a name
+	if decoy.power then BuildStageDetails(member, settings, textParent) end
 	return member
 end
 
@@ -438,21 +471,54 @@ local function PaintStageShields(member, settings)
 	local width, height = member:GetSize()
 	local isVertical = UnitFrames.FillDirection(settings.fillDirection).orientation == 'VERTICAL'
 	GroupFrames.ApplyAbsorbToChild(member, settings)
+	if member.Power and member.Power:IsShown() then height = height - member.Power:GetHeight() end
 	UnitFrames.FitAbsorbBars(member, (isVertical and height or width) - Pixel.PixelSize(1) * 2, isVertical)
 	UnitFrames.FillAbsorb(member.Absorb, 1, member.decoy.absorb)
 	UnitFrames.FillAbsorb(member.HealAbsorb, 1, member.decoy.healAbsorb)
 end
 
+local function PaintStageTexts(member, settings)
+	local decoy = member.decoy
+	StyleTexts(member, settings)
+	GroupFrames.ApplyTextColors(member, settings)
+	member.HpText:SetText(decoy.status and '' or GroupFrames.FillTags(GroupFrames.HealthTag(settings), decoy))
+	member.HpText:SetShown(settings.showHpText)
+	member.PowerText:SetText(GroupFrames.FillTags(settings.pwrText.format, decoy))
+	member.PowerText:SetShown(settings.showPwrText and PowerAllowed(settings, member))
+	member.StatusText:SetText(decoy.status and UnitFrames.StatusText(decoy.status) or '')
+	member.StatusText:SetShown(settings.showStatusText)
+end
+
+local function PaintStageAggro(member, settings)
+	local outline = member.ThreatIndicator
+	if not outline then return end
+	GroupFrames.ApplyAggroToChild(member, settings)
+	if not outline.wanted or not member.decoy.hasAggro then return end
+	outline.empty = false
+	outline:Fill()
+end
+
+local function PaintStageDetails(member, settings)
+	PlaceBars(member, settings, WantsPowerBar(settings, member))
+	GroupFrames.FillDecoyPower(member.Power, member.decoy)
+	PaintStageTexts(member, settings)
+	PaintStageAggro(member, settings)
+	GroupFrames.PaintStageIndicators(member, settings)
+	GroupFrames.PaintStageDispel(member)
+	GroupFrames.ApplyKeystoneToChild(member, settings)
+end
+
 function GroupFrames.PaintStageMember(member, settings)
 	local name, limit = member.NameText, settings.nameMaxLength
-	TextureHealth(member.Health, settings, BUI.Tools.ResolveBarTexture(settings.statusbarTexture))
+	GroupFrames.ApplyBarTextures(member, settings)
 	GroupFrames.ApplyFrameColors(member, settings)
-	ColorHealth(member, nil, false, false)
+	ColorHealth(member, nil, false, member.decoy.status == 'Dead')
 	GroupFrames.ApplyTextSettings(name, member.Health, settings.name, BUI.GetFontByName(settings.font))
 	ColorText(name, settings.classColorNames, settings.name.color, member)
 	name:SetText(limit > 0 and BUI.Tools.TruncateName(member.decoy.name, limit) or member.decoy.name)
 	name:SetShown(settings.showName)
 	member:SetSize(Scale(GroupFrames.FrameWidth(settings)), Scale(settings.height))
+	if member.Power then PaintStageDetails(member, settings) end
 	if member.Absorb then PaintStageShields(member, settings) end
 end
 

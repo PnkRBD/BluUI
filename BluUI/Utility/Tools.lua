@@ -490,6 +490,10 @@ function AggroOutline:Empty()
 	for _, edge in ipairs(self.edges) do edge:SetValue(0) end
 end
 
+function AggroOutline:Fill()
+	for _, edge in ipairs(self.edges) do edge:SetValue(2) end
+end
+
 function Tools.AggroOutline(parent, levelOffset)
 	local outline = Mixin(Tools.OutlineFrame(parent, levelOffset), AggroOutline)
 	outline.edges = {}

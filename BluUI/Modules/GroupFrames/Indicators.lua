@@ -86,9 +86,8 @@ local function ShowAtlas(icon, atlas)
 	if icon.slices then FitRoleIcon(icon) end
 end
 
-local function UpdateRole(frame)
+local function PaintRole(frame)
 	local icon = frame.GroupRoleIndicator
-	if icon.previewing or not frame:IsElementEnabled('GroupRoleIndicator') then return end
 	local role = GroupFrames.FrameRole(frame)
 	local allowed = ROLE_FILTERS[GroupFrames.SettingsForFrame(frame).roleIconFilter]
 	if ROLE_ATLAS[role or ''] and (not allowed or allowed[role]) then
@@ -96,6 +95,11 @@ local function UpdateRole(frame)
 	else
 		HideIcon(icon)
 	end
+end
+
+local function UpdateRole(frame)
+	if frame.GroupRoleIndicator.previewing or not frame:IsElementEnabled('GroupRoleIndicator') then return end
+	PaintRole(frame)
 end
 
 local function UpdateLeader(frame)
@@ -235,6 +239,31 @@ end
 
 local targeted = {}
 
+local function ShowBorder(frame, border)
+	frame.Selection:SetShown(border ~= nil)
+	if not border then return end
+	local red, green, blue, alpha = unpack(border.color, 1, 4)
+	Pixel.SetTemplate(frame.Selection, 0, 0, 0, 0, red, green, blue, alpha, border.thickness)
+end
+
+local function PaintStageIcon(member, indicator, iconSettings)
+	local icon, kind = member[indicator.element], indicator.kind
+	PlaceIcon(icon, iconSettings)
+	if previewing[kind] or (iconSettings.enabled and member.decoy.icons[kind]) then
+		ShowSample(icon, indicator)
+	elseif kind == 'role' and iconSettings.enabled then
+		PaintRole(member)
+	else
+		HideIcon(icon)
+	end
+end
+
+function GroupFrames.PaintStageIndicators(member, settings)
+	for _, indicator in ipairs(INDICATORS) do PaintStageIcon(member, indicator, settings[indicator.setting]) end
+	local border = settings[member.decoy.border]
+	ShowBorder(member, border and border.enabled and border or nil)
+end
+
 function GroupFrames.RefreshSelection(frame)
 	local unit = frame.unit
 	local settings = GroupFrames.SettingsForFrame(frame)
@@ -247,10 +276,7 @@ function GroupFrames.RefreshSelection(frame)
 		border = settings.mouseoverBorder
 	end
 
-	frame.Selection:SetShown(border ~= nil)
-	if not border then return end
-	local red, green, blue, alpha = unpack(border.color, 1, 4)
-	Pixel.SetTemplate(frame.Selection, 0, 0, 0, 0, red, green, blue, alpha, border.thickness)
+	ShowBorder(frame, border)
 end
 
 local function OnEnter(frame)
