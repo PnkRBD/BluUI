@@ -1084,7 +1084,7 @@ do
 	local function Title(entry)
 		local dungeon, name = entry.activity.label, entry.info.name
 		if entry.info.censored or not name or IsSecret(name) then return dungeon end
-		return dungeon .. '  ' .. ColorCode(Painter.Color('skinLabel')) .. name .. '|r'
+		return dungeon .. '  ' .. NORMAL_FONT_COLOR:WrapTextInColorCode(name)
 	end
 
 	local function LeaderName(leader)
