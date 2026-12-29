@@ -717,19 +717,46 @@ local function NearestCorner(frame)
 	return (y * scale > middleY and 'TOP' or 'BOTTOM') .. (x * scale > middleX and 'RIGHT' or 'LEFT')
 end
 
-function Tooltip.MoveSpot()
+-- the one every profile shares, or this profile's own
+function Tooltip.SavedSpot()
+	local settings, shared = Settings(), BUI.db.global.tooltipSpot
+	return shared.isShared and not settings.ownSpot and shared or settings
+end
+
+local function CopySpot(from, to)
+	to.defaultSpot, to.spotX, to.spotY = from.defaultSpot, from.spotX, from.spotY
+end
+
+-- starts where this profile has it. the others keep their own saved, for when it's switched off again
+function Tooltip.ShareSpot(isShared)
+	local settings, shared = Settings(), BUI.db.global.tooltipSpot
+	if isShared then
+		CopySpot(settings, shared)
+		settings.ownSpot = false
+	end
+	shared.isShared = isShared
+end
+
+-- one that never had its own stays where it is
+function Tooltip.SetOwnSpot(isOwn)
 	local settings = Settings()
-	local point = settings.defaultSpot
+	if isOwn and settings.defaultSpot == 'game' then CopySpot(BUI.db.global.tooltipSpot, settings) end
+	settings.ownSpot = isOwn
+end
+
+function Tooltip.MoveSpot()
+	local saved = Tooltip.SavedSpot()
+	local point = saved.defaultSpot
 	if point == 'game' then return end
 	local pixel = Pixel.PixelSize(1)
 	local stepX, stepY = WallStep(point)
 	spot:ClearAllPoints()
-	spot:SetPoint(point, Pixel.Snap(settings.spotX + stepX * pixel), Pixel.Snap(settings.spotY + stepY * pixel))
+	spot:SetPoint(point, Pixel.Snap(saved.spotX + stepX * pixel), Pixel.Snap(saved.spotY + stepY * pixel))
 end
 
 -- which side it counts from and which way that goes, no side when it's in the middle
 function Tooltip.SpotWall(key)
-	local point = Settings().defaultSpot
+	local point = Tooltip.SavedSpot().defaultSpot
 	local stepX, stepY = WallStep(point)
 	local step = key == 'spotX' and stepX or key == 'spotY' and stepY
 	if point == 'game' or step == 0 then return nil, 1 end
@@ -740,17 +767,17 @@ end
 -- for the sliders, there 0 touches the edge
 function Tooltip.SpotDistance(key)
 	local side, step = Tooltip.SpotWall(key)
-	return Settings()[key] * step + (side and Pixel.PixelSize(1) or 0)
+	return Tooltip.SavedSpot()[key] * step + (side and Pixel.PixelSize(1) or 0)
 end
 
 function Tooltip.SetSpotDistance(key, distance)
 	local side, step = Tooltip.SpotWall(key)
-	Settings()[key] = (distance - (side and Pixel.PixelSize(1) or 0)) * step
+	Tooltip.SavedSpot()[key] = (distance - (side and Pixel.PixelSize(1) or 0)) * step
 end
 
 -- the test one on the options page goes where the real ones do
 function Tooltip.HangTest(frame)
-	local point = Settings().defaultSpot
+	local point = Tooltip.SavedSpot().defaultSpot
 	frame:ClearAllPoints()
 	if point == 'game' then
 		frame:SetPoint(NearestCorner(GameTooltipDefaultContainer), GameTooltipDefaultContainer)
@@ -761,16 +788,16 @@ end
 
 -- the closest corner stays put, a longer tooltip grows away from it
 function Tooltip.SaveSpot(frame)
-	local settings, scale, pixel = Settings(), ScaleTo(frame), Pixel.PixelSize(1)
+	local saved, scale, pixel = Tooltip.SavedSpot(), ScaleTo(frame), Pixel.PixelSize(1)
 	local point = NearestCorner(frame)
 	local stepX, stepY = WallStep(point)
 	local width, height = frame:GetWidth() * scale, frame:GetHeight() * scale
 	local screenWidth, screenHeight = UIParent:GetSize()
 	local left = Pixel.OffTheWall(frame:GetLeft() * scale, width, screenWidth)
 	local bottom = Pixel.OffTheWall(frame:GetBottom() * scale, height, screenHeight)
-	settings.defaultSpot = point
-	settings.spotX = stepX > 0 and left - pixel or left + width + pixel - screenWidth
-	settings.spotY = stepY > 0 and bottom - pixel or bottom + height + pixel - screenHeight
+	saved.defaultSpot = point
+	saved.spotX = stepX > 0 and left - pixel or left + width + pixel - screenWidth
+	saved.spotY = stepY > 0 and bottom - pixel or bottom + height + pixel - screenHeight
 	Tooltip.MoveSpot()
 end
 
@@ -849,7 +876,7 @@ end
 
 -- for everything that isn't sent to the cursor or next to its icon
 function Place.ToSpot(tooltip, owner)
-	local point = Settings().defaultSpot
+	local point = Tooltip.SavedSpot().defaultSpot
 	if point == 'game' or tooltip:IsForbidden() or tooltip:IsAnchoringRestricted() then return end
 	local kind = KindOf(owner)
 	if kind then

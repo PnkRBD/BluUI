@@ -295,6 +295,7 @@ BUI.Defaults = {
 		premadeRealms = { hidden = {}, flagged = {}, hiddenRegions = {} },
 		weeklyMplusHistory = {},
 		datatextGold = {},
+		tooltipSpot = { isShared = false, defaultSpot = 'game', spotX = 0, spotY = 0 },
 	},
 	profile = {
 		keySummary = { enabled = true, offsetX = 0, offsetY = 0 },
@@ -654,6 +655,7 @@ BUI.Defaults = {
 				defaultSpot = 'game',
 				spotX = 0,
 				spotY = 0,
+				ownSpot = false,
 				hideInstantly = false,
 				placement = {
 					world = CopyTable(TooltipPlace),

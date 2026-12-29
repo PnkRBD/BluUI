@@ -259,11 +259,11 @@ local function MoveTest()
 end
 
 -- in pixels, 0 touches the edge
-local function SpotDistance(settings, key, middleLabel, longest)
+local function SpotDistance(key, middleLabel, longest)
 	return {
 		label = 'From the bottom', step = 1, width = SLIDER_WIDTH,
 		labelNow = function() return Kit.WALL_LABELS[Tooltip.SpotWall(key)] or middleLabel end,
-		disabled = function() return settings.defaultSpot == 'game' end,
+		disabled = function() return Tooltip.SavedSpot().defaultSpot == 'game' end,
 		range = function() return Tooltip.SpotWall(key) and 0 or -longest, longest end,
 		get = function() return math.round(Pixel.ToPixels(Tooltip.SpotDistance(key))) end,
 		set = function(pixels) Tooltip.SetSpotDistance(key, Pixel.FromPixels(pixels)) end,
@@ -274,20 +274,35 @@ end
 -- a new spot starts one pixel off the edge
 local function SpotOption(settings)
 	local option = Option(settings, 'Spot', 'defaultSpot', { entries = SPOT_CHOICES, width = MENU_WIDTH })
-	local Set = option.set
+	option.get = function() return Tooltip.SavedSpot().defaultSpot end
 	option.set = function(value)
-		if value ~= settings.defaultSpot then settings.spotX, settings.spotY = 0, 0 end
-		Set(value)
+		local saved = Tooltip.SavedSpot()
+		if value ~= saved.defaultSpot then saved.spotX, saved.spotY = 0, 0 end
+		saved.defaultSpot = value
 	end
 	return option
+end
+
+-- no default on these two, a reset is only about the spot
+local function ShareOptions(settings)
+	local function IsShared() return BUI.db.global.tooltipSpot.isShared end
+	return {
+		label = 'Same spot on every profile', tip = 'Move it on one and it moves on all of them', separator = true,
+		get = IsShared, set = Tooltip.ShareSpot,
+	}, {
+		label = 'Not on this profile', tip = 'This one keeps its own spot, the others still share',
+		get = function() return IsShared() and settings.ownSpot end, set = Tooltip.SetOwnSpot,
+		disabled = function() return not IsShared() end, disabledTip = 'Switch on the one above first',
+	}
 end
 
 -- the pin and the eye at the end of the heading, right one first
 local function AddSpotTools(ui, board, settings)
 	local box = { title = 'Default spot', options = {
 		SpotOption(settings),
-		SpotDistance(settings, 'spotX', 'Left or right', SPOT_RANGE.x),
-		SpotDistance(settings, 'spotY', 'Up or down', SPOT_RANGE.y),
+		SpotDistance('spotX', 'Left or right', SPOT_RANGE.x),
+		SpotDistance('spotY', 'Up or down', SPOT_RANGE.y),
+		ShareOptions(settings),
 	} }
 	BUI.AddDefaults(box, MoveTest)
 
@@ -342,7 +357,7 @@ local function PlacementGroup(ui, parent, width, settings)
 	})
 	-- a search doesn't look at the heading
 	local entry = board.rows[#board.rows]
-	entry.search = entry.search .. ' default spot position test tooltip'
+	entry.search = entry.search .. ' default spot position test tooltip same on every profile character'
 	local line = ui.Fill(everything, 'captionLine', 'ARTWORK')
 	line:SetPoint('BOTTOMLEFT')
 	line:SetPoint('BOTTOMRIGHT')
