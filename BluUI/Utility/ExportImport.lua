@@ -62,12 +62,20 @@ local function Pack(data)
 	return LibDeflate:EncodeForPrint(LibDeflate:CompressDeflate(LibSerialize:Serialize(data)))
 end
 
+ExportImport.Pack = Pack
+
 local function Inflate(text)
 	local decoded = LibDeflate:DecodeForPrint(text)
 	if not decoded then return nil, 'Failed to decode string' end
 	local inflated = LibDeflate:DecompressDeflate(decoded)
 	if not inflated then return nil, 'Failed to decompress' end
 	return inflated
+end
+
+-- only for what we packed ourselves
+function ExportImport.Unpack(text)
+	local _, data = LibSerialize:Deserialize((Inflate(text)))
+	return data
 end
 
 function ExportImport.DecodeImportString(text)
@@ -180,7 +188,7 @@ local function RestoreMigrationMarkers(profile, data)
 	for key, value in pairs(data._migrations or {}) do profile.general[key] = value end
 end
 
-function ExportImport.ExportSettings(name)
+function ExportImport.CollectSettings(name)
 	local profile = DeepCopy(BUI.db.profiles[name])
 	-- only the one you're on has its defaults in there
 	MergeDefaults(profile, BUI.Defaults.profile)
@@ -190,11 +198,20 @@ function ExportImport.ExportSettings(name)
 		if IsSetting(key) and key ~= 'chatHistory' then data[key] = CopyClean(value) end
 	end
 	data._migrations = MigrationMarkers(profile.general)
-	-- your layouts, they have nothing to do with a profile you aren't on
-	if name == BUI.db:GetCurrentProfile() then data._cdmLayoutData = BUI.CDM.Profiles.ExportCurrent() end
 	local saved = FindSavedTheme(profile.windowTheme.name)
 	if saved then data._savedTheme = { name = saved.name, theme = CopyClean(saved.theme) } end
+	return data
+end
+
+function ExportImport.PackSettings(data)
 	return PROFILE_PREFIX .. Pack(data)
+end
+
+function ExportImport.ExportSettings(name)
+	local data = ExportImport.CollectSettings(name)
+	-- your layouts, they have nothing to do with a profile you aren't on
+	if name == BUI.db:GetCurrentProfile() then data._cdmLayoutData = BUI.CDM.Profiles.ExportCurrent() end
+	return ExportImport.PackSettings(data)
 end
 
 local shippedData, factoryProfile

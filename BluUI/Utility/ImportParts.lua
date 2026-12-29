@@ -113,6 +113,7 @@ local function IsSame(left, right)
 	if type(left) ~= 'table' or type(right) ~= 'table' then return left == right end
 	return tCompare(left, right, math.huge)
 end
+ImportParts.IsSame = IsSame
 
 function ImportParts.Take(name, key)
 	return Filled(BUI.db.profiles[name][key], key)

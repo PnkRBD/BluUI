@@ -1,10 +1,11 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
 local Pixel = BUI.Pixel
-local Controls, Widget = BUILib.Controls, BUILib.Widget
+local Controls, Toast, Widget = BUILib.Controls, BUILib.Toast, BUILib.Widget
 
 local SLIDER_WIDTH = 184
-local PLUS = { size = 22, icon = 10, gap = 12 }
+local TITLE_BUTTON = { size = 22, gap = 12 }
+local NOTE = { gap = 8, alpha = 0.8 }
 local COPY_WIDTH = 122
 local FINDER = { width = 360, row = 30, icon = 20, shown = 8, gap = 8, blockedAlpha = 0.35 }
 
@@ -39,6 +40,18 @@ end
 
 function Kit.RebuildPane(page)
 	BUILib.Defer(function() page:RebuildCurrent() end)
+end
+
+function Kit.Notify(title, message)
+	Toast.Success(title, message, { style = 'bar', parent = Kit.Window().frame })
+end
+
+function Kit.Warn(title, message)
+	Toast.Error(title, message, { style = 'bar', parent = Kit.Window().frame })
+end
+
+function Kit.Plural(count, noun)
+	return count .. ' ' .. noun .. (count == 1 and '' or 's')
 end
 
 -- read turns what's saved into what the control shows
@@ -208,32 +221,55 @@ function Kit.Group(ui, parent, width, title, rows, after)
 	return board
 end
 
--- a wide button looked bad up here, so it's just a plus by the name
-function Kit.AddPlus(ui, board, tip, onClick)
+-- small print right behind the name
+function Kit.AddNote(ui, row, title, control)
+	title:SetWidth(0)
+	local note = ui.Text(row, '', 11, 'text')
+	note:SetPoint('LEFT', title, 'RIGHT', NOTE.gap, 0)
+	note:SetPoint('RIGHT', control, 'LEFT', -NOTE.gap, 0)
+	note:SetWordWrap(false)
+	note:SetAlpha(NOTE.alpha)
+	return note
+end
+
+function Kit.AddInPairs(board, count, Add)
+	for index = 1, count, 2 do
+		local left, right, line = board:AddHalves()
+		Add(left, index)
+		if index < count then Add(right, index + 1) else line:Hide() end
+	end
+end
+
+-- a wide button looked bad up here, so it's just an icon by the name
+function Kit.AddTitleButton(ui, board, icon, iconSize, tip, onClick)
 	local window = Kit.Window()
 	local button = CreateFrame('Button', nil, board.frame)
-	button:SetSize(PLUS.size, PLUS.size)
-	button:SetPoint('LEFT', board.title, 'RIGHT', PLUS.gap, 0)
-	board.line:SetPoint('LEFT', button, 'RIGHT', PLUS.gap, 0)
+	button:SetSize(TITLE_BUTTON.size, TITLE_BUTTON.size)
+	button:SetPoint('LEFT', board.title, 'RIGHT', TITLE_BUTTON.gap, 0)
+	board.line:SetPoint('LEFT', button, 'RIGHT', TITLE_BUTTON.gap, 0)
 	local fill = ui.Fill(button, 'secondary')
 	fill:SetAllPoints()
-	local plus = ui.Glyph(button, 'plus', PLUS.icon, 'text')
-	plus:SetPoint('CENTER')
+	local glyph = ui.Glyph(button, icon, iconSize, 'text')
+	glyph:SetPoint('CENTER')
 
 	button:SetScript('OnEnter', function()
 		window:Paint(fill, 'text')
-		window:Paint(plus, 'card')
+		window:Paint(glyph, 'card')
 		Widget.ShowTip(button, tip)
 	end)
 	button:SetScript('OnLeave', function()
 		window:Paint(fill, 'secondary')
-		window:Paint(plus, 'text')
+		window:Paint(glyph, 'text')
 		Widget.HideTip()
 	end)
 	button:SetScript('OnClick', function()
 		Widget.HideTip()
 		onClick(button)
 	end)
+end
+
+function Kit.AddPlus(ui, board, tip, onClick)
+	Kit.AddTitleButton(ui, board, 'plus', 10, tip, onClick)
 end
 
 local Sample = {}

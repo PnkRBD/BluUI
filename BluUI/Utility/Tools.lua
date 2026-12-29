@@ -190,6 +190,14 @@ function Tools.IsSpellUsable(spellID)
 	return spellID ~= nil and C_SpellBook.IsSpellKnown(spellID)
 end
 
+-- a bar says the spell a macro casts and not which macro it is, only the name is right
+function Tools.MacroOnSlot(slot, actionID)
+	local name = GetActionText(slot)
+	local index = name and GetMacroIndexByName(name) or 0
+	if index > 0 then return index end
+	return GetMacroInfo(actionID) and actionID
+end
+
 local overrideSpells, baseSpells = {}, {}
 
 local function CachedSpell(cache, Find, spellID)

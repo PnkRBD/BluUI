@@ -46,5 +46,6 @@ Pages\ThemeColors.lua
 Pages\Theme.lua
 Pages\Modules.lua
 Pages\Settings.lua
+Pages\Backups.lua
 Pages\ExportImport.lua
 Pages\Setup.lua

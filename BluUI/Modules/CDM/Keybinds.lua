@@ -246,18 +246,11 @@ local function SpellFromName(name)
 	return C_Spell.GetSpellIDForSpellIdentifier(name)
 end
 
-local function MacroIndex(slot, actionID)
-	local name = GetActionText(slot)
-	local index = name and GetMacroIndexByName(name) or 0
-	if index > 0 then return index end
-	return GetMacroInfo(actionID) and actionID
-end
-
 local function ReadMacro(slot, actionID)
 	local bind = SlotBind(slot)
 	if not bind then return end
 	macroSlots[slot] = true
-	local index = MacroIndex(slot, actionID)
+	local index = Tools.MacroOnSlot(slot, actionID)
 	if not index then return end
 
 	local spellID = GetMacroSpell(index)

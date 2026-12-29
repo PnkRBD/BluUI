@@ -326,6 +326,7 @@ local ENTRIES = {
 	{ label = 'Characters', page = 'exportimport', tab = 1, panel = 'Characters', keywords = 'profile by spec specialization switch every character alt' },
 	{ label = 'Export', page = 'exportimport', tab = 2, panel = 'Export', keywords = 'export profile share string copy' },
 	{ label = 'Import', page = 'exportimport', tab = 2, panel = 'Import', keywords = 'import profile share string paste' },
+	{ label = 'Backups', page = 'exportimport', tab = 4, panel = 'Backups', keywords = 'backup restore undo save daily weekly macros keybinds bindings action bars edit mode layout history' },
 	{ label = 'Marker bar', page = 'settings', tab = 9, panel = 'Marker bar', keywords = 'raid target markers marker bar icon size spacing only in a group tooltips fade opacity position anchor countdown pull timer' },
 	{ label = 'Theme', page = 'damagemeter', tab = 1, panel = 'Look', keywords = 'damage meter dps look opacity transparent see-through thin lines full bars ember border background color own look per window force copy same on all windows from another profile' },
 	{ label = 'Picture', page = 'damagemeter', tab = 1, panel = 'Look', keywords = 'damage meter dps background picture art wallpaper opacity' },
@@ -394,7 +395,7 @@ local TAB_NAMES = {
 		'Combat', 'Automation', 'Markers', 'Interface', 'Graphics', 'Danger zone', 'Restock',
 	},
 	minimap = { 'Map', 'Icons', 'Clock and zone', 'Datatext bar', 'Frames', 'Filters' },
-	exportimport = { 'Profiles', 'Export and import', 'Addons' },
+	exportimport = { 'Profiles', 'Export and import', 'Addons', 'Backups' },
 	damagemeter = { 'Look', 'Title bar', 'Bars', 'Text', 'Windows', 'Behavior' },
 }
 

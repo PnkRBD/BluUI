@@ -72,6 +72,8 @@ Utility\PowerPrediction.lua
 Utility\Scale.lua
 Utility\ExportImport.lua
 Utility\ImportParts.lua
+Utility\BackupKinds.lua
+Utility\Backups.lua
 Utility\SpecProfiles.lua
 Utility\SearchIndex.lua
 Utility\SearchResults.lua

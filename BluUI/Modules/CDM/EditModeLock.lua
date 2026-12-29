@@ -132,6 +132,7 @@ local function ReadLayouts()
 	local active = layouts[info.activeLayout]
 	return info, active, active.layoutType == Enum.EditModeLayoutType.Preset
 end
+EditModeLock.ReadLayouts = ReadLayouts
 
 local function FindSetting(settings, wanted)
 	for _, setting in ipairs(settings) do

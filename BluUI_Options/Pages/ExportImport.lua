@@ -2,11 +2,12 @@ local BUI = BluUI
 local BUILib = BUI.BUILibClient
 local Kit = BUI.OptionsKit
 local SpecProfiles, SortedProfiles = BUI.SpecProfiles, Kit.SortedProfiles
-local Controls, Layout, Modals, Toast = BUILib.Controls, BUILib.Layout, BUILib.Modals, BUILib.Toast
+local Notify, Warn, Plural = Kit.Notify, Kit.Warn, Kit.Plural
+local AddNote, AddInPairs = Kit.AddNote, Kit.AddInPairs
+local Controls, Layout, Modals = BUILib.Controls, BUILib.Layout, BUILib.Modals
 
 local CHARACTERS_SHOWN = 8
 local COUNT = { x = 200, gap = 10 }
-local NOTE = { gap = 8, alpha = 0.8 }
 -- true and not a word, somebody will name a profile that
 local BY_SPEC = true
 local LINE = { inset = 12, clearRoom = 56, gap = 10 }
@@ -15,6 +16,7 @@ local RAIL_GROUPS = {
 	{ title = 'Manage', items = {
 		{ id = 'profiles', label = 'Profiles', icon = 'card' },
 		{ id = 'share', label = 'Export and import', icon = 'copy' },
+		{ id = 'backups', label = 'Backups', icon = 'clock' },
 		{ id = 'addons', label = 'Addons', icon = 'modules5' },
 	} },
 }
@@ -22,18 +24,6 @@ local RAIL_GROUPS = {
 local isShowingAll = false
 -- the one that just went on by spec, its box opens by itself
 local justSplit
-
-local function Notify(title, message)
-	Toast.Success(title, message, { style = 'bar', parent = Kit.Window().frame })
-end
-
-local function Warn(title, message)
-	Toast.Error(title, message, { style = 'bar', parent = Kit.Window().frame })
-end
-
-local function Plural(count, noun)
-	return count .. ' ' .. noun .. (count == 1 and '' or 's')
-end
 
 local function MoveEveryone(oldName, newName)
 	local global, profileKeys = BUI.db.global, BUI.db.sv.profileKeys
@@ -274,25 +264,6 @@ local function OpenIfNew(character, cog)
 	if justSplit ~= character or not cog:IsVisible() then return end
 	justSplit = nil
 	cog:Click()
-end
-
--- small print right behind the name
-local function AddNote(ui, row, title, control)
-	title:SetWidth(0)
-	local note = ui.Text(row, '', 11, 'text')
-	note:SetPoint('LEFT', title, 'RIGHT', NOTE.gap, 0)
-	note:SetPoint('RIGHT', control, 'LEFT', -NOTE.gap, 0)
-	note:SetWordWrap(false)
-	note:SetAlpha(NOTE.alpha)
-	return note
-end
-
-local function AddInPairs(board, count, Add)
-	for index = 1, count, 2 do
-		local left, right, line = board:AddHalves()
-		Add(left, index)
-		if index < count then Add(right, index + 1) else line:Hide() end
-	end
 end
 
 local function AddCharacter(ui, board, half, character, page)
@@ -593,7 +564,7 @@ local function AddonBoard(ui, parent, width)
 	return { board }
 end
 
-local PANES = { profiles = ProfilesPane, share = SharePane, addons = AddonBoard }
+local PANES = { profiles = ProfilesPane, share = SharePane, addons = AddonBoard, backups = BUI.BackupsPage.Sections }
 
 BUI.PageEngine.RegisterPage('exportimport', {
 	title = 'Profiles',
@@ -604,7 +575,7 @@ BUI.PageEngine.RegisterPage('exportimport', {
 		local rail = Layout.RailPage(page:GetTab(1), { window = Kit.Window() }, {
 			title = 'Profiles',
 			placeholder = 'Search profiles...',
-			tabs = { 'profiles', 'share', 'addons' },
+			tabs = { 'profiles', 'share', 'addons', 'backups' },
 			rail = { groups = RAIL_GROUPS },
 			build = function(ui, _, parent, width, item, page) return PANES[item.id](ui, parent, width, page) end,
 		})
