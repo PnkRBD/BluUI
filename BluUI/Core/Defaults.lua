@@ -295,7 +295,7 @@ BUI.Defaults = {
 		premadeRealms = { hidden = {}, flagged = {}, hiddenRegions = {} },
 		weeklyMplusHistory = {},
 		datatextGold = {},
-		backups = { daily = true, weekly = true },
+		backups = { daily = true, weekly = false },
 		tooltipSpot = { isShared = false, defaultSpot = 'game', spotX = 0, spotY = 0 },
 	},
 	profile = {
