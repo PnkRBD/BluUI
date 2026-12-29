@@ -179,7 +179,6 @@ end
 function PageEngine.Show()
 	if InCombatLockdown() then return ShowAfterCombat() end
 
-	BUI.ReassertBUILib()
 	if not C_AddOns.IsAddOnLoaded(OPTIONS_ADDON) then
 		-- loading it is slow enough, build the window next frame
 		if PageEngine.EnsureLoaded() then C_Timer.After(0, PageEngine.Show) end
@@ -189,6 +188,8 @@ function PageEngine.Show()
 	if not PageEngine.window then CreateWindow() end
 	PageEngine.window:Show()
 	PageEngine.NavigateToID(currentID)
+	-- last, a page from the profile you left has nothing to paint with
+	BUI.ReassertBUILib()
 end
 
 function PageEngine.Toggle()
