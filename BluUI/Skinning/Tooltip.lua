@@ -142,15 +142,21 @@ local function NewShell(frame)
 	return { fill = fill, edges = edges }
 end
 
+-- the game can lock a tooltip later on, after that even asking for its scale is an error
+local function ShellOf(frame)
+	return not frame:IsForbidden() and shells[frame] or nil
+end
+
 local function PaintEdges(frame)
-	local shell = shells[frame]
+	local shell = ShellOf(frame)
 	if not shell then return end
 	local red, green, blue, alpha = Tooltip.EdgeColor(frame)
 	for _, edge in ipairs(shell.edges) do edge:SetColorTexture(red, green, blue, alpha) end
 end
 
 local function PaintShell(frame)
-	local shell = shells[frame]
+	local shell = ShellOf(frame)
+	if not shell then return end
 	local pixel = Pixel.PixelSizeFor(frame, 1)
 	local top, bottom, left, right = unpack(shell.edges)
 	top:SetHeight(pixel)
@@ -162,7 +168,7 @@ local function PaintShell(frame)
 end
 
 local function SetShellShown(frame, isShown)
-	local shell = shells[frame]
+	local shell = ShellOf(frame)
 	if not shell then return end
 	shell.fill:SetShown(isShown)
 	for _, edge in ipairs(shell.edges) do edge:SetShown(isShown) end
@@ -928,6 +934,7 @@ function Tooltip.Dress(tooltip)
 end
 
 function Tooltip.Undress(tooltip)
+	if tooltip:IsForbidden() then return end
 	if tooltip.NineSlice then tooltip.NineSlice:SetAlpha(1) end
 	SetShellShown(tooltip, false)
 	if tooltip.CompareHeader then SetShellShown(tooltip.CompareHeader, false) end
@@ -1017,7 +1024,9 @@ function Tooltip.ApplyScale()
 end
 
 function Tooltip.RestoreScale()
-	for tooltip, scale in pairs(scales) do tooltip:SetScale(scale) end
+	for tooltip, scale in pairs(scales) do
+		if not tooltip:IsForbidden() then tooltip:SetScale(scale) end
+	end
 	wipe(scales)
 end
 
@@ -1054,7 +1063,9 @@ function Tooltip.Disable()
 		Tooltip.Undress(tooltip)
 		Unit.Clear(tooltip)
 	end
-	for region in pairs(faded) do region:SetAlpha(1) end
+	for region in pairs(faded) do
+		if not region:IsForbidden() then region:SetAlpha(1) end
+	end
 	wipe(dressed)
 	wipe(faded)
 	wipe(tints)

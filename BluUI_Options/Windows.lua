@@ -36,8 +36,9 @@ function OptionsWindow.New(id, spec)
 		onWindowCreated = function(window)
 			window.frame:SetScale(BUI.db.global.windowScale / 100)
 			Widget.RefreshHairlines()
-			window.frame:HookScript('OnHide', spec.onClosed)
+			-- first, so the screen never stays dark
 			DimScreen(window.frame)
+			window.frame:HookScript('OnHide', spec.onClosed)
 		end,
 	})
 	shell:AddPage(id, { build = spec.build })
