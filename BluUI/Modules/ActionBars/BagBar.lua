@@ -64,6 +64,11 @@ local function ShowBackpackIcon(button)
 	button.icon:Show()
 end
 
+-- the game puts the whole picture back every time it sets an item icon
+local function CropBagIcon(button)
+	if not button.icon:GetAtlas() then ActionBars.ApplyIconCrop(button) end
+end
+
 local function SkinBagButton(button)
 	for _, key in ipairs(MASKED_REGIONS) do
 		local region = button[key]
@@ -73,6 +78,7 @@ local function SkinBagButton(button)
 	button.icon:SetAllPoints()
 	button.icon:SetDrawLayer('BACKGROUND')
 	ActionBars.ApplyIconCrop(button)
+	hooksecurefunc(button, 'SetItemButtonTexture', CropBagIcon)
 
 	StyleBagState(button)
 	hooksecurefunc(button, 'UpdateTextures', StyleBagState)

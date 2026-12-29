@@ -247,6 +247,7 @@ local function StyleSlot(button)
 	FitContextOverlay(button.ItemContextOverlay)
 	button.icon:ClearAllPoints()
 	FitIcon(button.icon)
+	Skin.CropItemIcon(button, button.icon)
 	button:HookScript('OnEnter', LightSlot)
 	button:HookScript('OnLeave', PaintSlotBorder)
 end

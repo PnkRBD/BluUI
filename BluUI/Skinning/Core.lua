@@ -654,6 +654,22 @@ function Skin.CropIcon(icon)
 	if icon then icon:SetTexCoord(0.08, 0.92, 0.08, 0.92) end
 end
 
+-- the game puts the whole picture back every time it sets an item icon
+local itemIcons = setmetatable({}, { __mode = 'k' })
+local function CropAgain(button)
+	local icon = itemIcons[button]
+	-- the art for an empty slot is a piece of a bigger picture, that one stays
+	if icon and not icon:GetAtlas() then Skin.CropIcon(icon) end
+end
+hooksecurefunc('SetItemButtonTexture', CropAgain)
+
+function Skin.CropItemIcon(button, icon)
+	Skin.CropIcon(icon)
+	if not icon or itemIcons[button] then return end
+	itemIcons[button] = icon
+	if button.SetItemButtonTexture then hooksecurefunc(button, 'SetItemButtonTexture', CropAgain) end
+end
+
 local function PlaceIconEdges(edges, icon, size, left, right, top, bottom)
 	local above, below, before, after = unpack(edges)
 	above:SetPoint('BOTTOMLEFT', icon, 'TOPLEFT', left - size, top)
@@ -697,7 +713,7 @@ function Skin.TipIconFrame(parent, icon, thickness)
 end
 
 function Skin.SquareIcon(parent, icon, thickness)
-	Skin.CropIcon(icon)
+	Skin.CropItemIcon(parent, icon)
 	Skin.TipIconFrame(parent, icon, thickness)
 end
 

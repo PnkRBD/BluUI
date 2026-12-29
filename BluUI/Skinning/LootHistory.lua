@@ -74,7 +74,7 @@ local function RowArt(row)
 		FadeRegions(row.BackgroundArtFrame)
 		Fade(item.IconBorder)
 		Fade(item:GetNormalTexture())
-		Skin.CropIcon(item.icon)
+		Skin.CropItemIcon(item, item.icon)
 	end
 	Skin.TipFaceTree(row, 2)
 end
