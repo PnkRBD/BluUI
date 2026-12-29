@@ -21,7 +21,7 @@ local SLIDE_TIME = 0.16
 local DROP_TIME = 0.24
 local SMOOTH = { easing = Motion.Ease.outCubic }
 
-local GRID = { head = 32, row = 34, group = 24, pad = 10, box = 26, gap = 8 }
+local COPY = { height = 26, pad = 10 }
 
 Layout.DRAG_TITLE_X = DRAG.titleX
 
@@ -788,138 +788,6 @@ function Board:Layout(y, query)
 	return self:Place(y, height)
 end
 
-local Grid = setmetatable({ headHeight = GRID.head }, { __index = Section })
-Grid.__index = Grid
-
-function Grid:AddGroup(label)
-	local row = Section.AddRow(self, '')
-	row:SetHeight(GRID.group)
-	self.window:Fill(row, 'gridGroup', 'BACKGROUND', 1):SetAllPoints()
-	self.kit.Text(row, label:upper(), 10, 'muted', nil, 'title'):SetPoint('LEFT', GRID.pad, 0)
-	return row
-end
-
-local function ToolCell(kit, tools, after, align)
-	return { build = function(row, x, cellWidth)
-		local controls = {}
-		local total = -GRID.gap
-		for index, tool in ipairs(tools) do
-			local control = kit.Tool(row, tool, after)
-			if Layout.ToolSlot(tool) == 'input' then control:SetWidth(cellWidth) end
-			controls[index] = control
-			total = total + control:GetWidth() + GRID.gap
-		end
-
-		if align == 'CENTER' then
-			x = x + math.floor((cellWidth - total) / 2)
-		elseif align == 'RIGHT' then
-			x = x + cellWidth - total
-		end
-		for _, control in ipairs(controls) do
-			control:SetPoint('LEFT', x, 0)
-			x = x + control:GetWidth() + GRID.gap
-		end
-	end }
-end
-
-function Grid:AddTools(name, sub, tools, after)
-	local bySlot = {}
-	for _, tool in ipairs((Layout.ToolsInOrder(tools))) do
-		local slot = Layout.ToolSlot(tool)
-		bySlot[slot] = bySlot[slot] or {}
-		table.insert(bySlot[slot], tool)
-	end
-
-	local cells = {}
-	for index, column in ipairs(self.columns) do
-		if column.slot == 'name' then
-			cells[index] = { text = name, tip = sub }
-		elseif column.slot == 'sub' then
-			cells[index] = { text = sub or '', role = 'muted', tip = sub }
-		else
-			cells[index] = ToolCell(self.kit, bySlot[column.slot] or {}, after, column.align)
-		end
-	end
-	return self:AddLine(cells, name .. ' ' .. (sub or ''))
-end
-
--- looks like text, but you can select it to copy. typing puts it right back
-local function CopyCell(kit, row, x, width, text)
-	local box = CreateFrame('Frame', nil, row)
-	box:SetSize(width, GRID.box)
-	box:SetPoint('LEFT', x, 0)
-	kit.Box(box, 'textbox', 'inputEdge')
-
-	local edit = kit.EditBox(box)
-	edit:SetPoint('LEFT', GRID.pad, 0)
-	edit:SetPoint('RIGHT', -GRID.pad, 0)
-	edit:SetHeight(GRID.box)
-	edit:SetText(text)
-	edit:SetScript('OnTextChanged', function(_, userInput)
-		if userInput then edit:SetText(text) end
-	end)
-	edit:SetScript('OnEnterPressed', edit.ClearFocus)
-	edit:SetScript('OnEscapePressed', edit.ClearFocus)
-	edit:SetScript('OnEditFocusGained', function() edit:HighlightText() end)
-	edit:SetScript('OnEditFocusLost', function() edit:HighlightText(0, 0) end)
-	kit.ClickToType(box, edit)
-end
-
-local function TextCell(kit, row, column, cell)
-	local label = kit.Text(row, cell.text, 12, cell.role or 'text', column.width - GRID.pad * 2)
-	label:SetPoint('LEFT', column.x + GRID.pad, 0)
-	label:SetJustifyH(column.align)
-	label:SetWordWrap(false)
-
-	local hover = CreateFrame('Frame', nil, row)
-	hover:SetPoint('TOPLEFT', column.x, 0)
-	hover:SetPoint('BOTTOMLEFT', column.x, 0)
-	hover:SetWidth(column.width)
-	Layout.RowTip(hover, function() return cell.tip or label:IsTruncated() and cell.text end)
-end
-
-function Grid:AddLine(cells, search)
-	local row = Section.AddRow(self, search)
-	row:SetHeight(self.rowHeight)
-	for index, cell in ipairs(cells) do
-		local column = self.columns[index]
-		local x, width = column.x + GRID.pad, column.width - GRID.pad * 2
-		if type(cell) ~= 'table' then
-			TextCell(self.kit, row, column, { text = cell })
-		elseif cell.build then
-			cell.build(row, x, width)
-		elseif cell.copy then
-			CopyCell(self.kit, row, x, width, cell.copy)
-		else
-			TextCell(self.kit, row, column, cell)
-		end
-	end
-	return row
-end
-
-local function GridHead(grid)
-	local head = grid.window:Fill(grid.panel, 'gridHead', 'BACKGROUND', 1)
-	head:SetPoint('TOPLEFT')
-	head:SetPoint('TOPRIGHT')
-	head:SetHeight(GRID.head)
-
-	local underline = grid.window:Fill(grid.panel, 'rule', 'ARTWORK')
-	underline:SetPoint('TOPLEFT', 0, -(GRID.head - 1))
-	underline:SetPoint('TOPRIGHT', 0, -(GRID.head - 1))
-	Widget.HairlineHeight(underline)
-end
-
-local function GridColumn(grid, spec, x)
-	local width = spec.width or (grid.panelWidth - x)
-	local align = spec.align or (spec.slot == 'swatch' and 'RIGHT' or 'LEFT')
-	local title = grid.kit.Text(grid.panel, spec.title, 12, 'text', width - GRID.pad * 2, 'title')
-	title:SetPoint('LEFT', grid.panel, 'TOPLEFT', x + GRID.pad, -GRID.head / 2)
-	title:SetJustifyH(align)
-	title:SetWordWrap(false)
-	if x > 0 then VerticalLine(grid.window, grid.panel, 'rule', x, 0) end
-	return { x = x, width = width, align = align, slot = spec.slot }
-end
-
 Layout.ExtendKit(function(kit)
 	function kit.Board(parent, width, spec)
 		local board = setmetatable(kit.Section(parent, width, spec), Board)
@@ -933,18 +801,25 @@ Layout.ExtendKit(function(kit)
 		return board
 	end
 
-	function kit.Grid(parent, width, spec)
-		local grid = setmetatable(kit.Section(parent, width, { title = spec.title, description = spec.description }), Grid)
-		grid.rowHeight = spec.rowHeight or GRID.row
-		grid.columns = {}
-		GridHead(grid)
+	-- looks like text, but you can select it to copy. typing puts it right back
+	function kit.CopyBox(parent, width, text)
+		local box = CreateFrame('Frame', nil, parent)
+		box:SetSize(width, COPY.height)
+		kit.Box(box, 'textbox', 'inputEdge')
 
-		local x = 0
-		for index, columnSpec in ipairs(spec.columns) do
-			local column = GridColumn(grid, columnSpec, x)
-			grid.columns[index] = column
-			x = x + column.width
-		end
-		return grid
+		local edit = kit.EditBox(box)
+		edit:SetPoint('LEFT', COPY.pad, 0)
+		edit:SetPoint('RIGHT', -COPY.pad, 0)
+		edit:SetHeight(COPY.height)
+		edit:SetText(text)
+		edit:SetScript('OnTextChanged', function(_, userInput)
+			if userInput then edit:SetText(text) end
+		end)
+		edit:SetScript('OnEnterPressed', edit.ClearFocus)
+		edit:SetScript('OnEscapePressed', edit.ClearFocus)
+		edit:SetScript('OnEditFocusGained', function() edit:HighlightText() end)
+		edit:SetScript('OnEditFocusLost', function() edit:HighlightText(0, 0) end)
+		kit.ClickToType(box, edit)
+		return box
 	end
 end)

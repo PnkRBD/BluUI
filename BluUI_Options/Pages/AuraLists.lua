@@ -1,17 +1,34 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
 local Controls, Layout = BUILib.Controls, BUILib.Layout
+local AuraBlacklist = BUI.AuraBlacklist
 local Kit = BUI.OptionsKit
 local Window = Kit.Window
 
-local INPUT_WIDTH = 260
 local RESULTS_WIDTH = 280
-local STRIP = { icon = 26, gap = 4, most = 12 }
+local RULE_WIDTH = 110
+local SCOPE_WIDTH = 220
+local LONGEST_ID = 9
 local BOX = { width = 700, kind = 40, top = 26, headY = 22, closeX = 12, slider = 176, menu = 168 }
 local DEFAULT_ICON = 134400
-local OTHER_KIND = { HELPFUL = 'debuff', HARMFUL = 'buff' }
-local SWITCH_KEYS = { 'only', 'anyone' }
+local RULES = { { value = false, text = 'Pin' }, { value = true, text = 'Hide' } }
+local SCOPES = { { value = false, text = 'Unit frames' }, { value = true, text = 'Group frames' } }
+local FILTERS = {
+	{
+		polarity = 'HELPFUL', title = 'Buffs', add = 'Add a buff', start = 'Type a name to find a buff.',
+		only = { label = 'Only show pinned buffs', tip = 'Only your pinned buffs show. Enemies then show no buffs, since Blizzard blocks picking their buffs by spell' },
+		anyone = { label = 'Show anyone\'s pinned buffs', key = 'buffPinsAnyone' },
+	},
+	{
+		polarity = 'HARMFUL', title = 'Debuffs', add = 'Add a debuff',
+		only = { label = 'Only show pinned debuffs', tip = 'Only your pinned debuffs show. You and your group then show no debuffs, since Blizzard blocks picking those by spell' },
+		anyone = { label = 'Show anyone\'s pinned debuffs', key = 'debuffPinsAnyone' },
+	},
+}
 
+local GROUP_ONLY_TIP = 'The buff row shows nothing but your pinned buffs'
+local ANYONE_TIP = 'On the unit frames. Off shows only the ones you or your pet cast'
+local NO_PIN_TIP = 'Blizzard does not let addons pin debuffs on your group'
 local ENEMIES_ONLY_TIP = 'Blizzard does not let addons hide this debuff on you or your group, so it only hides on enemies.'
 local LONGER_TIP = 'Hides auras that last longer than this, and auras with no duration'
 
@@ -71,182 +88,197 @@ function AuraLists.Search(anchor, text, Add)
 	Controls.ContextMenu(menu, { anchor = anchor, width = RESULTS_WIDTH, window = Window() })
 end
 
-local function AddSearchRow(ui, board, Add)
-	local row = board:AddRow('Add a spell', 'Name, ID or spell link, then press Enter', INPUT_WIDTH)
-	local box
-	box = ui.Input(row, INPUT_WIDTH, {
-		placeholder = 'Search...',
-		get = function() return '' end,
-		set = function(text) AuraLists.Search(box, text, Add) end,
-	})
-	box:SetPoint('RIGHT', -ui.ROW_INSET, 0)
-end
+-- the debuffs we know come first, then the spellbook, then an ID or a link
+function AuraLists.FindSpells(polarity, query, Take)
+	if tonumber(query) and #query > LONGEST_ID then return end
 
-local function AddSpellRow(board, icon, name, sub, tooltip, onRemove)
-	return board:AddTools(name, sub, {
-		{ slot = 'erase', icon = 'x', size = Layout.ERASE_SIZE, hover = 'danger', tooltip = tooltip, onClick = onRemove },
-	}, nil, icon)
-end
-
-local function StripButton(strip, index, spellID, onClick)
-	local button = CreateFrame('Button', nil, strip)
-	button:SetSize(STRIP.icon, STRIP.icon)
-	button:SetPoint('LEFT', (index - 1) * (STRIP.icon + STRIP.gap), 0)
-
-	local icon = button:CreateTexture(nil, 'ARTWORK')
-	icon:SetAllPoints()
-	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	icon:SetTexture(C_Spell.GetSpellTexture(spellID) or DEFAULT_ICON)
-	local highlight = button:CreateTexture(nil, 'HIGHLIGHT')
-	highlight:SetAllPoints()
-	highlight:SetColorTexture(1, 1, 1, 0.25)
-
-	button:SetScript('OnClick', function()
-		GameTooltip:Hide()
-		onClick()
-	end)
-	button:SetScript('OnEnter', function()
-		GameTooltip_SetDefaultAnchor(GameTooltip, UIParent)
-		GameTooltip:SetSpellByID(spellID)
-		GameTooltip:AddLine('Spell ' .. spellID, 0.5, 0.5, 0.5)
-		GameTooltip:AddLine('Click to turn it back on', 1, 0.82, 0)
-		GameTooltip:Show()
-	end)
-	button:SetScript('OnLeave', GameTooltip_Hide)
-end
-
-local function AddTurnedOff(board, groups, TurnOn)
-	board:AddTools('Built-ins turned off', 'Click one to turn it back on', {
-		{ build = function(row)
-			local strip = CreateFrame('Frame', nil, row)
-			strip:SetSize(STRIP.most * (STRIP.icon + STRIP.gap) - STRIP.gap, STRIP.icon)
-			for index = 1, math.min(#groups, STRIP.most) do
-				local group = groups[index]
-				StripButton(strip, index, group.ids[1], function() TurnOn(group) end)
-			end
-			return strip
-		end },
-	})
-end
-
--- the built-in list goes in between the player's own
-local function BlacklistGroups(scope, polarity)
-	local AuraBlacklist = BUI.AuraBlacklist
-	local shown = AuraLists.GroupByName(AuraBlacklist.UserEntries(scope, polarity))
-	if not AuraBlacklist.ShowsBuiltIns(scope, polarity) then return shown, {} end
-
-	local active, turnedOff = {}, {}
-	for _, entry in ipairs(AuraBlacklist.BuiltInEntries(polarity)) do
-		table.insert(entry.hidden and active or turnedOff, entry.id)
+	local harmful = polarity == 'HARMFUL'
+	if harmful then
+		for _, spellID in ipairs(AuraBlacklist.KnownDebuffs()) do
+			local name = C_Spell.GetSpellName(spellID)
+			if name and name:lower():find(query, 1, true) then Take(spellID) end
+		end
 	end
-	for _, group in ipairs(AuraLists.GroupByName(active)) do
-		group.builtin = true
-		table.insert(shown, group)
+	for _, hit in ipairs(BUI.Lookup.SearchSpells(query)) do
+		if not harmful or not AuraLists.WrongKind(hit.id, 'HARMFUL') then Take(hit.id) end
 	end
-	table.sort(shown, ByName)
-	return shown, AuraLists.GroupByName(turnedOff)
+	local exact = BUI.Lookup.ParseSpellInput(query)
+	if exact then Take(exact) end
+end
+
+-- only counts once all of its spells have one
+function AuraLists.RuleNote(ids, RuleOf)
+	local rule
+	for _, spellID in ipairs(ids) do
+		rule = RuleOf(spellID)
+		if not rule then return '' end
+	end
+	return rule == 'hide' and 'Hidden' or 'Pinned'
+end
+
+-- pin or hide, and the x that takes it off the list
+function AuraLists.RuleTools(GetRule, SetRule)
+	return {
+		{
+			kind = 'choice', slot = 'button', width = RULE_WIDTH, choices = RULES,
+			get = function() return GetRule() == 'hide' end,
+			set = function(hidden) SetRule(hidden and 'hide' or 'pin') end,
+		},
+		{ slot = 'erase', icon = 'x', size = Layout.ERASE_SIZE, hover = 'danger', tooltip = 'Take it off the list', onClick = function() SetRule(nil) end },
+	}
 end
 
 local function OnlyOnEnemies(group, polarity)
 	for _, spellID in ipairs(group.ids) do
-		if not BUI.AuraBlacklist.HidesOnFriendly(spellID, polarity) then return true end
+		if not AuraBlacklist.HidesOnFriendly(spellID, polarity) then return true end
 	end
 	return false
 end
 
-local function AddBlacklisted(board, group, polarity, Remove)
-	local enemiesOnly = OnlyOnEnemies(group, polarity)
+local function EnemiesOnlyNote(ui)
+	return { slot = 'swatch', build = function(row)
+		local note = CreateFrame('Frame', nil, row)
+		local words = ui.Text(note, 'Enemies only', 11, 'muted')
+		words:SetPoint('LEFT')
+		note:SetSize(math.ceil(words:GetStringWidth()), ui.Height(words))
+		return note
+	end }
+end
+
+local function SpellRow(ui, group, polarity, scope, SetRule)
+	local tools = AuraLists.RuleTools(function() return AuraBlacklist.RuleOf(scope, polarity, group.ids[1]) end, SetRule)
+	-- the name again, a long one gets cut in half a row
+	local tip = ('%s\nSpell %s'):format(group.name, table.concat(group.ids, ', '))
+	if OnlyOnEnemies(group, polarity) then
+		tip = tip .. '\n' .. ENEMIES_ONLY_TIP
+		table.insert(tools, EnemiesOnlyNote(ui))
+	end
+	if AuraLists.WrongKind(group.ids[1], polarity) then
+		tip = ('%s\nThis is a %s, so it never shows here.'):format(tip, polarity == 'HELPFUL' and 'debuff' or 'buff')
+	end
+	if scope == 'group' and polarity == 'HARMFUL' then
+		tools[1].disabled = function() return true end
+		tools[1].disabledTip = NO_PIN_TIP
+	end
 	local name = #group.ids > 1 and ('%s, %d spells'):format(group.name, #group.ids) or group.name
-	local sub = 'Spell ' .. table.concat(group.ids, ', ')
-	if group.builtin then sub = sub .. ', built in' end
-	if enemiesOnly then sub = sub .. ', enemies only' end
-
-	local tooltip = group.builtin and 'Turn this built-in off' or 'Remove ' .. group.name
-	local row = AddSpellRow(board, group.icon, name, sub, tooltip, function() Remove(group) end)
-	if enemiesOnly then Layout.RowTip(row, ENEMIES_ONLY_TIP) end
+	return { name = name, tip = tip, tools = tools, icon = group.icon }
 end
 
-function AuraLists.Blacklist(ui, parent, width, page, options)
-	local AuraBlacklist = BUI.AuraBlacklist
-	local scope, polarity = options.scope, options.polarity
-	local board = ui.Board(parent, width, { title = options.title, description = options.description })
+local function ListOptions(filter, scope)
+	local polarity = filter.polarity
+	local isGroup = scope == 'group'
+	-- nothing to pin there, so nothing to set
+	if isGroup and polarity == 'HARMFUL' then return nil end
 
-	local function Changed()
+	local options = { {
+		label = filter.only.label, tip = isGroup and GROUP_ONLY_TIP or filter.only.tip,
+		get = function() return AuraBlacklist.ShowsOnlyPins(scope, polarity) end,
+		set = function(isOnly) AuraBlacklist.SetOnlyPins(scope, polarity, isOnly) end,
+	} }
+	if not isGroup then
+		table.insert(options, Kit.Toggle(BUI.GetDB().auraFilters, filter.anyone.label, filter.anyone.key, { tip = ANYONE_TIP }))
+	end
+	return options
+end
+
+local function SpellFinder(ui, filter, scope, Pick)
+	local polarity = filter.polarity
+	return Kit.Finder(ui, {
+		hint = 'Name, ID or spell link', start = filter.start, Pick = Pick,
+		Find = function(query)
+			-- buffs you have to type, there's no list to start from
+			if query == '' and polarity == 'HELPFUL' then return {} end
+			local ids = {}
+			AuraLists.FindSpells(polarity, query, function(spellID)
+				if not tContains(ids, spellID) then table.insert(ids, spellID) end
+			end)
+			return AuraLists.GroupByName(ids)
+		end,
+		Note = function(group)
+			return AuraLists.RuleNote(group.ids, function(spellID) return AuraBlacklist.RuleOf(scope, polarity, spellID) end)
+		end,
+	})
+end
+
+local function SpellBoard(ui, parent, width, page, filter, scope, Refresh)
+	local polarity = filter.polarity
+	local board = ui.Board(parent, width, { compact = true, title = filter.title })
+	local Fill
+
+	local function SetRule(ids, rule)
+		for _, spellID in ipairs(ids) do AuraBlacklist.SetRule(scope, polarity, spellID, rule) end
+		Refresh()
+	end
+
+	local function Refill()
+		Kit.ClearRows(board)
+		Fill()
+		page:Resize()
+		Kit.Repaint()
+	end
+
+	function Fill()
+		local rows = {}
+		for index, group in ipairs(AuraLists.GroupByName(AuraBlacklist.ListedSpells(scope, polarity))) do
+			rows[index] = SpellRow(ui, group, polarity, scope, function(rule)
+				SetRule(group.ids, rule)
+				if not rule then Refill() end
+			end)
+		end
+		Kit.AddPairs(board, rows)
+		if #rows == 0 then board:AddRow('Nothing pinned or hidden') end
+	end
+
+	local finder = SpellFinder(ui, filter, scope, function(group, isListed)
+		SetRule(group.ids, not isListed and 'hide' or nil)
+		Refill()
+	end)
+	Kit.AddPlus(ui, board, filter.add, function(button) ui.Popover(button, finder) end)
+	local options = ListOptions(filter, scope)
+	if options then board:AddTitleLink(ui.Tool(board.frame, { title = filter.title, options = options }, Refresh)) end
+	Fill()
+	return board
+end
+
+-- which lists you're looking at once they're not the same anymore
+local showsGroup = false
+
+function AuraLists.FilterBoards(ui, parent, width, page, RefreshUnits)
+	local isShared = AuraBlacklist.IsShared()
+	local scope = not isShared and showsGroup and 'group' or 'unit'
+	local function Refresh()
 		AuraBlacklist.RefreshConsumers(scope)
-		-- only the unit frames send one along
-		if options.onChange then options.onChange() end
-		page:RebuildCurrent()
+		RefreshUnits()
 	end
 
-	local function SetBuiltIns(group, hidden)
-		for _, spellID in ipairs(group.ids) do AuraBlacklist.SetBuiltInHidden(polarity, spellID, hidden) end
+	local rows = {
+		{ name = 'Same lists on every frame', tip = 'Off gives the unit frames and the group frames their own', tools = { {
+			get = AuraBlacklist.IsShared,
+			set = function(shared)
+				AuraBlacklist.SetShared(shared)
+				AuraBlacklist.RefreshConsumers()
+				RefreshUnits()
+				Kit.RebuildPane(page)
+			end,
+		} } },
+		{ name = 'Hide my pet\'s debuffs', tip = 'Pet and summon debuffs stay off the unit frames', Refresh = RefreshUnits, tools = {
+			Kit.Toggle(BUI.GetDB().auraFilters, nil, 'hidePetDebuffs'),
+		} },
+	}
+	if not isShared then
+		table.insert(rows, { name = 'Lists for', tools = { {
+			kind = 'choice', slot = 'button', width = SCOPE_WIDTH, choices = SCOPES,
+			get = function() return showsGroup end,
+			set = function(isGroup)
+				showsGroup = isGroup
+				Kit.RebuildPane(page)
+			end,
+		} } })
 	end
 
-	local function Remove(group)
-		if group.builtin then
-			SetBuiltIns(group, false)
-		else
-			for _, spellID in ipairs(group.ids) do AuraBlacklist.UserRemove(scope, polarity, spellID) end
-		end
-		Changed()
-	end
-
-	AddSearchRow(ui, board, function(spellID)
-		if AuraBlacklist.Set(scope, polarity)[spellID] then return end
-		AuraBlacklist.UserAdd(scope, polarity, spellID)
-		Changed()
-	end)
-	local shown, turnedOff = BlacklistGroups(scope, polarity)
-	for _, group in ipairs(shown) do AddBlacklisted(board, group, polarity, Remove) end
-	if #shown == 0 then board:AddRow('Nothing blacklisted', 'Every aura shows') end
-	if #turnedOff > 0 then
-		AddTurnedOff(board, turnedOff, function(group)
-			SetBuiltIns(group, true)
-			Changed()
-		end)
-	end
-	return board
-end
-
-function AuraLists.Pinned(ui, parent, width, page, options)
-	local list, polarity = options.list, options.polarity
-	local board = ui.Board(parent, width, { title = options.title, description = options.description })
-	for _, key in ipairs(SWITCH_KEYS) do
-		local switch = options[key]
-		if switch then
-			board:AddSwitch(switch.label, switch.get, function(value)
-				switch.set(value)
-				options.onChange()
-			end, switch.tip)
-		end
-	end
-
-	local function Pin(spellID, pinned)
-		list[spellID] = pinned
-		options.onChange()
-		page:RebuildCurrent()
-	end
-
-	AddSearchRow(ui, board, function(spellID)
-		if not list[spellID] then Pin(spellID, true) end
-	end)
-	local items = BUI.SpellListItems(list)
-	for _, item in ipairs(items) do
-		local sub = 'Spell ' .. item.id
-		if AuraLists.WrongKind(item.id, polarity) then sub = ('%s, a %s, never shows here'):format(sub, OTHER_KIND[polarity]) end
-		AddSpellRow(board, item.icon or DEFAULT_ICON, item.name, sub, 'Unpin ' .. item.name, function() Pin(item.id, nil) end)
-	end
-	if #items == 0 then board:AddRow('Nothing pinned', 'Only the What shows switches decide') end
-	return board
-end
-
-function AuraLists.ShareCell(board, label)
-	local AuraBlacklist = BUI.AuraBlacklist
-	board:AddSwitch(label, AuraBlacklist.IsShared, function(value)
-		AuraBlacklist.SetShared(value)
-		AuraBlacklist.RefreshConsumers()
-		BUILib.Defer(BUI.PageEngine.RebuildAllPages)
-	end, 'Both frame modules use one combined blacklist')
+	local boards = { Kit.PairedBoard(ui, parent, width, 'Filters', rows) }
+	for _, filter in ipairs(FILTERS) do table.insert(boards, SpellBoard(ui, parent, width, page, filter, scope, Refresh)) end
+	return boards
 end
 
 local function BoxHead(ui, frame, pad, title, Reset)
@@ -285,11 +317,20 @@ local function AddKind(ui, board, id, half, options)
 	end)
 end
 
+local function ShippedRules(options)
+	local factory = BUI.FactoryOf(options.settings)
+	return factory and factory[options.key]
+end
+
+local function RestoreRules(options)
+	local shipped = ShippedRules(options)
+	-- nothing shipped for this frame, then the module fills it in
+	options.settings[options.key] = shipped and CopyTable(shipped)
+end
+
 local function BuildRules(ui, frame, pad, width, options)
 	BoxHead(ui, frame, pad, options.title, function()
-		local factory = BUI.FactoryOf(options.settings)
-		-- nothing shipped for this frame, then the module fills it in
-		options.settings[options.key] = factory and factory[options.key] and CopyTable(factory[options.key])
+		RestoreRules(options)
 		options.onChanged()
 		Window():Repaint()
 	end)
@@ -309,6 +350,10 @@ local function BuildRules(ui, frame, pad, width, options)
 	end)
 end
 
+local function RulesAsText(rules)
+	return table.concat(rules, ',') .. ' ' .. BUI.AuraEngine.SortedKeys(rules.hidden or {})
+end
+
 -- row says which kinds it offers, key is where settings keeps the list
 function AuraLists.Rules(ui, options)
 	local rules = options.getRules()
@@ -318,6 +363,13 @@ function AuraLists.Rules(ui, options)
 
 	return {
 		kind = 'options', icon = 'filter', tooltip = 'What shows', width = BOX.width, onShow = options.onOpen,
+		-- the whole list as one setting, that's all the Defaults link needs
+		get = function() return RulesAsText(options.getRules()) end,
+		set = function() RestoreRules(options) end,
+		default = function()
+			local shipped = ShippedRules(options)
+			return shipped and RulesAsText(shipped)
+		end,
 		build = function(frame, pad, _, width) BuildRules(ui, frame, pad, width, options) end,
 	}
 end

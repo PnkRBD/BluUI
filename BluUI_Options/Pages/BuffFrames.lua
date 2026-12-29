@@ -7,13 +7,12 @@ local Option = Kit.Option
 
 local MODULE_KEY = 'buffFrames'
 local WIDE_MENU = 200
-local FILTER = { choice = 180, rule = 110 }
+local FILTER_MENU = 180
 local BLOCKED_ALPHA = 0.35
 
 -- the beach from a loading screen, and the same map as on the Map page
 local SCENE = { inset = 32, map = 168, mapGap = 8, icon = 32, gap = 4, lineGap = 12, most = 10, art = { file = 1864572 }, picture = 207727 }
 local PINNED_EDGE = { 1, 1, 1 }
-local LONGEST_ID = 9
 
 local TEXT_OFFSET = { min = -40, max = 40, step = 1 }
 local GROWTH_SIDEWAYS = {
@@ -39,7 +38,6 @@ local FRAMES = {
 	{ key = 'debuffs', title = 'Debuffs', frameName = 'BUI_DebuffFrame', sub = 'Edged in their dispel type color' },
 }
 
-local RULES = { { value = false, text = 'Pin' }, { value = true, text = 'Hide' } }
 local BUFF_LENGTHS = {
 	{ value = 0, text = 'Off' },
 	{ value = 60, text = 'Over 1 minute' },
@@ -197,21 +195,8 @@ local function FindSpells(kind, query)
 			table.insert(ids, id)
 		end
 	end
-	if tonumber(query) and #query > LONGEST_ID then return ids end
-
-	local harmful = kind.polarity == 'HARMFUL'
-	if harmful then
-		if LUST.words:find(query, 1, true) then Take(LUST.ids[1]) end
-		for _, spellID in ipairs(AuraBlacklist.KnownDebuffs()) do
-			local name = C_Spell.GetSpellName(spellID)
-			if name and name:lower():find(query, 1, true) then Take(spellID) end
-		end
-	end
-	for _, hit in ipairs(BUI.Lookup.SearchSpells(query)) do
-		if not harmful or not BUI.AuraLists.WrongKind(hit.id, 'HARMFUL') then Take(hit.id) end
-	end
-	local exact = BUI.Lookup.ParseSpellInput(query)
-	if exact then Take(exact) end
+	if kind.polarity == 'HARMFUL' and LUST.words:find(query, 1, true) then Take(LUST.ids[1]) end
+	BUI.AuraLists.FindSpells(kind.polarity, query, Take)
 	return ids
 end
 
@@ -253,12 +238,7 @@ end
 
 local function GroupNote(list, group)
 	if group.blocked then return 'Blizzard blocks this one' end
-	local rule
-	for _, spellID in ipairs(group.ids) do
-		rule = RuleOf(list, spellID)
-		if not rule then return '' end
-	end
-	return rule == 'hide' and 'Hidden' or 'Pinned'
+	return BUI.AuraLists.RuleNote(group.ids, function(spellID) return RuleOf(list, spellID) end)
 end
 
 local function PinsOnly(list)
@@ -267,7 +247,7 @@ end
 
 local function ShowOption(kind)
 	return {
-		label = 'Show', kind = 'choice', width = FILTER.choice, choices = kind.choices, tip = kind.onlyTip,
+		label = 'Show', kind = 'choice', width = FILTER_MENU, choices = kind.choices, tip = kind.onlyTip,
 		get = function() return PinsOnly(kind.list) end,
 		set = function(value) Settings().pinnedOnly[kind.list] = value end,
 		disabled = function() return NothingPicked(kind.list) end,
@@ -279,7 +259,7 @@ local function BuffOptions(kind)
 	return {
 		ShowOption(kind),
 		Option(Settings(), 'Hide long buffs', 'maxBuffDuration', {
-			entries = BUFF_LENGTHS, width = FILTER.choice, tip = 'Buffs with no timer hide too. Pinned ones always show.',
+			entries = BUFF_LENGTHS, width = FILTER_MENU, tip = 'Buffs with no timer hide too. Pinned ones always show.',
 		}),
 	}
 end
@@ -353,17 +333,11 @@ local function SpellTip(kind, group)
 end
 
 local function AddSpellRow(ui, board, kind, group, onRemoved)
-	local row = board:AddTools(group.name, SpellTip(kind, group), {
-		{
-			kind = 'choice', slot = 'button', width = FILTER.rule, choices = RULES,
-			get = function() return RuleOf(kind.list, group.ids[1]) == 'hide' end,
-			set = function(hidden) SetRule(kind.list, group.ids, hidden and 'hide' or 'pin') end,
-		},
-		{ slot = 'erase', icon = 'x', size = Layout.ERASE_SIZE, hover = 'danger', tooltip = 'Take it off the list', onClick = function()
-			SetRule(kind.list, group.ids, nil)
-			onRemoved()
-		end },
-	}, nil, group.icon)
+	local tools = BUI.AuraLists.RuleTools(function() return RuleOf(kind.list, group.ids[1]) end, function(rule)
+		SetRule(kind.list, group.ids, rule)
+		if not rule then onRemoved() end
+	end)
+	local row = board:AddTools(group.name, SpellTip(kind, group), tools, nil, group.icon)
 	if group.blocked then
 		row.icon:SetDesaturated(true)
 		row.icon:SetAlpha(BLOCKED_ALPHA)

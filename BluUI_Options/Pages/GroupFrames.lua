@@ -5,15 +5,14 @@ local AuraLists = BUI.AuraLists
 local GroupFrames = BUI.GroupFrames
 local Shared = BUI.UnitFramesPage
 local Kit = BUI.OptionsKit
-local Option, Toggle, Color, Menu, Eye = Kit.Option, Kit.Toggle, Kit.Color, Kit.Menu, Kit.Eye
+local MENU, HalfMenu, PairedBoard = Kit.MENU, Kit.HalfMenu, Kit.PairedBoard
+local Option, Toggle, Color, Eye = Kit.Option, Kit.Toggle, Kit.Color, Kit.Eye
 local Offset = Shared.Offset
 
-local WIDE_MENU = 200
 local TEXT_RANGE = 100
 local ICON_RANGE = 80
 local AURA_RANGE = 200
 local POSITION_RANGE = 2000
-local HOT_INPUT_WIDTH = 220
 local HOT_STYLE_WIDTH = 110
 local PARTY_FIELDS = { posX = 'x', posY = 'y' }
 local ALPHA = { min = 0.1, max = 1, step = 0.05 }
@@ -101,12 +100,12 @@ local RAID_GROUPS = { { value = 'off', text = 'Hidden in a raid' } }
 for group = 1, 8 do table.insert(RAID_GROUPS, { value = tostring(group), text = 'Shown as raid group ' .. group }) end
 local INDICATORS = {
 	{ key = 'roleIcon', kind = 'role', label = 'Role icon' },
-	{ key = 'leaderIcon', kind = 'leader', label = 'Leader and assist' },
+	{ key = 'leaderIcon', kind = 'leader', label = 'Leader icon', tip = 'Shown on the leader and the assists' },
 	{ key = 'raidTargetIcon', kind = 'raidTarget', label = 'Raid marker' },
+	{ key = 'combatIcon', kind = 'combat', label = 'Combat' },
 	{ key = 'resurrectIcon', kind = 'resurrect', label = 'Resurrect' },
 	{ key = 'summonIcon', kind = 'summon', label = 'Summon' },
 	{ key = 'readyCheckIcon', kind = 'readyCheck', label = 'Ready check' },
-	{ key = 'combatIcon', kind = 'combat', label = 'Combat' },
 }
 local ABSORBS = {
 	{ key = 'absorb', title = 'Damage absorb', description = 'Shield bar layered on the health bar' },
@@ -152,11 +151,6 @@ local function Recolorer(key)
 	end
 end
 
-local function AddSwitch(board, db, key, label, tip, apply)
-	local option = Toggle(db, label, key, { onChange = apply })
-	board:AddSwitch(label, option.get, option.set, tip)
-end
-
 local function PositionTool(section, key)
 	if key == 'party' then
 		return BUI.PositionTool(section, {
@@ -170,24 +164,14 @@ local function PositionTool(section, key)
 	})
 end
 
-local function AddMainRow(board, section, key, title, Refresh)
-	board:AddTools(title, 'On or off, unlock to drag, and position', {
+local function MainRow(section, key, name, Refresh)
+	return { name = name, tip = 'On or off, unlock to drag, and position', Refresh = Refresh, tools = {
 		PositionTool(section, key),
 		Eye('Unlock the frames to drag them, right-click them to lock', function() return GroupFrames.IsMoverUnlocked(key) end, function(value)
 			GroupFrames.SetMoverUnlocked(key, value)
 		end),
 		Toggle(section, nil, 'enabled'),
-	}, Refresh)
-end
-
-local function AddPowerRow(board, section, Refresh)
-	board:AddTools('Power bar', 'Resource bar under the health bar', {
-		{ icon = 'resize', title = 'Power bar', options = {
-			Option(section, 'Bar height', 'powerHeight', POWER_HEIGHT),
-			Toggle(section, 'Mana on healers only', 'healerOnlyPower'),
-		} },
-		Toggle(section, nil, 'showPower'),
-	}, Refresh)
+	} }
 end
 
 local function SizeOptions(section)
@@ -198,38 +182,33 @@ local function SizeOptions(section)
 	}
 end
 
-local function PartyBoard(ui, parent, width)
-	local section, Refresh = Settings().party, Refresher('party')
-	local board = ui.Board(parent, width, {
-		title = 'Party frames',
-		description = 'Compact party frames with auras, dispels and indicators. The eye shows and unlocks them, drag them into place and right-click to lock.',
-	})
-	AddMainRow(board, section, 'party', 'Party frames', Refresh)
-	board:AddTools('Sorting', 'How party members are ordered', {
-		Menu(section, 'sortBy', SORT_BYS),
-		{ title = 'Sorting', options = {
-			Option(section, 'Role order', 'roleOrder', { entries = ROLE_ORDERS }),
-			Option(section, 'Class order', 'classOrder', { entries = CLASS_ORDERS }),
+local function PartyRows(section, Refresh)
+	return {
+		MainRow(section, 'party', 'Party frames', Refresh),
+		{ name = 'Layout', tip = 'Growth, size and spacing', Refresh = Refresh, tools = {
+			HalfMenu(section, 'growDirection', GROWTHS, MENU.normal),
+			{ icon = 'resize', title = 'Size', options = SizeOptions(section) },
 		} },
-	}, Refresh)
-	board:AddTools('Visibility', 'When the party frames show', {
-		Menu(section, 'raidGroup', RAID_GROUPS, WIDE_MENU),
-		{ title = 'Visibility', options = {
-			Toggle(section, 'Show yourself in the party', 'showPlayer'),
-			Toggle(section, 'Show while solo', 'showSolo'),
+		{ name = 'Sorting', tip = 'How party members are ordered', Refresh = Refresh, tools = {
+			HalfMenu(section, 'sortBy', SORT_BYS, MENU.normal),
+			{ title = 'Sorting', options = {
+				Option(section, 'Role order', 'roleOrder', { entries = ROLE_ORDERS }),
+				Option(section, 'Class order', 'classOrder', { entries = CLASS_ORDERS }),
+			} },
 		} },
-	}, Refresh)
-	board:AddTools('Layout', 'Growth, size and spacing', {
-		Menu(section, 'growDirection', GROWTHS),
-		{ icon = 'resize', title = 'Size', options = SizeOptions(section) },
-	}, Refresh)
-	AddPowerRow(board, section, Refresh)
-	return board
+		{ name = 'Visibility', tip = 'When the party frames show', Refresh = Refresh, tools = {
+			HalfMenu(section, 'raidGroup', RAID_GROUPS, MENU.normal),
+			{ title = 'Visibility', options = {
+				Toggle(section, 'Show yourself in the party', 'showPlayer'),
+				Toggle(section, 'Show while solo', 'showSolo'),
+			} },
+		} },
+	}
 end
 
 local function RaidLayoutMenu(section)
 	return {
-		entries = RAID_LAYOUTS, width = WIDE_MENU,
+		entries = RAID_LAYOUTS, width = MENU.normal,
 		get = function() return section.raidWideSorting and section.wideSortBy or 'GROUPS' end,
 		set = function(value)
 			section.raidWideSorting = value ~= 'GROUPS'
@@ -238,8 +217,8 @@ local function RaidLayoutMenu(section)
 	}
 end
 
-local function AddLargeRaidRow(board, large, Refresh)
-	board:AddTools('Large raid layout', 'Different sizing once the raid grows', {
+local function LargeRaidRow(large, Refresh)
+	return { name = 'Large raid layout', tip = 'Different sizing once the raid grows', Refresh = Refresh, tools = {
 		{ title = 'Large raid', options = {
 			Option(large, 'Switch at raid size', 'threshold', { min = 11, max = 40, step = 1 }),
 			Option(large, 'Width', 'width', { min = 40, max = 300, step = 1 }),
@@ -250,72 +229,80 @@ local function AddLargeRaidRow(board, large, Refresh)
 			Option(large, 'Groups per row', 'groupsPerRow', { min = 1, max = 8, step = 1 }),
 		} },
 		Toggle(large, nil, 'enabled'),
-	}, Refresh)
+	} }
 end
 
-local function RaidBoard(ui, parent, width)
-	local section, Refresh = Settings().raid, Refresher('raid')
-	local board = ui.Board(parent, width, {
-		title = 'Raid frames',
-		description = 'Group based raid frames for 10 to 40 players. The eye shows and unlocks them, drag them into place and right-click to lock.',
-	})
-	AddMainRow(board, section, 'raid', 'Raid frames', Refresh)
-	board:AddTools('Role icons', 'Who gets a tank, healer or damage icon', { Menu(section, 'roleIconFilter', ROLE_ICONS) }, Refresh)
-	AddSwitch(board, section, 'clampGroups', 'Fit groups to the instance', 'Skip groups past the instance size cap', Refresh)
-	board:AddTools('Sorting', 'A grouped grid, or one list sorted across the raid', {
-		RaidLayoutMenu(section),
-		{ title = 'Sorting', options = {
-			Option(section, 'Role order', 'roleOrder', { entries = ROLE_ORDERS }),
-			Option(section, 'Class order', 'classOrder', { entries = CLASS_ORDERS }),
-			Option(section, 'Units per column', 'wideUnitsPerColumn', { min = 5, max = 40, step = 5 }),
-		} },
-	}, Refresh)
-	AddLargeRaidRow(board, section.large, Refresh)
-
+local function RaidRows(section, Refresh)
 	local sizing = SizeOptions(section)
 	table.insert(sizing, Option(section, 'Group spacing', 'groupSpacing', GAP))
 	table.insert(sizing, Option(section, 'Groups per row', 'groupsPerRow', { min = 1, max = 8, step = 1 }))
-	board:AddTools('Layout', 'Size, spacing and growth', {
-		{ icon = 'resize', title = 'Size', options = sizing },
-		{ title = 'Layout', options = {
-			Toggle(section, 'Vertical layout', 'vertical'),
-			Toggle(section, 'Grow upward', 'growUp'),
+	return {
+		MainRow(section, 'raid', 'Raid frames', Refresh),
+		{ name = 'Layout', tip = 'Size, spacing and growth', Refresh = Refresh, tools = {
+			{ icon = 'resize', title = 'Size', options = sizing },
+			{ title = 'Layout', options = {
+				Toggle(section, 'Vertical layout', 'vertical'),
+				Toggle(section, 'Grow upward', 'growUp'),
+			} },
 		} },
-	}, Refresh)
-	AddPowerRow(board, section, Refresh)
-	return board
+		{ name = 'Sorting', tip = 'A grouped grid, or one list sorted across the raid', Refresh = Refresh, tools = {
+			RaidLayoutMenu(section),
+			{ title = 'Sorting', options = {
+				Option(section, 'Role order', 'roleOrder', { entries = ROLE_ORDERS }),
+				Option(section, 'Class order', 'classOrder', { entries = CLASS_ORDERS }),
+				Option(section, 'Units per column', 'wideUnitsPerColumn', { min = 5, max = 40, step = 5 }),
+			} },
+		} },
+		LargeRaidRow(section.large, Refresh),
+	}
 end
 
-local function AddAbsorbRow(board, settings, absorb, Recolor)
-	board:AddTools(absorb.title, absorb.description, {
+local function SwitchRow(section, key, name, tip, Refresh)
+	return { name = name, tip = tip, Refresh = Refresh, tools = { Toggle(section, nil, key) } }
+end
+
+local function MainBoard(ui, parent, width, key)
+	local section, Refresh = Settings()[key], Refresher(key)
+	local rows = key == 'party' and PartyRows(section, Refresh) or RaidRows(section, Refresh)
+	table.insert(rows, SwitchRow(section, 'showUnitTooltips', 'Unit tooltips', 'Tooltip when hovering a frame', Refresh))
+	table.insert(rows, SwitchRow(section, 'showAuraTooltips', 'Aura tooltips', 'Tooltips on buff and debuff icons', Refresh))
+	if key == 'raid' then
+		table.insert(rows, SwitchRow(section, 'clampGroups', 'Fit groups to the instance', 'Skip groups past the instance size cap', Refresh))
+	end
+	return PairedBoard(ui, parent, width, 'Frames', rows)
+end
+
+local function PowerRow(section, Refresh)
+	return { name = 'Power bar', tip = 'Resource bar under the health bar', Refresh = Refresh, tools = {
+		{ icon = 'resize', title = 'Power bar', options = {
+			Option(section, 'Bar height', 'powerHeight', POWER_HEIGHT),
+			Toggle(section, 'Mana on healers only', 'healerOnlyPower'),
+		} },
+		Toggle(section, nil, 'showPower'),
+	} }
+end
+
+local function AbsorbRow(settings, absorb, Recolor)
+	return { name = absorb.title, tip = absorb.description, Refresh = Recolor, tools = {
 		Color(settings, 'Bar color', 'color'),
 		{ title = absorb.title, options = {
 			Option(settings, 'Texture', 'texture', { entries = Shared.ABSORB_TEXTURES }),
 			Option(settings, 'Direction', 'direction', { entries = Shared.ABSORB_DIRECTIONS }),
 		} },
 		Toggle(settings, nil, 'enabled'),
-	}, Recolor)
+	} }
 end
 
-local function AddBorderRow(board, settings, title, description, Recolor, extra)
-	board:AddTools(title, description, {
+local function BorderRow(settings, title, description, Recolor, extra)
+	return { name = title, tip = description, Refresh = Recolor, tools = {
 		Color(settings, 'Border color', 'color'),
 		{ title = title, options = { Option(settings, 'Thickness', 'thickness', THICKNESS), extra } },
 		Toggle(settings, nil, 'enabled'),
-	}, Recolor)
+	} }
 end
 
-local function LookBoard(ui, parent, width, key)
-	local section, Recolor = Settings()[key], Recolorer(key)
-	local board = ui.Board(parent, width, {
-		title = 'Appearance',
-		description = 'Colors, absorbs and the borders that mark your target and mouseover.',
-	})
-	board:AddTools('Health bar', 'Fill direction and texture', {
-		Menu(section, 'fillDirection', FILL_DIRECTIONS),
-		Menu(section, 'statusbarTexture', textures, WIDE_MENU),
-	}, Refresher(key))
-	board:AddTools('Health and colors', 'Bar, border and background colors', {
+local function HealthColorRow(section, Recolor)
+	return { name = 'Health and colors', tip = 'Bar, border and background colors', Refresh = Recolor, tools = {
 		Color(section, 'Health', 'healthColor'),
 		Color(section, 'Border', 'borderColor'),
 		Color(section, 'Background', 'bgColor'),
@@ -328,14 +315,28 @@ local function LookBoard(ui, parent, width, key)
 			Toggle(section, 'Color the background when dead', 'deadBackground'),
 			Option(section, 'Health fill opacity %', 'healthOpacity', { min = 0, max = 100, step = 1 }),
 		} },
-	}, Recolor)
-	for _, absorb in ipairs(ABSORBS) do AddAbsorbRow(board, section[absorb.key], absorb, Recolor) end
-	for _, border in ipairs(BORDERS) do AddBorderRow(board, section[border.key], border.title, border.description, Recolor) end
+	} }
+end
+
+local function LookBoard(ui, parent, width, key)
+	local section, Refresh, Recolor = Settings()[key], Refresher(key), Recolorer(key)
+	local rows = {
+		{ name = 'Health bar', tip = 'Fill direction and texture', Refresh = Refresh, tools = {
+			HalfMenu(section, 'fillDirection', FILL_DIRECTIONS, MENU.small),
+			HalfMenu(section, 'statusbarTexture', textures, MENU.small),
+		} },
+		HealthColorRow(section, Recolor),
+	}
 	if key == 'party' then
 		local onlyTanks = Toggle(section.aggroBorder, 'Only as tank or healer', 'tankOrHealerOnly')
-		AddBorderRow(board, section.aggroBorder, 'Aggro border', 'Outline on members the enemies are hitting', Recolor, onlyTanks)
+		table.insert(rows, PowerRow(section, Refresh))
+		table.insert(rows, BorderRow(section.aggroBorder, 'Aggro border', 'Outline on members the enemies are hitting', Recolor, onlyTanks))
 	end
-	return board
+	for _, absorb in ipairs(ABSORBS) do table.insert(rows, AbsorbRow(section[absorb.key], absorb, Recolor)) end
+	for _, border in ipairs(BORDERS) do table.insert(rows, BorderRow(section[border.key], border.title, border.description, Recolor)) end
+	-- no aggro border here, so this one goes last
+	if key == 'raid' then table.insert(rows, PowerRow(section, Refresh)) end
+	return PairedBoard(ui, parent, width, 'Look', rows)
 end
 
 local function TextTool(text, extra)
@@ -371,37 +372,40 @@ local function TextBoard(ui, parent, width, key)
 		Recolor()
 	end
 
-	local board = ui.Board(parent, width, { title = 'Text', description = 'Names, values and status labels on the frames.' })
-	board:AddTools('Font', 'Shared by all text on the frames', { Menu(section, 'font', fonts, WIDE_MENU) }, Refresh)
-	board:AddTools('Name', nil, {
-		TextTool(section.name, {
-			Color(section.name, 'Name color', 'color'),
-			Option(section, 'Max letters, 0 for all', 'nameMaxLength', { min = 0, max = 20, step = 1 }),
-		}),
-		Toggle(section, nil, 'showName'),
-	}, Refresh)
-	board:AddTools('Health text', nil, {
-		Color(section, 'Absorb color', 'absorbColor'),
-		Menu(section.hpText, 'format', HP_FORMATS, WIDE_MENU),
-		ValueTool(section.hpText),
-		Toggle(section, nil, 'showHpText'),
-	}, RefreshBoth)
-	board:AddTools('Power text', nil, {
-		Menu(section.pwrText, 'format', POWER_FORMATS, WIDE_MENU),
-		ValueTool(section.pwrText),
-		Toggle(section, nil, 'showPwrText'),
-	}, RefreshBoth)
-	board:AddTools('Status text', 'Dead, ghost, offline, AFK and DND labels. The colors live on the Unit Frames Appearance pane.', {
-		TextTool(section.statusText, {}),
-		Toggle(section, nil, 'showStatusText'),
-	}, Refresh)
+	local rows = {
+		{ name = 'Font', tip = 'Shared by all text on the frames', Refresh = Refresh, tools = {
+			HalfMenu(section, 'font', fonts, MENU.normal),
+		} },
+		{ name = 'Name', Refresh = Refresh, tools = {
+			TextTool(section.name, {
+				Color(section.name, 'Name color', 'color'),
+				Option(section, 'Max letters, 0 for all', 'nameMaxLength', { min = 0, max = 20, step = 1 }),
+			}),
+			Toggle(section, nil, 'showName'),
+		} },
+		{ name = 'Health text', Refresh = RefreshBoth, tools = {
+			Color(section, 'Absorb color', 'absorbColor'),
+			HalfMenu(section.hpText, 'format', HP_FORMATS, MENU.small),
+			ValueTool(section.hpText),
+			Toggle(section, nil, 'showHpText'),
+		} },
+		{ name = 'Power text', Refresh = RefreshBoth, tools = {
+			HalfMenu(section.pwrText, 'format', POWER_FORMATS, MENU.small),
+			ValueTool(section.pwrText),
+			Toggle(section, nil, 'showPwrText'),
+		} },
+		{ name = 'Status text', tip = 'Dead, ghost, offline, AFK and DND labels. The colors are on the Tags page.', Refresh = Refresh, tools = {
+			TextTool(section.statusText, {}),
+			Toggle(section, nil, 'showStatusText'),
+		} },
+	}
 	if key == 'party' then
-		board:AddTools('Mythic+ key', 'Party keystones, hidden once a run starts', {
+		table.insert(rows, { name = 'Mythic+ key', tip = 'Party keystones, hidden once a run starts', Refresh = Refresh, tools = {
 			KeystoneTool(section.keystone),
 			Toggle(section, nil, 'showKeystone'),
-		}, Refresh)
+		} })
 	end
-	return board
+	return PairedBoard(ui, parent, width, 'Text', rows)
 end
 
 -- anchorPoint and relativePoint are saved apart, the menu only knows the pair
@@ -470,7 +474,7 @@ local function AuraTextOptions(settings)
 	}
 end
 
-local function AddAuraRow(ui, board, key, kind, Refresh)
+local function AuraRow(ui, key, kind, Refresh)
 	local settings = Settings()[key][kind.key]
 	local title = ('%s %s'):format(key == 'party' and 'Party' or 'Raid', kind.title:lower())
 	local function ShowHidden() Shared.ShowHidden(kind.polarity) end
@@ -494,21 +498,7 @@ local function AddAuraRow(ui, board, key, kind, Refresh)
 		onOpen = ShowHidden,
 	})
 	if filter then table.insert(tools, filter) end
-	board:AddTools(kind.title, kind.description, tools, Refresh)
-end
-
-local function AuraBoard(ui, parent, width, key)
-	local function Refresh()
-		GroupFrames.Refresh(key, true)
-		Shared.RefreshPreview()
-	end
-
-	local board = ui.Board(parent, width, {
-		title = 'Auras',
-		description = 'The filter icon picks what shows, the cog is where it shows. The eye puts sample icons on the real frames.',
-	})
-	for _, kind in ipairs(AURA_KINDS) do AddAuraRow(ui, board, key, kind, Refresh) end
-	return board
+	return { name = kind.title, tip = kind.description, Refresh = Refresh, tools = tools }
 end
 
 local function SetDispelMode(border, value)
@@ -526,7 +516,7 @@ end
 
 local function DispelModeMenu(section)
 	return {
-		entries = DISPEL_MODES,
+		entries = DISPEL_MODES, width = MENU.normal,
 		get = function()
 			local isTinted, style = GroupFrames.DispelLook(section)
 			return isTinted and style or 'off'
@@ -551,22 +541,20 @@ local function DispelOptions(border, badge)
 	}
 end
 
-local function DispelBoard(ui, parent, width, key)
-	local section = Settings()[key]
+local function AddDispelRows(rows, section, key)
 	local function Refresh()
 		GroupFrames.RestyleAllDispelBadges()
 		GroupFrames.Refresh(key, true)
 		Shared.RefreshPreview()
 	end
 
-	local board = ui.Board(parent, width, { title = 'Dispels', description = 'Color the frame while a member has a dispellable debuff.' })
-	board:AddTools('Dispel highlight', 'How the frame reacts, following the player frame unless told otherwise', {
+	table.insert(rows, { name = 'Dispel highlight', tip = 'How the frame reacts, following the player frame unless told otherwise', Refresh = Refresh, tools = {
 		DispelModeMenu(section),
 		{ title = 'Dispel highlight', options = DispelOptions(section.dispelBorder, section.dispelBadge) },
 		Eye('Cycle the dispel colors on the party frames', GroupFrames.IsDispelPreviewActive, function(value)
 			if value then GroupFrames.StartDispelPartyPreview() else GroupFrames.StopDispelPreview() end
 		end),
-	}, Refresh)
+	} })
 
 	local colors = { { icon = 'reset', tooltip = 'Back to the default colors', onClick = function()
 		BUI.Colors.ResetGroup('Dispel Types')
@@ -575,52 +563,57 @@ local function DispelBoard(ui, parent, width, key)
 		Kit.Repaint()
 	end } }
 	for _, typeName in ipairs(Shared.DISPEL_TYPES) do table.insert(colors, Shared.DispelColor(typeName, typeName)) end
-	board:AddTools('Dispel type colors', 'Shared with the unit frames and the color editor', colors, Refresh)
-	return board
+	table.insert(rows, { name = 'Dispel type colors', tip = 'Shared with the unit frames and the color editor', Refresh = Refresh, tools = colors })
 end
 
-local function IndicatorBoard(ui, parent, width, key)
-	local board = ui.Board(parent, width, {
-		title = 'Indicators',
-		description = 'Icons layered on each frame. The eye previews one on the frames.',
-	})
-	for _, indicator in ipairs(INDICATORS) do
-		local settings = Settings()[key][indicator.key]
-		board:AddTools(indicator.label, nil, {
-			Menu(settings, 'anchor', BUI.C.ANCHOR_POINT_OPTIONS),
-			{ title = indicator.label, options = {
-				Option(settings, 'Size', 'size', { min = 6, max = 48, step = 1 }),
-				Offset(settings, 'Horizontal', 'offsetX', ICON_RANGE),
-				Offset(settings, 'Vertical', 'offsetY', ICON_RANGE),
-			} },
-			Eye('Preview it on the frames', function() return GroupFrames.IsIndicatorPreviewing(indicator.kind) end, function(value)
-				GroupFrames.PreviewIndicator(indicator.kind, value)
-				Shared.RefreshPreview()
-			end),
-			Toggle(settings, nil, 'enabled'),
-		}, Refresher(key))
+local function AuraBoard(ui, parent, width, key)
+	local function Refresh()
+		GroupFrames.Refresh(key, true)
+		Shared.RefreshPreview()
 	end
-	return board
+
+	local rows = {}
+	for index, kind in ipairs(AURA_KINDS) do rows[index] = AuraRow(ui, key, kind, Refresh) end
+	AddDispelRows(rows, Settings()[key], key)
+	return PairedBoard(ui, parent, width, 'Auras', rows)
 end
 
-local function TooltipBoard(ui, parent, width, key)
+local function IconRow(settings, indicator, Refresh)
+	return { name = indicator.label, tip = indicator.tip, Refresh = Refresh, tools = {
+		HalfMenu(settings, 'anchor', BUI.C.ANCHOR_POINT_OPTIONS, MENU.small),
+		{ title = indicator.label, options = {
+			Option(settings, 'Size', 'size', { min = 6, max = 48, step = 1 }),
+			Offset(settings, 'Horizontal', 'offsetX', ICON_RANGE),
+			Offset(settings, 'Vertical', 'offsetY', ICON_RANGE),
+		} },
+		Eye('Preview it on the frames', function() return GroupFrames.IsIndicatorPreviewing(indicator.kind) end, function(value)
+			GroupFrames.PreviewIndicator(indicator.kind, value)
+			Shared.RefreshPreview()
+		end),
+		Toggle(settings, nil, 'enabled'),
+	} }
+end
+
+local function IconBoard(ui, parent, width, key)
 	local section, Refresh = Settings()[key], Refresher(key)
-	local board = ui.Board(parent, width, { title = 'Tooltips', description = 'What hovering shows.' })
-	AddSwitch(board, section, 'showUnitTooltips', 'Unit tooltips', 'Tooltip when hovering a frame', Refresh)
-	AddSwitch(board, section, 'showAuraTooltips', 'Aura tooltips', 'Tooltips on buff and debuff icons', Refresh)
-	return board
+	local rows = {}
+	for index, indicator in ipairs(INDICATORS) do rows[index] = IconRow(section[indicator.key], indicator, Refresh) end
+	if key == 'raid' then
+		-- next to the role icon
+		table.insert(rows, 2, { name = 'Role icon for', tip = 'Who gets a tank, healer or damage icon', Refresh = Refresh, tools = {
+			HalfMenu(section, 'roleIconFilter', ROLE_ICONS, MENU.normal),
+		} })
+	end
+	return PairedBoard(ui, parent, width, 'Icons', rows)
 end
 
 local function FrameBoards(ui, parent, width, key)
-	local MainBoard = key == 'party' and PartyBoard or RaidBoard
 	return {
-		MainBoard(ui, parent, width),
+		MainBoard(ui, parent, width, key),
 		LookBoard(ui, parent, width, key),
 		TextBoard(ui, parent, width, key),
 		AuraBoard(ui, parent, width, key),
-		DispelBoard(ui, parent, width, key),
-		IndicatorBoard(ui, parent, width, key),
-		TooltipBoard(ui, parent, width, key),
+		IconBoard(ui, parent, width, key),
 	}
 end
 
@@ -636,48 +629,27 @@ end
 local function GeneralBoard(ui, parent, width)
 	local settings = Settings()
 	local range = settings.range
-	local board = ui.Board(parent, width, {
-		title = 'Group frames',
-		description = 'Party and raid frames rebuilt, replacing the Blizzard group frames.',
+	local board = PairedBoard(ui, parent, width, 'Group frames', {
+		{ name = 'Hide the Blizzard frames', tip = 'Replace the default party and raid frames', tools = {
+			Toggle(settings, nil, 'hideBlizzardFrames', { set = HideBlizzard }),
+		} },
+		{ name = 'Click casting', tip = 'When clicks on frames register', Refresh = GroupFrames.RefreshClickMode, tools = {
+			HalfMenu(settings, 'clickMode', CLICK_MODES, MENU.normal),
+		} },
+		{ name = 'Fade out of range', tip = 'Dim members you cannot reach', Refresh = GroupFrames.RefreshRange, tools = {
+			{ title = 'Range fading', options = {
+				Toggle(range, 'Fade offline members', 'fadeOffline'),
+				Option(range, 'In range opacity', 'insideAlpha', ALPHA),
+				Option(range, 'Out of range opacity', 'outsideAlpha', ALPHA),
+			} },
+			Toggle(range, nil, 'enabled'),
+		} },
 	})
 	if C_AddOns.IsAddOnLoaded('BluFrames') then
-		board:AddRow('Standalone Blu Frames detected', 'This module stays idle while the standalone addon runs. Remove it, then reload')
+		board:AddRow('Standalone Blu Frames is on, so these stay off', 'Remove that addon, then reload')
 	end
-	board:AddSwitch('Hide the Blizzard frames', function() return settings.hideBlizzardFrames end, HideBlizzard, 'Replace the default party and raid frames')
-	board:AddTools('Click casting', 'When clicks on frames register', { Menu(settings, 'clickMode', CLICK_MODES) }, GroupFrames.RefreshClickMode)
-	board:AddTools('Fade out of range', 'Dim members you cannot reach', {
-		{ title = 'Range fading', options = {
-			Toggle(range, 'Fade offline members', 'fadeOffline'),
-			Option(range, 'In range opacity', 'insideAlpha', ALPHA),
-			Option(range, 'Out of range opacity', 'outsideAlpha', ALPHA),
-		} },
-		Toggle(range, nil, 'enabled'),
-	}, GroupFrames.RefreshRange)
+	Layout.DisableWhen(Kit.Window(), function() return not IsOn() end, board.frame, { board.panel }):SetAllPoints(board.panel)
 	return board
-end
-
-local function FilterBoards(ui, parent, width, page)
-	local settings = Settings()
-	local shared = ui.Board(parent, width, { title = 'Blacklists', description = 'Auras that never show on the frames.' })
-	AuraLists.ShareCell(shared, 'Share blacklists with the unit frames')
-	return {
-		AuraLists.Pinned(ui, parent, width, page, {
-			polarity = 'HELPFUL', title = 'Pinned buffs',
-			description = 'Shown first in the buff row. Blizzard blocks picking debuffs on your group by spell, so buffs only.',
-			list = settings.buffPins,
-			onChange = function() GroupFrames.RefreshAuras() end,
-			only = Toggle(settings, 'Only show pinned buffs', 'buffPinsOnly', { tip = 'The buff row shows nothing but your pinned buffs' }),
-		}),
-		shared,
-		AuraLists.Blacklist(ui, parent, width, page, {
-			scope = 'group', polarity = 'HARMFUL', title = 'Debuff blacklist',
-			description = 'Debuffs that never show on the frames.',
-		}),
-		AuraLists.Blacklist(ui, parent, width, page, {
-			scope = 'group', polarity = 'HELPFUL', title = 'Buff blacklist',
-			description = 'Buffs that never show on the frames.',
-		}),
-	}
 end
 
 local function HotSpecItems()
@@ -695,14 +667,11 @@ local function StartingHotSpec()
 end
 
 local function HotLayoutBoard(ui, parent, width)
-	local board = ui.Board(parent, width, {
-		title = 'HoT slots',
-		description = 'Your own HoTs in fixed spots on each frame. An empty spot means that HoT is missing.',
-	})
-	for _, section in ipairs(HOT_SECTIONS) do
+	local rows = {}
+	for index, section in ipairs(HOT_SECTIONS) do
 		local slots = Settings()[section.key].hotSlots
-		board:AddTools(section.label, nil, {
-			Menu(slots, 'anchor', BUI.C.ANCHOR_POINT_OPTIONS),
+		rows[index] = { name = section.label, tip = 'Your own HoTs in fixed spots, an empty spot means that HoT is missing', tools = {
+			HalfMenu(slots, 'anchor', BUI.C.ANCHOR_POINT_OPTIONS, MENU.normal),
 			{ title = section.label .. ' HoT slots', options = {
 				Option(slots, 'Size', 'size', { min = 4, max = 24, step = 1 }),
 				Option(slots, 'Spacing', 'spacing', { min = 0, max = 8, step = 1 }),
@@ -711,9 +680,9 @@ local function HotLayoutBoard(ui, parent, width)
 				Offset(slots, 'Vertical', 'offsetY', ICON_RANGE),
 			} },
 			Toggle(slots, nil, 'enabled'),
-		}, function() GroupFrames.RefreshAuras(section.key) end)
+		}, Refresh = function() GroupFrames.RefreshAuras(section.key) end }
 	end
-	return board
+	return PairedBoard(ui, parent, width, 'HoT slots', rows)
 end
 
 local function RefreshHots()
@@ -738,6 +707,27 @@ local function AddHotSpellRow(board, entry, OnRemove)
 	}, RefreshHots)
 end
 
+local function HotFinder(ui, list, Changed)
+	local function PlaceOf(hit)
+		return (FindInTableIf(list, function(entry) return entry.id == hit.id end))
+	end
+
+	return Kit.Finder(ui, {
+		hint = 'Name, ID or spell link', start = 'Type a name to find a spell.',
+		Find = BUI.Lookup.SearchSpells,
+		Note = function(hit) return PlaceOf(hit) and 'Added' or '' end,
+		Pick = function(hit)
+			local index = PlaceOf(hit)
+			if index then
+				table.remove(list, index)
+			else
+				table.insert(list, { id = hit.id, color = { 1, 1, 1 } })
+			end
+			Changed()
+		end,
+	})
+end
+
 local function HotSpellBoard(ui, parent, width, page)
 	local HotSlots = GroupFrames.HotSlots
 	hotSpec = hotSpec or StartingHotSpec()
@@ -747,13 +737,12 @@ local function HotSpellBoard(ui, parent, width, page)
 		Kit.RebuildPane(page)
 	end
 
-	local board = ui.Board(parent, width, {
-		title = 'Spells',
-		description = 'Slot order for the spec, drag a row to reorder it. Squares use their color, icons show the spell.',
-	})
+	local board = ui.Board(parent, width, { compact = true, title = 'Spells' })
+	local finder = HotFinder(ui, list, Rebuild)
+	Kit.AddPlus(ui, board, 'Add a spell', function(button) ui.Popover(button, finder) end)
 	board:AddTools('Spec', 'The healer spec you are editing', {
 		{
-			entries = HotSpecItems(), width = WIDE_MENU,
+			entries = HotSpecItems(), width = MENU.wide,
 			get = function() return hotSpec end,
 			set = function(value)
 				hotSpec = value
@@ -766,14 +755,6 @@ local function HotSpellBoard(ui, parent, width, page)
 		end },
 	})
 
-	local addRow = board:AddRow('Add a spell', 'Name, ID or spell link', HOT_INPUT_WIDTH)
-	local search = BUI.SpellSearch(ui, addRow, HOT_INPUT_WIDTH, { spellsOnly = true, onPick = function(hit)
-		if ContainsIf(list, function(entry) return entry.id == hit.id end) then return end
-		table.insert(list, { id = hit.id, color = { 1, 1, 1 } })
-		Rebuild()
-	end })
-	search:SetPoint('RIGHT', -ui.ROW_INSET, 0)
-
 	board:DragList(function(index, delta, count)
 		Layout.ShiftBlock(list, index, delta, count)
 		page:Resize()
@@ -784,15 +765,14 @@ local function HotSpellBoard(ui, parent, width, page)
 			Rebuild()
 		end)
 	end
-	if #list == 0 then board:AddRow('No spells', 'Search above to add one') end
+	if #list == 0 then board:AddRow('No spells') end
 	return board
 end
 
 BUI.GroupFramesPage = {
 	IsOn = IsOn,
+	GeneralBoard = GeneralBoard,
 	items = {
-		{ id = 'general', label = 'General', icon = 'cog' },
-		{ id = 'groupFilters', label = 'Filters', icon = 'x' },
 		{ id = 'party', label = 'Party', icon = 'party' },
 		{ id = 'raid', label = 'Raid', icon = 'raid' },
 		{ id = 'hotSlots', label = 'HoT slots', icon = 'sparkle' },
@@ -800,8 +780,6 @@ BUI.GroupFramesPage = {
 }
 
 function BUI.GroupFramesPage.Build(ui, parent, width, id, page)
-	if id == 'general' then return { GeneralBoard(ui, parent, width) } end
-	if id == 'groupFilters' then return FilterBoards(ui, parent, width, page) end
 	if id == 'hotSlots' then return { HotLayoutBoard(ui, parent, width), HotSpellBoard(ui, parent, width, page) } end
 	return FrameBoards(ui, parent, width, id)
 end

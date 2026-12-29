@@ -189,7 +189,7 @@ local function HideAura(button)
 		end
 	end
 	if not match then return end
-	BUI.AuraBlacklist.UserAdd(container._buiScope, harmful and 'HARMFUL' or 'HELPFUL', match)
+	BUI.AuraBlacklist.SetRule(container._buiScope, harmful and 'HARMFUL' or 'HELPFUL', match, 'hide')
 	BUI.AuraBlacklist.RefreshConsumers(container._buiScope)
 	BUI.Print(('Blacklisted %s.'):format(C_Spell.GetSpellName(match) or 'spell ' .. match))
 end

@@ -146,20 +146,3 @@ function BUI.PlaySoundByName(name)
 	local path = Fetch('sound', name)
 	if path then PlaySoundFile(path, BUI.GetDB().general.soundChannel) end
 end
-
-function BUI.SpellListItems(list)
-	local items = {}
-	for spellID, isListed in pairs(list) do
-		if isListed then
-			local spell = C_Spell.GetSpellInfo(spellID)
-			table.insert(items, {
-				id = spellID,
-				name = spell and spell.name or 'Spell ' .. spellID,
-				icon = spell and spell.iconID,
-				removable = true,
-			})
-		end
-	end
-	table.sort(items, function(first, second) return first.name < second.name end)
-	return items
-end

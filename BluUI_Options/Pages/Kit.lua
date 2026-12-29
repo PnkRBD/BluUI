@@ -12,6 +12,9 @@ local FINDER = { width = 360, row = 30, icon = 20, shown = 8, gap = 8, blockedAl
 local Kit = {}
 BUI.OptionsKit = Kit
 
+-- menus that fit on half a line
+Kit.MENU = { wide = 200, normal = 160, text = 140, small = 120 }
+
 Kit.SPOTS = {
 	{ value = 'TOPLEFT', text = 'Top left' },
 	{ value = 'TOP', text = 'Top center' },
@@ -90,6 +93,11 @@ end
 
 function Kit.Menu(db, key, entries, width)
 	return Kit.Option(db, nil, key, { entries = entries, width = width or 150 })
+end
+
+-- the button only has half a line, the list it opens can be wider
+function Kit.HalfMenu(db, key, entries, width)
+	return Kit.Option(db, nil, key, { entries = entries, width = width, listWidth = Kit.MENU.wide })
 end
 
 -- the parts that can have their own font, nothing saved means they use the main one
@@ -185,18 +193,6 @@ function Kit.Eye(tooltip, get, set)
 	}
 end
 
--- menu lines out of value and text entries, the current one gets the check
-function Kit.MenuItems(entries, current, onPick)
-	local items = {}
-	for index, entry in ipairs(entries) do
-		items[index] = {
-			text = entry.text, fontPath = entry.fontPath, checked = entry.value == current,
-			callback = function() onPick(entry.value) end,
-		}
-	end
-	return items
-end
-
 local function AddOption(board, half, option, after)
 	board:AddTools(option.label, option.tip, { half = half, disabled = option.disabled, option, option.beside }, after)
 end
@@ -218,6 +214,27 @@ end
 function Kit.Group(ui, parent, width, title, rows, after)
 	local board = Kit.Board(ui, parent, width, title)
 	for _, options in ipairs(rows) do Kit.AddRow(board, options, after) end
+	return board
+end
+
+-- two to a line, an odd last one gets all of it
+function Kit.AddPairs(board, rows)
+	local function Add(row)
+		board:AddTools(row.name, row.tip, row.tools, row.Refresh, row.icon)
+	end
+
+	for index = 1, #rows, 2 do
+		local first, second = rows[index], rows[index + 1]
+		if second then first.tools.half, second.tools.half = board:AddHalves() end
+		Add(first)
+		if second then Add(second) end
+	end
+end
+
+function Kit.PairedBoard(ui, parent, width, title, rows, description)
+	local board = ui.Board(parent, width, { compact = true, title = title, description = description })
+	BUI.DefaultsLink(ui, board, rows)
+	Kit.AddPairs(board, rows)
 	return board
 end
 

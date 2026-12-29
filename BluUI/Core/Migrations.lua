@@ -1,6 +1,6 @@
 local _, BUI = ...
 
-local PROFILE_MIGRATION_VERSION = 49
+local PROFILE_MIGRATION_VERSION = 50
 
 local SECTIONS = { 'party', 'raid' }
 local UNITS = { 'player', 'target', 'targettarget', 'focus', 'focustarget', 'pet', 'boss', 'arena', 'party' }
@@ -817,6 +817,21 @@ end)
 Step('_oneTooltipPlace', function(profile)
 	local tooltip = Child(Child(profile, 'skinning'), 'tooltipSettings')
 	for _, place in EachTable(tooltip and tooltip.placement) do Clear(place, { 'combatShow', 'combatWhere' }) end
+end)
+
+-- the pins are shared now too. if yours were different, both sides keep what they had
+Step('_pinsShareToo', function(profile)
+	local filters, groupFrames = profile.auraFilters or {}, profile.groupFrames or {}
+	if filters.shareBlacklists == false then return end
+
+	local isSameOnly = (filters.buffWhitelistOnly == true) == (groupFrames.buffPinsOnly == true)
+	if isSameOnly and tCompare(filters.buffWhitelist or {}, groupFrames.buffPins or {}) then return end
+
+	filters = Claim(profile, 'auraFilters')
+	local overrides = groupFrames.blacklistOverrides or {}
+	filters.shareBlacklists = false
+	filters.buffBlacklist = BUI.AuraBlacklist.WithBuiltIns('HELPFUL', overrides.buff or {})
+	filters.debuffBlacklist = BUI.AuraBlacklist.WithBuiltIns('HARMFUL', overrides.debuff or {})
 end)
 
 local function RunStep(step, profile, general)

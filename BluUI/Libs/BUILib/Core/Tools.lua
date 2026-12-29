@@ -319,7 +319,7 @@ Layout.ExtendKit(function(kit, window)
 				items[index] = { title = entry.title, text = entry.text, fontPath = entry.fontPath, checked = entry.value == current, callback = function() Set(entry.value) end }
 			end
 			return items
-		end)
+		end, tool.listWidth)
 		kit.Bind(dropdown, function() dropdown.label:SetText(EntryText(tool.entries, tool.get())) end)
 		return dropdown
 	end

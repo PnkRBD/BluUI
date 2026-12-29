@@ -242,7 +242,7 @@ Layout.ExtendKit(function(kit, window)
 		return button
 	end
 
-	function kit.Dropdown(parent, width, items)
+	function kit.Dropdown(parent, width, items, listWidth)
 		local button = CreateFrame('Button', nil, parent)
 		button:SetSize(width, CONTROL_HEIGHT)
 		OutlinedBox(button)
@@ -254,7 +254,7 @@ Layout.ExtendKit(function(kit, window)
 		kit.Glyph(button, 'dropdown', 9, 'text'):SetPoint('RIGHT', -12, 0)
 
 		button:SetScript('OnClick', function()
-			Controls.ContextMenu(items(), { anchor = button, width = math.max(button:GetWidth(), 170), offsetY = -4, window = window })
+			Controls.ContextMenu(items(), { anchor = button, width = math.max(button:GetWidth(), listWidth or 170), offsetY = -4, window = window })
 		end)
 		return button
 	end

@@ -181,7 +181,8 @@ local function ShowSetting(pageFrame, result)
 	local page = pageFrame._page
 	if not page then return end
 	local tab = page.tabContents[result.tab or 1]
-	local label = tab and tab.child and FindLabel(tab.child, result.label, 0)
+	-- headings are in capitals
+	local label = tab and tab.child and (FindLabel(tab.child, result.label, 0) or FindLabel(tab.child, result.label:upper(), 0))
 	if not label then return end
 	ScrollIntoView(tab.scroll, tab.child, label)
 	Highlight(label)

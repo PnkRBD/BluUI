@@ -114,13 +114,6 @@ end
 
 local RepaintSoon = BUI.Dispatcher.NewDelayed(Repaint, 0.15)
 
-local function HasOwnReset(tools)
-	for _, tool in ipairs(tools) do
-		if tool.reset then return true end
-	end
-	return false
-end
-
 local function ResettableOptions(tools, readShipped)
 	local resettable = {}
 	for _, tool in ipairs(tools) do
@@ -153,8 +146,7 @@ end
 
 local function Restore(options, after)
 	for _, option in ipairs(options) do
-		local shipped, green, blue, alpha = option.default()
-		if shipped ~= nil then option.set(shipped, green, blue, alpha) end
+		if IsChanged(option) then option.set(option.default()) end
 	end
 	if after then after() end
 end
@@ -170,14 +162,6 @@ function BUI.AddDefaults(box, after)
 		Restore(options, after)
 		Repaint()
 	end))
-end
-
-function BUI.ResetTool(ui, tooltip, isChanged, reset)
-	return { slot = 'icon', reset = true, build = function(parent)
-		local button = ui.IconButton(parent, 'reset', tooltip, reset, 'text', nil, 'accent')
-		ui.Bind(button, function() button:SetShown(isChanged()) end)
-		return button
-	end }
 end
 
 function BUI.ResetLink(ui, parent, text, onClick, isShown, place)
@@ -197,26 +181,59 @@ function BUI.ResetLink(ui, parent, text, onClick, isShown, place)
 	return link
 end
 
+-- a few rows can have the same refresh, once is enough
+local function RestoreRows(rows)
+	local refreshes = {}
+	for _, row in ipairs(rows) do
+		Restore(row.options)
+		if row.after then refreshes[row.after] = true end
+	end
+	for Refresh in pairs(refreshes) do Refresh() end
+	Repaint()
+end
+
+local function AllLink(ui, board, text, rows)
+	local link = BUI.ResetLink(ui, board.frame, text, function() RestoreRows(rows) end, function()
+		return ContainsIf(rows, function(row) return AnyChanged(row.options) end)
+	end)
+	board:AddTitleLink(link)
+	return link
+end
+
+-- a tool that builds its own box has a button for this in there already
+local function AddDefaultsRows(tools, onClick)
+	for _, tool in ipairs(tools) do
+		if tool.options and not tool.build and #ResettableOptions({ tool }) > 0 then table.insert(tool.options, DefaultsRow(onClick)) end
+	end
+end
+
+-- one link for everything under a heading, there's no room for one on every half
+function BUI.DefaultsLink(ui, board, rows)
+	local resettable = {}
+	local link
+	for _, row in ipairs(rows) do
+		local options, after = ResettableOptions(row.tools), row.Refresh
+		if #options > 0 then
+			table.insert(resettable, { options = options, after = after })
+			AddDefaultsRows(row.tools, function()
+				Restore(options, after)
+				Repaint()
+			end)
+			row.Refresh = function()
+				if after then after() end
+				link.Refresh()
+			end
+		end
+	end
+	if #resettable > 0 then link = AllLink(ui, board, 'Defaults', resettable) end
+end
+
 local ResetLinks = {}
 ResetLinks.__index = ResetLinks
 
 function ResetLinks:Refresh()
 	for _, row in ipairs(self.rows) do row.link.Refresh() end
 	if self.allLink then self.allLink.Refresh() end
-end
-
-function ResetLinks:AddAllLink()
-	local rows = self.rows
-	self.allLink = BUI.ResetLink(self.ui, self.board.frame, self.allText, function()
-		for _, row in ipairs(rows) do Restore(row.options, row.after) end
-		Repaint()
-	end, function()
-		for _, row in ipairs(rows) do
-			if AnyChanged(row.options) then return true end
-		end
-		return false
-	end)
-	self.board:AddTitleLink(self.allLink)
 end
 
 function ResetLinks:Add(label, options, after, Reset)
@@ -226,11 +243,10 @@ function ResetLinks:Add(label, options, after, Reset)
 	end)
 	table.insert(self.rows, { options = options, after = after, link = link })
 	-- one row doesn't need a link for all of them
-	if #self.rows == 2 and #self.board.buttons == 0 then self:AddAllLink() end
+	if #self.rows == 2 and #self.board.buttons == 0 then self.allLink = AllLink(self.ui, self.board, self.allText, self.rows) end
 end
 
 function ResetLinks:AddTools(tools, after, AddRow)
-	if HasOwnReset(tools) then return AddRow(after) end
 	local options = ResettableOptions(tools, self.readShipped)
 	if #options == 0 then return AddRow(after) end
 
@@ -287,31 +303,4 @@ end
 
 function BUI.FullResetBoard(ui, board)
 	return BUI.ResetLinkBoard(ui, board, 'Reset all', true)
-end
-
--- columns are title, slot, width and align. one without a width takes what's left
-function BUI.ToolGrid(ui, parent, width, title, description, columns)
-	local taken = 0
-	for _, column in ipairs(columns) do taken = taken + (column[3] or 0) end
-	local specs = {}
-	for index, column in ipairs(columns) do
-		local columnTitle, slot, columnWidth, align = unpack(column, 1, 4)
-		specs[index] = { title = columnTitle, slot = slot, width = columnWidth or width - taken, align = align }
-	end
-
-	local grid = ui.Grid(parent, width, { title = title, description = description, rowHeight = 40, columns = specs })
-	local AddTools = grid.AddTools
-	function grid:AddTools(name, sub, tools, after)
-		local options = HasOwnReset(tools) and {} or ResettableOptions(tools)
-		if #options > 0 then
-			local reset = BUI.ResetTool(ui, 'Changed from the factory default, click to restore it', function() return AnyChanged(options) end, function()
-				Restore(options, after)
-				Repaint()
-			end)
-			reset.slot = 'reset'
-			table.insert(tools, reset)
-		end
-		return AddTools(self, name, sub, tools, after)
-	end
-	return grid
 end

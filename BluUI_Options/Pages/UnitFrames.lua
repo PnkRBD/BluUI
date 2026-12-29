@@ -5,14 +5,13 @@ local AuraLists = BUI.AuraLists
 local UnitFrames = BUI.UnitFrames
 local Kit = BUI.OptionsKit
 local Repaint, Option, Toggle, OnUnlessOff = Kit.Repaint, Kit.Option, Kit.Toggle, Kit.OnUnlessOff
-local Color, Menu, Eye = Kit.Color, Kit.Menu, Kit.Eye
-local ToolGrid = BUI.ToolGrid
+local Color, Eye = Kit.Color, Kit.Eye
+local MENU, HalfMenu, PairedBoard = Kit.MENU, Kit.HalfMenu, Kit.PairedBoard
 
 local PAGE_WIDTH = 960
-local WIDE_MENU = 200
-local TAG_INPUT_WIDTH = 300
+-- the more colors a row has, the less is left for the tag
+local TAG_FIELD = { normal = 160, colors = 112, status = 84, copy = 118 }
 local NAME_INPUT_WIDTH = 200
-local TAB_STRIP_GAP = 12
 local TEXT_RANGE = 50
 local ICON_RANGE = 50
 local TAG_RANGE = 200
@@ -22,43 +21,15 @@ local POSITION_RANGE_Y = 3000
 local ALPHA = { min = 0.1, max = 1, step = 0.05 }
 local PREVIEW = { height = 150, pairWidth = 340, width = 620, frame = 80, boss = 72, gap = 18 }
 
-local NAME = { 'Setting', 'name', 130 }
-local SHOWS = { 'Shows', 'sub' }
-local RESET = { '', 'reset', 42, 'CENTER' }
-local PREVIEW_EYE = { 'Preview', 'toggle', 50, 'CENTER' }
-local ENABLED = { 'Enabled', 'switch', 70, 'CENTER' }
-
-local function Colors(width)
-	return { 'Colors', 'swatch', width }
-end
-
-local function Icons(width)
-	return { 'Options', 'icon', width, 'CENTER' }
-end
-
-local FRAME_COLUMNS = { NAME, SHOWS, Colors(140), Icons(110), RESET, PREVIEW_EYE, ENABLED }
-local TEXT_COLUMNS = { { 'Text', 'name', 110 }, { 'Tag', 'input' }, Colors(100), Icons(60), RESET, ENABLED }
-local INDICATOR_COLUMNS = { NAME, SHOWS, Icons(70), RESET, ENABLED }
-local BAR_COLUMNS = { NAME, SHOWS, Colors(100), Icons(60), RESET, PREVIEW_EYE, ENABLED }
-local DISPEL_COLUMNS = { NAME, SHOWS, Colors(140), Icons(60), RESET, PREVIEW_EYE, ENABLED }
-local DEFAULT_TAG_COLUMNS = {
-	{ 'Tag', 'name', 80 },
-	{ 'Shows', 'sub', 140 },
-	{ 'Color', 'swatch', 136 },
-	{ 'Format', 'input', 200 },
-	{ 'Placement', 'icon', 80, 'CENTER' },
-	{ '', 'reset', nil, 'CENTER' },
-}
-
 local UNITS = {
-	{ key = 'player', label = 'Player', icon = 'profile', title = 'Player frame', description = 'Position, texts, indicators and auras for your own frame.' },
-	{ key = 'target', label = 'Target', icon = 'crosshair', title = 'Target frame', description = 'Layout and auras for your current target.' },
-	{ key = 'targettarget', label = 'Target of target', icon = 'targettarget', title = 'Target of target', description = 'Compact frame showing what your target is targeting.' },
-	{ key = 'focus', label = 'Focus', icon = 'viewfinder', title = 'Focus frame', description = 'Layout and auras for your focus.' },
-	{ key = 'pet', label = 'Pet', icon = 'paw', title = 'Pet frame', description = 'Layout and colors for your pet.' },
-	{ key = 'boss', label = 'Boss', icon = 'skull', title = 'Boss frames', description = 'Up to five stacked frames for boss encounters.' },
+	{ key = 'player', label = 'Player', icon = 'profile', title = 'Player frame' },
+	{ key = 'target', label = 'Target', icon = 'crosshair', title = 'Target frame' },
+	{ key = 'targettarget', label = 'Target of target', icon = 'targettarget', title = 'Target of target' },
+	{ key = 'focus', label = 'Focus', icon = 'viewfinder', title = 'Focus frame' },
+	{ key = 'pet', label = 'Pet', icon = 'paw', title = 'Pet frame' },
+	{ key = 'boss', label = 'Boss', icon = 'skull', title = 'Boss frames' },
 }
-local TAB_IDS = { 'appearance', 'tags', 'player', 'target', 'targettarget', 'focus', 'pet', 'boss', 'filters', 'general', 'party', 'raid', 'groupFilters', 'hotSlots' }
+local TAB_IDS = { 'general', 'tags', 'player', 'target', 'targettarget', 'focus', 'pet', 'boss', 'filters', 'party', 'raid', 'hotSlots' }
 
 local LAYERS = {
 	{ value = 'BACKGROUND', text = 'Background' },
@@ -132,8 +103,6 @@ local AURA_UNSET = {
 	ShowDecimals = false, DecimalThreshold = 5,
 }
 
--- what a frame can have different from the default tags
-local OVERRIDES = { 'Position', 'TextSize', 'OffsetX', 'OffsetY' }
 local TEXTS = {
 	name = {
 		prefix = 'name', label = 'Name', title = 'Name', sub = 'Unit name on the health bar', emptyTag = '[name]',
@@ -159,9 +128,9 @@ local TAG_GROUPS = {
 		{ '[name]', 'Full name', 'Bluetempest' },
 		{ '[name:short]', 'Ten letters', 'Bluetempes' },
 		{ '[name:short5]', 'Five letters', 'Bluet' },
-		{ '[name:target>]', 'Name then target', 'Blue.. > Ragn..' },
-		{ '[name5:target5>]', 'Both cut to five letters', 'Bluet > Ragni' },
-		{ '[name8:target>]', 'Eight letters then the full target', 'Bluetemp > Ragnaros' },
+		{ '[name:target>]', 'Name and target', 'Blue.. > Ragn..' },
+		{ '[name5:target5>]', 'Both cut to five', 'Bluet > Ragni' },
+		{ '[name8:target>]', 'Longer name', 'Bluetemp > Ragnaros' },
 	} },
 	{ name = 'Health', tags = {
 		{ '[hp]', 'Health', '75000' },
@@ -196,7 +165,7 @@ local TAG_GROUPS = {
 		{ '[role:text]', 'Role text', 'DPS' },
 	} },
 	{ name = 'Creature', tags = {
-		{ '[creature]', 'Pet family or creature type', 'Cat' },
+		{ '[creature]', 'Pet family or type', 'Cat' },
 		{ '[creaturefamily]', 'Pet family', 'Cat' },
 		{ '[creaturetype]', 'Creature type', 'Beast' },
 		{ '[classification]', 'Classification', 'Boss' },
@@ -218,16 +187,15 @@ local TAG_GROUPS = {
 	{ name = 'Other', tags = {
 		{ '[server]', 'Realm', 'Kazzak' },
 		{ '[absorbs]', 'Absorb shield', '5K' },
-		{ '[hpabsorb]', 'Health plus absorb', '492000' },
-		{ '[hpabsorb:short]', 'Health plus absorb abbreviated', '492K' },
+		{ '[hpabsorb]', 'Health and absorb', '492000' },
+		{ '[hpabsorb:short]', 'Health and absorb, short', '492K' },
 		{ '[target]', 'Target name', 'Ragnaros' },
 		{ '[group]', 'Raid group', '3' },
 	} },
 }
 
-local selected = 'appearance'
+local selected = 'general'
 local tagUnit = 'player'
-local tagsTab = 1
 local preview
 local fonts, textures
 
@@ -257,11 +225,12 @@ local function AskReload(title, message)
 	})
 end
 
-local function TagInput(db, key, placeholder)
+local function TagInput(db, key, placeholder, width)
 	return {
-		kind = 'input', width = TAG_INPUT_WIDTH, placeholder = placeholder,
+		kind = 'input', width = width, square = true, placeholder = placeholder,
 		get = function() return db[key] or '' end,
 		set = function(text) db[key] = text ~= '' and text or nil end,
+		default = function() return BUI.FactoryOf(db)[key] or '' end,
 	}
 end
 
@@ -409,7 +378,7 @@ local function BuildPreview(band, kit)
 		UnitFrames.ClearStage(stage)
 		if IsGroupPane(selected) then
 			note:SetText('Open Party or Raid to see them here')
-		elseif selected == 'appearance' or selected == 'filters' then
+		elseif selected == 'general' or selected == 'filters' then
 			StagePair(stage, captions)
 		elseif selected == 'boss' or selected == 'tags' and tagUnit == 'boss' then
 			StageBosses(stage)
@@ -427,11 +396,19 @@ local function BuildPreview(band, kit)
 	return band
 end
 
-local function AddLookRow(grid, settings, page)
-	grid:AddTools('Look and behavior', 'Texture, font, tooltips, targeting and sync', {
+local function LookRow(settings, page)
+	local function Refresh()
+		ApplySync()
+		RefreshFrames()
+		RefreshPreview()
+		page:Rebuild('target')
+		page:Rebuild('pet')
+	end
+
+	return { name = 'Look and behavior', tip = 'Texture, font, tooltips, targeting and sync', Refresh = Refresh, tools = {
 		{ icon = 'text', title = 'Look', options = {
-			Option(settings, 'Bar texture', 'texture', { entries = textures, width = WIDE_MENU }),
-			Option(settings, 'Font', 'font', { entries = fonts, width = WIDE_MENU }),
+			Option(settings, 'Bar texture', 'texture', { entries = textures, width = MENU.wide }),
+			Option(settings, 'Font', 'font', { entries = fonts, width = MENU.wide }),
 		} },
 		{ title = 'Behavior', options = {
 			OnUnlessOff(settings, 'Tooltips on the frame and its auras', 'showTooltips'),
@@ -442,13 +419,7 @@ local function AddLookRow(grid, settings, page)
 			Toggle(settings, 'Target and pet copy the player frame look', 'syncPlayerTarget', { separator = true }),
 			Toggle(settings, 'Keep the pet independent', 'excludePetFromSync'),
 		} },
-	}, function()
-		ApplySync()
-		RefreshFrames()
-		RefreshPreview()
-		page:Rebuild('target')
-		page:Rebuild('pet')
-	end)
+	} }
 end
 
 local function FillOpacity(settings)
@@ -470,41 +441,43 @@ local function PowerBackground(settings)
 	})
 end
 
-local function BarGrid(ui, parent, width, page)
-	local settings = Settings()
-	local description = 'Texture, font, behavior, bar colors and absorbs. The eye shows a movable preview of the player frame.'
-	local grid = ToolGrid(ui, parent, width, 'Frames', description, BAR_COLUMNS)
-	AddLookRow(grid, settings, page)
-	grid:AddTools('Health bar', 'Health, background and border colors', {
-		Color(settings, 'Health', 'healthColor'),
-		Color(settings, 'Background', 'bgColor'),
-		Color(settings, 'Border', 'borderColor'),
-		{ title = 'Health bar', options = { Toggle(settings, 'Fill with the class color', 'classColorHealth') } },
-	}, RefreshFrames)
-	grid:AddTools('Transparent health', 'See through health fill', {
-		{ title = 'Transparent health', options = { FillOpacity(settings) } },
-		Toggle(settings, nil, 'transparentHealth'),
-	}, RefreshFrames)
-	for _, absorb in ipairs(ABSORBS) do
-		grid:AddTools(absorb.title, absorb.sub, {
-			Color(settings, 'Fill color', absorb.prefix .. 'Color'),
-			{ title = absorb.title, options = {
-				Option(settings, 'Texture', absorb.prefix .. 'Overlay', { entries = ABSORB_TEXTURES }),
-				Option(settings, 'Direction', absorb.prefix .. 'Direction', { entries = ABSORB_DIRECTIONS }),
-			} },
-			PreviewEye('player', absorb.spotlight),
-			OnUnlessOff(settings, nil, absorb.prefix .. 'Enabled'),
-		}, RefreshFrames)
-	end
-	grid:AddTools('Power bar', 'Power fill and background colors', {
-		Color(settings, 'Power', 'powerColor'),
-		PowerBackground(settings),
-		{ title = 'Power bar', options = {
-			Toggle(settings, 'Color by resource type, mana blue, energy yellow', 'classColorPower'),
-			Toggle(settings, 'Color by class or reaction', 'useClassColorPowerBar'),
+local function AbsorbRow(settings, absorb)
+	return { name = absorb.title, tip = absorb.sub, Refresh = RefreshFrames, tools = {
+		Color(settings, 'Fill color', absorb.prefix .. 'Color'),
+		{ title = absorb.title, options = {
+			Option(settings, 'Texture', absorb.prefix .. 'Overlay', { entries = ABSORB_TEXTURES }),
+			Option(settings, 'Direction', absorb.prefix .. 'Direction', { entries = ABSORB_DIRECTIONS }),
 		} },
-	}, RefreshFrames)
-	return grid
+		PreviewEye('player', absorb.spotlight),
+		OnUnlessOff(settings, nil, absorb.prefix .. 'Enabled'),
+	} }
+end
+
+local function BarBoard(ui, parent, width, page)
+	local settings = Settings()
+	local rows = {
+		LookRow(settings, page),
+		{ name = 'Health bar', tip = 'Health, background and border colors', Refresh = RefreshFrames, tools = {
+			Color(settings, 'Health', 'healthColor'),
+			Color(settings, 'Background', 'bgColor'),
+			Color(settings, 'Border', 'borderColor'),
+			{ title = 'Health bar', options = { Toggle(settings, 'Fill with the class color', 'classColorHealth') } },
+		} },
+		{ name = 'Transparent health', tip = 'See through health fill', Refresh = RefreshFrames, tools = {
+			{ title = 'Transparent health', options = { FillOpacity(settings) } },
+			Toggle(settings, nil, 'transparentHealth'),
+		} },
+		{ name = 'Power bar', tip = 'Power fill and background colors', Refresh = RefreshFrames, tools = {
+			Color(settings, 'Power', 'powerColor'),
+			PowerBackground(settings),
+			{ title = 'Power bar', options = {
+				Toggle(settings, 'Color by resource type, mana blue, energy yellow', 'classColorPower'),
+				Toggle(settings, 'Color by class or reaction', 'useClassColorPowerBar'),
+			} },
+		} },
+	}
+	for _, absorb in ipairs(ABSORBS) do table.insert(rows, AbsorbRow(settings, absorb)) end
+	return PairedBoard(ui, parent, width, 'Frames', rows)
 end
 
 local function DispelColor(typeName, tooltip)
@@ -518,7 +491,7 @@ local function DispelColor(typeName, tooltip)
 	}
 end
 
-local function DispelGrid(ui, parent, width)
+local function DispelBoard(ui, parent, width)
 	local settings = Settings()
 	local player = settings.player
 	local function Refresh()
@@ -528,26 +501,25 @@ local function DispelGrid(ui, parent, width)
 		BUI.GroupFrames.Refresh('raid')
 	end
 
-	local grid = ToolGrid(ui, parent, width, 'Dispels', 'Color your own frame when a dispellable debuff lands.', DISPEL_COLUMNS)
-	grid:AddTools('Dispel highlight', 'Frame reaction to a dispellable debuff', {
-		{ title = 'Dispel highlight', options = {
-			Option(player, 'Style', 'debuffHighlightStyle', { entries = DISPEL_STYLES }),
-			Option(player, 'Show', 'debuffHighlightClassFilter', { entries = DISPEL_SOURCES }),
-			Option(settings, 'Bar tint opacity %', 'dispelOpacity', { min = 0, max = 100, step = 5 }),
-			Toggle(settings, 'Blend multiple types instead of showing the top one', 'dispelBlend', { separator = true }),
-		} },
+	local colors = {}
+	for index, typeName in ipairs(DISPEL_TYPES) do colors[index] = DispelColor(typeName, typeName .. ', shared with the party and raid frames') end
+	tAppendAll(colors, {
+		{ title = 'Type colors', options = { Toggle(player, 'Cleanse callouts, FD, TURT and SF prompts', 'debuffHighlightTypeText') } },
 		DispelPreviewEye(),
-		Toggle(player, nil, 'debuffHighlightBar'),
-	}, Refresh)
-
-	local tools = {}
-	for index, typeName in ipairs(DISPEL_TYPES) do tools[index] = DispelColor(typeName, typeName .. ', shared with the party and raid frames') end
-	table.insert(tools, { title = 'Type colors', options = {
-		Toggle(player, 'Cleanse callouts, FD, TURT and SF prompts', 'debuffHighlightTypeText'),
-	} })
-	table.insert(tools, DispelPreviewEye())
-	grid:AddTools('Type colors', 'One color per debuff type, shared with the party and raid frames', tools, Refresh)
-	return grid
+	})
+	return PairedBoard(ui, parent, width, 'Dispels', {
+		{ name = 'Dispel highlight', tip = 'Frame reaction to a dispellable debuff', Refresh = Refresh, tools = {
+			{ title = 'Dispel highlight', options = {
+				Option(player, 'Style', 'debuffHighlightStyle', { entries = DISPEL_STYLES }),
+				Option(player, 'Show', 'debuffHighlightClassFilter', { entries = DISPEL_SOURCES }),
+				Option(settings, 'Bar tint opacity %', 'dispelOpacity', { min = 0, max = 100, step = 5 }),
+				Toggle(settings, 'Blend multiple types instead of showing the top one', 'dispelBlend', { separator = true }),
+			} },
+			DispelPreviewEye(),
+			Toggle(player, nil, 'debuffHighlightBar'),
+		} },
+		{ name = 'Type colors', tip = 'One color per debuff type, shared with the party and raid frames', Refresh = Refresh, tools = colors },
+	})
 end
 
 local function IconTool(settings, title, prefix, maxSize)
@@ -559,81 +531,52 @@ local function IconTool(settings, title, prefix, maxSize)
 	} }
 end
 
-local function IndicatorGrid(ui, parent, width)
+local function IconBoard(ui, parent, width)
 	local settings = Settings()
-	local grid = ToolGrid(ui, parent, width, 'Indicators', 'Icons layered on every frame.', INDICATOR_COLUMNS)
-	grid:AddTools('Raid icon', 'Raid target marker on each frame', {
-		IconTool(settings, 'Raid icon', 'raidIcon', 50),
-		{
-			get = function() return settings.raidIconMode ~= 'off' end,
-			set = function(value) settings.raidIconMode = value and 'icon' or 'off' end,
-			default = function() return BUI.FactoryOf(settings).raidIconMode ~= 'off' end,
-		},
-	}, RefreshFrames)
-	grid:AddTools('Leader icon', 'Leader and assist crown on the frames', {
-		IconTool(settings, 'Leader icon', 'leaderIcon', 32),
-		OnUnlessOff(settings, nil, 'leaderIconEnabled'),
-	}, RefreshFrames)
-	return grid
-end
-
-local function ReferenceGrid(ui, parent, width)
-	local grid = ui.Grid(parent, width, {
-		title = 'Tag reference',
-		description = 'Every text tag with a sample. Search by name or tag, then click a tag and press Ctrl+C to copy it.',
-		columns = {
-			{ title = '#', width = 40, align = 'RIGHT' },
-			{ title = 'Name', width = math.floor(width * 0.36) },
-			{ title = 'Sample', width = math.floor(width * 0.30) },
-			{ title = 'Tag' },
-		},
+	return PairedBoard(ui, parent, width, 'Icons', {
+		{ name = 'Raid icon', tip = 'Raid target marker on each frame', Refresh = RefreshFrames, tools = {
+			IconTool(settings, 'Raid icon', 'raidIcon', 50),
+			{
+				get = function() return settings.raidIconMode ~= 'off' end,
+				set = function(value) settings.raidIconMode = value and 'icon' or 'off' end,
+				default = function() return BUI.FactoryOf(settings).raidIconMode ~= 'off' end,
+			},
+		} },
+		{ name = 'Leader icon', tip = 'Leader and assist crown on the frames', Refresh = RefreshFrames, tools = {
+			IconTool(settings, 'Leader icon', 'leaderIcon', 32),
+			OnUnlessOff(settings, nil, 'leaderIconEnabled'),
+		} },
 	})
-	local line = 0
+end
+
+local function SampleText(ui, sample)
+	return { slot = 'swatch', build = function(row)
+		local box = CreateFrame('Frame', nil, row)
+		local words = ui.Text(box, sample, 12, 'muted')
+		words:SetPoint('LEFT')
+		box:SetSize(math.ceil(words:GetStringWidth()), ui.Height(words))
+		return box
+	end }
+end
+
+local function ReferenceBoard(ui, parent, width)
+	local board = ui.Board(parent, width, { compact = true, title = 'Tag reference' })
 	for _, group in ipairs(TAG_GROUPS) do
-		grid:AddGroup(group.name)
-		for _, entry in ipairs(group.tags) do
+		board:AddCaption(group.name)
+		local rows = {}
+		for index, entry in ipairs(group.tags) do
 			local tag, name, sample = unpack(entry)
-			line = line + 1
-			grid:AddLine({
-				{ text = tostring(line), role = 'faint' },
-				name,
-				{ text = sample, role = 'muted' },
-				{ copy = tag },
-			}, strjoin(' ', name, sample, tag))
+			rows[index] = { name = name, tip = tag .. ' looks like ' .. sample, tools = {
+				SampleText(ui, sample),
+				{ slot = 'input', build = function(row) return ui.CopyBox(row, TAG_FIELD.copy, tag) end },
+			} }
 		end
+		Kit.AddPairs(board, rows)
 	end
-	return grid
+	return board
 end
 
-local function IsSameColor(first, second)
-	return first[1] == second[1] and first[2] == second[2] and first[3] == second[3] and (first[4] or 1) == (second[4] or 1)
-end
-
-local function IsDefaultChanged(settings, text)
-	local factory, prefix = BUI.FactoryOf(settings), text.prefix
-	for _, suffix in ipairs(OVERRIDES) do
-		if settings[prefix .. suffix] ~= factory[prefix .. suffix] then return true end
-	end
-	if settings[prefix .. 'Format'] ~= factory[prefix .. 'Format'] then return true end
-	if text.color then return not IsSameColor(settings[text.color], factory[text.color]) end
-	for status, color in pairs(factory.statusColors) do
-		if not IsSameColor(settings.statusColors[status], color) then return true end
-	end
-	return false
-end
-
-local function RestoreDefault(settings, text)
-	local factory, prefix = BUI.FactoryOf(settings), text.prefix
-	for _, suffix in ipairs(OVERRIDES) do settings[prefix .. suffix] = factory[prefix .. suffix] end
-	settings[prefix .. 'Format'] = factory[prefix .. 'Format']
-	if text.color then
-		settings[text.color] = CopyTable(factory[text.color])
-	else
-		for status, color in pairs(factory.statusColors) do settings.statusColors[status] = CopyTable(color) end
-	end
-end
-
-local function AddDefaultRow(ui, grid, text, after)
+local function DefaultTagRow(text, Refresh)
 	local settings, prefix = Settings(), text.prefix
 	local tools = {}
 	if text.color then
@@ -641,16 +584,8 @@ local function AddDefaultRow(ui, grid, text, after)
 	else
 		for index, status in ipairs(STATUSES) do tools[index] = Color(settings.statusColors, status, status) end
 	end
-
-	local input = TagInput(settings, prefix .. 'Format', text.emptyTag)
-	input.square = true
-	local reset = BUI.ResetTool(ui, 'Changed from the factory default, click to restore it', function() return IsDefaultChanged(settings, text) end, function()
-		RestoreDefault(settings, text)
-		after()
-	end)
-	reset.slot = 'reset'
 	tAppendAll(tools, {
-		input,
+		TagInput(settings, prefix .. 'Format', text.emptyTag, text.color and TAG_FIELD.normal or TAG_FIELD.status),
 		{ icon = 'text', title = text.label, options = {
 			Option(settings, 'Text size', prefix .. 'TextSize', { min = 8, max = text.maxSize, step = 1 }),
 		} },
@@ -659,12 +594,11 @@ local function AddDefaultRow(ui, grid, text, after)
 			Offset(settings, 'Horizontal', prefix .. 'OffsetX', TEXT_RANGE),
 			Offset(settings, 'Vertical', prefix .. 'OffsetY', TEXT_RANGE),
 		}),
-		reset,
 	})
-	grid:AddTools(text.label, text.defaultSub or text.sub, tools, after)
+	return { name = text.label, tip = text.defaultSub or text.sub, tools = tools, Refresh = Refresh }
 end
 
-local function DefaultTagsGrid(ui, parent, width, page)
+local function DefaultTagsBoard(ui, parent, width, page)
 	local function Refresh()
 		RefreshFrames()
 		for _, unit in ipairs(UNITS) do page:Rebuild(unit.key) end
@@ -676,13 +610,12 @@ local function DefaultTagsGrid(ui, parent, width, page)
 		BUI.GroupFrames.RefreshAll()
 	end
 
-	local description = 'Format, color, size and position every frame falls back on. Type in a format box to change it. A frame overrides only what it changes on its own pane.'
-	local grid = ToolGrid(ui, parent, width, 'Default tags', description, DEFAULT_TAG_COLUMNS)
-	AddDefaultRow(ui, grid, TEXTS.name, Refresh)
-	AddDefaultRow(ui, grid, TEXTS.health, Refresh)
-	AddDefaultRow(ui, grid, TEXTS.power, Refresh)
-	AddDefaultRow(ui, grid, TEXTS.status, RefreshStatus)
-	return grid
+	return PairedBoard(ui, parent, width, 'Default tags', {
+		DefaultTagRow(TEXTS.name, Refresh),
+		DefaultTagRow(TEXTS.health, Refresh),
+		DefaultTagRow(TEXTS.power, Refresh),
+		DefaultTagRow(TEXTS.status, RefreshStatus),
+	})
 end
 
 local function NewTag(index)
@@ -724,7 +657,7 @@ local function TagTextOptions(entry, page)
 	}
 end
 
-local function AddTagRow(board, tags, index, page)
+local function TagRow(tags, index, page)
 	local entry = tags[index]
 	local label = entry.name or ('Tag ' .. index)
 	local function Remove()
@@ -732,7 +665,7 @@ local function AddTagRow(board, tags, index, page)
 		RefreshFrames()
 		page:RebuildCurrent()
 	end
-	board:AddTools(label, entry.tag or '', {
+	return { name = label, tip = entry.tag, Refresh = RefreshFrames, tools = {
 		{ icon = 'text', title = label, options = TagTextOptions(entry, page) },
 		Kit.Position({
 			Option(entry, 'Anchor', 'point', { entries = BUI.C.ANCHOR_POINT_OPTIONS_SHORT }),
@@ -749,7 +682,7 @@ local function AddTagRow(board, tags, index, page)
 				onConfirm = Remove,
 			})
 		end },
-	}, RefreshFrames)
+	} }
 end
 
 local function CustomTagsBoard(ui, parent, width, page)
@@ -757,18 +690,14 @@ local function CustomTagsBoard(ui, parent, width, page)
 	local units = {}
 	for index, unit in ipairs(UNITS) do units[index] = { value = unit.key, text = unit.label } end
 
-	local board = ui.Board(parent, width, {
-		title = 'Custom tags',
-		description = 'Extra text elements driven by tags, attached to one frame. The preview above shows them in place.',
-	})
-	board:AddTools('Frame', 'Which frame these tags belong to', {
+	local rows = { { name = 'Frame', tip = 'Which frame these tags belong to', tools = {
 		{ text = 'New tag', icon = 'plus', onClick = function()
 			table.insert(tags, NewTag(#tags + 1))
 			RefreshFrames()
 			page:RebuildCurrent()
 		end },
 		{
-			entries = units,
+			entries = units, width = MENU.text,
 			get = function() return tagUnit end,
 			set = function(value)
 				tagUnit = value
@@ -776,59 +705,13 @@ local function CustomTagsBoard(ui, parent, width, page)
 				Kit.RebuildPane(page)
 			end,
 		},
-	})
-	for index in ipairs(tags) do AddTagRow(board, tags, index, page) end
-	if #tags == 0 then board:AddRow('No custom tags yet', 'Use New tag to add one to this frame') end
+	} } }
+	for index in ipairs(tags) do table.insert(rows, TagRow(tags, index, page)) end
+
+	-- no Defaults here, it would write a shipped tag over your own
+	local board = ui.Board(parent, width, { compact = true, title = 'Custom tags' })
+	Kit.AddPairs(board, rows)
 	return board
-end
-
-local function TagBoards(ui, parent, width, page)
-	local strip = CreateFrame('Frame', nil, parent)
-	strip:SetWidth(width)
-	local top, Select = ui.Tabs(strip, 0, { 'Reference sheet', 'Default tags', 'Custom tags' }, function(index)
-		if index == tagsTab then return end
-		tagsTab = index
-		page:RebuildCurrent()
-	end)
-	strip:SetHeight(top + TAB_STRIP_GAP)
-	Select(tagsTab)
-	local boards = { ReferenceGrid, DefaultTagsGrid, CustomTagsBoard }
-	return { strip, boards[tagsTab](ui, parent, width, page) }
-end
-
-local function FilterBoards(ui, parent, width, page)
-	local filters = BUI.GetDB().auraFilters
-	local shared = ui.Board(parent, width, { title = 'Filters', description = 'Pinned auras always show, blacklisted auras never do.' })
-	AuraLists.ShareCell(shared, 'Share blacklists with the group frames')
-	local hidePets = Toggle(filters, "Hide my pet's debuffs", 'hidePetDebuffs', { onChange = RefreshFilters })
-	shared:AddSwitch(hidePets.label, hidePets.get, hidePets.set, 'Pet and summon debuffs stay off')
-	return {
-		shared,
-		AuraLists.Pinned(ui, parent, width, page, {
-			polarity = 'HELPFUL', title = 'Pinned buffs', list = filters.buffWhitelist, onChange = RefreshFilters,
-			description = 'Shown first on friendly units, on top of the buffs you picked under What shows. Blizzard does not let addons pick out enemy buffs by spell.',
-			only = Toggle(filters, 'Only show pinned buffs', 'buffWhitelistOnly', {
-				tip = 'Only your pinned buffs show. Enemies then show no buffs, since Blizzard blocks picking their buffs by spell',
-			}),
-			anyone = Toggle(filters, "Show anyone's pinned buffs", 'buffPinsAnyone', { tip = 'Off shows only the ones you or your pet cast' }),
-		}),
-		AuraLists.Blacklist(ui, parent, width, page, {
-			scope = 'unit', polarity = 'HELPFUL', title = 'Buff blacklist', onChange = RefreshFilters,
-			description = 'Buffs that never show on friendly unit frames. Blizzard does not let addons hide enemy buffs by spell.',
-		}),
-		AuraLists.Pinned(ui, parent, width, page, {
-			polarity = 'HARMFUL', title = 'Pinned debuffs', list = filters.debuffWhitelist, onChange = RefreshFilters,
-			description = 'Shown first on enemies, on top of the debuffs you picked under What shows. Blizzard does not let addons pick out debuffs on you or your group by spell.',
-			only = Toggle(filters, 'Only show pinned debuffs', 'debuffWhitelistOnly', {
-				tip = 'Only your pinned debuffs show. You and your group then show no debuffs, since Blizzard blocks picking those by spell',
-			}),
-			anyone = Toggle(filters, "Show anyone's pinned debuffs", 'debuffPinsAnyone', { tip = 'Off shows only the ones you or your pet cast' }),
-		}),
-		AuraLists.Blacklist(ui, parent, width, page, {
-			scope = 'unit', polarity = 'HARMFUL', title = 'Debuff blacklist', onChange = RefreshFilters,
-			description = 'Debuffs that never show on the unit frames.',
-		}),
-	}
 end
 
 local AXES = { posX = 'x', posY = 'y' }
@@ -885,27 +768,39 @@ local function PositionTool(unitKey, unitSettings)
 	})
 end
 
-local function AddColorRow(grid, unitSettings, title, sub, colorLabel, key)
-	grid:AddTools(title, sub, {
+local function ColorRow(unitSettings, name, tip, colorLabel, key)
+	return { name = name, tip = tip, Refresh = RefreshFrames, tools = {
 		Color(unitSettings, colorLabel, key .. 'Color'),
 		Toggle(unitSettings, nil, key),
-	}, RefreshFrames)
+	} }
 end
 
-local function AddPetColors(grid)
-	local settings = Settings()
-	grid:AddTools('Pet colors', 'Health, power, backgrounds and border', {
-		Color(settings, 'Health', 'petHealthColor'),
-		Color(settings, 'Health background', 'petBgColor'),
-		Color(settings, 'Power', 'petPowerColor'),
-		Color(settings, 'Power background', 'petPowerBgColor'),
-		Color(settings, 'Border', 'petBorderColor'),
-	}, RefreshFrames)
+local function FrameRow(unit, unitSettings)
+	return { name = unit.title, tip = 'Position, size, preview and on or off', Refresh = RefreshFrames, tools = {
+		PositionTool(unit.key, unitSettings),
+		{ icon = 'resize', title = unit.title, options = {
+			Option(unitSettings, 'Width', 'width', { min = 50, max = 1500, step = 1 }),
+			Option(unitSettings, 'Height', 'height', { min = 1, max = 500, step = 1 }),
+		} },
+		{ title = unit.title, options = {
+			Toggle(unitSettings, 'Hide the raid icon', 'hideRaidIcon'),
+			Toggle(unitSettings, 'Hide the level', 'hideLevel'),
+		} },
+		PreviewEye(unit.key),
+		OnUnlessOff(unitSettings, nil, 'enabled'),
+	} }
 end
 
-local function AddPortraitRow(grid, unitSettings)
-	grid:AddTools('Portrait', 'A face at the end of the frame, or a 3D model in the bar', {
-		Option(unitSettings, nil, 'portrait', { entries = PORTRAITS, width = 140, slot = 'swatch' }),
+local function PowerRow(unitSettings)
+	return { name = 'Power bar', tip = 'Resource bar under the health bar', Refresh = RefreshFrames, tools = {
+		{ icon = 'resize', title = 'Power bar', options = { Option(unitSettings, 'Bar height', 'powerHeight', { min = 1, max = 20, step = 1 }) } },
+		Toggle(unitSettings, nil, 'showPower'),
+	} }
+end
+
+local function PortraitRow(unitSettings)
+	return { name = 'Portrait', tip = 'A face at the end of the frame, or a 3D model in the bar', Refresh = RefreshFrames, tools = {
+		HalfMenu(unitSettings, 'portrait', PORTRAITS, MENU.text),
 		{ title = 'Portrait', options = {
 			Option(unitSettings, 'Zoom %', 'portraitZoom', {
 				min = 50, max = 300, step = 5,
@@ -915,66 +810,86 @@ local function AddPortraitRow(grid, unitSettings)
 				disabled = function() return unitSettings.portrait ~= 'inside' end,
 			}),
 		} },
-	}, RefreshFrames)
+	} }
 end
 
-local function FrameGrid(ui, parent, width, unit)
-	local key = unit.key
-	local unitSettings = Settings()[key]
-	local description = unit.description
-	if IsDriven(key) then
-		description = description .. ' This frame copies the player frame, turn off the sync on Appearance to edit it on its own.'
-	end
-
-	local grid = ToolGrid(ui, parent, width, unit.title, description, FRAME_COLUMNS)
-	grid:AddTools('Frame', 'Position, size, preview and on or off', {
-		PositionTool(key, unitSettings),
-		{ icon = 'resize', title = unit.title, options = {
-			Option(unitSettings, 'Width', 'width', { min = 50, max = 1500, step = 1 }),
-			Option(unitSettings, 'Height', 'height', { min = 1, max = 500, step = 1 }),
-		} },
-		{ title = unit.title, options = {
-			Toggle(unitSettings, 'Hide the raid icon', 'hideRaidIcon'),
-			Toggle(unitSettings, 'Hide the level', 'hideLevel'),
-		} },
-		PreviewEye(key),
-		OnUnlessOff(unitSettings, nil, 'enabled'),
-	}, RefreshFrames)
-	grid:AddTools('Power bar', 'Resource bar under the health bar', {
-		{ icon = 'resize', title = 'Power bar', options = { Option(unitSettings, 'Bar height', 'powerHeight', { min = 1, max = 20, step = 1 }) } },
-		Toggle(unitSettings, nil, 'showPower'),
-	}, RefreshFrames)
-	if key == 'player' or key == 'target' then AddPortraitRow(grid, unitSettings) end
-
-	if key == 'player' then
-		AddColorRow(grid, unitSettings, 'Power prediction', 'Preview the power cost of your cast', 'Prediction color', 'powerPrediction')
-		AddColorRow(grid, unitSettings, 'Combat border', 'Recolor the border while in combat', 'Combat border color', 'combatBorder')
-		AddColorRow(grid, unitSettings, 'Aggro border', 'Recolor the border when you have aggro', 'Aggro border color', 'aggroBorder')
-	elseif key == 'boss' then
-		AddColorRow(grid, unitSettings, 'Target border', 'Outline on the boss you target', 'Border color', 'targetBorder')
-		AddColorRow(grid, unitSettings, 'Mouseover border', 'Outline on the boss under your mouse', 'Border color', 'mouseoverBorder')
-	elseif key == 'pet' then
-		AddPetColors(grid)
-	end
-	if key == 'target' or key == 'focus' or key == 'boss' then
-		grid:AddTools('Range fade', 'Fade the frame while the unit is out of your range', {
+local function RangeRow(unitSettings)
+	return { name = 'Range fade', tip = 'Fade the frame while the unit is out of your range', Refresh = RefreshFrames, tools = {
+		{ title = 'Range fade', options = {
 			Option(unitSettings, 'In range opacity', 'rangeInsideAlpha', ALPHA),
 			Option(unitSettings, 'Out of range opacity', 'rangeOutsideAlpha', ALPHA),
-			Toggle(unitSettings, nil, 'rangeFade'),
-		}, RefreshFrames)
-	end
-	return grid
+		} },
+		Toggle(unitSettings, nil, 'rangeFade'),
+	} }
 end
 
--- empty on the frame means the default tags
+local function PetColorRow()
+	local settings = Settings()
+	return { name = 'Pet colors', tip = 'Health, power, backgrounds and border', Refresh = RefreshFrames, tools = {
+		Color(settings, 'Health', 'petHealthColor'),
+		Color(settings, 'Health background', 'petBgColor'),
+		Color(settings, 'Power', 'petPowerColor'),
+		Color(settings, 'Power background', 'petPowerBgColor'),
+		Color(settings, 'Border', 'petBorderColor'),
+	} }
+end
+
+local function StackingRow(boss)
+	return { name = 'Stacking', tip = 'Direction and spacing', Refresh = RefreshFrames, tools = {
+		HalfMenu(boss, 'growthDirection', STACKINGS, MENU.wide),
+		{ title = 'Stacking', options = { Option(boss, 'Spacing', 'spacing', { min = 0, max = 100, step = 1 }) } },
+	} }
+end
+
+-- everything under the frame's own row
+local FRAME_ROWS = {
+	player = function(unitSettings)
+		return {
+			PowerRow(unitSettings),
+			PortraitRow(unitSettings),
+			ColorRow(unitSettings, 'Power prediction', 'Preview the power cost of your cast', 'Prediction color', 'powerPrediction'),
+			ColorRow(unitSettings, 'Combat border', 'Recolor the border while in combat', 'Combat border color', 'combatBorder'),
+			ColorRow(unitSettings, 'Aggro border', 'Recolor the border when you have aggro', 'Aggro border color', 'aggroBorder'),
+		}
+	end,
+	target = function(unitSettings) return { PowerRow(unitSettings), PortraitRow(unitSettings), RangeRow(unitSettings) } end,
+	targettarget = function(unitSettings) return { PowerRow(unitSettings) } end,
+	focus = function(unitSettings) return { PowerRow(unitSettings), RangeRow(unitSettings) } end,
+	pet = function(unitSettings) return { PowerRow(unitSettings), PetColorRow() } end,
+	boss = function(unitSettings)
+		return {
+			StackingRow(unitSettings),
+			PowerRow(unitSettings),
+			RangeRow(unitSettings),
+			ColorRow(unitSettings, 'Target border', 'Outline on the boss you target', 'Border color', 'targetBorder'),
+			ColorRow(unitSettings, 'Mouseover border', 'Outline on the boss under your mouse', 'Border color', 'mouseoverBorder'),
+		}
+	end,
+}
+
+local function FrameBoard(ui, parent, width, unit)
+	local unitSettings = Settings()[unit.key]
+	local rows = FRAME_ROWS[unit.key](unitSettings)
+	table.insert(rows, 1, FrameRow(unit, unitSettings))
+	local note = IsDriven(unit.key) and 'This frame copies the player frame. To edit it on its own, turn that off under General, Look and behavior.' or nil
+	return PairedBoard(ui, parent, width, 'Frame', rows, note)
+end
+
+-- empty on the frame means the default tags, so picking the same thing empties it again
 local function Inherit(unitSettings, label, key, extra)
+	local function Read(source)
+		if source[key] ~= nil then return source[key] end
+		return Settings()[key]
+	end
+
 	return Mixin({
 		label = label,
-		get = function()
-			if unitSettings[key] ~= nil then return unitSettings[key] end
-			return Settings()[key]
+		get = function() return Read(unitSettings) end,
+		set = function(value)
+			if value == Settings()[key] then value = nil end
+			unitSettings[key] = value
 		end,
-		set = function(value) unitSettings[key] = value end,
+		default = function() return Read(BUI.FactoryOf(unitSettings)) end,
 	}, extra)
 end
 
@@ -989,39 +904,17 @@ local function TextPlacement(unitSettings, text, options)
 	return { icon = 'text', title = text.title, options = options }
 end
 
-local function FollowTool(ui, unitSettings, prefix)
-	local settings = Settings()
-	local function HasOverrides()
-		return ContainsIf(OVERRIDES, function(suffix)
-			local own = unitSettings[prefix .. suffix]
-			return own ~= nil and own ~= settings[prefix .. suffix]
-		end)
-	end
-	local tool = BUI.ResetTool(ui, 'This frame overrides the default size or position, click to follow the defaults again', HasOverrides, function()
-		for _, suffix in ipairs(OVERRIDES) do unitSettings[prefix .. suffix] = nil end
-		RefreshFrames()
-		Repaint()
-	end)
-	tool.slot = 'reset'
-	return tool
-end
-
-local function AddTextRow(ui, grid, unitSettings, text, colors, extra)
+local function TextRow(unitSettings, text, colors, extra)
 	local key = text.prefix .. 'Format'
-	local tools = { TagInput(unitSettings, key, Settings()[key] or text.emptyTag) }
+	local fieldWidth = #colors > 0 and TAG_FIELD.colors or TAG_FIELD.normal
+	local tools = { TagInput(unitSettings, key, Settings()[key] or text.emptyTag, fieldWidth) }
 	tAppendAll(tools, colors)
-	tAppendAll(tools, {
-		TextPlacement(unitSettings, text, extra),
-		FollowTool(ui, unitSettings, text.prefix),
-		Toggle(unitSettings, nil, text.shown),
-	})
-	grid:AddTools(text.label, text.sub, tools, RefreshFrames)
+	tAppendAll(tools, { TextPlacement(unitSettings, text, extra), Toggle(unitSettings, nil, text.shown) })
+	return { name = text.label, tip = text.sub .. '. Leave the tag empty to follow the Tags page.', tools = tools, Refresh = RefreshFrames }
 end
 
-local function TextGrid(ui, parent, width, unitKey)
+local function TextBoard(ui, parent, width, unitKey)
 	local unitSettings = Settings()[unitKey]
-	local description = 'Name, health, status and power texts. Type a tag to override the default for this frame, leave it empty to follow the Tags pane.'
-	local grid = ToolGrid(ui, parent, width, 'Text', description, TEXT_COLUMNS)
 	local nameColors = {
 		Color(unitSettings, 'Friendly', 'friendlyNameColor'),
 		Color(unitSettings, 'Neutral', 'neutralNameColor'),
@@ -1031,23 +924,27 @@ local function TextGrid(ui, parent, width, unitKey)
 	if unitKey == 'player' or unitKey == 'pet' then
 		table.insert(nameOptions, Option(unitSettings, 'Custom name', 'customName', { kind = 'input', width = NAME_INPUT_WIDTH, placeholder = 'Real name' }))
 	end
-	AddTextRow(ui, grid, unitSettings, TEXTS.name, nameColors, nameOptions)
-	AddTextRow(ui, grid, unitSettings, TEXTS.health, {}, {})
-	AddTextRow(ui, grid, unitSettings, TEXTS.status, {}, {})
-	AddTextRow(ui, grid, unitSettings, TEXTS.power, {}, {})
-	return grid
+	return PairedBoard(ui, parent, width, 'Text', {
+		TextRow(unitSettings, TEXTS.name, nameColors, nameOptions),
+		TextRow(unitSettings, TEXTS.health, {}, {}),
+		TextRow(unitSettings, TEXTS.status, {}, {}),
+		TextRow(unitSettings, TEXTS.power, {}, {}),
+	})
 end
 
 local function AuraOption(unitSettings, prefix, label, name, extra)
 	local key, sharedKey = prefix .. name, AURA_SHARED[name]
+	local function Read(source)
+		if source[key] ~= nil then return source[key] end
+		if sharedKey then return source[sharedKey] end
+		return AURA_UNSET[name]
+	end
+
 	return Mixin({
 		label = label,
-		get = function()
-			if unitSettings[key] ~= nil then return unitSettings[key] end
-			if sharedKey then return unitSettings[sharedKey] end
-			return AURA_UNSET[name]
-		end,
+		get = function() return Read(unitSettings) end,
 		set = function(value) unitSettings[key] = value end,
+		default = function() return Read(BUI.FactoryOf(unitSettings)) end,
 	}, extra or {})
 end
 
@@ -1074,21 +971,24 @@ end
 
 local function AuraSizeOptions(unitSettings, prefix)
 	local maxKey = prefix == 'debuff' and 'maxDebuffs' or 'maxBuffs'
-	local function Most() return unitSettings[maxKey] or 8 end
+	local function Most(source) return source[maxKey] or 8 end
+	-- never set means they all go in one row
+	local function PerRow(source) return source[prefix .. 'sPerRow'] or Most(source) end
 
 	return {
 		AuraOption(unitSettings, prefix, 'Icon size', 'IconSize', { min = 12, max = 80, step = 1 }),
 		AuraOption(unitSettings, prefix, 'Spacing', 'Spacing', { min = 0, max = 10, step = 1 }),
 		{
 			label = 'Max of each kind', min = 1, max = prefix == 'debuff' and 16 or 32, step = 1,
-			get = Most,
+			get = function() return Most(unitSettings) end,
 			set = function(value) unitSettings[maxKey] = value end,
+			default = function() return Most(BUI.FactoryOf(unitSettings)) end,
 		},
 		AuraOption(unitSettings, prefix, 'Hide longer than', 'MaxDuration', { entries = AuraLists.MAX_DURATIONS }),
-		-- never set means they all go in one row
 		AuraOption(unitSettings, prefix, 'Per row', 'sPerRow', {
 			min = 1, max = 16, step = 1,
-			get = function() return unitSettings[prefix .. 'sPerRow'] or Most() end,
+			get = function() return PerRow(unitSettings) end,
+			default = function() return PerRow(BUI.FactoryOf(unitSettings)) end,
 		}),
 	}
 end
@@ -1116,21 +1016,12 @@ local function AuraTextOptions(unitSettings, prefix)
 	return options
 end
 
-local function AddAuraRow(ui, board, unit, prefix)
+local function AuraRow(ui, unit, prefix)
 	local unitKey = unit.key
 	local isDebuff = prefix == 'debuff'
 	local unitSettings = Settings()[unitKey]
 	local title = isDebuff and 'Debuffs' or 'Buffs'
-	board:AddTools(title, isDebuff and 'Debuff icons attached to the frame' or 'Buff icons attached to the frame', {
-		AuraLists.Rules(ui, {
-			title = ('%s %s'):format(unit.label, title:lower()),
-			row = (unitKey == 'player' and 'player' or 'enemy') .. title,
-			settings = unitSettings,
-			key = isDebuff and 'debuffRules' or 'buffRules',
-			getRules = function() return UnitFrames.GetAuraRules(unitKey, isDebuff) end,
-			polarity = isDebuff and 'HARMFUL' or 'HELPFUL',
-			onChanged = RefreshFrames,
-		}),
+	local tools = {
 		Kit.Position({
 			AuraAnchorOption(unitSettings, prefix),
 			AuraOption(unitSettings, prefix, 'Grow', 'GrowthX', { entries = GROWTHS_X }),
@@ -1141,32 +1032,32 @@ local function AddAuraRow(ui, board, unit, prefix)
 		{ icon = 'resize', title = title, options = AuraSizeOptions(unitSettings, prefix) },
 		{ icon = 'text', title = title, options = AuraTextOptions(unitSettings, prefix) },
 		Toggle(unitSettings, nil, isDebuff and 'showDebuffs' or 'showBuffs'),
-	}, RefreshFrames)
+	}
+	local filter = AuraLists.Rules(ui, {
+		title = ('%s %s'):format(unit.label, title:lower()),
+		row = (unitKey == 'player' and 'player' or 'enemy') .. title,
+		settings = unitSettings,
+		key = isDebuff and 'debuffRules' or 'buffRules',
+		getRules = function() return UnitFrames.GetAuraRules(unitKey, isDebuff) end,
+		polarity = isDebuff and 'HARMFUL' or 'HELPFUL',
+		onChanged = RefreshFrames,
+	})
+	if filter then table.insert(tools, filter) end
+	return { name = title, tip = title:sub(1, -2) .. ' icons attached to the frame', tools = tools, Refresh = RefreshFrames }
 end
 
 local function AuraBoard(ui, parent, width, unit)
-	local board = ui.Board(parent, width, {
-		title = 'Auras',
-		description = 'Debuff and buff icons attached to the frame. The filter icon has a switch for every kind.',
+	return PairedBoard(ui, parent, width, 'Auras', {
+		AuraRow(ui, unit, 'debuff'),
+		AuraRow(ui, unit, 'buff'),
+		{ name = 'Flow', tip = 'How buffs and debuffs share space', Refresh = RefreshFrames, tools = {
+			HalfMenu(Settings()[unit.key], 'auraFlow', AURA_FLOWS, MENU.wide),
+		} },
 	})
-	AddAuraRow(ui, board, unit, 'debuff')
-	AddAuraRow(ui, board, unit, 'buff')
-	board:AddTools('Flow', 'How buffs and debuffs share space', { Menu(Settings()[unit.key], 'auraFlow', AURA_FLOWS, 230) }, RefreshFrames)
-	return board
 end
 
-local function StackingBoard(ui, parent, width)
-	local boss = Settings().boss
-	local board = ui.Board(parent, width, { title = 'Stacking', description = 'How the five boss frames stack.' })
-	board:AddTools('Stacking', 'Direction and spacing', {
-		Menu(boss, 'growthDirection', STACKINGS, 220),
-		{ title = 'Stacking', options = { Option(boss, 'Spacing', 'spacing', { min = 0, max = 100, step = 1 }) } },
-	}, RefreshFrames)
-	return board
-end
-
-local function AddCastTextRow(board, castbar)
-	board:AddTools('Text', 'Timer, spell name and size', {
+local function CastTextRow(castbar)
+	return { name = 'Text', tip = 'Timer, spell name and size', Refresh = RefreshFrames, tools = {
 		{ icon = 'text', title = 'Text', options = {
 			Toggle(castbar, 'Show timer', 'showTimer'),
 			OnUnlessOff(castbar, 'Show total time', 'showTotalTime'),
@@ -1176,14 +1067,15 @@ local function AddCastTextRow(board, castbar)
 				label = 'Name length, 0 for no limit', min = 0, max = 30, step = 1,
 				get = function() return castbar.spellNameMaxLength or 0 end,
 				set = function(value) castbar.spellNameMaxLength = value > 0 and value or nil end,
+				default = function() return BUI.FactoryOf(castbar).spellNameMaxLength or 0 end,
 			},
 			Option(castbar, 'Text size', 'textSize', { min = 8, max = 24, step = 1 }),
 		} },
-	}, RefreshFrames)
+	} }
 end
 
-local function AddKickRows(board, castbar)
-	board:AddTools('Cast colors', 'Bar color by interrupt state', {
+local function KickColorRow(castbar)
+	return { name = 'Cast colors', tip = 'Bar color by interrupt state', Refresh = RefreshFrames, tools = {
 		Color(castbar, 'Interrupt soon', 'interruptWindowColor'),
 		Color(castbar, 'Can interrupt', 'interruptReadyColor'),
 		Color(castbar, 'Interrupt on cooldown', 'interruptOnCDColor'),
@@ -1191,63 +1083,70 @@ local function AddKickRows(board, castbar)
 		Eye('Preview the ready line and the voice lines', function() return BUI.CastBar.IsPreviewingInterrupt('boss') end, function(value)
 			if value then BUI.CastBar.PreviewInterrupt('boss') else BUI.CastBar.StopInterruptPreview('boss') end
 		end),
-	}, RefreshFrames)
-	board:AddTools('Ready line', 'Line marking when your kick is back up', {
+	} }
+end
+
+local function ReadyLineRow(castbar)
+	return { name = 'Ready line', tip = 'Line marking when your kick is back up', Refresh = RefreshFrames, tools = {
 		Color(castbar, 'Line color', 'interruptTickColor'),
 		{ title = 'Ready line', options = {
 			Option(castbar, 'Line width', 'interruptTickWidth', { min = 1, max = 6, step = 1 }),
 			OnUnlessOff(castbar, 'Show interrupt window', 'interruptWindow'),
 		} },
 		OnUnlessOff(castbar, nil, 'interruptTick'),
-	}, RefreshFrames)
+	} }
 end
 
 local function CastBarBoard(ui, parent, width)
 	local castbar = BUI.CastBar.GetSettings('boss')
-	local board = ui.Board(parent, width, { title = 'Cast bar', description = 'The cast bar on each boss frame.' })
-	board:AddTools('Cast bar', 'Texture, size and layer', {
-		Menu(castbar, 'texture', textures),
-		{ title = 'Cast bar', options = {
-			Option(castbar, 'Height', 'height', { min = 4, max = 50, step = 1 }),
-			Option(castbar, 'Border size', 'borderSize', { min = 0, max = 5, step = 1 }),
-			Option(castbar, 'Layer', 'frameStrata', { entries = BUI.C.STRATA_OPTIONS }),
-		} },
-		Toggle(castbar, nil, 'enabled'),
-	}, RefreshFrames)
-	local icon = Toggle(castbar, 'Spell icon', 'showIcon', { onChange = RefreshFrames })
-	board:AddSwitch(icon.label, icon.get, icon.set, 'The spell icon beside the bar')
-	AddCastTextRow(board, castbar)
-	board:AddTools('Colors', 'Bar and border', {
-		Color(castbar, 'Bar color', 'barColor'),
-		Color(castbar, 'Border color', 'borderColor'),
-	}, RefreshFrames)
-
 	local bossColors = {}
 	for index = 1, 5 do bossColors[index] = Color(castbar.bossColors, 'Boss ' .. index, index) end
 	table.insert(bossColors, Toggle(castbar, nil, 'useIndividualColors'))
-	board:AddTools('Per boss colors', 'A distinct bar color for each boss', bossColors, RefreshFrames)
-	AddKickRows(board, castbar)
-	return board
+
+	return PairedBoard(ui, parent, width, 'Cast bar', {
+		{ name = 'Cast bar', tip = 'Texture, size and layer', Refresh = RefreshFrames, tools = {
+			HalfMenu(castbar, 'texture', textures, MENU.text),
+			{ title = 'Cast bar', options = {
+				Option(castbar, 'Height', 'height', { min = 4, max = 50, step = 1 }),
+				Option(castbar, 'Border size', 'borderSize', { min = 0, max = 5, step = 1 }),
+				Option(castbar, 'Layer', 'frameStrata', { entries = BUI.C.STRATA_OPTIONS }),
+			} },
+			Toggle(castbar, nil, 'enabled'),
+		} },
+		{ name = 'Spell icon', tip = 'The spell icon beside the bar', Refresh = RefreshFrames, tools = { Toggle(castbar, nil, 'showIcon') } },
+		CastTextRow(castbar),
+		{ name = 'Colors', tip = 'Bar and border', Refresh = RefreshFrames, tools = {
+			Color(castbar, 'Bar color', 'barColor'),
+			Color(castbar, 'Border color', 'borderColor'),
+		} },
+		{ name = 'Per boss colors', tip = 'A distinct bar color for each boss', Refresh = RefreshFrames, tools = bossColors },
+		KickColorRow(castbar),
+		ReadyLineRow(castbar),
+	})
 end
 
 local function UnitBoards(ui, parent, width, unitKey)
 	local _, unit = FindInTableIf(UNITS, function(entry) return entry.key == unitKey end)
-	local boards = { FrameGrid(ui, parent, width, unit), TextGrid(ui, parent, width, unitKey) }
+	local boards = { FrameBoard(ui, parent, width, unit), TextBoard(ui, parent, width, unitKey) }
 	if UnitFrames.AURA_UNITS[unitKey] then table.insert(boards, AuraBoard(ui, parent, width, unit)) end
-	if unitKey == 'boss' then
-		table.insert(boards, StackingBoard(ui, parent, width))
-		table.insert(boards, CastBarBoard(ui, parent, width))
-	end
+	if unitKey == 'boss' then table.insert(boards, CastBarBoard(ui, parent, width)) end
 	return boards
 end
 
 local function BuildPane(ui, _, parent, width, item, page)
 	local id = item.id
 	if IsGroupPane(id) then return BUI.GroupFramesPage.Build(ui, parent, width, id, page) end
-	if id == 'tags' then return TagBoards(ui, parent, width, page) end
-	if id == 'filters' then return FilterBoards(ui, parent, width, page) end
-	if id == 'appearance' then
-		return { BarGrid(ui, parent, width, page), DispelGrid(ui, parent, width), IndicatorGrid(ui, parent, width) }
+	if id == 'filters' then return AuraLists.FilterBoards(ui, parent, width, page, RefreshFilters) end
+	if id == 'tags' then
+		return { DefaultTagsBoard(ui, parent, width, page), CustomTagsBoard(ui, parent, width, page), ReferenceBoard(ui, parent, width) }
+	end
+	if id == 'general' then
+		return {
+			BarBoard(ui, parent, width, page),
+			DispelBoard(ui, parent, width),
+			IconBoard(ui, parent, width),
+			BUI.GroupFramesPage.GeneralBoard(ui, parent, width),
+		}
 	end
 	return UnitBoards(ui, parent, width, id)
 end
@@ -1257,9 +1156,9 @@ local function RailGroups()
 	for index, unit in ipairs(UNITS) do units[index] = { id = unit.key, label = unit.label, icon = unit.icon } end
 	return {
 		{ title = 'Settings', items = {
-			{ id = 'appearance', label = 'Appearance', icon = 'cog' },
+			{ id = 'general', label = 'General', icon = 'cog' },
 			{ id = 'tags', label = 'Tags', icon = 'text' },
-			{ id = 'filters', label = 'Filters', icon = 'x' },
+			{ id = 'filters', label = 'Filters', icon = 'filter' },
 		} },
 		{ title = 'Units', items = units },
 		{ title = 'Groups', items = BUI.GroupFramesPage.items },
