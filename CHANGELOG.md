@@ -1,3 +1,13 @@
+# 5.26.1
+
+Fixes the settings window.
+
+**Fixes**
+
+After switching, importing or copying a profile, the settings window could stop opening and show an error every time you tried. It opens again.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
+
 # 5.26.0
 
 Backups for your macros, keybinds, bars, Edit Mode and settings, one tooltip spot for every profile, and a party preview that shows everything.
