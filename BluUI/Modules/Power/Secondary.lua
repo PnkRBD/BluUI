@@ -205,8 +205,8 @@ function Secondary.Spot()
 end
 
 -- looking at it on the settings page without being in the right spec or form
-local function IsPreviewing()
-	return active.id == previewID and not active.check()
+local function IsPreviewing(resource)
+	return resource.id == previewID and not resource.check()
 end
 
 local function UpdateOpacity()
@@ -230,13 +230,32 @@ local function ReadPoints(resource)
 	if max == 0 then max = resource.max end
 	if resource.secret then return points, max end
 
-	if IsPreviewing() then return math.ceil(max * 0.6), max end
+	if IsPreviewing(resource) then return math.ceil(max * 0.6), max end
 	-- destruction gets its shards in tenths
 	if resource.id == 'shard' and ClassPowers.GetSpecID() == DESTRUCTION then
 		points = (SafeNum(UnitPower('player', PowerType.SoulShards, true)) or 0) / 10
 	end
 	return SafeNum(points) or 0, max
 end
+
+-- [classpower] only hears what your class can have, a made-up one changes with your auras
+local function CountEvents(resource)
+	if resource.id == 'runes' then return ' RUNE_POWER_UPDATE' end
+	return resource.power and ' UNIT_POWER_FREQUENT' or ' UNIT_AURA'
+end
+
+local countEvents = 'PLAYER_SPECIALIZATION_CHANGED' .. (ClassPowers.IsDruid() and ' UPDATE_SHAPESHIFT_FORM' or '')
+for _, resource in ipairs(classResources) do
+	if resource.mode == 'point' then countEvents = countEvents .. CountEvents(resource) end
+end
+
+-- only yours, so only on your own frame. works with the bar turned off too
+BUI.UnitFrames.AddTag('classpower', countEvents, function(unit)
+	if unit ~= 'player' and unit ~= 'vehicle' then return '' end
+	local resource = Secondary.GetActiveConfig()
+	if not resource or resource.mode ~= 'point' then return '' end
+	return ('%s'):format((ReadPoints(resource)))
+end, '3')
 
 local function PaintRuneTime(box, rune)
 	local remaining = rune.ends - GetTime()
@@ -323,7 +342,7 @@ end
 local function ReadBar()
 	local value, max, percent = ReadPower(active)
 	local known, knownMax = SafeNum(value), SafeNum(max)
-	if IsPreviewing() then
+	if IsPreviewing(active) then
 		known, percent = PreviewBar(knownMax, percent)
 	elseif not percent and known and knownMax and knownMax > 0 then
 		percent = known / knownMax * 100

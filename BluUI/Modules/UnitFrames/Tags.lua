@@ -28,7 +28,7 @@ local MIXED_RANGE_SECONDS = 0.25
 local SHORT_NAME_LENGTH = 10
 local SAMPLE = {
 	name = 'Bluetempest', color = '|cffaad372', target = 'Ragnaros', targetColor = '|cffc79c6e',
-	health = 5000000, power = 100, powerColor = '|cff4d85e6', mana = 80.4, absorb = 60000000, healAbsorb = 12000000,
+	health = 5000000, power = 100, powerColor = '|cff4d85e6', mana = 80.4, absorb = 60000000, healAbsorb = 12000000, incomingHeal = 25000000,
 }
 
 UnitFrames.TAG_FIELDS = { 'Name', 'HealthText', 'PowerText', 'LevelText', 'StatusText' }
@@ -47,6 +47,8 @@ local function AddTag(tag, events, Read, sample)
 	Tags.Events['bui:' .. tag] = events
 	samples[tag] = sample
 end
+-- [classpower] is added by the power bars, they know what your class has
+UnitFrames.AddTag = AddTag
 
 -- 1234567 as 1.23M instead of 1M
 local decimalNumbers = { breakpointData = {} }
@@ -113,6 +115,8 @@ AddTag('missinghp', HEALTH, function(unit) return C_StringUtil.TruncateWhenZero(
 AddTag('missinghp:short', HEALTH, function(unit) return ShortOrBlank(UnitHealthMissing(unit)) end, function(health) return Abbreviate(SampleMissing(health)) end)
 AddTag('absorbs', 'UNIT_ABSORB_AMOUNT_CHANGED', function(unit) return ShortOrBlank(UnitGetTotalAbsorbs(unit)) end, function() return Abbreviate(SAMPLE.absorb) end)
 AddTag('healabsorbs', 'UNIT_HEAL_ABSORB_AMOUNT_CHANGED', function(unit) return ShortOrBlank(UnitGetTotalHealAbsorbs(unit)) end, function() return Abbreviate(SAMPLE.healAbsorb) end)
+-- nothing comes back for some units, the game guards it the same way on its own frames
+AddTag('incomingheals', 'UNIT_HEAL_PREDICTION', function(unit) return ShortOrBlank(UnitGetIncomingHeals(unit) or 0) end, function() return Abbreviate(SAMPLE.incomingHeal) end)
 
 -- [perhp], or [perhp:1] for 84.3. people type any number
 local PERCENTS = {
@@ -226,7 +230,10 @@ AddTag('afk', 'PLAYER_FLAGS_CHANGED', function(unit) return UnitIsAFK(unit) and 
 AddTag('dnd', 'PLAYER_FLAGS_CHANGED', function(unit) return UnitIsDND(unit) and UnitFrames.StatusText('DND') or '' end, '')
 
 -- the library does these, we only fake them in previews
-local FROM_LIBRARY = { group = '3', powercolor = SAMPLE.powerColor }
+local FROM_LIBRARY = {
+	group = '3', powercolor = SAMPLE.powerColor, missingpp = '3960', smartlevel = '90+', shortclassification = 'R+',
+	leader = 'L', pvp = 'PvP', sex = 'Female', threatcolor = '|cffff9900',
+}
 
 -- targettarget uses the target's name colors, a vehicle uses yours
 local function NameColorSettings(unit)
@@ -247,6 +254,23 @@ AddTag('classcolor', NAME .. ' UNIT_FACTION', function(unit)
 	local red, green, blue = UnitColor(unit, NameColorSettings(unit))
 	return red and '|cff' .. Hex(red, green, blue) or ''
 end, SAMPLE.color)
+
+-- red when nearly dead, yellow at half, green when full
+local healthColors = C_CurveUtil.CreateColorCurve()
+healthColors:AddPoint(0, CreateColor(1, 0.2, 0.2))
+healthColors:AddPoint(0.5, CreateColor(1, 0.9, 0.2))
+healthColors:AddPoint(1, CreateColor(0.3, 1, 0.3))
+
+local function ColorCode(color) return '|c' .. C_ColorUtil.GenerateTextColorCode(color) end
+
+AddTag('healthcolor', HEALTH, function(unit) return ColorCode(UnitHealthPercent(unit, true, healthColors)) end, function(health) return ColorCode(healthColors:Evaluate(health / 100)) end)
+
+-- the way the game colors a level, only for what you can attack
+AddTag('levelcolor', 'UNIT_LEVEL PLAYER_LEVEL_UP UNIT_FACTION', function(unit)
+	if not UnitCanAttack('player', unit) then return '' end
+	local level = UnitEffectiveLevel(unit)
+	return ColorCode(GetCreatureDifficultyColor(level > 0 and level or math.huge))
+end, '|cffffd100')
 
 local function ColoredTargetName(unit, limit)
 	local target = unit .. 'target'
@@ -311,20 +335,21 @@ function UnitFrames.ParsePreviewTags(format, health, power)
 	return (format:gsub('%[(.-)%]', function(tag) return ReadSample(tag, health, power) end))
 end
 
-for _, event in ipairs({ 'INSPECT_READY', 'PLAYER_AVG_ITEM_LEVEL_UPDATE', 'PLAYER_DIFFICULTY_CHANGED', 'ZONE_CHANGED_NEW_AREA', 'PLAYER_ROLES_ASSIGNED' }) do
+for _, event in ipairs({ 'INSPECT_READY', 'PLAYER_AVG_ITEM_LEVEL_UPDATE', 'PLAYER_DIFFICULTY_CHANGED', 'ZONE_CHANGED_NEW_AREA', 'PLAYER_ROLES_ASSIGNED', 'UPDATE_SHAPESHIFT_FORM' }) do
 	Tags.SharedEvents[event] = true
 end
 Tags.SharedEvents.UNIT_THREAT_LIST_UPDATE = 'target'
 
--- no event fires for these two, so we tick them ourselves
+-- no event fires for these, so we tick them ourselves
 local tagged = {}
-local ticking = { resting = {}, combattime = {} }
+local ticking = { resting = {}, combattime = {}, afktime = {} }
 
 local function CollectTicking()
 	for name, list in pairs(ticking) do
 		wipe(list)
 		for fontString, frame in pairs(tagged) do
-			local isLive = frame.unitType == 'player' and fontString.UpdateTag
+			-- anybody can be away, the other two are only about you
+			local isLive = fontString.UpdateTag and (name == 'afktime' or frame.unitType == 'player')
 			if isLive and fontString.tagText:find(name, 1, true) then list[#list + 1] = fontString end
 		end
 	end
@@ -454,6 +479,33 @@ BUI.Events:Register('PLAYER_REGEN_ENABLED', 'UF.Tags.CombatTime', OnLeftCombat)
 BUI.Events:Register('PLAYER_ENTERING_WORLD', 'UF.Tags.CombatTime', function()
 	if UnitAffectingCombat('player') then StartCombatTime() else OnLeftCombat() end
 end)
+
+-- the game doesn't say since when, so it counts from the moment we saw it
+local away = { since = {} }
+
+local function TickAway()
+	away.isAnyone = false
+	CollectTicking()
+	UpdateTicking('afktime')
+	if away.isAnyone then return end
+	away.ticker:Cancel()
+	away.ticker = nil
+end
+
+AddTag('afktime', 'PLAYER_FLAGS_CHANGED', function(unit)
+	local guid = UnitGUID(unit)
+	if IsSecret(guid) or not guid then return '' end
+	if not UnitIsAFK(unit) then
+		away.since[guid] = nil
+		return ''
+	end
+
+	away.since[guid] = away.since[guid] or GetTime()
+	away.isAnyone = true
+	away.ticker = away.ticker or C_Timer.NewTicker(1, TickAway)
+	local seconds = GetTime() - away.since[guid]
+	return ('%d:%02d'):format(math.floor(seconds / 60), math.floor(seconds % 60))
+end, '2:31')
 
 function UnitFrames.ResolveTextFormat(unitSettings, key)
 	local value = unitSettings[key]
