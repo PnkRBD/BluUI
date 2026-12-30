@@ -352,13 +352,18 @@ local function PlacementGroup(ui, parent, width, settings)
 	local placement = settings.placement
 	local board = Group(ui, parent, width, 'Where they show', {})
 	AddSpotTools(ui, board, settings)
-	local everything = board:AddTools('Everything', 'Changes all six below, also the ones you already set', {
+	board:AddTools('Everything', 'Changes all six below, also the ones you already set', {
 		EverythingMenu(placement, 'show', SHOW_CHOICES, SHOW_WIDTH), EverythingMenu(placement, 'where', WHERE_CHOICES, WHERE_WIDTH),
 	})
 	-- a search doesn't look at the heading
 	local entry = board.rows[#board.rows]
 	entry.search = entry.search .. ' default spot position test tooltip same on every profile character'
-	local line = ui.Fill(everything, 'captionLine', 'ARTWORK')
+
+	local combat = board:AddTools('In combat', 'While you are in a fight this wins over the Show menus below', {
+		Option(settings, nil, 'combatShow', { entries = SHOW_CHOICES, width = WHERE_WIDTH, disabled = function() return not settings.combatRule end }),
+		Toggle(settings, nil, 'combatRule'),
+	})
+	local line = ui.Fill(combat, 'captionLine', 'ARTWORK')
 	line:SetPoint('BOTTOMLEFT')
 	line:SetPoint('BOTTOMRIGHT')
 	Widget.HairlineHeight(line)

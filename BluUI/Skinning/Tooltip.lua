@@ -818,8 +818,15 @@ end
 
 local IS_HELD = { shift = IsShiftKeyDown, ctrl = IsControlKeyDown, alt = IsAltKeyDown }
 
+-- with the combat rule switched on, in a fight it wins over every place's own
+local function ShowRule(kind)
+	local settings = Settings()
+	if settings.combatRule and InCombatLockdown() then return settings.combatShow end
+	return (PlacementOf(kind))
+end
+
 local function IsHidden(kind)
-	local show = PlacementOf(kind)
+	local show = ShowRule(kind)
 	if show == 'always' then return false end
 	return show == 'never' or not IS_HELD[show]()
 end
