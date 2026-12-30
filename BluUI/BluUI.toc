@@ -70,6 +70,7 @@ Utility\TrueStats.lua
 Utility\AuraContainerEngine.lua
 Utility\PowerPrediction.lua
 Utility\Scale.lua
+Utility\ScreenFit.lua
 Utility\ExportImport.lua
 Utility\ImportParts.lua
 Utility\BackupKinds.lua

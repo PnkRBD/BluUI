@@ -225,8 +225,19 @@ function ExportImport.FactoryProfile()
 	if not factoryProfile then
 		factoryProfile = {}
 		CopySettings(ShippedData(), factoryProfile)
+		BUI.FitToScreen(factoryProfile)
 	end
 	return factoryProfile
+end
+
+-- runs the getter with the shipped profile in place of yours
+function BUI.ShippedRead(read)
+	local GetDB = BUI.GetDB
+	local shipped = ExportImport.FactoryProfile()
+	BUI.GetDB = function() return shipped end
+	local isFine, first, second, third, fourth = pcall(read)
+	BUI.GetDB = GetDB
+	if isFine then return first, second, third, fourth end
 end
 
 -- what it would look like, without switching to it
@@ -238,19 +249,19 @@ function ExportImport.ReadProfile(data)
 	return profile
 end
 
-local function ApplyEverything(profile, data)
+local function ApplyShipped(profile, data)
 	CopySettings(data, profile)
+	BUI.FitToScreen(profile)
 	RestoreMigrationMarkers(profile, data)
 	BUI.CustomBars.AdoptProfileSpells()
 end
 
 function ExportImport.ApplyDefaultProfile(profile)
-	ApplyEverything(profile, ShippedData())
+	ApplyShipped(profile, ShippedData())
 end
 
 function ExportImport.ApplyInstall(profile, install)
-	local data = ExportImport.DecodeImportString(install.data)
-	ApplyEverything(profile, data)
+	ApplyShipped(profile, ExportImport.DecodeImportString(install.data))
 end
 
 local function RefreshWindow()

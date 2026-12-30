@@ -98,16 +98,6 @@ function BUI.FactoryOf(db)
 	return factoryOf[db] or nil
 end
 
--- runs the getter with the shipped profile in place of yours
-function BUI.ShippedRead(read)
-	local GetDB = BUI.GetDB
-	local shipped = BUI.ExportImport.FactoryProfile()
-	BUI.GetDB = function() return shipped end
-	local isFine, first, second, third, fourth = pcall(read)
-	BUI.GetDB = GetDB
-	if isFine then return first, second, third, fourth end
-end
-
 local function Repaint()
 	BUI.PageEngine.window:Repaint()
 end

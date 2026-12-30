@@ -1257,12 +1257,16 @@ local function AddSummaryCard(kit, window, frame, x, y, width, spec, page)
 	card:SetScript('OnClick', function() page:Select(spec.step) end)
 end
 
+-- goes in first, a new profile gets fitted to the screen at this scale
+local function WriteScale(look)
+	if look.scale and (not session.source or look.scale ~= session.startLook.scale) then BUI.GetDB().uiScale.scale = look.scale end
+end
+
 -- your own profile gets every pick, the others only what you changed
 local function WritePicks(look)
 	local profile, start = BUI.GetDB(), session.startLook
 	local isOwn = not session.source
 	if isOwn or not tCompare(look.theme, start.theme, 2) then WriteTheme(profile, look.theme) end
-	if look.scale and (isOwn or look.scale ~= start.scale) then profile.uiScale.scale = look.scale end
 	if isOwn or session.pickedSkins then BUI.Skinning.WriteSkinsEnabled(session.isSkinned and SkinnedWindows() or {}) end
 	profile.modules.actionBars = session.bars == 'ours'
 end
@@ -1276,6 +1280,7 @@ end
 local function LoadInstall(install, look)
 	local isNew = not ProfileExists(install.name)
 	SwitchTo(install.name)
+	WriteScale(look)
 	if isNew then BUI.ExportImport.ApplyInstall(BUI.GetDB(), install) end
 	BUI.MigrateProfile(BUI.GetDB())
 	WritePicks(look)
@@ -1293,11 +1298,13 @@ local LOADERS = {
 	import = function(look)
 		local import = session.import
 		BUI.ExportImport.LoadProfile(import.name, import.data, BUI.ImportParts.Wanted(BUI.ImportParts.Compare(import.data, {})))
+		WriteScale(look)
 		BUI.MigrateProfile(BUI.GetDB())
 		WritePicks(look)
 	end,
 	own = function(look)
 		SwitchTo(session.ownName)
+		WriteScale(look)
 		BUI.ExportImport.ApplyDefaultProfile(BUI.GetDB())
 		BUI.MigrateProfile(BUI.GetDB())
 		WritePicks(look)
