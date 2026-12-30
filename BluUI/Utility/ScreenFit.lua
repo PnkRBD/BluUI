@@ -2,7 +2,7 @@ local _, BUI = ...
 
 -- both shipped profiles are laid out at this size and save nearly everything from the middle of it
 local MADE_FOR = { width = 2560, height = 1440 }
--- how far the bars can come up before four rows of cooldowns are in the way
+-- how far the bars can come up before three rows of cooldowns are in the way
 local FREE_HEIGHT = 82
 -- the action bars are lower than this, the warnings on top have the room
 local MIDDLE = { lowest = -300, highest = 0 }
