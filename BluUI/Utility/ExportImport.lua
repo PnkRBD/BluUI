@@ -262,6 +262,7 @@ end
 
 function ExportImport.ApplyInstall(profile, install)
 	ApplyShipped(profile, ExportImport.DecodeImportString(install.data))
+	if install.row2Count then profile.cdm.essential.row2Count = install.row2Count end
 end
 
 local function RefreshWindow()
