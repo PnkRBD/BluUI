@@ -34,7 +34,8 @@ local COOLDOWN_FRAMES = { BUI_EssentialCooldownViewer = true, BUI_UtilityCooldow
 local POWER_FRAMES = { BUI_PowerBar = true, BUI_SecondaryPower = true, BUI_PowerBarAny = true }
 local CENTERED_SIDES = { TOP = true, BOTTOM = true, CENTER = true }
 local OFFSET_TOLERANCE = 0.01
-local MOST_LINKS = 16
+-- the longest row of things hanging on each other, edit mode counts with it too
+Anchor.MOST_LINKS = 16
 
 local OPPOSITES = {
 	TOP = 'BOTTOM', BOTTOM = 'TOP', LEFT = 'RIGHT', RIGHT = 'LEFT', CENTER = 'CENTER',
@@ -42,7 +43,7 @@ local OPPOSITES = {
 }
 local SIDEWAYS_CORNERS = { TOPLEFT = 'TOPRIGHT', TOPRIGHT = 'TOPLEFT', BOTTOMLEFT = 'BOTTOMRIGHT', BOTTOMRIGHT = 'BOTTOMLEFT' }
 
-local PLACE_KEYS = {
+Anchor.PLACE_KEYS = {
 	'posX', 'posY', 'centerHorizontally', 'anchorFrame', 'anchorPoint', 'anchorOffsetX', 'anchorOffsetY', 'matchAnchorWidth', 'matchAnchorHeight',
 }
 
@@ -130,7 +131,7 @@ function Anchor.OnAnchorSizeChanged()
 end
 
 function Anchor.WouldCycle(frame, candidate)
-	for _ = 1, MOST_LINKS do
+	for _ = 1, Anchor.MOST_LINKS do
 		if not candidate then return false end
 		if candidate == frame then return true end
 		candidate = candidate._anchorTarget
@@ -144,7 +145,7 @@ end
 
 local function PrefixedKeys(prefix)
 	local keys = {}
-	for _, key in ipairs(PLACE_KEYS) do keys[key] = PrefixedKey(prefix, key) end
+	for _, key in ipairs(Anchor.PLACE_KEYS) do keys[key] = PrefixedKey(prefix, key) end
 	return keys
 end
 
@@ -177,13 +178,17 @@ function Anchor.DragStop(gaps, side)
 	return math.min((gaps or NO_GAPS)[side] or 1, 1)
 end
 
--- reads and writes markPosX when you ask for posX
-function Anchor.PrefixedSettings(GetSettings, prefix)
-	local keys = PrefixedKeys(prefix)
+-- for modules that save their spot under other names
+function Anchor.RenamedSettings(GetSettings, keys)
 	return setmetatable({}, {
 		__index = function(_, key) return GetSettings()[keys[key] or key] end,
 		__newindex = function(_, key, value) GetSettings()[keys[key] or key] = value end,
 	})
+end
+
+-- reads and writes markPosX when you ask for posX
+function Anchor.PrefixedSettings(GetSettings, prefix)
+	return Anchor.RenamedSettings(GetSettings, PrefixedKeys(prefix))
 end
 
 local TEXT_KEYS = PrefixedKeys('text')
@@ -287,7 +292,7 @@ local function PlaceOnMouse(frame, settings)
 end
 
 -- one pixel further out, or further in when it sits inside
-local function AddGap(point, isInside, x, y)
+function Anchor.AddGap(point, isInside, x, y)
 	local gap = Pixel.PixelSize(1)
 	if isInside then gap = -gap end
 	if point:find('BOTTOM') then
@@ -320,7 +325,7 @@ local function Offsets(target, settings, point, isInside)
 	local x = Anchor.CentersOnAnchor(settings) and 0 or settings.anchorOffsetX or 0
 	local y = settings.anchorOffsetY or 0
 	if COOLDOWN_FRAMES[settings.anchorFrame] then y = y + EdgeOffset(target, point) end
-	if not settings.noGap then x, y = AddGap(point, isInside, x, y) end
+	if not settings.noGap then x, y = Anchor.AddGap(point, isInside, x, y) end
 	if settings.scaleOffsets then x, y = Pixel.Scale(x), Pixel.Scale(y) end
 	return x - IconShift(target, point), y
 end
@@ -408,6 +413,7 @@ end
 
 function Anchor.GetAnchorWidth(frame, settings)
 	local memberWidth = BUI.Power.Container.GetMemberWidth(frame)
+	if memberWidth == false then return nil end
 	if memberWidth then return memberWidth end
 	local target = frame._anchorTarget
 	if not settings.matchAnchorWidth or not target then return nil end

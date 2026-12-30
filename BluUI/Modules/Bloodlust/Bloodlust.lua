@@ -87,6 +87,7 @@ local function Build()
 	frame:Hide()
 
 	text = frame:CreateFontString(nil, 'OVERLAY')
+	frame.text = text
 	text:SetPoint('CENTER')
 	text:SetJustifyH('CENTER')
 	text:SetWordWrap(false)
@@ -305,6 +306,10 @@ end
 
 local function Tick()
 	local settings = Settings()
+	if BUI.Dragging.HasSample(KEY) then
+		Show(settings, 'ready')
+		return
+	end
 	if preview then
 		TickPreview(settings)
 		return

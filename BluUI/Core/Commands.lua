@@ -12,7 +12,7 @@ local HELP = {
 	{ '/bui scale reset', 'put the interface scale back to pixel perfect for your screen' },
 	{ '/cdm', "toggle Blizzard's Cooldown Viewer settings" },
 	{ '/rl', 'reload the UI' },
-	{ '/edit', "open Blizzard's Edit Mode" },
+	{ '/edit', 'move, size and attach everything on your screen' },
 	{ '/buitest', 'toggle unit frame test mode' },
 }
 
@@ -113,17 +113,6 @@ function BUI.ToggleCooldownSettings()
 	CooldownViewerSettings:SetShown(not CooldownViewerSettings:IsShown())
 end
 
--- no Edit Mode in combat, try again after
-function BUI.ToggleEditMode()
-	if InCombatLockdown() then
-		BUI.Print('Edit Mode opens when combat ends.')
-		BUI.Events:AfterCombat(BUI.ToggleEditMode, 'Core.ToggleEditMode')
-		return
-	end
-
-	EditModeManagerFrame:SetShown(not EditModeManagerFrame:IsShown())
-end
-
 SLASH_BUI1 = '/bui'
 SLASH_BUI2 = '/blu'
 SLASH_BUI3 = '/bluui'
@@ -135,5 +124,5 @@ SLASH_BUITEST1 = '/buitest'
 SlashCmdList.BUI = RunCommand
 SlashCmdList.BUICDM = function() C_Timer.After(0, BUI.ToggleCooldownSettings) end
 SlashCmdList.BUIRL = BUI.Reload
-SlashCmdList.BUIEDIT = BUI.ToggleEditMode
+SlashCmdList.BUIEDIT = function() BUI.EditMode.Toggle() end
 SlashCmdList.BUITEST = function() BUI.UnitFrames.TestMode.Toggle() end

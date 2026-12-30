@@ -88,7 +88,9 @@ function Datatext.AddBar(kind)
 end
 
 function Datatext.DeleteBar(index)
-	table.remove(Datatext.GetBars(), index)
+	local bars = Datatext.GetBars()
+	BUI.EditMode.ForgetNumber('datatext.', index, #bars)
+	table.remove(bars, index)
 	Datatext.Apply()
 end
 

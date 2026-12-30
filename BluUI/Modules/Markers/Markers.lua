@@ -55,10 +55,13 @@ local function UpdateLead()
 	controls.timer:SetAlpha(alpha)
 end
 
+local function IsPlacing()
+	return not Settings().locked or BUI.Dragging.HasSample('markers')
+end
+
 -- the tiles are secure, so the bar can't come or go in a fight
 local function UpdateShown()
-	local settings = Settings()
-	local wanted = not settings.locked or not settings.onlyInGroup or IsInGroup()
+	local wanted = IsPlacing() or not Settings().onlyInGroup or IsInGroup()
 	bar:SetShown(BUI.IsModuleEnabled('markers') and wanted)
 end
 
@@ -68,7 +71,7 @@ end
 
 local function WantedAlpha()
 	local settings = Settings()
-	if not settings.locked then return 1 end
+	if IsPlacing() then return 1 end
 	local alpha = settings.alpha / 100 * BUI.Visibility.GetContextualOpacity('Markers') / 100
 	if settings.fadeEnabled and not hovered then alpha = alpha * settings.fadeAlpha / 100 end
 	return alpha
@@ -347,7 +350,7 @@ function Markers.Refresh()
 		Events:AfterCombat(ApplyLayout, 'Markers.Layout')
 		UpdateTimerTip()
 		bar:RefreshDragState()
-		bar.cover:SetShown(not Settings().locked)
+		bar.cover:SetShown(not Settings().locked and not BUI.EditMode.isOpen)
 		hovered = Settings().fadeEnabled and bar:IsMouseOver()
 		ApplyAlpha(true)
 	end

@@ -80,11 +80,13 @@ local TAGS = {
 	['blu:hp'] = function(decoy) return Amount(decoy.health * decoy.maxHealth) end,
 	['blu:hpmax'] = function(decoy) return Amount(decoy.maxHealth) end,
 	['blu:hppct'] = function(decoy) return ('%d%%'):format(math.round(decoy.health * 100)) end,
+	['blu:hppct:1'] = function(decoy) return ('%.1f%%'):format(decoy.health * 100) end,
 	['blu:hpmissing'] = function(decoy) return Amount(decoy.maxHealth - math.floor(decoy.health * decoy.maxHealth)) end,
 	['blu:absorb'] = function(decoy) return Amount(decoy.absorb * decoy.maxHealth) end,
 	['blu:pwr'] = function(decoy) return Amount(decoy.power * decoy.maxPower) end,
 	['blu:pwrmax'] = function(decoy) return Amount(decoy.maxPower) end,
 	['blu:pwrpct'] = function(decoy) return ('%d%%'):format(math.round(decoy.power * 100)) end,
+	['blu:pwrpct:1'] = function(decoy) return ('%.1f%%'):format(decoy.power * 100) end,
 }
 
 function GroupFrames.FillTags(text, decoy)
@@ -131,6 +133,15 @@ function GroupFrames.RepaintPreviewChild(child)
 	StopLiveElements(child)
 	PaintText(child, child.decoy, settings)
 	PaintBars(child, child.decoy, settings)
+end
+
+-- for the test fight in edit mode
+function GroupFrames.MoveSample(child, health)
+	child.Health:SetValue(health)
+	local decoy = child.decoy
+	if math.round(health * 100) == math.round(decoy.health * 100) then return end
+	decoy.health = health
+	GroupFrames.RepaintPreviewChild(child)
 end
 
 -- an empty seat pretends to be you, oUF won't touch a frame without a unit
@@ -214,6 +225,11 @@ end
 
 local function FillParty()
 	FillHeader(GroupFrames.headers.party, 1)
+end
+
+function GroupFrames.ResetSamples()
+	wipe(decoys)
+	if active.party then FillParty() end
 end
 
 local function FillRaid()

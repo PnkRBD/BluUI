@@ -13,6 +13,8 @@ local function Activate()
 	active = true
 	GroupFrames.Setup()
 	BUI.Pixel.OnScaleChange('GroupFrames', function() GroupFrames.Refresh() end)
+	-- the samples have to go before the fight locks the frames
+	BUI.Events:Register('PLAYER_REGEN_DISABLED', 'GroupFrames.Preview', GroupFrames.CloseAllPreviews)
 end
 
 function GroupFrames.Initialize()

@@ -110,6 +110,9 @@ end)
 local function Example(parent, roll)
 	local frame = CreateFrame('Frame', nil, parent, 'MKBGroupLootFrameTemplate')
 	frame:SetParent(parent)
+	-- the template sits higher than the edit mode, and jumps to the front when it shows
+	frame:SetFrameStrata(parent:GetFrameStrata())
+	frame:SetToplevel(false)
 	EventRegistry:UnregisterFrameEventAndCallback('OPEN_MASTER_LOOT_LIST', frame)
 	frame:UnregisterAllEvents()
 	for _, script in ipairs({ 'OnShow', 'OnHide', 'OnEvent', 'OnUpdate' }) do frame:SetScript(script, nil) end

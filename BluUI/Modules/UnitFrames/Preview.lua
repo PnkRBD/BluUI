@@ -257,6 +257,8 @@ local function ShowAuras(frame)
 	if not UnitFrames.AURA_UNITS[frame.unitType] then return end
 	frame.DebuffContainer:Hide()
 	frame.BuffContainer:Hide()
+	-- the ones in a window are never in the way
+	if BUI.EditMode.HidesAuras() and not frame.staged then return HideAuras(frame) end
 	frame.auraRows = frame.auraRows or { debuffs = CreateAuraRow(frame, PaintDebuff), buffs = CreateAuraRow(frame, PaintBuff) }
 
 	local unitSettings = UnitFrames.GetUnitSettings(frame.unitType)
@@ -296,16 +298,26 @@ function UnitFrames.PaintSampleCast(frame)
 	return true
 end
 
-local function ShowCast(frame, index)
+function UnitFrames.ShowSampleCast(frame, index)
 	if not frame.Castbar or not BUI.CastBar.GetSettings(frame.unitType).enabled then return end
 	casts[frame] = { index = index, value = 30 + index * 12 }
 	UnitFrames.PaintSampleCast(frame)
 end
 
-local function HideCast(frame)
+function UnitFrames.HideSampleCast(frame)
 	if not casts[frame] then return end
 	casts[frame] = nil
 	BUI.CastBar.Hide(frame.Castbar)
+end
+
+-- bosses can't move theirs on its own, so it comes and goes with the rest of the small stuff
+local function SyncBossCast(frame, index)
+	if frame.unitType ~= 'boss' then return end
+	if BUI.EditMode.HidesAuras() then
+		UnitFrames.HideSampleCast(frame)
+	elseif not casts[frame] then
+		UnitFrames.ShowSampleCast(frame, index)
+	end
 end
 
 local function PaintFrame(frame)
@@ -324,7 +336,7 @@ local function ShowFrame(frame, sample)
 end
 
 local function HideFrame(frame)
-	HideCast(frame)
+	UnitFrames.HideSampleCast(frame)
 	HideAuras(frame)
 	Thaw(frame)
 	if frame.unitType ~= 'player' then RegisterUnitWatch(frame) end
@@ -375,9 +387,9 @@ function UnitFrames.ShowPreview(unitType)
 	shown[unitType] = 'preview'
 	EachFrame(unitType, function(frame, index)
 		ShowFrame(frame, NewSample(unitType, index))
-		if unitType == 'boss' then ShowCast(frame, index) end
+		SyncBossCast(frame, index)
 	end)
-	MakeDraggable(first)
+	if not BUI.EditMode.isOpen then MakeDraggable(first) end
 	Notify()
 end
 
@@ -401,11 +413,38 @@ end
 
 function UnitFrames.UpdatePreviews()
 	for unitType in pairs(shown) do
-		EachFrame(unitType, function(frame)
+		EachFrame(unitType, function(frame, index)
 			PaintFrame(frame)
+			SyncBossCast(frame, index)
 			UnitFrames.PaintSampleCast(frame)
 		end)
 	end
+end
+
+local function MoveCast(frame, elapsed)
+	local cast = casts[frame]
+	if not cast then return end
+	cast.value = (cast.value + elapsed * CAST_SPEED) % 100
+	frame.Castbar:SetValue(cast.value)
+	frame.Castbar.Time:SetFormattedText('%.1f', cast.value / CAST_SPEED)
+end
+
+-- for the test fight in edit mode
+function UnitFrames.MoveSample(frame, health, elapsed)
+	local sample = frame.sample
+	if not sample then return end
+	frame.Health:SetValue(health)
+	MoveCast(frame, elapsed)
+	if math.round(health) == sample.health then return end
+	sample.health = math.round(health)
+	FillText(frame, 'HealthText', 'health')
+end
+
+function UnitFrames.ResetSamples()
+	for unitType in pairs(shown) do
+		EachFrame(unitType, function(frame, index) frame.sample = NewSample(unitType, index) end)
+	end
+	UnitFrames.UpdatePreviews()
 end
 
 -- /buitest, everything at once with moving bars
@@ -427,12 +466,7 @@ local function AnimateFrame(frame, elapsed)
 		if frame.Power:IsShown() then frame.Power:SetValue(sample.power) end
 		FillText(frame, 'PowerText', 'power')
 	end
-
-	local cast = casts[frame]
-	if not cast then return end
-	cast.value = (cast.value + elapsed * CAST_SPEED) % 100
-	frame.Castbar:SetValue(cast.value)
-	frame.Castbar.Time:SetFormattedText('%.1f', cast.value / CAST_SPEED)
+	MoveCast(frame, elapsed)
 end
 
 local animator = CreateFrame('Frame')
@@ -452,7 +486,7 @@ local function ShowTestFrame(frame)
 		class = Pick(CLASSES, index),
 		name = Pick(NAMES, index),
 	})
-	ShowCast(frame, index)
+	UnitFrames.ShowSampleCast(frame, index)
 	if index > 8 then return end
 	SetRaidTargetIconTexture(frame.RaidTargetIndicator, index)
 	frame.RaidTargetIndicator:Show()
@@ -491,7 +525,7 @@ UnitFrames.TestMode = {
 	Toggle = function()
 		if test.running then
 			BUI.Events:AfterCombat(StopTest, 'UF.Preview.StopTest')
-		else
+		elseif not BUI.EditMode.isOpen then
 			StartTest()
 		end
 	end,
@@ -598,5 +632,7 @@ local function SetStagesLocked(locked)
 	end
 end
 
+-- once the fight is on we can't put them back anymore
+BUI.Events:Register('PLAYER_REGEN_DISABLED', 'UnitFrames.Preview', UnitFrames.LockAllPreviews)
 BUI.Events:Register('PLAYER_REGEN_DISABLED', 'UnitFrames.Preview.Stages', function() SetStagesLocked(true) end)
 BUI.Events:Register('PLAYER_REGEN_ENABLED', 'UnitFrames.Preview.Stages', function() SetStagesLocked(false) end)

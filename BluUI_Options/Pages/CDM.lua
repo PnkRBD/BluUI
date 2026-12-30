@@ -859,7 +859,7 @@ local function SetupBoard(ui, parent, width)
 	local check = CDM.EditModeLock.GetCompliance()
 	local tools = {
 		{ text = 'Advanced CDM', onClick = BUI.ToggleCooldownSettings },
-		{ key = 'editMode', text = 'Edit Mode', onClick = SLASH_EDITMODE1 and nop or BUI.ToggleEditMode },
+		{ key = 'editMode', text = 'Edit Mode', onClick = nop },
 		{ title = 'Advanced CDM', options = { Toggle(Settings(), 'BluUI overlay on the panel', 'showBlizzardOverlay') } },
 	}
 	if NeedsFix(check) then

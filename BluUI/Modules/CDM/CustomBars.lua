@@ -18,6 +18,8 @@ local GLOBAL_RECOVERY = Constants.SpellCooldownConsts.GLOBAL_RECOVERY_CATEGORY
 local TRINKET_SLOTS = IconEngine.TRINKET_SLOTS
 local MISSING_ICON = 134400
 local NO_WRAP = 9999
+-- trinkets and bags trickle in after you log in, that's not a bar that grows
+local SETTLE_TIME = 5
 
 local TEXT_INSETS = {
 	TOPLEFT = { 2, -2 }, TOP = { 0, -2 }, TOPRIGHT = { -2, -2 },
@@ -30,7 +32,7 @@ local OUTSIDE_GAP = {
 	BOTTOM = -1, BOTTOMLEFT = -1, BOTTOMRIGHT = -1,
 }
 
-local UNCOPIED = { name = true, posX = true, posY = true, anchorFrame = true, customSpells = true }
+local UNCOPIED = { name = true, posX = true, posY = true, iconCount = true, anchorFrame = true, customSpells = true }
 
 local DEFAULTS = {
 	enabled = true,
@@ -76,6 +78,7 @@ local DEFAULTS = {
 
 local bars = {}
 local running = false
+local hasSettled = false
 local playerKey
 local RefreshEvents
 
@@ -584,7 +587,7 @@ local function PositionBar(bar, settings)
 	BUI.Anchor.ApplyPosition(frame, position)
 
 	local anchored = frame._isAnchored
-	local locked = settings.locked or RidesMouse(settings)
+	local locked = settings.locked or RidesMouse(settings) or BUI.EditMode.isOpen
 	BUI.Dragging.SetLocked(frame, locked)
 	if locked then return end
 
@@ -629,11 +632,89 @@ local function PlaceIcon(icon, spot, settings)
 	icon:SetPoint(corner, growRight and x or -x, growDown and -y or y)
 end
 
-local function FitFrame(frame, count, settings)
+local function BarSize(settings, count)
 	local size, gap = Pixel.Scale(settings.iconSize), Pixel.Scale(settings.spacing)
 	local perRow = IconsPerRow(settings)
 	local columns, rows = math.min(count, perRow), math.ceil(count / perRow)
-	frame:SetSize(columns * (size + gap) - gap, rows * (size + gap) - gap)
+	return columns * (size + gap) - gap, rows * (size + gap) - gap
+end
+
+-- left and bottom are 0, right and top are 1
+local function EdgeOf(point, low, high)
+	return point:find(low) and 0 or point:find(high) and 1 or 0.5
+end
+
+-- the edges it hangs by, and the ones that stay put when it grows. a centered one stays centered,
+-- and it never grows over the thing it hangs on
+local function HeldEdges(side, firstX, firstY)
+	local point, ownPoint, isInside = BUI.Anchor.ResolveAnchorPoint(side)
+	local ownX, ownY = EdgeOf(ownPoint, 'LEFT', 'RIGHT'), EdgeOf(ownPoint, 'BOTTOM', 'TOP')
+	local isBeside = not isInside and (point == 'LEFT' or point == 'RIGHT')
+	local heldX = (ownX == 0.5 or isBeside) and ownX or firstX
+	local heldY = (ownY == 0.5 or not isInside) and ownY or firstY
+	return ownX, ownY, heldX, heldY
+end
+
+-- the saved spot is for the icons it had, so it goes along with the new ones and the first icon stays where it is
+local function HoldFirstIcon(index, settings, count)
+	local width, height = BarSize(settings, settings.iconCount)
+	local newWidth, newHeight = BarSize(settings, count)
+	local link = BUI.GetDB().editMode.links['customBar.' .. index]
+	-- those get their size from what they hang on
+	local growthX = link and link.matchWidth and 0 or newWidth - width
+	local growthY = link and link.matchHeight and 0 or newHeight - height
+	local heldX, heldY = settings.growDirection == 'LEFT' and 1 or 0, settings.growVertical == 'UP' and 0 or 1
+	local ownX, ownY
+	settings.iconCount = count
+
+	-- one whose frame is gone sits on its own spot
+	if settings.anchorFrame ~= '' and not BUI.Anchor.IsMissing(settings) then
+		ownX, ownY, heldX, heldY = HeldEdges(settings.anchorPoint, heldX, heldY)
+		settings.anchorOffsetX = settings.anchorOffsetX + (ownX - heldX) * growthX
+		settings.anchorOffsetY = settings.anchorOffsetY + (ownY - heldY) * growthY
+		return
+	end
+
+	if link and link.to then
+		ownX, ownY, heldX, heldY = HeldEdges(link.side, heldX, heldY)
+		link.x, link.y = link.x + (ownX - heldX) * growthX, link.y + (ownY - heldY) * growthY
+	end
+	settings.posX = settings.posX + (0.5 - heldX) * growthX
+	settings.posY = settings.posY + (0.5 - heldY) * growthY
+end
+
+local function KeepSpot(bar, index, settings, count)
+	-- older saves don't say how many icons they're for, so that's what it has now
+	if not settings.iconCount then
+		if hasSettled then settings.iconCount = count end
+		return
+	end
+	if settings.iconCount == count then return end
+
+	HoldFirstIcon(index, settings, count)
+	PositionBar(bar, settings)
+end
+
+local function ShowIcons(bar, index, settings, count, onCursor)
+	local unlocked = not settings.locked and not onCursor
+	local hover = unlocked or (settings.showTooltips ~= false and not onCursor)
+	for iconIndex = 1, count do
+		local icon = bar.icons[iconIndex] or CreateIcon(bar.frame, index, iconIndex)
+		bar.icons[iconIndex] = icon
+		FillIcon(icon, collected[iconIndex], bar, settings)
+
+		-- the timer text isn't always there yet, style it again next time if so
+		if icon.styleStamp ~= bar.styleStamp then
+			if StyleIcon(icon, settings) then icon.styleStamp = bar.styleStamp end
+			PlaceIcon(icon, iconIndex, settings)
+		end
+
+		icon:Show()
+		icon:SetMouseClickEnabled(unlocked)
+		icon:SetMouseMotionEnabled(hover)
+		icon.highlight:SetShown(iconIndex == 1 and unlocked)
+	end
+	for iconIndex = count + 1, #bar.icons do bar.icons[iconIndex]:Hide() end
 end
 
 local function UpdateBar(index)
@@ -652,36 +733,19 @@ local function UpdateBar(index)
 	if bar.preview then bar.preview:Hide() end
 
 	local onCursor = RidesMouse(settings)
-	local unlocked = not settings.locked and not onCursor
-	local hover = unlocked or (settings.showTooltips ~= false and not onCursor)
-	for iconIndex = 1, count do
-		local icon = bar.icons[iconIndex] or CreateIcon(frame, index, iconIndex)
-		bar.icons[iconIndex] = icon
-		FillIcon(icon, collected[iconIndex], bar, settings)
-
-		-- the timer text isn't always there yet, style it again next time if so
-		if icon.styleStamp ~= bar.styleStamp then
-			if StyleIcon(icon, settings) then icon.styleStamp = bar.styleStamp end
-			PlaceIcon(icon, iconIndex, settings)
-		end
-
-		icon:Show()
-		icon:SetMouseClickEnabled(unlocked)
-		icon:SetMouseMotionEnabled(hover)
-		icon.highlight:SetShown(iconIndex == 1 and unlocked)
-	end
-
-	for iconIndex = count + 1, #bar.icons do bar.icons[iconIndex]:Hide() end
+	ShowIcons(bar, index, settings, count, onCursor)
 	bar.count = count
 
 	if count > 0 then
-		FitFrame(frame, count, settings)
-	elseif not settings.locked then
+		frame:SetSize(BarSize(settings, count))
+	elseif not settings.locked or BUI.EditMode.isOpen and not onCursor then
 		ShowPlaceholder(bar, index, settings, onCursor)
 	else
 		return frame:Hide()
 	end
 
+	-- an empty one shows a single icon
+	KeepSpot(bar, index, settings, math.max(count, 1))
 	frame:SetAlpha(opacity)
 	frame:Show()
 end
@@ -784,6 +848,10 @@ local function RebuildBar(index)
 	bar.styleStamp = (bar.styleStamp or 0) + 1
 	PositionBar(bar, settings)
 	UpdateBar(index)
+end
+
+function CustomBars.PlaceBar(index)
+	PositionBar(bars[index], BarSettings(index))
 end
 
 function CustomBars.RefreshBar(index)
@@ -928,8 +996,15 @@ local function OnSpellsChanged()
 	if learned then QueueRefresh() end
 end
 
+local function OnSettled()
+	hasSettled = true
+	RefreshContents()
+end
+
 local function OnEnteringWorld(_, isInitialLogin, isReloadingUi)
-	if isInitialLogin or isReloadingUi then QueueRefresh() end
+	if not isInitialLogin and not isReloadingUi then return end
+	QueueRefresh()
+	C_Timer.After(SETTLE_TIME, OnSettled)
 end
 
 local LISTENERS = {
@@ -1091,6 +1166,7 @@ function CustomBars.DeleteBar(index)
 	end
 
 	table.remove(settings, index)
+	BUI.EditMode.ForgetNumber('customBar.', index, last)
 	CustomBars.RefreshAllBars()
 	return true
 end

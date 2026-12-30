@@ -787,17 +787,20 @@ function Tooltip.HangTest(frame)
 end
 
 -- the closest corner stays put, a longer tooltip grows away from it
-function Tooltip.SaveSpot(frame)
-	local saved, scale, pixel = Tooltip.SavedSpot(), ScaleTo(frame), Pixel.PixelSize(1)
+function Tooltip.SpotOf(frame)
+	local scale, pixel = ScaleTo(frame), Pixel.PixelSize(1)
 	local point = NearestCorner(frame)
 	local stepX, stepY = WallStep(point)
 	local width, height = frame:GetWidth() * scale, frame:GetHeight() * scale
 	local screenWidth, screenHeight = UIParent:GetSize()
 	local left = Pixel.OffTheWall(frame:GetLeft() * scale, width, screenWidth)
 	local bottom = Pixel.OffTheWall(frame:GetBottom() * scale, height, screenHeight)
-	saved.defaultSpot = point
-	saved.spotX = stepX > 0 and left - pixel or left + width + pixel - screenWidth
-	saved.spotY = stepY > 0 and bottom - pixel or bottom + height + pixel - screenHeight
+	return point, stepX > 0 and left - pixel or left + width + pixel - screenWidth, stepY > 0 and bottom - pixel or bottom + height + pixel - screenHeight
+end
+
+function Tooltip.SaveSpot(frame)
+	local saved = Tooltip.SavedSpot()
+	saved.defaultSpot, saved.spotX, saved.spotY = Tooltip.SpotOf(frame)
 	Tooltip.MoveSpot()
 end
 

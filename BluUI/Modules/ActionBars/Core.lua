@@ -23,14 +23,7 @@ ActionBars.COMMAND_FOR_BAR = {
 	'MULTIACTIONBAR7BUTTON',
 }
 
-local NAMED_BARS = {
-	pet = { settings = 'petBar', label = 'Pet Bar' },
-	stance = { settings = 'stanceBar', label = 'Stance Bar' },
-	vehicle = { settings = 'vehicleBar', label = 'Vehicle Exit' },
-	micro = { settings = 'microBar', label = 'Micro Menu' },
-	bags = { settings = 'bagBar', label = 'Bag Bar' },
-	extra = { settings = 'extraBar', label = 'Extra Action' },
-}
+local NAMED_BARS = { pet = 'petBar', stance = 'stanceBar', vehicle = 'vehicleBar', micro = 'microBar', bags = 'bagBar', extra = 'extraBar' }
 
 function ActionBars.GetSettings()
 	return BUI.GetDB().actionBars
@@ -42,7 +35,7 @@ function ActionBars.GetBarSettings(key)
 
 	-- flyout buttons aren't on a bar, they get nothing
 	local named = NAMED_BARS[key]
-	return named and settings[named.settings]
+	return named and settings[named]
 end
 
 -- bars with a visibility rule are ours and secure, the rest hold Blizzard's frames
@@ -52,7 +45,6 @@ function ActionBars.NewBar(bar)
 	header:SetPoint('CENTER')
 
 	bar.header = header
-	bar.label = NAMED_BARS[bar.key] and NAMED_BARS[bar.key].label or 'Bar ' .. bar.key
 	bar.buttons = {}
 	bar.hoverCount = 0
 	ActionBars.bars[bar.key] = bar

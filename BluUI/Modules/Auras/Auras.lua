@@ -1,5 +1,6 @@
 local _, BUI = ...
 
+local Dragging = BUI.Dragging
 local Pixel = BUI.Pixel
 
 local Auras = {}
@@ -85,7 +86,12 @@ function Auras.Add(key, alert, lock)
 	alert.lock = lock
 	alerts[#alerts + 1] = alert
 	BUI.Events:OnLogin('Auras.' .. key, alert.Refresh, 'auras')
-	if not lock or alert.SetLocked then return end
+	if not lock then return end
+
+	function alert.IsPlacing()
+		return Dragging.HasSample(key) or not BUI.GetDB()[lock.settings][lock.key or 'locked']
+	end
+	if alert.SetLocked then return end
 
 	function alert.SetLocked(locked)
 		BUI.GetDB()[lock.settings][lock.key or 'locked'] = locked

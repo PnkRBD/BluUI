@@ -27,6 +27,17 @@ local function IsBefore(first, second)
 	return one.slot < other.slot
 end
 
+-- one of them speaks for the whole block, and it's the same one no matter how you stack them
+function DamageMeter.LeadsBlock(window)
+	local choice = window:Choice()
+	if not choice.slot then return true end
+	for index = 1, window.index - 1 do
+		local otherChoice = windows[index]:Choice()
+		if windows[index]:IsOpen() and otherChoice.slot and otherChoice.group == choice.group then return false end
+	end
+	return true
+end
+
 -- everything linked to this one, in the order you read them
 function DamageMeter.Block(window)
 	local choice = window:Choice()

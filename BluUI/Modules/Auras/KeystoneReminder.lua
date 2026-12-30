@@ -161,7 +161,7 @@ local function PreviewHeight()
 end
 
 -- posY is the middle of the preview, the card hangs from its top so it only grows down
-local function ApplyPlace()
+function KeystoneReminder.ApplyPlace()
 	local db = GetDB()
 	Anchor.ApplyPosition(card, db)
 	if card._isAnchored then return end
@@ -179,7 +179,7 @@ local function SaveDrop()
 	if card._isAnchored then return end
 
 	db.posY = math.round(db.posY + (card:GetHeight() - PreviewHeight()) / 2)
-	if Anchor.HoldsCenter(db) then return ApplyPlace() end
+	if Anchor.HoldsCenter(db) then return KeystoneReminder.ApplyPlace() end
 	-- what we save is rounded, so leave it right where you let go
 	Widget.PlaceOnPixels(card, left, top)
 end
@@ -198,8 +198,14 @@ end
 
 local function Place()
 	Build()
-	Events:AfterCombat(ApplyPlace, PLACE_KEY)
+	Events:AfterCombat(KeystoneReminder.ApplyPlace, PLACE_KEY)
 end
+
+-- cast buttons again, a plain follow would move it in a fight
+Anchor.RegisterCallback(EVENT_KEY, function()
+	local anchorFrame = GetDB().anchorFrame
+	if card and anchorFrame and anchorFrame ~= '' then Place() end
+end)
 
 BUI.Pixel.OnScaleChange(EVENT_KEY, function()
 	if card then Place() end
@@ -271,7 +277,7 @@ local function WantedActivity()
 end
 
 local function Sync()
-	if not GetDB().locked or current and current.isTest then return end
+	if KeystoneReminder.IsPlacing() or current and current.isTest then return end
 	local wanted = WantedActivity()
 	if not wanted then
 		if current then Hide() end
@@ -388,30 +394,28 @@ function KeystoneReminder.Refresh()
 	if InDungeon() then keyDone = IsKeyDone() end
 	OnListing()
 	Sync()
-	if not db.locked then ShowPreview() end
+	if KeystoneReminder.IsPlacing() then ShowPreview() end
 end
 
 -- not a plain Refresh, that would forget the group you joined
-function KeystoneReminder.SetLocked(locked)
-	local db = GetDB()
-	db.locked = locked
-	BUI.NotifyModuleChange('keystoneReminder')
-	if not db.enabled then return end
+function KeystoneReminder.SyncPreview()
+	if not GetDB().enabled then return end
 	Place()
-	if not locked then return ShowPreview() end
+	if KeystoneReminder.IsPlacing() then return ShowPreview() end
 	Hide()
 	Sync()
 end
 
+function KeystoneReminder.SetLocked(locked)
+	GetDB().locked = locked
+	BUI.NotifyModuleChange('keystoneReminder')
+	KeystoneReminder.SyncPreview()
+end
+
 function KeystoneReminder.ToggleTest()
 	if current and current.isTest then
-		local db = GetDB()
 		Hide()
-		if db.enabled and db.locked then
-			Sync()
-		elseif db.enabled then
-			ShowPreview()
-		end
+		KeystoneReminder.SyncPreview()
 		BUI.Print('Keystone reminder test hidden.')
 		return
 	end

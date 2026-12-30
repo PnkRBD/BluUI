@@ -13,12 +13,15 @@ local SMALLEST_TEXT = 6
 local TRIES = 5
 
 local PREVIEW_BARS = {
-	{ icon = 136048, name = 'Bloodlust', stacks = '3', time = '15s' },
-	{ icon = 135994, name = 'Avenging Wrath', stacks = '', time = '12s' },
-	{ icon = 136018, name = 'Bestial Wrath', stacks = '2', time = '9s' },
-	{ icon = 136085, name = 'Rapid Fire', stacks = '', time = '6s' },
-	{ icon = 135936, name = 'Arcane Power', stacks = '5', time = '3s' },
+	{ icon = 136048, name = 'Bloodlust', stacks = '3', seconds = 15 },
+	{ icon = 135994, name = 'Avenging Wrath', stacks = '', seconds = 12 },
+	{ icon = 136018, name = 'Bestial Wrath', stacks = '2', seconds = 9 },
+	{ icon = 136085, name = 'Rapid Fire', stacks = '', seconds = 6 },
+	{ icon = 135936, name = 'Arcane Power', stacks = '5', seconds = 3 },
 }
+
+-- so none of them is empty before the test fight is over
+local SLOWER = 16
 
 local skinned = setmetatable({}, { __mode = 'k' })
 local hooked = setmetatable({}, { __mode = 'k' })
@@ -334,13 +337,21 @@ local function PreviewShelf()
 	return shelf
 end
 
+local function ShowTimeLeft(item, index, spent)
+	local seconds = PREVIEW_BARS[index].seconds
+	local left = math.max(1, math.ceil(seconds - spent))
+	item.Bar:SetValue((0.15 + index * 0.17 % 0.85) * (1 - spent / (seconds + SLOWER)))
+	if left == item.shownLeft then return end
+	item.shownLeft = left
+	item.Bar.Duration:SetText(left .. 's')
+end
+
 local function FillPreviewBar(item, index)
 	local buff = PREVIEW_BARS[index]
 	item.Icon.Icon:SetTexture(buff.icon)
 	item.Icon.Applications:SetText(buff.stacks)
-	item.Bar:SetValue(0.15 + index * 0.17 % 0.85)
 	item.Bar.Name:SetText(buff.name)
-	item.Bar.Duration:SetText(buff.time)
+	ShowTimeLeft(item, index, 0)
 end
 
 local function PlaceShelf(settings)
@@ -357,6 +368,11 @@ function CDM.ShowBuffBarPreview()
 		StackAt(item, shelf, settings, index)
 		item:Show()
 	end
+end
+
+-- for the test fight in edit mode
+function CDM.RunBuffBarPreview(spent)
+	for index, item in ipairs(shelf.items) do ShowTimeLeft(item, index, spent) end
 end
 
 function CDM.HideBuffBarPreview()

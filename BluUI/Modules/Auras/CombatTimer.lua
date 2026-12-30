@@ -14,6 +14,7 @@ local alert
 local inCombat = false
 local startTime = 0
 local shownStep, laidOutHours
+local sampleTime = 0
 
 local function GetDB() return BUI.GetDB().combatTimer end
 
@@ -32,7 +33,7 @@ local function LayOut(withHours)
 end
 
 local function Paint()
-	local elapsed = inCombat and GetTime() - startTime or 0
+	local elapsed = inCombat and GetTime() - startTime or sampleTime
 	local showsTenths = GetDB().showMilliseconds
 	local step = math.floor(showsTenths and elapsed * 10 or elapsed)
 	if step == shownStep then return end
@@ -45,6 +46,12 @@ local function Paint()
 	if showsTenths then clock = ('%s.%d'):format(clock, step % 10) end
 	LayOut(hours > 0)
 	alert.text:SetText(clock)
+end
+
+-- for the test fight in edit mode
+function CombatTimer.SetSampleTime(seconds)
+	sampleTime = seconds
+	Paint()
 end
 
 local function Repaint()
@@ -61,7 +68,7 @@ local function Finish()
 	inCombat = false
 	BUI.Scheduler.SetUpdateEnabled(EVENT_KEY, false)
 	Paint()
-	alert:SetShown(not GetDB().locked)
+	alert:SetShown(CombatTimer.IsPlacing())
 end
 
 local function OnGroupChange()
@@ -134,7 +141,7 @@ function CombatTimer.Refresh()
 	Events:Register('ENCOUNTER_END', EVENT_KEY, Finish)
 
 	Repaint()
-	alert:SetShown(inCombat or not db.locked)
+	alert:SetShown(inCombat or CombatTimer.IsPlacing())
 	-- a new font measures wrong until the next frame
 	C_Timer.After(0, Repaint)
 end

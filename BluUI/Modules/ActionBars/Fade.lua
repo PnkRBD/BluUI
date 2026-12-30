@@ -7,7 +7,7 @@ local GAP_INTERVAL = 0.1
 local CLOSE_ENOUGH = 0.01
 
 local function TargetAlpha(bar)
-	if ActionBars.BarUnlocked(bar.key) or ActionBars.KeybindModeActive() then return 1 end
+	if bar.forcedShown or ActionBars.KeybindModeActive() then return 1 end
 	if bar.contentHidden then return 0 end
 
 	local barSettings = ActionBars.GetBarSettings(bar.key)
@@ -223,4 +223,3 @@ function ActionBars.SetBarContentHidden(bar, hidden)
 end
 
 LibActionButton.RegisterCallback('ActionBars.Fade', 'OnFlyoutButtonCreated', function(_, button) HookFlyoutButton(button) end)
-ActionBars.OnMoversChanged('fade', ActionBars.RefreshFade)

@@ -19,13 +19,14 @@ end
 local function IconShift(settings)
 	if not settings.showIcon then return 0 end
 	if settings.anchorFrame ~= '' then
-		if settings.anchorPoint:match('LEFT') then return IconWidth(settings) end
-		if settings.anchorPoint:match('RIGHT') then return 0 end
+		local _, ownPoint = Anchor.ResolveAnchorPoint(settings.anchorPoint)
+		if ownPoint:match('LEFT') then return IconWidth(settings) end
+		if ownPoint:match('RIGHT') then return 0 end
 	end
 	return IconWidth(settings) / 2
 end
 
-local function PlaceFree(box, settings)
+function CastBar.PlaceFree(box, settings)
 	local iconWidth, shift = IconWidth(settings), IconShift(settings)
 	box:SetSize(Pixel.Scale(settings.width) - iconWidth, Pixel.ScaleEven(settings.height))
 	box._castbarIconWidth = iconWidth
@@ -57,20 +58,28 @@ end
 
 function CastBar.Reposition(frame)
 	local box, settings = frame.Castbar.box, CastBar.GetSettings(frame.unitType)
-	if settings.enabled and AnchorMoved(box, settings) then PlaceFree(box, settings) end
+	if settings.enabled and AnchorMoved(box, settings) then CastBar.PlaceFree(box, settings) end
 end
 
 local function MakeDraggable(castbar)
 	local box, barType = castbar.box, castbar.barType
-	local function SavePosition(x, y)
+	local function SaveDrop(x, y)
+		-- in the stack it goes back where it was
+		if BUI.Power.Container.PlaceMember(box) then return end
 		local settings = CastBar.GetSettings(barType)
-		settings.posX, settings.posY = x - IconWidth(settings) / 2, y
+		local shift = IconShift(settings)
+		local offsetX, offsetY = Anchor.SaveDragOffsets(box, settings)
+		if offsetX then
+			settings.anchorOffsetX, settings.anchorOffsetY = BUI.Round(offsetX - shift), BUI.Round(offsetY)
+		else
+			settings.posX, settings.posY = Anchor.HoldsCenter(settings) and 0 or BUI.Round(x - shift), BUI.Round(y)
+		end
+		CastBar.PlaceFree(box, settings)
 	end
 
 	Dragging.MakeDraggable(box, {
 		isLocked = function() return CastBar.GetSettings(barType).locked end,
-		onDragging = SavePosition,
-		onPositionChanged = SavePosition,
+		onPositionChanged = SaveDrop,
 		onRightClick = function()
 			CastBar.GetSettings(barType).locked = true
 			Dragging.SetLocked(box, true)
@@ -148,7 +157,7 @@ function CastBar.Apply(frame)
 	else
 		-- remembers where the anchor is now, or Reposition does all this again
 		AnchorMoved(box, settings)
-		PlaceFree(box, settings)
+		CastBar.PlaceFree(box, settings)
 		StyleFree(castbar, settings)
 		Dragging.SetLocked(box, settings.locked)
 	end

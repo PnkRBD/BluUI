@@ -20,7 +20,7 @@ end
 local function Tick()
 	if not IsEnabled() and not CDAnnouncer.isPreviewing then return end
 
-	local isBusy = CDAnnouncer.isPreviewing or BUI.GetDB().cdAnnouncer.showAnchor
+	local isBusy = CDAnnouncer.isPreviewing or Rows.IsPlacing()
 	for index, entry in ipairs(CDAnnouncer.GetSpells()) do
 		if entry.enabled then CDAnnouncer.Update(entry, index) end
 		isBusy = isBusy or CDAnnouncer.IsBusy(entry)

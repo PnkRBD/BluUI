@@ -1,0 +1,342 @@
+local _, BUI = ...
+
+local EditMode = BUI.EditMode
+local Events = BUI.Events
+local Controls = BUI.BUILibClient.Controls
+local GroupFrames = BUI.GroupFrames
+local UnitFrames = BUI.UnitFrames
+
+local KEY = 'EditMode'
+local ARROWS = { LEFT = { -1, 0 }, RIGHT = { 1, 0 }, UP = { 0, 1 }, DOWN = { 0, -1 } }
+-- both from the house editor
+local SAVE_SOUND = 286163
+local CLICK = BUI.C.BASE_MEDIA_PATH .. [[Sounds\click.ogg]]
+-- in seconds. pieces take a moment to get where they go, after that they only move now and then
+local LOOK = { after = 0.3, every = 0.2 }
+
+EditMode.isOpen = false
+-- edit, layouts or fight
+EditMode.mode = 'edit'
+-- tuning is when the settings of the picked one are open
+EditMode.isTuning = false
+EditMode.hidden = {}
+
+-- true while its sample is up, false when that went away again and edit mode is still open
+local previewed = {}
+local showsAuras = false
+-- you hold Alt to look under the boxes
+local isPeeking = false
+local sinceChange, sinceLook = 0, 0
+
+local function PlaySaved()
+	if BUI.GetDB().editMode.sound then PlaySound(SAVE_SOUND, BUI.GetDB().general.soundChannel) end
+end
+
+local function PlayClick()
+	if BUI.GetDB().editMode.sound then PlaySoundFile(CLICK, BUI.GetDB().general.soundChannel) end
+end
+
+function EditMode.IsVisible(thing)
+	return not EditMode.hidden[thing.key] and thing:IsOn()
+end
+
+function EditMode.ShowsBoxes()
+	return EditMode.mode == 'edit' and not isPeeking
+end
+
+-- they make a mess of it, so those are for the fight. or you turn them on at the top
+function EditMode.HidesAuras()
+	return EditMode.isOpen and EditMode.mode ~= 'fight' and not BUI.GetDB().editMode.auras
+end
+
+local function IsUpNow(thing)
+	if EditMode.mode == 'fight' then return EditMode.IsUp(thing) end
+	return EditMode.mode == 'edit' or EditMode.IsPartOfLayout(thing)
+end
+
+local function SyncAuras()
+	local isShown = EditMode.isOpen and not EditMode.HidesAuras()
+	if isShown == showsAuras then return end
+	showsAuras = isShown
+	UnitFrames.UpdatePreviews()
+	GroupFrames.PreviewPartyAuras(isShown)
+end
+
+-- its module looks at isOpen, so one you hid with the eye has to hear about the close as well
+local function WantsPreview(thing)
+	if not EditMode.isOpen then return nil end
+	if EditMode.IsVisible(thing) and IsUpNow(thing) then return true end
+	if previewed[thing] ~= nil then return false end
+end
+
+local function SyncPreview(thing)
+	local wanted = WantsPreview(thing)
+	if previewed[thing] == wanted then return end
+	previewed[thing] = wanted
+	thing:Preview(wanted == true)
+end
+
+-- shows the ones that are only there in a fight or in a group
+function EditMode.RefreshPreviews()
+	for _, thing in ipairs(EditMode.things) do
+		if thing.Preview then SyncPreview(thing) end
+	end
+	SyncAuras()
+end
+
+-- unlocked frames show their own drag hint, not under our boxes. one with a sample hears it there
+local function RefreshDragHints()
+	for _, thing in ipairs(EditMode.things) do
+		local frame = not thing.Preview and thing:IsOn() and thing:Frame()
+		if frame and frame.RefreshDragState then frame:RefreshDragState() end
+	end
+end
+
+function EditMode.RefreshWindows()
+	EditMode.cover:SetShown(EditMode.ShowsBoxes())
+	EditMode.RefreshHandles()
+	EditMode.RefreshLinks()
+	EditMode.RefreshList()
+	EditMode.RefreshTopBar()
+	EditMode.CloseSaveBoard()
+	EditMode.RefreshStatus()
+	EditMode.RefreshPieceBar()
+	EditMode.RefreshSettingsBar()
+	EditMode.RefreshReport()
+end
+
+function EditMode.Refresh()
+	EditMode.RefreshPreviews()
+	EditMode.RefreshBoxes()
+	EditMode.RefreshWindows()
+	sinceChange = 0
+end
+
+function EditMode.SetMode(mode)
+	EditMode.mode = mode
+	EditMode.pointed = nil
+	EditMode.Refresh()
+end
+
+function EditMode.SetTuning(isTuning)
+	EditMode.isTuning = isTuning
+	EditMode.PaintBoxes()
+	EditMode.RefreshWindows()
+end
+
+function EditMode.Select(thing)
+	if thing and thing ~= EditMode.selected then PlayClick() end
+	EditMode.selected = thing
+	EditMode.PaintBoxes()
+	EditMode.RefreshWindows()
+end
+
+function EditMode.SetHidden(thing, isHidden)
+	EditMode.hidden[thing.key] = isHidden or nil
+	if isHidden and EditMode.selected == thing then EditMode.selected = nil end
+	EditMode.Refresh()
+end
+
+-- they may have a new size now, tell everything that hangs on them
+local function ShowNew()
+	BUI.Anchor.OnAnchorSizeChanged()
+	EditMode.Refresh()
+end
+
+function EditMode.ShowChange(things)
+	for _, thing in ipairs(things) do thing:Restyle() end
+	EditMode.SettleLinks()
+	ShowNew()
+end
+
+-- the end of a step you see right away
+function EditMode.ShowStep()
+	EditMode.SettleLinks()
+	EditMode.EndStep()
+	ShowNew()
+end
+
+function EditMode.Change(thing, Run)
+	EditMode.BeginStep({ thing })
+	Run()
+	thing:Apply()
+	EditMode.ShowStep()
+end
+
+-- icons keep their shape, so for those it's one or the other
+function EditMode.SetMatch(thing, axis, isOn)
+	local other = axis == 'width' and 'height' or 'width'
+	if isOn and not thing:IsFree() and thing:Matches(other) then thing:SetMatch(other, false) end
+	thing:SetMatch(axis, isOn)
+end
+
+local function Nudge(direction)
+	local thing = EditMode.selected
+	local step = EditMode.Panel.StepSize()
+	local x, y = thing:Numbers()
+	EditMode.Change(thing, function() thing:SetNumbers(x + direction[1] * step, y + direction[2] * step) end)
+end
+
+-- one thing at a time, the last one you started goes first
+local function Escape()
+	if EditMode.IsPressing() then
+		EditMode.CancelPress()
+	elseif EditMode.IsSaveBoardOpen() then
+		EditMode.CloseSaveBoard()
+	elseif EditMode.mode == 'fight' then
+		EditMode.StopFight()
+	elseif EditMode.mode == 'layouts' then
+		EditMode.CloseLayouts()
+	elseif EditMode.selected then
+		-- you can have the mouse down already
+		EditMode.DropPress()
+		EditMode.Select(nil)
+	else
+		return EditMode.CloseReport()
+	end
+	return true
+end
+
+local function RunKey(key)
+	if key == 'ESCAPE' then return Escape() end
+	-- halfway a pull or a fight these would start a step of their own
+	if EditMode.mode ~= 'edit' or EditMode.IsPressing() then return false end
+	if ARROWS[key] and EditMode.selected and EditMode.selected:Rect() then
+		Nudge(ARROWS[key])
+	elseif key == 'Z' and IsControlKeyDown() then
+		EditMode.Undo()
+	elseif key == 'Y' and IsControlKeyDown() then
+		EditMode.Redo()
+	else
+		return false
+	end
+	return true
+end
+
+-- the rest goes to the game, you can still walk around
+local function OnKeyDown(stage, key)
+	stage:SetPropagateKeyboardInput(not RunKey(key))
+end
+
+local function WatchAlt()
+	if IsAltKeyDown() == isPeeking then return end
+	isPeeking = not isPeeking
+	EditMode.RefreshWindows()
+end
+
+-- measuring all of them every frame is most of what edit mode costs
+local function PiecesToFollow(elapsed)
+	sinceChange, sinceLook = sinceChange + elapsed, sinceLook + elapsed
+	if sinceChange > LOOK.after and sinceLook < LOOK.every then return EditMode.moving end
+	sinceLook = 0
+	return EditMode.things
+end
+
+local function OnUpdate(_, elapsed)
+	EditMode.StepPress()
+	EditMode.StepSweep()
+	EditMode.StepFight(elapsed)
+	WatchAlt()
+	if not EditMode.ShowsBoxes() then return end
+	local hasMoved, hasNewSize = EditMode.FollowBoxes(PiecesToFollow(elapsed))
+	if not hasMoved then return end
+	EditMode.RefreshHandles()
+	EditMode.RefreshLinks()
+	-- the words at the top only have the size in them
+	if hasNewSize then EditMode.RefreshStatus() end
+end
+
+local function Build()
+	EditMode.stage = EditMode.BuildStage(OnUpdate)
+	EditMode.stage:SetScript('OnKeyDown', OnKeyDown)
+	EditMode.stage:EnableKeyboard(true)
+	EditMode.BuildHandles()
+	-- a layout you're only trying out is in your profile for as long as you look at it
+	BUI.db.RegisterCallback(EditMode, 'OnDatabaseShutdown', EditMode.Close)
+end
+
+function EditMode.Open()
+	if EditMode.isOpen then return end
+	if InCombatLockdown() then
+		BUI.Print("Edit mode doesn't open in combat.")
+		return
+	end
+
+	-- both want the same frames
+	if UnitFrames.TestMode.IsActive() then UnitFrames.TestMode.Toggle() end
+	if not EditMode.stage then Build() end
+	EditMode.Collect()
+	EditMode.isOpen = true
+	Events:Register('PLAYER_REGEN_DISABLED', KEY, EditMode.Close)
+	EditMode.RefreshGrid()
+	EditMode.FadeInStage()
+	EditMode.HideBoxes()
+	EditMode.Refresh()
+	RefreshDragHints()
+	EditMode.StartSweep()
+end
+
+-- whatever you were still in the middle of
+function EditMode.PutDown()
+	EditMode.DropPress()
+	Controls.FinishColorPicker()
+	EditMode.CloseLayouts()
+	EditMode.StopFight()
+	EditMode.CloseReport()
+	EditMode.FinishStep()
+end
+
+-- everything is saved the moment you change it, so this only puts it away
+function EditMode.Close()
+	if not EditMode.isOpen then return end
+	-- before the rest, or a fight that stops here shows everything again
+	EditMode.isOpen = false
+	-- it takes the keyboard, so it can't stay up when something below goes wrong
+	EditMode.stage:Hide()
+	Events:UnregisterAll(KEY)
+	EditMode.PutDown()
+	EditMode.selected, EditMode.pointed = nil, nil
+	EditMode.isTuning, isPeeking = false, false
+	wipe(EditMode.hidden)
+	EditMode.RefreshPreviews()
+	RefreshDragHints()
+	EditMode.ForgetSteps()
+end
+
+function EditMode.Save()
+	PlaySaved()
+	EditMode.Close()
+end
+
+function EditMode.Cancel()
+	EditMode.PutDown()
+	EditMode.UndoAll()
+	EditMode.Close()
+end
+
+function EditMode.Toggle()
+	if EditMode.isOpen then EditMode.Save() else EditMode.Open() end
+end
+
+function EditMode.OpenAt(key)
+	EditMode.Open()
+	if not EditMode.isOpen then return end
+	-- not through Select, that clicks and opening is silent
+	EditMode.selected = EditMode.byKey[key]
+	EditMode.Refresh()
+end
+
+local function PickRow(page, row)
+	local frame = BUI.PageEngine.pages[page].frame
+	-- the first time the settings take a moment to load
+	if not frame then return C_Timer.After(0, function() PickRow(page, row) end) end
+	if frame._selectModule then return frame._selectModule(row) end
+	frame.railPage:Select(row)
+end
+
+function EditMode.OpenPage()
+	local thing = EditMode.selected
+	BUI.PageEngine.NavigateToID(thing.page)
+	BUI.PageEngine.Show()
+	if thing.row then PickRow(thing.page, thing.row) end
+end

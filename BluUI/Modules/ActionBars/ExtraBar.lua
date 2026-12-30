@@ -5,6 +5,7 @@ local Pixel = BUI.Pixel
 
 local EVENT_KEY = 'ActionBars.ExtraBar'
 local EMPTY_SIZE = 52
+local SAMPLE_ICON = 'Interface\\Icons\\spell_fire_fire'
 
 local extraBar
 local QueueMeasure
@@ -188,6 +189,19 @@ extraBar = ActionBars.NewBlizzardBar({
 	InstallHooks = InstallHooks,
 })
 QueueMeasure = BUI.Dispatcher.New(Measure)
+
+local sample
+
+-- most of the time there's nothing on it, the edit mode still has to show where it goes
+function ActionBars.ShowExtraSample(isOn)
+	if not sample then
+		sample = extraBar.bar.header:CreateTexture(nil, 'ARTWORK')
+		sample:SetTexture(SAMPLE_ICON)
+		sample:SetAllPoints()
+		BUI.Skinning.CropIcon(sample)
+	end
+	sample:SetShown(isOn and not ExtraAbilityContainer:IsShown())
+end
 
 function ActionBars.RefreshExtraBar()
 	-- the extra button is protected, unlike the bags and the menu

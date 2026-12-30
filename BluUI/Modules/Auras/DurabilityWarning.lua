@@ -15,7 +15,7 @@ local function GetDB() return BUI.GetDB().durabilityWarning end
 local function Update()
 	local db = GetDB()
 	local percent = BUI.Tools.LowestDurability()
-	if db.locked and not previewing and percent > db.threshold then
+	if percent > db.threshold and not previewing and not DurabilityWarning.IsPlacing() then
 		alert:Hide()
 		return
 	end

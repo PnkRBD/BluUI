@@ -280,6 +280,7 @@ end
 function UnitFrames.ApplyPosition(frame)
 	local unitSettings = UnitFrames.GetUnitSettings(frame.unitType)
 	if not frame.bossIndex and PlaceOnAnchor(frame, unitSettings) then return end
+	frame._anchorTarget = nil
 
 	local position = unitSettings.position
 	local x, y = position.x, position.y

@@ -239,11 +239,17 @@ function DamageMeter.IsTesting()
 	return isTesting
 end
 
+function DamageMeter.PlayTest(isPlaying)
+	if ticker then ticker:Cancel() end
+	ticker = isPlaying and C_Timer.NewTicker(FIGHT.step, Step) or nil
+end
+
+-- edit mode only plays it during its test fight, or it's drawing the whole time you're in there
 function DamageMeter.SetTesting(value)
 	if value == isTesting or value and InCombatLockdown() then return end
 	isTesting = value
 	Fights.UseMeter(value and TestMeter or C_DamageMeter)
-	if value then ticker = C_Timer.NewTicker(FIGHT.step, Step) else ticker:Cancel() end
+	DamageMeter.PlayTest(value and not BUI.EditMode.isOpen)
 	for _, window in ipairs(DamageMeter.OpenWindows()) do window:ShowSpan() end
 	DamageMeter.UpdateShown()
 	BUI.NotifyModuleChange('damageMeterLook')

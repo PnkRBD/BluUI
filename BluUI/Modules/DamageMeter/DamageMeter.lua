@@ -256,11 +256,25 @@ function DamageMeter.AddWindow(from)
 	BUI.NotifyModuleChange('damageMeterWindows')
 end
 
+-- edit mode knows them by number, so what they hang on trades along
+local function TradeLinks(key, otherKey)
+	local links = BUI.GetDB().editMode.links
+	links[key], links[otherKey] = links[otherKey], links[key]
+	for _, link in pairs(links) do
+		if link.to == key then
+			link.to = otherKey
+		elseif link.to == otherKey then
+			link.to = key
+		end
+	end
+end
+
 -- there's always a first one, so to close that the next one takes its place
 local function TradePlaces(window)
 	local choices, other = Settings().windows, OpenWindows()[2]
 	choices[window.index], choices[other.index] = choices[other.index], choices[window.index]
 	Swap(window, other, { 'player', 'scroll', 'past', 'afterBoss' })
+	TradeLinks('damageMeter.' .. window.index, 'damageMeter.' .. other.index)
 	DamageMeter.ForgetSides()
 	return other
 end

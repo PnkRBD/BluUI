@@ -28,7 +28,7 @@ local class = select(2, UnitClass('player'))
 
 local function GetDB() return BUI.GetDB().auras end
 
-local function HasPetSpec()
+function PetWarnings.HasPetSpec()
 	return PET_CLASSES[class] and not NO_PET_SPECS[PlayerUtil.GetCurrentSpecID()]
 end
 
@@ -134,7 +134,7 @@ local function CheckPet()
 	if previewing or not GetDB().petWarningsEnabled then return end
 	local message, showsHealth
 	local away = UnitIsDeadOrGhost('player') or IsMounted() or UnitInVehicle('player')
-	if HasPetSpec() and not away then message, showsHealth = FindProblem() end
+	if PetWarnings.HasPetSpec() and not away then message, showsHealth = FindProblem() end
 
 	Say(message)
 	if showsHealth then health:ShowBelow('pet', GetDB().petHealthWarning.threshold) end
@@ -168,7 +168,7 @@ local function WatchEvents()
 	if not PET_CLASSES[class] then return end
 	Events:RegisterUnit('PLAYER_SPECIALIZATION_CHANGED', 'player', EVENT_KEY, OnSpec)
 	Events:Register('PLAYER_TALENT_UPDATE', EVENT_KEY, OnSpec)
-	if not HasPetSpec() then return end
+	if not PetWarnings.HasPetSpec() then return end
 
 	if class == 'WARLOCK' then Events:RegisterUnit('UNIT_AURA', 'player', EVENT_KEY, CheckAuras) end
 	if class == 'HUNTER' then Events:RegisterUnit('UNIT_AURA', 'pet', EVENT_KEY, CheckAuras) end
@@ -211,7 +211,7 @@ function PetWarnings.Refresh()
 	Style(health)
 	BUI.Dragging.SetLocked(warning, db.locked)
 	WatchEvents()
-	previewing = not db.locked
+	previewing = PetWarnings.IsPlacing()
 	if previewing then
 		health:Hide()
 		Say('**PET WARNING ANCHOR**')

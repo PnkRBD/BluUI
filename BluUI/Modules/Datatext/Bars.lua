@@ -30,8 +30,11 @@ local function EachBar(Action)
 end
 
 -- nobody drags the minimap bar around
+-- a mirrored panel goes where the chat goes, there's nothing to drag
 local function IsUnlocked(bar)
-	return bar ~= minimapBar and not bar.config.lock
+	local config = bar.config
+	if bar == minimapBar or config.lock or BUI.EditMode.isOpen then return false end
+	return not (Datatext.IsPanel(config) and config.mirrorChat)
 end
 
 local function LockBar(bar)
@@ -413,6 +416,14 @@ local function PlaceBar(frame, config, mirror)
 	end
 end
 
+function Datatext.BarFrame(index)
+	return bars[index] and bars[index].frame
+end
+
+function Datatext.PlaceBar(index)
+	PlaceBar(bars[index].frame, bars[index].config)
+end
+
 local function PaintPanel(bar, mirror)
 	local config, frame, title = bar.config, bar.frame, bar.frame.title
 	local width = mirror and mirror.width or config.width > 0 and config.width or 200
@@ -460,7 +471,7 @@ local function ApplyBar(bar)
 		return
 	end
 
-	local isPanel, unlocked = Datatext.IsPanel(config), not config.lock
+	local isPanel, unlocked = Datatext.IsPanel(config), IsUnlocked(bar)
 	local mirror = isPanel and config.mirrorChat and MirroredChat() or nil
 	frame:SetFrameStrata(config.strata)
 	frame:SetFrameLevel(config.frameLevel)
@@ -544,7 +555,7 @@ end
 
 local function UpdateMouseover(bar)
 	if not bar.onMouseover then return end
-	local shows = bar.dragging or IsUnlocked(bar) or bar.frame:IsMouseOver() or TooltipOn(bar) or Datatext.HoverShownFor(bar)
+	local shows = bar.dragging or IsUnlocked(bar) or BUI.EditMode.isOpen or bar.frame:IsMouseOver() or TooltipOn(bar) or Datatext.HoverShownFor(bar)
 	local alpha = shows and 1 or 0
 	if bar.alpha == alpha then return end
 	bar.alpha = alpha

@@ -101,6 +101,10 @@ Layout.ExtendKit(function(kit, window)
 		return window:Paint(glyph, role)
 	end
 
+	function kit.SharpIcon(parent, name, role)
+		return window:Paint(Widget.SharpIcon(parent, name), role)
+	end
+
 	function kit.Disc(parent, size, role, layer, subLayer)
 		local disc = parent:CreateTexture(nil, layer or 'ARTWORK', nil, subLayer or 0)
 		disc:SetTexture(BUILib.GetLibMedia('smoothdisc'))
@@ -567,6 +571,13 @@ Layout.ExtendKit(function(kit, window)
 
 	function kit.Slider(parent, width, spec)
 		return Slider(kit, window, parent, width, spec)
+	end
+
+	-- only the bar, what it does is up to you
+	function kit.SliderBar(parent, width, height)
+		local bar = SliderBar(kit, window, parent, { min = 0, max = 1 }, 1)
+		bar:SetSize(width, height)
+		return bar
 	end
 
 	function kit.Input(parent, width, spec)

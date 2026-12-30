@@ -395,6 +395,8 @@ local function ShowResult(profileName, note)
 end
 
 function ExportImport.LoadProfile(name, data, sections)
+	-- its undo would write into what's about to be replaced
+	BUI.EditMode.Close()
 	BUI._suppressProfileCallback = true
 	BUI.SpecProfiles.SwitchTo(name)
 	BUI._suppressProfileCallback = nil

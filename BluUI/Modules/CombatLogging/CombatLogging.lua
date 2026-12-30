@@ -90,19 +90,28 @@ local function BuildIndicator()
 	})
 end
 
+-- edit mode asks for one that hangs on something, before it was ever shown
+function CombatLogging.Place()
+	if not indicator then return end
+
+	local settings = Settings()
+	indicator:ClearAllPoints()
+	indicator:SetPoint('CENTER', settings.posX, settings.posY)
+end
+
 local function StyleIndicator()
-	local settings, text = Settings(), indicator.text
+	local text = indicator.text
 	Pixel.ApplyFont(text, 13)
 	text:SetText('LIVE')
 	indicator:SetSize(Pixel.Scale(DOT_SIZE) + Pixel.Scale(DOT_GAP) + text:GetStringWidth(), Pixel.Scale(16))
-	indicator:ClearAllPoints()
-	indicator:SetPoint('CENTER', settings.posX, settings.posY)
+	CombatLogging.Place()
 	indicator:RefreshDragState()
 end
 
 local function UpdateIndicator()
 	local settings = Settings()
-	local shown = settings.showAnchor or settings.showIndicator and C_ChatInfo.IsLoggingCombat()
+	local isPlacing = settings.showAnchor or BUI.Dragging.HasSample('combatLogging')
+	local shown = isPlacing or settings.showIndicator and C_ChatInfo.IsLoggingCombat()
 	if shown and not indicator then
 		BuildIndicator()
 		StyleIndicator()

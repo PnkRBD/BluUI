@@ -11,7 +11,9 @@ local Widget = Client.Widget
 -- same sizes as the friends and guild lists, they open right next to it
 local MENU = { width = 232, title = 28, bottom = 6 }
 local RULE = { inset = 8, gap = 4 }
-local ROW = { height = 20, pad = 10, font = 11, hint = 10, icon = 13, arrow = 8, dot = 5, sideAlpha = 0.8 }
+local ROW = { height = 20, pad = 10, font = 11, hint = 10, icon = 13, gap = 7, arrow = 8, dot = 5, sideAlpha = 0.8 }
+-- the letters and the calendar sit a bit too high on their own
+local LOWER = 1
 local LIST = { width = 208, gap = 4 }
 
 local HUNTER_TRACKING_SUBTYPE = 1
@@ -43,6 +45,10 @@ local function CreateRow(label)
 	row.hint:SetJustifyH('RIGHT')
 	row.hint:SetAlpha(ROW.sideAlpha)
 	return row
+end
+
+local function PlaceLeft(region, x)
+	region:SetPoint('LEFT', Pixel.Scale(x), -Pixel.PixelSize(LOWER))
 end
 
 local function PaintRow(row)
@@ -138,7 +144,7 @@ end
 
 local function CreateTrackingRow(label)
 	local row = CreateRow(label)
-	row.label:SetPoint('LEFT', Pixel.Scale(ROW.pad), 0)
+	PlaceLeft(row.label, ROW.pad)
 	row.arrow = row:CreateTexture(nil, 'OVERLAY')
 	row.arrow:SetTexture(LibMedia('dropdown'))
 	row.arrow:SetRotation(math.pi / 2)
@@ -157,7 +163,7 @@ local function CreateToolRow(tool)
 	row.icon:SetSize(Pixel.Scale(ROW.icon), Pixel.Scale(ROW.icon))
 	row.icon:SetPoint('LEFT', Pixel.Scale(ROW.pad), 0)
 	if tool.texture then Widget.SetGlyph(row.icon, tool.texture) end
-	row.label:SetPoint('LEFT', row.icon, 'RIGHT', Pixel.Scale(7), 0)
+	PlaceLeft(row.label, ROW.pad + ROW.icon + ROW.gap)
 	row.hint:SetPoint('RIGHT', -Pixel.Scale(ROW.pad), 0)
 	row:SetScript('OnClick', function()
 		if tool.Run then tool.Run() end
@@ -173,6 +179,7 @@ local function CreateToolRows()
 
 	-- the calendar only opens clean from a real click on its button
 	calendarRow = CreateToolRow({ label = 'Calendar', relay = function() return 'click', GameTimeFrame end })
+	PlaceLeft(calendarRow.icon, ROW.pad)
 	calendarRow.dot = calendarRow:CreateTexture(nil, 'OVERLAY')
 	calendarRow.dot:SetSize(Pixel.Scale(ROW.dot), Pixel.Scale(ROW.dot))
 	calendarRow.dot:SetPoint('RIGHT', calendarRow.hint, 'LEFT', -Pixel.Scale(6), 0)

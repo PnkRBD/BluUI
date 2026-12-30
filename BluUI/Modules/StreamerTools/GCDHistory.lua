@@ -42,6 +42,10 @@ local function Settings()
 	return BUI.GetDB().gcdHistory
 end
 
+local function IsPlacing()
+	return not Settings().locked or BUI.Dragging.HasSample('gcdHistory')
+end
+
 local function Log(what, spellID)
 	if GCDHistory.debug then print(DEBUG_PREFIX, what, spellID, C_Spell.GetSpellName(spellID)) end
 end
@@ -146,10 +150,24 @@ local function CastRoom(settings)
 	return size * settings.activeCastScale / 2 + Scale(settings.spacing) + size / 2
 end
 
+local function SlotOffset(settings, slot)
+	return Pixel.Snap(CastRoom(settings) + slot * (settings.iconSize + settings.spacing))
+end
+
+-- how far it goes to the left, to the right and how tall, with every slot full
+function GCDHistory.Reach()
+	local settings = Settings()
+	local size = Scale(settings.iconSize)
+	local tall = settings.showActiveCast and math.max(size, size * settings.activeCastScale) or size
+	local short, long = tall / 2, SlotOffset(settings, settings.maxIcons - 1) + size / 2
+	if settings.growDirection == 'RIGHT' then return short, long, tall end
+	return long, short, tall
+end
+
 -- the first slot is 0
 local function PlaceIcon(icon, slot, entry)
 	local settings = Settings()
-	local offset = Pixel.Snap(CastRoom(settings) + slot * (settings.iconSize + settings.spacing))
+	local offset = SlotOffset(settings, slot)
 	icon:SetPoint('CENTER', settings.growDirection == 'RIGHT' and offset or -offset, 0)
 	icon.picture:SetTexture(entry.texture)
 	PaintBorder(icon, entry.failed and RED or settings.borderColor)
@@ -235,8 +253,8 @@ end
 local function ShowPreview()
 	local settings = Settings()
 	Clear()
-	for index = 1, math.min(#PREVIEW_ICONS, settings.maxIcons) do
-		history[index] = { texture = PREVIEW_ICONS[index], failed = false }
+	for index = 1, settings.maxIcons do
+		history[index] = { texture = PREVIEW_ICONS[(index - 1) % #PREVIEW_ICONS + 1], failed = false }
 	end
 	DrawHistory()
 	icons[1].highlight:Show()
@@ -326,7 +344,7 @@ local CAST_EVENTS = {
 local function OnCastEvent(event, _, _, spellID)
 	Log(event, spellID)
 	-- the preview is up
-	if not Settings().locked then return end
+	if IsPlacing() then return end
 	CAST_EVENTS[event](spellID)
 end
 
@@ -354,7 +372,7 @@ local function ShowStrip()
 	local settings = Settings()
 	PlaceStrip()
 	strip:SetSize(Scale(settings.iconSize), Scale(settings.iconSize))
-	if settings.locked then DrawHistory() else ShowPreview() end
+	if IsPlacing() then ShowPreview() else DrawHistory() end
 	strip:RefreshDragState()
 	strip:SetFrameStrata(settings.locked and 'MEDIUM' or 'TOOLTIP')
 	strip:Show()
@@ -381,12 +399,16 @@ function GCDHistory.SetDebug(on)
 	GCDHistory.debug = on
 end
 
+-- the made up icons can't stay in there with your real casts
+function GCDHistory.SyncPreview()
+	if not enabled then return end
+	Clear()
+	ShowStrip()
+end
+
 function GCDHistory.SetLocked(locked)
 	Settings().locked = locked
-	if enabled then
-		Clear()
-		ShowStrip()
-	end
+	GCDHistory.SyncPreview()
 	BUI.NotifyModuleChange('gcdHistory')
 end
 

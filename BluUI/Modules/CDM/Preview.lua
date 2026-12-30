@@ -66,24 +66,33 @@ local function LayoutIcons(settings)
 			icon:SetPoint('CENTER', math.floor((width - rowWidth) / 2 + column * (width + gap)), math.floor(rowStep * (row - 1)))
 		end
 	end
-	return columnCount * (width + gap) - gap, rowCount * (height + gap) - gap
+	-- one row high like the real one, the others stick out
+	preview:SetSize(columnCount * (width + gap) - gap, height)
 end
 
-local function UpdatePreview()
-	local settings, anchor = CDM.GetSettings('buffs'), CDM.Anchors.buffs
-	local width, height = LayoutIcons(settings)
-	preview.container:SetSize(width, height)
-	preview:SetSize(Pixel.Scale(math.max(width + 20, 200)), Pixel.Scale(height + 40))
+local function PlacePreview()
+	local settings = CDM.GetSettings('buffs')
 
-	preview.isAnchored = anchor and BUI.ResolveAnchorFrame(settings.anchorFrame) and true or false
-	preview:ClearAllPoints()
+	-- edit mode brings its own box, and it has to be on top
+	local isEditing = BUI.EditMode.isOpen
+	preview:SetFrameStrata(isEditing and 'MEDIUM' or 'TOOLTIP')
+	preview:EnableMouse(not isEditing)
+	preview.title:SetShown(not isEditing)
+
+	preview.isAnchored = BUI.ResolveAnchorFrame(settings.anchorFrame) ~= nil
 	if preview.isAnchored then
-		preview:SetPoint('CENTER', anchor)
+		BUI.Anchor.ApplyPosition(preview, settings)
 		preview.title:SetText('Anchored to Frame | Right-Click to Lock')
 		return
 	end
+	preview:ClearAllPoints()
 	preview:SetPoint('CENTER', settings.centerHorizontally and 0 or settings.positionX, settings.positionY)
 	preview.title:SetText('Drag to Reposition | Right-Click to Lock')
+end
+
+local function UpdatePreview()
+	LayoutIcons(CDM.GetSettings('buffs'))
+	PlacePreview()
 end
 
 local function SavePosition()
@@ -113,9 +122,7 @@ end
 local function CreatePreview()
 	preview = CreateFrame('Frame', 'BUI_CDM_BuffsPreview', UIParent)
 	CDM.state.buffsPreview = preview
-	preview:SetFrameStrata('TOOLTIP')
 	preview:SetMovable(true)
-	preview:EnableMouse(true)
 	preview:RegisterForDrag('LeftButton')
 	preview:SetClampedToScreen(true)
 
@@ -123,10 +130,8 @@ local function CreatePreview()
 	Pixel.ApplyFont(preview.title, 11, BUI.GetGlobalFont())
 	preview.title:SetPoint('BOTTOM', preview, 'TOP', 0, Pixel.Scale(5))
 
-	preview.container = CreateFrame('Frame', nil, preview)
-	preview.container:SetPoint('CENTER')
 	preview.icons = {}
-	for index = 1, ICON_COUNT do preview.icons[index] = CreateIcon(preview.container, index) end
+	for index = 1, ICON_COUNT do preview.icons[index] = CreateIcon(preview, index) end
 
 	preview:SetScript('OnDragStart', OnDragStart)
 	preview:SetScript('OnDragStop', OnDragStop)
@@ -145,4 +150,9 @@ end
 
 function CDM.RefreshBuffsPreview()
 	if preview and preview:IsShown() then UpdatePreview() end
+end
+
+-- when it only moves, the icons don't have to be drawn again
+function CDM.PlaceBuffsPreview()
+	if preview and preview:IsShown() then PlacePreview() end
 end

@@ -6,7 +6,18 @@ local Scale = Pixel.Scale
 
 local ICON_CROP = 0.08
 
+-- in a fight nobody has everything at once, everyone is a few steps further in these. how many there are of each
+local IN_FIGHT = {
+	buffs = { 2, 3, 1, 2, 4, 1, 3 },
+	debuffs = { 0, 1, 0, 2, 0, 1, 0 },
+	bigDef = { 0, 0, 1, 0, 0, 0, 0 },
+	crowdControl = { 0, 0, 0, 0, 0, 1, 0 },
+}
+local STEPS_AHEAD, STEP_LENGTH = 2, 2.5
+
 local active = {}
+-- only there while edit mode shows them
+local fightStep
 
 local function EachSectionChild(section, Visit)
 	if section == 'party' then GroupFrames.EachPartyChild(Visit) else GroupFrames.EachRaidChild(Visit) end
@@ -40,7 +51,7 @@ local function SetExample(icon, example, auras)
 	icon.count:SetText(example.stacks)
 end
 
-local function LayoutIcons(holder, auras, examples, count)
+local function LayoutIcons(holder, auras, examples, count, skip)
 	local size, gap, rowGap = Scale(auras.size), Scale(auras.spacing), Scale(auras.rowSpacing)
 	local perRow = math.max(1, auras.perRow)
 	local growX, growY = GroupFrames.ResolveGrowth(auras.anchorPoint, auras.growDirection)
@@ -58,7 +69,7 @@ local function LayoutIcons(holder, auras, examples, count)
 			icon:SetSize(size, size)
 			icon:ClearAllPoints()
 			icon:SetPoint(corner, holder, corner, (index - 1) % perRow * stepX, math.floor((index - 1) / perRow) * stepY)
-			SetExample(icon, examples[(index - 1) % #examples + 1], auras)
+			SetExample(icon, examples[(index - 1 + skip) % #examples + 1], auras)
 		end
 	end
 end
@@ -72,23 +83,31 @@ local function CreateHolder(child, kind)
 	return holder
 end
 
--- with a count over what there is they repeat
-function GroupFrames.ShowExamples(child, kind, auras, examples, count)
+-- with a count over what there is they repeat. skip is how many of them come first for someone else
+function GroupFrames.ShowExamples(child, kind, auras, examples, count, skip)
 	local holder = child.auraSamples[kind] or CreateHolder(child, kind)
-	if #examples == 0 then return holder:Hide() end
+	if #examples == 0 or count == 0 then return holder:Hide() end
 
 	holder:ClearAllPoints()
 	holder:SetPoint(auras.anchorPoint, child, auras.relativePoint, Scale(auras.offsetX), Scale(auras.offsetY))
-	LayoutIcons(holder, auras, examples, count)
+	LayoutIcons(holder, auras, examples, count, skip or 0)
 	holder:Show()
+end
+
+local function HowMany(kind, most, member)
+	if not fightStep then return most end
+	local counts = IN_FIGHT[kind]
+	return math.min(most, counts[(fightStep + member * STEPS_AHEAD) % #counts + 1])
 end
 
 local function PaintSection(section, kind, enabled)
 	local settings = GroupFrames.GetDB()[section]
 	local auras, examples = settings[kind], GroupFrames.Examples(settings, kind)
+	local member = 0
 	EachSectionChild(section, function(child)
+		member = member + 1
 		if enabled then
-			GroupFrames.ShowExamples(child, kind, auras, examples, math.max(1, auras.max))
+			GroupFrames.ShowExamples(child, kind, auras, examples, HowMany(kind, math.max(1, auras.max), member), fightStep and member * STEPS_AHEAD)
 		elseif child.auraSamples[kind] then
 			child.auraSamples[kind]:Hide()
 		end
@@ -104,10 +123,29 @@ local function EnsureFramesShown(section)
 	end
 end
 
-function GroupFrames.PreviewAuraKind(section, kind, enabled)
+local function ShowKind(section, kind, enabled)
 	active[section .. ':' .. kind] = enabled and { section = section, kind = kind } or nil
-	if enabled then EnsureFramesShown(section) end
 	PaintSection(section, kind, enabled)
+end
+
+function GroupFrames.PreviewAuraKind(section, kind, enabled)
+	if enabled then EnsureFramesShown(section) end
+	ShowKind(section, kind, enabled)
+end
+
+-- for edit mode, only what you turned on. it shows the frames itself, or you hid them there
+function GroupFrames.PreviewPartyAuras(isShown)
+	fightStep = isShown and 0 or nil
+	local party = GroupFrames.GetDB().party
+	for _, kind in ipairs(GroupFrames.AURA_KINDS) do ShowKind('party', kind, isShown and party[kind].enabled) end
+end
+
+-- they come and go while the test fight runs
+function GroupFrames.RunPartyAuras(time)
+	local step = math.floor(time / STEP_LENGTH)
+	if step == fightStep then return end
+	fightStep = step
+	GroupFrames.ReapplyAuraPreviews()
 end
 
 function GroupFrames.IsAuraPreviewing(section, kind)

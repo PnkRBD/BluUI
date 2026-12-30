@@ -37,8 +37,7 @@ function Display.Announce(settings)
 end
 
 local function IsLive(tracker)
-	local settings = tracker.GetSettings()
-	return settings.showAnchor or (settings.enabled and tracker.IsActive())
+	return tracker.IsPlacing() or (tracker.GetSettings().enabled and tracker.IsActive())
 end
 
 local UpdateAll = BUI.Dispatcher.New(function()
@@ -131,6 +130,10 @@ function Display.NewTracker(config)
 		return not config.isActive or config.isActive()
 	end
 
+	function tracker.IsPlacing()
+		return GetSettings().showAnchor or Dragging.HasSample(key)
+	end
+
 	local function SetDragging(unlocked)
 		frame.shade:SetShown(unlocked)
 		frame.hint:SetShown(unlocked)
@@ -160,7 +163,8 @@ function Display.NewTracker(config)
 	function tracker.Refresh()
 		tracker.Style()
 		Anchor.ApplyPosition(frame, GetSettings())
-		SetDragging(GetSettings().showAnchor)
+		-- edit mode moves them with its own boxes
+		SetDragging(GetSettings().showAnchor and not BUI.EditMode.isOpen)
 		tracker.RecheckActive()
 	end
 
@@ -403,10 +407,11 @@ local function AuraBar(tracker, config)
 		PlaceSplitBar(own, settings, stacks, width, height)
 		PaintSplitBar(own, settings, stacks, true)
 
-		local sample = settings.showAnchor and math.floor(stacks * SAMPLE_SHARE) or 0
+		local placing = tracker.IsPlacing()
+		local sample = placing and math.floor(stacks * SAMPLE_SHARE) or 0
 		own.fill:SetMinMaxValues(0, stacks)
 		own.fill:SetValue(sample)
-		own.number:SetText(settings.showAnchor and sample or '')
+		own.number:SetText(placing and sample or '')
 		stamp = table.concat({
 			stacks, tostring(settings.hideWhenEmpty), settings.borderThickness, settings.barSpacing, BUI.GetGlobalTexture(),
 			settings.numberSpot, settings.numberSize, BUI.GetModuleFont(settings), BUI.GetFontOutline(),
@@ -415,9 +420,10 @@ local function AuraBar(tracker, config)
 	end
 
 	function bar.Show(settings)
-		own:SetShown(settings.showAnchor or not settings.hideWhenEmpty)
+		local placing = tracker.IsPlacing()
+		own:SetShown(placing or not settings.hideWhenEmpty)
 		local width, height = frame:GetSize()
-		Engine.SyncAuraBarDriver(driver, not settings.showAnchor, config.spells, stamp, width, height, StyleDrawn, NewDrawn, stacks)
+		Engine.SyncAuraBarDriver(driver, not placing, config.spells, stamp, width, height, StyleDrawn, NewDrawn, stacks)
 	end
 
 	function bar.Hide()
@@ -438,6 +444,7 @@ function Display.CreateTracker(config)
 	local tracker = Display.NewTracker(config)
 	local frame = tracker.frame
 	local text = frame:CreateFontString(nil, 'OVERLAY')
+	tracker.text = text
 	text:SetPoint('CENTER')
 	local aura = config.spells and AuraText(tracker, config, text)
 	local splitBar = config.maxStacks and AuraBar(tracker, config)
@@ -457,7 +464,7 @@ function Display.CreateTracker(config)
 	end
 
 	local function AnnounceNew(settings, stacks)
-		if stacks > 0 and not lastStacks then Display.Announce(settings) end
+		if stacks > 0 and not lastStacks and not tracker.IsPlacing() then Display.Announce(settings) end
 		lastStacks = stacks > 0 and stacks or nil
 	end
 
@@ -507,7 +514,7 @@ function Display.CreateTracker(config)
 	end
 
 	local function PaintOwn(settings, stacks)
-		if stacks > 0 and not lastStacks and not config.quiet then Display.Announce(settings) end
+		if stacks > 0 and not lastStacks and not config.quiet and not tracker.IsPlacing() then Display.Announce(settings) end
 		lastStacks = stacks
 
 		local asBars = #bars > 0 and settings.displayMode == 'BARS'
@@ -527,7 +534,7 @@ function Display.CreateTracker(config)
 		if not IsLive(tracker) then return Hide() end
 
 		local settings = tracker.GetSettings()
-		local placing = settings.showAnchor
+		local placing = tracker.IsPlacing()
 		local stacks = config.getStacks()
 		if settings.showOnlyInCombat and not inCombat and not placing then return Hide() end
 

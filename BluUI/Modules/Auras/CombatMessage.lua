@@ -18,7 +18,7 @@ local function Paint(entering)
 end
 
 local function OnCombat(event)
-	if not GetDB().locked then return end
+	if CombatMessage.IsPlacing() then return end
 	Paint(event == 'PLAYER_REGEN_DISABLED')
 	alert:ShowFor(GetDB().fadeTime)
 end
@@ -48,12 +48,12 @@ function CombatMessage.Refresh()
 	BUI.Events:Register('PLAYER_REGEN_DISABLED', EVENT_KEY, OnCombat)
 	BUI.Events:Register('PLAYER_REGEN_ENABLED', EVENT_KEY, OnCombat)
 
-	-- unlocked keeps one up so you can drag it
-	if db.locked then
-		alert:Stop()
-	else
+	-- keeps one up so you can drag it
+	if CombatMessage.IsPlacing() then
 		Paint(true)
 		alert:Hold()
+	else
+		alert:Stop()
 	end
 end
 

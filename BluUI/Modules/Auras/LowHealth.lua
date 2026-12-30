@@ -19,7 +19,7 @@ local function GetDB() return BUI.GetDB().auras end
 
 -- reads lowHpPosX and friends as posX
 local place = BUI.Anchor.PrefixedSettings(GetDB, 'lowHp')
-local function Place() return place end
+function LowHealth.Spot() return place end
 
 -- stays quiet while you cast something out of combat
 local function IsSuppressed()
@@ -29,13 +29,12 @@ local function IsSuppressed()
 end
 
 local function Update()
-	local db = GetDB()
-	if not db.lowHpLocked then
+	if LowHealth.IsPlacing() then
 		alert:SetAlpha(1)
 	elseif IsSuppressed() then
 		alert:SetAlpha(0)
 	else
-		alert:ShowBelow('player', db.lowHpThreshold)
+		alert:ShowBelow('player', GetDB().lowHpThreshold)
 	end
 end
 
@@ -46,7 +45,7 @@ local function Build()
 	alert = Auras.CreateTextAlert('BUI_LowHpWarning', 350, 50)
 	alert:SetFrameLevel(99)
 	BUI.Dragging.MakeAnchoredAlert(alert, {
-		settings = Place,
+		settings = LowHealth.Spot,
 		isLocked = function() return GetDB().lowHpLocked end,
 		onRightClick = function() LowHealth.SetLocked(true) end,
 	})
@@ -78,4 +77,4 @@ end
 
 Auras.Add('lowHp', LowHealth, { settings = 'auras', key = 'lowHpLocked' })
 
-BUI.Anchor.Follow('Auras.LowHp', function() return GetDB().lowHpWarning and alert end, Place)
+BUI.Anchor.Follow('Auras.LowHp', function() return GetDB().lowHpWarning and alert end, LowHealth.Spot)

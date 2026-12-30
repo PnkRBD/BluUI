@@ -25,7 +25,7 @@ local shownPower, shownMax
 local shownForm
 
 local function GetDB() return BUI.Power.GetPrimaryDB() end
-local function Spot() return Anchor.ModePos(GetDB(), not GetDB().barMode) end
+function Primary.Spot() return Anchor.ModePos(GetDB(), not GetDB().barMode) end
 
 local function BarColor(settings)
 	if settings.classColorPower then
@@ -138,13 +138,13 @@ end
 
 local function Restyle()
 	if not frame or not GetDB().enabled then return end
-	Anchor.ApplyPosition(frame, Spot())
+	Anchor.ApplyPosition(frame, Primary.Spot())
 	Style()
 end
 
 local function Build()
 	if frame then return end
-	frame = Shared.NewFrame('BUI_PowerBar', Spot, function() Primary.SetLocked(true) end)
+	frame = Shared.NewFrame('BUI_PowerBar', Primary.Spot, function() Primary.SetLocked(true) end)
 	text = frame:CreateFontString(nil, 'OVERLAY')
 	text:SetPoint('CENTER')
 	box = Shared.NewBar(frame)
@@ -227,7 +227,7 @@ end
 
 local function OnAnchorChanged()
 	local settings = GetDB()
-	local spot = Spot()
+	local spot = Primary.Spot()
 	if not settings.enabled or not Anchor.ShouldRefreshOnAnchorChange(spot) then return end
 	Anchor.ApplyPosition(frame, spot)
 	if Anchor.GetAnchorWidth(frame, settings) ~= anchorWidth then Style() end

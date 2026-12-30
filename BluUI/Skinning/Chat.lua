@@ -264,9 +264,7 @@ local function SnapToPixels()
 	chat:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', Widget.SnapX(left + settings.insetX, pixel), Widget.SnapY(bottom + settings.insetBottom, pixel))
 end
 
-local function SaveGeometry()
-	local chat = ChatFrame1
-	if chat:GetNumPoints() > 1 then return end
+function Edges.Record()
 	Edges.DropOldGaps()
 	isPlacing = true
 	SnapToPixels()
@@ -275,8 +273,38 @@ local function SaveGeometry()
 	local db = BUI.GetDB()
 	db.chatGeometry = db.chatGeometry or {}
 	RecordGeometry(db.chatGeometry)
-	FCF_SavePositionAndDimensions(chat)
+end
+
+-- the game keeps a copy too, and a mirrored panel goes along
+function Edges.Share()
+	FCF_SavePositionAndDimensions(ChatFrame1)
 	BUI.Datatext.Apply()
+end
+
+local function SaveGeometry()
+	if ChatFrame1:GetNumPoints() > 1 then return end
+	Edges.Record()
+	Edges.Share()
+end
+
+function Edges.MoveChat(left, bottom)
+	ChatFrame1:ClearAllPoints()
+	ChatFrame1:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', left, bottom)
+	Edges.Record()
+end
+
+function Edges.MovePanel(left, bottom)
+	local db, settings, _, _, width, height = BUI.GetDB(), Settings(), Edges.PanelRect()
+	db.chatGeometry = db.chatGeometry or {}
+	db.chatGeometry.gaps = BUI.Anchor.EdgeGaps(left, bottom, width, height)
+	Edges.KeepOffTheWall()
+	Edges.MoveChat(left + settings.insetX, bottom + settings.insetBottom)
+end
+
+function Edges.SetSize(side, value)
+	local left, bottom = ChatFrame1:GetLeft(), ChatFrame1:GetBottom()
+	ChatFrame1['Set' .. side](ChatFrame1, value)
+	Edges.MoveChat(left, bottom)
 end
 
 local function IsWhereSaved()
@@ -308,6 +336,13 @@ local function RestoreGeometry()
 	end
 	isPlacing = false
 end
+
+function Edges.Apply()
+	RestoreGeometry()
+	Edges.Share()
+end
+Edges.Restore = RestoreGeometry
+Skin.ChatEdges = Edges
 
 local function LiftFrame(frame, level)
 	frame:SetFrameStrata(TABS.strata)
@@ -2172,21 +2207,14 @@ do
 		PaintPreview()
 	end
 
-	local function PutChatAt(left, bottom)
-		ChatFrame1:ClearAllPoints()
-		ChatFrame1:SetPoint('BOTTOMLEFT', UIParent, 'BOTTOMLEFT', left, bottom)
-		SaveGeometry()
-	end
-
 	local function SizeSlider(label, side, low, high)
 		return {
 			label = label, min = low, max = high, step = 1,
 			get = function() return math.round(ChatFrame1['Get' .. side](ChatFrame1)) end,
 			set = function(value)
 				if InCombatLockdown() then return end
-				local left, bottom = ChatFrame1:GetLeft(), ChatFrame1:GetBottom()
-				ChatFrame1['Set' .. side](ChatFrame1, value)
-				PutChatAt(left, bottom)
+				Edges.SetSize(side, value)
+				Edges.Share()
 			end,
 		}
 	end
@@ -2204,12 +2232,10 @@ do
 			get = function() return math.round(BUI.Pixel.ToPixels(PanelBox()[edge])) end,
 			set = function(pixels)
 				if InCombatLockdown() then return end
-				local db, settings, box = BUI.GetDB(), Settings(), PanelBox()
+				local box = PanelBox()
 				box[edge] = BUI.Pixel.FromPixels(pixels)
-				db.chatGeometry = db.chatGeometry or {}
-				db.chatGeometry.gaps = BUI.Anchor.EdgeGaps(box.left, box.bottom, box.width, box.height)
-				Edges.KeepOffTheWall()
-				PutChatAt(box.left + settings.insetX, box.bottom + settings.insetBottom)
+				Edges.MovePanel(box.left, box.bottom)
+				Edges.Share()
 			end,
 		}
 	end

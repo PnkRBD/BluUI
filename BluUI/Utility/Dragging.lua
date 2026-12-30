@@ -10,6 +10,17 @@ local HINT = 'Drag to Reposition | Right-Click to Lock'
 local PRESS_SLOP = 3
 local OUT_OF_REACH = 10000
 
+local samples = {}
+
+-- edit mode wants to see it, that's not the same as you unlocking it
+function Dragging.SetSample(key, isShown)
+	samples[key] = isShown or nil
+end
+
+function Dragging.HasSample(key)
+	return samples[key] == true
+end
+
 function Dragging.GetCenterOffset(frame)
 	local parentX, parentY = UIParent:GetCenter()
 	local x, y
@@ -21,12 +32,14 @@ function Dragging.GetCenterOffset(frame)
 		x, y = frame:GetCenter()
 		if not x or not y then return 0, 0 end
 	end
-	return Scale(x - parentX), Scale(y - parentY)
+	local scale = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	return Scale(x * scale - parentX), Scale(y * scale - parentY)
 end
 
 local function CenterAt(frame, x, y)
+	local scale = frame:GetScale()
 	frame:ClearAllPoints()
-	frame:SetPoint('CENTER', UIParent, 'CENTER', x, y)
+	frame:SetPoint('CENTER', UIParent, 'CENTER', x / scale, y / scale)
 end
 
 -- with the sides locked it only goes up and down
@@ -144,8 +157,9 @@ local function SetChildrenReach(isClickThrough, ...)
 	end
 end
 
+-- edit mode has its own box on top of everything you can unlock
 local function ShowLocked(frame)
-	local isLocked = frame.dragLocked
+	local isLocked = frame.dragLocked or frame.dragHint and BUI.EditMode.isOpen
 	if not (frame.dragOptions and frame.dragOptions.skipClickThrough) then
 		frame:EnableMouse(not isLocked)
 		SetReach(frame, isLocked)

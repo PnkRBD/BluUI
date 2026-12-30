@@ -67,6 +67,17 @@ function Container.HasMember(key)
 	return settings.enabled and settings.attached[key] or false
 end
 
+-- the cast bar comes and goes, so that one always counts
+local function IsUsed(key)
+	local frame = FrameFor(key)
+	if not frame or not Container.HasMember(key) then return false end
+	return frame:IsShown() or key == 'castbar' and CastbarSettings().enabled
+end
+
+function Container.HasBars()
+	return ContainsIf(Container.GetDB().order, IsUsed)
+end
+
 Container.QueueRelayout = BUI.Dispatcher.New(function() Container.Relayout() end)
 
 local function MemberKey(frame)
@@ -108,9 +119,11 @@ function Container.PlaceMember(frame)
 	return true
 end
 
+-- nil when it's not in the stack, false when it is but keeps a width of its own
 function Container.GetMemberWidth(frame)
-	local settings = MemberKey(frame) and Container.GetDB()
-	return settings and settings.matchWidth and StackWidth(settings) or nil
+	if not MemberKey(frame) then return nil end
+	local settings = Container.GetDB()
+	return settings.matchWidth and StackWidth(settings)
 end
 
 -- the cast bar had its own setting before the others could do it
@@ -208,7 +221,7 @@ local function AnchorShift(settings)
 	return castbarSide == 'top' and growth or castbarSide == 'bottom' and -growth or 0
 end
 
-local function PlaceStack()
+function Container.PlaceStack()
 	local settings = Container.GetDB()
 	if settings.anchorFrame == '' then return PlaceFree(settings) end
 
@@ -235,7 +248,7 @@ local function OnDrop()
 	else
 		SaveFreeSpot(settings, x, y)
 	end
-	PlaceStack()
+	Container.PlaceStack()
 end
 
 -- a secure frame anchored to the stack locks it in combat
@@ -263,7 +276,7 @@ local function MeasureHeights(settings, height, placed)
 end
 
 local function VisibleWidth(settings)
-	if settings.matchWidth or (settings.matchAnchorWidth and settings.anchorFrame ~= '') then return StackWidth(settings) end
+	if settings.matchWidth then return StackWidth(settings) end
 	local width = 0
 	for key in pairs(tops) do
 		local frame = FrameFor(key)
@@ -301,7 +314,7 @@ function Container.Relayout()
 	if isLockedDown then return PlaceMembers() end
 
 	MeasureHeights(settings, height, placed)
-	PlaceStack()
+	Container.PlaceStack()
 	local width = VisibleWidth(settings)
 	stack:SetSize(math.max(width, Pixel.Scale(MIN_WIDTH)), fullHeight)
 	PlaceMembers()

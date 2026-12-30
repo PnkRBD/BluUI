@@ -64,8 +64,14 @@ function DamageMeter.SetSize(index, side, value)
 		for _, member in ipairs(rows[DamageMeter.WhereIs(rows, window)]) do member:Choice().height = value end
 		return
 	end
-	local ratio = value / choice.width
-	for _, member in ipairs(Flat(rows)) do member:Choice().width = member:Choice().width * ratio end
+	DamageMeter.Grow(index, side, value)
+end
+
+-- all of them by as much as this one
+function DamageMeter.Grow(index, side, value)
+	local window = windows[index]
+	local ratio = value / window:Choice()[side]
+	for _, member in ipairs(Flat(Rows(window))) do member:Choice()[side] = member:Choice()[side] * ratio end
 end
 
 -- a grid follows the one the slider shows. a meter that's off has no windows, only their sizes
@@ -228,7 +234,7 @@ local function PlaceBlock(rows)
 end
 
 local function ShowHandles(rows)
-	local unlocked = not Settings().locked
+	local unlocked = DamageMeter.HasHandles()
 	for number, row in ipairs(rows) do
 		for slot, window in ipairs(row) do
 			local isLast = number == #rows and slot == #row
@@ -265,18 +271,28 @@ function DamageMeter.EdgeDistance(index, edge)
 	return box.bottom, UIParent:GetHeight() - box.height
 end
 
-function DamageMeter.SetEdgeDistance(index, edge, distance)
+function DamageMeter.BlockRect(index)
+	local box = BlockBox(Rows(windows[index]))
+	return box.left, box.bottom, box.width, box.height
+end
+
+function DamageMeter.SetSpot(index, left, bottom)
 	DamageMeter.DropStretches()
 	DamageMeter.SaveSpots()
 	local rows = Rows(windows[index])
 	local box = BlockBox(rows)
-	box[edge] = distance
 	Mixin(rows[1][1]:Choice(), {
-		left = box.left,
-		top = box.bottom + box.height,
-		gaps = Anchor.EdgeGaps(box.left, box.bottom, box.width, box.height),
+		left = left,
+		top = bottom + box.height,
+		gaps = Anchor.EdgeGaps(left, bottom, box.width, box.height),
 	})
 	DamageMeter.Place()
+end
+
+function DamageMeter.SetEdgeDistance(index, edge, distance)
+	local left, bottom = DamageMeter.BlockRect(index)
+	if edge == 'left' then left = distance else bottom = distance end
+	DamageMeter.SetSpot(index, left, bottom)
 end
 
 local PlaceLater = BUI.Dispatcher.New(function()

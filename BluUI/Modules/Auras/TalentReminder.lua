@@ -35,7 +35,7 @@ local function AllowedHere()
 end
 
 local function Remind()
-	if not GetDB().locked or not AllowedHere() then return end
+	if TalentReminder.IsPlacing() or not AllowedHere() then return end
 	Paint()
 	alert:ShowFor(GetDB().duration)
 end
@@ -72,11 +72,11 @@ function TalentReminder.Refresh()
 	if db.onCountdown then Events:Register('START_PLAYER_COUNTDOWN', EVENT_KEY, Remind) end
 	if db.onInstance then Events:Register('PLAYER_ENTERING_WORLD', EVENT_KEY, OnWorld) end
 
-	if db.locked then
-		alert:Stop()
-	else
+	if TalentReminder.IsPlacing() then
 		Paint()
 		alert:Hold()
+	else
+		alert:Stop()
 	end
 end
 

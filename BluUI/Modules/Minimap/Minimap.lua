@@ -222,6 +222,16 @@ local function SetDistances(across, down)
 	Minimap.ApplyPosition()
 end
 
+-- edit mode counts right and up, no matter which wall it's at. the + 0 is for -0
+function Minimap.GetOffset()
+	local across, down = GetDistances()
+	return across * Direction(Minimap.ACROSS) + 0, down * Direction(Minimap.DOWN) + 0
+end
+
+function Minimap.SetOffset(x, y)
+	SetDistances(x * Direction(Minimap.ACROSS), y * Direction(Minimap.DOWN))
+end
+
 local function HomeOf(axis)
 	return Minimap.WallOf(axis) and Pixel.PixelSize(1) or 0
 end

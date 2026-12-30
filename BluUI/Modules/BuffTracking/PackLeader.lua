@@ -170,7 +170,7 @@ end
 
 local function Paint()
 	local settings = GetSettings()
-	local placing = settings.showAnchor
+	local placing = Display.GetTracker('packLeader').IsPlacing()
 	local phase = BeastCycle.Phase()
 	if not placing then
 		if not settings.enabled or not BeastCycle.IsTalented() then return Hide() end

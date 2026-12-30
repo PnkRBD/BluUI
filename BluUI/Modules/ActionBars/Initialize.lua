@@ -26,7 +26,6 @@ function ActionBars.Refresh()
 	-- these walk every bar, so they go after the bars exist
 	ActionBars.RefreshKeyPress()
 	ActionBars.RefreshProcGlow()
-	ActionBars.RefreshMovers()
 	ActionBars.RefreshFade()
 	ActionBars.RefreshCooldownText()
 	ActionBars.RefreshItemRank()
@@ -52,12 +51,23 @@ function ActionBars.RefreshOnly(key)
 		ActionBars[PLAIN_BARS[key]]()
 	end
 
-	ActionBars.RefreshMovers()
 	ActionBars.RefreshBarFade(key)
 	ActionBars.RefreshBarCooldownText(key)
 end
 
+local function PlaceAnchoredBars()
+	for key, bar in pairs(ActionBars.bars) do
+		if BUI.Anchor.ShouldRefreshOnAnchorChange(ActionBars.GetBarSettings(key)) then ActionBars.PositionBar(bar) end
+	end
+end
+
+-- cooldowns change their size with every buff, the bars on them have to come along
+local function FollowAnchors()
+	ActionBars.RunSecure('Follow', PlaceAnchoredBars)
+end
+
 function ActionBars.Initialize()
 	ActionBars.Refresh()
+	BUI.Anchor.RegisterCallback('ActionBars', FollowAnchors)
 	BUI.Pixel.OnScaleChange('ActionBars', ActionBars.Refresh)
 end

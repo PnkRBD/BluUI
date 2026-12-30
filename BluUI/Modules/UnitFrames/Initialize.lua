@@ -101,4 +101,5 @@ function UnitFrames.Initialize()
 		UnitFrames.Refresh()
 	end)
 	BUI.Pixel.OnScaleChange('UnitFrames', UnitFrames.Refresh)
+	BUI.Anchor.RegisterCallback('UnitFrames', UnitFrames.RefreshAnchoredFrames)
 end

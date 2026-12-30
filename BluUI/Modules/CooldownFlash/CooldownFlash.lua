@@ -47,6 +47,10 @@ local tracked = {}
 
 local function Settings() return BUI.GetDB().cooldownFlash end
 
+local function IsPlacing()
+	return Settings().showAnchor or Dragging.HasSample(KEY)
+end
+
 local function ListKey()
 	local specID = PlayerUtil.GetCurrentSpecID()
 	return specID and 'spec:' .. specID or 'class:' .. UnitClassBase('player')
@@ -158,7 +162,7 @@ local function Layout()
 	local least = Pixel.Scale(48)
 	root:SetSize(math.max(x - Pixel.Scale(6), least), math.max(height, least))
 	-- one that just left the list still has to fade out
-	root:SetShown(next(active) ~= nil or Settings().showAnchor)
+	root:SetShown(next(active) ~= nil or IsPlacing())
 end
 
 local function Release(slot)
@@ -180,7 +184,7 @@ local function AddFades(slot)
 	out:SetOrder(2)
 	out:SetSmoothing('IN')
 	slot.fade:SetScript('OnFinished', function()
-		if Settings().showAnchor then slot.enter:Play() else Release(slot) end
+		if IsPlacing() then slot.enter:Play() else Release(slot) end
 	end)
 
 	slot.enter = slot:CreateAnimationGroup()
@@ -291,9 +295,9 @@ end
 
 -- the preview stays, a running flash gets to finish
 local function SyncPreview()
-	local showAnchor, kept = Settings().showAnchor, {}
+	local isPlacing, kept = IsPlacing(), {}
 	for _, entry in ipairs(CooldownFlash.GetSpells()) do
-		if showAnchor and entry.enabled then
+		if isPlacing and entry.enabled then
 			Show(entry)
 			kept[entry.id] = true
 		end

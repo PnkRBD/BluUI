@@ -28,7 +28,7 @@ local function GetDB() return BUI.GetDB().auras end
 
 -- reads markPosX and friends as posX
 local place = BUI.Anchor.PrefixedSettings(GetDB, 'mark')
-local function Place() return place end
+function HuntersMark.Spot() return place end
 
 local function NeedsMark()
 	local db = GetDB()
@@ -40,14 +40,14 @@ local function NeedsMark()
 end
 
 local function Update()
-	window.callout:SetShown(not GetDB().markLocked or NeedsMark())
+	window.callout:SetShown(HuntersMark.IsPlacing() or NeedsMark())
 end
 
 local UpdateSoon = BUI.Dispatcher.New(Update)
 
 local function OnTarget()
 	targetDead = UnitIsDeadOrGhost('target')
-	if GetDB().markLocked then Engine.WatchMissing(window, TARGET) end
+	if not HuntersMark.IsPlacing() then Engine.WatchMissing(window, TARGET) end
 	Update()
 end
 
@@ -85,8 +85,9 @@ local function Build()
 	frame:SetFrameLevel(98)
 	frame:Hide()
 	BuildCallout()
+	frame.icon, frame.text = icon, text
 	BUI.Dragging.MakeAnchoredAlert(frame, {
-		settings = Place,
+		settings = HuntersMark.Spot,
 		isLocked = function() return GetDB().markLocked end,
 		onRightClick = function() HuntersMark.SetLocked(true) end,
 	})
@@ -149,10 +150,10 @@ function HuntersMark.Refresh()
 	BUI.Dragging.SetLocked(frame, db.markLocked)
 	WatchEvents()
 	frame:Show()
-	if not db.markLocked then Engine.StopMissing(window) end
+	if HuntersMark.IsPlacing() then Engine.StopMissing(window) end
 	OnTarget()
 end
 
 Auras.Add('markWarning', HuntersMark, { settings = 'auras', key = 'markLocked' })
 
-BUI.Anchor.Follow('Auras.Mark', function() return GetDB().markWarning and frame end, Place)
+BUI.Anchor.Follow('Auras.Mark', function() return GetDB().markWarning and frame end, HuntersMark.Spot)

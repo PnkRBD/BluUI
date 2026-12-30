@@ -145,10 +145,14 @@ local function Arrange(window, rows, number, slot, loose, count)
 	tools:Show()
 end
 
--- only while they're unlocked
+-- only while they're unlocked, and edit mode brings its own
+function DamageMeter.HasHandles()
+	return not BUI.GetDB().damageMeter.locked and not BUI.EditMode.isOpen
+end
+
 function DamageMeter.ShowTools()
 	local open = DamageMeter.OpenWindows()
-	if BUI.GetDB().damageMeter.locked then
+	if not DamageMeter.HasHandles() then
 		for _, window in ipairs(open) do
 			if window.tools then window.tools:Hide() end
 		end

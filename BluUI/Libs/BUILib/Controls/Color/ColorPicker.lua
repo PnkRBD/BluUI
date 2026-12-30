@@ -751,8 +751,8 @@ function Controls.OpenColorPicker(options)
 		return
 	end
 
+	Controls.FinishColorPicker()
 	if not picker then BuildPicker() end
-	if picker:IsShown() then picker:Finish() end
 
 	local red, green, blue = options.r, options.g, options.b
 	picker.hasOpacity = options.hasOpacity ~= false
@@ -773,6 +773,10 @@ function Controls.OpenColorPicker(options)
 	picker:Show()
 	picker:Raise()
 	picker.fade:Play()
+end
+
+function Controls.FinishColorPicker()
+	if picker and picker:IsShown() then picker:Finish() end
 end
 
 function Controls.ColorPickerIsMouseOver()

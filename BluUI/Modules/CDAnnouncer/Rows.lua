@@ -35,6 +35,10 @@ local font, outline
 
 local function Settings() return BUI.GetDB().cdAnnouncer end
 
+function Rows.IsPlacing()
+	return Settings().showAnchor or Dragging.HasSample('cdAnnouncer')
+end
+
 local function AddFade(animation, from, to, seconds, order)
 	local fade = animation:CreateAnimation('Alpha')
 	fade:SetFromAlpha(from)
@@ -230,7 +234,7 @@ end
 -- true when there's something to show for it right now
 function Row:Paint(entry, settings, isSample)
 	if not entry.enabled then return end
-	local skipsUnknown = settings.hideUnusable and not settings.showAnchor and entry.kind ~= 'item'
+	local skipsUnknown = settings.hideUnusable and not Rows.IsPlacing() and entry.kind ~= 'item'
 	if skipsUnknown and not C_SpellBook.IsSpellKnown(CDAnnouncer.ActiveID(entry)) then return end
 	local look = CDAnnouncer.Look(entry)
 	if not look then return end
@@ -282,9 +286,9 @@ end
 
 function Rows.Render()
 	local settings = Settings()
-	local isUnlocked = settings.showAnchor
+	local isPlacing = Rows.IsPlacing()
 	local isHidden = not settings.enabled or UnitIsDeadOrGhost('player')
-	if isHidden and not isUnlocked and not CDAnnouncer.isPreviewing then return HideAll() end
+	if isHidden and not isPlacing and not CDAnnouncer.isPreviewing then return HideAll() end
 
 	CheckFont(settings)
 	local spells = CDAnnouncer.GetSpells()
@@ -292,7 +296,7 @@ function Rows.Render()
 	local previous
 	for index, entry in ipairs(spells) do
 		local row = Rows.Get(index)
-		if row:Paint(entry, settings, isUnlocked and not anchorHeight) then
+		if row:Paint(entry, settings, isPlacing and not anchorHeight) then
 			local rowWidth, rowHeight = row:Fit(entry)
 			row:Place(entry, previous)
 			row:Appear()
@@ -307,7 +311,7 @@ function Rows.Render()
 		end
 	end
 	for index = #spells + 1, #rows do rows[index]:Vanish() end
-	if not anchorHeight and not isUnlocked then return root:Hide() end
+	if not anchorHeight and not isPlacing then return root:Hide() end
 
 	width = math.max(width + 8, 120)
 	stack:SetSize(width, math.max(height, 20))
@@ -325,17 +329,23 @@ local DRAG = {
 	end,
 }
 
-function Rows.Refresh()
+function Rows.Place()
 	local settings = Settings()
 	root:ClearAllPoints()
 	root:SetPoint('CENTER', UIParent, 'CENTER', settings.centerHorizontally and 0 or settings.posX, settings.posY)
-	if settings.showAnchor then
+end
+
+function Rows.Refresh()
+	Rows.Place()
+	local settings = Settings()
+	local isUnlocked = settings.showAnchor and not BUI.EditMode.isOpen
+	if isUnlocked then
 		Dragging.EnableAnchorDrag(root, DRAG)
 	else
 		Dragging.DisableAnchorDrag(root)
 	end
-	shade:SetShown(settings.showAnchor)
-	hint:SetShown(settings.showAnchor)
+	shade:SetShown(isUnlocked)
+	hint:SetShown(isUnlocked)
 
 	local growth = GROWTH[settings.growth]
 	stack:ClearAllPoints()

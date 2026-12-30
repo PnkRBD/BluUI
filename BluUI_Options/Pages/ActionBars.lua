@@ -243,12 +243,9 @@ local function ControlBoard(ui, parent, width, db)
 		{ title = 'Lock buttons', options = { Option(db, 'Pick-up key', 'pickupKey', { entries = PICKUP_KEYS }) } },
 		Toggle(db, nil, 'lockButtons'),
 	}, Apply)
-	board:AddTools('Unlock bars', 'Drag handles on every bar. Bars snap to each other and the screen edges, hold Shift to drag freely', {
-		{ title = 'Moving bars', options = {
-			Toggle(db, 'Snap while dragging', 'snapBars'),
-			Option(db, 'Snap gap in pixels', 'snapGap', { min = 0, max = 12, step = 1 }),
-		} },
-		{ get = ActionBars.MoversUnlocked, set = ActionBars.SetMoversUnlocked },
+	board:AddTools('Edit mode', 'Move, size and attach everything on your screen. Also /edit', {
+		{ title = 'Edit mode', options = { Option(BUI.GetDB().editMode, 'Snap gap in pixels', 'gap', { min = 0, max = 12, step = 1 }) } },
+		{ text = 'Open', onClick = Kit.OpenEditMode },
 	})
 	return board
 end
@@ -261,7 +258,7 @@ local function BarTools(key, db, bar)
 	local tools = {
 		BUI.PositionTool(db, { selfTag = bar.selfTag }),
 		{ title = bar.title, options = options },
-		Kit.Eye('Unlock to drag it', function() return ActionBars.BarUnlocked(key) end, function(value) ActionBars.SetBarUnlocked(key, value) end),
+		Kit.MoveTool('actionBar.' .. key),
 		Toggle(db, nil, 'enabled'),
 	}
 	if bar.scaleOnly then
@@ -649,9 +646,7 @@ BUI.PageEngine.RegisterPage('actionbars', {
 					icon = 'enable', tooltip = 'Turn the action bars module on or off, needs a reload', get = IsOn,
 					set = function(value) BUI.ModulesPage.ConfirmReload('actionBars', value, Repaint) end,
 				},
-				Kit.Eye('Unlock to drag it', function() return enabled and ActionBars.MoversUnlocked() end, function(value)
-					if enabled then ActionBars.SetMoversUnlocked(value) end
-				end),
+				enabled and Kit.MoveTool() or nil,
 			},
 			preview = enabled and { height = PREVIEW.height, build = BuildPreview } or nil,
 			rail = { groups = RailGroups(), selected = selected },
@@ -670,7 +665,6 @@ BUI.PageEngine.RegisterPage('actionbars', {
 		end
 		-- the search box jumps to a bar with this
 		pageFrame._selectModule = function(id) rail:Select(id) end
-		ActionBars.OnMoversChanged('ActionBarsPage', Repaint)
 		RefreshPreview()
 	end,
 })

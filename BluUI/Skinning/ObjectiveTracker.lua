@@ -449,12 +449,28 @@ function Placement.Spot()
 	return Placement.Position() or Placement.Measure()
 end
 
-function Placement.Nudge(axis, offset)
-	local position = Placement.Position() or Placement.SaveSpot()
-	position[axis] = offset
+function Placement.PlaceBoth()
 	Placement.Apply()
 	if IsListChosen() and List.panel then List.Place() end
 end
+
+function Placement.Nudge(axis, offset)
+	local position = Placement.Position() or Placement.SaveSpot()
+	position[axis] = offset
+	Placement.PlaceBoth()
+end
+
+function Tracker.SetSpot(x, y)
+	local position = Placement.Position() or Placement.SaveSpot()
+	position.x, position.y = x, y
+	Placement.PlaceBoth()
+end
+
+function Tracker.ForgetSpot()
+	Settings().listPosition = nil
+	Placement.PlaceBoth()
+end
+Tracker.Spot, Tracker.Place = Placement.Spot, Placement.PlaceBoth
 
 function Placement.StopDrag(handle)
 	handle:SetScript('OnUpdate', nil)

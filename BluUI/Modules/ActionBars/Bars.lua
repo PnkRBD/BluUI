@@ -77,8 +77,7 @@ function ActionBars.LayoutBar(bar, shownCount)
 	end
 
 	-- an empty bar keeps its full size so there's something to drag
-	bar.empty = shownCount == 0
-	SizeHeader(bar.header, bar.empty and wantedCount or shownCount, perRow, width, height, spacing)
+	SizeHeader(bar.header, shownCount == 0 and wantedCount or shownCount, perRow, width, height, spacing)
 	Pixel.SetScale(bar.header, barSettings.scale / 100)
 end
 
@@ -96,9 +95,16 @@ function ActionBars.SetBarActive(bar, active)
 	bar.header:Hide()
 end
 
-function ActionBars.ForceBarShown(bar)
-	if bar.visibility then UnregisterStateDriver(bar.header, 'visibility') end
-	bar.header:Show()
+-- the edit mode shows them all, stances or not
+function ActionBars.SetBarForced(bar, isForced)
+	bar.forcedShown = isForced
+	if isForced then
+		if bar.visibility then UnregisterStateDriver(bar.header, 'visibility') end
+		bar.header:Show()
+	elseif bar.visibility then
+		ActionBars.SetBarActive(bar, ActionBars.GetBarSettings(bar.key).enabled)
+	end
+	ActionBars.RefreshBarFade(bar.key)
 end
 
 local function RefreshOneBar(barIndex)

@@ -116,16 +116,6 @@ function BUI:OnNewProfile(_, db)
 	BUI.ExportImport.ApplyDefaultProfile(db.profile)
 end
 
-function BUI:OnProfileChanged(event)
-	if BUI._suppressProfileCallback then return end
-	if event == 'OnProfileReset' then BUI.ExportImport.ApplyDefaultProfile(BUI.db.profile) end
-
-	BUI.MigrateProfile(BUI.db.profile)
-	BUI.Skinning.SeedSkinStates()
-	BUI.PageEngine.RebuildAllPages()
-	BUI.ExportImport.RefreshAllModules()
-end
-
 local LOCKED_MOVERS = {
 	'combatTimer', 'combatRes', 'combatMessage', 'secondaryStats', 'keystoneReminder', 'privateWarning',
 	'durabilityWarning', 'talentReminder', 'auras', 'gcdHistory', 'markers',
@@ -139,6 +129,19 @@ local function ClosePreviews(profile)
 	for _, key in ipairs(LOCKED_MOVERS) do profile[key].locked = true end
 	profile.auras.lowHpLocked = true
 	profile.auras.markLocked = true
+end
+
+function BUI:OnProfileChanged(event)
+	-- its undo holds on to tables of the profile you just left
+	BUI.EditMode.Close()
+	if BUI._suppressProfileCallback then return end
+	if event == 'OnProfileReset' then BUI.ExportImport.ApplyDefaultProfile(BUI.db.profile) end
+
+	BUI.MigrateProfile(BUI.db.profile)
+	ClosePreviews(BUI.db.profile)
+	BUI.Skinning.SeedSkinStates()
+	BUI.PageEngine.RebuildAllPages()
+	BUI.ExportImport.RefreshAllModules()
 end
 
 local function OpenSavedSettings()

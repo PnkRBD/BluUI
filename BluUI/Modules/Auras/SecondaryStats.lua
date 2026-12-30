@@ -187,8 +187,7 @@ local function Style()
 end
 
 local function Update()
-	local db = GetDB()
-	local wanted = not db.locked or not db.combatOnly or inCombat
+	local wanted = inCombat or not GetDB().combatOnly or SecondaryStats.IsPlacing()
 	holder:SetShown(wanted and shown > 0 and not BUI.Visibility.InPetBattle())
 	Paint()
 end

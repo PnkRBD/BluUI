@@ -6,6 +6,8 @@ local Pixel = BUI.Pixel
 local PrivateWarning = {}
 Auras.PrivateWarning = PrivateWarning
 
+local SAMPLE = 'Private raid warning'
+
 local holder
 
 local function GetDB() return BUI.GetDB().privateWarning end
@@ -23,11 +25,16 @@ local function Build()
 	holder.sample = holder:CreateFontString(nil, 'OVERLAY')
 	Pixel.ApplyFont(holder.sample, 22, BUI.BUILibClient.Font, 'OUTLINE')
 	holder.sample:SetPoint('TOP', 0, -Pixel.Scale(8))
-	holder.sample:SetText('Private raid warning')
+	holder.sample:SetText(SAMPLE)
 	BUI.Dragging.MakeAnchoredAlert(holder, {
 		settings = GetDB,
 		onRightClick = function() PrivateWarning.SetLocked(true) end,
 	})
+end
+
+-- without a text it's the usual one again
+function PrivateWarning.SetSample(text)
+	holder.sample:SetText(text or SAMPLE)
 end
 
 function PrivateWarning.Disable()
@@ -42,11 +49,13 @@ function PrivateWarning.Refresh()
 
 	Build()
 	holder:Show()
-	BUI.Anchor.ApplyPosition(holder, db)
 	holder:SetScale(db.scale / 100)
+	BUI.Anchor.ApplyPosition(holder, db)
 	MoveTo(holder)
 	BUI.Dragging.SetLocked(holder, db.locked)
-	holder.sample:SetShown(not db.locked)
+	holder.sample:SetShown(PrivateWarning.IsPlacing())
 end
 
 Auras.Add('privateWarning', PrivateWarning, { settings = 'privateWarning' })
+
+BUI.Anchor.Follow('PrivateWarning', function() return GetDB().enabled and holder end, GetDB)

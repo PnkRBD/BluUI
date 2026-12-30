@@ -85,7 +85,7 @@ local function Refresh()
 	local db = GetDB()
 	if not db.enabled then return end
 	local active
-	if db.locked then active = ReadCharges() else active = ReadPreview() end
+	if CombatRes.IsPlacing() then active = ReadPreview() else active = ReadCharges() end
 
 	if active or IsInInstance() then
 		Events:Register('SPELL_UPDATE_CHARGES', EVENT_KEY, Update)

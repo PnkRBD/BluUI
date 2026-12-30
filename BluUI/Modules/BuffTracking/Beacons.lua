@@ -43,6 +43,7 @@ local function CreateReminder(beacon)
 	local window = Engine.NewMissingWindow(frame, beacon.spell, 'HELPFUL|PLAYER')
 	window:SetPoint('CENTER')
 	local text = window.callout:CreateFontString(nil, 'OVERLAY')
+	tracker.text = text
 	text:SetPoint('CENTER')
 
 	local function IsOn()
@@ -61,7 +62,7 @@ local function CreateReminder(beacon)
 
 	function tracker.Update()
 		local settings = tracker.GetSettings()
-		local placing = settings.showAnchor
+		local placing = tracker.IsPlacing()
 		local watching = not placing and IsOn() and IsWanted(settings)
 		frame:SetShown(placing or watching)
 		-- the beacon can be on anyone, so the whole group gets watched

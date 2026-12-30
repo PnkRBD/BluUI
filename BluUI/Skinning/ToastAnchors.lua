@@ -67,29 +67,36 @@ local function RestorePoints(entry)
 	for _, point in ipairs(entry.points) do frame:SetPoint(unpack(point)) end
 end
 
-local function PlaceAnchor(entry)
-	local anchor, saved = entry.anchor, Saved(entry)
-	local x, y
-	if saved.positioned then
-		x, y = saved.posX, saved.posY
-	elseif entry.followFrame then
-		x, y = ScreenOffset(entry.target, EntryPoint(entry))
+local function SpotOf(entry)
+	local saved = Saved(entry)
+	if saved.positioned then return saved.posX, saved.posY end
+	if entry.followFrame then
+		local x, y = ScreenOffset(entry.target, EntryPoint(entry))
+		if x then return x, y end
 	end
+	return 0, entry.defaultY + (HEIGHT - UIParent:GetHeight()) / 2
+end
 
-	anchor:ClearAllPoints()
-	if x or saved.positioned then
-		anchor:SetPoint('CENTER', UIParent, 'CENTER', x, y)
-	else
-		anchor:SetPoint('BOTTOM', UIParent, 'BOTTOM', 0, entry.defaultY)
-	end
+local function PlaceAnchor(entry)
+	entry.anchor:ClearAllPoints()
+	entry.anchor:SetPoint('CENTER', UIParent, 'CENTER', SpotOf(entry))
+end
+
+local function IsOurs(entry)
+	return entry.pinned or Saved(entry).positioned
+end
+
+local function LetGo(entry)
+	if not entry.isMoved then return end
+	entry.isMoved = false
+	RestorePoints(entry)
 end
 
 local function PlaceFrame(entry)
-	if not entry.pinned and not Saved(entry).positioned then return end
-
 	local frame, anchor = entry.target, entry.anchor
-	if InCombatLockdown() and frame:IsProtected() then return end
+	if not IsOurs(entry) or InCombatLockdown() and frame:IsProtected() then return end
 
+	entry.isMoved = true
 	if entry.apply then
 		entry.apply(frame, anchor)
 		return
@@ -99,34 +106,32 @@ local function PlaceFrame(entry)
 	frame:SetPoint(point, anchor, point, 0, 0)
 end
 
+-- let go first, the anchor may go where blizzard has it
 local function Place(entry)
+	if not IsOurs(entry) then LetGo(entry) end
 	PlaceAnchor(entry)
 	PlaceFrame(entry)
 end
 
-local function SaveDrag(entry)
-	local anchor, saved = entry.anchor, Saved(entry)
-	anchor:StopMovingOrSizing()
-	saved.posX, saved.posY = ScreenOffset(anchor, 'CENTER')
-	saved.positioned = true
+local function MoveTo(entry, x, y)
+	local saved = Saved(entry)
+	saved.posX, saved.posY, saved.positioned = x, y, true
 	Place(entry)
+end
+
+local function SaveDrag(entry)
+	entry.anchor:StopMovingOrSizing()
+	MoveTo(entry, ScreenOffset(entry.anchor, 'CENTER'))
 end
 
 local function Reset(entry)
 	Saved(entry).positioned = false
-	if not entry.pinned then RestorePoints(entry) end
 	Place(entry)
 end
 
 local function Center(entry)
-	local saved = Saved(entry)
-	if not saved.positioned then
-		local _, y = ScreenOffset(entry.anchor, 'CENTER')
-		saved.posY = y
-	end
-	saved.posX = 0
-	saved.positioned = true
-	Place(entry)
+	local _, y = SpotOf(entry)
+	MoveTo(entry, 0, y)
 end
 
 local function Lock(entry)
@@ -290,18 +295,49 @@ function ToastAnchors.Register(entry)
 	table.insert(order, entry)
 end
 
+local function ShowSample(entry, isShown)
+	if isShown then PlaceAnchor(entry) end
+	entry.anchor:SetShown(isShown)
+	if not entry.sampleFrame then Sample(entry) end
+	entry.sampleFrame:SetShown(isShown)
+end
+
 function ToastAnchors.SetUnlocked(key, value)
 	local entry = entries[key]
 	local anchor = entry.anchor
 	if not anchor then return end
 
 	entry.unlocked = value
-	if value then PlaceAnchor(entry) end
 	anchor:SetFrameStrata(value and 'TOOLTIP' or 'HIGH')
 	anchor:EnableMouse(value)
-	anchor:SetShown(value)
-	if not entry.sampleFrame then Sample(entry) end
-	entry.sampleFrame:SetShown(value)
+	ShowSample(entry, value)
+end
+
+-- edit mode has a box of its own around it, so no buttons under this one
+function ToastAnchors.SetSample(key, isShown)
+	ToastAnchors.SetUnlocked(key, false)
+	entries[key].caption:SetShown(not isShown)
+	if isShown then ShowSample(entries[key], true) end
+end
+
+function ToastAnchors.SampleFrame(key)
+	return entries[key].sampleFrame
+end
+
+function ToastAnchors.IsInstalled(key)
+	return entries[key].anchor ~= nil
+end
+
+function ToastAnchors.Spot(key)
+	return SpotOf(entries[key])
+end
+
+function ToastAnchors.MoveTo(key, x, y)
+	MoveTo(entries[key], x, y)
+end
+
+function ToastAnchors.Reset(key)
+	Reset(entries[key])
 end
 
 function ToastAnchors.IsUnlocked(key)
@@ -310,7 +346,7 @@ end
 
 function ToastAnchors.Places(frame)
 	for _, entry in ipairs(order) do
-		if entry.target == frame and (entry.pinned or Saved(entry).positioned) then return true end
+		if entry.target == frame and IsOurs(entry) then return true end
 	end
 	return false
 end

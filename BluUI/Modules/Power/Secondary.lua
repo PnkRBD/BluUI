@@ -195,13 +195,13 @@ function Secondary.GetBarColor(resource)
 	return Secondary.GetResourceColor(resource)
 end
 
-local function IsNumber(resource)
+function Secondary.IsNumber(resource)
 	if resource.mode == 'bar' then return not Setting(resource, 'BarMode') end
 	return Setting(resource, 'NumberOnly')
 end
 
-local function Spot()
-	return Anchor.ModePos(GetDB(), active and IsNumber(active))
+function Secondary.Spot()
+	return Anchor.ModePos(GetDB(), active and Secondary.IsNumber(active))
 end
 
 -- looking at it on the settings page without being in the right spec or form
@@ -295,7 +295,7 @@ end
 
 local function UpdatePoints()
 	local points, max = ReadPoints(active)
-	if IsNumber(active) then
+	if Secondary.IsNumber(active) then
 		ShowPart()
 		text:Show()
 		return ShowCount(points, max, Setting(active, 'ShowMax'))
@@ -350,7 +350,7 @@ end
 
 local function UpdateBar()
 	local value, known, percent = ReadBar()
-	local isNumber = IsNumber(active)
+	local isNumber = Secondary.IsNumber(active)
 	ShowPart(nil, not isNumber)
 	text:SetShown(isNumber)
 	ShowBarValue(isNumber and text or wideBar.value, value, known, percent)
@@ -511,7 +511,7 @@ end
 
 Style = function()
 	if not active then return end
-	local isNumber, isPoints = IsNumber(active), active.mode == 'point'
+	local isNumber, isPoints = Secondary.IsNumber(active), active.mode == 'point'
 	anchorWidth = Anchor.GetAnchorWidth(frame, GetDB())
 	fillAlpha = Shared.FillAlpha(GetDB())
 	shownPower = nil
@@ -528,20 +528,20 @@ Style = function()
 	StyleLayers()
 
 	if IsStacked() then return frame:SetSize(width, isNumber and NumberSize() or height) end
-	-- free ones are a bit bigger so they're easier to grab
-	local padding = Shared.IsAnchored(GetDB(), isNumber) and 0 or 20
+	-- free numbers are a bit bigger so they're easier to grab
+	local padding = isNumber and not Shared.IsAnchored(GetDB(), true) and 20 or 0
 	frame:SetSize(width + padding, height + padding)
 end
 
 local function Restyle()
 	if not frame or not GetDB().enabled then return end
-	Anchor.ApplyPosition(frame, Spot())
+	Anchor.ApplyPosition(frame, Secondary.Spot())
 	Style()
 end
 
 local function Build()
 	if frame then return end
-	frame = Shared.NewFrame('BUI_SecondaryPower', Spot, function() Secondary.SetLocked(true) end)
+	frame = Shared.NewFrame('BUI_SecondaryPower', Secondary.Spot, function() Secondary.SetLocked(true) end)
 	frame:SetFrameStrata('LOW')
 	text = Shared.NewText(frame, 100)
 end
@@ -615,7 +615,7 @@ end
 
 local function OnAnchorChanged()
 	local settings = GetDB()
-	local spot = Spot()
+	local spot = Secondary.Spot()
 	if not frame or not settings.enabled or not Anchor.ShouldRefreshOnAnchorChange(spot) then return end
 	Anchor.ApplyPosition(frame, spot)
 	if Anchor.GetAnchorWidth(frame, settings) ~= anchorWidth then Style() end

@@ -358,6 +358,8 @@ local function ApplySettings()
 	UpdateAll()
 end
 
+Skin.ExperienceBar = { Settings = Settings, Place = PlaceFrame, Refresh = ApplySettings }
+
 local function OnEnter()
 	local settings = Settings()
 	for _, bar in ipairs(bars) do SetThickness(bar, settings.hoverHeight) end

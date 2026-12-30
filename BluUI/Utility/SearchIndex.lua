@@ -257,7 +257,7 @@ local ENTRIES = {
 	{ label = 'Cast animation', page = 'actionbars', sidebar = 'general', panel = 'Buttons', keywords = 'cast animation sweep burst assisted combat' },
 	{ label = 'Keybind mode', page = 'actionbars', sidebar = 'general', panel = 'Keybinds and moving', keywords = 'keybind mode bind hover key' },
 	{ label = 'Lock buttons', page = 'actionbars', sidebar = 'general', panel = 'Keybinds and moving', keywords = 'action bar lock pick up key shift' },
-	{ label = 'Unlock bars', page = 'actionbars', sidebar = 'general', panel = 'Keybinds and moving', keywords = 'action bar move drag snap' },
+	{ label = 'Edit mode', page = 'actionbars', sidebar = 'general', panel = 'Keybinds and moving', keywords = 'action bar unlock move drag snap gap edit mode' },
 	{ label = 'Bar 1', page = 'actionbars', sidebar = 'bar1', panel = 'Bar 1', keywords = 'action bar position anchor center fill strata enable' },
 	{ label = 'Buttons', page = 'actionbars', sidebar = 'bar1', panel = 'Bar 1', keywords = 'action bar buttons count per row size height spacing scale' },
 	{ label = 'Mouseover fade', page = 'actionbars', sidebar = 'bar1', panel = 'Bar 1', keywords = 'action bar fade mouseover opacity' },

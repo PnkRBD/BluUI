@@ -27,6 +27,7 @@ end
 local function PlaceFree(anchor, x, y)
 	local pixel = Pixel.PixelSize(1)
 	local centerX, centerY = UIParent:GetCenter()
+	anchor._anchorTarget = nil
 	local halfWidth, halfHeight = anchor._layoutW / 2, anchor._layoutH / 2
 	local left = Widget.SnapX(centerX + x - halfWidth, pixel) - centerX
 	local top = Widget.SnapY(centerY + y + halfHeight, pixel) - centerY

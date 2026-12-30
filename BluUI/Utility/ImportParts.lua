@@ -93,6 +93,7 @@ local PARTS = {
 		{ key = 'paladinBeaconOfFaith', name = 'Paladin Beacon of Faith' },
 	}},
 	{ name = 'Layout', sections = {
+		{ key = 'editMode', name = 'Edit Mode' },
 		{ key = 'framePositions', name = 'Frame Positions' },
 		{ key = 'moveFrames', name = 'Moved Blizzard Frames' },
 		{ key = 'alerts', name = 'Alert Position' },
