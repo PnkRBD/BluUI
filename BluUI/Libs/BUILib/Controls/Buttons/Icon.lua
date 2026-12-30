@@ -4,6 +4,7 @@ local Theme = BUILib.Theme
 local Widget = BUILib.Widget
 
 local IDLE_COLOR = { 0.7, 0.7, 0.72 }
+local SHARP = { alpha = 0.9, shade = 0.1 }
 
 -- close goes red under the mouse, clear only goes white
 local PRESETS = {
@@ -65,4 +66,19 @@ function Controls.Icon(parent, options)
 	if options.onClick then button:SetCallback(options.onClick) end
 	ShowIdle()
 	return Widget.Wrap(button)
+end
+
+function Controls.SharpButton(parent, name, size, tooltip, onClick)
+	local button = CreateFrame('Button', nil, parent)
+	button:SetSize(size, size)
+	local icon = Widget.SharpIcon(button, name)
+	icon:SetPoint('CENTER')
+	icon:SetAlpha(SHARP.alpha)
+	local shade = button:CreateTexture(nil, 'HIGHLIGHT')
+	shade:SetColorTexture(1, 1, 1, SHARP.shade)
+	shade:SetAllPoints()
+	button:SetScript('OnClick', function() onClick() end)
+	button:SetScript('OnEnter', function() Widget.ShowTip(button, tooltip) end)
+	button:SetScript('OnLeave', Widget.HideTip)
+	return button
 end

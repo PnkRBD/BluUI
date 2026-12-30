@@ -183,6 +183,24 @@ function Widget.HairlineWidth(region, pixels)
 	Widget.KeepHairline(region, SetPixelWidth)
 end
 
+-- one dot in the picture is one on the screen, a picture the game has to shrink turns to mush
+function Widget.SharpPicture(parent, path, side, layer)
+	local picture = parent:CreateTexture(nil, layer or 'ARTWORK')
+	-- Pixel.lua turns snapping off for everything else
+	picture.pixelSnapKept = true
+	picture:SetTexture(path)
+	Widget.KeepHairline(picture, function(_, pixel)
+		local size = side * pixel * math.max(1, math.round(1 / pixel))
+		picture:SetSize(size, size)
+	end)
+	return picture
+end
+
+-- all of them are 32 by 32 with the icon in the middle, drawn at the size you see it
+function Widget.SharpIcon(parent, name, layer)
+	return Widget.SharpPicture(parent, BUILib.GetLibMedia([[sharp\]] .. name), 32, layer)
+end
+
 local boxBackdrops = {}
 local edgeBackdrops = {}
 

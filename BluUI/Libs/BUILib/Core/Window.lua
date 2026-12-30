@@ -6,6 +6,8 @@ local Widget = BUILib.Widget
 local MAX_WIDTH, MAX_HEIGHT = 1700, 1100
 local GRIP = { size = 14, inset = 3, restTone = 0.85, restAlpha = 0.55 }
 local ACCENT_EDGE_TONE = 0.45
+local BAND = { shade = 0.03, alpha = 0.93, line = 0.16 }
+Layout.BAND = BAND
 
 local BORDER_SIDES = {
 	{ 'TOPLEFT', 'TOPRIGHT', 'SetHeight' },
@@ -62,6 +64,41 @@ function Layout.FrameChrome(window, frame)
 	Widget.PixelPoint(background, 'TOPLEFT', nil, nil, 1, -1)
 	Widget.PixelPoint(background, 'BOTTOMRIGHT', nil, nil, -1, 1)
 	window:Paint(background, 'page')
+end
+
+-- the game can't fade both ends of one texture, so it's three
+local function FadedStrip(frame, layer, fade, shade, alpha)
+	local clear, full = CreateColor(shade, shade, shade, 0), CreateColor(shade, shade, shade, alpha)
+	local middle, left, right = frame:CreateTexture(nil, layer), frame:CreateTexture(nil, layer), frame:CreateTexture(nil, layer)
+	middle:SetColorTexture(shade, shade, shade, alpha)
+	for _, side in ipairs({ left, right }) do
+		side:SetColorTexture(1, 1, 1)
+		side:SetWidth(fade)
+	end
+	left:SetPoint('TOPRIGHT', middle, 'TOPLEFT')
+	left:SetPoint('BOTTOMRIGHT', middle, 'BOTTOMLEFT')
+	left:SetGradient('HORIZONTAL', clear, full)
+	right:SetPoint('TOPLEFT', middle, 'TOPRIGHT')
+	right:SetPoint('BOTTOMLEFT', middle, 'BOTTOMRIGHT')
+	right:SetGradient('HORIZONTAL', full, clear)
+	return middle
+end
+
+-- dark, gone at both ends, thin line under it. the ends hang outside the frame
+function Layout.FadedBand(frame, fade)
+	FadedStrip(frame, 'BACKGROUND', fade, BAND.shade, BAND.alpha):SetAllPoints()
+	local line = FadedStrip(frame, 'BORDER', fade, 1, BAND.line)
+	line:SetPoint('BOTTOMLEFT')
+	line:SetPoint('BOTTOMRIGHT')
+	Widget.HairlineHeight(line)
+end
+
+function Layout.BandSplit(band, height)
+	local split = band:CreateTexture(nil, 'ARTWORK')
+	split:SetColorTexture(1, 1, 1, BAND.line)
+	split:SetHeight(height)
+	Widget.HairlineWidth(split)
+	return split
 end
 
 local Window = {}
