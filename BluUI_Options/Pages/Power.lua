@@ -388,6 +388,8 @@ local function AddSecondaryNumber(board, db, config, look, source, Apply)
 	local cog = { look, LayerOption(db, 'textStrata'), Toggle(db, 'Class color', 'useClassColor', { tip = 'The color of your class resource' }) }
 	if config.id == 'stagger' then
 		tAppendAll(cog, StaggerOptions(db))
+	elseif config.power == PowerType.Mana then
+		table.insert(cog, Inverse(db, 'Percent sign', prefix .. 'HidePercentSign'))
 	elseif config.mode == 'bar' then
 		table.insert(cog, Toggle(db, 'Show the percent', prefix .. 'ShowPercent'))
 	else
@@ -468,6 +470,8 @@ local function ResourceTextOptions(db, config)
 	local prefix = config.prefix
 	if config.mode == 'point' then return { Toggle(db, 'Show the maximum', 'barShowMax') } end
 	if config.id == 'stagger' then return StaggerOptions(db) end
+	-- mana is always a percent
+	if config.power == PowerType.Mana then return { Inverse(db, 'Percent sign', prefix .. 'HidePercentSign') } end
 	return {
 		Toggle(db, 'Show the percent', prefix .. 'ShowPercent'),
 		Inverse(db, 'Percent sign', prefix .. 'HidePercentSign', { disabled = function() return not db[prefix .. 'ShowPercent'] end }),
@@ -498,10 +502,7 @@ local function SecondaryGroups(ui, parent, width, page)
 
 	local config = Secondary.GetActiveConfig() or Secondary.GetConfigsForClass()[1]
 	editConfig = config
-	local source = SourceOption(db, SecondaryAutoName, function()
-		if db.source == PowerType.Mana then db.overrideShowPercent = true end
-		Kit.RebuildPane(page)
-	end)
+	local source = SourceOption(db, SecondaryAutoName, function() Kit.RebuildPane(page) end)
 	local board = Kit.Board(ui, parent, width, MemberName('secondary'))
 	if not config then
 		board:AddTools('Bar', 'Your class has nothing of its own for this one', { source, Toggle(db, nil, 'enabled') }, Apply)
@@ -706,7 +707,7 @@ local function BarValue(db, config)
 	value, max = KnownValue(value, max)
 	percent = SafeNum(percent) or value / max * 100
 	local amount = db[prefix .. 'ShowValue'] and AbbreviateNumbers(value) or nil
-	if not db[prefix .. 'ShowPercent'] then return percent, amount end
+	if not db[prefix .. 'ShowPercent'] and config.power ~= PowerType.Mana then return percent, amount end
 
 	local share = math.round(percent) .. (db[prefix .. 'HidePercentSign'] and '' or '%')
 	if config.id == 'stagger' and amount then return percent, ('%s (%s)'):format(amount, share) end

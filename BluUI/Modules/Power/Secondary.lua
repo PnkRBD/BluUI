@@ -355,7 +355,8 @@ end
 local function ShowBarValue(label, value, known, percent)
 	local showsValue = Setting(active, 'ShowValue')
 	local percentFormat = Setting(active, 'HidePercentSign') and '%.0f' or '%.0f%%'
-	if Setting(active, 'ShowPercent') then
+	-- mana is a percent, never the amount, the same as on the main bar
+	if Setting(active, 'ShowPercent') or active.power == PowerType.Mana then
 		if active.id ~= 'stagger' or not showsValue then return label:SetFormattedText(percentFormat, percent) end
 		return label:SetFormattedText('%d (' .. percentFormat .. ')', known, percent)
 	end
