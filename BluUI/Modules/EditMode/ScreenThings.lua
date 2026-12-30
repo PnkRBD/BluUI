@@ -245,7 +245,7 @@ local function MeterKnobs(index, hasChatLook)
 	})
 end
 
--- linked ones are one box. the ones that follow the chat have its size too
+-- linked ones are one box. the ones that follow the chat have its size too, a mirrored one stops mirroring when you move it
 EditMode.AddEach(function() return #DamageMeter.windows end, function(index)
 	local ownSizes, noSizes = { MeterSize(index, 'Width', 'width'), MeterSize(index, 'Height', 'height') }, {}
 	local ownLook, chatLook = MeterKnobs(index, false), MeterKnobs(index, true)
@@ -259,7 +259,7 @@ EditMode.AddEach(function() return #DamageMeter.windows end, function(index)
 			local window = DamageMeter.windows[index]
 			self.sizes = window.fitted and noSizes or ownSizes
 			self.knobs = DamageMeter.HasChatLook(index) and chatLook or ownLook
-			return BUI.IsModuleEnabled('damageMeter') and window:IsOpen() and not window.mirrored and DamageMeter.LeadsBlock(window)
+			return BUI.IsModuleEnabled('damageMeter') and window:IsOpen() and DamageMeter.LeadsBlock(window)
 		end,
 		Frame = function() return DamageMeter.windows[index].frame end,
 		Rect = function() return DamageMeter.BlockRect(index) end,

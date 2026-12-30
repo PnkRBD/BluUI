@@ -276,10 +276,18 @@ function DamageMeter.BlockRect(index)
 	return box.left, box.bottom, box.width, box.height
 end
 
+-- moving it away from the mirrored spot, it only keeps the chat's size then
+local function StopMirroring(block)
+	if not block[1].mirrored then return end
+	Settings().followChat = 'size'
+	for _, window in ipairs(block) do window.mirrored = false end
+end
+
 function DamageMeter.SetSpot(index, left, bottom)
 	DamageMeter.DropStretches()
 	DamageMeter.SaveSpots()
 	local rows = Rows(windows[index])
+	StopMirroring(Flat(rows))
 	local box = BlockBox(rows)
 	Mixin(rows[1][1]:Choice(), {
 		left = left,
@@ -500,13 +508,6 @@ function DamageMeter.Dropped(window)
 	DamageMeter.Place()
 	-- the preview has them in the same order
 	BUI.NotifyModuleChange('damageMeterWindows')
-end
-
--- dragging it away from the mirrored spot, it only keeps the chat's size then
-local function StopMirroring(block)
-	if not block[1].mirrored then return end
-	Settings().followChat = 'size'
-	for _, window in ipairs(block) do window.mirrored = false end
 end
 
 -- pulling an edge makes the size your own, the chat's colors stay
