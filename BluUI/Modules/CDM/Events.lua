@@ -9,7 +9,7 @@ local Events = BUI.Events
 local IconEngine = BUI.IconEngine
 local IsSecret, SafeNum, SafeBool = Tools.IsSecretValue, Tools.SafeNum, Tools.SafeBool
 
-local COOLDOWN_VIEWERS = { 'essential', 'utility' }
+local COOLDOWN_VIEWERS = CDM.COOLDOWN_KEYS
 
 -- anything shorter is the global cooldown
 local SHORTEST = 1.5

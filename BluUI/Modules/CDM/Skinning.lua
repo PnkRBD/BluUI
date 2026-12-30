@@ -149,9 +149,8 @@ local function OnCooldownSet(cooldown)
 	if not EditModeManagerFrame:IsShown() then cooldown:SetDrawSwipe(true) end
 
 	local cooldownData = FrameData[cooldown]
-	local color = cooldownData.swipeColor
 	cooldown:SetDrawEdge(cooldownData.showEdge)
-	cooldown:SetSwipeColor(color[1], color[2], color[3], color[4])
+	cooldown:SetSwipeColor(cooldownData.swipeRed, cooldownData.swipeGreen, cooldownData.swipeBlue, cooldownData.swipeAlpha)
 end
 
 local function OnReverseSet(cooldown, reverse)
@@ -341,7 +340,8 @@ local function SkinCooldown(icon, settings)
 	local color = settings.swipeColor
 	cooldownData.reverseSwipe = settings.reverseSwipe
 	cooldownData.showEdge = settings.showEdge
-	cooldownData.swipeColor = color
+	-- the numbers and not the table, a profile you switch away from gets its tables emptied
+	cooldownData.swipeRed, cooldownData.swipeGreen, cooldownData.swipeBlue, cooldownData.swipeAlpha = color[1], color[2], color[3], color[4]
 	if not styled[cooldown] then
 		styled[cooldown] = true
 		cooldown:SetDrawSwipe(true)

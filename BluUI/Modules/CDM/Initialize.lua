@@ -16,7 +16,7 @@ end
 local function OnScaleChanged()
 	CDM.InvalidateSkinCache()
 	CDM.MarkAllDirty()
-	for _, key in ipairs(CDM.VIEWER_KEYS) do CDM.Keybinds.StyleViewer(key) end
+	for _, key in ipairs(CDM.COOLDOWN_KEYS) do CDM.Keybinds.StyleViewer(key) end
 end
 
 local function OnSettled()

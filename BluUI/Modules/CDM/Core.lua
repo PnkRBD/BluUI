@@ -16,7 +16,8 @@ CDM.VIEWERS = {
 	buffs = 'BuffIconCooldownViewer',
 }
 CDM.VIEWER_KEYS = { 'essential', 'utility', 'buffs' }
-CDM.VIEWER_KEYS_COUNT = #CDM.VIEWER_KEYS
+-- the two with cooldowns on them, only those have key texts
+CDM.COOLDOWN_KEYS = { 'essential', 'utility' }
 CDM.ViewerNameToKey = tInvert(CDM.VIEWERS)
 
 CDM.PreviewIcons = { 136048, 135994, 136018, 135936, 136085, 136074, 135932 }
