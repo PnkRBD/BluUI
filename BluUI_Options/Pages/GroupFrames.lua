@@ -26,17 +26,10 @@ local OUTLINES = {
 	{ value = 'THICKOUTLINE', text = 'Thick outline' },
 	{ value = 'MONOCHROME', text = 'Monochrome' },
 }
-local HP_FORMATS = {
-	{ value = '[blu:hppct]', text = 'Percent, 60%' },
-	{ value = '[blu:hp]', text = 'Current, 45k' },
-	{ value = '[blu:hp]/[blu:hpmax]', text = 'Current and max, 45k/75k' },
-	{ value = '[blu:hpmissing]', text = 'Missing, 30k' },
-	{ value = '[blu:absorb]', text = 'Absorb shield, 30k' },
-	{ value = '[blu:hp] [blu:absorb]', text = 'Health and absorb' },
-}
 local POWER_FORMATS = {
 	{ value = '[blu:pwr]', text = 'Current, 45k' },
 	{ value = '[blu:pwrpct]', text = 'Percent, 60%' },
+	{ value = '[blu:pwrpct:1]', text = 'Percent, 60.4%' },
 	{ value = '[blu:pwr]/[blu:pwrmax]', text = 'Current and max, 45k/75k' },
 }
 local GROWTHS = {
@@ -385,7 +378,7 @@ local function TextBoard(ui, parent, width, key)
 		} },
 		{ name = 'Health text', Refresh = RefreshBoth, tools = {
 			Color(section, 'Absorb color', 'absorbColor'),
-			HalfMenu(section.hpText, 'format', HP_FORMATS, MENU.small),
+			HalfMenu(section.hpText, 'format', GroupFrames.HEALTH_FORMATS, MENU.small),
 			ValueTool(section.hpText),
 			Toggle(section, nil, 'showHpText'),
 		} },

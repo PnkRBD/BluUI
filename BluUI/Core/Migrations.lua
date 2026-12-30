@@ -1,11 +1,12 @@
 local _, BUI = ...
 
-local PROFILE_MIGRATION_VERSION = 50
+local PROFILE_MIGRATION_VERSION = 52
 
 local SECTIONS = { 'party', 'raid' }
 local UNITS = { 'player', 'target', 'targettarget', 'focus', 'focustarget', 'pet', 'boss', 'arena', 'party' }
 local CDM_VIEWERS = { 'essential', 'utility', 'buffs' }
 local SPECIAL_ACTION_BARS = { 'petBar', 'stanceBar', 'vehicleBar', 'microBar', 'bagBar', 'extraBar' }
+local TEXT_FORMATS = { 'nameFormat', 'healthFormat', 'powerFormat', 'statusFormat', 'levelFormat' }
 local HEALING_RULE = 'mineRaidCombat'
 
 local function Child(parent, key)
@@ -832,6 +833,32 @@ Step('_pinsShareToo', function(profile)
 	filters.shareBlacklists = false
 	filters.buffBlacklist = BUI.AuraBlacklist.WithBuiltIns('HELPFUL', overrides.buff or {})
 	filters.debuffBlacklist = BUI.AuraBlacklist.WithBuiltIns('HARMFUL', overrides.debuff or {})
+end)
+
+-- the bars had their own snapping, now everything has the same
+Step('_snapForEverything', function(profile)
+	local bars = profile.actionBars
+	if not bars then return end
+
+	if bars.snapBars ~= nil then Claim(profile, 'editMode').snap = bars.snapBars end
+	if bars.snapGap then Claim(profile, 'editMode').gap = bars.snapGap end
+	Clear(bars, { 'snapBars', 'snapGap' })
+end)
+
+-- the game hides your health from us, so [hpabsorb] never got to add anything and only said [hp]
+Step('_hpabsorbIsHp', function(profile)
+	local unitFrames = profile.unitFrames
+	if not unitFrames then return end
+
+	local function Fix(settings, key)
+		if settings[key] then settings[key] = settings[key]:gsub('%[hpabsorb', '[hp') end
+	end
+	local owners = Children(unitFrames, UNITS)
+	table.insert(owners, unitFrames)
+	for _, settings in ipairs(owners) do
+		for _, key in ipairs(TEXT_FORMATS) do Fix(settings, key) end
+		for _, entry in EachTable(settings.customTags) do Fix(entry, 'tag') end
+	end
 end)
 
 local function RunStep(step, profile, general)

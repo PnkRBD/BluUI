@@ -393,6 +393,11 @@ function Tools.GetAuraStacksText(unit, instanceID)
 	return C_UnitAuras.GetAuraApplicationDisplayCount(unit, instanceID, 1, 1000)
 end
 
+-- the game won't tell us if it's 0, but wrapping nothing stays nothing. the whole number hides in a link, you only see the text
+function Tools.BlankAtZero(number, text)
+	return C_StringUtil.WrapString(C_StringUtil.TruncateWhenZero(number), '|Hnumber:', '|h' .. text .. '|h')
+end
+
 function Tools.CountText(count)
 	if count == nil then return nil end
 	return C_StringUtil.TruncateWhenZero(count)

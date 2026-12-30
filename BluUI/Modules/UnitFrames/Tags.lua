@@ -26,12 +26,14 @@ local ROLE_ICON = '|TInterface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES:14:14:0:0:64
 local TICK_SECONDS = 0.1
 local MIXED_RANGE_SECONDS = 0.25
 local SHORT_NAME_LENGTH = 10
-local SAMPLE = { name = 'Bluetempest', target = 'Ragnaros', targetColor = '|cFFC79C6E', health = 5000000, power = 100 }
+local SAMPLE = {
+	name = 'Bluetempest', color = '|cffaad372', target = 'Ragnaros', targetColor = '|cffc79c6e',
+	health = 5000000, power = 100, powerColor = '|cff4d85e6', mana = 80.4, absorb = 60000000, healAbsorb = 12000000,
+}
 
 UnitFrames.TAG_FIELDS = { 'Name', 'HealthText', 'PowerText', 'LevelText', 'StatusText' }
 
 local HEALTH = 'UNIT_HEALTH UNIT_MAXHEALTH UNIT_CONNECTION'
-local HEALTH_AND_ABSORB = 'UNIT_HEALTH UNIT_MAXHEALTH UNIT_ABSORB_AMOUNT_CHANGED UNIT_CONNECTION'
 local POWER = 'UNIT_POWER_FREQUENT UNIT_MAXPOWER UNIT_DISPLAYPOWER'
 local MAX_POWER = 'UNIT_MAXPOWER UNIT_DISPLAYPOWER'
 local NAME = 'UNIT_NAME_UPDATE'
@@ -80,52 +82,74 @@ local function Abbreviate(number)
 	return AbbreviateNumbers(number)
 end
 
+local function ShortOrBlank(number)
+	return Tools.BlankAtZero(number, Abbreviate(number))
+end
+
 -- the plain number and its :short version, saysDead swaps the number for "Dead"
 local function AddNumberTag(tag, events, Read, sample, saysDead)
 	AddTag(tag, events, function(unit)
 		if saysDead and UnitIsDeadOrGhost(unit) then return 'Dead' end
 		return Read(unit)
-	end, function(...) return ('%d'):format(sample(...)) end)
+	end, function(...) return ('%d'):format(math.round(sample(...))) end)
 
 	AddTag(tag .. ':short', events, function(unit)
 		if saysDead and UnitIsDeadOrGhost(unit) then return 'Dead' end
 		return Abbreviate(Read(unit))
-	end, function(...) return Abbreviate(math.floor(sample(...))) end)
+	end, function(...) return Abbreviate(math.round(sample(...))) end)
 end
 
 local function SampleHealth(health) return health * SAMPLE.health end
+local function SampleMissing(health) return (100 - health) * SAMPLE.health end
 
-AddNumberTag('hp', HEALTH, function(unit) return UnitHealth(unit) end, SampleHealth, true)
 AddNumberTag('maxhp', 'UNIT_MAXHEALTH', function(unit) return UnitHealthMax(unit) end, function() return 100 * SAMPLE.health end)
-AddNumberTag('hpabsorb', HEALTH_AND_ABSORB, function(unit)
-	local health, absorb = UnitHealth(unit), UnitGetTotalAbsorbs(unit)
-	-- can't add numbers the game hides from us
-	if IsSecret(health) or IsSecret(absorb) then return health end
-	return health + absorb
-end, SampleHealth, true)
 AddNumberTag('pp', POWER, function(unit) return UnitPower(unit) end, function(_, power) return power * SAMPLE.power end)
 AddNumberTag('maxpp', MAX_POWER, function(unit) return UnitPowerMax(unit) end, function() return 100 * SAMPLE.power end)
-AddNumberTag('mana', POWER, function(unit) return UnitPower(unit, MANA) end, function() return 80 * SAMPLE.power end)
+AddNumberTag('mana', POWER, function(unit) return UnitPower(unit, MANA) end, function() return SAMPLE.mana * SAMPLE.power end)
 AddNumberTag('maxmana', 'UNIT_MAXPOWER', function(unit) return UnitPowerMax(unit, MANA) end, function() return 100 * SAMPLE.power end)
 
-AddTag('perhp', HEALTH, function(unit) return ('%d'):format(UnitHealthPercent(unit, true, SCALE_TO_100)) end, function(health) return tostring(health) end)
-AddTag('perpp', POWER, function(unit) return ('%d'):format(UnitPowerPercent(unit, nil, true, SCALE_TO_100)) end, function(_, power) return tostring(power) end)
-AddTag('permana', POWER, function(unit) return ('%d'):format(UnitPowerPercent(unit, MANA, true, SCALE_TO_100)) end, '80')
-AddTag('absorbs', 'UNIT_ABSORB_AMOUNT_CHANGED', function(unit) return Abbreviate(UnitGetTotalAbsorbs(unit)) end, '0')
-AddTag('powertype', 'UNIT_DISPLAYPOWER', function(unit) return select(2, UnitPowerType(unit)) or 'Mana' end, 'Mana')
+AddNumberTag('hp', HEALTH, function(unit) return UnitHealth(unit) end, SampleHealth, true)
+AddTag('missinghp', HEALTH, function(unit) return C_StringUtil.TruncateWhenZero(UnitHealthMissing(unit)) end, function(health) return ('%d'):format(SampleMissing(health)) end)
+AddTag('missinghp:short', HEALTH, function(unit) return ShortOrBlank(UnitHealthMissing(unit)) end, function(health) return Abbreviate(SampleMissing(health)) end)
+AddTag('absorbs', 'UNIT_ABSORB_AMOUNT_CHANGED', function(unit) return ShortOrBlank(UnitGetTotalAbsorbs(unit)) end, function() return Abbreviate(SAMPLE.absorb) end)
+AddTag('healabsorbs', 'UNIT_HEAL_ABSORB_AMOUNT_CHANGED', function(unit) return ShortOrBlank(UnitGetTotalHealAbsorbs(unit)) end, function() return Abbreviate(SAMPLE.healAbsorb) end)
+
+-- [perhp], or [perhp:1] for 84.3. people type any number
+local PERCENTS = {
+	perhp = { events = HEALTH, Read = function(unit) return UnitHealthPercent(unit, true, SCALE_TO_100) end, Sample = function(health) return health end },
+	perpp = { events = POWER, Read = function(unit) return UnitPowerPercent(unit, nil, true, SCALE_TO_100) end, Sample = function(_, power) return power end },
+	permana = { events = POWER, Read = function(unit) return UnitPowerPercent(unit, MANA, true, SCALE_TO_100) end, Sample = function() return SAMPLE.mana end },
+}
+
+local function AddPercentTag(tag, percent, decimals)
+	-- %d and not %.0f, or 19.6% says 20 when you can execute already
+	local pattern = decimals and '%.' .. decimals .. 'f' or '%d'
+	AddTag(tag, percent.events, function(unit) return pattern:format(percent.Read(unit)) end, function(...) return pattern:format(percent.Sample(...)) end)
+end
+
+for tag, percent in pairs(PERCENTS) do AddPercentTag(tag, percent) end
+
+AddTag('powertype', 'UNIT_DISPLAYPOWER', function(unit)
+	local _, token = UnitPowerType(unit)
+	return token and (_G[token] or token) or ''
+end, 'Mana')
 
 AddTag('name', NAME, function(unit) return UnitName(unit) or '' end, SAMPLE.name)
 AddTag('level', 'UNIT_LEVEL PLAYER_LEVEL_UP', function(unit)
 	local level = UnitLevel(unit)
 	return level == -1 and '??' or level
-end, '80')
+end, '90')
 AddTag('class', NAME, function(unit) return select(2, UnitClass(unit)) or '' end, 'HUNTER')
 AddTag('classname', NAME, function(unit) return UnitClass(unit) or '' end, 'Hunter')
 AddTag('race', NAME, function(unit) return UnitRace(unit) or '' end, 'Night Elf')
 AddTag('creature', NAME, function(unit) return UnitCreatureFamily(unit) or UnitCreatureType(unit) or '' end, 'Cat')
 AddTag('creaturefamily', NAME, function(unit) return UnitCreatureFamily(unit) or '' end, 'Cat')
 AddTag('creaturetype', NAME, function(unit) return UnitCreatureType(unit) or '' end, 'Beast')
-AddTag('server', NAME, function(unit) return select(2, UnitName(unit)) or GetRealmName() end, 'Tarren Mill')
+-- monsters don't come from a realm
+AddTag('server', NAME, function(unit)
+	if not UnitIsPlayer(unit) then return '' end
+	return select(2, UnitName(unit)) or GetRealmName()
+end, 'Tarren Mill')
 
 local CLASSIFICATIONS = { worldboss = 'Boss', rareelite = 'Rare+', elite = '+', rare = 'Rare' }
 AddTag('classification', 'UNIT_CLASSIFICATION_CHANGED', function(unit) return CLASSIFICATIONS[UnitClassification(unit)] or '' end, '')
@@ -139,7 +163,7 @@ end, 'the Exalted')
 AddTag('itemlevel', 'INSPECT_READY PLAYER_AVG_ITEM_LEVEL_UPDATE UNIT_NAME_UPDATE', function(unit)
 	local itemLevel = unit == 'player' and select(2, GetAverageItemLevel()) or C_PaperDollInfo.GetInspectItemLevel(unit)
 	return itemLevel > 0 and ('%d'):format(itemLevel) or ''
-end, '639')
+end, '320')
 
 AddTag('spec', 'PLAYER_SPECIALIZATION_CHANGED UNIT_NAME_UPDATE', function(unit)
 	if unit == 'player' then
@@ -201,8 +225,8 @@ AddTag('offline', 'UNIT_CONNECTION', OfflineText, '')
 AddTag('afk', 'PLAYER_FLAGS_CHANGED', function(unit) return UnitIsAFK(unit) and UnitFrames.StatusText('AFK') or '' end, '')
 AddTag('dnd', 'PLAYER_FLAGS_CHANGED', function(unit) return UnitIsDND(unit) and UnitFrames.StatusText('DND') or '' end, '')
 
--- the game does this one, we only fake it in previews
-samples.group = '3'
+-- the library does these, we only fake them in previews
+local FROM_LIBRARY = { group = '3', powercolor = SAMPLE.powerColor }
 
 -- targettarget uses the target's name colors, a vehicle uses yours
 local function NameColorSettings(unit)
@@ -211,19 +235,26 @@ local function NameColorSettings(unit)
 	return UnitFrames.GetUnitSettings(owner) or UnitFrames.GetUnitSettings('player')
 end
 
+-- class color for players, the rest by what they think of you
+local function UnitColor(unit, colorSettings)
+	if UnitIsPlayer(unit) then return Tools.GetUnitClassColor(unit) end
+	local reaction = UnitReaction(unit, 'player')
+	if reaction then return UnitFrames.ReactionColor(colorSettings, reaction) end
+end
+
+-- for whatever you put behind it
+AddTag('classcolor', NAME .. ' UNIT_FACTION', function(unit)
+	local red, green, blue = UnitColor(unit, NameColorSettings(unit))
+	return red and '|cff' .. Hex(red, green, blue) or ''
+end, SAMPLE.color)
+
 local function ColoredTargetName(unit, limit)
 	local target = unit .. 'target'
 	local name = UnitName(target)
 	if not IsSecret(name) and (not name or name == '') then return end
 	if limit then name = Tools.TruncateName(name, limit) end
 
-	local red, green, blue
-	if UnitIsPlayer(target) then
-		red, green, blue = Tools.GetUnitClassColor(target)
-	else
-		local reaction = UnitReaction(target, 'player')
-		if reaction then red, green, blue = UnitFrames.ReactionColor(NameColorSettings(unit), reaction) end
-	end
+	local red, green, blue = UnitColor(target, NameColorSettings(unit))
 	if not red then return name end
 	return C_StringUtil.WrapString(name, '|cff' .. Hex(red, green, blue), '|r')
 end
@@ -258,6 +289,11 @@ local function KnowsTag(tag)
 		AddShortNameTag(tag, tonumber(shortLength) or SHORT_NAME_LENGTH)
 		return true
 	end
+	local percent, decimals = tag:match('^(per%a+):(%d)$')
+	if PERCENTS[percent] then
+		AddPercentTag(tag, PERCENTS[percent], decimals)
+		return true
+	end
 	local nameLimit, targetLimit, separator = tag:match('^name(%d*):target(%d*)(.*)$')
 	if not nameLimit then return false end
 	AddNameAndTargetTag(tag, tonumber(nameLimit), tonumber(targetLimit), separator)
@@ -265,7 +301,7 @@ local function KnowsTag(tag)
 end
 
 local function ReadSample(tag, health, power)
-	if not KnowsTag(tag) then return end
+	if not KnowsTag(tag) then return FROM_LIBRARY[tag] end
 	local sample = samples[tag]
 	if type(sample) == 'function' then return sample(health, power) end
 	return sample
@@ -435,7 +471,7 @@ end
 local function ApplyTag(frame, fontString, format)
 	-- tags we don't know are left for the library, it has its own
 	local text = format:gsub('%[(.-)%]', function(tag)
-		if tag ~= 'group' and KnowsTag(tag) then return '[bui:' .. tag .. ']' end
+		if KnowsTag(tag) then return '[bui:' .. tag .. ']' end
 	end)
 	fontString.tagText = text
 	fontString.frequentUpdates = RangeInterval(text)

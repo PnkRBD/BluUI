@@ -286,8 +286,8 @@ local function Retag(frame, text, tag, shown)
 end
 
 function GroupFrames.RetagHealth(child, settings)
-	local text = child.HpText
-	if not GroupFrames.IsDirectHealth(settings) then
+	local text, direct = child.HpText, GroupFrames.DirectHealth(settings)
+	if not direct then
 		if child:IsElementEnabled('BluHpTextDirect') then child:DisableElement('BluHpTextDirect') end
 		Retag(child, text, GroupFrames.HealthTag(settings), settings.showHpText)
 		return
@@ -296,6 +296,7 @@ function GroupFrames.RetagHealth(child, settings)
 	child:Untag(text)
 	if child.decoy then return end
 	if not child:IsElementEnabled('BluHpTextDirect') then child:EnableElement('BluHpTextDirect') end
+	text.direct = direct
 	if child.__unit and text.ForceUpdate then
 		text:ForceUpdate()
 	else
@@ -343,7 +344,7 @@ local function BuildText(frame, settings)
 	-- power waits for ApplyGeometry, which knows the role
 	Retag(frame, frame.NameText, NAME_TAG, settings.showName)
 	Retag(frame, frame.StatusText, STATUS_TAG, settings.showStatusText)
-	if not GroupFrames.IsDirectHealth(settings) then
+	if not GroupFrames.DirectHealth(settings) then
 		Retag(frame, frame.HpText, GroupFrames.HealthTag(settings), settings.showHpText)
 	end
 	frame:RegisterEvent('UNIT_NAME_UPDATE', OnNameUpdate)
