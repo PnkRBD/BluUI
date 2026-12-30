@@ -19,10 +19,6 @@ function EditMode.WithFollowers(things)
 	return found
 end
 
-function EditMode.Followers(things)
-	return { unpack(EditMode.WithFollowers(things), #things + 1) }
-end
-
 function EditMode.CatchUp(thing, isSizing)
 	if isSizing then
 		if thing:Matches('width') or thing:Matches('height') then thing:Apply() end

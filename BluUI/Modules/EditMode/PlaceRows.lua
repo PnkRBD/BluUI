@@ -9,14 +9,9 @@ local MOST_SIZES = 3
 local across, down
 local sizeRows = {}
 
-local function Change(Run)
-	EditMode.Change(EditMode.selected, Run)
-end
-
 local function WriteNumber(isSideways, value)
-	local thing = EditMode.selected
-	local x, y = thing:Numbers()
-	Change(function()
+	local x, y = EditMode.selected:Numbers()
+	EditMode.Change(EditMode.selected, function(thing)
 		if isSideways then thing:SetNumbers(value, y) else thing:SetNumbers(x, value) end
 	end)
 end
@@ -34,7 +29,7 @@ end
 local function SizeRow(window, index)
 	local row
 	row = Panel.StepperRow(window, '', function() return ReadShown(row.size) end, function(value)
-		Change(function() EditMode.selected:WriteSize(row.size, value) end)
+		EditMode.Change(EditMode.selected, function(thing) thing:WriteSize(row.size, value) end)
 	end)
 	sizeRows[index] = row
 end

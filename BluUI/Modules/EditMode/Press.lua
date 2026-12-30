@@ -169,7 +169,7 @@ end
 
 local function StartPulling()
 	EditMode.PaintBoxes()
-	EditMode.ShowCatcher(EditMode.IsAiming())
+	EditMode.catcher:SetShown(EditMode.IsAiming())
 end
 
 function EditMode.SpotsAround(box)
@@ -235,7 +235,7 @@ local function StopPulling()
 	EditMode.pullOver, EditMode.pullSide = nil, nil
 	EditMode.ShowPull(nil)
 	EditMode.ShowSpots(nil)
-	EditMode.ShowCatcher(false)
+	EditMode.catcher:Hide()
 end
 
 local START = { move = StartMoving, stretch = StartStretching, pull = StartPulling }

@@ -22,16 +22,8 @@ local SINGLES = {
 
 local function Sizes(GetSettings, limits)
 	return {
-		{
-			label = 'Width', axis = 'width', min = limits.widthMin, max = limits.widthMax,
-			get = function() return GetSettings().width end,
-			set = function(value) GetSettings().width = value end,
-		},
-		{
-			label = 'Height', axis = 'height', min = limits.heightMin, max = limits.heightMax,
-			get = function() return GetSettings().height end,
-			set = function(value) GetSettings().height = value end,
-		},
+		{ label = 'Width', key = 'width', axis = 'width', min = limits.widthMin, max = limits.widthMax, from = GetSettings },
+		{ label = 'Height', key = 'height', axis = 'height', min = limits.heightMin, max = limits.heightMax, from = GetSettings },
 	}
 end
 
@@ -116,7 +108,7 @@ local function BossRect()
 	return EditMode.RectAround(bosses)
 end
 
-EditMode.Add({
+EditMode.Add(EditMode.Loose({
 	key = 'unitFrame.boss',
 	group = 'Unit frames',
 	name = 'Boss',
@@ -127,15 +119,6 @@ EditMode.Add({
 	IsOn = function() return UnitFrames.boss1 ~= nil and BossSettings().enabled end,
 	Frame = function() return UnitFrames.boss1 end,
 	Rect = BossRect,
-	Spot = function()
-		local position = BossSettings().position
-		return position.x, position.y
-	end,
-	SetSpot = function(_, x, y)
-		local position = BossSettings().position
-		position.x, position.y = x, y
-		UnitFrames.EachBoss(UnitFrames.ApplyPosition)
-	end,
 	Place = function() UnitFrames.EachBoss(UnitFrames.ApplyPosition) end,
 	Apply = function()
 		UnitFrames.EachBoss(UnitFrames.ApplySettings)
@@ -143,7 +126,7 @@ EditMode.Add({
 	end,
 	Restyle = RestyleAll,
 	Preview = function(_, isOn) ShowSample('boss', isOn) end,
-})
+}, function() return BossSettings().position end, 'x', 'y'))
 
 local function PartySettings()
 	return GroupFrames.GetDB().party
@@ -227,7 +210,7 @@ local function RaidRect()
 	return left, bottom, width, height
 end
 
-EditMode.Add({
+EditMode.Add(EditMode.Loose({
 	key = 'unitFrame.raid',
 	group = 'Unit frames',
 	name = 'Raid',
@@ -238,15 +221,6 @@ EditMode.Add({
 	IsOn = function() return GroupFrames.headers.raid ~= nil and GroupFrames.GetDB().enabled and RaidSettings().enabled end,
 	Frame = function() return GroupFrames.headers.raid[1] end,
 	Rect = RaidRect,
-	Spot = function()
-		local raid = RaidSettings()
-		return raid.x, raid.y
-	end,
-	SetSpot = function(_, x, y)
-		local raid = RaidSettings()
-		raid.x, raid.y = x, y
-		GroupFrames.PlaceRaidHeaders()
-	end,
 	Place = GroupFrames.PlaceRaidHeaders,
 	Apply = GroupFrames.RefreshRaid,
 	Restyle = function() GroupFrames.RefreshAll('raid') end,
@@ -254,4 +228,4 @@ EditMode.Add({
 		GroupFrames.SetMoverUnlocked('raid', false)
 		GroupFrames.SetRaidPreview(isOn)
 	end,
-})
+}, RaidSettings, 'x', 'y'))

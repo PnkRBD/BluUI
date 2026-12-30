@@ -62,12 +62,6 @@ local DISPEL_SOURCES = {
 }
 local DISPEL_TYPES = { 'Bleed', 'Poison', 'Disease', 'Curse', 'Magic' }
 
-local PORTRAITS = {
-	{ value = 'none', text = 'None' },
-	{ value = 'inside', text = 'Inside the frame' },
-	{ value = 'behind', text = 'Behind the bar' },
-}
-
 local GROWTHS_X = { { value = 'LEFT', text = 'Left' }, { value = 'RIGHT', text = 'Right' } }
 local GROWTHS_Y = { { value = 'UP', text = 'Up' }, { value = 'DOWN', text = 'Down' } }
 local STACKINGS = { { value = 'DOWN', text = 'Down, boss one on top' }, { value = 'UP', text = 'Up, boss one at the bottom' } }
@@ -809,7 +803,7 @@ end
 
 local function PortraitRow(unitSettings)
 	return { name = 'Portrait', tip = 'A face at the end of the frame, or a 3D model in the bar', Refresh = RefreshFrames, tools = {
-		HalfMenu(unitSettings, 'portrait', PORTRAITS, MENU.text),
+		HalfMenu(unitSettings, 'portrait', UnitFrames.PORTRAITS, MENU.text),
 		{ title = 'Portrait', options = {
 			Option(unitSettings, 'Zoom %', 'portraitZoom', {
 				min = 50, max = 300, step = 5,

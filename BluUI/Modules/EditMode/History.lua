@@ -158,9 +158,7 @@ function EditMode.UndoAll()
 	while #steps > 0 do
 		local step = table.remove(steps)
 		EditMode.WriteChanges(step.changes, 'old')
-		for _, thing in ipairs(step.things) do
-			if not tContains(changed, thing) then table.insert(changed, thing) end
-		end
+		for _, thing in ipairs(step.things) do tInsertUnique(changed, thing) end
 	end
 	EditMode.ShowChange(changed)
 end

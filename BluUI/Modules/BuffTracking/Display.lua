@@ -18,6 +18,14 @@ local NUMBER_SPOTS = { LEFT = 4, CENTER = 0, RIGHT = -4 }
 -- how full it looks while you drag it
 local SAMPLE_SHARE = 0.6
 
+-- what you can pick, on the page and in edit mode
+Display.NUMBER_PLACES = {
+	{ value = 'NONE', text = 'No number' },
+	{ value = 'LEFT', text = 'Left' },
+	{ value = 'CENTER', text = 'Middle' },
+	{ value = 'RIGHT', text = 'Right' },
+}
+
 local trackers = {}
 local inCombat = false
 local watching = false

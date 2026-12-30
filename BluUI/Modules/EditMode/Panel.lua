@@ -73,6 +73,18 @@ function Panel.LineUp(window, pieces, gap, pad)
 	window:SetWidth(Widget.EvenSize(x))
 end
 
+-- puts them under each other from top down, tells where the last one ends
+function Panel.StackUp(pieces, top)
+	for _, piece in ipairs(pieces) do
+		piece:ClearAllPoints()
+		piece:SetPoint('TOPLEFT', 0, -top)
+		piece:SetPoint('RIGHT')
+		piece:Show()
+		top = top + piece:GetHeight()
+	end
+	return top
+end
+
 -- no box around it, only lights up when you're on it. the icon is up to you
 function Panel.WordButton(parent, size, text, OnClick, icon)
 	local button = CreateFrame('Button', nil, parent)

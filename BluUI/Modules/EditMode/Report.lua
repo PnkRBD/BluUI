@@ -25,9 +25,7 @@ end
 -- the ones it couldn't find a spot for stay in the list
 local function MoveApart(clashes)
 	local moving = {}
-	for _, clash in ipairs(clashes) do
-		if not tContains(moving, clash.small) then table.insert(moving, clash.small) end
-	end
+	for _, clash in ipairs(clashes) do tInsertUnique(moving, clash.small) end
 	EditMode.Slide(moving, function()
 		EditMode.BeginStep(moving)
 		for _, clash in ipairs(clashes) do
@@ -85,12 +83,9 @@ local function ShowRows(clashes)
 		local row, clash = BUI.Tools.PoolGet(rows, index, NewRow), clashes[index]
 		row.clash = clash
 		row.words:SetText(Panel.White(clash.small.name) .. ' and ' .. Panel.White(clash.big.name))
-		row:SetPoint('TOPLEFT', 0, -Panel.HEADER - ROW.height * (index - 1))
-		row:SetPoint('RIGHT')
-		row:Show()
 	end
 	BUI.Tools.PoolHideFrom(rows, count + 1)
-	return count * ROW.height
+	return Panel.StackUp({ unpack(rows, 1, count) }, Panel.HEADER)
 end
 
 local function Words(clashes)
@@ -101,7 +96,7 @@ end
 
 local function Fill(clashes)
 	window.title:SetText(#clashes > 0 and 'These were on top of each other' or 'Nothing is in the way')
-	local height = Panel.HEADER + ShowRows(clashes)
+	local height = ShowRows(clashes)
 	local words = Words(clashes)
 	window.words:SetText(words)
 	window.words:SetPoint('TOPLEFT', Panel.INSET, -height)

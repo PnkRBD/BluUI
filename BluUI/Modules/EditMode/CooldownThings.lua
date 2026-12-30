@@ -122,16 +122,8 @@ end
 
 local buffBarSettings = Anchor.RenamedSettings(BuffBarSettings, SPOT_KEYS)
 
--- a bar is never lower than its icon, so that grows along. by the shape they had before you started,
--- from the last rounded one it adds up while you pull
-local barShape = {}
-
-local function SetBuffBarHeight(value)
-	local settings = BuffBarSettings()
-	if settings.barHeight ~= barShape.height or settings.iconSize ~= barShape.icon then barShape.ratio = settings.iconSize / settings.barHeight end
-	barShape.height, barShape.icon = value, math.clamp(BUI.Round(value * barShape.ratio), BAR_ICON.min, BAR_ICON.max)
-	settings.barHeight, settings.iconSize = value, barShape.icon
-end
+-- a bar is never lower than its icon, so that grows along
+local barShape = { key = 'barHeight', other = 'iconSize', least = BAR_ICON.min, most = BAR_ICON.max }
 
 local BUFF_BAR_OPTIONS = {
 	{
@@ -165,9 +157,8 @@ EditMode.Add({
 	sizes = {
 		{ label = 'Width', key = 'barWidth', axis = 'width', min = 80, max = 400 },
 		{
-			label = 'Height', axis = 'height', min = 10, max = 50,
-			get = function() return BuffBarSettings().barHeight end,
-			set = SetBuffBarHeight,
+			label = 'Height', key = 'barHeight', axis = 'height', min = 10, max = 50,
+			set = function(value) EditMode.GrowAlong(barShape, BuffBarSettings(), value) end,
 		},
 	},
 	knobs = BUFF_BAR_OPTIONS,

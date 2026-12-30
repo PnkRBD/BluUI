@@ -30,7 +30,7 @@ end
 
 -- in between two of them you keep looking at the same one
 local function LeaveStrip()
-	if not strip:IsMouseOver() then EditMode.TryYours() end
+	if not strip:IsMouseOver() then EditMode.TryLayout(cards[1].plan) end
 end
 
 local function NewCard()
@@ -81,6 +81,7 @@ end
 
 local function Build()
 	strip = Panel.Bare(0)
+	EditMode.strip = strip
 	Panel.DarkBack(strip)
 	strip:SetScript('OnLeave', LeaveStrip)
 	strip:SetPoint('TOP', 0, -EditMode.UnderTopBar())
@@ -101,8 +102,4 @@ function EditMode.ShowLayoutStrip(plans)
 	end
 	strip:SetSize(STRIP.pad * 2 + (width + STRIP.gap) * #plans - STRIP.gap, height + STRIP.pad * 2)
 	strip:Show()
-end
-
-function EditMode.HideLayoutStrip()
-	strip:Hide()
 end

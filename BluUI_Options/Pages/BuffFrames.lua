@@ -23,11 +23,6 @@ local GROWTH_ROWS = {
 	{ value = 'DOWN', text = 'Down' },
 	{ value = 'UP', text = 'Up' },
 }
-local TIMER_PLACES = {
-	{ value = 'below', text = 'Text' },
-	{ value = 'icon', text = 'Cooldown numbers' },
-	{ value = 'none', text = 'Hidden' },
-}
 local OUTLINES = {
 	{ value = '', text = 'None' },
 	{ value = 'OUTLINE', text = 'Outline' },
@@ -92,7 +87,7 @@ local function TextOptions(db, fonts)
 	return {
 		Option(db, 'Font', 'font', { entries = fonts, width = WIDE_MENU }),
 		Option(db, 'Outline', 'fontOutline', { entries = OUTLINES, width = WIDE_MENU }),
-		Option(db, 'Timer', 'timer', { entries = TIMER_PLACES, width = WIDE_MENU, separator = true }),
+		Option(db, 'Timer', 'timer', { entries = BUI.BuffFrames.TIMER_PLACES, width = WIDE_MENU, separator = true }),
 		Option(db, 'Timer size', 'durationSize', { min = 6, max = 24, step = 1 }),
 		Option(db, 'Compact timer, 11s', 'compactTimer'),
 		Option(db, 'Decimals', 'showCooldownDecimals'),

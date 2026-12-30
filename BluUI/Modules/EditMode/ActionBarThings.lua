@@ -55,22 +55,14 @@ local OTHER_BARS = {
 	{ key = 'bags', name = 'Bag bar', knobs = { { name = 'Look', Knob.Switch('Single bag', 'singleBag') } } },
 }
 
--- the height is only there when you gave it one, so it has to grow along. by the shape the button had
--- before you started, from the last rounded one it adds up while you pull
-local function GrowHeight(shape, settings, size)
-	if settings.buttonSize ~= shape.size or settings.buttonHeight ~= shape.height then shape.ratio = settings.buttonHeight / settings.buttonSize end
-	shape.size, shape.height = size, math.max(1, BUI.Round(size * shape.ratio))
-	settings.buttonHeight = shape.height
-end
-
+-- the height is only there when you gave it one, then it has to grow along
 local function ButtonSize(key, limits)
-	local shape = {}
+	local shape = { key = 'buttonSize', other = 'buttonHeight', least = 1, most = math.huge }
 	return {
-		label = 'Button size', axis = 'both', min = limits.min, max = limits.max,
-		get = function() return ActionBars.GetBarSettings(key).buttonSize end,
+		label = 'Button size', key = 'buttonSize', axis = 'both', min = limits.min, max = limits.max,
 		set = function(value)
 			local settings = ActionBars.GetBarSettings(key)
-			if settings.buttonHeight > 0 then GrowHeight(shape, settings, value) end
+			if settings.buttonHeight > 0 then return EditMode.GrowAlong(shape, settings, value) end
 			settings.buttonSize = value
 		end,
 	}

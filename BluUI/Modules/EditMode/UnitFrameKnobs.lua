@@ -11,11 +11,6 @@ local GROUP_TEXT_SIZE = { min = 6, max = 28 }
 local GROUP_AURA_SIZE = { min = 10, max = 48 }
 local ROLE_SIZE = { min = 6, max = 48 }
 
-local PORTRAITS = {
-	{ value = 'none', text = 'None' },
-	{ value = 'inside', text = 'Inside the frame' },
-	{ value = 'behind', text = 'Behind the bar' },
-}
 local OFF = 'off'
 local HEALTH_TEXTS = { { value = OFF, text = 'Off' } }
 tAppendAll(HEALTH_TEXTS, GroupFrames.HEALTH_FORMATS)
@@ -78,7 +73,7 @@ local PET_COLORS = {
 
 local function UnitLook(unit)
 	local look = { name = 'Look', Knob.Switch('Power bar', 'showPower'), Knob.Slide('Power height', 'powerHeight', 1, 20) }
-	if HAS_PORTRAIT[unit] then table.insert(look, Knob.Choice('Portrait', 'portrait', PORTRAITS)) end
+	if HAS_PORTRAIT[unit] then table.insert(look, Knob.Choice('Portrait', 'portrait', UnitFrames.PORTRAITS)) end
 	if unit == 'boss' then table.insert(look, Knob.Slide('Space between', 'spacing', 0, 100)) end
 	tAppendAll(look, unit == 'pet' and PET_COLORS or ALL_COLORS)
 	return look

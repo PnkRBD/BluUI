@@ -84,19 +84,6 @@ local function Build()
 	board:Hide()
 end
 
--- under each other, the board gets as high as they are
-local function Stack(pieces)
-	local y = BOARD.pad
-	for _, piece in ipairs(pieces) do
-		piece:ClearAllPoints()
-		piece:SetPoint('TOPLEFT', 0, -y)
-		piece:SetPoint('RIGHT')
-		piece:Show()
-		y = y + piece:GetHeight()
-	end
-	board:SetHeight(y + BOARD.pad)
-end
-
 local function OtherProfiles()
 	local own = BUI.db:GetCurrentProfile()
 	local names = tFilter(BUI.db:GetProfiles(), function(name) return name ~= own end, true)
@@ -122,7 +109,7 @@ local function Fill()
 		table.insert(pieces, row)
 	end
 	if #names > 0 then table.insert(pieces, note) end
-	Stack(pieces)
+	board:SetHeight(Panel.StackUp(pieces, BOARD.pad) + BOARD.pad)
 end
 
 function EditMode.IsSaveBoardOpen()

@@ -10,10 +10,6 @@ local MENU_WIDTH = 150
 local TEXT_OFFSET = { min = -60, max = 60, step = 1 }
 local SCREEN_OFFSET = { min = -500, max = 500, step = 1 }
 
-local STYLES = {
-	{ value = 'cross', text = 'Cross' },
-	{ value = 'dot', text = 'Dot' },
-}
 local LOW_HP_FIELDS = {
 	posX = 'lowHpPosX', posY = 'lowHpPosY',
 	anchorFrame = 'lowHpAnchorFrame', anchorPoint = 'lowHpAnchorPoint',
@@ -447,7 +443,7 @@ local function CrosshairRow(ui)
 		module = Crosshair, switch = Toggle(db, nil, 'enabled'), eye = Eye('Preview', Crosshair.IsPreviewing, Crosshair.SetPreview),
 		tools = {
 			ChannelColor(db, 'Crosshair color', 'alpha'),
-			Kit.Menu(db, 'style', STYLES),
+			Kit.Menu(db, 'style', Crosshair.STYLES),
 			SpecsTool(ui, db),
 			Cog('Crosshair', {
 				Option(db, 'Size', 'size', { min = 5, max = 100, step = 1 }),

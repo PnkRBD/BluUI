@@ -33,8 +33,7 @@ local function Build()
 	bar.cog:SetPoint('RIGHT', -BAR.cog / 2, 0)
 	bar.cogSplit:SetPoint('RIGHT', bar.cog, 'LEFT', -BAR.room, 0)
 	bar.defaults = Panel.WordButton(bar, WORD, 'Defaults', function()
-		local thing = EditMode.selected
-		EditMode.Change(thing, function() thing:Reset() end)
+		EditMode.Change(EditMode.selected, function(thing) thing:Reset() end)
 	end)
 	bar.more = Panel.WordButton(bar, WORD, 'All settings', EditMode.OpenPage)
 
@@ -79,14 +78,11 @@ local function RowsHeight(count)
 end
 
 local function Stack(list)
+	rows:SetHeight(Panel.StackUp(list, ROWS_PAD) + ROWS_PAD)
 	for index, row in ipairs(list) do
-		row:SetPoint('TOPLEFT', 0, -ROWS_PAD - Panel.ROW * (index - 1))
-		row:SetPoint('RIGHT')
 		row.stripe:SetShown(index % 2 == 1)
-		row:Show()
 		row.Refresh()
 	end
-	rows:SetHeight(RowsHeight(#list))
 end
 
 -- by the longest list, or it jumps around when you go from one word to the next

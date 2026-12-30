@@ -7,21 +7,6 @@ local EditMode = BUI.EditMode
 local Knob = EditMode.Knob
 local Display = BUI.BuffTracking.Display
 
-local ALIGNMENTS = {
-	{ value = 'LEFT', text = 'Left' },
-	{ value = 'CENTER', text = 'Center' },
-	{ value = 'RIGHT', text = 'Right' },
-}
-local STAT_DISPLAYS = {
-	{ value = 'both', text = 'Rating and percent' },
-	{ value = 'percent', text = 'Percent' },
-	{ value = 'rating', text = 'Rating' },
-}
-local CROSSHAIR_STYLES = {
-	{ value = 'cross', text = 'Cross' },
-	{ value = 'dot', text = 'Dot' },
-}
-
 local function TextSize(key, min, max)
 	return { label = 'Text size', key = key, axis = 'text', min = min, max = max }
 end
@@ -74,18 +59,7 @@ end
 
 -- these save their spot under other names, or have no anchor to save. they only hang on things through a link
 local function AddLoose(thing)
-	local GetSettings, xKey, yKey = thing.GetSettings, thing.xKey, thing.yKey
-	thing.Spot = function()
-		local settings = GetSettings()
-		return settings.centerHorizontally and 0 or settings[xKey], settings[yKey]
-	end
-	thing.SetSpot = function(self, x, y)
-		local settings = GetSettings()
-		if settings.centerHorizontally and x ~= 0 then settings.centerHorizontally = false end
-		settings[xKey], settings[yKey] = x, y
-		self:Place()
-	end
-	AddAlert(thing)
+	AddAlert(EditMode.Loose(thing, thing.GetSettings, thing.xKey, thing.yKey, 'centerHorizontally'))
 end
 
 AddAlert({
@@ -130,8 +104,8 @@ AddAlert({
 	Settings = Saved('secondaryStats'), Apply = Auras.SecondaryStats.Refresh,
 	sizes = { TextSize('fontSize', 8, 40) },
 	knobs = TextKnobs(
-		Knob.Choice('Show', 'display', STAT_DISPLAYS),
-		Knob.Choice('Align', 'align', ALIGNMENTS),
+		Knob.Choice('Show', 'display', Auras.SecondaryStats.DISPLAYS),
+		Knob.Choice('Align', 'align', Auras.SecondaryStats.ALIGNMENTS),
 		Knob.Switch('Combat only', 'combatOnly')
 	),
 })
@@ -299,14 +273,10 @@ AddLoose({
 	Place = Crosshair.Refresh,
 	Apply = Crosshair.Refresh,
 	Preview = function(_, isOn) Crosshair.SetPreview(isOn) end,
-	sizes = { {
-		label = 'Size', axis = 'both', min = 5, max = 100,
-		get = function() return BUI.GetDB().crosshair.size end,
-		set = function(value) BUI.GetDB().crosshair.size = value end,
-	} },
+	sizes = { { label = 'Size', key = 'size', axis = 'both', min = 5, max = 100, from = Saved('crosshair') } },
 	knobs = Knob.From(Saved('crosshair'), { {
 		name = 'Look',
-		Knob.Choice('Style', 'style', CROSSHAIR_STYLES),
+		Knob.Choice('Style', 'style', Crosshair.STYLES),
 		CrosshairTint(Saved('crosshair')),
 		Knob.Slide('Thickness', 'thickness', 1, 10),
 		Knob.Slide('Center gap', 'gap', 0, 30),

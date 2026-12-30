@@ -4,11 +4,6 @@ local BuffFrames = BUI.BuffFrames
 local EditMode = BUI.EditMode
 local Knob = EditMode.Knob
 
-local TIMER_PLACES = {
-	{ value = 'below', text = 'Text' },
-	{ value = 'icon', text = 'Cooldown numbers' },
-	{ value = 'none', text = 'Hidden' },
-}
 local OPTIONS = {
 	{
 		name = 'Look',
@@ -20,7 +15,7 @@ local OPTIONS = {
 	},
 	{
 		name = 'Text',
-		Knob.Choice('Timer', 'timer', TIMER_PLACES),
+		Knob.Choice('Timer', 'timer', BuffFrames.TIMER_PLACES),
 		Knob.Slide('Timer size', 'durationSize', 6, 24),
 		Knob.Slide('Stack size', 'countSize', 6, 24),
 	},

@@ -17,36 +17,25 @@ local STAND_INS = {
 local NEAR = 150
 local ROUNDS = 2
 
--- on is what it goes next to, at the spot on that or on the screen. sizes are yours, we only move
+-- what all three share. on is what it goes next to, at the spot on that or on the screen
+local function Spots(own)
+	return {
+		{ key = ESSENTIAL, point = 'TOP', at = 'CENTER', x = 0, y = own.y },
+		{ key = PLAYER, point = 'TOPRIGHT', on = ESSENTIAL, at = 'TOPLEFT', x = -1, y = 0 },
+		{ key = TARGET, point = 'TOPLEFT', on = ESSENTIAL, at = 'TOPRIGHT', x = 1, y = 0 },
+		own.party or { key = PARTY, point = 'BOTTOMLEFT', on = PLAYER, at = 'TOPLEFT', x = 0, y = 27 },
+		own.boss or { key = BOSS, point = 'BOTTOMLEFT', on = TARGET, at = 'TOPRIGHT', x = 240, y = 27 },
+		{ key = STATS, point = 'TOPRIGHT', on = PLAYER, at = 'BOTTOMLEFT', x = -27, y = -16 },
+		{ key = ROLLS, point = 'TOP', at = 'CENTER', x = 0, y = 530 },
+	}
+end
+
+-- sizes are yours, we only move
 local LAYOUTS = {
-	{ name = 'Healer', spots = {
-		{ key = ESSENTIAL, point = 'TOP', at = 'CENTER', x = 0, y = -290 },
-		{ key = PLAYER, point = 'TOPRIGHT', on = ESSENTIAL, at = 'TOPLEFT', x = -1, y = 0 },
-		{ key = TARGET, point = 'TOPLEFT', on = ESSENTIAL, at = 'TOPRIGHT', x = 1, y = 0 },
-		{ key = PARTY, point = 'BOTTOMLEFT', on = PLAYER, at = 'TOPLEFT', x = 0, y = 27 },
-		{ key = BOSS, point = 'BOTTOMLEFT', on = TARGET, at = 'TOPRIGHT', x = 240, y = 27 },
-		{ key = STATS, point = 'TOPRIGHT', on = PLAYER, at = 'BOTTOMLEFT', x = -27, y = -16 },
-		{ key = ROLLS, point = 'TOP', at = 'CENTER', x = 0, y = 530 },
-	} },
-	{ name = 'Damage', spots = {
-		{ key = ESSENTIAL, point = 'TOP', at = 'CENTER', x = 0, y = -240 },
-		{ key = PLAYER, point = 'TOPRIGHT', on = ESSENTIAL, at = 'TOPLEFT', x = -1, y = 0 },
-		{ key = TARGET, point = 'TOPLEFT', on = ESSENTIAL, at = 'TOPRIGHT', x = 1, y = 0 },
-		{ key = PARTY, point = 'LEFT', at = 'LEFT', x = 60, y = 141 },
-		{ key = BOSS, point = 'BOTTOMLEFT', on = TARGET, at = 'TOPRIGHT', x = 240, y = 27 },
-		{ key = STATS, point = 'TOPRIGHT', on = PLAYER, at = 'BOTTOMLEFT', x = -27, y = -16 },
-		{ key = ROLLS, point = 'TOP', at = 'CENTER', x = 0, y = 530 },
-	} },
+	{ name = 'Healer', spots = Spots({ y = -290 }) },
+	{ name = 'Damage', spots = Spots({ y = -240, party = { key = PARTY, point = 'LEFT', at = 'LEFT', x = 60, y = 141 } }) },
 	-- everything high up, the group and the bosses right above you and what you hold
-	{ name = 'Tank', spots = {
-		{ key = ESSENTIAL, point = 'TOP', at = 'CENTER', x = 0, y = -200 },
-		{ key = PLAYER, point = 'TOPRIGHT', on = ESSENTIAL, at = 'TOPLEFT', x = -1, y = 0 },
-		{ key = TARGET, point = 'TOPLEFT', on = ESSENTIAL, at = 'TOPRIGHT', x = 1, y = 0 },
-		{ key = PARTY, point = 'BOTTOMLEFT', on = PLAYER, at = 'TOPLEFT', x = 0, y = 27 },
-		{ key = BOSS, point = 'BOTTOMRIGHT', on = TARGET, at = 'TOPRIGHT', x = 0, y = 170 },
-		{ key = STATS, point = 'TOPRIGHT', on = PLAYER, at = 'BOTTOMLEFT', x = -27, y = -16 },
-		{ key = ROLLS, point = 'TOP', at = 'CENTER', x = 0, y = 530 },
-	} },
+	{ name = 'Tank', spots = Spots({ y = -200, boss = { key = BOSS, point = 'BOTTOMRIGHT', on = TARGET, at = 'TOPRIGHT', x = 0, y = 170 } }) },
 }
 
 -- a free one goes along with the closest of these that wants it. a key or a whole group
@@ -78,16 +67,11 @@ local function Rects()
 	return rects
 end
 
-local function Touch(thing)
-	if not tContains(touched, thing) then table.insert(touched, thing) end
-end
-
 -- it moved, so everything that hangs on it did too
-local function TouchWithFollowers(things)
-	local followers = EditMode.Followers(things)
-	EditMode.BringAlong(followers, false)
-	for _, thing in ipairs(things) do Touch(thing) end
-	for _, thing in ipairs(followers) do Touch(thing) end
+local function TouchWithFollowers(thing)
+	local all = EditMode.WithFollowers({ thing })
+	EditMode.BringAlong({ unpack(all, 2) }, false)
+	for _, moved in ipairs(all) do tInsertUnique(touched, moved) end
 end
 
 local function Distance(first, second)
@@ -178,7 +162,7 @@ local function Put(layout, spot, thing)
 	local goalX, goalY = Goal(layout, spot)
 	thing:MoveBy(goalX - x, goalY - y)
 	thing:KeepOnScreen()
-	TouchWithFollowers({ thing })
+	TouchWithFollowers(thing)
 end
 
 local function IsNewOverlap(first, second)
@@ -204,7 +188,7 @@ local function MakeRoom(isPlaced)
 				if IsNewOverlap(first, second) then
 					local thing = WhoMoves(first, second, isPlaced)
 					EditMode.GetOutOfTheWay(thing)
-					TouchWithFollowers({ thing })
+					TouchWithFollowers(thing)
 				end
 			end
 		end
@@ -232,7 +216,7 @@ local function Lay(layout)
 	for thing, leader in pairs(leaders) do
 		if thing ~= leader then
 			MoveAlong(thing, leader)
-			TouchWithFollowers({ thing })
+			TouchWithFollowers(thing)
 		end
 	end
 	-- one that moved can land on the next one
@@ -282,15 +266,11 @@ function EditMode.TryLayout(plan)
 	EditMode.Slide(touched, function() Show(plan) end, function() Show(plan) end)
 end
 
-function EditMode.TryYours()
-	EditMode.TryLayout(plans[1])
-end
-
 -- one step, so one undo and it's all back
 function EditMode.KeepLayout(plan)
 	EditMode.TryLayout(plan)
 	EditMode.FinishSlide()
-	EditMode.HideLayoutStrip()
+	EditMode.strip:Hide()
 	EditMode.mode = 'edit'
 	EditMode.ShowStep()
 end

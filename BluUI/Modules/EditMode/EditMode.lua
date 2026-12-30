@@ -28,12 +28,9 @@ local showsAuras = false
 local isPeeking = false
 local sinceChange, sinceLook = 0, 0
 
-local function PlaySaved()
-	if BUI.GetDB().editMode.sound then PlaySound(SAVE_SOUND, BUI.GetDB().general.soundChannel) end
-end
-
-local function PlayClick()
-	if BUI.GetDB().editMode.sound then PlaySoundFile(CLICK, BUI.GetDB().general.soundChannel) end
+-- a number from the game goes through PlaySound, a file of ours through PlaySoundFile
+local function Play(With, sound)
+	if BUI.GetDB().editMode.sound then With(sound, BUI.GetDB().general.soundChannel) end
 end
 
 function EditMode.IsVisible(thing)
@@ -125,7 +122,7 @@ function EditMode.SetTuning(isTuning)
 end
 
 function EditMode.Select(thing)
-	if thing and thing ~= EditMode.selected then PlayClick() end
+	if thing and thing ~= EditMode.selected then Play(PlaySoundFile, CLICK) end
 	EditMode.selected = thing
 	EditMode.PaintBoxes()
 	EditMode.RefreshWindows()
@@ -158,7 +155,7 @@ end
 
 function EditMode.Change(thing, Run)
 	EditMode.BeginStep({ thing })
-	Run()
+	Run(thing)
 	thing:Apply()
 	EditMode.ShowStep()
 end
@@ -171,10 +168,9 @@ function EditMode.SetMatch(thing, axis, isOn)
 end
 
 local function Nudge(direction)
-	local thing = EditMode.selected
 	local step = EditMode.Panel.StepSize()
-	local x, y = thing:Numbers()
-	EditMode.Change(thing, function() thing:SetNumbers(x + direction[1] * step, y + direction[2] * step) end)
+	local x, y = EditMode.selected:Numbers()
+	EditMode.Change(EditMode.selected, function(thing) thing:SetNumbers(x + direction[1] * step, y + direction[2] * step) end)
 end
 
 -- one thing at a time, the last one you started goes first
@@ -304,7 +300,7 @@ function EditMode.Close()
 end
 
 function EditMode.Save()
-	PlaySaved()
+	Play(PlaySound, SAVE_SOUND)
 	EditMode.Close()
 end
 

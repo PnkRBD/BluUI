@@ -23,8 +23,7 @@ local function PaintCell(cell)
 end
 
 local function Pick(cell)
-	local thing = board.thing
-	EditMode.Change(thing, function()
+	EditMode.Change(board.thing, function(thing)
 		thing:Attach(thing:Parent(), cell.side.value)
 		thing:KeepOnScreen()
 	end)

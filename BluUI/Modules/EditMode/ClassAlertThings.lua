@@ -37,12 +37,6 @@ local SPLIT_SIZES = {
 	{ label = 'Bar height', key = 'barHeight', axis = 'height', min = 6, max = 50 },
 }
 
-local NUMBER_SPOTS = {
-	{ value = 'NONE', text = 'No number' },
-	{ value = 'LEFT', text = 'Left' },
-	{ value = 'CENTER', text = 'Middle' },
-	{ value = 'RIGHT', text = 'Right' },
-}
 local SHOWN_AS = Knob.Choice('Shown as', 'displayMode', { { value = 'TEXT', text = 'Number' }, { value = 'BARS', text = 'Bars' } })
 local TEXT_COLOR = Knob.Tint('Text color', 'textColor')
 local FILLED = Knob.Tint('Filled color', 'filledColor')
@@ -64,7 +58,7 @@ local SPLIT_BAR = {
 	},
 	{
 		name = 'Text',
-		Knob.Choice('Number', 'numberSpot', NUMBER_SPOTS),
+		Knob.Choice('Number', 'numberSpot', BUI.BuffTracking.Display.NUMBER_PLACES),
 		Knob.Tint('Number color', 'numberColor'),
 		Knob.Slide('Number size', 'numberSize', 6, 32),
 	},

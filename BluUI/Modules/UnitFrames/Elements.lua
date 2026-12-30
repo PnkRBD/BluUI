@@ -7,6 +7,12 @@ local TextSetting = UnitFrames.TextSetting
 
 local TEXT_MARGIN = { x = 4, y = 1 }
 local PORTRAIT = { sides = { player = 'LEFT', target = 'RIGHT' }, middle = 0.9 }
+-- what you can pick, on the page and in edit mode
+UnitFrames.PORTRAITS = {
+	{ value = 'none', text = 'None' },
+	{ value = 'inside', text = 'Inside the frame' },
+	{ value = 'behind', text = 'Behind the bar' },
+}
 
 function UnitFrames.StyleBar(bar)
 	bar:SetStatusBarTexture(UnitFrames.GetTexture())

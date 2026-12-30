@@ -24,6 +24,12 @@ Crosshair.MELEE_SPEC_IDS = {
 	[71] = true, [72] = true, [73] = true,
 }
 
+-- what you can pick, on the page and in edit mode
+Crosshair.STYLES = {
+	{ value = 'cross', text = 'Cross' },
+	{ value = 'dot', text = 'Dot' },
+}
+
 local frame
 local lines = {}
 local previewing = false

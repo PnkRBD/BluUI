@@ -281,12 +281,6 @@ end)
 
 local ExperienceBar = Skin.ExperienceBar
 
-local function ExperienceSize(size)
-	size.get = function() return ExperienceBar.Settings()[size.key] end
-	size.set = function(value) ExperienceBar.Settings()[size.key] = value end
-	return size
-end
-
 -- at an edge of the screen there's nothing to move
 EditMode.Add({
 	key = 'experienceBar',
@@ -322,8 +316,8 @@ EditMode.Add({
 		{ name = 'Text', Knob.Slide('Text size', 'fontSize', 6, 18) },
 	}),
 	sizes = {
-		ExperienceSize({ label = 'Width', key = 'barWidth', axis = 'width', min = 500, max = 1500 }),
-		ExperienceSize({ label = 'Height', key = 'barHeight', axis = 'height', min = 2, max = 24 }),
+		{ label = 'Width', key = 'barWidth', axis = 'width', min = 500, max = 1500, from = ExperienceBar.Settings },
+		{ label = 'Height', key = 'barHeight', axis = 'height', min = 2, max = 24, from = ExperienceBar.Settings },
 	},
 })
 
@@ -377,7 +371,7 @@ end
 
 EditMode.AddEach(function() return #Datatext.GetBars() end, function(index)
 	local function Bar() return Datatext.GetBars()[index] end
-	return {
+	return EditMode.Loose({
 		key = 'datatext.' .. index,
 		group = 'Screen',
 		page = 'datatext',
@@ -389,22 +383,13 @@ EditMode.AddEach(function() return #Datatext.GetBars() end, function(index)
 			return Datatext.BarFrame(index) ~= nil and not (Datatext.IsPanel(bar) and bar.mirrorChat)
 		end,
 		Frame = function() return Datatext.BarFrame(index) end,
-		Spot = function()
-			local bar = Bar()
-			return bar.x, bar.y
-		end,
-		SetSpot = function(self, x, y)
-			local bar = Bar()
-			bar.x, bar.y = x, y
-			self:Place()
-		end,
 		Place = function() Datatext.PlaceBar(index) end,
 		Apply = Datatext.Apply,
 		Preview = TellBars,
 		CanReset = Never,
 		knobs = BarKnobs(Bar),
 		sizes = { BarSize(index, 'Width', 'width'), BarSize(index, 'Height', 'height') },
-	}
+	}, Bar, 'x', 'y')
 end)
 
 EditMode.Add({

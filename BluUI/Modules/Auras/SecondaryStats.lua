@@ -26,6 +26,17 @@ local FORMATS = {
 	percent = '%s: %%.2f%%%%',
 	rating = '%s: %%d',
 }
+-- what you can pick, on the page and in edit mode
+SecondaryStats.ALIGNMENTS = {
+	{ value = 'LEFT', text = 'Left' },
+	{ value = 'CENTER', text = 'Center' },
+	{ value = 'RIGHT', text = 'Right' },
+}
+SecondaryStats.DISPLAYS = {
+	{ value = 'both', text = 'Rating and percent' },
+	{ value = 'percent', text = 'Percent' },
+	{ value = 'rating', text = 'Rating' },
+}
 local PRIMARY_NAMES = { [1] = 'Strength', [2] = 'Agility', [4] = 'Intellect' }
 local DEFAULT_ORDER = { 'primary', 'crit', 'haste', 'mastery', 'vers', 'stamina', 'leech', 'avoidance', 'speed' }
 

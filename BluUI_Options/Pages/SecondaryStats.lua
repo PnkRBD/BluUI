@@ -18,18 +18,6 @@ local STATS = {
 	speed = { name = 'Speed', sub = 'Speed rating and percent' },
 }
 
-local ALIGNMENTS = {
-	{ value = 'LEFT', text = 'Left' },
-	{ value = 'CENTER', text = 'Center' },
-	{ value = 'RIGHT', text = 'Right' },
-}
-
-local DISPLAYS = {
-	{ value = 'both', text = 'Rating and percent' },
-	{ value = 'percent', text = 'Percent' },
-	{ value = 'rating', text = 'Rating' },
-}
-
 local function Settings()
 	return BUI.GetDB().secondaryStats
 end
@@ -79,12 +67,12 @@ local function TextBoard(ui, parent, width)
 		{ icon = 'text', title = 'Text', options = {
 			Option(db, 'Font', 'font', { entries = BUI.BuildFontDropdownItems(BUI.C.GLOBAL_OPTION), width = MENU_WIDTH }),
 			Option(db, 'Font size', 'fontSize', { min = 8, max = 40, step = 1 }),
-			Option(db, 'Align', 'align', { entries = ALIGNMENTS }),
+			Option(db, 'Align', 'align', { entries = SecondaryStats.ALIGNMENTS }),
 		} },
 		BUI.PositionTool(db, { selfTag = 'BUI_SecondaryStats' }),
 	}, SecondaryStats.Refresh)
 	board:AddTools('Readout', 'Rating, percent or both for each stat, and when it shows', {
-		Option(db, 'Show', 'display', { entries = DISPLAYS, width = MENU_WIDTH }),
+		Option(db, 'Show', 'display', { entries = SecondaryStats.DISPLAYS, width = MENU_WIDTH }),
 		{ title = 'Readout', options = {
 			Option(db, 'Combat only', 'combatOnly'),
 		} },

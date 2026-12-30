@@ -17,8 +17,7 @@ local bar, parentButton, sideButton, dots, undo, unlink
 local matches = {}
 
 local function Change(Run)
-	local thing = EditMode.selected
-	EditMode.Change(thing, function() Run(thing) end)
+	EditMode.Change(EditMode.selected, Run)
 end
 
 local function MatchButton(text, axis)
@@ -33,7 +32,7 @@ end
 local function MoreItems()
 	local parent, side = EditMode.selected:Parent()
 	local items = { { text = 'Center', callback = function() Change(function(thing) thing:Center() end) end } }
-	if parent then table.insert(items, { text = 'No gap', callback = function() Change(function(thing) thing:CloseGap() end) end }) end
+	if parent then table.insert(items, { text = 'No gap', callback = function() Change(function(thing) thing:Attach(thing:Parent()) end) end }) end
 	if not parent or EditMode.OTHER_SIDES[side] then
 		table.insert(items, { text = 'Other side', callback = function() Change(function(thing) thing:Flip() end) end })
 	end

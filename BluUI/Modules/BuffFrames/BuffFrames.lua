@@ -22,6 +22,12 @@ local KINDS = {
 	{ key = 'debuffs', frameName = 'BUI_DebuffFrame', blizzard = DebuffFrame, filter = 'HARMFUL', list = 'debuff', types = DEBUFF_TYPES, dispel = true, hint = 'Debuffs | Drag to Reposition | Right-Click to Lock' },
 }
 
+-- what you can pick, on the page and in edit mode
+BuffFrames.TIMER_PLACES = {
+	{ value = 'below', text = 'Text' },
+	{ value = 'icon', text = 'Cooldown numbers' },
+	{ value = 'none', text = 'Hidden' },
+}
 BuffFrames.SORT_METHODS = {
 	{ value = 'time', text = 'Time remaining' },
 	{ value = 'priority', text = 'Priority order' },

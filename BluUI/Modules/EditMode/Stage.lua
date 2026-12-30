@@ -13,7 +13,7 @@ EditMode.LINES_LEVEL = 1400
 -- teal means linked, or about to be
 EditMode.LINKED = { 0.18, 0.66, 0.63 }
 
-local stage, ground, lines, catcher
+local stage, ground, lines
 local guides, dashes = {}, {}
 local drawn, shown = 0, 0
 
@@ -128,16 +128,13 @@ end
 
 -- over everything while you aim, or your click would pick something
 local function BuildCatcher()
-	catcher = CreateFrame('Frame', nil, stage)
+	local catcher = CreateFrame('Frame', nil, stage)
 	catcher:SetAllPoints()
 	catcher:SetFrameStrata('TOOLTIP')
 	catcher:EnableMouse(true)
 	catcher:SetScript('OnMouseDown', function() EditMode.DropPress() end)
 	catcher:Hide()
-end
-
-function EditMode.ShowCatcher(isShown)
-	catcher:SetShown(isShown)
+	EditMode.catcher = catcher
 end
 
 function EditMode.FadeInStage()

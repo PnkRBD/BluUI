@@ -212,10 +212,6 @@ function Thing:Attach(parent, side)
 	if hadHeight then self:SetMatch('height', true) end
 end
 
-function Thing:CloseGap()
-	self:Attach(self:Parent())
-end
-
 -- on the middle of what it hangs on, or of the screen
 function Thing:Center()
 	local left, bottom, width, height = self:Rect()
@@ -288,7 +284,7 @@ end
 
 function Thing:ReadSize(size)
 	if size.get then return size.get() end
-	return self:Settings()[size.key]
+	return (size.from or self.Settings)(self)[size.key]
 end
 
 function Thing:WriteSize(size, value)
@@ -297,7 +293,7 @@ function Thing:WriteSize(size, value)
 	if size.set then
 		size.set(value)
 	else
-		self:Settings()[size.key] = value
+		(size.from or self.Settings)(self)[size.key] = value
 	end
 	self:Resize()
 	return true
@@ -305,6 +301,14 @@ end
 
 function Thing:Resize()
 	self:Apply()
+end
+
+-- a size that pulls another one along, by the shape the two had before you started. from the last rounded one it adds up while you pull
+function EditMode.GrowAlong(shape, settings, value)
+	local key, other = shape.key, shape.other
+	if settings[key] ~= shape.size or settings[other] ~= shape.otherSize then shape.ratio = settings[other] / settings[key] end
+	shape.size, shape.otherSize = value, math.clamp(BUI.Round(value * shape.ratio), shape.least, shape.most)
+	settings[key], settings[other] = value, shape.otherSize
 end
 
 -- gaps between icons don't grow along, so it takes a few tries to get there
@@ -535,6 +539,21 @@ function Anchored:SetMatch(axis, isOn)
 	if not key then return Thing.SetMatch(self, axis, isOn) end
 	self:Settings()[key] = isOn
 	self:Apply()
+end
+
+-- the ones that save a spot under names of their own. with a centerKey, across is 0 for as long as that's on
+function EditMode.Loose(thing, GetSettings, xKey, yKey, centerKey)
+	function thing.Spot()
+		local settings = GetSettings()
+		return centerKey and settings[centerKey] and 0 or settings[xKey], settings[yKey]
+	end
+	function thing:SetSpot(x, y)
+		local settings = GetSettings()
+		if centerKey and settings[centerKey] and x ~= 0 then settings[centerKey] = false end
+		settings[xKey], settings[yKey] = x, y
+		self:Place()
+	end
+	return thing
 end
 
 local function Prepare(thing)

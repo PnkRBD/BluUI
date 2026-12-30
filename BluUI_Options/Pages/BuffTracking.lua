@@ -13,12 +13,6 @@ local ALERT_MODES = {
 	{ value = 'flash', text = 'Flash briefly' },
 	{ value = 'stay', text = 'Stay on screen' },
 }
-local NUMBER_SPOTS = {
-	{ value = 'NONE', text = 'No number' },
-	{ value = 'LEFT', text = 'Left' },
-	{ value = 'CENTER', text = 'Middle' },
-	{ value = 'RIGHT', text = 'Right' },
-}
 local PACK_LEADER_POSITION = { selfTag = 'BUI_PackLeader', noCenter = true }
 local MARK_POSITION = { selfTag = 'BUI_MarkWarning', fields = {
 	posX = 'markPosX',
@@ -253,7 +247,7 @@ local function SplitBarAlert(board, alert)
 			Color(db, 'Empty color', 'emptyColor', true),
 			Color(db, 'Border color', 'borderColor', true),
 			TextTool('Number on the bar', {
-				Option(db, 'Number', 'numberSpot', { entries = NUMBER_SPOTS }),
+				Option(db, 'Number', 'numberSpot', { entries = Display.NUMBER_PLACES }),
 				Color(db, 'Number color', 'numberColor', true),
 				Option(db, 'Number size', 'numberSize', { min = 6, max = 32, step = 1 }),
 			}),

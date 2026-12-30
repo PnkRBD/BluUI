@@ -92,15 +92,6 @@ local function IsWanted(thing)
 	return thing:IsOn() and (thing.name:lower():find(wanted, 1, true) or thing.group:lower():find(wanted, 1, true))
 end
 
--- under the last one, tells where the next one goes
-local function PlaceAt(region, top)
-	region:ClearAllPoints()
-	region:SetPoint('TOPLEFT', 0, -top)
-	region:SetPoint('RIGHT')
-	region:Show()
-	return top + region:GetHeight()
-end
-
 local function LinkText(thing)
 	if thing.IsOnMouse and thing:IsOnMouse() then return 'on the mouse' end
 	local parent = thing:Parent()
@@ -114,7 +105,7 @@ function EditMode.RefreshList()
 	if not isShown then return end
 	if not window then Build() end
 
-	local rowCount, headingCount, top, group = 0, 0, 0, nil
+	local rowCount, headingCount, pieces, group = 0, 0, {}, nil
 	for _, thing in ipairs(EditMode.things) do
 		if IsWanted(thing) then
 			if thing.group ~= group then
@@ -122,7 +113,7 @@ function EditMode.RefreshList()
 				headingCount = headingCount + 1
 				local heading = BUI.Tools.PoolGet(headings, headingCount, Panel.Heading, content)
 				heading.text:SetText(group:upper())
-				top = PlaceAt(heading, top)
+				table.insert(pieces, heading)
 			end
 			rowCount = rowCount + 1
 			local row = BUI.Tools.PoolGet(rows, rowCount, NewRow)
@@ -130,10 +121,10 @@ function EditMode.RefreshList()
 			row.name:SetText(thing.name)
 			row.link:SetText(LinkText(thing))
 			PaintRow(row)
-			top = PlaceAt(row, top)
+			table.insert(pieces, row)
 		end
 	end
 	BUI.Tools.PoolHideFrom(rows, rowCount + 1)
 	BUI.Tools.PoolHideFrom(headings, headingCount + 1)
-	content:SetHeight(math.max(top, 1))
+	content:SetHeight(math.max(Panel.StackUp(pieces, 0), 1))
 end
