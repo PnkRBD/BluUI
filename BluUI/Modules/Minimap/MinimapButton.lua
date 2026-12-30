@@ -8,10 +8,12 @@ local launcher = LibStub('LibDataBroker-1.1'):NewDataObject(BUI.ADDON_NAME, {
 	icon = BUI.C.ROUND_ICON_PATH,
 	OnClick = function(_, button)
 		if button == 'LeftButton' then BUI.PageEngine.Toggle() end
+		if button == 'RightButton' then BUI.EditMode.Toggle() end
 	end,
 	OnTooltipShow = function(tooltip)
 		tooltip:AddLine(BUI.ADDON_NAME, 1, 1, 1)
 		tooltip:AddLine('Left-click to open settings', 0.7, 0.7, 0.7)
+		tooltip:AddLine('Right-click for edit mode', 0.7, 0.7, 0.7)
 	end,
 })
 
