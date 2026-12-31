@@ -323,7 +323,8 @@ end
 local function PaintFrame(frame)
 	FillSample(frame)
 	ShowAuras(frame)
-	Pixel.SetBorderColor(frame, GetAccent())
+	-- there the boxes tell you which is which, and under them you want its own border
+	if not BUI.EditMode.isOpen then Pixel.SetBorderColor(frame, GetAccent()) end
 end
 
 local function ShowFrame(frame, sample)
