@@ -16,17 +16,17 @@ local ROWS_KEY = 'KeystoneReminder.Rows'
 local SHOWN_KEY = 'KeystoneReminder.Card'
 local CAST_KEY = 'KeystoneReminder.Cast'
 local SPELL_KEY = 'KeystoneReminder.Spell.'
-local WIDTH = 330
-local PAD = 12
-local HERO_HEIGHT = 112
-local ROW_HEIGHT = 27
+local WIDTH = 280
+local PAD = 10
+local HERO_HEIGHT = 95
+local ROW_HEIGHT = 23
 local ROWS_PAD = 5
-local LEVEL_WIDTH = 32
-local BIG_LEVEL_WIDTH = 66
-local SCORE_WIDTH = 40
-local DUNGEON_WIDTH = 104
-local COLUMN_GAP = 6
-local CLOSE_SIZE = 14
+local LEVEL_WIDTH = 22
+local BIG_LEVEL_WIDTH = 58
+local SCORE_WIDTH = 35
+local DUNGEON_WIDTH = 88
+local COLUMN_GAP = 4
+local CLOSE_SIZE = 12
 local FULL_PARTY = 5
 local HOVER_ALPHA = 0.1
 local CAST_ALPHA = 0.45
@@ -53,7 +53,7 @@ local castStart, castEnd = 0, 0
 
 function Card.RoleLabel(role, text)
 	local known = ROLES[role]
-	return known and ('|A:%s:12:12|a %s'):format(known.atlas, text or known.name) or text
+	return known and ('|A:%s:11:11|a %s'):format(known.atlas, text or known.name) or text
 end
 
 function Card.DungeonName(mapID)
@@ -226,11 +226,11 @@ local function BuildHero()
 	hero:SetPoint('TOP')
 	Card.AddPainting(hero, HERO_HEIGHT)
 
-	card.level = HeroText(34, 'RIGHT')
+	card.level = HeroText(30, 'RIGHT')
 	card.level:SetPoint('BOTTOMRIGHT', -Scale(PAD), Scale(8))
 	card.owner = HeroText(11)
 	card.owner:SetPoint('BOTTOMLEFT', Scale(PAD), Scale(10))
-	card.name = HeroText(19)
+	card.name = HeroText(17)
 	card.name:SetPoint('BOTTOMLEFT', card.owner, 'TOPLEFT', 0, Scale(2))
 	card.name:SetWidth(Scale(WIDTH - PAD * 2 - BIG_LEVEL_WIDTH))
 end
@@ -241,16 +241,16 @@ local function BuildRow(index)
 	row:SetSize(Scale(WIDTH), Scale(ROW_HEIGHT))
 	row:SetPoint('TOP', 0, -Scale(HERO_HEIGHT + ROWS_PAD + (index - 1) * ROW_HEIGHT))
 
-	row.score = NewText(row, 13, 'RIGHT')
+	row.score = NewText(row, 12, 'RIGHT')
 	row.score:SetPoint('RIGHT', -Scale(PAD), 0)
 	row.score:SetWidth(Scale(SCORE_WIDTH))
-	row.level = NewText(row, 12, 'RIGHT')
+	row.level = NewText(row, 11, 'RIGHT')
 	row.level:SetPoint('RIGHT', row.score, 'LEFT', -Scale(COLUMN_GAP), 0)
 	row.level:SetWidth(Scale(LEVEL_WIDTH))
 	row.dungeon = NewText(row, 11)
 	row.dungeon:SetPoint('RIGHT', row.level, 'LEFT', -Scale(COLUMN_GAP), 0)
 	row.dungeon:SetWidth(Scale(DUNGEON_WIDTH))
-	row.name = NewText(row, 13)
+	row.name = NewText(row, 12)
 	row.name:SetPoint('LEFT', Scale(PAD), 0)
 	row.name:SetPoint('RIGHT', row.dungeon, 'LEFT', -Scale(COLUMN_GAP), 0)
 	return row
