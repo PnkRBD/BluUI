@@ -527,6 +527,7 @@ EditMode.Add({
 	page = 'tooltips',
 	IsOn = function() return Skin.IsSkinEnabled('tooltips') end,
 	Frame = function() return tip end,
+	Pinned = Tooltip.PinnedSpot,
 	-- it's still where the game has it, so count from the corner it gets once you move it
 	Spot = function()
 		local saved = Tooltip.SavedSpot()

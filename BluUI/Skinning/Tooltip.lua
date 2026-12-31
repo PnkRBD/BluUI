@@ -775,15 +775,17 @@ function Tooltip.SetSpotDistance(key, distance)
 	Tooltip.SavedSpot()[key] = (distance - (side and Pixel.PixelSize(1) or 0)) * step
 end
 
+-- the spot of a tooltip that stays put, the rest of it grows away from there
+function Tooltip.PinnedSpot()
+	local point = Tooltip.SavedSpot().defaultSpot
+	return point == 'game' and NearestCorner(GameTooltipDefaultContainer) or point
+end
+
 -- the test one on the options page goes where the real ones do
 function Tooltip.HangTest(frame)
-	local point = Tooltip.SavedSpot().defaultSpot
+	local isGame = Tooltip.SavedSpot().defaultSpot == 'game'
 	frame:ClearAllPoints()
-	if point == 'game' then
-		frame:SetPoint(NearestCorner(GameTooltipDefaultContainer), GameTooltipDefaultContainer)
-	else
-		frame:SetPoint(point, spot)
-	end
+	frame:SetPoint(Tooltip.PinnedSpot(), isGame and GameTooltipDefaultContainer or spot)
 end
 
 -- the closest corner stays put, a longer tooltip grows away from it

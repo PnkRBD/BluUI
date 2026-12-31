@@ -13,6 +13,8 @@ local PICKED_LINE = { 0.498, 0.639, 0.8 }
 local LINKED = { 0.063, 0.204, 0.196, 0.95 }
 local NAME = { biggest = 17, smallest = 11, pad = 8 }
 local NAME_SPOTS = { 'CENTER', 'TOP', 'BOTTOM' }
+-- on the spot of a piece that stays put while it grows: a corner there, a line on a side, a plus in the middle
+local MARK = { arm = 20, thick = 3, plus = 14 }
 -- above the alerts, some of those sit on the same layer
 local FIRST_LEVEL = 1000
 -- in pixels, the names come up from the top bar outwards
@@ -106,6 +108,24 @@ function Box:PutName(spot)
 	self.name:SetPoint(spot)
 end
 
+local function PutArm(arm, point, width, height, isShown)
+	arm:ClearAllPoints()
+	arm:SetPoint(point)
+	arm:SetSize(width, height)
+	arm:SetShown(isShown)
+end
+
+function Box:PutMark(point)
+	if point == self.pinned then return end
+	self.pinned = point
+	local isFlat = point:find('TOP') or point:find('BOTTOM')
+	local isUpright = point:find('LEFT') or point:find('RIGHT')
+	local isMiddle = not isFlat and not isUpright
+	local length = isMiddle and MARK.plus or isFlat and isUpright and MARK.arm or MARK.arm * 2
+	PutArm(self.flat, point, length, MARK.thick, isFlat or isMiddle)
+	PutArm(self.upright, point, MARK.thick, length, isUpright or isMiddle)
+end
+
 -- does the name land on one of those boxes when it sits there
 function Box:IsNameCovered(spot, others, first)
 	local left, bottom, width, height = self:NameRect(spot)
@@ -154,6 +174,12 @@ local function OnMouseDown(box, button)
 	if button == 'LeftButton' then EditMode.Press('move') end
 end
 
+local function NewArm(box)
+	local arm = box:CreateTexture(nil, 'ARTWORK')
+	arm:SetColorTexture(1, 1, 1)
+	return arm
+end
+
 local function NewBox(thing)
 	local box = Mixin(CreateFrame('Frame', nil, EditMode.cover), Box)
 	box.thing = thing
@@ -161,6 +187,7 @@ local function NewBox(thing)
 	box:EnableMouse(true)
 	box.fill = box:CreateTexture(nil, 'BACKGROUND')
 	box.fill:SetAllPoints()
+	if thing.Pinned then box.flat, box.upright = NewArm(box), NewArm(box) end
 
 	box.words = CreateFrame('Frame', nil, box)
 	box.words:SetAllPoints()
@@ -181,10 +208,11 @@ function EditMode.BoxOf(thing)
 	if box and box:IsShown() then return box end
 end
 
--- in the middle, unless something smaller sits right there
+-- in the middle, unless something smaller or its own mark sits right there
 local function FreeSpot(shown, index)
+	local box = shown[index]
 	for _, spot in ipairs(NAME_SPOTS) do
-		if not shown[index]:IsNameCovered(spot, shown, index + 1) then return spot end
+		if spot ~= box.pinned and not box:IsNameCovered(spot, shown, index + 1) then return spot end
 	end
 	return 'CENTER'
 end
@@ -214,6 +242,7 @@ function EditMode.RefreshBoxes()
 		if EditMode.IsVisible(thing) then
 			local box = boxes[thing] or NewBox(thing)
 			box:SetName(thing.name)
+			if thing.Pinned then box:PutMark(thing:Pinned()) end
 			box:Follow()
 			box:Paint()
 		elseif boxes[thing] then
