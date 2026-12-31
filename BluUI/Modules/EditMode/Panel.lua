@@ -22,6 +22,8 @@ local SIGN = { size = 9, idle = 0.65 }
 local WORD = { icon = 14, gap = 8, shade = 0.1 }
 local ON_LINE = 2
 local UNUSABLE = 0.4
+-- once a button is on screen the game gives back 48.000004 for a width of 48
+local WIDTH_FUZZ = 0.01
 
 local Panel = {}
 EditMode.Panel = Panel
@@ -66,10 +68,12 @@ function Panel.LineUp(window, pieces, gap, pad)
 		elseif piece:IsShown() then
 			piece:ClearAllPoints()
 			piece:SetPoint('LEFT', x, 0)
-			x = x + math.ceil(piece:GetWidth()) + gap
+			-- rounded up as it is, that hair would make every piece one wider the second time
+			x = x + math.ceil(piece:GetWidth() - WIDTH_FUZZ) + gap
 		end
 	end
-	window:SetWidth(Widget.EvenSize(x))
+	-- room that was read off a button has it too
+	window:SetWidth(Widget.EvenSize(x - WIDTH_FUZZ))
 end
 
 -- puts them under each other from top down, tells where the last one ends
