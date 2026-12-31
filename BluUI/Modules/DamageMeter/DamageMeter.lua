@@ -412,6 +412,8 @@ function DamageMeter.Refresh()
 	StopClock()
 	if InCombatLockdown() then StartClock() end
 	ShowWindows(InCombatLockdown())
+	-- the chat's look they have is from before, and a profile you left gets its colors taken out. Place reads it again
+	for _, window in ipairs(windows) do window.chatLook = nil end
 	for _, window in ipairs(OpenWindows()) do window:Style() end
 	UpdateClicks(InCombatLockdown())
 	DamageMeter.WatchChat()
