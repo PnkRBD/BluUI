@@ -5,12 +5,20 @@ BUI.Painter = Painter
 Painter.Color = BUI.ThemeColor
 
 -- everything painted so far, so a theme change can go over it again
-local brushes, roles = {}, {}
+local brushes, roles, painted = {}, {}, {}
 local listeners = {}
+
+-- a brush puts the theme's alpha on it as well. one that got its own after the last time keeps that
+local function Brush(region)
+	local alpha = region:GetAlpha()
+	local hasOwn = painted[region] ~= nil and alpha ~= painted[region]
+	brushes[region](region, roles[region])
+	if hasOwn then region:SetAlpha(alpha) else painted[region] = region:GetAlpha() end
+end
 
 local function Paint(region, brush, role)
 	brushes[region], roles[region] = brush, role
-	brush(region, role)
+	Brush(region)
 	return region
 end
 
@@ -29,5 +37,5 @@ end
 
 function Painter.Repaint()
 	for _, callback in pairs(listeners) do callback() end
-	for region, brush in pairs(brushes) do brush(region, roles[region]) end
+	for region in pairs(brushes) do Brush(region) end
 end
