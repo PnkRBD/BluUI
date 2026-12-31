@@ -173,6 +173,13 @@ local function FillDeath(window, source)
 	ShowPanel(window, WIDTH.death, shown + 2)
 end
 
+-- who got hit. the game gets asked once for every enemy, so that is when the mouse lands on somebody and not on every redraw
+local function TargetsOf(window, span, player)
+	local who = player.guid or player.name
+	if window.targetsOf ~= who then window.targetsOf, window.targets = who, Fights.Targets(span, player) end
+	return window.targets
+end
+
 local function Fill(window, player)
 	local listed, span = window:Kind(), window:Span()
 	local kindName = Fights.KINDS[listed].plain or listed
@@ -185,9 +192,11 @@ local function Fill(window, player)
 
 	local total = Fights.Total(kindName, spells)
 	local position = FillEntries(1, player.name, spells, look.hoverSpells, kind, total, longest, player.class)
-	-- who got hit is hidden in a fight too
-	if kind.targets and look.hoverTargets > 0 and not InCombatLockdown() then
-		local targets = Fights.Targets(span, player)
+	-- who got hit is hidden in a fight too, and what was read before one is old after it
+	if InCombatLockdown() then
+		window.targetsOf = nil
+	elseif kind.targets and look.hoverTargets > 0 then
+		local targets = TargetsOf(window, span, player)
 		if #targets > 0 then
 			position = FillEntries(position, 'Targets', targets, look.hoverTargets, kind, total, targets[1].totalAmount, player.class)
 		end
@@ -200,6 +209,7 @@ function Window:ShowBreakdown(row)
 	look = self:Settings()
 	if self.player or not look.hover then return end
 	self.hovered = row
+	self.targetsOf = nil
 	for _, line in ipairs(lines) do StyleLine(line, look) end
 	self:RefreshBreakdown()
 end
@@ -224,5 +234,6 @@ end
 
 function Window:HideBreakdown()
 	self.hovered = nil
+	self.targetsOf, self.targets = nil, nil
 	if panel then panel:Hide() end
 end
