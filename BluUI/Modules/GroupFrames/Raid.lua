@@ -59,6 +59,17 @@ local function ApplyGroupFilter()
 	GroupFrames.ApplyRaidVisibility()
 end
 
+-- the block is shorter or taller now, what it hangs on in edit mode has to hear
+local function ApplyGroupCount()
+	ApplyGroupFilter()
+	BUI.Anchor.OnAnchorSizeChanged()
+end
+
+-- 8, or fewer inside a raid when the benched groups are left out
+function GroupFrames.RaidGroupsShown()
+	return allowedGroups
+end
+
 -- people benched in group 7 and 8 don't need frames
 function GroupFrames.UpdateInstanceClamp()
 	local groups = GROUPS
@@ -72,7 +83,7 @@ function GroupFrames.UpdateInstanceClamp()
 	end
 	if groups == allowedGroups then return end
 	allowedGroups = groups
-	if normal.wide then BUI.Events:AfterCombat(ApplyGroupFilter, 'GF.RoleFilter') end
+	if normal.wide then BUI.Events:AfterCombat(ApplyGroupCount, 'GF.GroupCount') end
 end
 
 local function PlaceHeader(header, raid, groupIndex)

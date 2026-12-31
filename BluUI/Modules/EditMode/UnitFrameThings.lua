@@ -9,7 +9,6 @@ local Scale = BUI.Pixel.Scale
 local UNIT_SIZE = { widthMin = 50, widthMax = 1500, heightMin = 1, heightMax = 500 }
 local GROUP_SIZE = { widthMin = 50, widthMax = 300, heightMin = 18, heightMax = 80 }
 local PARTY_SIZE = 5
-local RAID = { groups = 8, size = 40 }
 local SPOT_KEYS = { posX = 'x', posY = 'y' }
 
 local SINGLES = {
@@ -179,19 +178,21 @@ local function RaidSettings()
 	return GroupFrames.GetDB().raid
 end
 
--- one group and how many of those next to and under each other
+-- one group and how many of those next to and under each other. only the groups that show, inside a raid the benched ones are left out
 local function RaidGrid(raid)
 	local width, height, gap = Scale(raid.width), Scale(raid.height), Scale(raid.spacing)
+	local groups = GroupFrames.RaidGroupsShown()
 	if raid.raidWideSorting then
-		local perLine = math.clamp(raid.wideUnitsPerColumn, 1, RAID.size)
-		local lines = math.ceil(RAID.size / perLine)
+		local people = groups * PARTY_SIZE
+		local perLine = math.clamp(raid.wideUnitsPerColumn, 1, people)
+		local lines = math.ceil(people / perLine)
 		local groupGap = Scale(raid.groupSpacing)
 		if raid.vertical then return Span(lines, width, groupGap), Span(perLine, height, gap), 1, 1 end
 		return Span(perLine, width, gap), Span(lines, height, groupGap), 1, 1
 	end
 
-	local columns = math.clamp(raid.groupsPerRow, 1, RAID.groups)
-	local rows = math.ceil(RAID.groups / columns)
+	local columns = math.clamp(raid.groupsPerRow, 1, groups)
+	local rows = math.ceil(groups / columns)
 	if raid.vertical then return width, Span(PARTY_SIZE, height, gap), columns, rows end
 	return Span(PARTY_SIZE, width, gap), height, columns, rows
 end
