@@ -34,7 +34,9 @@ local function LookForClashes()
 	EditMode.FollowBoxes(EditMode.things)
 	local up = {}
 	for _, thing in ipairs(EditMode.things) do
-		if EditMode.IsVisible(thing) and EditMode.IsUp(thing) and EditMode.BoxOf(thing) then table.insert(up, thing) end
+		local isThere = EditMode.IsVisible(thing) and EditMode.IsUp(thing) and EditMode.BoxOf(thing)
+		-- the raid shows without being in the list
+		if isThere and EditMode.IsInFight(thing) then table.insert(up, thing) end
 	end
 	for index, first in ipairs(up) do
 		for otherIndex = index + 1, #up do

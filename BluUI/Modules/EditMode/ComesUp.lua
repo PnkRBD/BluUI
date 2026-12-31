@@ -65,6 +65,8 @@ function EditMode.GiveTurns()
 end
 
 function EditMode.IsUpAt(thing, time)
+	-- there to look at. it's in nobody's way, you never have it and the party at once
+	if thing.key == RAID then return true end
 	if not EditMode.IsInFight(thing) then return false end
 	if not EditMode.ComesAndGoes(thing) then return true end
 	-- one you turned on after the fight began has no turn
