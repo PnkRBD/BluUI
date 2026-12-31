@@ -245,7 +245,7 @@ local function ControlBoard(ui, parent, width, db)
 	}, Apply)
 	board:AddTools('Edit mode', 'Move, size and attach everything on your screen. Also /edit', {
 		{ title = 'Edit mode', options = { Option(BUI.GetDB().editMode, 'Snap gap in pixels', 'gap', { min = 0, max = 12, step = 1 }) } },
-		{ text = 'Open', onClick = Kit.OpenEditMode },
+		{ text = 'Open', onClick = function() BUI.PageEngine.OpenEditMode() end },
 	})
 	return board
 end

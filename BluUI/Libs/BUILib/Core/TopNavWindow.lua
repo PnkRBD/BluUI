@@ -121,6 +121,13 @@ local function TitleBar(window, config)
 		logo:SetPoint('LEFT', BAR.titleX, 0)
 		logo:SetTexture(config.icon)
 		window:Text(bar, Widget.StripColorCodes(config.title), BAR.titleSize, 'barText'):SetPoint('LEFT', logo, 'RIGHT', BAR.logoGap, 0)
+		if config.onLogoRightClick then
+			local button = CreateFrame('Button', nil, bar)
+			button:SetAllPoints(logo)
+			button:RegisterForClicks('RightButtonUp')
+			button:SetScript('OnClick', config.onLogoRightClick)
+			Layout.RowTip(button, config.logoTip)
+		end
 	end
 
 	local close = BarIcon(window, bar, 'x', 'Close', function() window:Hide() end)

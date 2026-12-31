@@ -73,6 +73,20 @@ local function BuildSearch(window)
 	end)
 end
 
+-- the window would be in the way. in combat edit mode doesn't open, so it stays
+function PageEngine.OpenEditMode(key)
+	if not InCombatLockdown() then PageEngine.window:Hide() end
+	BUI.EditMode.OpenAt(key)
+end
+
+local function OpenEditMode() PageEngine.OpenEditMode() end
+
+local function FooterButtons()
+	local buttons = BUI.Scale.GetFooterButtons()
+	table.insert(buttons, 1, { key = 'editMode', text = 'Edit mode', callback = OpenEditMode })
+	return buttons
+end
+
 local function CreateWindow()
 	local window = Layout.TopNavWindow({
 		title = 'BluUI',
@@ -89,7 +103,9 @@ local function CreateWindow()
 		frameLevel = 200,
 		theme = BUI.GetDB().windowTheme,
 		resolveFont = BUI.FetchFont,
-		footerButtons = BUI.Scale.GetFooterButtons(),
+		footerButtons = FooterButtons(),
+		onLogoRightClick = OpenEditMode,
+		logoTip = 'Right-click for edit mode',
 		card = { onRestore = PageEngine.Show, heading = BUI.Nav.CurrentTitle },
 	})
 	PageEngine.window = window

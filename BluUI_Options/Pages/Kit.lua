@@ -193,14 +193,8 @@ function Kit.Eye(tooltip, get, set)
 	}
 end
 
--- the settings would be in the way. in combat it doesn't open, so they stay
-function Kit.OpenEditMode(key)
-	if not InCombatLockdown() then BUI.PageEngine.window:Hide() end
-	BUI.EditMode.OpenAt(key)
-end
-
 function Kit.MoveTool(key)
-	return { icon = 'mover', tooltip = 'Move it in the edit mode', onClick = function() Kit.OpenEditMode(key) end }
+	return { icon = 'mover', tooltip = 'Move it in the edit mode', onClick = function() BUI.PageEngine.OpenEditMode(key) end }
 end
 
 local function AddOption(board, half, option, after)
