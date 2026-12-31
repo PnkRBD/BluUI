@@ -243,19 +243,23 @@ local function OnDragStart(handle, button)
 	window.moving = true
 end
 
-local function OnDragStop(handle)
-	local window = handles[handle].window
-	if not window.moving then return end
-	StopMoving(window)
-	window.wasDragged = true
-	if not CanTouch(window.frame) then return end
-
+-- where it was left: for this session, and for good if it remembers
+local function KeepDrop(window)
 	local spot = ReadPoint(window.frame, 1)
 	if spot then
 		spot.relativeTo = spot.relativeTo or window.frame:GetParent() or UIParent
 		window.dropped = spot
 	end
 	SavePosition(window)
+end
+
+local function OnDragStop(handle)
+	local window = handles[handle].window
+	if not window.moving then return end
+	StopMoving(window)
+	window.wasDragged = true
+	if not CanTouch(window.frame) then return end
+	KeepDrop(window)
 end
 
 local DRAG_SCRIPTS = { OnDragStart = OnDragStart, OnDragStop = OnDragStop }
@@ -347,6 +351,34 @@ function MoveFrames.ResetPositions()
 		anyShown = anyShown or frame:IsShown()
 	end
 	if anyShown and not InCombatLockdown() then UpdateUIPanelPositions() end
+end
+
+-- edit mode moves a window by its middle, counted from the middle of the screen. one that never showed has no spot yet
+function MoveFrames.Spot(path)
+	local left, right, top, bottom = ScreenRect(FindFrame(path))
+	if not left then return 0, 0 end
+	local screenX, screenY = UIParent:GetCenter()
+	return (left + right) / 2 - screenX, (top + bottom) / 2 - screenY
+end
+
+function MoveFrames.MoveTo(path, x, y)
+	local window = windows[FindFrame(path)]
+	local ratio = window.frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	Place(window, { point = 'CENTER', relativeTo = UIParent, relativePoint = 'CENTER', x = x / ratio, y = y / ratio })
+	window.wasDragged = true
+	KeepDrop(window)
+end
+
+-- after an undo what is saved is the truth again, with nothing saved it goes where the game has it
+function MoveFrames.PutInPlace(path)
+	local window = windows[FindFrame(path)]
+	window.dropped = nil
+	if not PlaceSaved(window) then PutBack(window) end
+end
+
+function MoveFrames.Forget(path)
+	MoveFrames.GetConfig().positions[path] = nil
+	MoveFrames.PutInPlace(path)
 end
 
 Events:OnLogin('MoveFrames', function()

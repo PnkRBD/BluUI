@@ -90,7 +90,8 @@ Skin.Tracker = Tracker
 local Dock = { awayOffset = 20000 }
 local Placement = {}
 local LineCounts = { lines = {}, aligned = {} }
-local QuestItem = { positionKey = 'trackerquestitem', size = 40 }
+local QuestItem = { positionKey = 'trackerquestitem', size = 40, sampleIcon = 'Interface/Icons/INV_Misc_QuestionMark' }
+Tracker.QuestItem = QuestItem
 local QuestInfo = {}
 local Scenario = { headers = {} }
 
@@ -882,6 +883,13 @@ function QuestItem.Create()
 	return button
 end
 
+-- where you left it, or under the middle of the screen
+function QuestItem.PutAtSpot(frame)
+	frame:ClearAllPoints()
+	frame:SetSize(Pixel.Scale(QuestItem.size), Pixel.Scale(QuestItem.size))
+	if not Skin.RestorePosition(frame, QuestItem.positionKey) then frame:SetPoint('CENTER', UIParent, 'CENTER', 0, -200) end
+end
+
 -- a key alone still needs a button to press, so that one waits off screen
 function QuestItem.Place(button, isVisible)
 	if button.isPlacedVisible == isVisible then return end
@@ -895,8 +903,7 @@ function QuestItem.Place(button, isVisible)
 		return
 	end
 
-	button:SetSize(Pixel.Scale(QuestItem.size), Pixel.Scale(QuestItem.size))
-	if not Skin.RestorePosition(button, QuestItem.positionKey) then button:SetPoint('CENTER', UIParent, 'CENTER', 0, -200) end
+	QuestItem.PutAtSpot(button)
 end
 
 function QuestItem.FindClosest()
@@ -919,11 +926,15 @@ function QuestItem.FindClosest()
 	return bestLink, bestLogIndex
 end
 
+function QuestItem.IsWanted()
+	return Enabled() and Settings().showQuestItemButton == true
+end
+
 function QuestItem.Update()
 	local settings = Settings()
 	local key = settings.questItemKey
 	local wantsKey = Enabled() and key and key ~= 'NONE'
-	local wantsButton = Enabled() and settings.showQuestItemButton == true
+	local wantsButton = QuestItem.IsWanted()
 	if not QuestItem.button and not wantsKey and not wantsButton then return end
 	if InCombatLockdown() then return BUI.Events:AfterCombat(QuestItem.Update, 'Skinning.TrackerItemKey') end
 
@@ -947,10 +958,56 @@ function QuestItem.Update()
 	QuestItem.UpdateCooldown()
 end
 
+-- after the saved spot changed. only the spot, the keys and the item stay as they are
+function QuestItem.PlaceAgain()
+	local button = QuestItem.button
+	if QuestItem.sample then QuestItem.PutAtSpot(QuestItem.sample) end
+	if not button then return end
+	button.isPlacedVisible = nil
+	if InCombatLockdown() then return BUI.Events:AfterCombat(QuestItem.Update, 'Skinning.TrackerItemKey') end
+	QuestItem.Place(button, QuestItem.IsWanted())
+end
+
 function QuestItem.Reset()
 	BUI.GetDB().framePositions[QuestItem.positionKey] = nil
-	if QuestItem.button then QuestItem.button.isPlacedVisible = nil end
-	QuestItem.Update()
+	QuestItem.PlaceAgain()
+end
+
+-- edit mode puts its box around this one, the real button is only there while a quest has an item
+function QuestItem.Sample()
+	if QuestItem.sample then return QuestItem.sample end
+
+	local sample = CreateFrame('Frame', nil, UIParent)
+	sample.icon = sample:CreateTexture(nil, 'ARTWORK')
+	sample.icon:SetAllPoints(sample)
+	Skin.CropIcon(sample.icon)
+	Painter.Custom(sample, PaintItemBorder)
+	sample:Hide()
+	QuestItem.sample = sample
+	QuestItem.PutAtSpot(sample)
+	return sample
+end
+
+function QuestItem.ShowSample(isShown)
+	local sample, button = QuestItem.Sample(), QuestItem.button
+	local hasItem = button and button:IsShown() and button.logIndex ~= nil
+	sample.icon:SetTexture(hasItem and button.icon:GetTexture() or QuestItem.sampleIcon)
+	sample:SetShown(isShown)
+end
+
+-- edit mode counts from the middle of the screen to the middle of the button
+function QuestItem.Spot()
+	local x, y = QuestItem.Sample():GetCenter()
+	local screenX, screenY = UIParent:GetCenter()
+	return x - screenX, y - screenY
+end
+
+function QuestItem.SetSpot(x, y)
+	local sample = QuestItem.Sample()
+	sample:ClearAllPoints()
+	sample:SetPoint('CENTER', UIParent, 'CENTER', x, y)
+	Skin.SavePosition(sample, QuestItem.positionKey)
+	QuestItem.PlaceAgain()
 end
 
 local function WithModifiers(key)

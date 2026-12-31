@@ -132,6 +132,24 @@ EditMode.Add({
 	PutBack = Tracker.ForgetSpot,
 })
 
+local QuestItem = Tracker.QuestItem
+
+EditMode.Add({
+	key = 'questItem',
+	group = 'Screen',
+	name = 'Quest item button',
+	page = 'objectivetracker',
+	IsOn = QuestItem.IsWanted,
+	Frame = QuestItem.Sample,
+	Spot = QuestItem.Spot,
+	SetSpot = function(_, x, y) QuestItem.SetSpot(x, y) end,
+	Place = QuestItem.PlaceAgain,
+	Apply = QuestItem.PlaceAgain,
+	Shipped = function() return { sizes = {} } end,
+	PutBack = QuestItem.Reset,
+	Preview = function(_, isOn) QuestItem.ShowSample(isOn) end,
+})
+
 local Chat = Skin.ChatEdges
 
 local function ChatSettings() return BUI.GetDB().skinning.chatSettings end
@@ -442,6 +460,27 @@ end
 AddToast('alerts', 'Alert toasts')
 AddToast('lootrolls', 'Loot rolls')
 AddToast('bonusroll', 'Bonus roll')
+
+local MoveFrames = BUI.MoveFrames
+local BNET_TOAST = 'BNToastFrame'
+
+-- the game's own frame, the window mover keeps its spot
+EditMode.Add({
+	key = 'toast.bnet',
+	group = 'Screen',
+	name = 'Battle.net toast',
+	page = 'settings',
+	row = 'skinning',
+	IsOn = MoveFrames.IsActive,
+	Frame = function() return BNToastFrame end,
+	Spot = function() return MoveFrames.Spot(BNET_TOAST) end,
+	SetSpot = function(_, x, y) MoveFrames.MoveTo(BNET_TOAST, x, y) end,
+	Place = function() MoveFrames.PutInPlace(BNET_TOAST) end,
+	Apply = function() MoveFrames.PutInPlace(BNET_TOAST) end,
+	Shipped = function() return { sizes = {} } end,
+	PutBack = function() MoveFrames.Forget(BNET_TOAST) end,
+	Preview = function(_, isOn) Skin.SetBNToastSample(isOn) end,
+})
 
 local tip
 

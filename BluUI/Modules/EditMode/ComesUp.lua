@@ -24,6 +24,7 @@ local COMES_UP = {
 	['toast.lootrolls'] = { { 15, 18 } },
 	['toast.alerts'] = { { 15.8, 18 } },
 	['toast.bonusroll'] = { { 16.2, 18 } },
+	['toast.bnet'] = { { 16.6, 18 } },
 }
 -- all the other alerts take turns
 local TURNS = { first = 2, last = 13, step = 2.2, length = 3 }
