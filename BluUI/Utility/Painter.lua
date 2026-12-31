@@ -10,6 +10,9 @@ local listeners = {}
 
 -- a brush puts the theme's alpha on it as well. one that got its own after the last time keeps that
 local function Brush(region)
+	-- an edge is four lines in one, it can't tell what it has
+	if not region.GetAlpha then return brushes[region](region, roles[region]) end
+
 	local alpha = region:GetAlpha()
 	local hasOwn = painted[region] ~= nil and alpha ~= painted[region]
 	brushes[region](region, roles[region])
