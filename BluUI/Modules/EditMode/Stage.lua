@@ -14,8 +14,9 @@ EditMode.LINES_LEVEL = 1400
 EditMode.LINKED = { 0.18, 0.66, 0.63 }
 
 local stage, ground, lines
-local guides, dashes = {}, {}
+local guides, dashes, dots = {}, {}, {}
 local drawn, shown = 0, 0
+local dotted, dotsShown = 0, 0
 
 -- a click on nothing lets go of what you had, and still turns the camera
 local function BuildGround()
@@ -89,7 +90,7 @@ function EditMode.ShowGuides(x, y)
 end
 
 function EditMode.StartDashes()
-	drawn = 0
+	drawn, dotted = 0, 0
 end
 
 -- hides what's left of the last time
@@ -98,7 +99,8 @@ function EditMode.EndDashes()
 		dashes[index]:Hide()
 		dashes[index].fromX = nil
 	end
-	shown = drawn
+	for index = dotted + 1, dotsShown do dots[index]:Hide() end
+	shown, dotsShown = drawn, dotted
 end
 
 -- with all the anchors on only a few of them move, the rest is where it was
@@ -119,6 +121,23 @@ function EditMode.Dash(fromX, fromY, toX, toY)
 		local startX, startY = fromX + x * start / length, fromY + y * start / length
 		PutDash(dashes[drawn], startX, startY, fromX + x * finish / length, fromY + y * finish / length)
 	end
+end
+
+local function NewDot()
+	local dot = lines:CreateTexture(nil, 'OVERLAY')
+	dot:SetTexture(BUI.BUILibClient.GetLibMedia('smoothdisc'))
+	dot:SetVertexColor(unpack(EditMode.LINKED))
+	return dot
+end
+
+-- round, at the end of a line
+function EditMode.Dot(x, y, size)
+	dotted = dotted + 1
+	dots[dotted] = dots[dotted] or NewDot()
+	local dot = dots[dotted]
+	dot:SetSize(size, size)
+	dot:SetPoint('CENTER', lines, 'BOTTOMLEFT', x, y)
+	dot:Show()
 end
 
 function EditMode.ShowMarker(x, y)
