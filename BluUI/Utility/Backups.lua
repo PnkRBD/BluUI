@@ -3,7 +3,7 @@ local _, BUI = ...
 local ExportImport, Kinds = BUI.ExportImport, BUI.BackupKinds
 
 -- by hand isn't in here, those stay until you delete them
-local KEEP = { daily = 7, weekly = 4, restore = 3 }
+local KEEP = { daily = 7, weekly = 4, restore = 3, clear = 3 }
 -- macros and bars come in late after a login
 local LOGIN_WAIT = 10
 

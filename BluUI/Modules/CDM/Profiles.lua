@@ -84,6 +84,16 @@ function Profiles.AutoBackupSnapshot()
 	return Profiles.SaveSnapshot(FreeName('Backup ' .. date('%Y-%m-%d %H:%M')))
 end
 
+-- every one you made, the way the game's own delete does it
+function Profiles.DeleteLayouts()
+	local manager = LayoutManager()
+	for _, layout in ipairs(Profiles.GetBlizzardLayouts()) do
+		if not layout.isDefault then manager:RemoveLayout(layout.id) end
+	end
+	CooldownViewerSettings:GetDataProvider():SwitchToBestLayoutForSpec()
+	CooldownViewerSettings:SaveCurrentLayout()
+end
+
 function Profiles.DeleteSnapshot(name)
 	local index = Profiles.FindSnapshot(name)
 	if not index then return false, 'Snapshot not found.' end

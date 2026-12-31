@@ -7,6 +7,7 @@ local IconEngine = BUI.IconEngine
 
 -- what you get when nothing is saved, so don't write in it
 local EMPTY = {}
+local CHANGED_PER_SPEC = { 'hiddenIcons', 'iconOverrides', 'buffTracking' }
 
 -- hidden on utility until you switch them on
 local UTILITY_AUTO_SLOTS = {
@@ -93,6 +94,16 @@ function CDM.ClearAllCustomSpells(settings)
 	settings.customSpellsGlobal = {}
 	settings.manualBuffs = {}
 	settings.manualBuffsGlobal = {}
+end
+
+-- your own spells on every spec, and what you hid, changed and moved on this one
+function CDM.ResetIcons(settings)
+	local buildKey = CDM.GetBuildKey()
+	CDM.ClearAllCustomSpells(settings)
+	CDM.SetIconOrder(settings, {})
+	for _, field in ipairs(CHANGED_PER_SPEC) do
+		if settings[field] then settings[field][buildKey] = nil end
+	end
 end
 
 function CDM.GetManualBuffs(settings)

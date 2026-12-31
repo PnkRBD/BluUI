@@ -11,7 +11,7 @@ local MOST_KINDS = 3
 local MOST_NAMES = 6
 local DAY = 24 * 60 * 60
 
-local TYPES = { daily = 'Daily', weekly = 'Weekly', hand = 'By hand', restore = 'Before a restore' }
+local TYPES = { daily = 'Daily', weekly = 'Weekly', hand = 'By hand', restore = 'Before a restore', clear = 'Before a clear' }
 local NOTHING = {}
 
 local function DayName(moment)

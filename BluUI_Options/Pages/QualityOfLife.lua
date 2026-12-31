@@ -1,6 +1,7 @@
 local BUI = BluUI
 local BUILib = BUI.BUILibClient
 local Kit = BUI.OptionsKit
+local CDM = BUI.CDM
 local Controls, Layout, Modals, Widget = BUILib.Controls, BUILib.Layout, BUILib.Modals, BUILib.Widget
 
 local SLIDER_WIDTH = 220
@@ -124,7 +125,7 @@ local LIGHT_GROUPS = {
 	{ label = 'Addons', { 'scriptProfile', '0' } },
 }
 
-local GATE_TEXT = 'These tools permanently delete loadouts, macros or quests, or put every BluUI setting back to default. '
+local GATE_TEXT = 'These tools permanently delete loadouts, macros or quests, clear your bars, or put every BluUI setting back to default. '
 	.. 'There is no undo.\n\nBy clicking below, I solemnly swear not to cry in Discord when my stuff disappears '
 	.. 'because I clearly cannot read.'
 
@@ -593,6 +594,86 @@ local function ResetSettings()
 	end)
 end
 
+-- what goes is on the Backups page first. true when it went
+local function ClearWithBackup(Clear)
+	if InCombatLockdown() then return false end
+	BUI.Backups.Take('clear')
+	Clear()
+	-- it remembers what you had a moment ago
+	BUI.Backups.Forget()
+	return true
+end
+
+local function ClearBars()
+	Confirm('Clear action bars', 'This takes everything off your action bars on this spec. A backup is saved first.', 'Clear', function()
+		local Bars = BUI.BackupKinds.Bars
+		ClearWithBackup(function() Bars.Restore({}, Bars.Compare({}, Bars.Read())) end)
+	end)
+end
+
+local function OwnCooldownLayouts()
+	return tFilter(CDM.Profiles.GetBlizzardLayouts(), function(layout) return not layout.isDefault end, true)
+end
+
+local function OwnCooldownIcons()
+	local count = 0
+	for _, key in ipairs(CDM.VIEWER_KEYS) do count = count + #CDM.GetCustomSpells(CDM.GetSettings(key)) end
+	return count
+end
+
+-- the game's layouts go in a snapshot of their own, the backup only has our side of it
+local function ClearCooldowns(Reread)
+	local message = 'This deletes the Cooldown Manager layouts you made and your own icons, and puts back what you hid, changed or moved on this spec. '
+		.. 'A backup is saved first, the layouts are under CDM > Layouts.'
+	Confirm('Clear Cooldown Manager', message, 'Clear', function()
+		ClearWithBackup(function()
+			CDM.Profiles.AutoBackupSnapshot()
+			CDM.Profiles.DeleteLayouts()
+			for _, key in ipairs(CDM.VIEWER_KEYS) do CDM.ResetIcons(CDM.GetSettings(key)) end
+			if BUI.IsModuleEnabled('cdm') then CDM.RefreshLayoutOnly() end
+			-- its own pages still list the icons
+			BUI.PageEngine.MarkPagesStale()
+		end)
+		Reread()
+	end)
+end
+
+local function BoundKeys()
+	local count = 0
+	for _, keys in pairs(BUI.BackupKinds.Keybinds.Read()) do
+		for _ in keys:gmatch('%S+') do count = count + 1 end
+	end
+	return count
+end
+
+-- the same two steps as the button in the game's keybind menu
+local function ResetKeybinds()
+	Confirm('Reset keybinds', 'This puts every key back to what the game starts with. A backup is saved first.', 'Reset', function()
+		ClearWithBackup(function()
+			LoadBindings(Enum.BindingSet.Default)
+			SaveBindings(GetCurrentBindingSet())
+		end)
+	end)
+end
+
+-- one at a time, the way the game deletes one. yours come after its own in the list, so it's always the last
+local function DeleteEditLayouts()
+	for _ = 1, #C_EditMode.GetLayouts().layouts do
+		local info = CDM.EditModeLock.ReadLayouts()
+		local last = #info.layouts
+		table.remove(info.layouts, last)
+		C_EditMode.SaveLayouts(info)
+		C_EditMode.OnLayoutDeleted(last)
+	end
+end
+
+local function ConfirmDeleteEditLayouts()
+	local message = "This deletes every Edit Mode layout you made and puts you on one of the game's own. A backup is saved first. The game reloads."
+	Confirm('Delete Edit Mode layouts', message, 'Delete', function()
+		if ClearWithBackup(DeleteEditLayouts) then BUI.Reload() end
+	end)
+end
+
 local DANGER_ROWS = {
 	{
 		title = 'Talent loadouts',
@@ -634,6 +715,42 @@ local DANGER_ROWS = {
 		buttons = { { text = 'Delete all', onClick = DeleteGeneralMacros } },
 	},
 	{
+		title = 'Action bars',
+		events = { 'ACTIONBAR_SLOT_CHANGED', 'ACTIVE_PLAYER_SPECIALIZATION_CHANGED' },
+		read = function()
+			local count = CountTable(BUI.BackupKinds.Bars.Read())
+			return count, count .. (count == 1 and ' slot filled on this spec' or ' slots filled on this spec')
+		end,
+		buttons = { { text = 'Clear all', onClick = ClearBars } },
+	},
+	{
+		title = 'Cooldown manager',
+		events = {},
+		read = function()
+			local layouts, icons = #OwnCooldownLayouts(), OwnCooldownIcons()
+			return 1, ('%s, %s of your own'):format(Kit.Plural(layouts, 'layout'), Kit.Plural(icons, 'icon'))
+		end,
+		buttons = { { text = 'Clear all', always = true, onClick = ClearCooldowns } },
+	},
+	{
+		title = 'Keybinds',
+		events = { 'UPDATE_BINDINGS' },
+		read = function()
+			local count = BoundKeys()
+			return count, count .. (count == 1 and ' key bound' or ' keys bound')
+		end,
+		buttons = { { text = 'Reset', onClick = ResetKeybinds } },
+	},
+	{
+		title = 'Edit Mode layouts',
+		events = { 'EDIT_MODE_LAYOUTS_UPDATED' },
+		read = function()
+			local count = #C_EditMode.GetLayouts().layouts
+			return count, count .. ' of your own'
+		end,
+		buttons = { { text = 'Delete all', onClick = ConfirmDeleteEditLayouts } },
+	},
+	{
 		title = 'BluUI settings',
 		events = {},
 		read = function()
@@ -647,7 +764,8 @@ local DANGER_ROWS = {
 -- only hears the events while you can see the row
 local function Listen(row, events, Update)
 	local listener = CreateFrame('Frame', nil, row)
-	listener:SetScript('OnEvent', function() Update() end)
+	-- clearing the bars sends one for every slot
+	listener:SetScript('OnEvent', BUI.Dispatcher.New(Update))
 
 	local function Start()
 		FrameUtil.RegisterFrameForEvents(listener, events)
@@ -666,8 +784,18 @@ end
 local function AddDangerRow(ui, board, spec)
 	local row, _, sub = board:AddRow(spec.title, ' ')
 	local needsSome, previous = {}, nil
+	local function Update()
+		local count, text = spec.read()
+		sub:SetText(text)
+		for _, button in ipairs(needsSome) do
+			button:SetEnabled(count > 0)
+			button:SetAlpha(count > 0 and 1 or 0.4)
+		end
+	end
+
 	for _, action in ipairs(spec.buttons) do
-		local button = ui.Button(row, action.text, action.style or 'danger', action.onClick)
+		-- one the game sends nothing about reads again by itself
+		local button = ui.Button(row, action.text, action.style or 'danger', function() action.onClick(Update) end)
 		button:SetMinWidth(110)
 		if previous then
 			button:SetPoint('RIGHT', previous, 'LEFT', -BUTTON_GAP, 0)
@@ -678,14 +806,7 @@ local function AddDangerRow(ui, board, spec)
 		if not action.always then table.insert(needsSome, button) end
 	end
 
-	Listen(row, spec.events, function()
-		local count, text = spec.read()
-		sub:SetText(text)
-		for _, button in ipairs(needsSome) do
-			button:SetEnabled(count > 0)
-			button:SetAlpha(count > 0 and 1 or 0.4)
-		end
-	end)
+	Listen(row, spec.events, Update)
 end
 
 local function AddDangerGate(ui, board)
@@ -706,7 +827,8 @@ end
 local function DangerBoard(ui, parent, width)
 	local board = ui.Board(parent, width, {
 		title = 'Danger zone',
-		description = 'Delete loadouts, macros or quests, or put every BluUI setting back. None of it can be undone.',
+		description = 'Delete loadouts, macros or quests, clear your bars, or put every BluUI setting back. '
+			.. "Bars, keys and layouts are backed up first, the rest can't be undone.",
 	})
 	for _, spec in ipairs(DANGER_ROWS) do AddDangerRow(ui, board, spec) end
 	AddDangerGate(ui, board)

@@ -358,4 +358,4 @@ function OurSettings.Write(saved, lines)
 end
 
 -- in the order they come back, the bars need their macros
-BUI.BackupKinds = { Macros, Keybinds, Bars, EditMode, OurSettings, Bars = Bars }
+BUI.BackupKinds = { Macros, Keybinds, Bars, EditMode, OurSettings, Bars = Bars, Keybinds = Keybinds }

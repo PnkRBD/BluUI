@@ -1661,7 +1661,6 @@ function BUI.ShowCDMProcModal(spellID, onSaved, settings)
 end
 
 local BUTTONS = { height = 26, gap = 10 }
-local PER_SPEC = { 'hiddenIcons', 'iconOverrides', 'buffTracking' }
 local ALERT_TAGS = { appear = '|cffffe066[On Appear]|r', both = '|cffffe066[Proc + Appear]|r' }
 local GLOW_TAGS = { below = '|cffff88ff[Glow <%ss]|r', above = '|cffff88ff[Glow >%ss]|r' }
 local SCOPE_TAGS = { global = '|cff66ccff[Global]|r', spec = '|cffaaaaaa[Per Spec]|r' }
@@ -2287,12 +2286,7 @@ function List:ResetOrder()
 end
 
 function List:ResetAll()
-	local settings, buildKey = self.settings, CDM.GetBuildKey()
-	CDM.ClearAllCustomSpells(settings)
-	CDM.SetIconOrder(settings, {})
-	for _, field in ipairs(PER_SPEC) do
-		if settings[field] then settings[field][buildKey] = nil end
-	end
+	CDM.ResetIcons(self.settings)
 	self:RefreshCustom()
 	CDM.RefreshLayoutOnly()
 	BUILib.Toast.Success('Reset complete', 'Custom spells, overrides, and order cleared for this spec')
