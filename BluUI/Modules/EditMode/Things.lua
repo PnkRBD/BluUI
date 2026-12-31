@@ -12,6 +12,8 @@ local onFrames, lookedAt = {}, nil
 local settled, watched = {}, {}
 
 local FIT = { rounds = 4, closeEnough = 1 }
+-- how much of a pixel a hung piece may be off
+local CLOSE = 0.51
 local NATIVE_MATCH = { width = 'matchAnchorWidth', height = 'matchAnchorHeight' }
 local LINK_MATCH = { width = 'matchWidth', height = 'matchHeight' }
 local LINK_OWN = { width = 'ownWidth', height = 'ownHeight' }
@@ -216,8 +218,17 @@ function Thing:FollowLink()
 	local pixel = BUI.Pixel.PixelSize(1)
 	for _ = 1, FIT.rounds do
 		local x, y = PointOn(ownPoint, self:Rect())
-		if math.abs(wantedX - x) < pixel / 2 and math.abs(wantedY - y) < pixel / 2 then return end
-		self:Shift(wantedX - x, wantedY - y)
+		local offX, offY = wantedX - x, wantedY - y
+		-- half a pixel off is as close as it gets: an even one on the middle of an odd one. shifting that only flips it to the other side,
+		-- so going up leaves sideways alone and the other way around
+		if math.abs(offX) <= pixel * CLOSE then offX = 0 end
+		if math.abs(offY) <= pixel * CLOSE then offY = 0 end
+		if offX == 0 and offY == 0 then return end
+		self:Shift(offX, offY)
+
+		-- again only when it went where it was sent, one that isn't there yet would get thrown past
+		local nowX, nowY = PointOn(ownPoint, self:Rect())
+		if math.abs(nowX - x - offX) > pixel or math.abs(nowY - y - offY) > pixel then return end
 	end
 end
 
