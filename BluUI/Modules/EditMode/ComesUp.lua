@@ -37,8 +37,9 @@ local NOT_IN_FIGHT = {
 
 local turns = {}
 
+-- a bar of your own with nothing on it isn't there in a fight
 function EditMode.IsInFight(thing)
-	return not NOT_IN_FIGHT[thing.key]
+	return not NOT_IN_FIGHT[thing.key] and not (thing.IsEmpty ~= nil and thing:IsEmpty())
 end
 
 function EditMode.ComesAndGoes(thing)

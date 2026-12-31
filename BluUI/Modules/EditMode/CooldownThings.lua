@@ -218,6 +218,7 @@ local function CustomBar(index)
 			return settings ~= nil and settings.enabled and _G[frameName] ~= nil
 		end,
 		Frame = function() return _G[frameName] end,
+		IsEmpty = function() return CustomBars.IsEmpty(index) end,
 		Settings = GetSettings,
 		Place = function() CustomBars.PlaceBar(index) end,
 		Apply = function() CustomBars.RefreshBar(index) end,
