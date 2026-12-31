@@ -15,7 +15,18 @@ local function Fetch(kind, name)
 	return SharedMedia:Fetch(kind, name, true)
 end
 
+-- a finished theme brings its own accent
+local function ThemeAccent()
+	local settings = BUI.GetDB()
+	local theme = settings and settings.windowTheme
+	local look = theme and theme[theme.mode or 'dark']
+	return look and look.accent
+end
+
 function BUI.GetAccentColor()
+	local themed = ThemeAccent()
+	if themed then return themed[1], themed[2], themed[3], 1 end
+
 	local general = General()
 	if general.useClassColorTheme then
 		local _, class = UnitClass('player')

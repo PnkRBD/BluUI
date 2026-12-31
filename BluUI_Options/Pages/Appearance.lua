@@ -96,8 +96,23 @@ local function PaletteName(color)
 	end
 end
 
+-- a finished theme keeps its accent here, there's none before a theme was ever picked
+local function ThemeLook()
+	local theme = BUI.GetDB().windowTheme
+	return theme[theme.mode or 'dark']
+end
+
+-- an accent picked here wins over the theme's
+local function DropThemeAccent()
+	local look = ThemeLook()
+	if look then look.accent = nil end
+end
+
+-- with the theme's accent on, none of the squares is the one in use
 local function AccentName()
 	local general = General()
+	local look = ThemeLook()
+	if look and look.accent then return 'Theme' end
 	if general.useClassColorTheme then return CLASS_COLOR end
 	return PaletteName(general.themeColor) or 'Custom'
 end
@@ -112,10 +127,12 @@ local function SetAccent(red, green, blue)
 	local color = general.themeColor
 	general.useClassColorTheme = false
 	color[1], color[2], color[3], color[4] = red, green, blue, 1
+	DropThemeAccent()
 end
 
 local function UseClassColor()
 	General().useClassColorTheme = true
+	DropThemeAccent()
 	RefreshAccent()
 end
 
@@ -137,6 +154,8 @@ local function PickAccent(anchor)
 	local general = General()
 	local wasClassColor = general.useClassColorTheme
 	local red, green, blue = unpack(general.themeColor)
+	local look = ThemeLook()
+	local themeAccent = look and look.accent
 	PickColor(anchor, {
 		isSolid = true,
 		get = CustomAccent,
@@ -144,6 +163,7 @@ local function PickAccent(anchor)
 			if not isCancelled then return SetAccent(newRed, newGreen, newBlue) end
 			SetAccent(red, green, blue)
 			general.useClassColorTheme = wasClassColor
+			if themeAccent then look.accent = themeAccent end
 		end,
 		apply = RefreshAccent,
 	})

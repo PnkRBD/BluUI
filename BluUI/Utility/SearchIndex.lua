@@ -230,7 +230,7 @@ local ENTRIES = {
 	{ label = 'Blacklist', page = 'auras', tab = 2, panel = 'Blacklist', keywords = 'gcd spell ignore blacklist add a spell' },
 
 	{ label = 'Accent', page = 'settings', tab = 1, panel = 'Look', keywords = 'highlight theme color accent class palette custom' },
-	{ label = 'Theme', page = 'settings', tab = 6, panel = 'Look', keywords = 'theme preset saved save import export glass solid black window size scale separators dotted lines' },
+	{ label = 'Theme', page = 'settings', tab = 6, panel = 'Look', keywords = 'theme preset saved save import export glass solid black tokyo night dracula ayu dark synthwave rose pine window size scale separators dotted lines' },
 	{ label = 'Font', page = 'settings', tab = 6, panel = 'Look', keywords = 'window theme font typeface titles descriptions hints controls' },
 	{ label = 'Page', page = 'settings', tab = 6, panel = 'Colors', keywords = 'theme window color colour page surfaces sidebar panels cards lines dots opacity see through transparent' },
 	{ label = 'Bar', page = 'settings', tab = 6, panel = 'Colors', keywords = 'theme color colour top bar title window name' },

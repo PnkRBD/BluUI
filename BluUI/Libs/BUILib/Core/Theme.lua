@@ -145,6 +145,11 @@ function Theme.GetAccent()
 	local settings = BUILib.getDB()
 	if not settings then return unpack(DEFAULT_ACCENT) end
 
+	-- a finished theme brings its own
+	local theme = settings.windowTheme
+	local look = theme[theme.mode or 'dark']
+	if look and look.accent then return unpack(look.accent) end
+
 	if settings.general.useClassColorTheme then
 		local color = RAID_CLASS_COLORS[UnitClassBase('player')]
 		return color.r, color.g, color.b, 1

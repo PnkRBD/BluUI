@@ -35,6 +35,57 @@ local PRESETS = {
 	{ name = 'Forest', theme = { page = { 0.03, 0.06, 0.045, 1 }, sidebarEdge = { 0.09, 0.17, 0.125, 1 } } },
 	{ name = 'Plum', theme = { page = { 0.06, 0.035, 0.075, 1 }, sidebarEdge = { 0.17, 0.1, 0.2, 1 } } },
 }
+
+-- finished themes set every color, in the hex their palette publishes
+local FINISHED = {
+	{ name = 'Tokyo Night', colors = {
+		page = '1A1B26', sidebar = '16161E', edge = '292E42', sidebarEdge = '101014', panel = '1D1F2B', card = '202330', cardEdge = '292E42',
+		rule = '292E42', dots = '3B4261', input = '16161E', inputEdge = '292E42', control = '3B4261', secondary = '292E42', secondaryText = 'C0CAF5',
+		text = 'C0CAF5', muted = '9AA5CE', faint = '737AA2', accent = '7AA2F7', positive = '9ECE6A', danger = 'F7768E',
+		skinBorder = '292E42', skinLine = '24283B', skinTitle = 'C0CAF5', skinText = 'A9B1D6', skinLabel = '9AA5CE',
+	} },
+	{ name = 'Dracula', colors = {
+		page = '282A36', sidebar = '21222C', edge = '343746', sidebarEdge = '191A21', panel = '2E313E', card = '343746', cardEdge = '44475A',
+		rule = '44475A', dots = '44475A', input = '21222C', inputEdge = '191A21', control = '44475A', secondary = '44475A', secondaryText = 'F8F8F2',
+		text = 'F8F8F2', muted = 'ADB5CE', faint = '8F9ABD', accent = 'BD93F9', positive = '50FA7B', danger = 'FF5555',
+		skinBorder = '44475A', skinLine = '343746', skinTitle = 'F8F8F2', skinText = 'F8F8F2', skinLabel = 'ADB5CE',
+	} },
+	{ name = 'Ayu Dark', colors = {
+		page = '10141C', sidebar = '0D1017', edge = '1B1F29', sidebarEdge = '1B1F29', panel = '181D27', card = '141821', cardEdge = '262B37',
+		rule = '262B37', dots = '262B37', input = '0D1017', inputEdge = '262B37', control = '2C3341', secondary = '262B37', secondaryText = 'FCF8EC',
+		text = 'FCF8EC', muted = '8E9CBA', faint = '6A758D', accent = 'E6B450', positive = 'AAD94C', danger = 'F07178',
+		skinBorder = '262B37', skinLine = '1B1F29', skinTitle = 'FCF8EC', skinText = 'BFBDB6', skinLabel = '8E9CBA',
+	} },
+	{ name = 'Synthwave \'84', colors = {
+		page = '262335', sidebar = '241B2F', edge = '463465', sidebarEdge = '171520', panel = '302743', card = '2A2139', cardEdge = '463465',
+		rule = '463465', dots = '463465', input = '171520', inputEdge = '37294D', control = '463465', secondary = '463465', secondaryText = 'FFFFFF',
+		text = 'FFFFFF', muted = 'B6B1B1', faint = '848BBD', accent = 'FF7EDB', positive = '72F1B8', danger = 'FE4450',
+		skinBorder = '463465', skinLine = '37294D', skinTitle = 'FFFFFF', skinText = 'FFFFFF', skinLabel = 'B6B1B1',
+	} },
+	{ name = 'Rosé Pine', colors = {
+		page = '191724', sidebar = '191724', edge = '26233A', sidebarEdge = '26233A', panel = '1F1D2E', card = '1F1D2E', cardEdge = '393552',
+		rule = '393552', dots = '393552', input = '26233A', inputEdge = '26233A', control = '393552', secondary = '26233A', secondaryText = 'E0DEF4',
+		text = 'E0DEF4', muted = '908CAA', faint = '7F7B98', accent = 'EB6F92', positive = '9CCFD8', danger = 'EB6F92',
+		skinBorder = '393552', skinLine = '26233A', skinTitle = 'E0DEF4', skinText = 'E0DEF4', skinLabel = '908CAA',
+	} },
+}
+-- these take the color of another one
+local FOLLOWS = { bar = 'sidebar', skinBackground = 'page', captionLine = 'rule', textbox = 'input', controlText = 'text', barText = 'text', barIcon = 'muted' }
+
+local function Color(hex)
+	local red, green, blue = hex:match('(%x%x)(%x%x)(%x%x)')
+	return { tonumber(red, 16) / 255, tonumber(green, 16) / 255, tonumber(blue, 16) / 255, 1 }
+end
+
+for _, look in ipairs(FINISHED) do
+	local theme = {}
+	for role, hex in pairs(look.colors) do theme[role] = Color(hex) end
+	for role, source in pairs(FOLLOWS) do theme[role] = Color(look.colors[source]) end
+	-- as see-through as Glass
+	theme.page[4], theme.skinBackground[4] = DEFAULT_PAGE[4], SKIN_FILL[4]
+	table.insert(PRESETS, { name = look.name, theme = theme })
+end
+
 -- a preset counts as picked when these match, the rest can be yours
 local PRESET_ROLES = { 'page', 'bar', 'sidebar', 'sidebarEdge' }
 
@@ -85,6 +136,21 @@ local function ActiveLook()
 	return name and FindLook(name) or FindLook()
 end
 
+-- a finished theme's border goes with it, it isn't an old one of yours
+local function IsThemeBorder(border)
+	for _, preset in ipairs(PRESETS) do
+		local edge = preset.theme.edge
+		if edge and Difference(edge, border[1], border[2], border[3], border[4] or 1) < 0.004 then return true end
+	end
+	return false
+end
+
+-- a look can bring an accent, or take one away
+local function RefreshAccent()
+	BUILib.Colors.RefreshAccent()
+	BUI.PageEngine.MarkPagesStale()
+end
+
 local function ApplyPreset(preset)
 	local store = Store()
 	local border = store.dark and store.dark.edge
@@ -92,12 +158,15 @@ local function ApplyPreset(preset)
 	if preset == GLASS then
 		border = nil
 		store.edgeAccent = nil
+	elseif border and IsThemeBorder(border) then
+		border = nil
 	end
 
 	store.dark = { edge = border }
 	MergeTable(store.dark, CopyTable(preset.theme))
 	store.name = preset.name
 	Window():SetMode('dark')
+	RefreshAccent()
 	BUI.Painter.Repaint()
 end
 
@@ -107,6 +176,7 @@ local function ApplySaved(saved, page)
 	MergeTable(store, CopyTable(saved.theme))
 	store.name = saved.name
 	BUI.ApplyWindowFont()
+	RefreshAccent()
 	BUI.Painter.Repaint()
 	page:Resize()
 end
