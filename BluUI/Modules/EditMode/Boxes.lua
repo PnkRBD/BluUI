@@ -23,13 +23,24 @@ local SWEEP = { speed = 2850, soft = 700 }
 EditMode.pointedOut = {}
 
 local boxes = {}
+-- the ones something hangs on, as of the last time they all got painted
+local carries = {}
 local sweepStart
 
 local Box = {}
 
+-- part of a row either way: it hangs on something, or something hangs on it
 function Box:ShowsLink()
 	local isAsked = EditMode.selected == self.thing or BUI.GetDB().editMode.anchors and not EditMode.IsPulling()
-	return isAsked and self.thing:Parent() ~= nil
+	return isAsked and (carries[self.thing] == true or self.thing:Parent() ~= nil)
+end
+
+local function NoteCarriers()
+	wipe(carries)
+	for _, thing in ipairs(EditMode.things) do
+		local parent = EditMode.IsVisible(thing) and thing:Parent()
+		if parent then carries[parent] = true end
+	end
 end
 
 -- something is about to hang on it, or you point at it in the report
@@ -238,6 +249,7 @@ function EditMode.HideBoxes()
 end
 
 function EditMode.RefreshBoxes()
+	NoteCarriers()
 	for _, thing in ipairs(EditMode.things) do
 		if EditMode.IsVisible(thing) then
 			local box = boxes[thing] or NewBox(thing)
@@ -276,6 +288,7 @@ end
 
 -- only the ones that are still there, a bar you threw out can't tell what it hangs on
 function EditMode.PaintBoxes()
+	NoteCarriers()
 	for _, thing in ipairs(EditMode.things) do
 		local box = boxes[thing]
 		if box and EditMode.IsVisible(thing) then box:Paint() end
