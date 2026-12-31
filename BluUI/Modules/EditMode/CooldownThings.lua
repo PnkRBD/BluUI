@@ -171,6 +171,7 @@ EditMode.Add({
 	Settings = function() return buffBarSettings end,
 	-- on a frame it goes by its corner, never by its middle
 	IsCentered = function(thing) return not thing:IsNative() and BuffBarSettings().centerHorizontally end,
+	CanCenter = EditMode.CentersOffFrames,
 	HangOn = EditMode.Thing.HangOn,
 	Place = CDM.RepositionBuffBarRack,
 	Apply = function()

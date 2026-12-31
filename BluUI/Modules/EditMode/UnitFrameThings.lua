@@ -165,6 +165,7 @@ EditMode.Add({
 	Frame = function() return GroupFrames.headers.party end,
 	Rect = PartyRect,
 	Settings = function() return partySettings end,
+	CanCenter = EditMode.CentersOffFrames,
 	Place = GroupFrames.RefreshPartyAnchor,
 	Apply = GroupFrames.RefreshParty,
 	Restyle = function() GroupFrames.RefreshAll('party') end,

@@ -21,6 +21,12 @@ EditMode.OTHER_SIDES = {
 }
 -- unit frames and the buffs go next to a corner, not above or below it. here that's next to it
 local BESIDE = { TOPLEFT = 'LEFT', BOTTOMLEFT = 'LEFT', TOPRIGHT = 'RIGHT', BOTTOMRIGHT = 'RIGHT' }
+-- from a corner to the side between the two, there its middle is on the middle of the other one
+local MIDDLE_OF = {
+	TOPLEFT = 'TOP', TOPRIGHT = 'TOP', BOTTOMLEFT = 'BOTTOM', BOTTOMRIGHT = 'BOTTOM',
+	INSIDE_TOPLEFT = 'INSIDE_TOP', INSIDE_TOPRIGHT = 'INSIDE_TOP', INSIDE_BOTTOMLEFT = 'INSIDE_BOTTOM', INSIDE_BOTTOMRIGHT = 'INSIDE_BOTTOM',
+	INSIDE_LEFT = 'CENTER', INSIDE_RIGHT = 'CENTER',
+}
 
 -- everything here is in UIParent units, no matter what scale a frame has
 local function ScaleOn(frame)
@@ -116,6 +122,36 @@ function Thing:IsCentered()
 	return false
 end
 
+-- where its module saves that it keeps it in the middle, most have no such thing
+function Thing:CenterSetting() end
+
+-- the switch on its Place tab. one on a link saves it there
+function Thing:StaysCentered()
+	if self:IsLinked() then return self:Link().centered == true end
+	return self:IsCentered()
+end
+
+-- next to something there's no middle to go to, and a free one needs a module that holds it there
+function Thing:CanCenter()
+	local parent, side = self:Parent()
+	if parent then return side ~= 'LEFT' and side ~= 'RIGHT' end
+	return self:CenterSetting() ~= nil
+end
+
+-- on is the middle of what it hangs on, or of the screen. off leaves it there, you can move it again
+function Thing:SetCentered(isOn)
+	if isOn then
+		local parent, side = self:Parent()
+		local _, y = self:Numbers()
+		if parent and MIDDLE_OF[side] then self:Attach(parent, MIDDLE_OF[side]) end
+		self:SetNumbers(0, y)
+	end
+	-- after that, it can hang another way now
+	local saved, key = self:Link(), 'centered'
+	if not self:IsLinked() then saved, key = self:CenterSetting() end
+	saved[key] = isOn
+end
+
 function Thing:SpotScale()
 	return 1
 end
@@ -130,6 +166,8 @@ end
 function Thing:SetNumbers(x, y)
 	if not self:IsLinked() then return self:SetSpot(x, y) end
 	local link = self:Link()
+	-- sideways is out of the middle
+	if x ~= 0 and link.centered then link.centered = false end
 	link.x, link.y = x, y
 	self:FollowLink()
 end
@@ -454,6 +492,19 @@ function Anchored:IsCentered()
 	return Anchor.HoldsCenter(settings)
 end
 
+-- on a frame the side does it, so that has to be a piece. free it takes a module that knows the setting
+function Anchored:CenterSetting()
+	local settings = self:Settings()
+	if self:IsNative() then return self:Parent() and settings, 'centerHorizontally' end
+	-- one whose frame is gone sits on its own spot, whatever this says
+	if settings.centerHorizontally ~= nil and not Anchor.IsMissing(settings) then return settings, 'centerHorizontally' end
+end
+
+-- for the ones their module hangs on a frame by a corner, whichever side you pick
+function EditMode.CentersOffFrames(thing)
+	return not thing:IsNative() and Anchored.CanCenter(thing)
+end
+
 function Anchored:SpotScale()
 	return self:IsNative() and ScaleOn(self:Frame()) or 1
 end
@@ -553,6 +604,10 @@ function EditMode.Loose(thing, GetSettings, xKey, yKey, centerKey)
 		settings[xKey], settings[yKey] = x, y
 		self:Place()
 	end
+	if not centerKey then return thing end
+
+	function thing.IsCentered() return GetSettings()[centerKey] == true end
+	function thing.CenterSetting() return GetSettings(), centerKey end
 	return thing
 end
 

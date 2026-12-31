@@ -77,11 +77,16 @@ local function RowsHeight(count)
 	return count * Panel.ROW + ROWS_PAD * 2
 end
 
+-- the grey line on top of where it sits is in the list too, that one is no row
 local function Stack(list)
 	rows:SetHeight(Panel.StackUp(list, ROWS_PAD) + ROWS_PAD)
-	for index, row in ipairs(list) do
-		row.stripe:SetShown(index % 2 == 1)
-		row.Refresh()
+	local count = 0
+	for _, row in ipairs(list) do
+		if row.stripe then
+			count = count + 1
+			row.stripe:SetShown(count % 2 == 1)
+			row.Refresh()
+		end
 	end
 end
 

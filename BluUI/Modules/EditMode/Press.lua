@@ -79,7 +79,7 @@ end
 -- a little wobble sideways doesn't count
 local function CenterAgain()
 	if not press.wasCentered then return end
-	if math.abs((press.thing:Numbers())) < 1 then press.thing:Settings().centerHorizontally = true end
+	if math.abs((press.thing:Numbers())) < 1 then press.thing:SetCentered(true) end
 end
 
 -- it only lands there. pulling the marker is what hangs it on something
@@ -271,7 +271,7 @@ local function Begin()
 	-- the step knows who comes along, the first of those is the piece itself
 	press.followers = { unpack(EditMode.moving, 2) }
 	press.others = EditMode.BoxesAround(press.thing)
-	press.wasCentered = press.thing:IsCentered()
+	press.wasCentered = press.thing:StaysCentered()
 	START[press.kind]()
 	EditMode.RefreshWindows()
 end

@@ -4,9 +4,12 @@ local EditMode = BUI.EditMode
 local Panel = EditMode.Panel
 
 local MOST_SIZES = 3
+local FROM = {
+	TOPLEFT = 'top left', TOP = 'top', TOPRIGHT = 'top right', LEFT = 'left', CENTER = 'middle', RIGHT = 'right',
+	BOTTOMLEFT = 'bottom left', BOTTOM = 'bottom', BOTTOMRIGHT = 'bottom right',
+}
 
--- what it hangs on is in the small bar already
-local across, down
+local from, center, across, down
 local sizeRows = {}
 
 local function WriteNumber(isSideways, value)
@@ -34,7 +37,22 @@ local function SizeRow(window, index)
 	sizeRows[index] = row
 end
 
+-- the two numbers are a distance, people read them as a spot on the screen
+local function CountsFrom(thing)
+	local parent, side = thing:Parent()
+	if not parent then return 'From the screen' end
+	return ('From the %s of %s'):format(FROM[(BUI.Anchor.ResolveAnchorPoint(side))], parent.name)
+end
+
 local function Build(window)
+	from = Panel.Heading(window, '')
+	from.text:SetPoint('BOTTOMRIGHT', -Panel.INSET, 4)
+	from.text:SetJustifyH('LEFT')
+	from.text:SetWordWrap(false)
+	center = Panel.SwitchRow(window, function() return EditMode.selected:StaysCentered() end, function(isOn)
+		EditMode.Change(EditMode.selected, function(thing) thing:SetCentered(isOn) end)
+	end)
+	center.label:SetText('Center horizontally')
 	across = Panel.StepperRow(window, 'Horizontal', function() return (EditMode.selected:Numbers()) end, function(value)
 		WriteNumber(true, value)
 	end)
@@ -50,6 +68,8 @@ local function IsMatched(thing, size)
 end
 
 function EditMode.HidePlaceRows()
+	from:Hide()
+	center:Hide()
 	across:Hide()
 	down:Hide()
 	BUI.Tools.PoolHideFrom(sizeRows, 1)
@@ -57,8 +77,15 @@ end
 
 function EditMode.PlaceRows(window, thing)
 	if not across then Build(window) end
-	local rows = { across, down }
-	for _, row in ipairs(rows) do Panel.SetRowOn(row, thing:Rect() ~= nil) end
+	local hasPlace = thing:Rect() ~= nil
+	local rows = { from }
+	from.text:SetText(CountsFrom(thing))
+	if thing:CanCenter() then table.insert(rows, center) end
+	table.insert(rows, across)
+	table.insert(rows, down)
+	-- in the middle there's nothing to set sideways
+	Panel.SetRowOn(across, hasPlace and not thing:StaysCentered())
+	Panel.SetRowOn(down, hasPlace)
 	for index, size in ipairs(thing.sizes) do
 		local row = sizeRows[index]
 		row.size = size
