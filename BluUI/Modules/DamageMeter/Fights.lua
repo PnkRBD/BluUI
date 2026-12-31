@@ -221,7 +221,8 @@ local function NumberStyle(isLonger)
 			abbreviationIsGlobal = false,
 		}
 	end
-	return { breakpointData = breakpoints }
+	-- the game reads the steps once here and keeps them, not again for every number
+	return { config = CreateAbbreviateConfig(breakpoints) }
 end
 
 local SHORT_NUMBERS = NumberStyle(false)
