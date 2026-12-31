@@ -205,18 +205,20 @@ function Thing:LinkSpot(left, bottom, width, height)
 	return ownPoint, x, y
 end
 
+-- it lands on a whole pixel, so after one try it can still be off. left like that it hops over the next time anything changes
 function Thing:FollowLink()
 	local parent = self:Parent()
 	if not parent or not parent:IsOn() then return end
-	local left, bottom, width, height = self:Rect()
 	local onLeft, onBottom, onWidth, onHeight = parent:Rect()
-	if not left or not onLeft then return end
+	if not self:Rect() or not onLeft then return end
 
 	local ownPoint, wantedX, wantedY = self:LinkSpot(onLeft, onBottom, onWidth, onHeight)
-	local x, y = PointOn(ownPoint, left, bottom, width, height)
 	local pixel = BUI.Pixel.PixelSize(1)
-	if math.abs(wantedX - x) < pixel / 2 and math.abs(wantedY - y) < pixel / 2 then return end
-	self:Shift(wantedX - x, wantedY - y)
+	for _ = 1, FIT.rounds do
+		local x, y = PointOn(ownPoint, self:Rect())
+		if math.abs(wantedX - x) < pixel / 2 and math.abs(wantedY - y) < pixel / 2 then return end
+		self:Shift(wantedX - x, wantedY - y)
+	end
 end
 
 -- changes how it's saved without it moving on the screen
