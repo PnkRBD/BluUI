@@ -225,8 +225,9 @@ function Panel.StepperRow(parent, label, Read, Write)
 	edit:SetPoint('CENTER')
 	edit:SetJustifyH('CENTER')
 
-	StepButton(stepper, STEPPER.button, 'minus', function() Write(Read() - Panel.StepSize()) end):SetPoint('LEFT')
-	StepButton(stepper, STEPPER.button, 'plus', function() Write(Read() + Panel.StepSize()) end):SetPoint('RIGHT')
+	-- from the number you see, a drag leaves it somewhere in between
+	StepButton(stepper, STEPPER.button, 'minus', function() Write(math.round(Read()) - Panel.StepSize()) end):SetPoint('LEFT')
+	StepButton(stepper, STEPPER.button, 'plus', function() Write(math.round(Read()) + Panel.StepSize()) end):SetPoint('RIGHT')
 
 	function row.Refresh()
 		if not edit:HasFocus() then edit:SetText(math.round(Read())) end
