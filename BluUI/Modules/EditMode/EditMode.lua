@@ -182,10 +182,13 @@ end
 -- only the way you go, and from the number you see
 local function Nudge(direction)
 	local step = EditMode.Panel.StepSize()
-	local x, y = EditMode.selected:Numbers()
-	if direction[1] ~= 0 then x = math.round(x) + direction[1] * step end
-	if direction[2] ~= 0 then y = math.round(y) + direction[2] * step end
-	EditMode.Change(EditMode.selected, function(thing) thing:SetNumbers(x, y) end)
+	EditMode.Change(EditMode.selected, function(thing)
+		thing:StartWhereShown()
+		local x, y = thing:Numbers()
+		if direction[1] ~= 0 then x = math.round(x) + direction[1] * step end
+		if direction[2] ~= 0 then y = math.round(y) + direction[2] * step end
+		thing:SetNumbers(x, y)
+	end)
 end
 
 -- one thing at a time, the last one you started goes first
@@ -283,6 +286,7 @@ function EditMode.Open()
 	EditMode.FadeInStage()
 	EditMode.HideBoxes()
 	EditMode.Refresh()
+	EditMode.ReportOutside()
 	RefreshDragHints()
 	EditMode.StartSweep()
 end

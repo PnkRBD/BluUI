@@ -60,7 +60,8 @@ function EditMode.StopFight()
 	if not fight then return end
 	EditMode.StopMoves()
 	EditMode.ShowFightBar(false)
-	EditMode.report, fight = fight.clashes, nil
+	EditMode.Report('clashes', fight.clashes)
+	fight = nil
 	EditMode.SetMode('edit')
 end
 

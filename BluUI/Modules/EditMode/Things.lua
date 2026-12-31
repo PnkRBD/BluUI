@@ -77,6 +77,22 @@ function Thing:Rect()
 	if frame then return EditMode.RectOf(frame) end
 end
 
+-- where its anchor puts it. the game keeps some frames on the screen, and draws those somewhere else than that when they're saved outside it
+function Thing:SavedRect()
+	local left, bottom, width, height = self:Rect()
+	local frame = self:Frame()
+	-- one that measures more than its frame is never one of those
+	if not left or rawget(self, 'Rect') or not frame:IsClampedToScreen() or frame:GetNumPoints() ~= 1 then return left, bottom, width, height end
+
+	local point, on, onPoint, x, y = frame:GetPoint(1)
+	local onLeft, onBottom, onWidth, onHeight = EditMode.RectOf(on or UIParent)
+	if not onLeft then return left, bottom, width, height end
+	local scale = ScaleOn(frame)
+	local anchorX, anchorY = PointOn(onPoint, onLeft, onBottom, onWidth, onHeight)
+	local ownX, ownY = PointOn(point, 0, 0, width, height)
+	return anchorX + x * scale - ownX, anchorY + y * scale - ownY, width, height
+end
+
 function Thing:Links()
 	return BUI.GetDB().editMode.links
 end
@@ -191,11 +207,20 @@ function Thing:MoveBy(x, y)
 	self:SetNumbers(math.round((numberX + x / scale) * 10) / 10, math.round((numberY + y / scale) * 10) / 10)
 end
 
+-- by where it's saved, one that's held on the edge can still be far out
 function Thing:KeepOnScreen()
-	local left, bottom, width, height = self:Rect()
+	local left, bottom, width, height = self:SavedRect()
 	local x = EditMode.FitOnScreen(left, width, UIParent:GetWidth()) - left
 	local y = EditMode.FitOnScreen(bottom, height, UIParent:GetHeight()) - bottom
 	if x ~= 0 or y ~= 0 then self:MoveBy(x, y) end
+end
+
+-- before you move one that's held on the edge: its saved spot comes to where you see it, so it goes along from the first pixel
+function Thing:StartWhereShown()
+	local left, bottom = self:Rect()
+	local savedLeft, savedBottom = self:SavedRect()
+	local x, y = left - savedLeft, bottom - savedBottom
+	if math.abs(x) > 1 or math.abs(y) > 1 then self:MoveBy(x, y) end
 end
 
 -- where it goes on a parent that sits there, one pixel off it like everything else we anchor
@@ -217,7 +242,8 @@ function Thing:FollowLink()
 	local ownPoint, wantedX, wantedY = self:LinkSpot(onLeft, onBottom, onWidth, onHeight)
 	local pixel = BUI.Pixel.PixelSize(1)
 	for _ = 1, FIT.rounds do
-		local x, y = PointOn(ownPoint, self:Rect())
+		-- by its anchor: one the game holds on the edge would never get there, and its saved spot would run further out every time
+		local x, y = PointOn(ownPoint, self:SavedRect())
 		local offX, offY = wantedX - x, wantedY - y
 		-- half a pixel off is as close as it gets: an even one on the middle of an odd one. shifting that only flips it to the other side,
 		-- so going up leaves sideways alone and the other way around
@@ -227,7 +253,7 @@ function Thing:FollowLink()
 		self:Shift(offX, offY)
 
 		-- again only when it went where it was sent, one that isn't there yet would get thrown past
-		local nowX, nowY = PointOn(ownPoint, self:Rect())
+		local nowX, nowY = PointOn(ownPoint, self:SavedRect())
 		if math.abs(nowX - x - offX) > pixel or math.abs(nowY - y - offY) > pixel then return end
 	end
 end

@@ -44,6 +44,7 @@ function EditMode.Press(kind, side)
 end
 
 local function StartMoving()
+	press.thing:StartWhereShown()
 	press.numberX, press.numberY = press.thing:Numbers()
 	press.scale = press.thing:NumberScale()
 end
