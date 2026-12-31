@@ -24,6 +24,7 @@ local ALERTS = {
 	{ key = 'paladinEmpyreanLegacy', name = 'Empyrean Legacy' },
 	{ key = 'paladinBeaconOfLight', name = 'Beacon of Light' },
 	{ key = 'paladinBeaconOfFaith', name = 'Beacon of Faith' },
+	{ key = 'paladinBeaconOfVirtue', name = 'Beacon of Virtue' },
 }
 
 for _, alert in ipairs(ALERTS) do EditMode.AddTracker(alert.key, { name = alert.name }) end

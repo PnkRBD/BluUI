@@ -576,7 +576,7 @@ local function AddBeaconSwitches(page, db, Refresh)
 end
 
 local function Holy(Board)
-	local beacons = Board('Beacons', 'Reminders for a beacon that is on nobody. The eye on a row lets you drag it, right-click the text to lock it again.')
+	local beacons = Board('Beacons', 'Reminders for a beacon that is on nobody, and for Beacon of Virtue when you can cast it. The eye on a row lets you drag it, right-click the text to lock it again.')
 	TextAlert(beacons, {
 		key = 'paladinBeaconOfLight', frame = 'BUI_PaladinBeaconOfLight', spell = 53563, quiet = true,
 		title = 'Beacon of Light',
@@ -587,6 +587,12 @@ local function Holy(Board)
 		key = 'paladinBeaconOfFaith', frame = 'BUI_PaladinBeaconOfFaith', spell = 156910, quiet = true,
 		title = 'Beacon of Faith',
 		description = 'Text while nobody in your group has your Beacon of Faith, only with the talent',
+		extra = AddBeaconSwitches,
+	})
+	TextAlert(beacons, {
+		key = 'paladinBeaconOfVirtue', frame = 'BUI_PaladinBeaconOfVirtue', spell = 200025, quiet = true,
+		title = 'Beacon of Virtue',
+		description = 'Text while Beacon of Virtue is ready to cast, in place of the other two with the talent',
 		extra = AddBeaconSwitches,
 	})
 

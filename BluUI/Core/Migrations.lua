@@ -1,6 +1,6 @@
 local _, BUI = ...
 
-local PROFILE_MIGRATION_VERSION = 52
+local PROFILE_MIGRATION_VERSION = 53
 
 local SECTIONS = { 'party', 'raid' }
 local UNITS = { 'player', 'target', 'targettarget', 'focus', 'focustarget', 'pet', 'boss', 'arena', 'party' }
@@ -859,6 +859,21 @@ Step('_hpabsorbIsHp', function(profile)
 		for _, key in ipairs(TEXT_FORMATS) do Fix(settings, key) end
 		for _, entry in EachTable(settings.customTags) do Fix(entry, 'tag') end
 	end
+end)
+
+local BEACON_PLACE = {
+	'enabled', 'textSize', 'font', 'posX', 'posY', 'centerHorizontally', 'groupOnly', 'hideInTown',
+	'anchorFrame', 'anchorPoint', 'anchorOffsetX', 'anchorOffsetY',
+}
+
+-- Virtue takes the place of Light, so it starts where yours is and is on when that one was
+Step('_virtueWhereLightIs', function(profile)
+	local light = Child(profile, 'paladinBeaconOfLight')
+	if not light then return end
+
+	-- only what you set yourself, the rest it has by itself
+	local virtue = Claim(profile, 'paladinBeaconOfVirtue')
+	for _, key in ipairs(BEACON_PLACE) do virtue[key] = rawget(light, key) end
 end)
 
 local function RunStep(step, profile, general)

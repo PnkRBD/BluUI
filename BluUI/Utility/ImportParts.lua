@@ -91,6 +91,7 @@ local PARTS = {
 		{ key = 'paladinEmpyreanLegacy', name = 'Paladin Empyrean Legacy' },
 		{ key = 'paladinBeaconOfLight', name = 'Paladin Beacon of Light' },
 		{ key = 'paladinBeaconOfFaith', name = 'Paladin Beacon of Faith' },
+		{ key = 'paladinBeaconOfVirtue', name = 'Paladin Beacon of Virtue' },
 	}},
 	{ name = 'Layout', sections = {
 		{ key = 'editMode', name = 'Edit Mode' },

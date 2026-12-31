@@ -952,6 +952,13 @@ BUI.Defaults = {
 			textColor = { r = 0.65, g = 0.85, b = 1.0, a = 1 },
 		}),
 
+		paladinBeaconOfVirtue = Merge(BeaconBase, {
+			customText = 'BEACON OF VIRTUE',
+			posY = -190,
+			showOnlyInCombat = true,
+			textColor = { r = 1.0, g = 0.75, b = 0.47, a = 1 },
+		}),
+
 		mageArcaneSalvo = Merge(StackBarBase, {
 			posY = -130,
 			textSize = 24,

@@ -10,7 +10,7 @@ local IsSpellKnown = C_SpellBook.IsSpellKnown
 if select(2, UnitClass('player')) ~= 'PALADIN' then return end
 
 local HOLY = 1
--- takes the place of the other two and only lasts seconds, nothing to remind you of
+-- takes the place of the other two and only lasts seconds, so its reminder is for casting it
 local BEACON_OF_VIRTUE = 200025
 local WINDOW_WIDTH = 1200
 
@@ -85,6 +85,32 @@ local function CreateReminder(beacon)
 	tracker.Refresh()
 end
 
+-- up while you can cast it
+local function CreateVirtueReminder()
+	local key = 'paladinBeaconOfVirtue'
+	local tracker, UpdateSoon
+
+	tracker = Display.CreateTracker({
+		settingsKey = key,
+		frameName = 'BUI_PaladinBeaconOfVirtue',
+		selfDriven = true,
+		quiet = true,
+		isActive = function() return BuffTracking.IsSpec('PALADIN', HOLY) and IsSpellKnown(BEACON_OF_VIRTUE) end,
+		getStacks = function()
+			return IsWanted(tracker.GetSettings()) and Tools.IsSpellOnCooldown(BEACON_OF_VIRTUE) == false and 1 or 0
+		end,
+		onRecheck = function()
+			if not (tracker.GetSettings().enabled and tracker.IsActive()) then return Events:UnregisterAll(key) end
+			for _, event in ipairs(EVENTS) do Events:Register(event, key, UpdateSoon) end
+			Events:Register('SPELL_UPDATE_COOLDOWN', key, UpdateSoon)
+		end,
+	})
+	UpdateSoon = BUI.Dispatcher.New(tracker.Update)
+	Events:OnTalentBurst(key, tracker.RecheckActive)
+	tracker.Refresh()
+end
+
 Events:OnLogin('BuffTrackingBeacons', function()
 	for _, beacon in ipairs(BEACONS) do CreateReminder(beacon) end
+	CreateVirtueReminder()
 end, 'buffTracking')
