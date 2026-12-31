@@ -15,6 +15,8 @@ local MORE = { width = 130, lift = 12, tallest = 96 }
 -- dark purple, it goes with the black boxes without being one of them. the lines are a lighter shade of it
 local PLUM = { 0.188, 0.102, 0.243, 1 }
 local PLUM_EDGE = { 0.8, 0.549, 0.91, 0.42 }
+-- the rows of the settings have the same line around them
+EditMode.PLUM_EDGE = PLUM_EDGE
 local PLUM_SPLIT = { 0.8, 0.549, 0.91, 0.32 }
 
 local bar, parentButton, sideButton, dots, undo, unlink

@@ -40,6 +40,7 @@ local function Build()
 	rows = CreateFrame('Frame', nil, bar)
 	rows:EnableMouse(true)
 	Panel.DarkBack(rows, true)
+	BUI.Pixel.SetBorderColor(rows, unpack(EditMode.PLUM_EDGE))
 end
 
 -- where it sits is always the last one
