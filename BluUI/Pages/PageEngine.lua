@@ -28,6 +28,8 @@ local function HidePage(page)
 	if not page.frame:IsShown() then return end
 	if page.OnHide then page.OnHide() end
 	page.frame:Hide()
+	-- it put its samples away, edit mode can have the same ones up
+	BUI.EditMode.BringBackPreviews()
 end
 
 -- frames can't be deleted, so orphan it and build a new one next time

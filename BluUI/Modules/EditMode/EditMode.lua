@@ -81,6 +81,14 @@ function EditMode.RefreshPreviews()
 	SyncAuras()
 end
 
+-- a settings page puts its samples away when you leave it, and those are the same ones
+function EditMode.BringBackPreviews()
+	if not EditMode.isOpen then return end
+	wipe(previewed)
+	showsAuras = false
+	EditMode.RefreshPreviews()
+end
+
 -- unlocked frames show their own drag hint, not under our boxes. one with a sample hears it there
 local function RefreshDragHints()
 	for _, thing in ipairs(EditMode.things) do
