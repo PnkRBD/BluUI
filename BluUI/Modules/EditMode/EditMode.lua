@@ -26,6 +26,8 @@ local previewed = {}
 local showsAuras = false
 -- you hold Alt to look under the boxes
 local isPeeking = false
+-- while it asks whether to save
+local isAsking = false
 local sinceChange, sinceLook = 0, 0
 
 -- a number from the game goes through PlaySound, a file of ours through PlaySoundFile
@@ -191,8 +193,29 @@ local function Nudge(direction)
 	end)
 end
 
+-- esc with nothing left to put away. it never saves by itself: when you changed something it asks
+local function Leave()
+	if not EditMode.CanUndo() then return EditMode.Close() end
+	isAsking = true
+	BUI.Modals.Confirm({
+		title = 'Leave edit mode', message = 'Save what you changed?', fullscreen = true,
+		confirmText = 'Save', laterText = "Don't save", cancelText = 'Keep editing',
+		onConfirm = function()
+			isAsking = false
+			EditMode.Save()
+		end,
+		onLater = function()
+			isAsking = false
+			EditMode.Cancel()
+		end,
+		onCancel = function() isAsking = false end,
+	})
+end
+
 -- one thing at a time, the last one you started goes first
 local function Escape()
+	-- the question is up, that one has the key
+	if isAsking then return true end
 	if EditMode.IsPressing() then
 		EditMode.CancelPress()
 	elseif EditMode.IsSaveBoardOpen() then
@@ -205,8 +228,8 @@ local function Escape()
 		-- you can have the mouse down already
 		EditMode.DropPress()
 		EditMode.Select(nil)
-	else
-		return EditMode.CloseReport()
+	elseif not EditMode.CloseReport() then
+		Leave()
 	end
 	return true
 end
