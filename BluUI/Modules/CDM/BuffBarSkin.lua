@@ -358,16 +358,28 @@ local function PlaceShelf(settings)
 	PlaceAt(shelf, BUI.ResolveAnchorFrame(settings.anchorFrame), settings)
 end
 
-function CDM.ShowBuffBarPreview()
+-- where the bars go and how big they are, whether you see the samples or not
+local function LayOutShelf()
 	local settings = Settings()
 	local items, barWidth = PreviewShelf().items, BarWidth(settings)
 	PlaceShelf(settings)
 	for index, item in ipairs(items) do
 		StyleItem(item, settings, barWidth)
-		FillPreviewBar(item, index)
 		StackAt(item, shelf, settings, index)
+	end
+	return items
+end
+
+function CDM.ShowBuffBarPreview()
+	for index, item in ipairs(LayOutShelf()) do
+		FillPreviewBar(item, index)
 		item:Show()
 	end
+end
+
+-- edit mode measures these. the game's own frame is as big as the buffs you have up, with none it says nothing about your settings
+function CDM.BuffBarSamples()
+	return shelf and shelf.items or LayOutShelf()
 end
 
 -- for the test fight in edit mode
@@ -384,8 +396,9 @@ function CDM.IsBuffBarPreviewShown()
 	return shelf ~= nil and shelf.items[1]:IsShown()
 end
 
+-- hidden ones too, they still tell how big the bars are
 local function RefreshPreview()
-	if CDM.IsBuffBarPreviewShown() then CDM.ShowBuffBarPreview() end
+	if shelf then LayOutShelf() end
 end
 
 function CDM.RepositionBuffBarRack()

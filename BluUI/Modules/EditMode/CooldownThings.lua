@@ -164,10 +164,7 @@ EditMode.Add({
 	knobs = BUFF_BAR_OPTIONS,
 	IsOn = function() return BuffBarSettings().skinEnabled and BUI.IsModuleEnabled('cdm') end,
 	Frame = function() return BuffBarCooldownViewer end,
-	Rect = function()
-		if CDM.IsBuffBarPreviewShown() then return EditMode.RectAround(BUI_BuffBarRack.items) end
-		return EditMode.RectOf(BuffBarCooldownViewer)
-	end,
+	Rect = function() return EditMode.RectAround(CDM.BuffBarSamples()) end,
 	Settings = function() return buffBarSettings end,
 	-- on a frame it goes by its corner, never by its middle
 	IsCentered = function(thing) return not thing:IsNative() and BuffBarSettings().centerHorizontally end,
