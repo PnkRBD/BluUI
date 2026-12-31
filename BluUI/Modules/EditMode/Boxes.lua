@@ -169,8 +169,8 @@ local function OnLeave(box)
 end
 
 local function OnMouseDown(box, button)
-	if button == 'RightButton' then EditMode.isTuning = true end
 	EditMode.Select(box.thing)
+	if button == 'RightButton' then EditMode.SetTuning(true) end
 	if button == 'LeftButton' then EditMode.Press('move') end
 end
 

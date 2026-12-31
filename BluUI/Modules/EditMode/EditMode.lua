@@ -121,8 +121,12 @@ function EditMode.SetTuning(isTuning)
 	EditMode.RefreshWindows()
 end
 
+-- the settings are for the one you opened them on, another piece starts with them closed
 function EditMode.Select(thing)
-	if thing and thing ~= EditMode.selected then Play(PlaySoundFile, CLICK) end
+	if thing ~= EditMode.selected then
+		EditMode.isTuning = false
+		if thing then Play(PlaySoundFile, CLICK) end
+	end
 	EditMode.selected = thing
 	EditMode.PaintBoxes()
 	EditMode.RefreshWindows()
