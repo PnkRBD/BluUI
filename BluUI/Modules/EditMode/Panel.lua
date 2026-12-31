@@ -37,7 +37,6 @@ function Panel.Bare(height)
 		keepPlacement = true,
 		skipClickThrough = true,
 		wholePixels = true,
-		onPositionChanged = function() window.wasMoved = true end,
 	})
 	window:EnableMouse(true)
 	return window

@@ -103,9 +103,9 @@ local function HangRows()
 	end
 end
 
--- it doesn't walk away while you're clicking on it, and it stays where you dragged it
+-- where it came up or where you dragged it, as long as you're on the same piece. the arrow keys move the piece, not this
 local function StaysPut(thing)
-	return bar:IsShown() and bar.thing == thing and (bar.wasMoved or bar:IsMouseOver() or rows:IsMouseOver())
+	return bar:IsShown() and bar.thing == thing
 end
 
 function EditMode.RefreshSettingsBar()
@@ -126,7 +126,7 @@ function EditMode.RefreshSettingsBar()
 	Stack(current == PLACE and placeRows or EditMode.KnobRows(rows, thing.knobs[tIndexOf(names, current)]))
 
 	if not StaysPut(thing) then
-		bar.thing, bar.wasMoved = thing, false
+		bar.thing = thing
 		EditMode.PlaceSmallBar(bar, box, Tallest(thing, placeRows))
 		HangRows()
 	end
