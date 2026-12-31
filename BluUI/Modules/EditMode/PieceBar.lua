@@ -12,6 +12,10 @@ local BAR = { height = 44, gap = 4, room = 6, split = 20, off = 42, edge = 8 }
 local WORD = { height = 28, text = Panel.TEXT.label, pad = 8 }
 -- tallest is the menu with everything in it
 local MORE = { width = 130, lift = 12, tallest = 96 }
+-- dark purple, it goes with the black boxes without being one of them. the lines are a lighter shade of it
+local PLUM = { 0.188, 0.102, 0.243, 1 }
+local PLUM_EDGE = { 0.8, 0.549, 0.91, 0.42 }
+local PLUM_SPLIT = { 0.8, 0.549, 0.91, 0.32 }
 
 local bar, parentButton, sideButton, dots, undo, unlink
 local matches = {}
@@ -74,11 +78,18 @@ local function CogButton(parent)
 	return button
 end
 
+local function Split(window)
+	local split = Layout.BandSplit(window, BAR.split)
+	split:SetColorTexture(unpack(PLUM_SPLIT))
+	return split
+end
+
 -- there are two, this one and the one with the settings
 function EditMode.NewSmallBar()
 	local window = Panel.Bare(BAR.height)
-	Panel.DarkBack(window, true)
-	window.split, window.cogSplit = Layout.BandSplit(window, BAR.split), Layout.BandSplit(window, BAR.split)
+	local red, green, blue, alpha = unpack(PLUM)
+	BUI.Pixel.SetTemplate(window, red, green, blue, alpha, unpack(PLUM_EDGE))
+	window.split, window.cogSplit = Split(window), Split(window)
 	window.cog = CogButton(window)
 	return window
 end
