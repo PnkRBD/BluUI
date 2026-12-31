@@ -323,6 +323,8 @@ local function PreviewBar(parent)
 	bar.Duration = bar:CreateFontString(nil, 'OVERLAY')
 
 	item.Icon, item.Bar = icon, bar
+	-- they get measured long before anybody asks to see them
+	item:Hide()
 	return item
 end
 
