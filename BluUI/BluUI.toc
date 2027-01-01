@@ -367,7 +367,6 @@ Modules\EditMode\SideBoard.lua
 Modules\EditMode\PieceBar.lua
 Modules\EditMode\Piles.lua
 Modules\EditMode\SettingsBar.lua
-Modules\EditMode\List.lua
 Modules\EditMode\Layouts.lua
 Modules\EditMode\LayoutStrip.lua
 Modules\EditMode\FightMoves.lua

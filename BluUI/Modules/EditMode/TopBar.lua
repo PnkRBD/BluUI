@@ -113,7 +113,7 @@ local function Build()
 	Fill(bar, 'Edit mode', {
 		SwitchTool('magnet', 'snap', 'Snap'), SwitchTool('grid', 'grid', 'Grid'),
 		SwitchTool('anchor', 'anchors', 'Show all anchors'), SwitchTool('auras', 'auras', 'Buffs and debuffs'),
-		SwitchTool('sound', 'sound', 'Sounds'), SwitchTool('list', 'list', 'List of everything'), layouts, away,
+		SwitchTool('sound', 'sound', 'Sounds'), layouts, away,
 		BAR.room, Layout.BandSplit(bar, BAR.split), BAR.room, undo, BAR.gap, redo,
 		BAR.room, Layout.BandSplit(bar, BAR.split), BAR.room,
 		Panel.WordButton(bar, ACT, 'Test fight', EditMode.StartFight, 'play'),

@@ -42,7 +42,6 @@ local MICRO_OPTIONS = { {
 	name = 'Look', PerRow(MICRO_BUTTONS), Knob.Slide('Spacing', 'spacing', -3, 12), Knob.Switch('Vertical', 'vertical'), CLICK_THROUGH,
 } }
 
--- in the order they sit in the list
 local OTHER_BARS = {
 	{ key = 'stance', name = 'Stance bar', size = BUTTON_SIZE, knobs = STANCE_OPTIONS },
 	{ key = 'pet', name = 'Pet bar', size = BUTTON_SIZE, knobs = PET_OPTIONS },

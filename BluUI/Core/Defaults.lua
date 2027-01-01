@@ -299,7 +299,7 @@ BUI.Defaults = {
 		tooltipSpot = { isShared = false, defaultSpot = 'game', spotX = 0, spotY = 0 },
 	},
 	profile = {
-		editMode = { snap = true, grid = true, anchors = true, sound = true, auras = false, list = false, gap = 1, links = {} },
+		editMode = { snap = true, grid = true, anchors = true, sound = true, auras = false, gap = 1, links = {} },
 		keySummary = { enabled = true, offsetX = 0, offsetY = 0 },
 		dashboardPage = { startPage = 1, painting = 'dungeons', greeting = true },
 		general = {

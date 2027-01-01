@@ -113,7 +113,6 @@ function EditMode.RefreshWindows()
 	EditMode.cover:SetShown(EditMode.ShowsBoxes())
 	EditMode.RefreshHandles()
 	EditMode.RefreshLinks()
-	EditMode.RefreshList()
 	EditMode.RefreshTopBar()
 	EditMode.CloseSaveBoard()
 	EditMode.RefreshStatus()
@@ -153,11 +152,6 @@ function EditMode.Select(thing)
 	EditMode.selected = thing
 	EditMode.PaintBoxes()
 	EditMode.RefreshWindows()
-end
-
--- what its eye says, in the list and in an open pile
-function EditMode.EyeTip(thing)
-	return EditMode.IsVisible(thing) and 'Hide it while you edit' or 'Show it'
 end
 
 -- a list of them, a pile goes away all at once

@@ -57,7 +57,7 @@ local function EyeOf(box)
 	EditMode.PaintPlum(eye)
 	Kit.SharpIcon(eye, 'eye', 'text'):SetPoint('CENTER')
 	local function ShowTip()
-		Widget.ShowTip(eye, EditMode.EyeTip(box.thing))
+		Widget.ShowTip(eye, EditMode.IsVisible(box.thing) and 'Hide it while you edit' or 'Show it')
 	end
 	eye:SetScript('OnClick', function()
 		EditMode.SetHidden({ box.thing }, EditMode.IsVisible(box.thing))
