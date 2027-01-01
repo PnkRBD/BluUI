@@ -298,6 +298,10 @@ function UnitFrames.PaintSampleCast(frame)
 	return true
 end
 
+function UnitFrames.HasSampleCast(frame)
+	return casts[frame] ~= nil
+end
+
 function UnitFrames.ShowSampleCast(frame, index)
 	if not frame.Castbar or not BUI.CastBar.GetSettings(frame.unitType).enabled then return end
 	casts[frame] = { index = index, value = 30 + index * 12 }

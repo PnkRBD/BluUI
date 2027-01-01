@@ -138,6 +138,13 @@ local function InterruptCast(castbar)
 	castbar:SetStatusBarColor(1, 0, 0, 1)
 end
 
+-- oUF asks this before it touches the bar. while a sample cast is painted on it a real cast stays off,
+-- and a refresh of the frame doesn't put it away for having no cast
+local function TakesCasts(castbar, unit)
+	local frame = castbar.__owner
+	return frame.__unit == unit and not BUI.UnitFrames.HasSampleCast(frame)
+end
+
 local function OnHide(castbar)
 	EndCast(castbar)
 	CastBar.HideStages(castbar)
@@ -185,6 +192,7 @@ function CastBar.Build(frame, level, name)
 	-- oUF looks for these by name
 	castbar.Icon, castbar.Text, castbar.Time = icon, spellName, time
 	castbar.timeToHold = END_HOLD
+	castbar.ShouldShow = TakesCasts
 	castbar.PostCastStart = StartCast
 	castbar.PostCastStop = EndCast
 	castbar.PostCastFail = FailCast
