@@ -13,6 +13,8 @@ local FrameData, GetFrameData = CDM.FrameData, CDM.GetFrameData
 local BLANK = BUI.C.FALLBACK_TEXTURE
 local GLOBAL_COOLDOWN = 61304
 local COUNT_LEVEL = 30
+-- Garrote, Rupture and Crimson Tempest
+local BLEEDS = { [703] = true, [1943] = true, [121411] = true }
 
 -- cooldowns that wear our look right now
 local styled = setmetatable({}, { __mode = 'k' })
@@ -45,9 +47,13 @@ local function CachedDuration(spellID)
 end
 
 local showsCooldown = false
+local greysBleeds = false
 
 function CDM.RefreshBuffOverrideCache()
-	showsCooldown = BUI.GetDB().cdm.showBuffDuration == false
+	local settings = BUI.GetDB().cdm
+	showsCooldown = settings.showBuffDuration == false
+	-- its switch is on the Weaker Auras page, so it goes off with that
+	greysBleeds = settings.greyBleeds and BUI.IsModuleEnabled('buffTracking')
 end
 
 -- nil when the time Blizzard puts on the icon is fine as it is
@@ -122,9 +128,49 @@ local function ApplyGray(texture)
 	isGraying = false
 end
 
+-- a bleed has no cooldown worth watching, so the game never greys its icon. with the option it's grey until the bleed is on your target
+local function IsBleed(icon)
+	if FrameData[icon].viewerKey == 'buffs' then return false end
+	local baseID, overrideID = CDM.CooldownSpellIDs(icon.cooldownInfo)
+	return BLEEDS[baseID] or BLEEDS[overrideID] or false
+end
+
+-- the game's icon shows the bleed's time while it's on the target
+local function PaintBleed(texture)
+	local isUp = texture:GetParent().wasSetFromAura
+	if IsSecret(isUp) then return end
+	isGraying = true
+	texture:SetDesaturation(greysBleeds and not isUp and 1 or 0)
+	isGraying = false
+end
+
+-- one that isn't on the target shows no time at all, not the cooldown of its spell either
+local function HidesCooldown(cooldown)
+	local icon = cooldown:GetParent()
+	if not greysBleeds or not IsBleed(icon) then return false end
+	local isUp = icon.wasSetFromAura
+	if IsSecret(isUp) or isUp then return false end
+	cooldown:Clear()
+	return true
+end
+
 local function OnGrayChanged(texture)
-	if isGraying or not showsCooldown or FrameData[texture:GetParent()].hidden then return end
-	ApplyGray(texture)
+	local icon = texture:GetParent()
+	if isGraying or FrameData[icon].hidden then return end
+	if greysBleeds and IsBleed(icon) then return PaintBleed(texture) end
+	if showsCooldown then ApplyGray(texture) end
+end
+
+function CDM.SetGreyBleeds(isOn)
+	BUI.GetDB().cdm.greyBleeds = isOn
+	CDM.RefreshBuffOverrideCache()
+	for cooldown in pairs(styled) do
+		local icon = cooldown:GetParent()
+		if IsBleed(icon) then
+			PaintBleed(icon.Icon)
+			HidesCooldown(cooldown)
+		end
+	end
 end
 
 function CDM.SetShowBuffDuration(show)
@@ -139,12 +185,14 @@ end
 
 local function OnDurationSet(cooldown)
 	if not styled[cooldown] or FrameData[cooldown:GetParent()].hidden then return end
+	if HidesCooldown(cooldown) then return end
 	ReplaceBuffTime(cooldown)
 end
 
 -- Blizzard puts its own swipe color, swipe and edge back every time
 local function OnCooldownSet(cooldown)
 	if not styled[cooldown] or FrameData[cooldown:GetParent()].hidden then return end
+	if HidesCooldown(cooldown) then return end
 	ReplaceBuffTime(cooldown)
 	if not EditModeManagerFrame:IsShown() then cooldown:SetDrawSwipe(true) end
 

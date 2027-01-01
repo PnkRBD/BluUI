@@ -1245,6 +1245,7 @@ BUI.Defaults = {
 			syncViewers = false,
 			showBlizzardOverlay = true,
 			showBuffDuration = true,
+			greyBleeds = false,
 			showTooltips = true,
 			glow = {
 				enabled = true,
