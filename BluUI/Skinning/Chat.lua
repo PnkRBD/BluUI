@@ -1904,7 +1904,9 @@ do
 		if entry._buiKept then return entry.message end
 		if not entry.extraData then return end
 		local event, arguments = entry.extraData[4], entry.extraData[5]
-		if not TALK[event] or IsSecret(entry.message) or C_ChatInfo.IsChatLineCensored(arguments[11]) then return end
+		-- another addon's chat writes the line itself and leaves out what the game sent. that one keeps its own lines
+		if not TALK[event] or not arguments then return end
+		if IsSecret(entry.message) or C_ChatInfo.IsChatLineCensored(arguments[11]) then return end
 		return NameFriend(DropOldLinks(entry.message), arguments[13])
 	end
 
