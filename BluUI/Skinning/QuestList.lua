@@ -71,6 +71,8 @@ local openQuests = {}
 local guests = {}
 local writtenFont
 local isFaded = false
+-- edit mode is open: an empty list stays up, or there would be nothing to place
+local isSampled = false
 local isWaitingForItems, isWatchingReagents, isWatchingCooldown = false, false, false
 
 local function ApplyFont(fontString, role)
@@ -1165,14 +1167,22 @@ function List.Refresh()
 	end
 	HideRowsFrom(rowCount + 1)
 
+	local isKept = isEmpty and isSampled and not Tracker.Docked()
+	-- with the header off it still needs a height
+	if isKept then top = math.max(top, Scale(HEADER_HEIGHT)) end
 	panel:SetHeight(math.min(top + Scale(PANEL.pad / 2), settings.maxHeight or PANEL.maxHeight))
-	panel:SetShown(not isEmpty and top > 0)
+	panel:SetShown(isKept or not isEmpty and top > 0)
 	PlaceItem()
 	BorrowGuests()
 	if hasNewFont then RewriteSoon() end
 end
 
 List.RefreshSoon = BUI.Dispatcher.NewDelayed(List.Refresh, REFRESH_DELAY)
+
+function List.ShowSample(isShown)
+	isSampled = isShown
+	List.Refresh()
+end
 
 function List.Repaint()
 	if not List.enabled or isFaded or not List.panel:IsShown() then return end

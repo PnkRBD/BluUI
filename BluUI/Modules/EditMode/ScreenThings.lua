@@ -93,6 +93,8 @@ end
 
 local function TrackerRect()
 	local top = TopOfTracker()
+	-- nothing tracked and the sample not up yet
+	if not top then return nil end
 	if not Tracker.Docked() or not List.panel:IsShown() then return EditMode.RectOf(top) end
 	trackerParts[1], trackerParts[2] = top, List.panel
 	return EditMode.RectAround(trackerParts)
@@ -103,7 +105,8 @@ EditMode.Add({
 	group = 'Screen',
 	name = 'Objective tracker',
 	page = 'objectivetracker',
-	IsOn = function() return Tracker.Enabled() and TopOfTracker() ~= nil end,
+	-- with nothing tracked there is no frame until edit mode asks the list to stay up
+	IsOn = function() return Tracker.Enabled() and (TopOfTracker() ~= nil or EditMode.isOpen and List.enabled) end,
 	Frame = TopOfTracker,
 	Rect = TrackerRect,
 	Spot = function()
@@ -130,6 +133,7 @@ EditMode.Add({
 	}),
 	Shipped = function() return { sizes = {} } end,
 	PutBack = Tracker.ForgetSpot,
+	Preview = function(_, isOn) List.ShowSample(isOn) end,
 })
 
 local QuestItem = Tracker.QuestItem
