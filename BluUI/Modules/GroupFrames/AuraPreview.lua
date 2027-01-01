@@ -61,7 +61,7 @@ local function LayoutIcons(holder, auras, examples, count, skip)
 	local stepX, stepY = (size + gap) * towardX, (size + rowGap) * towardY
 	local columns, rows = math.min(count, perRow), math.ceil(count / perRow)
 	-- the game keeps the spacing free all around the real ones, and makes their row as big as what's in it
-	holder:SetSize(columns * (size + gap) + gap, rows * (size + rowGap) - rowGap + gap * 2)
+	holder:SetSize(columns * (size + gap) + gap, GroupFrames.AuraRowsHeight(auras, rows))
 
 	for index = 1, math.max(count, #holder.icons) do
 		local icon = holder.icons[index] or GroupFrames.CreateExampleIcon(holder)
@@ -90,8 +90,7 @@ function GroupFrames.ShowExamples(child, kind, auras, examples, count, skip)
 	local holder = child.auraSamples[kind] or CreateHolder(child, kind)
 	if #examples == 0 or count == 0 then return holder:Hide() end
 
-	holder:ClearAllPoints()
-	holder:SetPoint(auras.anchorPoint, child, auras.relativePoint, Scale(auras.offsetX), Scale(auras.offsetY))
+	GroupFrames.HangAuras(holder, child, auras)
 	LayoutIcons(holder, auras, examples, count, skip or 0)
 	holder:Show()
 end

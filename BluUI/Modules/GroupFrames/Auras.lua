@@ -171,6 +171,27 @@ local function ContainerStyle(settings, kind)
 	}
 end
 
+function GroupFrames.AuraRowsHeight(auras, rows)
+	return rows * Scale(auras.size) + (rows - 1) * Scale(auras.rowSpacing) + Scale(auras.spacing) * 2
+end
+
+-- how far up its own height an anchor point is, the ones on a side are halfway
+local HEIGHT_AT = { TOP = 1, BOTTOM = 0 }
+
+-- the game makes a row only as big as what's in it. so it hangs by the edge its first row is on, where that edge is with every row there.
+-- the first ones are in their own spot then, and stay there when a second row comes
+function GroupFrames.HangAuras(row, frame, auras)
+	local point = auras.anchorPoint
+	local side = point:match('LEFT') or point:match('RIGHT') or ''
+	local at = HEIGHT_AT[point:match('TOP') or point:match('BOTTOM')] or 0.5
+	local _, growY = GroupFrames.ResolveGrowth(point, auras.growDirection)
+	local height = GroupFrames.AuraRowsHeight(auras, math.ceil(auras.max / math.max(1, auras.perRow)))
+	local edge, lift = 'TOP', (1 - at) * height
+	if growY == 'UP' then edge, lift = 'BOTTOM', -at * height end
+	row:ClearAllPoints()
+	row:SetPoint(edge .. side, frame, auras.relativePoint, Scale(auras.offsetX), Scale(auras.offsetY) + lift)
+end
+
 local function CreateContainer(frame, kind)
 	local container = Engine.NewContainer(frame, KINDS[kind].polarity == 'HARMFUL', GroupFrames.Layers.auras)
 	container._buiScope = 'group'
@@ -193,8 +214,7 @@ local function ApplyKind(frame, settings, kind)
 	local lists, fingerprint = Candidates(kind, settings, rules)
 	Engine.Configure(container, ContainerStyle(settings, kind), rules, BASE_FILTER[KINDS[kind].polarity], lists, fingerprint, ExcludeRules(settings, kind))
 
-	container:ClearAllPoints()
-	container:SetPoint(auras.anchorPoint, frame, auras.relativePoint, Scale(auras.offsetX), Scale(auras.offsetY))
+	GroupFrames.HangAuras(container, frame, auras)
 	container:Show()
 	Engine.BindUnit(container, frame.unit)
 end
