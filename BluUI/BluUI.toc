@@ -2,7 +2,7 @@
 ## Title: |cff6D00FDBluUI|r
 ## Notes: Unit frames, group frames, action bars, cooldowns, minimap, datatexts and skins.
 ## Author: Blu
-## Version: 5.26.1
+## Version: 5.27.0
 ## Category: BluUI
 ## SavedVariables: BluUI_DB
 ## IconTexture: Interface\AddOns\BluUI\Media\Icon\logo_tiny

@@ -1,3 +1,53 @@
+# 5.27.0
+
+Edit mode: type /edit to move, size and anchor everything BluUI puts on your screen. Also five new themes, more tags and a danger zone.
+
+**Edit mode**
+
+Type /edit, right-click the minimap icon, or use the Edit mode button in the settings window. Every frame gets a dark box with its name. Drag a box to move it, drag an edge to resize it, and right-click it for its settings. The arrow keys nudge it one pixel, ten with Shift. Ctrl+Z and Ctrl+Y undo and redo. Esc backs out, and asks before saving what you changed.
+
+Frames snap to each other and to a grid. You can anchor a frame to another one so it follows, match its width or height, and center it. Teal boxes are anchored to something.
+
+Test fight plays a short made up fight, so you see what comes up and where: alerts, cast bars, party and raid frames, buffs and debuffs. Ready layouts set up a Healer, Damage or Tank screen in one click.
+
+Frames stacked on each other get a number. Click it to spread them out, then put them back or hide them all while you work. Frames saved outside your screen are listed so you can bring them in.
+
+Hover the logo on the bar for hints and keybinds, and click it to open BluUI.
+
+**Themes**
+
+Five new themes that color the whole window: Tokyo Night, Dracula, Ayu Dark, Synthwave '84 and Rosé Pine.
+
+**Unit frames**
+
+The unit frame settings are on fewer pages, with two settings on a line.
+
+New tags: [perhp:1] shows 84.3, and there are tags for missing health, heal absorbs, incoming heals, health and level colors, your class resource and time away.
+
+**Tooltips**
+
+A rule for combat: show tooltips, hide them, or only show them while a key is held.
+
+**Settings**
+
+The minimized settings window is a slim bar. A new Danger zone can clear your action bars, the Cooldown Manager, keybinds and Edit Mode layouts, and makes a backup first.
+
+**Other changes**
+
+Holy paladins with Beacon of Virtue get a reminder while it is ready. Mana on the second power bar is always a percent. The Mythic+ group card is a bit smaller. A cooldown bar of your own keeps its first icon in place when icons come and go, so Grow left really grows to the left.
+
+New installs fit the screen at 1080p. They start with one power stack for every spec with the cast bar on top, even rows of cooldowns, and a damage meter that is locked in place.
+
+**Fixes**
+
+Cooldown icons no longer throw errors after a profile switch or a scale change. The damage meter no longer errors after importing or switching a profile. See-through rows stay see-through after a theme or profile change. Hovering a datatext no longer errors. Empty sample bars no longer show under the player frame. Chat messages are kept after a reload again when another addon also writes chat lines.
+
+**Under the hood**
+
+The damage meter copies a finished pull over a few frames instead of all at once, and asks who got hit once when you hover a row. Party and raid frames no longer ask the game to hide debuffs it can't hide on friends.
+
+Updating by hand: delete the old BluUI and BluUI_Options folders, then extract the new ones. Your settings are kept. Restart the game rather than /reload.
+
 # 5.26.1
 
 Fixes the settings window.
