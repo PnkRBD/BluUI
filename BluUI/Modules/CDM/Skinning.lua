@@ -53,11 +53,15 @@ end
 
 local showsCooldown = false
 local greysBleeds = false
+local BLEED_KEY = 'CDM.Bleeds'
+local RepaintBleeds
 
 function CDM.RefreshBuffOverrideCache()
 	local settings = BUI.GetDB().cdm
 	showsCooldown = settings.showBuffDuration == false
 	greysBleeds = settings.greyBleeds
+	BUI.Events:UnregisterAll(BLEED_KEY)
+	if greysBleeds then BUI.Events:Register('PLAYER_TARGET_CHANGED', BLEED_KEY, RepaintBleeds) end
 end
 
 -- a bleed has no cooldown worth watching, so the game never greys its icon. with the option it's grey until the bleed is on your target
@@ -140,9 +144,9 @@ local function ApplyGray(texture)
 	isGraying = false
 end
 
--- with the option on, a bleed that isn't on the target
+-- with the option on, a bleed your target doesn't have. with nothing targeted there's nothing it's missing on
 local function IsMissingBleed(icon)
-	if not greysBleeds or not IsBleed(icon) then return false end
+	if not greysBleeds or not IsBleed(icon) or not UnitExists('target') then return false end
 	local isUp = icon.wasSetFromAura
 	return not IsSecret(isUp) and not isUp
 end
@@ -161,6 +165,17 @@ local function HidesCooldown(cooldown)
 	if not IsMissingBleed(cooldown:GetParent()) then return false end
 	cooldown:Clear()
 	return true
+end
+
+-- the game only looks at an icon again on a new target when its spell has a range, and Thrash has none
+RepaintBleeds = function()
+	for cooldown in pairs(styled) do
+		local icon = cooldown:GetParent()
+		if IsBleed(icon) and not FrameData[icon].hidden then
+			PaintBleed(icon.Icon)
+			HidesCooldown(cooldown)
+		end
+	end
 end
 
 -- a bleed goes by its own rule, the rest by their cooldown while buff time is off
