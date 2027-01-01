@@ -57,10 +57,11 @@ local function LayoutIcons(holder, auras, examples, count, skip)
 	local perRow = math.max(1, auras.perRow)
 	local growX, growY = GroupFrames.ResolveGrowth(auras.anchorPoint, auras.growDirection)
 	local corner = (growY == 'UP' and 'BOTTOM' or 'TOP') .. (growX == 'RIGHT' and 'LEFT' or 'RIGHT')
-	local stepX = (size + gap) * (growX == 'RIGHT' and 1 or -1)
-	local stepY = (size + rowGap) * (growY == 'UP' and 1 or -1)
+	local towardX, towardY = growX == 'RIGHT' and 1 or -1, growY == 'UP' and 1 or -1
+	local stepX, stepY = (size + gap) * towardX, (size + rowGap) * towardY
 	local columns, rows = math.min(count, perRow), math.ceil(count / perRow)
-	holder:SetSize(columns * (size + gap) - gap, rows * (size + rowGap) - rowGap)
+	-- the game keeps the spacing free all around the real ones, and makes their row as big as what's in it
+	holder:SetSize(columns * (size + gap) + gap, rows * (size + rowGap) - rowGap + gap * 2)
 
 	for index = 1, math.max(count, #holder.icons) do
 		local icon = holder.icons[index] or GroupFrames.CreateExampleIcon(holder)
@@ -69,7 +70,7 @@ local function LayoutIcons(holder, auras, examples, count, skip)
 		if index <= count then
 			icon:SetSize(size, size)
 			icon:ClearAllPoints()
-			icon:SetPoint(corner, holder, corner, (index - 1) % perRow * stepX, math.floor((index - 1) / perRow) * stepY)
+			icon:SetPoint(corner, holder, corner, gap * towardX + (index - 1) % perRow * stepX, gap * towardY + math.floor((index - 1) / perRow) * stepY)
 			SetExample(icon, examples[(index - 1 + skip) % #examples + 1], auras)
 		end
 	end
