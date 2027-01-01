@@ -145,6 +145,11 @@ function EditMode.Select(thing)
 	EditMode.RefreshWindows()
 end
 
+-- what its eye says, in the list and in an open pile
+function EditMode.EyeTip(thing)
+	return EditMode.IsVisible(thing) and 'Hide it while you edit' or 'Show it'
+end
+
 -- a list of them, a pile goes away all at once
 function EditMode.SetHidden(things, isHidden)
 	for _, thing in ipairs(things) do

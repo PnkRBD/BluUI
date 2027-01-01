@@ -19,7 +19,7 @@ local PLUM_EDGE = { 0.8, 0.549, 0.91, 0.42 }
 EditMode.PLUM, EditMode.PLUM_EDGE = PLUM, PLUM_EDGE
 local PLUM_SPLIT = { 0.8, 0.549, 0.91, 0.32 }
 
--- the fill with the line around it: the small bars, Fold away and the eyes of a pile
+-- the fill with the line around it: the small bars, and the words and eyes of an open pile
 function EditMode.PaintPlum(frame)
 	local red, green, blue, alpha = unpack(PLUM)
 	BUI.Pixel.SetTemplate(frame, red, green, blue, alpha, unpack(PLUM_EDGE))

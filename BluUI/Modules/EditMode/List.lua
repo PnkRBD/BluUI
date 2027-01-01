@@ -25,10 +25,6 @@ local function PaintRow(row)
 	row.eye:SetAlpha(alpha)
 end
 
-local function EyeTip(row)
-	return EditMode.IsVisible(row.thing) and 'Hide it while you edit' or 'Show it'
-end
-
 local function NewEye(row)
 	local eye = CreateFrame('Button', nil, row)
 	eye:SetSize(ROW.eye, ROW.eye)
@@ -36,11 +32,11 @@ local function NewEye(row)
 	Kit.SharpIcon(eye, 'eye', 'text'):SetPoint('CENTER')
 	eye:SetScript('OnClick', function()
 		EditMode.SetHidden({ row.thing }, EditMode.IsVisible(row.thing))
-		Widget.ShowTip(eye, EyeTip(row))
+		Widget.ShowTip(eye, EditMode.EyeTip(row.thing))
 	end)
 	eye:SetScript('OnEnter', function()
 		PaintRow(row)
-		Widget.ShowTip(eye, EyeTip(row))
+		Widget.ShowTip(eye, EditMode.EyeTip(row.thing))
 	end)
 	eye:SetScript('OnLeave', function()
 		PaintRow(row)

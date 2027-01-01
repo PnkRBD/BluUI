@@ -19,9 +19,10 @@ local AROUND = 12
 local LOOKS = {
 	closed = { fill = EditMode.PLUM, text = { 1, 1, 1 } },
 	open = { fill = LILAC, text = { 0, 0, 0 } },
-	away = { fill = { 0.03, 0.03, 0.03, 0.9 }, text = LILAC },
+	hidden = { fill = { 0.03, 0.03, 0.03, 0.9 }, text = LILAC },
 }
-local FOLD = { height = 26, pad = 10, text = Panel.TEXT.label }
+-- the two words over an open row
+local BAR = { height = 26, pad = 10, gap = 6, text = Panel.TEXT.label }
 -- beside is from the pile to the row, apart from one column to the next. faint is one you hid
 local ROW = { gap = 6, eye = 22, eyeGap = 4, beside = 46, apart = 12, faint = 0.4 }
 -- in seconds, there and back
@@ -31,13 +32,15 @@ local CURTAIN = { level = 1450, dark = 0.85, fade = 0.2 }
 
 -- the pile that's spread out
 local open
--- the ones you folded away: which pieces, and where the number was
-local folded = {}
+-- the piles you hid whole: which pieces, and where the number was
+local hiddenPiles = {}
 local markers, outlines, eyes = {}, {}, {}
 -- hung on something, or carrying something. those are where you put them
 local tied = {}
 local marked, outlined = 0, 0
-local fold, curtain
+local bar, curtain
+-- the number the mouse is on, and what its tooltip says
+local pointed, told
 -- the boxes of the open pile on their way somewhere
 local flight = { moves = {} }
 
@@ -53,7 +56,15 @@ local function EyeOf(box)
 	-- or it's lost on whatever is behind it
 	EditMode.PaintPlum(eye)
 	Kit.SharpIcon(eye, 'eye', 'text'):SetPoint('CENTER')
-	eye:SetScript('OnClick', function() EditMode.SetHidden({ box.thing }, EditMode.IsVisible(box.thing)) end)
+	local function ShowTip()
+		Widget.ShowTip(eye, EditMode.EyeTip(box.thing))
+	end
+	eye:SetScript('OnClick', function()
+		EditMode.SetHidden({ box.thing }, EditMode.IsVisible(box.thing))
+		ShowTip()
+	end)
+	eye:SetScript('OnEnter', ShowTip)
+	eye:SetScript('OnLeave', Widget.HideTip)
 	eyes[box] = eye
 	return eye
 end
@@ -90,10 +101,10 @@ local function Columns(pile, room)
 	return width, height
 end
 
--- in a row beside the pile, on the left when the right has no room. Fold away goes in a line over the first one
+-- in a row beside the pile, on the left when the right has no room. the two words go in a line over the first one
 local function LayOut(pile)
 	local screenWidth, screenHeight = UIParent:GetSize()
-	local highest = screenHeight - EDGE - FOLD.height - ROW.gap
+	local highest = screenHeight - EDGE - BAR.height - ROW.gap
 	pile.spots = {}
 	local width, height = Columns(pile, highest - EDGE)
 	local left = pile.right + ROW.beside
@@ -106,8 +117,8 @@ local function LayOut(pile)
 		spot.x, spot.y = Pixel.Snap(left + spot.x), Pixel.Snap(top - spot.y)
 		pile.spotOf[box.thing] = spot
 	end
-	left = math.min(left, screenWidth - EDGE - fold:GetWidth())
-	fold:SetPoint('BOTTOMLEFT', EditMode.cover, 'BOTTOMLEFT', Pixel.Snap(left), Pixel.Snap(top + ROW.gap))
+	left = math.min(left, screenWidth - EDGE - bar:GetWidth())
+	bar:SetPoint('BOTTOMLEFT', EditMode.cover, 'BOTTOMLEFT', Pixel.Snap(left), Pixel.Snap(top + ROW.gap))
 end
 
 -- the pieces themselves go to their spots in one step. they are under the curtain, and moving a raid along every frame was slow.
@@ -188,7 +199,7 @@ local function PutBack()
 		box:SetSpread(false)
 		eyes[box]:Hide()
 	end
-	fold:Hide()
+	bar:Hide()
 	Motion.To(curtain, 'alpha', 0, 0)
 	curtain:Hide()
 	EditMode.Refresh()
@@ -198,7 +209,7 @@ end
 local function Leave()
 	open.isLeaving = true
 	for _, box in ipairs(open.boxes) do eyes[box]:Hide() end
-	fold:Hide()
+	bar:Hide()
 	ShowCurtain(false)
 end
 
@@ -215,7 +226,7 @@ local function Open(pile)
 		box:SetSpread(true)
 	end
 	LayOut(pile)
-	fold:Show()
+	bar:Show()
 	ShowCurtain(true)
 	EditMode.Refresh()
 	FlyTo(pile.spots, MoveOut)
@@ -229,15 +240,15 @@ local function Close()
 end
 
 -- the whole pile goes into its number and is out of your way
-local function Fold()
+local function HideAll()
 	local things, into = { unpack(open.things) }, {}
-	table.insert(folded, { things = things, x = open.x, y = open.y })
+	table.insert(hiddenPiles, { things = things, x = open.x, y = open.y })
 	-- under the tab, each with its right end where the tab ends
 	for index, box in ipairs(open.boxes) do into[index] = { x = open.x - box.width, y = open.y - box.height } end
 	Leave()
 	BringHome(open)
 	FlyTo(into, function()
-		-- hidden first, or the number finds nothing away and goes
+		-- hidden first, or the number finds nothing hidden and goes
 		EditMode.SetHidden(things, true)
 		PutBack()
 	end)
@@ -254,6 +265,23 @@ local function OnClick(marker)
 	end
 end
 
+-- what a click on the number does
+local function TipOf(marker)
+	if marker.record then return 'Show them again' end
+	if marker.pile == open then return 'Put them back' end
+	return #marker.pile.boxes .. ' on top of each other\nClick to spread them out'
+end
+
+local function Tell(marker)
+	pointed, told = marker, TipOf(marker)
+	Widget.ShowTip(marker, told)
+end
+
+local function StopTelling()
+	pointed = nil
+	Widget.HideTip()
+end
+
 local function NewMarker()
 	local marker = CreateFrame('Button', nil, EditMode.cover)
 	marker:SetFrameLevel(MARK.level)
@@ -265,6 +293,8 @@ local function NewMarker()
 	Pixel.ApplyFont(marker.count, MARK.text, BUI.C.FONT_PATH, '')
 	marker.count:SetPoint('LEFT', MARK.pad + MARK.icon + MARK.gap, 0)
 	marker:SetScript('OnClick', OnClick)
+	marker:SetScript('OnEnter', Tell)
+	marker:SetScript('OnLeave', StopTelling)
 	return marker
 end
 
@@ -398,18 +428,25 @@ local function BuildCurtain()
 	curtain:Hide()
 end
 
-local function BuildFold()
-	fold = Panel.WordButton(EditMode.cover, FOLD, 'Fold away', Fold)
-	fold:SetFrameLevel(MARK.level)
-	EditMode.PaintPlum(fold)
-	fold:Hide()
+-- Put back closes the row, Hide all takes the whole pile off the screen while you edit
+local function BuildBar()
+	bar = CreateFrame('Frame', nil, EditMode.cover)
+	bar:SetFrameLevel(MARK.level)
+	local back = Panel.WordButton(bar, BAR, 'Put back', Close)
+	local hide = Panel.WordButton(bar, BAR, 'Hide all', HideAll)
+	back:SetPoint('LEFT')
+	hide:SetPoint('LEFT', back, 'RIGHT', BAR.gap, 0)
+	EditMode.PaintPlum(back)
+	EditMode.PaintPlum(hide)
+	bar:SetSize(back:GetWidth() + BAR.gap + hide:GetWidth(), BAR.height)
+	bar:Hide()
 end
 
 -- a number on every pile. while one is open that's the only one, the rest is behind the curtain
 function EditMode.RefreshPiles()
-	if not fold then
+	if not bar then
 		BuildCurtain()
-		BuildFold()
+		BuildBar()
 	end
 	marked, outlined = 0, 0
 	if open then
@@ -420,19 +457,22 @@ function EditMode.RefreshPiles()
 			Mark(LOOKS.closed, #pile.boxes, pile.x, pile.y).pile = pile
 			Outline(pile)
 		end
-		for index = #folded, 1, -1 do
-			local record = folded[index]
-			local away = EditMode.CountHidden(record.things)
+		for index = #hiddenPiles, 1, -1 do
+			local record = hiddenPiles[index]
+			local count = EditMode.CountHidden(record.things)
 			-- they all came back some other way
-			if away == 0 then
-				table.remove(folded, index)
+			if count == 0 then
+				table.remove(hiddenPiles, index)
 			else
-				Mark(LOOKS.away, away .. ' away', record.x, record.y).record = record
+				Mark(LOOKS.hidden, count .. ' hidden', record.x, record.y).record = record
 			end
 		end
 	end
 	BUI.Tools.PoolHideFrom(markers, marked + 1)
 	BUI.Tools.PoolHideFrom(outlines, outlined + 1)
+	-- a click turns the number under the mouse into another one. its frame may be on another pile by now
+	local isStillThere = pointed and pointed:IsShown() and pointed:IsMouseOver()
+	if isStillThere and TipOf(pointed) ~= told then Tell(pointed) end
 end
 
 -- tells if there was one to close
