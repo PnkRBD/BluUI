@@ -622,6 +622,12 @@ local function Rogue(Board)
 	}, nil, C_Spell.GetSpellTexture(1943))
 end
 
+-- no tracker stands behind the bleeds, so nobody keeps a rogue's spec for us. Outlaw has none of the three
+local function HasBleeds()
+	local _, class = UnitClass('player')
+	return class == 'ROGUE' and C_SpecializationInfo.GetSpecialization() ~= 2
+end
+
 local function IsSpec(class, index)
 	return function() return BuffTracking.IsSpec(class, index) end
 end
@@ -636,8 +642,7 @@ local SPECS = {
 	{ IsActive = IsSpec('MAGE', 1), AddBoards = Arcane },
 	{ IsActive = IsSpec('MAGE', 3), AddBoards = Frost },
 	{ IsActive = IsSpec('PALADIN', 1), AddBoards = Holy },
-	{ IsActive = IsSpec('ROGUE', 1), AddBoards = Rogue },
-	{ IsActive = IsSpec('ROGUE', 3), AddBoards = Rogue },
+	{ IsActive = HasBleeds, AddBoards = Rogue },
 }
 
 local function AddModuleSwitch(board)
