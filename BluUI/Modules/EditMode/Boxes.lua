@@ -20,8 +20,6 @@ local FIRST_LEVEL = 1000
 -- in pixels, the names come up from the top bar outwards
 local SWEEP = { speed = 2850, soft = 700 }
 
-EditMode.pointedOut = {}
-
 local boxes = {}
 -- the ones something hangs on, as of the last time they all got painted
 local carries = {}
@@ -45,7 +43,7 @@ end
 
 -- something is about to hang on it, or you point at it in the report
 local function IsLit(thing)
-	return EditMode.pullOver == thing or EditMode.pointedOut[thing] == true
+	return EditMode.pullOver == thing or EditMode.pointedOut == thing
 end
 
 function Box:Paint()
