@@ -9,7 +9,8 @@ local Widget = BUI.BUILibClient.Widget
 -- under is the room between it and whatever comes below
 local BAR = { height = 60, top = 0.08, under = 15, right = 14, gap = 8, fade = 160, split = 24, room = 12, logo = 64, words = 230, title = 15, text = 11, drop = 4 }
 local ACT = { height = 34, pad = 12, text = Panel.TEXT.label }
-local TOOL = { width = 50, pad = 16, idle = 0.5 }
+-- off is how faint one is that's off, the ring is what you get around the one you point at
+local TOOL = { width = 50, off = 0.42, ring = 36, round = 6, edge = 0.28 }
 local PROGRESS = 2
 -- a button that has no icon to tell it from the words beside it
 local LIT = 0.1
@@ -23,7 +24,7 @@ local HINTS = {
 	'Right-click any frame for its settings',
 	'Frames stacked on each other get a number, click it to spread them out',
 	'Teal frames are anchored to something',
-	"White line under a button = it's on",
+	"Purple button = it's on, grey = off",
 }
 -- what you do, and what that does
 local KEYBINDS = {
@@ -57,18 +58,24 @@ local function Settings()
 	return BUI.GetDB().editMode
 end
 
+-- on is the lilac of edit mode, off is grey. pointing at one only draws the ring, so it never looks on when it's off
 local function PaintTool(tool)
-	local isLit = tool.isOn or tool:IsMouseOver()
-	tool:SetAlpha(isLit and 1 or TOOL.idle)
-	tool.line:SetShown(tool.isOn)
+	local red, green, blue = 1, 1, 1
+	if tool.isOn then red, green, blue = unpack(EditMode.PLUM_EDGE) end
+	tool.icon:SetVertexColor(red, green, blue, tool.isOn and 1 or TOOL.off)
+	tool.ring:SetShown(tool:IsMouseOver())
 end
 
 local function Tool(icon, name, OnClick)
 	local tool = CreateFrame('Button', nil, bar)
 	tool.isOn = false
 	tool:SetSize(TOOL.width, BAR.height)
-	Kit.SharpIcon(tool, icon, 'text'):SetPoint('CENTER')
-	tool.line = Panel.OnLine(tool, TOOL.pad)
+	tool.icon = Widget.SharpIcon(tool, icon)
+	tool.icon:SetPoint('CENTER')
+	tool.ring = Widget.DrawOutline(tool, TOOL.round, { 1, 1, 1, TOOL.edge }, 'BACKGROUND', 0)
+	tool.ring:ClearAllPoints()
+	tool.ring:SetPoint('CENTER')
+	tool.ring:SetSize(TOOL.ring, TOOL.ring)
 	tool:SetScript('OnClick', OnClick)
 	tool:SetScript('OnEnter', function()
 		PaintTool(tool)
