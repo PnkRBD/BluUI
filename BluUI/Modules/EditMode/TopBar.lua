@@ -25,6 +25,7 @@ local HINTS = {
 	'Frames stacked on each other get a number, click it to spread them out',
 	'Teal frames are anchored to something',
 	"Purple button = it's on, grey = off",
+	'Click the logo for the BluUI settings',
 }
 -- what you do, and what that does
 local KEYBINDS = {
@@ -204,13 +205,25 @@ local function BuildBubble()
 	bubble:SetHeight(top + BUBBLE.bottom)
 end
 
--- only the mouse going over it, a click still drags the bar
+-- only the mouse going over it, the bar under it gets the clicks and the drags.
+-- a click on it that wasn't a drag opens the settings, the way the logo in that window brings you here
 local function WatchLogo()
 	local spot = CreateFrame('Frame', nil, bar)
 	spot:SetAllPoints(bar.logo)
 	spot:EnableMouseMotion(true)
 	spot:SetScript('OnEnter', function() bubble:Show() end)
 	spot:SetScript('OnLeave', function() bubble:SetShown(not isBubbleShut) end)
+
+	local wasDragged = false
+	bar:HookScript('OnMouseDown', function()
+		wasDragged = false
+	end)
+	bar:HookScript('OnDragStart', function()
+		wasDragged = true
+	end)
+	bar:HookScript('OnMouseUp', function()
+		if not wasDragged and spot:IsMouseOver() then BUI.PageEngine.Show() end
+	end)
 end
 
 -- the play picture the other way around. it stands in front of the grey line and points at the B
