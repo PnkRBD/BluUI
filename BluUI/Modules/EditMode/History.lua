@@ -90,8 +90,9 @@ function EditMode.WriteChanges(changes, which)
 	for _, change in ipairs(changes) do change.live[change.key] = change[which] end
 end
 
--- closes whatever was still going on
+-- closes whatever was still going on. a pile that is spread out goes back first, the next step starts from where everything belongs
 function EditMode.FinishStep()
+	EditMode.DropPile()
 	EditMode.FinishSlide()
 	if before then EditMode.EndStep() end
 end
@@ -100,15 +101,30 @@ function EditMode.IsStepOpen()
 	return before ~= nil
 end
 
--- what got saved in between isn't part of the step, so the copy catches up first
-function EditMode.BeginStep(things)
-	EditMode.FinishStep()
-	before, changing = kept, things
-	EditMode.moving = EditMode.WithFollowers(things)
+-- what got saved in between isn't part of what comes now, so the copy catches up first
+local function Hold()
+	before = kept
 	for index, GetSaved in ipairs(EditMode.saves) do
 		local live, copy = GetSaved(), kept[index]
 		kept[index] = copy and copy.live == live and Catch(copy) or Remember(live)
 	end
+end
+
+function EditMode.BeginStep(things)
+	EditMode.FinishStep()
+	changing = things
+	EditMode.moving = EditMode.WithFollowers(things)
+	Hold()
+end
+
+-- for a move that isn't yours to undo, like a pile that spreads out: from Watch on everything that gets saved is kept,
+-- WhatChanged hands it over to write back later and no step comes of it
+EditMode.Watch = Hold
+
+function EditMode.WhatChanged()
+	local changes = EditMode.ChangesSoFar()
+	before = nil
+	return changes
 end
 
 -- as it was when the step began, and it's still going

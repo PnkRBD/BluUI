@@ -4,6 +4,8 @@ local EditMode = BUI.EditMode
 
 -- a few pixels on top of each other don't count
 local SLACK = 3
+-- this much of the smaller one has to be under the other before they're a pile. a corner over an edge is not
+local COVERED = 0.25
 local FAR = { step = 4, most = 700, room = 4 }
 -- up and down go first
 local DIRECTIONS = { { 0, 1 }, { 0, -1 }, { -1, 0 }, { 1, 0 } }
@@ -15,6 +17,18 @@ end
 
 function EditMode.DoOverlap(first, second)
 	return Overlaps(first, first.left, first.bottom, second, -SLACK)
+end
+
+-- room is how far apart they can be
+function EditMode.AreNear(first, second, room)
+	return Overlaps(first, first.left, first.bottom, second, room)
+end
+
+function EditMode.AreStacked(first, second)
+	local across = math.min(first.left + first.width, second.left + second.width) - math.max(first.left, second.left)
+	local up = math.min(first.bottom + first.height, second.bottom + second.height) - math.max(first.bottom, second.bottom)
+	if across <= 0 or up <= 0 then return false end
+	return across * up >= COVERED * math.min(first.width * first.height, second.width * second.height)
 end
 
 local function IsFree(rect, x, y, others)

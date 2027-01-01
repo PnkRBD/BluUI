@@ -15,9 +15,15 @@ local MORE = { width = 130, lift = 12, tallest = 96 }
 -- dark purple, it goes with the black boxes without being one of them. the lines are a lighter shade of it
 local PLUM = { 0.188, 0.102, 0.243, 1 }
 local PLUM_EDGE = { 0.8, 0.549, 0.91, 0.42 }
--- the rows of the settings have the same line around them
-EditMode.PLUM_EDGE = PLUM_EDGE
+-- the rows of the settings have the same line around them, the number on a pile is the same purple
+EditMode.PLUM, EditMode.PLUM_EDGE = PLUM, PLUM_EDGE
 local PLUM_SPLIT = { 0.8, 0.549, 0.91, 0.32 }
+
+-- the fill with the line around it: the small bars, Fold away and the eyes of a pile
+function EditMode.PaintPlum(frame)
+	local red, green, blue, alpha = unpack(PLUM)
+	BUI.Pixel.SetTemplate(frame, red, green, blue, alpha, unpack(PLUM_EDGE))
+end
 
 local bar, parentButton, sideButton, dots, undo, unlink
 local matches = {}
@@ -89,8 +95,7 @@ end
 -- there are two, this one and the one with the settings
 function EditMode.NewSmallBar()
 	local window = Panel.Bare(BAR.height)
-	local red, green, blue, alpha = unpack(PLUM)
-	BUI.Pixel.SetTemplate(window, red, green, blue, alpha, unpack(PLUM_EDGE))
+	EditMode.PaintPlum(window)
 	window.split, window.cogSplit = Split(window), Split(window)
 	window.cog = CogButton(window)
 	return window

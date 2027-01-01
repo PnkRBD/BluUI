@@ -122,6 +122,7 @@ end
 function EditMode.SetMode(mode)
 	EditMode.mode = mode
 	EditMode.pointed = nil
+	EditMode.DropPile()
 	EditMode.Refresh()
 end
 
@@ -133,6 +134,8 @@ end
 
 -- the settings are for the one you opened them on, another piece starts with them closed
 function EditMode.Select(thing)
+	-- one that is not in the pile you have open: the pile goes back first
+	if thing and not EditMode.IsSpread(thing) then EditMode.DropPile() end
 	if thing ~= EditMode.selected then
 		EditMode.isTuning = false
 		if thing then Play(PlaySoundFile, CLICK) end
@@ -142,10 +145,27 @@ function EditMode.Select(thing)
 	EditMode.RefreshWindows()
 end
 
-function EditMode.SetHidden(thing, isHidden)
-	EditMode.hidden[thing.key] = isHidden or nil
-	if isHidden and EditMode.selected == thing then EditMode.selected = nil end
+-- a list of them, a pile goes away all at once
+function EditMode.SetHidden(things, isHidden)
+	for _, thing in ipairs(things) do
+		EditMode.hidden[thing.key] = isHidden or nil
+		if isHidden and EditMode.selected == thing then EditMode.selected = nil end
+	end
 	EditMode.Refresh()
+end
+
+function EditMode.ShowHidden()
+	wipe(EditMode.hidden)
+	EditMode.Refresh()
+end
+
+-- how many of these. one you turned off on its page since then isn't coming back, so it doesn't count
+function EditMode.CountHidden(things)
+	local count = 0
+	for _, thing in ipairs(things) do
+		if EditMode.hidden[thing.key] and thing:IsOn() then count = count + 1 end
+	end
+	return count
 end
 
 -- they may have a new size now, tell everything that hangs on them
@@ -228,7 +248,7 @@ local function Escape()
 		-- you can have the mouse down already
 		EditMode.DropPress()
 		EditMode.Select(nil)
-	elseif not EditMode.CloseReport() then
+	elseif not EditMode.ClosePile() and not EditMode.CloseReport() then
 		Leave()
 	end
 	return true
@@ -238,7 +258,10 @@ local function RunKey(key)
 	if key == 'ESCAPE' then return Escape() end
 	-- halfway a pull or a fight these would start a step of their own
 	if EditMode.mode ~= 'edit' or EditMode.IsPressing() then return false end
-	if ARROWS[key] and EditMode.selected and EditMode.selected:Rect() then
+	if ARROWS[key] and EditMode.selected and EditMode.IsSpread(EditMode.selected) then
+		-- in the row of a pile it is not where it belongs, there is nothing to nudge
+		return true
+	elseif ARROWS[key] and EditMode.selected and EditMode.selected:Rect() then
 		Nudge(ARROWS[key])
 	elseif key == 'Z' and IsControlKeyDown() then
 		EditMode.Undo()
@@ -275,10 +298,13 @@ local function OnUpdate(_, elapsed)
 	EditMode.StepFight(elapsed)
 	WatchAlt()
 	if not EditMode.ShowsBoxes() then return end
-	local hasMoved, hasNewSize = EditMode.FollowBoxes(PiecesToFollow(elapsed))
+	local pieces = PiecesToFollow(elapsed)
+	local hasMoved, hasNewSize = EditMode.FollowBoxes(pieces)
 	if not hasMoved then return end
 	EditMode.RefreshHandles()
 	EditMode.RefreshLinks()
+	-- not every frame for one that's on its way somewhere
+	if pieces == EditMode.things then EditMode.RefreshPiles() end
 	-- the words at the top only have the size in them
 	if hasNewSize then EditMode.RefreshStatus() end
 end
@@ -317,6 +343,7 @@ end
 -- whatever you were still in the middle of
 function EditMode.PutDown()
 	EditMode.DropPress()
+	EditMode.DropPile()
 	Controls.FinishColorPicker()
 	EditMode.CloseLayouts()
 	EditMode.StopFight()

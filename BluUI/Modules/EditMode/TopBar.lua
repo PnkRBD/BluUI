@@ -11,10 +11,14 @@ local BAR = { height = 60, top = 0.08, under = 15, right = 14, gap = 8, fade = 1
 local ACT = { height = 34, pad = 12, text = Panel.TEXT.label }
 local TOOL = { width = 50, pad = 16, idle = 0.5 }
 local PROGRESS = 2
+-- a button that has no icon to tell it from the words beside it
+local LIT = 0.1
 
 -- the fight has one of its own in the same spot
 local bar, fightBar
 local undo, redo, layouts
+-- how many you hid and a way to get them back, only there while there are any
+local away
 local switches = {}
 
 -- nothing else goes higher than this
@@ -78,11 +82,25 @@ local function NewBar()
 	return window
 end
 
+-- kept, the bar gets lined up again when the part for the hidden ones comes or goes
 local function Fill(window, title, pieces)
-	local start = { Widget.SharpPicture(window, BUI.C.MEDIUM_ICON_PATH, BAR.logo), BAR.gap, Words(window, title), BAR.gap }
-	tAppendAll(start, pieces)
-	table.insert(start, BAR.right)
-	Panel.LineUp(window, start, 0)
+	window.pieces = { Widget.SharpPicture(window, BUI.C.MEDIUM_ICON_PATH, BAR.logo), BAR.gap, Words(window, title), BAR.gap }
+	tAppendAll(window.pieces, pieces)
+	table.insert(window.pieces, BAR.right)
+	Panel.LineUp(window, window.pieces, 0)
+end
+
+-- the eye and the number are only there to read, Show all is the button
+local function BuildAway()
+	away = CreateFrame('Frame', nil, bar)
+	away:SetHeight(BAR.height)
+	away.count = Panel.WordButton(away, ACT, '', nop, 'eye')
+	away.count:EnableMouse(false)
+	local showAll = Panel.WordButton(away, ACT, 'Show all', EditMode.ShowHidden)
+	local lit = Kit.Fill(showAll, 'text', 'BACKGROUND')
+	lit:SetAllPoints()
+	lit:SetAlpha(LIT)
+	away.pieces = { BAR.room, Layout.BandSplit(away, BAR.split), BAR.room, away.count, showAll }
 end
 
 local function Build()
@@ -90,11 +108,12 @@ local function Build()
 	undo = Panel.IconButton(bar, 'undo', ACT.height, 'Undo', EditMode.Undo)
 	redo = Panel.IconButton(bar, 'redo', ACT.height, 'Redo', EditMode.Redo)
 	layouts = Tool('layouts', 'Ready layouts', EditMode.ToggleLayouts)
+	BuildAway()
 
 	Fill(bar, 'Edit mode', {
 		SwitchTool('magnet', 'snap', 'Snap'), SwitchTool('grid', 'grid', 'Grid'),
 		SwitchTool('anchor', 'anchors', 'Show all anchors'), SwitchTool('auras', 'auras', 'Buffs and debuffs'),
-		SwitchTool('sound', 'sound', 'Sounds'), SwitchTool('list', 'list', 'List of everything'), layouts,
+		SwitchTool('sound', 'sound', 'Sounds'), SwitchTool('list', 'list', 'List of everything'), layouts, away,
 		BAR.room, Layout.BandSplit(bar, BAR.split), BAR.room, undo, BAR.gap, redo,
 		BAR.room, Layout.BandSplit(bar, BAR.split), BAR.room,
 		Panel.WordButton(bar, ACT, 'Test fight', EditMode.StartFight, 'play'),
@@ -130,6 +149,17 @@ function EditMode.ShowFightBar(isShown)
 	fightBar:SetPoint('TOP', bar)
 end
 
+-- the number changes how wide it is, so everything after it moves
+local function ShowAway()
+	local count = EditMode.CountHidden(EditMode.things)
+	if count == away.shown then return end
+	away.shown = count
+	away:SetShown(count > 0)
+	away.count.SetWord(count .. ' hidden')
+	Panel.LineUp(away, away.pieces, 0, 0)
+	Panel.LineUp(bar, bar.pieces, 0)
+end
+
 local function PaintSwitch(tool, isOn)
 	tool.isOn = isOn
 	PaintTool(tool)
@@ -141,6 +171,7 @@ function EditMode.RefreshTopBar()
 	Panel.SetUsable(redo, EditMode.CanRedo())
 	for key, tool in pairs(switches) do PaintSwitch(tool, Settings()[key]) end
 	PaintSwitch(layouts, EditMode.mode == 'layouts')
+	ShowAway()
 end
 
 local function PullText()

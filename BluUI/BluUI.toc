@@ -365,6 +365,7 @@ Modules\EditMode\PlaceRows.lua
 Modules\EditMode\KnobRows.lua
 Modules\EditMode\SideBoard.lua
 Modules\EditMode\PieceBar.lua
+Modules\EditMode\Piles.lua
 Modules\EditMode\SettingsBar.lua
 Modules\EditMode\List.lua
 Modules\EditMode\Layouts.lua
