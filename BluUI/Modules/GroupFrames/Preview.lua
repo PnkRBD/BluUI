@@ -47,16 +47,15 @@ local POWER_SHIFT  = { 0, 0.14, -0.09, 0.22, -0.18, 0.07, -0.24, 0.12 }
 local decoys = {}
 local active = { party = false, raid = false }
 
--- same five every time, or they'd reshuffle on each slider move
-local function DecoyFor(slotIndex, groupIndex)
-	local key = slotIndex * 1000 + groupIndex
-	if decoys[key] then return decoys[key] end
+-- one for each frame. the party and the first raid group are the same five, and in the test fight each of them moves on its own
+local function DecoyFor(child, slotIndex, groupIndex)
+	if decoys[child] then return decoys[child] end
 
 	local slot = SLOTS[slotIndex]
 	if slot.role == 'TANK' and groupIndex > 1 then slot = OFF_GROUP_TANK_SLOT end
 	local member = slot.pool[(slot.poolShift + groupIndex - 1) % #slot.pool + 1]
 	local shift = (groupIndex - 1) % #HEALTH_SHIFT + 1
-	decoys[key] = {
+	decoys[child] = {
 		name = member.name,
 		class = member.class,
 		role = slot.role,
@@ -68,7 +67,7 @@ local function DecoyFor(slotIndex, groupIndex)
 		power = math.clamp(slot.power + POWER_SHIFT[shift], 0.08, 1),
 		absorb = slot.absorb,
 	}
-	return decoys[key]
+	return decoys[child]
 end
 
 local function Amount(value)
@@ -164,7 +163,7 @@ end
 
 local function StartSample(child, slotIndex, groupIndex)
 	local entering = not child.decoy
-	child.decoy = DecoyFor(slotIndex, groupIndex)
+	child.decoy = DecoyFor(child, slotIndex, groupIndex)
 	StopLiveElements(child)
 	if entering then
 		child:EnableMouse(false)
@@ -227,13 +226,14 @@ local function FillParty()
 	FillHeader(GroupFrames.headers.party, 1)
 end
 
+local function FillRaid()
+	for groupIndex, header in ipairs(GroupFrames.PreviewRaidHeaders()) do FillHeader(header, groupIndex) end
+end
+
 function GroupFrames.ResetSamples()
 	wipe(decoys)
 	if active.party then FillParty() end
-end
-
-local function FillRaid()
-	for groupIndex, header in ipairs(GroupFrames.PreviewRaidHeaders()) do FillHeader(header, groupIndex) end
+	if active.raid then FillRaid() end
 end
 
 function GroupFrames.SyncPreviewChildren()

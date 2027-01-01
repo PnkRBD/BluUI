@@ -91,7 +91,7 @@ local function MoveBoss(frame, index)
 	UnitFrames.MoveSample(frame, BossHealthAt(index, now.time), now.elapsed)
 end
 
-local function MovePartyChild(child)
+local function MoveGroupChild(child)
 	if child.decoy then GroupFrames.MoveSample(child, HealthAt(now.index, now.time) / HEALTH.most) end
 	now.index = now.index + 1
 end
@@ -102,10 +102,9 @@ function EditMode.StepMoves(time, elapsed)
 	MoveUnit('target', math.max(0, TARGET.start - TARGET.loses * time))
 	MoveUnit('focus', BossHealthAt(1, time))
 	UnitFrames.EachBoss(MoveBoss)
-	if GroupFrames.IsPartyPreviewShown() then
-		GroupFrames.RunPartyAuras(time)
-		GroupFrames.EachPartyChild(MovePartyChild)
-	end
+	GroupFrames.RunGroupAuras(time)
+	if GroupFrames.IsPartyPreviewShown() then GroupFrames.EachPartyChild(MoveGroupChild) end
+	if GroupFrames.IsRaidPreviewShown() then GroupFrames.EachRaidChild(MoveGroupChild) end
 	if CDM.IsBuffBarPreviewShown() then CDM.RunBuffBarPreview(time) end
 	if IsOn(TIMER) then CombatTimer.SetSampleTime(time) end
 end

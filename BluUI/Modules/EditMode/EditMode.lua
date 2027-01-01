@@ -58,7 +58,7 @@ local function SyncAuras()
 	if isShown == showsAuras then return end
 	showsAuras = isShown
 	UnitFrames.UpdatePreviews()
-	GroupFrames.PreviewPartyAuras(isShown)
+	GroupFrames.PreviewGroupAuras(isShown)
 end
 
 -- its module looks at isOpen, so one you hid with the eye has to hear about the close as well
