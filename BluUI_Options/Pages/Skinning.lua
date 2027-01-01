@@ -113,8 +113,10 @@ local function AddSkin(ui, board, id, skin, half)
 	ui.Bind(mark, function() mark:SetShown(BUI.Skinning.IsSkinNew(id)) end)
 end
 
-local function AddGroup(ui, board, group, registry)
-	local skins = group.skins
+local function AddGroup(ui, board, group, registry, order)
+	-- the whole list comes by name, so a group is the ones of it that are in there
+	local isInGroup = tInvert(group.skins)
+	local skins = tFilter(order, function(id) return isInGroup[id] ~= nil end, true)
 
 	local function CountOn()
 		local on = 0
@@ -157,7 +159,7 @@ local function LockOnClose(registry)
 end
 
 function BUI.SkinningPage.Sections(ui, _, parent, width)
-	local registry = BUI.Skinning.GetSkinRegistry()
+	local registry, order = BUI.Skinning.GetSkinRegistry()
 	local board = ui.Board(parent, width, {
 		compact = true,
 		compactRow = 30,
@@ -166,7 +168,7 @@ function BUI.SkinningPage.Sections(ui, _, parent, width)
 	})
 	AddWindowDragging(board)
 	AddKeySummary(board)
-	for _, group in ipairs(GROUPS) do AddGroup(ui, board, group, registry) end
+	for _, group in ipairs(GROUPS) do AddGroup(ui, board, group, registry, order) end
 	LockOnClose(registry)
 	return { board }
 end
