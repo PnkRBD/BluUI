@@ -13,8 +13,13 @@ local FrameData, GetFrameData = CDM.FrameData, CDM.GetFrameData
 local BLANK = BUI.C.FALLBACK_TEXTURE
 local GLOBAL_COOLDOWN = 61304
 local COUNT_LEVEL = 30
--- Garrote, Rupture and Crimson Tempest
-local BLEEDS = { [703] = true, [1943] = true, [121411] = true }
+-- the bleeds you keep up on a target. a rogue's Garrote, Rupture and Crimson Tempest, a warrior's Rend under both its numbers,
+-- a druid's Rake, Rip and Thrash as a cat, as a bear and before it picks one
+local BLEEDS = {
+	[703] = true, [1943] = true, [121411] = true,
+	[772] = true, [388539] = true,
+	[1822] = true, [1079] = true, [106830] = true, [77758] = true, [106832] = true,
+}
 
 -- cooldowns that wear our look right now
 local styled = setmetatable({}, { __mode = 'k' })
@@ -52,8 +57,7 @@ local greysBleeds = false
 function CDM.RefreshBuffOverrideCache()
 	local settings = BUI.GetDB().cdm
 	showsCooldown = settings.showBuffDuration == false
-	-- its switch is on the Weaker Auras page, so it goes off with that
-	greysBleeds = settings.greyBleeds and BUI.IsModuleEnabled('buffTracking')
+	greysBleeds = settings.greyBleeds
 end
 
 -- nil when the time Blizzard puts on the icon is fine as it is

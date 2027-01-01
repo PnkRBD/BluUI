@@ -614,20 +614,6 @@ local function Holy(Board)
 	})
 end
 
-local function Rogue(Board)
-	local CDM = BUI.CDM
-	local board = Board('Bleeds', 'Garrote, Rupture and Crimson Tempest on your cooldowns.')
-	board:AddTools('Grey while missing', 'Their icons are grey with no timer until the bleed is on your target, then they show its time', {
-		{ get = function() return BUI.GetDB().cdm.greyBleeds end, set = CDM.SetGreyBleeds },
-	}, nil, C_Spell.GetSpellTexture(1943))
-end
-
--- no tracker stands behind the bleeds, so nobody keeps a rogue's spec for us. Outlaw has none of the three
-local function HasBleeds()
-	local _, class = UnitClass('player')
-	return class == 'ROGUE' and C_SpecializationInfo.GetSpecialization() ~= 2
-end
-
 local function IsSpec(class, index)
 	return function() return BuffTracking.IsSpec(class, index) end
 end
@@ -642,7 +628,6 @@ local SPECS = {
 	{ IsActive = IsSpec('MAGE', 1), AddBoards = Arcane },
 	{ IsActive = IsSpec('MAGE', 3), AddBoards = Frost },
 	{ IsActive = IsSpec('PALADIN', 1), AddBoards = Holy },
-	{ IsActive = HasBleeds, AddBoards = Rogue },
 }
 
 local function AddModuleSwitch(board)
@@ -667,7 +652,7 @@ local function ClassBoards(ui, _, parent, width)
 	end
 	if #boards == 0 then
 		local board = Board('Class', 'Trackers for the buffs and procs of your spec.')
-		board:AddRow('Nothing for this spec yet', 'Hunters, Mistweaver Monks, Feral and Restoration Druids, Arcane and Frost Mages, Holy Paladins and Assassination and Subtlety Rogues have class trackers')
+		board:AddRow('Nothing for this spec yet', 'Hunters, Mistweaver Monks, Feral and Restoration Druids, Arcane and Frost Mages and Holy Paladins have class trackers')
 	end
 	return boards
 end

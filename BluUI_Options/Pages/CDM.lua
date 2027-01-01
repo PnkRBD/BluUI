@@ -882,6 +882,7 @@ local function BehaviorBoard(ui, parent, width)
 		CDM.MarkAllDirty()
 	end, 'Spell tooltips on hover')
 	board:AddSwitch('Buff time on cooldowns', function() return settings.showBuffDuration end, CDM.SetShowBuffDuration, 'Off shows the cooldown instead')
+	board:AddSwitch('Grey missing bleeds', function() return settings.greyBleeds end, CDM.SetGreyBleeds, "Grey with no timer while your target doesn't have the bleed")
 	board:AddTools('Font', 'Timer and stack text', { Kit.OwnFont('cdmFont', fonts, { width = MENU_WIDTH }) }, CDM.RefreshSkinSettings)
 	return board
 end

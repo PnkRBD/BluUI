@@ -37,6 +37,7 @@ local ENTRIES = {
 	{ label = 'Sync settings', page = 'cdm', tab = 1, panel = 'Behavior', keywords = 'sync essential utility share appearance' },
 	{ label = 'Tooltips', page = 'cdm', tab = 1, panel = 'Behavior', keywords = 'spell tooltip hover icons' },
 	{ label = 'Buff time on cooldowns', page = 'cdm', tab = 1, panel = 'Behavior', keywords = 'buff duration remaining time cooldown desaturate' },
+	{ label = 'Grey missing bleeds', page = 'cdm', tab = 1, panel = 'Behavior', keywords = 'bleed grey gray desaturate missing target garrote rupture rend rake rip thrash' },
 	{ label = 'Font', page = 'cdm', tab = 1, panel = 'Behavior', keywords = 'timer stack text font' },
 	{ label = 'Custom glows', page = 'cdm', tab = 1, panel = 'Glow and highlights', keywords = 'glow proc alert color type speed lines thickness preview pixel autocast button' },
 	{ label = 'Assisted highlight', page = 'cdm', tab = 1, panel = 'Glow and highlights', keywords = 'assist assisted combat highlight color next spell marker on off' },
