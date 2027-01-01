@@ -158,6 +158,18 @@ local function OnViewerShownChanged(viewer)
 	CDM.MarkDirty(viewerData.viewerKey)
 end
 
+-- the game hangs its pandemic marker 6 outside its own 50 icon, at any size. ours gets that much of its own size
+local PANDEMIC_OUT = 6 / 50
+
+local function OnPandemicPlaced(viewer, marker, icon)
+	if not CDM.IsViewerEnabled(FrameData[viewer].viewerKey) then return end
+	local width, height = icon:GetSize()
+	local x, y = width * PANDEMIC_OUT, height * PANDEMIC_OUT
+	marker:ClearAllPoints()
+	marker:SetPoint('TOPLEFT', icon, 'TOPLEFT', -x, y)
+	marker:SetPoint('BOTTOMRIGHT', icon, 'BOTTOMRIGHT', x, -y)
+end
+
 local function HookViewer(viewer, key)
 	local isNew = not FrameData[viewer]
 	local viewerData = GetFrameData(viewer)
@@ -170,6 +182,7 @@ local function HookViewer(viewer, key)
 		hooksecurefunc(viewer, 'RefreshData', OnViewerDataSet)
 		hooksecurefunc(viewer, 'Layout', OnViewerLayout)
 		hooksecurefunc(viewer, 'RefreshLayout', OnViewerRebuilt)
+		hooksecurefunc(viewer, 'AnchorPandemicStateFrame', OnPandemicPlaced)
 	end
 
 	for item in viewer.itemFramePool:EnumerateActive() do
