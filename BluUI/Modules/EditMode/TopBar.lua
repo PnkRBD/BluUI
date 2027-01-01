@@ -7,15 +7,17 @@ local Layout = BUI.BUILibClient.Layout
 local Widget = BUI.BUILibClient.Widget
 
 -- under is the room between it and whatever comes below
-local BAR = { height = 60, top = 0.08, under = 15, right = 14, gap = 8, fade = 160, split = 24, room = 12, logo = 64, words = 230, title = 15, text = 11 }
+local BAR = { height = 60, top = 0.08, under = 15, right = 14, gap = 8, fade = 160, split = 24, room = 12, logo = 64, words = 230, title = 15, text = 11, drop = 4 }
 local ACT = { height = 34, pad = 12, text = Panel.TEXT.label }
 local TOOL = { width = 50, pad = 16, idle = 0.5 }
 local PROGRESS = 2
 -- a button that has no icon to tell it from the words beside it
 local LIT = 0.1
 
--- what the grey line says when you point at nothing. its B has the pink of the logo
-local IDLE_LINE = 'Hover the |cfff901abB|r for hints and keybinds'
+-- what the grey line says when you point at nothing. an arrow in front of it points at the B, in the pink from the middle of the logo
+local IDLE_LINE = 'Hover for hints and keybinds'
+-- room is where the words start then, back is from there to the middle of the arrow
+local ARROW = { room = 18, back = 12, pink = { 0.976, 0.004, 0.671 } }
 -- what the B tells you when edit mode opens
 local HINTS = {
 	'Right-click any frame for its settings',
@@ -95,7 +97,7 @@ local function Words(window, title)
 	words:SetSize(BAR.words, BAR.height)
 	Kit.Text(words, title, BAR.title, 'text'):SetPoint('BOTTOMLEFT', words, 'LEFT', 0, 1)
 	window.status = Kit.Text(words, '', BAR.text, 'muted')
-	window.status:SetPoint('TOPLEFT', words, 'LEFT', 0, -4)
+	window.status:SetPoint('TOPLEFT', words, 'LEFT', 0, -BAR.drop)
 	window.status:SetWidth(BAR.words)
 	window.status:SetWordWrap(false)
 	return words
@@ -204,6 +206,14 @@ local function WatchLogo()
 	spot:SetScript('OnLeave', function() bubble:SetShown(not isBubbleShut) end)
 end
 
+-- the play picture the other way around. it stands in front of the grey line and points at the B
+local function BuildArrow()
+	bar.arrow = Widget.SharpIcon(bar.status:GetParent(), 'play')
+	bar.arrow:SetTexCoord(1, 0, 0, 1)
+	bar.arrow:SetVertexColor(unpack(ARROW.pink))
+	bar.arrow:SetPoint('CENTER', bar.status, 'LEFT', -ARROW.back, 0)
+end
+
 -- up every time edit mode opens. after its x the B still brings it out for as long as you hover it
 function EditMode.ShowBubble()
 	isBubbleShut = false
@@ -231,6 +241,7 @@ local function Build()
 	bar:SetPoint('TOP', 0, -math.round(UIParent:GetHeight() * BAR.top))
 	BuildBubble()
 	WatchLogo()
+	BuildArrow()
 end
 
 local function BuildFightBar()
@@ -302,9 +313,13 @@ local function StatusText()
 	if EditMode.pullOver then return PullText() end
 	if EditMode.IsAiming() then return 'Click where it should go, Esc to stop' end
 	local thing = EditMode.pointed or EditMode.selected
-	return thing and ThingText(thing) or IDLE_LINE
+	return thing and ThingText(thing)
 end
 
+-- with nothing to tell, the line says what the B is for and the arrow comes in front of it
 function EditMode.RefreshStatus()
-	bar.status:SetText(StatusText())
+	local text = StatusText()
+	bar.arrow:SetShown(not text)
+	bar.status:SetPoint('TOPLEFT', bar.status:GetParent(), 'LEFT', text and 0 or ARROW.room, -BAR.drop)
+	bar.status:SetText(text or IDLE_LINE)
 end
