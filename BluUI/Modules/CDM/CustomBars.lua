@@ -718,9 +718,12 @@ local function ShowIcons(bar, index, settings, count, onCursor)
 end
 
 -- an empty one gets a question mark so you can find it: unlocked, or in edit mode. not in its test fight or a layout you try, in a real fight it isn't there either
-local function ShowsEmpty(settings, onCursor)
+-- and not when you hid the bar there with the eye, or folded it away with a pile
+local function ShowsEmpty(index, settings, onCursor)
+	local editMode = BUI.EditMode
+	if editMode.isOpen and editMode.hidden['customBar.' .. index] then return false end
 	if not settings.locked then return true end
-	return BUI.EditMode.isOpen and BUI.EditMode.mode == 'edit' and not onCursor
+	return editMode.isOpen and editMode.mode == 'edit' and not onCursor
 end
 
 local function UpdateBar(index)
@@ -744,7 +747,7 @@ local function UpdateBar(index)
 
 	if count > 0 then
 		frame:SetSize(BarSize(settings, count))
-	elseif ShowsEmpty(settings, onCursor) then
+	elseif ShowsEmpty(index, settings, onCursor) then
 		ShowPlaceholder(bar, index, settings, onCursor)
 	else
 		return frame:Hide()
