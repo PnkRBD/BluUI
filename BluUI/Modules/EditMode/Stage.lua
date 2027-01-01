@@ -8,12 +8,15 @@ local DASH = { length = 7, gap = 5 }
 -- the tip of the marker isn't quite at the bottom of its picture
 local MARKER_TIP = 2
 local FADE_IN = 0.35
-EditMode.GRID_STEP = 40
+-- how far apart the lines can be
+EditMode.GRID_SIZES = { 10, 20, 40, 80 }
 EditMode.LINES_LEVEL = 1400
 -- teal means linked, or about to be
 EditMode.LINKED = { 0.18, 0.66, 0.63 }
 
 local stage, ground, lines
+-- one for every size you've looked at
+local grids = {}
 local guides, dashes, dots = {}, {}, {}
 local drawn, shown = 0, 0
 local dotted, dotsShown = 0, 0
@@ -45,27 +48,27 @@ local function GridLine(grid, offset, isUpright)
 	end
 end
 
-local function BuildGrid()
+local function BuildGrid(step)
 	local grid = CreateFrame('Frame', nil, ground)
 	grid:SetAllPoints()
 	local halfWidth, halfHeight = UIParent:GetWidth() / 2, UIParent:GetHeight() / 2
 	GridLine(grid, 0, true)
 	GridLine(grid, 0, false)
-	for offset = EditMode.GRID_STEP, halfWidth, EditMode.GRID_STEP do
+	for offset = step, halfWidth, step do
 		GridLine(grid, offset, true)
 		GridLine(grid, -offset, true)
 	end
-	for offset = EditMode.GRID_STEP, halfHeight, EditMode.GRID_STEP do
+	for offset = step, halfHeight, step do
 		GridLine(grid, offset, false)
 		GridLine(grid, -offset, false)
 	end
-	ground.grid = grid
+	grids[step] = grid
 end
 
 function EditMode.RefreshGrid()
-	local isOn = BUI.GetDB().editMode.grid
-	if isOn and not ground.grid then BuildGrid() end
-	if ground.grid then ground.grid:SetShown(isOn) end
+	local settings = BUI.GetDB().editMode
+	if settings.grid and not grids[settings.gridSize] then BuildGrid(settings.gridSize) end
+	for step, grid in pairs(grids) do grid:SetShown(settings.grid and step == settings.gridSize) end
 end
 
 local function NewLine(thickness, red, green, blue)

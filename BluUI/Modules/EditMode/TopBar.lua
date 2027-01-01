@@ -2,7 +2,8 @@ local _, BUI = ...
 
 local EditMode = BUI.EditMode
 local Panel = EditMode.Panel
-local Kit = BUI.Skinning.Kit
+local Skin = BUI.Skinning
+local Kit = Skin.Kit
 local Layout = BUI.BUILibClient.Layout
 local Widget = BUI.BUILibClient.Widget
 
@@ -12,6 +13,8 @@ local ACT = { height = 34, pad = 12, text = Panel.TEXT.label }
 -- off is how faint one is that's off, the ring is what you get around the one you point at
 local TOOL = { width = 50, off = 0.42, ring = 36, round = 6, edge = 0.28 }
 local PROGRESS = 2
+-- what the grid's tooltip says, and how wide the list of its sizes is
+local GRID = { tip = 'Grid %d px\nRight-click: sizes', list = 100 }
 -- a button that has no icon to tell it from the words beside it
 local LIT = 0.1
 
@@ -72,6 +75,7 @@ end
 local function Tool(icon, name, OnClick)
 	local tool = CreateFrame('Button', nil, bar)
 	tool.isOn = false
+	tool.name = name
 	tool:SetSize(TOOL.width, BAR.height)
 	tool.icon = Widget.SharpIcon(tool, icon)
 	tool.icon:SetPoint('CENTER')
@@ -82,7 +86,7 @@ local function Tool(icon, name, OnClick)
 	tool:SetScript('OnClick', OnClick)
 	tool:SetScript('OnEnter', function()
 		PaintTool(tool)
-		Widget.ShowTip(tool, name)
+		Widget.ShowTip(tool, tool.name)
 	end)
 	tool:SetScript('OnLeave', function()
 		PaintTool(tool)
@@ -91,15 +95,47 @@ local function Tool(icon, name, OnClick)
 	return tool
 end
 
+local function Switch(key)
+	-- or it goes back with the layout you didn't take
+	EditMode.CloseLayouts()
+	Settings()[key] = not Settings()[key]
+	EditMode.RefreshGrid()
+	EditMode.Refresh()
+end
+
 local function SwitchTool(icon, key, name)
-	switches[key] = Tool(icon, name, function()
-		-- or it goes back with the layout you didn't take
-		EditMode.CloseLayouts()
-		Settings()[key] = not Settings()[key]
-		EditMode.RefreshGrid()
-		EditMode.Refresh()
-	end)
+	switches[key] = Tool(icon, name, function() Switch(key) end)
 	return switches[key]
+end
+
+-- a new size is one you want to see, so the grid comes up with it
+local function PickGridSize(size)
+	EditMode.CloseLayouts()
+	local settings = Settings()
+	settings.gridSize, settings.grid = size, true
+	EditMode.RefreshGrid()
+	EditMode.Refresh()
+end
+
+local function GridSizes()
+	local items = {}
+	for index, size in ipairs(EditMode.GRID_SIZES) do
+		items[index] = { text = size .. ' px', checked = size == Settings().gridSize, callback = function() PickGridSize(size) end }
+	end
+	return items
+end
+
+-- a click is on and off like the rest, a right-click opens its sizes under it. its name has the size in it, so that comes with every refresh
+local function GridTool()
+	local tool
+	tool = Tool('grid', nil, function(_, button)
+		if button ~= 'RightButton' then return Switch('grid') end
+		Widget.HideTip()
+		Skin.ContextMenu(GridSizes(), { anchor = tool, width = GRID.list, offsetY = -BAR.gap })
+	end)
+	tool:RegisterForClicks('AnyUp')
+	switches.grid = tool
+	return tool
 end
 
 local function Words(window, title)
@@ -243,7 +279,7 @@ local function Build()
 	BuildAway()
 
 	Fill(bar, 'Edit mode', {
-		SwitchTool('magnet', 'snap', 'Snap'), SwitchTool('grid', 'grid', 'Grid'),
+		SwitchTool('magnet', 'snap', 'Snap'), GridTool(),
 		SwitchTool('anchor', 'anchors', 'Show all anchors'), SwitchTool('auras', 'auras', 'Buffs and debuffs'),
 		SwitchTool('sound', 'sound', 'Sounds'), layouts, away,
 		BAR.room, Layout.BandSplit(bar, BAR.split), BAR.room, undo, BAR.gap, redo,
@@ -305,6 +341,7 @@ function EditMode.RefreshTopBar()
 	Panel.SetUsable(undo, EditMode.CanUndo())
 	Panel.SetUsable(redo, EditMode.CanRedo())
 	for key, tool in pairs(switches) do PaintSwitch(tool, Settings()[key]) end
+	switches.grid.name = GRID.tip:format(Settings().gridSize)
 	PaintSwitch(layouts, EditMode.mode == 'layouts')
 	ShowAway()
 end

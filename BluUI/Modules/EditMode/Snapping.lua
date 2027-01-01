@@ -57,7 +57,7 @@ end
 -- the lines go out from the middle. a piece next to it goes first
 local function ConsiderGrid(snap, start, size, screen)
 	if snap.distance then return end
-	local step, middle = EditMode.GRID_STEP, screen / 2
+	local step, middle = BUI.GetDB().editMode.gridSize, screen / 2
 	for _, part in ipairs(snap.parts) do
 		local edge = start + size * part
 		if part ~= 0.5 then Consider(snap, edge, middle + math.round((edge - middle) / step) * step) end
