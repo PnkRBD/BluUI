@@ -60,9 +60,17 @@ function CDM.RefreshBuffOverrideCache()
 	greysBleeds = settings.greyBleeds
 end
 
--- nil when the time Blizzard puts on the icon is fine as it is
+-- a bleed has no cooldown worth watching, so the game never greys its icon. with the option it's grey until the bleed is on your target
+local function IsBleed(icon)
+	if FrameData[icon].viewerKey == 'buffs' then return false end
+	local baseID, overrideID = CDM.CooldownSpellIDs(icon.cooldownInfo)
+	return BLEEDS[baseID] or BLEEDS[overrideID] or false
+end
+
+-- nil when the time Blizzard puts on the icon is fine as it is. with the option on that's every bleed: it shows the bleed, never its spell
 local function SpellBehindBuff(icon)
 	if not showsCooldown or FrameData[icon].viewerKey == 'buffs' then return nil end
+	if greysBleeds and IsBleed(icon) then return nil end
 	local fromAura = icon.wasSetFromAura
 	if not IsSecret(fromAura) and fromAura == false then return nil end
 	local baseID, overrideID = CDM.CooldownSpellIDs(icon.cooldownInfo)
@@ -132,37 +140,44 @@ local function ApplyGray(texture)
 	isGraying = false
 end
 
--- a bleed has no cooldown worth watching, so the game never greys its icon. with the option it's grey until the bleed is on your target
-local function IsBleed(icon)
-	if FrameData[icon].viewerKey == 'buffs' then return false end
-	local baseID, overrideID = CDM.CooldownSpellIDs(icon.cooldownInfo)
-	return BLEEDS[baseID] or BLEEDS[overrideID] or false
+-- with the option on, a bleed that isn't on the target
+local function IsMissingBleed(icon)
+	if not greysBleeds or not IsBleed(icon) then return false end
+	local isUp = icon.wasSetFromAura
+	return not IsSecret(isUp) and not isUp
 end
 
 -- the game's icon shows the bleed's time while it's on the target
 local function PaintBleed(texture)
-	local isUp = texture:GetParent().wasSetFromAura
-	if IsSecret(isUp) then return end
+	local icon = texture:GetParent()
+	if IsSecret(icon.wasSetFromAura) then return end
 	isGraying = true
-	texture:SetDesaturation(greysBleeds and not isUp and 1 or 0)
+	texture:SetDesaturation(IsMissingBleed(icon) and 1 or 0)
 	isGraying = false
 end
 
--- one that isn't on the target shows no time at all, not the cooldown of its spell either
+-- a missing one shows no time at all, not the cooldown of its spell either
 local function HidesCooldown(cooldown)
-	local icon = cooldown:GetParent()
-	if not greysBleeds or not IsBleed(icon) then return false end
-	local isUp = icon.wasSetFromAura
-	if IsSecret(isUp) or isUp then return false end
+	if not IsMissingBleed(cooldown:GetParent()) then return false end
 	cooldown:Clear()
 	return true
 end
 
-local function OnGrayChanged(texture)
-	local icon = texture:GetParent()
-	if isGraying or FrameData[icon].hidden then return end
-	if greysBleeds and IsBleed(icon) then return PaintBleed(texture) end
+-- a bleed goes by its own rule, the rest by their cooldown while buff time is off
+local function PaintGray(texture)
+	if greysBleeds and IsBleed(texture:GetParent()) then return PaintBleed(texture) end
 	if showsCooldown then ApplyGray(texture) end
+end
+
+local function OnGrayChanged(texture)
+	if isGraying or FrameData[texture:GetParent()].hidden then return end
+	PaintGray(texture)
+end
+
+local function PutCooldownBack(cooldown)
+	local baseID, overrideID = CDM.CooldownSpellIDs(cooldown:GetParent().cooldownInfo)
+	local duration = CachedDuration(overrideID or baseID)
+	if duration then cooldown:SetCooldownFromDurationObject(duration) end
 end
 
 function CDM.SetGreyBleeds(isOn)
@@ -173,6 +188,9 @@ function CDM.SetGreyBleeds(isOn)
 		if IsBleed(icon) then
 			PaintBleed(icon.Icon)
 			HidesCooldown(cooldown)
+			-- switched off: the time we took away comes back now, not with the game's next look at the icon
+			local isUp = icon.wasSetFromAura
+			if not isOn and not IsSecret(isUp) and not isUp then PutCooldownBack(cooldown) end
 		end
 	end
 end
@@ -183,7 +201,7 @@ function CDM.SetShowBuffDuration(show)
 	for cooldown in pairs(styled) do
 		ReplaceBuffTime(cooldown)
 		local texture = cooldown:GetParent().Icon
-		if show then texture:SetDesaturation(0) else ApplyGray(texture) end
+		if show then texture:SetDesaturation(0) else PaintGray(texture) end
 	end
 end
 
@@ -217,7 +235,7 @@ end
 
 function CDM.ReclaimShownIconStyle(icon)
 	OnCooldownSet(icon.Cooldown)
-	ApplyGray(icon.Icon)
+	PaintGray(icon.Icon)
 end
 
 function CDM.RefreshCooldownStyleFlags()
@@ -289,8 +307,9 @@ local function StripBlizzardArt(icon)
 	end
 end
 
+-- the flash is the end of a cooldown, and a bleed that isn't on the target shows none
 local function IsFlashOff(icon)
-	return not CDM.GetSettings(FrameData[icon].viewerKey).showFlash
+	return IsMissingBleed(icon) or not CDM.GetSettings(FrameData[icon].viewerKey).showFlash
 end
 
 local function StopFlash(flash)
