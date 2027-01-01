@@ -93,6 +93,10 @@ function Box:Follow()
 	local left, bottom, width, height = self.thing:Rect()
 	self:SetShown(left ~= nil)
 	if not left then return false end
+	-- on whole pixels. a piece can sit between two, and then the line around it is thicker on one side than the other
+	local right, top = Pixel.Snap(left + width), Pixel.Snap(bottom + height)
+	left, bottom = Pixel.Snap(left), Pixel.Snap(bottom)
+	width, height = Pixel.Snap(right - left), Pixel.Snap(top - bottom)
 	if left == self.left and bottom == self.bottom and width == self.width and height == self.height then return false end
 
 	local hasNewSize = width ~= self.width or height ~= self.height
