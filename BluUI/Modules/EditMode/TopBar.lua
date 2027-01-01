@@ -15,16 +15,18 @@ local PROGRESS = 2
 -- a button that has no icon to tell it from the words beside it
 local LIT = 0.1
 
--- what the grey line says when you point at nothing. an arrow in front of it points at the B, in the pink from the middle of the logo
+-- from the middle of the logo. the icons that are on have it, and the arrow that points at the B
+local PINK = { 0.976, 0.004, 0.671 }
+-- what the grey line says when you point at nothing, with that arrow in front of it
 local IDLE_LINE = 'Hover for hints and keybinds'
 -- room is where the words start then, back is from there to the middle of the arrow
-local ARROW = { room = 18, back = 12, pink = { 0.976, 0.004, 0.671 } }
+local ARROW = { room = 18, back = 12 }
 -- what the B tells you when edit mode opens
 local HINTS = {
 	'Right-click any frame for its settings',
 	'Frames stacked on each other get a number, click it to spread them out',
 	'Teal frames are anchored to something',
-	"Purple button = it's on, grey = off",
+	"Pink button = it's on, grey = off",
 	'Click the logo to open BluUI',
 }
 -- what you do, and what that does
@@ -59,10 +61,10 @@ local function Settings()
 	return BUI.GetDB().editMode
 end
 
--- on is the lilac of edit mode, off is grey. pointing at one only draws the ring, so it never looks on when it's off
+-- on is the pink of the logo, off is grey. pointing at one only draws the ring, so it never looks on when it's off
 local function PaintTool(tool)
 	local red, green, blue = 1, 1, 1
-	if tool.isOn then red, green, blue = unpack(EditMode.PLUM_EDGE) end
+	if tool.isOn then red, green, blue = unpack(PINK) end
 	tool.icon:SetVertexColor(red, green, blue, tool.isOn and 1 or TOOL.off)
 	tool.ring:SetShown(tool:IsMouseOver())
 end
@@ -223,7 +225,7 @@ end
 local function BuildArrow()
 	bar.arrow = Widget.SharpIcon(bar.status:GetParent(), 'play')
 	bar.arrow:SetTexCoord(1, 0, 0, 1)
-	bar.arrow:SetVertexColor(unpack(ARROW.pink))
+	bar.arrow:SetVertexColor(unpack(PINK))
 	bar.arrow:SetPoint('CENTER', bar.status, 'LEFT', -ARROW.back, 0)
 end
 
