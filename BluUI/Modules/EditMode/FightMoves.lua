@@ -9,7 +9,7 @@ local PrivateWarning = BUI.Auras.PrivateWarning
 local UnitFrames = BUI.UnitFrames
 
 local WARNING = 'MOVE OUT OF THE FIRE'
-local TIMER, PRIVATE, PLAYER_CAST = 'alert.combatTimer', 'alert.privateWarning', 'castBar.player'
+local TIMER, PRIVATE = 'alert.combatTimer', 'alert.privateWarning'
 local HEALTH = { lowest = 7, most = 100 }
 -- everybody gets hit at the same moment and then healed back up
 local HIT = { from = 9, to = 13, by = 52 }
@@ -75,7 +75,6 @@ local function IsOn(key)
 end
 
 function EditMode.StartMoves()
-	UnitFrames.ShowPreview('player')
 	if IsOn(PRIVATE) then PrivateWarning.SetSample(WARNING) end
 	DamageMeter.PlayTest(DamageMeter.IsTesting())
 	StartCooldowns()
@@ -110,10 +109,6 @@ function EditMode.StepMoves(time, elapsed)
 end
 
 function EditMode.StopMoves()
-	UnitFrames.HidePreview('player')
-	-- that takes the cast along, the stack can be the one that has it
-	local castBar = EditMode.PieceFor(PLAYER_CAST)
-	if EditMode.isOpen and EditMode.IsVisible(castBar) then castBar:Preview(true) end
 	UnitFrames.ResetSamples()
 	GroupFrames.ResetSamples()
 	if CDM.IsBuffBarPreviewShown() then CDM.RunBuffBarPreview(0) end

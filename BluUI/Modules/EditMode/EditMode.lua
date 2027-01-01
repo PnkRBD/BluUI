@@ -53,10 +53,20 @@ local function IsUpNow(thing)
 	return EditMode.mode == 'edit' or EditMode.IsPartOfLayout(thing)
 end
 
+-- your own frame is the real one, so it turns into a sample for as long as they show
+local function SamplePlayer(isOn)
+	if isOn then return UnitFrames.ShowPreview('player') end
+	UnitFrames.HidePreview('player')
+	-- that takes the cast along, the stack can be the one that has it
+	local castBar = EditMode.PieceFor('castBar.player')
+	if previewed[castBar] then castBar:Preview(true) end
+end
+
 local function SyncAuras()
 	local isShown = EditMode.isOpen and not EditMode.HidesAuras()
 	if isShown == showsAuras then return end
 	showsAuras = isShown
+	SamplePlayer(isShown)
 	UnitFrames.UpdatePreviews()
 	GroupFrames.PreviewGroupAuras(isShown)
 end
