@@ -156,7 +156,7 @@ local function Dismiss()
 	KeystoneReminder.SetLocked(true)
 end
 
-local function PreviewHeight()
+function KeystoneReminder.PreviewHeight()
 	return Card.HeightFor(BUI.PortalManager.ShowsPartyKeys() and #PREVIEW_PARTY or 0)
 end
 
@@ -167,7 +167,7 @@ function KeystoneReminder.ApplyPlace()
 	if card._isAnchored then return end
 
 	card:ClearAllPoints()
-	Anchor.PlaceOnPixels(card, 'TOP', UIParent, 'CENTER', Anchor.HoldsCenter(db) and 0 or db.posX, db.posY + PreviewHeight() / 2)
+	Anchor.PlaceOnPixels(card, 'TOP', UIParent, 'CENTER', Anchor.HoldsCenter(db) and 0 or db.posX, db.posY + KeystoneReminder.PreviewHeight() / 2)
 	-- same spot a drag would leave it, or the text hops when you grab it
 	Widget.PinToPixels(card)
 end
@@ -178,7 +178,7 @@ local function SaveDrop()
 	Anchor.SaveDrop(card, db)
 	if card._isAnchored then return end
 
-	db.posY = math.round(db.posY + (card:GetHeight() - PreviewHeight()) / 2)
+	db.posY = math.round(db.posY + (card:GetHeight() - KeystoneReminder.PreviewHeight()) / 2)
 	if Anchor.HoldsCenter(db) then return KeystoneReminder.ApplyPlace() end
 	-- what we save is rounded, so leave it right where you let go
 	Widget.PlaceOnPixels(card, left, top)

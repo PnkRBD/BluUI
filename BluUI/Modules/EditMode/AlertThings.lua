@@ -168,9 +168,16 @@ AddAlert({
 	knobs = TextKnobs(Knob.Tint('Warning color', 'warningColor')),
 })
 
+-- the card is as tall as what's on it, and it hangs from its top. a link goes by the sample, or it lands somewhere else after every reload
+local function KeyCardRect(thing)
+	local left, bottom, width, height = EditMode.RectOf(thing:Frame())
+	local sample = Auras.KeystoneReminder.PreviewHeight()
+	return left, bottom + height - sample, width, sample
+end
+
 AddAlert({
 	key = 'keystoneReminder', name = 'Keystone reminder', frameName = 'BUI_KeystoneReminder', moduleName = 'auras',
-	Settings = Saved('keystoneReminder'),
+	Settings = Saved('keystoneReminder'), Rect = KeyCardRect,
 	Place = Auras.KeystoneReminder.ApplyPlace,
 	Apply = Auras.KeystoneReminder.ApplyPlace,
 	Preview = function(self, isOn)
