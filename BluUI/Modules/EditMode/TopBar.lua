@@ -25,7 +25,7 @@ local HINTS = {
 	'Frames stacked on each other get a number, click it to spread them out',
 	'Teal frames are anchored to something',
 	"Purple button = it's on, grey = off",
-	'Click the logo for the BluUI settings',
+	'Click the logo to open BluUI',
 }
 -- what you do, and what that does
 local KEYBINDS = {
@@ -205,25 +205,18 @@ local function BuildBubble()
 	bubble:SetHeight(top + BUBBLE.bottom)
 end
 
--- only the mouse going over it, the bar under it gets the clicks and the drags.
--- a click on it that wasn't a drag opens the settings, the way the logo in that window brings you here
+-- a button on the logo. the bubble comes out while you're on it, a click opens BluUI the way the logo in that window brings you here,
+-- and a drag moves the bar like anywhere else on it
 local function WatchLogo()
-	local spot = CreateFrame('Frame', nil, bar)
+	local spot = CreateFrame('Button', nil, bar)
 	spot:SetAllPoints(bar.logo)
-	spot:EnableMouseMotion(true)
+	spot:RegisterForClicks('AnyUp')
+	spot:RegisterForDrag('LeftButton')
 	spot:SetScript('OnEnter', function() bubble:Show() end)
 	spot:SetScript('OnLeave', function() bubble:SetShown(not isBubbleShut) end)
-
-	local wasDragged = false
-	bar:HookScript('OnMouseDown', function()
-		wasDragged = false
-	end)
-	bar:HookScript('OnDragStart', function()
-		wasDragged = true
-	end)
-	bar:HookScript('OnMouseUp', function()
-		if not wasDragged and spot:IsMouseOver() then BUI.PageEngine.Show() end
-	end)
+	spot:SetScript('OnClick', function() BUI.PageEngine.Show() end)
+	spot:SetScript('OnDragStart', function() bar:GetScript('OnDragStart')(bar) end)
+	spot:SetScript('OnDragStop', function() bar:GetScript('OnDragStop')(bar) end)
 end
 
 -- the play picture the other way around. it stands in front of the grey line and points at the B
