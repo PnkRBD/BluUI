@@ -448,7 +448,6 @@ function CDM.RefreshSizeSettings()
 	CDM.ForAllIcons(function(icon, key)
 		local settings = CDM.GetSettings(key)
 		icon.Icon:SetTexCoord(CDM.GetAspectTexCoords(settings.zoom, settings.iconWidth, settings.iconHeight, settings.keepAspectRatio))
-		CDM.ApplyFlashGeometry(icon, settings)
 	end)
 	CDM.RefreshLayoutOnly()
 end

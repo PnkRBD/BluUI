@@ -450,21 +450,13 @@ local function SkinCooldown(icon, settings)
 	SkinCooldownText(cooldown, settings)
 end
 
-function CDM.ApplyFlashGeometry(icon, settings)
-	local flash = icon.CooldownFlash
-	if not flash then return end
-	local x = Pixel.Scale(settings.iconWidth * 0.12 - 4)
-	local y = Pixel.Scale(settings.iconHeight * 0.12 - 4)
-	flash:ClearAllPoints()
-	flash:SetPoint('TOPLEFT', icon, 'TOPLEFT', -x, y)
-	flash:SetPoint('BOTTOMRIGHT', icon, 'BOTTOMRIGHT', x, -y)
-end
-
 local function SkinFlash(icon, settings)
 	local flash = icon.CooldownFlash
 	if not flash then return end
 	flash:SetAlpha(1)
-	CDM.ApplyFlashGeometry(icon, settings)
+	-- the icon's own box, the way the game draws it on an action button. it follows the icon to any size
+	flash:ClearAllPoints()
+	flash:SetAllPoints(icon)
 	flash.Flipbook:SetBlendMode('ADD')
 	if not settings.showFlash then StopFlash(flash) end
 end
