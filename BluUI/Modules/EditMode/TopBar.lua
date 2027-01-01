@@ -14,9 +14,34 @@ local PROGRESS = 2
 -- a button that has no icon to tell it from the words beside it
 local LIT = 0.1
 
+-- what the grey line says when you point at nothing. its B has the pink of the logo
+local IDLE_LINE = 'Hover the |cfff901abB|r for hints and keybinds'
+-- what the B tells you when edit mode opens
+local HINTS = {
+	'Right-click any frame for its settings',
+	'Frames stacked on each other get a number, click it to spread them out',
+	'Teal frames are anchored to something',
+	"White line under a button = it's on",
+}
+-- what you do, and what that does
+local KEYBINDS = {
+	{ 'Drag', 'Move (Shift: no snap)' },
+	{ 'Drag an edge', 'Resize (Shift: both sides)' },
+	{ 'Right-click', 'Settings' },
+	{ 'Arrow keys', 'Nudge 1 px (Shift: 10)' },
+	{ 'Hold Alt', 'Hide panels' },
+	{ 'Ctrl+Z / Ctrl+Y', 'Undo / Redo' },
+	{ 'Esc', 'Back out, then exit' },
+}
+-- under is the room between the bar and it, its tip stands in there. indent is from the dot of a hint to its words, key is how wide the names of the keys get
+local BUBBLE = { width = 330, under = 12, round = 10, fill = 0.97, tip = 12, pad = 16, top = 12, dot = 4, indent = 12, between = 6, split = 8, row = 26, key = 118, bottom = 8, close = 24, edge = 6 }
+
 -- the fight has one of its own in the same spot
 local bar, fightBar
 local undo, redo, layouts
+local bubble
+-- its x puts it away until edit mode opens again
+local isBubbleShut = false
 -- how many you hid and a way to get them back, only there while there are any
 local away
 local switches = {}
@@ -84,7 +109,8 @@ end
 
 -- kept, the bar gets lined up again when the part for the hidden ones comes or goes
 local function Fill(window, title, pieces)
-	window.pieces = { Widget.SharpPicture(window, BUI.C.MEDIUM_ICON_PATH, BAR.logo), BAR.gap, Words(window, title), BAR.gap }
+	window.logo = Widget.SharpPicture(window, BUI.C.MEDIUM_ICON_PATH, BAR.logo)
+	window.pieces = { window.logo, BAR.gap, Words(window, title), BAR.gap }
 	tAppendAll(window.pieces, pieces)
 	table.insert(window.pieces, BAR.right)
 	Panel.LineUp(window, window.pieces, 0)
@@ -101,6 +127,87 @@ local function BuildAway()
 	lit:SetAllPoints()
 	lit:SetAlpha(LIT)
 	away.pieces = { BAR.room, Layout.BandSplit(away, BAR.split), BAR.room, away.count, showAll }
+end
+
+-- a dot, then the words. tells where the next one starts
+local function HintLine(text, top)
+	local words = Kit.Text(bubble, text, Panel.TEXT.label, 'text', BUBBLE.width - BUBBLE.pad * 2 - BUBBLE.indent - BUBBLE.close)
+	words:SetPoint('TOPLEFT', BUBBLE.pad + BUBBLE.indent, -top)
+	local dot = bubble:CreateTexture(nil, 'ARTWORK')
+	local red, green, blue = unpack(EditMode.PLUM_EDGE)
+	dot:SetColorTexture(red, green, blue)
+	dot:SetSize(BUBBLE.dot, BUBBLE.dot)
+	-- beside the middle of the first line
+	dot:SetPoint('CENTER', bubble, 'TOPLEFT', BUBBLE.pad + BUBBLE.dot / 2, -top - Panel.TEXT.label / 2)
+	return top + Kit.Height(words) + BUBBLE.between
+end
+
+local function KeybindLine(keybind, top)
+	local key = Kit.Text(bubble, keybind[1], Panel.TEXT.label, 'text')
+	key:SetPoint('LEFT', bubble, 'TOPLEFT', BUBBLE.pad, -top - BUBBLE.row / 2)
+	Kit.Text(bubble, keybind[2], Panel.TEXT.label, 'muted'):SetPoint('LEFT', key, 'LEFT', BUBBLE.key, 0)
+	return top + BUBBLE.row
+end
+
+local function SplitLine(top)
+	local line = bubble:CreateTexture(nil, 'ARTWORK')
+	line:SetColorTexture(1, 1, 1, Layout.BAND.line)
+	line:SetPoint('TOPLEFT', 0, -top)
+	line:SetPoint('TOPRIGHT', 0, -top)
+	Widget.HairlineHeight(line)
+end
+
+-- dark like the bar. the tip is a square on its corner, half of it under the top edge
+local function PaintBubble()
+	local band = Layout.BAND
+	Widget.DrawCardShape(bubble, BUBBLE.round, { band.shade, band.shade, band.shade, BUBBLE.fill }, { 1, 1, 1, band.line }, 'BACKGROUND', 0, 0)
+	local tip = bubble:CreateTexture(nil, 'BORDER')
+	tip:SetTexture(Widget.WHITE)
+	tip:SetVertexColor(band.shade, band.shade, band.shade)
+	tip:SetSize(BUBBLE.tip, BUBBLE.tip)
+	tip:SetRotation(math.rad(45))
+	tip:SetPoint('CENTER', bubble, 'TOPLEFT', BAR.logo / 2, 0)
+end
+
+local function ShutBubble()
+	isBubbleShut = true
+	bubble:Hide()
+end
+
+-- hangs under the B: the hints, a line, the keybinds
+local function BuildBubble()
+	bubble = CreateFrame('Frame', nil, bar)
+	bubble:SetPoint('TOPLEFT', bar, 'BOTTOMLEFT', Panel.INSET, -BUBBLE.under)
+	bubble:SetWidth(BUBBLE.width)
+	-- the bar can be dragged to the bottom of the screen
+	bubble:SetClampedToScreen(true)
+	-- or a click on it picks what's under it
+	bubble:EnableMouse(true)
+	PaintBubble()
+	Panel.IconButton(bubble, 'cross', BUBBLE.close, 'Close', ShutBubble):SetPoint('TOPRIGHT', -BUBBLE.edge, -BUBBLE.edge)
+
+	local top = BUBBLE.top
+	for _, hint in ipairs(HINTS) do top = HintLine(hint, top) end
+	top = top - BUBBLE.between + BUBBLE.split
+	SplitLine(top)
+	top = top + BUBBLE.between
+	for _, keybind in ipairs(KEYBINDS) do top = KeybindLine(keybind, top) end
+	bubble:SetHeight(top + BUBBLE.bottom)
+end
+
+-- only the mouse going over it, a click still drags the bar
+local function WatchLogo()
+	local spot = CreateFrame('Frame', nil, bar)
+	spot:SetAllPoints(bar.logo)
+	spot:EnableMouseMotion(true)
+	spot:SetScript('OnEnter', function() bubble:Show() end)
+	spot:SetScript('OnLeave', function() bubble:SetShown(not isBubbleShut) end)
+end
+
+-- up every time edit mode opens. after its x the B still brings it out for as long as you hover it
+function EditMode.ShowBubble()
+	isBubbleShut = false
+	bubble:Show()
 end
 
 local function Build()
@@ -122,6 +229,8 @@ local function Build()
 		Panel.WordButton(bar, ACT, 'Save', EditMode.ToggleSaveBoard, 'check'),
 	})
 	bar:SetPoint('TOP', 0, -math.round(UIParent:GetHeight() * BAR.top))
+	BuildBubble()
+	WatchLogo()
 end
 
 local function BuildFightBar()
@@ -193,7 +302,7 @@ local function StatusText()
 	if EditMode.pullOver then return PullText() end
 	if EditMode.IsAiming() then return 'Click where it should go, Esc to stop' end
 	local thing = EditMode.pointed or EditMode.selected
-	return thing and ThingText(thing) or 'Point at a piece, hold Alt to look under'
+	return thing and ThingText(thing) or IDLE_LINE
 end
 
 function EditMode.RefreshStatus()
