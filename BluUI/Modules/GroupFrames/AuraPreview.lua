@@ -17,7 +17,7 @@ local STEPS_AHEAD, STEP_LENGTH = 2, 2.5
 local SECTIONS = { 'party', 'raid' }
 
 local active = {}
--- only there while edit mode shows them
+-- only there while the test fight runs, without it everyone has all of them
 local fightStep
 
 local function EachSectionChild(section, Visit)
@@ -137,7 +137,6 @@ end
 
 -- for edit mode, only what you turned on. it shows the frames itself, or you hid them there
 function GroupFrames.PreviewGroupAuras(isShown)
-	fightStep = isShown and 0 or nil
 	for _, section in ipairs(SECTIONS) do
 		local settings = GroupFrames.GetDB()[section]
 		for _, kind in ipairs(GroupFrames.AURA_KINDS) do ShowKind(section, kind, isShown and settings[kind].enabled) end
@@ -149,6 +148,11 @@ function GroupFrames.RunGroupAuras(time)
 	local step = math.floor(time / STEP_LENGTH)
 	if step == fightStep then return end
 	fightStep = step
+	GroupFrames.ReapplyAuraPreviews()
+end
+
+function GroupFrames.StopGroupAuras()
+	fightStep = nil
 	GroupFrames.ReapplyAuraPreviews()
 end
 

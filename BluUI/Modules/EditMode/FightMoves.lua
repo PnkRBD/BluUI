@@ -111,6 +111,7 @@ end
 function EditMode.StopMoves()
 	UnitFrames.ResetSamples()
 	GroupFrames.ResetSamples()
+	GroupFrames.StopGroupAuras()
 	if CDM.IsBuffBarPreviewShown() then CDM.RunBuffBarPreview(0) end
 	if IsOn(TIMER) then CombatTimer.SetSampleTime(0) end
 	if IsOn(PRIVATE) then PrivateWarning.SetSample() end
