@@ -67,7 +67,8 @@ local function ExcludedSpells(polarity, blacklist, pins, raidBuffs, skipBuiltIn)
 	local builtIn = skipBuiltIn and BUI.AuraBlacklist.Curated(polarity) or {}
 	local excluded = {}
 	for spellID in pairs(blacklist) do
-		if not builtIn[spellID] then excluded[spellID] = true end
+		-- one the game won't hide on a friend does nothing in the list, and any list makes it read every aura again when a fight starts or ends
+		if not builtIn[spellID] and BUI.AuraBlacklist.HidesOnFriendly(spellID, polarity) then excluded[spellID] = true end
 	end
 	if raidBuffs then
 		for spellID in pairs(GroupFrames.AuraRegistry.flatRaidBuffs) do excluded[spellID] = true end

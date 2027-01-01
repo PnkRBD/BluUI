@@ -113,7 +113,8 @@ local function ExcludedSpells()
 	local builtIn = BUI.AuraBlacklist.Curated('HARMFUL')
 	excluded = {}
 	for spellID in pairs(blacklist) do
-		if not builtIn[spellID] then excluded[spellID] = true end
+		-- the rest the game won't hide on a friend anyway, see the aura rows
+		if not builtIn[spellID] and BUI.AuraBlacklist.HidesOnFriendly(spellID, 'HARMFUL') then excluded[spellID] = true end
 	end
 	excludedKey = Engine.SortedKeys(excluded)
 	if excludedKey == '' then excluded = nil end
