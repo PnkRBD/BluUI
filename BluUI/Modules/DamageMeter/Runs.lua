@@ -17,6 +17,8 @@ local SHORTEST_PULL = 10
 local SETTLE = 2
 -- 30 seconds for the game to give up everybody's name
 local NAME_TRIES = 15
+-- milliseconds a frame. a long fight has a lot to copy, all of it at once is a hitch
+local COPY_TIME = 1
 
 local PLAYER_FIELDS = { 'name', 'sourceGUID', 'sourceCreatureID', 'classFilename', 'totalAmount', 'amountPerSecond', 'isLocalPlayer', 'deathTimeSeconds' }
 local SPELL_FIELDS = { 'spellID', 'totalAmount', 'amountPerSecond', 'creatureName' }
@@ -33,6 +35,8 @@ local specIcons = {}
 local opened = {}
 -- the run that's waiting to get saved
 local finished
+-- fights it's halfway through copying
+local halfway = {}
 
 function Runs.List()
 	local character = BUI.db.char
@@ -73,6 +77,7 @@ end
 function Runs.ForgetPulls()
 	BUI.db.char.damagePulls = nil
 	BUI.db.char.damageSeen = nil
+	wipe(halfway)
 end
 
 -- whatever is on the list by now has nothing to do with the next key
@@ -131,33 +136,68 @@ local function CopyHits(player, source)
 	for index, hit in ipairs(hits) do player.hits[index] = Copy(hit, HIT_FIELDS) end
 end
 
-local function CopyList(fight, kind)
-	local saved = { players = {}, spells = {} }
+local function CopyPlayers(fight, kind)
+	local players = {}
 	local sources = ReadPlayers(fight, kind.type)
 	if kind.times then sources = Fights.RealDeaths(sources) end
-	-- dps and hps have the same spells as damage and healing. without the meter nobody gets to see them
-	local hasSpells = not kind.plain and not kind.times and BUI.IsModuleEnabled('damageMeter')
 	for _, source in ipairs(sources) do
 		local player = Copy(source, PLAYER_FIELDS)
 		player.isSaved = true
 		-- never leave anybody out, a class says enough
 		player.name = player.name or LOCALIZED_CLASS_NAMES_MALE[player.classFilename] or UNKNOWN
 		if kind.times then CopyHits(player, source) end
-		table.insert(saved.players, player)
+		table.insert(players, player)
 		if player.sourceGUID or player.sourceCreatureID then
-			local key = KeyFor(player.sourceGUID, player.sourceCreatureID)
-			specIcons[key] = source.specIconID
-			if hasSpells then saved.spells[key] = CopySpells(ReadSpells(fight, kind.type, player)) end
+			specIcons[KeyFor(player.sourceGUID, player.sourceCreatureID)] = source.specIconID
 		end
 	end
-	return saved
+	return players
 end
 
+-- one player's spells is one job
+local function QueueSpells(copy, saved, kind)
+	for _, player in ipairs(saved.players) do
+		if player.sourceGUID or player.sourceCreatureID then
+			table.insert(copy.jobs, function()
+				local key = KeyFor(player.sourceGUID, player.sourceCreatureID)
+				saved.spells[key] = CopySpells(ReadSpells(copy.fight, kind.type, player))
+			end)
+		end
+	end
+end
+
+-- and so is the players of one list
+local function QueueList(copy, name, kind)
+	-- dps and hps have the same spells as damage and healing. without the meter nobody gets to see them
+	local hasSpells = not kind.plain and not kind.times and BUI.IsModuleEnabled('damageMeter')
+	table.insert(copy.jobs, function()
+		local saved = { players = CopyPlayers(copy.fight, kind), spells = {} }
+		copy.lists[name] = saved
+		if hasSpells then QueueSpells(copy, saved, kind) end
+	end)
+end
+
+local function NewCopy(fight, seconds)
+	local copy = { fight = fight, seconds = seconds, lists = {}, jobs = {} }
+	for name, kind in pairs(Fights.KINDS) do QueueList(copy, name, kind) end
+	return copy
+end
+
+-- a bit each frame, nil until the last of it is in.
 -- a key has a lot of pulls, plain tables would bloat the settings file
-local function CopyLists(fight)
-	local lists = {}
-	for kindName, kind in pairs(Fights.KINDS) do lists[kindName] = CopyList(fight, kind) end
-	return Encoding.EncodeBase64(Encoding.CompressString(Encoding.SerializeCBOR(lists)))
+local function CopyLists(fight, seconds)
+	local key = fight or 'overall'
+	local copy = halfway[key]
+	-- the fight got longer since, what's copied so far is from before
+	if not copy or copy.seconds ~= seconds then copy = NewCopy(fight, seconds) end
+	halfway[key] = copy
+	local deadline = debugprofilestop() + COPY_TIME
+	while copy.jobs[1] do
+		table.remove(copy.jobs)()
+		if debugprofilestop() > deadline then return end
+	end
+	halfway[key] = nil
+	return Encoding.EncodeBase64(Encoding.CompressString(Encoding.SerializeCBOR(copy.lists)))
 end
 
 function Runs.Unpack(saved)
@@ -220,6 +260,8 @@ local function NextPull(takesHidden)
 end
 
 local function CopyPull(session)
+	local packed = CopyLists(session.sessionID, session.durationSeconds)
+	if not packed then return end
 	local pulls = Pulls()
 	local last = pulls[#pulls]
 	-- the clock runs on a bit after a fight, the longer copy replaces the first one
@@ -229,11 +271,11 @@ local function CopyPull(session)
 		name = Fights.NameOf(session),
 		seconds = session.durationSeconds,
 		length = Fights.LengthText(session.durationSeconds),
-		packed = CopyLists(session.sessionID),
+		packed = packed,
 	})
 end
 
--- one a frame, all of them at once is a hitch
+-- every frame till they're all in
 local function CopyPulls()
 	-- you're dead but the rest fights on, half a pull is no good
 	if InCombatLockdown() or BUI.Tools.IsGroupInCombat() then return end
@@ -269,10 +311,13 @@ local function TakePulls(runID)
 	return pulls
 end
 
+-- nil while it's still copying
 local function Save(name, keySeconds)
 	local fight, length = Runs.Everything(keySeconds)
+	local packed = CopyLists(fight, length)
+	if not packed then return end
 	local id = 'run' .. GetServerTime()
-	local run = { id = id, name = name, seconds = length, length = Fights.LengthText(length), packed = CopyLists(fight), pulls = TakePulls(id) }
+	local run = { id = id, name = name, seconds = length, length = Fights.LengthText(length), packed = packed, pulls = TakePulls(id) }
 	local runs = Runs.List()
 	table.insert(runs, 1, run)
 	runs[KEPT_RUNS + 1] = nil
@@ -340,7 +385,12 @@ function SaveAndClear()
 		return
 	end
 	if players[1] then
-		Runs.last = Save(finished.name, finished.seconds)
+		local run = Save(finished.name, finished.seconds)
+		if not run then
+			C_Timer.After(0, SaveAndClear)
+			return
+		end
+		Runs.last = run
 		BUI.NotifyModuleChange('damageRunSaved')
 	end
 	finished = nil
