@@ -691,6 +691,8 @@ local function KindOf(owner)
 	if owner.tooltipKind then return owner.tooltipKind end
 	if owner.GetBagID or owner.GetBankTabID then return 'bags' end
 	if owner.GetCooldownID then return 'cdm' end
+	-- a line of text or a texture can have a tooltip too, and only frames have attributes
+	if not owner.GetAttribute then return nil end
 	if owner.unit or owner:GetAttribute('unit') then return 'units' end
 	if owner.action or owner:GetAttribute('action') then return 'actions' end
 end
