@@ -15,6 +15,8 @@ local TOOL = { width = 50, off = 0.42, ring = 36, round = 6, edge = 0.28 }
 local PROGRESS = 2
 -- what the grid's tooltip says, and how wide the list of its sizes is
 local GRID = { tip = 'Grid %d px\nRight-click: sizes', list = 100 }
+-- the names of what you hid. it opens under the bar like the grid's sizes, the count itself ends higher up
+local HIDDEN = { list = 180, under = BAR.gap + (BAR.height - ACT.height) / 2, icon = BUI.BUILibClient.GetLibMedia('eye') }
 -- a button that has no icon to tell it from the words beside it
 local LIT = 0.1
 
@@ -164,12 +166,35 @@ local function Fill(window, title, pieces)
 	Panel.LineUp(window, window.pieces, 0)
 end
 
--- the eye and the number are only there to read, Show all is the button
+local OpenHidden
+
+-- the list stays up for the next one, as long as there is one
+local function ShowAgain(thing)
+	EditMode.SetHidden({ thing }, false)
+	if EditMode.CountHidden(EditMode.things) == 0 then return end
+	OpenHidden()
+	return true
+end
+
+local function HiddenNames()
+	local items = {}
+	for _, thing in ipairs(EditMode.things) do
+		if EditMode.hidden[thing.key] and thing:IsOn() then
+			table.insert(items, { text = thing.name, icon = HIDDEN.icon, callback = function() return ShowAgain(thing) end })
+		end
+	end
+	return items
+end
+
+function OpenHidden()
+	Skin.ContextMenu(HiddenNames(), { anchor = away.count, width = HIDDEN.list, offsetY = -HIDDEN.under })
+end
+
+-- the count opens their names and a click on one brings that one back, Show all is for the lot
 local function BuildAway()
 	away = CreateFrame('Frame', nil, bar)
 	away:SetHeight(BAR.height)
-	away.count = Panel.WordButton(away, ACT, '', nop, 'eye')
-	away.count:EnableMouse(false)
+	away.count = Panel.WordButton(away, ACT, '', OpenHidden, 'eye')
 	local showAll = Panel.WordButton(away, ACT, 'Show all', EditMode.ShowHidden)
 	local lit = Kit.Fill(showAll, 'text', 'BACKGROUND')
 	lit:SetAllPoints()
