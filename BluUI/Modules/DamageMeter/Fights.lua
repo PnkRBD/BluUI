@@ -243,7 +243,10 @@ end
 -- can't divide secrets, so no percent until the fight is over
 function Fights.Share(amount, total)
 	if IsSecret(amount) or IsSecret(total) or total == 0 then return '' end
-	return ('%.1f%%'):format(amount / total * 100)
+	local percent = amount / total * 100
+	-- a whole hundred with a decimal is a digit more than its column has room for
+	if percent >= 99.95 then return '100%' end
+	return ('%.1f%%'):format(percent)
 end
 
 local function Clock(seconds)
