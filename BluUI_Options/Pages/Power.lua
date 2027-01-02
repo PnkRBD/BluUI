@@ -30,10 +30,13 @@ local RAIL_GROUPS = {
 	{ title = 'Bars', items = {
 		{ id = 'primary', label = 'Primary', icon = 'powerbar' },
 		{ id = 'secondary', label = 'Secondary', icon = 'pips' },
+		{ id = 'totems', label = 'Totems', icon = 'clock', shown = Secondary.IsTotemSpec },
 		{ id = 'stacking', label = 'Stacking', icon = 'stack' },
 	} },
 }
 local PANE_OF = { primary = 'primary', secondary = 'secondary', castbar = 'stacking' }
+-- both are about the class resource bar
+local RESOURCE_PANES = { secondary = true, totems = true }
 
 local PowerType = Enum.PowerType
 local POWER_SOURCES = {
@@ -455,14 +458,15 @@ local function AddSecondaryBar(board, db, config, look, source, Apply)
 	board:AddTools(name, 'What it follows, its size and its colors', tools, Apply)
 end
 
-local function AddRuneText(board, db, Apply)
-	board:AddTools('Cooldown', 'The time left on a rune', {
-		Letters('Cooldown', {
+-- the time on a box that fills up, time says where that kind keeps its settings
+local function AddTimeText(board, db, time, Apply)
+	board:AddTools(time.name, time.note, {
+		Letters(time.name, {
 			FontOption('secondaryPowerFont'),
-			Range(db, 'Text size', 'runeCooldownSize', 6, 20),
-			Channels(db, 'runeCooldownColor', 'Text color'),
+			Range(db, 'Text size', time.size, 6, 20),
+			Channels(db, time.color, 'Text color'),
 		}),
-		Toggle(db, nil, 'showRuneCooldown'),
+		Toggle(db, nil, time.shown),
 	}, Apply)
 end
 
@@ -500,6 +504,13 @@ local function SecondaryGroups(ui, parent, width, page)
 		preview:Refresh()
 	end
 
+	-- a Restoration Shaman's totem bar sits in this spot, and that has an entry of its own
+	if Secondary.IsTotemSpec() then
+		local empty = Kit.Board(ui, parent, width, 'Secondary power')
+		empty:AddTools('Bar', 'Your class has nothing of its own for this one', {}, Apply)
+		return { empty }
+	end
+
 	local config = Secondary.GetActiveConfig() or Secondary.GetConfigsForClass()[1]
 	editConfig = config
 	local source = SourceOption(db, SecondaryAutoName, function() Kit.RebuildPane(page) end)
@@ -520,7 +531,7 @@ local function SecondaryGroups(ui, parent, width, page)
 		AddSecondaryNumber(board, db, config, look, source, Apply)
 	else
 		AddSecondaryBar(board, db, config, look, source, Apply)
-		if config.id == 'runes' then AddRuneText(board, db, Apply) else AddResourceText(board, db, config, Apply) end
+		if config.id == 'runes' then AddTimeText(board, db, Secondary.TIMES.runes, Apply) else AddResourceText(board, db, config, Apply) end
 	end
 	if isBar and not isNumber and config.id ~= 'stagger' then
 		AddLowPower(board, db, Apply)
@@ -530,9 +541,50 @@ local function SecondaryGroups(ui, parent, width, page)
 	return { board }
 end
 
+local function AddTotemBar(board, db, config, Apply)
+	local prefix = config.prefix
+	local cog = { LayerOption(db, 'textStrata'), Range(db, 'Space between', prefix .. 'Spacing', 0, 20) }
+	tAppendAll(cog, SeeThroughOptions(db))
+	local tools = {
+		Channels(db, prefix .. 'BgColor', 'Background', { opacity = true }),
+		Size('Totem bar', ResourceSize(db, config)), Cog('Totem bar', cog), Toggle(db, nil, 'enabled'),
+	}
+	AddPin(tools, 'secondary', db, false, 'BUI_SecondaryPower')
+	board:AddTools('Totem bar', 'A slot for each totem, it fills up while the totem comes back', tools, Apply)
+end
+
+-- a line for every totem: its own color, and a switch to put it on the bar. the ones you don't have are greyed
+local function AddTotemLine(board, db, totem, Apply)
+	local key = 'totem' .. totem.key
+	local tools = { Channels(db, key .. 'Color', 'Color'), Toggle(db, nil, key .. 'On') }
+	tools.disabled = function() return not Secondary.KnowsTotem(totem) end
+	board:AddTools(C_Spell.GetSpellName(totem.spell), nil, tools, Apply)
+end
+
+local function TotemGroups(ui, parent, width)
+	local db = Power.GetSecondaryDB()
+	BUI.SetFactory(db, BUI.ExportImport.FactoryProfile().secondaryPower)
+	local function Apply()
+		Secondary.Apply()
+		preview:Refresh()
+	end
+
+	local config = Secondary.TotemConfig()
+	editConfig = config
+	local bar = Kit.Board(ui, parent, width, 'Bar')
+	AddTotemBar(bar, db, config, Apply)
+	AddTimeText(bar, db, Secondary.TIMES.totems, Apply)
+	local list = Kit.Board(ui, parent, width, 'Totems')
+	for _, totem in ipairs(Secondary.TOTEMS) do
+		-- one the game took out has no name any more
+		if C_Spell.GetSpellName(totem.spell) then AddTotemLine(list, db, totem, Apply) end
+	end
+	return { bar, list }
+end
+
 -- shows the real bar while you drag it, even in the wrong spec or form
 local function EditPreview()
-	local isEditing = selected == 'secondary' and editConfig and not Power.GetSecondaryDB().locked
+	local isEditing = RESOURCE_PANES[selected] and editConfig and not Power.GetSecondaryDB().locked
 	local isHidden = isEditing and Secondary.GetActiveConfig() ~= editConfig
 	Secondary.SetEditPreview(isHidden and editConfig.id or nil)
 end
@@ -636,7 +688,7 @@ local function StackingGroups(ui, parent, width, page)
 	return { board }
 end
 
-local PANES = { primary = PrimaryGroups, secondary = SecondaryGroups, stacking = StackingGroups }
+local PANES = { primary = PrimaryGroups, secondary = SecondaryGroups, totems = TotemGroups, stacking = StackingGroups }
 
 local function LowPowerTint(db, percent, color)
 	if not db.lowPowerEnabled then return color end
@@ -757,6 +809,15 @@ local function RuneFill(db, ready)
 	end
 end
 
+-- every slot in its totem's color. the second charge of the first totem is the one that's coming back
+local function TotemFill(db)
+	local slots = Secondary.TotemSlots()
+	return function(index)
+		local slot = slots[index]
+		return { ReadColor(db, 'totem' .. slot.key .. 'Color') }, slot.charge == 2 and 0.55 or 1
+	end
+end
+
 local function PointFill(db, config, value)
 	local color, chargedColor = { Secondary.GetBarColor(config) }, { ReadColor(db, 'comboChargedColor') }
 	local isCharged = {}
@@ -777,6 +838,12 @@ local function PointsLook(db, config)
 	if config.id == 'runes' then
 		look.Fill = RuneFill(db, value)
 		look.cooldown = db.showRuneCooldown and value < max and value + 1 or nil
+		look.cooldownSize, look.cooldownColor = db.runeCooldownSize, { ReadColor(db, 'runeCooldownColor') }
+	elseif config.id == 'totems' then
+		local second = Secondary.TotemSlots()[2]
+		look.Fill = TotemFill(db)
+		look.cooldown = db.totemShowCooldown and second and second.charge == 2 and 2 or nil
+		look.cooldownSize, look.cooldownColor = db.totemCooldownSize, { ReadColor(db, 'totemCooldownColor') }
 	else
 		look.Fill = PointFill(db, config, value)
 		if not db[prefix .. 'HideBarText'] then look.text = db.barShowMax and value .. '/' .. max or value end
@@ -873,10 +940,7 @@ function Slot:Draw(look)
 	self.frame:SetSize(look.width or PREVIEW.numberWidth, look.height)
 	self.frame:SetPoint('CENTER', 0, look.y)
 	self.cooldown:SetShown(look.cooldown ~= nil)
-	if look.cooldown then
-		local db = look.settings
-		WriteText(self.cooldown, '3.4', db.runeCooldownSize, { ReadColor(db, 'runeCooldownColor') }, look.font)
-	end
+	if look.cooldown then WriteText(self.cooldown, '3.4', look.cooldownSize, look.cooldownColor, look.font) end
 	if look.count then
 		self:DrawBoxes(look)
 		self:DrawPrediction(look)
@@ -901,7 +965,10 @@ local function BuildSlot(stage, key)
 	edge:Hide()
 	frame:SetScript('OnEnter', function() edge:Show() end)
 	frame:SetScript('OnLeave', function() edge:Hide() end)
-	frame:SetScript('OnClick', function() rail:Select(PANE_OF[key]) end)
+	frame:SetScript('OnClick', function()
+		local isTotems = key == 'secondary' and Secondary.IsTotemSpec()
+		rail:Select(isTotems and 'totems' or PANE_OF[key])
+	end)
 	return slot
 end
 
@@ -1046,7 +1113,7 @@ local function BuildPage(pageFrame)
 		plain = true,
 		title = 'Power',
 		placeholder = 'Search power settings...',
-		tabs = { 'primary', 'secondary', 'stacking' },
+		tabs = { 'primary', 'secondary', 'stacking', 'totems' },
 		disabled = function() return not isEnabled end,
 		tools = {
 			{ icon = 'eye', tooltip = 'Unlock the bars to drag them, right-click one to lock it again', get = IsUnlocked, set = SetUnlocked },

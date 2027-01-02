@@ -16,6 +16,37 @@ local EVENT_KEY = 'SecondaryPower'
 local FORM_KEY = 'SecondaryPowerForms'
 local RUNE_TICK = 0.05
 local DESTRUCTION = 267
+-- the totems a Restoration Shaman can put on the bar, in the order of their slots, a slot for every charge.
+-- what each one's settings are called starts with totem and its key. the first three are on from the start.
+-- Healing Stream comes with the spec, the others with talents
+Secondary.TOTEMS = {
+	{ key = 'Stream', spell = 5394, isBaseline = true },
+	{ key = 'Tide', spell = 108280 },
+	{ key = 'Link', spell = 98008 },
+	{ key = 'Wall', spell = 198838 },
+	{ key = 'Ancestral', spell = 207399 },
+	{ key = 'ManaTide', spell = 16191 },
+	{ key = 'Surging', spell = 444995 },
+	{ key = 'Capacitor', spell = 192058 },
+	{ key = 'Earthbind', spell = 2484 },
+	{ key = 'Tremor', spell = 8143 },
+	{ key = 'WindRush', spell = 192077 },
+	{ key = 'Poison', spell = 383013 },
+	{ key = 'Stoneskin', spell = 383017 },
+	{ key = 'TranquilAir', spell = 383019 },
+}
+local RESTORATION_SHAMAN = 264
+-- how faint a slot is while its totem comes back, and under how many seconds its time gets a decimal
+local TOTEM = { away = 0.4, decimals = 10 }
+local WHITE = 'Interface\\Buttons\\WHITE8X8'
+local TimerDirection, Interpolation = Enum.StatusBarTimerDirection, Enum.StatusBarInterpolation
+local ValueFromBoolean = C_CurveUtil.EvaluateColorValueFromBoolean
+
+-- the boxes that fill up have a time on them. where each kind keeps that time's settings, for the settings page and edit mode too
+Secondary.TIMES = {
+	runes = { name = 'Cooldown', note = 'The time left on a rune', shown = 'showRuneCooldown', size = 'runeCooldownSize', color = 'runeCooldownColor' },
+	totems = { name = 'Time left', note = 'The seconds on a slot that is coming back', shown = 'totemShowCooldown', size = 'totemCooldownSize', color = 'totemCooldownColor' },
+}
 
 local PowerType = Enum.PowerType
 local _, playerClass = UnitClass('player')
@@ -23,6 +54,8 @@ local _, playerClass = UnitClass('player')
 local frame, text
 -- one box per point, and one big bar for things like mana and stagger
 local segments = {}
+-- what each box stands for while the totems are up
+local totems = {}
 local wideBar
 -- the resource on screen
 local active
@@ -100,6 +133,44 @@ end
 
 local function Always() return true end
 
+function Secondary.IsTotemSpec() return ClassPowers.GetSpecID() == RESTORATION_SHAMAN end
+
+function Secondary.KnowsTotem(totem)
+	return totem.isBaseline or C_SpellBook.IsSpellKnown(totem.spell)
+end
+
+local function ShowsTotem(totem)
+	return GetDB()['totem' .. totem.key .. 'On'] and Secondary.KnowsTotem(totem)
+end
+
+-- with every totem switched off there is no bar
+local function HasTotems()
+	if not Secondary.IsTotemSpec() then return false end
+	for _, totem in ipairs(Secondary.TOTEMS) do
+		if ShowsTotem(totem) then return true end
+	end
+	return false
+end
+
+-- the game has a charge count for a totem with only one too, that one goes by its cooldown.
+-- the slots go by the totem itself, a spell that takes its place for a moment in a fight must not change them
+local function AddSlots(totem)
+	local charges = C_Spell.GetSpellCharges(totem.spell)
+	local most = charges and charges.maxCharges > 1 and charges.maxCharges or nil
+	for charge = 1, most or 1 do
+		totems[#totems + 1] = { key = totem.key, spell = totem.spell, charge = most and charge, most = most }
+	end
+end
+
+local function ReadTotems()
+	wipe(totems)
+	for _, totem in ipairs(Secondary.TOTEMS) do
+		if ShowsTotem(totem) then AddSlots(totem) end
+	end
+	-- the settings page can show the bar while every totem is off, to drag it. then it shows the first
+	if not totems[1] then AddSlots(Secondary.TOTEMS[1]) end
+end
+
 -- mode     point is one box each, bar is one long one
 -- prefix   what its settings start with
 -- specs    leave it out when the whole class has it
@@ -117,6 +188,7 @@ local RESOURCES = {
 	{ id = 'chi', label = 'Chi', classes = { 'MONK' }, specs = { 269 }, mode = 'point', prefix = 'chi', max = 6, power = PowerType.Chi },
 	{ id = 'mwStacks', label = 'Maelstrom Weapon', classes = { 'SHAMAN' }, specs = { 263 }, mode = 'point', prefix = 'mwStacks', max = 10, getValue = MaelstromStacks },
 	{ id = 'icicles', label = 'Icicles', classes = { 'MAGE' }, specs = { 64 }, mode = 'point', prefix = 'icicles', max = 5, getValue = IcicleStacks },
+	{ id = 'totems', label = 'Totems', classes = { 'SHAMAN' }, check = HasTotems, mode = 'point', prefix = 'totem', max = 4, getValue = function() return 0, #totems end },
 	-- shadow, elemental and balance, their main bar shows something else
 	{ id = 'casterMana', label = 'Mana', classes = { 'PRIEST', 'SHAMAN', 'DRUID' }, specs = { 258, 262, 102 }, mode = 'bar', prefix = 'casterMana', power = PowerType.Mana },
 	{
@@ -145,6 +217,8 @@ for _, resource in ipairs(RESOURCES) do
 end
 
 function Secondary.GetConfigsForClass() return classResources end
+-- for the preview on the settings page
+function Secondary.TotemSlots() return totems end
 function Secondary.ClassHasSecondary() return classResources[1] ~= nil end
 
 local function FindResource(id)
@@ -152,6 +226,9 @@ local function FindResource(id)
 		if resource.id == id then return resource end
 	end
 end
+
+-- the settings page shows the totem bar's settings even while every totem is off
+function Secondary.TotemConfig() return FindResource('totems') end
 
 local function PickedSource()
 	local source = GetDB().source
@@ -292,6 +369,56 @@ local function TickRunes()
 	if not isRecharging then Scheduler.SetUpdateEnabled(EVENT_KEY, false) end
 end
 
+-- what's coming back: the fainter fill and the time run on the game's own timer, we never see the numbers in a fight
+local function ShowComingBack(box, duration)
+	box.refill:SetTimerDuration(duration, Interpolation.Immediate, TimerDirection.ElapsedTime)
+	box.time:SetDuration(duration)
+end
+
+-- a charge's bar is fed the number of charges as the game gives it, and is lit from this charge on.
+-- the first charge's box has the fill and the time for all of them, its empty bar puts them on the charge that is next
+local function FollowCharge(box, slot)
+	local charges = C_Spell.GetSpellCharges(slot.spell)
+	-- a talent swap can take the charges away before the list is read again
+	if not charges then return end
+	box.bar:SetValue(charges.currentCharges)
+	if slot.charge > 1 then return end
+	box.finder:SetValue(charges.currentCharges)
+	box.refill:SetShown(charges.isActive)
+	local duration = C_Spell.GetSpellChargeDuration(slot.spell)
+	if duration then ShowComingBack(box, duration) end
+end
+
+local function ShowReady(box)
+	box.bar:SetValue(1)
+	box.refill:SetAlpha(0)
+end
+
+-- a totem without charges is lit while it's ready, and shows what's coming back while it isn't. the game hides which in a fight,
+-- so its answer goes to both unread. the global cooldown is left out, or every spell you cast would put the totem out for a moment
+local function FollowCooldown(box, slot)
+	local duration = C_Spell.GetSpellCooldownDuration(slot.spell, true)
+	if not duration then return ShowReady(box) end
+	local isReady = duration:IsZero()
+	box.bar:SetValue(ValueFromBoolean(isReady, 1, 0))
+	box.refill:SetAlphaFromBoolean(isReady, 0, 1)
+	box.clock:SetCooldownFromDurationObject(duration)
+	ShowComingBack(box, duration)
+end
+
+local function PaintTotems()
+	local showsTime = Setting(active, 'ShowCooldown')
+	for index, slot in ipairs(totems) do
+		local box = segments[index]
+		local red, green, blue = SettingColor(active, slot.key .. 'Color')
+		box.bar:SetStatusBarColor(red, green, blue, fillAlpha)
+		box.refill:SetStatusBarColor(red, green, blue, fillAlpha * TOTEM.away)
+		box.cooldown:SetShown(showsTime)
+		local Follow = slot.charge and FollowCharge or FollowCooldown
+		Follow(box, slot)
+	end
+end
+
 -- each box fills from its own number to the next, so we never have to compare the points
 local function PaintPoints(points, max)
 	local red, green, blue = Secondary.GetBarColor(active)
@@ -325,6 +452,10 @@ local function UpdatePoints()
 	if active.id == 'runes' then
 		text:Hide()
 		return PaintRunes()
+	end
+	if active.id == 'totems' then
+		text:Hide()
+		return PaintTotems()
 	end
 	PaintPoints(points, max)
 	local showsCount = not Setting(active, 'HideBarText')
@@ -398,8 +529,6 @@ local function NewSegment(index)
 	if active.id == 'runes' then
 		box.bar:SetMinMaxValues(0, 1)
 		box.cooldown = Shared.NewText(box, 20)
-	else
-		box.bar:SetMinMaxValues(index - 1, index)
 	end
 	segments[index] = box
 	return box
@@ -462,8 +591,66 @@ local function BarOffsets()
 end
 
 local function StyleCooldown(cooldown)
-	Pixel.ApplyFont(cooldown, GetDB().runeCooldownSize, BUI.GetSecondaryPowerFont())
+	Pixel.ApplyFont(cooldown, GetDB()[Secondary.TIMES[active.id].size], BUI.GetSecondaryPowerFont())
 	cooldown:SetTextColor(SettingColor(active, 'CooldownColor'))
+end
+
+-- what a totem's box has besides its bar: the fainter fill that runs while the totem comes back, with the time on it.
+-- nothing tells us when a cooldown is over, so a clock that draws nothing runs along and lights the bar when it is.
+-- the empty bar is for a totem with charges, see StyleTotem
+local function TotemParts(box)
+	if box.refill then return end
+	box.finder = CreateFrame('StatusBar', nil, box)
+	box.finder:SetStatusBarTexture(WHITE)
+	box.finder:GetStatusBarTexture():SetAlpha(0)
+	box.refill = CreateFrame('StatusBar', nil, box)
+	box.refill:SetFrameLevel(box.bar:GetFrameLevel() + 1)
+	box.cooldown = Shared.NewText(box.refill, 20)
+	box.clock = CreateFrame('Cooldown', nil, box)
+	box.clock:SetAllPoints()
+	box.clock:SetDrawSwipe(false)
+	box.clock:SetDrawEdge(false)
+	box.clock:SetDrawBling(false)
+	box.clock:SetHideCountdownNumbers(true)
+	box.clock:SetScript('OnCooldownDone', function() ShowReady(box) end)
+	box.time = C_DurationUtil.CreateDurationTextBinding()
+	box.time:SetFontString(box.cooldown)
+	local seconds = { property = Enum.DurationTextBindingProperty.RemainingDuration, formatter = BUI.TimeFormat.GetFormatter(TOTEM.decimals) }
+	box.time:SetTextFormat('{}', { seconds })
+	box.time:SetEnabled(true)
+end
+
+-- a spec without totems uses the same boxes
+local function HideTotemParts(box)
+	box.refill:Hide()
+	box.clock:Clear()
+end
+
+-- a slot's bar is lit from its own charge on, a totem without charges counts as one. the fill of what's coming back lies on that bar,
+-- but the charges of one totem share the first one's: its empty bar is fed the charges too, and is laid so that its fill ends
+-- where the bar of the next charge starts. it begins a slot early, so it is never empty and always has an end to hang on.
+-- pitch is from the start of one bar to the start of the next, width the narrowest bar of the charges
+local function StyleTotem(box, slot, pitch, width)
+	TotemParts(box)
+	local bar, refill = box.bar, box.refill
+	local charge = slot.charge or 1
+	bar:SetMinMaxValues(charge - 1, charge)
+	box.clock:Clear()
+	refill:SetStatusBarTexture(BUI.GetGlobalTexture())
+	refill:SetAlpha(1)
+	refill:SetShown(charge == 1)
+	refill:ClearAllPoints()
+	if not slot.charge then return refill:SetAllPoints(bar) end
+
+	local finder = box.finder
+	finder:SetMinMaxValues(-1, slot.most)
+	finder:SetPoint('TOPLEFT', bar, 'TOPLEFT', -pitch, 0)
+	finder:SetPoint('BOTTOMLEFT', bar, 'BOTTOMLEFT', -pitch, 0)
+	finder:SetWidth(pitch * (slot.most + 1))
+	local next = finder:GetStatusBarTexture()
+	refill:SetPoint('TOPLEFT', next, 'TOPRIGHT')
+	refill:SetPoint('BOTTOMLEFT', next, 'BOTTOMRIGHT')
+	refill:SetWidth(width)
 end
 
 -- the number on top of a bar, or over it
@@ -479,6 +666,12 @@ local function StyleValue(label, parent, x, y, size, height)
 	label:SetTextColor(SettingColor(active, 'ValueColor'))
 end
 
+local function Narrowest(widths, first, count)
+	local narrowest = widths[first]
+	for index = first + 1, first + count - 1 do narrowest = math.min(narrowest, widths[index]) end
+	return narrowest
+end
+
 local function StyleSegments()
 	local settings = GetDB()
 	local height = Pixel.Scale(Setting(active, 'Height'))
@@ -490,8 +683,16 @@ local function StyleSegments()
 		local box = segments[index] or NewSegment(index)
 		box:SetSize(width, height)
 		box:SetPoint('CENTER', left + width / 2, y)
-		Shared.StyleBar(box, settings, SettingColor(active, 'BgColor'))
-		if box.cooldown then StyleCooldown(box.cooldown) end
+		local edge = Shared.StyleBar(box, settings, SettingColor(active, 'BgColor'))
+		if active.id == 'totems' then
+			local slot = totems[index]
+			local narrowest = slot.charge == 1 and Narrowest(widths, index, slot.most) or width
+			StyleTotem(box, slot, width + gap, narrowest - edge * 2)
+		elseif active.id ~= 'runes' then
+			box.bar:SetMinMaxValues(index - 1, index)
+			if box.refill then HideTotemParts(box) end
+		end
+		if box.cooldown and Secondary.TIMES[active.id] then StyleCooldown(box.cooldown) end
 		left = left + width + gap
 	end
 	if active.id ~= 'runes' then StyleValue(text, frame, x, y, Setting(active, 'CenterTextSize'), height) end
@@ -577,8 +778,25 @@ end
 
 local UpdateSoon = BUI.Dispatcher.New(Update)
 
+-- talents change how many charges there are and which totems you have, the boxes are made over for it
+local function OnSpellsChanged()
+	ReadTotems()
+	styledMax = nil
+	Update()
+end
+
+local function WatchTotems()
+	ReadTotems()
+	-- painted right inside the event: only while it sends this does the game tell a totem's own cooldown from the global one,
+	-- a frame later a totem you just dropped reads as ready
+	Events:Register('SPELL_UPDATE_COOLDOWN', EVENT_KEY, Update)
+	Events:Register('SPELL_UPDATE_CHARGES', EVENT_KEY, Update)
+	Events:Register('SPELLS_CHANGED', EVENT_KEY, OnSpellsChanged)
+end
+
 local function WatchPower()
 	Events:UnregisterAll(EVENT_KEY)
+	if active.id == 'totems' then return WatchTotems() end
 	if active.id == 'runes' then return Events:Register('RUNE_POWER_UPDATE', EVENT_KEY, Update) end
 	if not active.power then return Events:RegisterUnit('UNIT_AURA', 'player', EVENT_KEY, UpdateSoon) end
 

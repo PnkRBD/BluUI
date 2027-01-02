@@ -2054,6 +2054,20 @@ AddPower('essence', POINTS, { ColorR = 0.2, ColorG = 0.85, ColorB = 0.7 })
 AddPower('chi', POINTS, { ColorR = 0.2, ColorG = 0.85, ColorB = 0.7 })
 AddPower('mwStacks', POINTS, { ColorR = 0.2, ColorG = 0.85, ColorB = 0.7 })
 AddPower('icicles', POINTS, { ColorR = 0.6, ColorG = 0.85, ColorB = 1 })
+-- every totem has a switch and a color of its own: its key, red, green, blue, and whether it's on the bar from the start
+local TOTEMS = {
+	{ 'Stream', 0.12, 0.51, 0.84, true }, { 'Tide', 0.84, 0.04, 0.59, true }, { 'Link', 0.84, 0.04, 0.59, true },
+	{ 'Wall', 0.79, 0.54, 0.24 }, { 'Ancestral', 0.35, 0.79, 0.64 }, { 'ManaTide', 0.25, 0.45, 1 }, { 'Surging', 0.2, 0.75, 0.9 },
+	{ 'Capacitor', 0.91, 0.83, 0.29 }, { 'Earthbind', 0.6, 0.48, 0.31 }, { 'Tremor', 0.55, 0.42, 0.85 }, { 'WindRush', 0.5, 0.83, 0.94 },
+	{ 'Poison', 0.37, 0.81, 0.32 }, { 'Stoneskin', 0.62, 0.62, 0.66 }, { 'TranquilAir', 0.75, 0.9, 1 },
+}
+local totemBar = { NumberOnly = false, Height = 14, Spacing = 1, ShowCooldown = true, CooldownSize = 13, CooldownColorR = 1, CooldownColorG = 1, CooldownColorB = 1 }
+for _, totem in ipairs(TOTEMS) do
+	local key, red, green, blue, isOn = unpack(totem)
+	totemBar[key .. 'On'] = isOn == true
+	totemBar[key .. 'ColorR'], totemBar[key .. 'ColorG'], totemBar[key .. 'ColorB'] = red, green, blue
+end
+AddPower('totem', POINTS, totemBar)
 AddPower('stagger', BAR_WITH_TEXT, { ColorR = 0.52, ColorG = 1, ColorB = 0.52, ShowPercent = true })
 AddPower('override', BAR_WITH_TEXT, { ColorR = 0.2, ColorG = 0.6, ColorB = 1 })
 AddPower('soulFrags', BAR_WITH_TEXT, { ColorR = 0.4, ColorG = 1, ColorB = 0.4, ShowPercent = true })

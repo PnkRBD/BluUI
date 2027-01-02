@@ -93,10 +93,21 @@ local function NumberTint(label, resource)
 	})
 end
 
+-- a color for every totem on the bar. one with charges has more slots than one
+local function TotemTints()
+	local tints, listed = {}, {}
+	for _, slot in ipairs(Secondary.TotemSlots()) do
+		if not listed[slot.key] then tints[#tints + 1] = Knob.Channels(C_Spell.GetSpellName(slot.spell), 'totem' .. slot.key .. 'Color', GetSecondary) end
+		listed[slot.key] = true
+	end
+	return tints
+end
+
 local function StateTints(resource)
 	if resource.id == 'runes' then
 		return { Knob.Channels('Ready', 'runeColor', GetSecondary), Knob.Channels('Recharging', 'runeRechargingColor', GetSecondary) }
 	end
+	if resource.id == 'totems' then return TotemTints() end
 	if resource.id == 'stagger' then
 		return {
 			Knob.Channels('Light, under 30%', 'staggerLightColor', GetSecondary),
@@ -117,12 +128,13 @@ local function ResourceLook(resource)
 	return look
 end
 
-local function RuneText()
+-- for the boxes that fill up: the time on them
+local function TimeText(time)
 	return {
 		name = 'Text',
-		Knob.Switch('Cooldown', 'showRuneCooldown'),
-		Knob.Slide('Text size', 'runeCooldownSize', 6, 20),
-		Knob.Channels('Text color', 'runeCooldownColor', GetSecondary),
+		Knob.Switch('Cooldown', time.shown),
+		Knob.Slide('Text size', time.size, 6, 20),
+		Knob.Channels('Text color', time.color, GetSecondary),
 	}
 end
 
@@ -140,7 +152,8 @@ local function BarTextKey(resource)
 end
 
 local function ResourceText(resource)
-	if resource.id == 'runes' then return RuneText() end
+	local time = Secondary.TIMES[resource.id]
+	if time then return TimeText(time) end
 	local text = {
 		name = 'Text',
 		Knob.Unless('Number', resource.prefix .. 'HideBarText', GetSecondary),
@@ -173,7 +186,7 @@ local function AddPrimaryPart(look, shared, text)
 	end
 end
 
--- runes and stagger have a color for every state, that's too much for in here
+-- runes, stagger and totems have a color for every state, that's too much for in here
 local function AddSecondaryPart(look, shared, text, resource)
 	if Secondary.IsNumber(resource) then
 		local key = resource.id == 'runes' and 'runeTextSize' or 'textSize'
@@ -182,7 +195,7 @@ local function AddSecondaryPart(look, shared, text, resource)
 		return
 	end
 	if not StateTints(resource) then table.insert(shared, ResourceTint('Secondary color', resource)) end
-	if resource.id == 'runes' then return end
+	if Secondary.TIMES[resource.id] then return end
 	table.insert(text, Knob.Unless('Secondary number', resource.prefix .. 'HideBarText', GetSecondary))
 	table.insert(text, Knob.Slide('Secondary size', BarTextKey(resource), TEXT_SIZE.min, TEXT_SIZE.max, FROM_SECONDARY))
 end

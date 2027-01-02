@@ -152,6 +152,9 @@ local ENTRIES = {
 	{ label = 'Bar', page = 'power', tab = 2, cond = 'secondaryPower', panel = 'Secondary', keywords = 'stagger mana secondary enable look number layer width height size color background transparent' },
 	{ label = 'Text', page = 'power', tab = 2, cond = 'secondaryPower', panel = 'Secondary', keywords = 'count number font size color maximum offset above the bar' },
 	{ label = 'Cooldown', page = 'power', tab = 2, cond = 'secondaryPower', panel = 'Secondary', keywords = 'rune time font size color' },
+	{ label = 'Totem bar', page = 'power', tab = 4, cond = 'totems', panel = 'Bar', keywords = 'totems healing stream tide spirit link slots bar enable size width height space between background layer transparent' },
+	{ label = 'Time left', page = 'power', tab = 4, cond = 'totems', panel = 'Bar', keywords = 'totems time seconds cooldown font size color' },
+	{ label = 'Totems', page = 'power', tab = 4, cond = 'totems', panel = 'Totems', keywords = 'healing stream totem healing tide totem spirit link totem color show hide slot' },
 	{ label = 'Stack the bars', page = 'power', tab = 3, panel = 'Stacking', keywords = 'stack container group power cast bar together unlock drag anchor position width match same size gap space between' },
 	{ label = 'Player cast bar', page = 'power', tab = 3, panel = 'Stacking', keywords = 'order stack cast bar move up down leave a gap keep space height' },
 
@@ -403,6 +406,7 @@ local TAB_NAMES = {
 local CONDITIONS = {
 	secondaryPower = function() return BUI.Power.Secondary.ClassHasSecondary() end,
 	druid = function() return BUI.ClassPowers.IsDruid() end,
+	totems = function() return BUI.Power.Secondary.IsTotemSpec() end,
 	empower = function() return BUI.Tools.PlayerCanEmpower() end,
 }
 
