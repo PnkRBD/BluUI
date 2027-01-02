@@ -194,9 +194,17 @@ local function ShownColumns(kind, settings, span)
 	return { amount = settings.showAmount, rate = settings.showRate, share = settings.showShare }
 end
 
-local function PlaceText(row, text, side, offset, behind)
-	if behind then
-		text:SetPoint(side, row.words, side, offset + (side == 'LEFT' and 6 or -6), 0)
+-- text on a bar stays 6 inside it. the icon touches its border, so on the other side the text goes out to the border too
+local function TextGap(settings, side)
+	if not Themes.Of(settings).behind then return end
+	local iconSide = settings.iconsRight and 'RIGHT' or 'LEFT'
+	if settings.icons and side ~= iconSide then return 1 end
+	return 6
+end
+
+local function PlaceText(row, text, side, offset, gap)
+	if gap then
+		text:SetPoint(side, row.words, side, offset + (side == 'LEFT' and gap or -gap), 0)
 	else
 		text:SetPoint('BOTTOM' .. side, row.line, 'TOP' .. side, offset, 3)
 	end
@@ -218,20 +226,21 @@ function Window:PlaceRowColumns(row, kindName)
 	local kind, behind = Fights.KINDS[kindName], Themes.Of(settings).behind
 	local shown = ShownColumns(kind, settings, self:Span())
 	row.columns = shown
+	local leftGap, rightGap = TextGap(settings, 'LEFT'), TextGap(settings, 'RIGHT')
 	local used, numberSize = 0, NumberSize(settings)
 	for _, column in ipairs(COLUMNS) do
 		local text = row[column.name]
 		ShowText(text, shown[column.name] == true)
 		if shown[column.name] then
 			text:ClearAllPoints()
-			PlaceText(row, text, 'RIGHT', -used, behind)
+			PlaceText(row, text, 'RIGHT', -used, rightGap)
 			used = used + numberSize * column.width
 		end
 	end
 
 	row.name:ClearAllPoints()
-	PlaceText(row, row.name, 'LEFT', 0, behind)
-	PlaceText(row, row.name, 'RIGHT', -used - 4, behind)
+	PlaceText(row, row.name, 'LEFT', 0, leftGap)
+	PlaceText(row, row.name, 'RIGHT', -used - 4, rightGap)
 	if kind.times then SplitRow(row, -numberSize * 2, behind) end
 
 	-- the number it sorts by is the main one, unless it's the only one
