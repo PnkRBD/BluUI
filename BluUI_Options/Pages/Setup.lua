@@ -644,7 +644,7 @@ end
 local function Profile(kit, parent, width, page, window)
 	local frame, forward = ChoiceStep(kit, parent, width, window, {
 		title = 'Pick a profile',
-		lead = 'Pick one that is ready to play, bring one in, or make your own. Only hunter and paladin are ready so far.',
+		lead = 'Pick one that is ready to play, bring one in, or make your own. Only hunter, paladin and shaman are ready so far.',
 		field = 'choice', choices = PROFILES,
 		Pick = function(choice)
 			session.choice = choice
