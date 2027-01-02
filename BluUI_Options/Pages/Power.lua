@@ -553,12 +553,12 @@ local function AddTotemBar(board, db, config, Apply)
 	board:AddTools('Totem bar', 'A slot for each totem, it fills up while the totem comes back', tools, Apply)
 end
 
--- a line for every totem: its own color, and a switch to put it on the bar. the ones you don't have are greyed
-local function AddTotemLine(board, db, totem, Apply)
+-- a totem's own color, and a switch to put it on the bar. the ones you don't have are greyed
+local function TotemRow(db, totem, Apply)
 	local key = 'totem' .. totem.key
 	local tools = { Channels(db, key .. 'Color', 'Color'), Toggle(db, nil, key .. 'On') }
 	tools.disabled = function() return not Secondary.KnowsTotem(totem) end
-	board:AddTools(C_Spell.GetSpellName(totem.spell), nil, tools, Apply)
+	return { name = C_Spell.GetSpellName(totem.spell), tools = tools, Refresh = Apply }
 end
 
 local function TotemGroups(ui, parent, width)
@@ -575,10 +575,12 @@ local function TotemGroups(ui, parent, width)
 	AddTotemBar(bar, db, config, Apply)
 	AddTimeText(bar, db, Secondary.TIMES.totems, Apply)
 	local list = Kit.Board(ui, parent, width, 'Totems')
+	local rows = {}
 	for _, totem in ipairs(Secondary.TOTEMS) do
 		-- one the game took out has no name any more
-		if C_Spell.GetSpellName(totem.spell) then AddTotemLine(list, db, totem, Apply) end
+		if C_Spell.GetSpellName(totem.spell) then rows[#rows + 1] = TotemRow(db, totem, Apply) end
 	end
+	Kit.AddPairs(list, rows)
 	return { bar, list }
 end
 
