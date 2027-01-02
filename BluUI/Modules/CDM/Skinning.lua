@@ -322,9 +322,8 @@ local function StripBlizzardArt(icon)
 	end
 end
 
--- the flash is the end of a cooldown, and a bleed that isn't on the target shows none
 local function IsFlashOff(icon)
-	return IsMissingBleed(icon) or not CDM.GetSettings(FrameData[icon].viewerKey).showFlash
+	return not CDM.GetSettings(FrameData[icon].viewerKey).showFlash
 end
 
 local function StopFlash(flash)
