@@ -36,8 +36,9 @@ Secondary.TOTEMS = {
 	{ key = 'TranquilAir', spell = 383019 },
 }
 local RESTORATION_SHAMAN = 264
--- how faint a slot is while its totem comes back, and under how many seconds its time gets a decimal
-local TOTEM = { away = 0.4, decimals = 10 }
+-- how faint a slot is while its totem comes back, under how many seconds its time gets a decimal,
+-- and how far a time may stick out over and under the bar before it's cut off
+local TOTEM = { away = 0.4, decimals = 10, tall = 10 }
 local WHITE = 'Interface\\Buttons\\WHITE8X8'
 local TimerDirection, Interpolation = Enum.StatusBarTimerDirection, Enum.StatusBarInterpolation
 local ValueFromBoolean = C_CurveUtil.EvaluateColorValueFromBoolean
@@ -375,8 +376,33 @@ local function ShowComingBack(box, duration)
 	box.time:SetDuration(duration)
 end
 
+-- a recharge that has run out was followed by the next one
+local function CountOn(start, length)
+	local now = GetTime()
+	while now >= start + length do start = start + length end
+	return start
+end
+
+-- the game only times the charge that's next. the one after it is back one recharge later, that sum is ours.
+-- in a fight the game hides when a recharge began and how long one takes, then we count on from what we last saw
+local function TimeLaterCharge(box, charges)
+	local start, length = SafeNum(charges.cooldownStartTime), SafeNum(charges.cooldownDuration)
+	if length and length > 0 then box.recharge, box.rate = length, charges.chargeModRate end
+	if not charges.isActive or not box.recharge then
+		box.rechargeStart = nil
+	elseif start then
+		box.rechargeStart = start
+	else
+		box.rechargeStart = CountOn(box.rechargeStart or GetTime(), box.recharge)
+	end
+	box.laterSpot:SetShown(box.rechargeStart ~= nil)
+	if not box.rechargeStart then return end
+	box.laterSpan:SetTimeFromStart(box.rechargeStart, box.recharge * 2, box.rate)
+	box.laterTime:SetDuration(box.laterSpan)
+end
+
 -- a charge's bar is fed the number of charges as the game gives it, and is lit from this charge on.
--- the first charge's box has the fill and the time for all of them, its empty bar puts them on the charge that is next
+-- the first charge's box has the fill and the times for all of them, its empty bar puts them on the charges that are coming back
 local function FollowCharge(box, slot)
 	local charges = C_Spell.GetSpellCharges(slot.spell)
 	-- a talent swap can take the charges away before the list is read again
@@ -385,6 +411,7 @@ local function FollowCharge(box, slot)
 	if slot.charge > 1 then return end
 	box.finder:SetValue(charges.currentCharges)
 	box.refill:SetShown(charges.isActive)
+	TimeLaterCharge(box, charges)
 	local duration = C_Spell.GetSpellChargeDuration(slot.spell)
 	if duration then ShowComingBack(box, duration) end
 end
@@ -414,6 +441,7 @@ local function PaintTotems()
 		box.bar:SetStatusBarColor(red, green, blue, fillAlpha)
 		box.refill:SetStatusBarColor(red, green, blue, fillAlpha * TOTEM.away)
 		box.cooldown:SetShown(showsTime)
+		box.later:SetShown(showsTime)
 		local Follow = slot.charge and FollowCharge or FollowCooldown
 		Follow(box, slot)
 	end
@@ -595,9 +623,19 @@ local function StyleCooldown(cooldown)
 	cooldown:SetTextColor(SettingColor(active, 'CooldownColor'))
 end
 
+-- the game writes the time left on a label itself
+local function TimeOn(label)
+	local time = C_DurationUtil.CreateDurationTextBinding()
+	time:SetFontString(label)
+	local seconds = { property = Enum.DurationTextBindingProperty.RemainingDuration, formatter = BUI.TimeFormat.GetFormatter(TOTEM.decimals) }
+	time:SetTextFormat('{}', { seconds })
+	time:SetEnabled(true)
+	return time
+end
+
 -- what a totem's box has besides its bar: the fainter fill that runs while the totem comes back, with the time on it.
 -- nothing tells us when a cooldown is over, so a clock that draws nothing runs along and lights the bar when it is.
--- the empty bar is for a totem with charges, see StyleTotem
+-- the empty bar, the window and the later time are for a totem with charges, see StyleTotem
 local function TotemParts(box)
 	if box.refill then return end
 	box.finder = CreateFrame('StatusBar', nil, box)
@@ -606,6 +644,12 @@ local function TotemParts(box)
 	box.refill = CreateFrame('StatusBar', nil, box)
 	box.refill:SetFrameLevel(box.bar:GetFrameLevel() + 1)
 	box.cooldown = Shared.NewText(box.refill, 20)
+	box.time = TimeOn(box.cooldown)
+	box.window = CreateFrame('Frame', nil, box)
+	box.window:SetClipsChildren(true)
+	box.later, box.laterSpot = Shared.NewText(box.window, 20)
+	box.laterSpan = C_DurationUtil.CreateDuration()
+	box.laterTime = TimeOn(box.later)
 	box.clock = CreateFrame('Cooldown', nil, box)
 	box.clock:SetAllPoints()
 	box.clock:SetDrawSwipe(false)
@@ -613,26 +657,24 @@ local function TotemParts(box)
 	box.clock:SetDrawBling(false)
 	box.clock:SetHideCountdownNumbers(true)
 	box.clock:SetScript('OnCooldownDone', function() ShowReady(box) end)
-	box.time = C_DurationUtil.CreateDurationTextBinding()
-	box.time:SetFontString(box.cooldown)
-	local seconds = { property = Enum.DurationTextBindingProperty.RemainingDuration, formatter = BUI.TimeFormat.GetFormatter(TOTEM.decimals) }
-	box.time:SetTextFormat('{}', { seconds })
-	box.time:SetEnabled(true)
 end
 
 -- a spec without totems uses the same boxes
 local function HideTotemParts(box)
 	box.refill:Hide()
+	box.window:Hide()
 	box.clock:Clear()
 end
 
 -- a slot's bar is lit from its own charge on, a totem without charges counts as one. the fill of what's coming back lies on that bar,
 -- but the charges of one totem share the first one's: its empty bar is fed the charges too, and is laid so that its fill ends
 -- where the bar of the next charge starts. it begins a slot early, so it is never empty and always has an end to hang on.
--- pitch is from the start of one bar to the start of the next, width the narrowest bar of the charges
+-- pitch is from the start of one bar to the start of the next, width the narrowest bar of the charges.
+-- the time of the charge after the next one sits a slot further on. with one charge left that is past the last charge,
+-- so it lives in a window as wide as the charges, which cuts it off there
 local function StyleTotem(box, slot, pitch, width)
 	TotemParts(box)
-	local bar, refill = box.bar, box.refill
+	local bar, refill, window = box.bar, box.refill, box.window
 	local charge = slot.charge or 1
 	bar:SetMinMaxValues(charge - 1, charge)
 	box.clock:Clear()
@@ -640,6 +682,7 @@ local function StyleTotem(box, slot, pitch, width)
 	refill:SetAlpha(1)
 	refill:SetShown(charge == 1)
 	refill:ClearAllPoints()
+	window:SetShown(slot.charge == 1)
 	if not slot.charge then return refill:SetAllPoints(bar) end
 
 	local finder = box.finder
@@ -651,6 +694,16 @@ local function StyleTotem(box, slot, pitch, width)
 	refill:SetPoint('TOPLEFT', next, 'TOPRIGHT')
 	refill:SetPoint('BOTTOMLEFT', next, 'BOTTOMRIGHT')
 	refill:SetWidth(width)
+
+	local tall = Pixel.Scale(TOTEM.tall)
+	window:SetPoint('TOPLEFT', bar, 'TOPLEFT', 0, tall)
+	window:SetPoint('BOTTOMLEFT', bar, 'BOTTOMLEFT', 0, -tall)
+	window:SetWidth(pitch * (slot.most - 1) + width)
+	box.laterSpot:ClearAllPoints()
+	box.laterSpot:SetPoint('TOPLEFT', next, 'TOPRIGHT', pitch, 0)
+	box.laterSpot:SetPoint('BOTTOMLEFT', next, 'BOTTOMRIGHT', pitch, 0)
+	box.laterSpot:SetWidth(width)
+	StyleCooldown(box.later)
 end
 
 -- the number on top of a bar, or over it
@@ -727,6 +780,8 @@ local function StyleLayers()
 	if wideBar then wideBar.value:GetParent():SetFrameStrata(strata) end
 	for _, box in ipairs(segments) do
 		if box.cooldown then box.cooldown:GetParent():SetFrameStrata(strata) end
+		-- a window only cuts off what is on its own layer, so it goes up with its time
+		if box.window then box.window:SetFrameStrata(strata) end
 	end
 end
 
