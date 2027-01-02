@@ -237,13 +237,13 @@ local function BarGroups(ui, parent, width)
 	}, Apply)
 	board:AddTools('Class colors', 'Off, every bar gets the same color', {
 		LookColor('Bar color', 'barColor', { opacity = false, disabled = function() return look.classBars end }),
-		Cog('Class colors', { LookRange('Bar opacity', 'barOpacity', 10, 100) }),
+		Cog('Class colors', { LookRange('Bar opacity', 'barOpacity', 0, 100) }),
 		LookOption(nil, 'classBars'),
 	}, Apply)
 	board:AddTools('My bar', 'Your own bar gets a different color', {
 		LookColor('My bar color', 'ownColor', { opacity = false, disabled = IsOff('ownBar') }),
 		Cog('My bar', {
-			LookFollows('Bar opacity', 'ownOpacity', 'barOpacity', 10, 100, { disabled = IsOff('ownBar') }),
+			LookFollows('Bar opacity', 'ownOpacity', 'barOpacity', 0, 100, { disabled = IsOff('ownBar') }),
 			LookOption('Keep me on screen', 'alwaysMe', { tip = 'When you are too far down the list, the last row is you' }),
 		}),
 		LookOption(nil, 'ownBar'),
@@ -251,7 +251,7 @@ local function BarGroups(ui, parent, width)
 	board:AddTools('Total bar', 'Everyone added up', {
 		LookColor('Total bar color', 'totalColor', { opacity = false, disabled = IsOff('totalBar') }),
 		Cog('Total bar', {
-			LookFollows('Bar opacity', 'totalOpacity', 'barOpacity', 10, 100, { disabled = IsOff('totalBar') }),
+			LookFollows('Bar opacity', 'totalOpacity', 'barOpacity', 0, 100, { disabled = IsOff('totalBar') }),
 			LookOption('After the last bar', 'totalLast', { disabled = IsOff('totalBar') }),
 		}),
 		LookOption(nil, 'totalBar'),

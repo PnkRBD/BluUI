@@ -249,7 +249,7 @@ local function MeterKnobs(index, hasChatLook)
 		name = 'Look',
 		Knob.Switch('Class colors', 'classBars'),
 		Knob.OwnTint('Bar color', 'barColor', 'classBars', GetSettings, { hasOpacity = false }),
-		Knob.Slide('Bar opacity', 'barOpacity', 10, 100),
+		Knob.Slide('Bar opacity', 'barOpacity', 0, 100),
 		Knob.Slide('Space between', 'rowGap', 0, 10),
 	}
 	if not hasChatLook then
