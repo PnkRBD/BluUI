@@ -16,6 +16,7 @@ BUI.C.ANCHOR_FRAMES = {
 	{ tag = 'BUI_Castbar_target', desc = 'Target cast bar' },
 	{ tag = 'BUI_Castbar_focus', desc = 'Focus cast bar' },
 	{ tag = 'BUI_PowerBarAny', desc = 'Power bar' },
+	{ tag = 'BUI_ClassBars', desc = 'Class bars' },
 	{ tag = 'BUI_EssentialCooldownViewer', desc = 'Essential cooldowns' },
 	{ tag = 'BUI_UtilityCooldownViewer', desc = 'Utility cooldowns' },
 	{ tag = 'BUI_BuffCooldownViewer', desc = 'Buff icons' },
@@ -31,7 +32,7 @@ BUI.C.ANCHOR_FRAMES = {
 }
 
 local COOLDOWN_FRAMES = { BUI_EssentialCooldownViewer = true, BUI_UtilityCooldownViewer = true, BUI_BuffCooldownViewer = true }
-local POWER_FRAMES = { BUI_PowerBar = true, BUI_SecondaryPower = true, BUI_PowerBarAny = true }
+local POWER_FRAMES = { BUI_PowerBar = true, BUI_SecondaryPower = true, BUI_PowerBarAny = true, BUI_ClassBars = true }
 local CENTERED_SIDES = { TOP = true, BOTTOM = true, CENTER = true }
 local OFFSET_TOLERANCE = 0.01
 -- the longest row of things hanging on each other, edit mode counts with it too
@@ -67,6 +68,8 @@ end
 function Anchor.Find(name)
 	if not HasName(name) then return nil end
 	if name == 'BUI_PowerBarAny' then return BUI.Power.Container.AnchorFrame() end
+	-- a character without a class bar gets the power bar
+	if name == 'BUI_ClassBars' then return BUI.BuffTracking.Display.BarFrame() or BUI.Power.Container.AnchorFrame() end
 	return _G[name]
 end
 

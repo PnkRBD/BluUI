@@ -27,10 +27,19 @@ Display.NUMBER_PLACES = {
 }
 
 local trackers = {}
+-- the ones that can be a bar, in the order they were made
+local barTrackers = {}
 local inCombat = false
 local watching = false
 
 function Display.GetTracker(settingsKey) return trackers[settingsKey] end
+
+-- what 'Class bars' is when you anchor something to it. nothing on a character or spec without one
+function Display.BarFrame()
+	for _, tracker in ipairs(barTrackers) do
+		if tracker.IsBar() then return tracker.frame end
+	end
+end
 function Display.IsInCombat() return inCombat end
 
 function Display.PlayAlert(settings)
@@ -458,6 +467,8 @@ function Display.CreateTracker(config)
 	local splitBar = config.maxStacks and AuraBar(tracker, config)
 	local bars = {}
 	for index = 1, config.bars or 0 do bars[index] = StackBar(frame) end
+	local canBeBar = splitBar ~= nil or #bars > 0
+	local wasBar = false
 
 	-- 'aura', 'split' or 'own', nil after a settings change
 	local layout
@@ -486,13 +497,16 @@ function Display.CreateTracker(config)
 		AnnounceNew(settings, stacks)
 	end
 
+	local function LayOutSplit(settings)
+		if layout == 'split' then return end
+		layout = 'split'
+		text:Hide()
+		splitBar.Layout(settings)
+	end
+
 	local function ShowSplitBar(settings, stacks)
 		frame:Show()
-		if layout ~= 'split' then
-			layout = 'split'
-			text:Hide()
-			splitBar.Layout(settings)
-		end
+		LayOutSplit(settings)
 		splitBar.Show(settings)
 		AnnounceNew(settings, stacks)
 	end
@@ -538,13 +552,39 @@ function Display.CreateTracker(config)
 		return stacks == 0 and (#bars == 0 or settings.hideWhenEmpty)
 	end
 
+	local function AsBar(settings)
+		return canBeBar and settings.displayMode == 'BARS'
+	end
+
+	-- a bar keeps its size while it's away, so what hangs on it stays where it is
+	local function PutAway(settings)
+		Hide()
+		if not AsBar(settings) then return end
+		if splitBar then return LayOutSplit(settings) end
+		if layout ~= 'own' then StyleOwn(settings, true) end
+	end
+
+	-- shown or not, it's the class bar of the character you're on
+	function tracker.IsBar()
+		local settings = tracker.GetSettings()
+		return settings.enabled and tracker.IsActive() and AsBar(settings)
+	end
+
+	-- what hangs on 'Class bars' goes to another frame when this one starts or stops being it
+	local function TellFollowers()
+		local isBar = tracker.IsBar()
+		if isBar == wasBar then return end
+		wasBar = isBar
+		Anchor.OnAnchorSizeChanged()
+	end
+
 	function tracker.Update()
 		if not IsLive(tracker) then return Hide() end
 
 		local settings = tracker.GetSettings()
 		local placing = tracker.IsPlacing()
 		local stacks = config.getStacks()
-		if settings.showOnlyInCombat and not inCombat and not placing then return Hide() end
+		if settings.showOnlyInCombat and not inCombat and not placing then return PutAway(settings) end
 
 		local asSplit = splitBar and settings.displayMode == 'BARS'
 		if aura and (placing or asSplit) then aura.Hide() end
@@ -554,7 +594,7 @@ function Display.CreateTracker(config)
 			aura.Show()
 			return ShowAura(settings, stacks)
 		end
-		if not placing and StaysHidden(settings, stacks) then return Hide() end
+		if not placing and StaysHidden(settings, stacks) then return PutAway(settings) end
 
 		frame:SetShown(placing or settings.showText ~= false)
 		if stacks ~= lastStacks or layout ~= 'own' then PaintOwn(settings, stacks) end
@@ -575,7 +615,9 @@ function Display.CreateTracker(config)
 		-- talents change how many stacks there are
 		if splitBar then layout = nil end
 		tracker.Update()
+		if canBeBar then TellFollowers() end
 	end
 
+	if canBeBar then table.insert(barTrackers, tracker) end
 	return tracker
 end

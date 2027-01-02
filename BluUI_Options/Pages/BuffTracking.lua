@@ -210,9 +210,14 @@ local function BarWidth(db, label, min, max)
 	end })
 end
 
+-- a class bar can't hang on itself
+local function BarAnchors(alert)
+	return tFilter(BUI.AnchorFramesExcept(alert.frame), function(entry) return entry.tag ~= 'BUI_ClassBars' end, true)
+end
+
 local function StackAlert(board, alert)
 	alert.eye = UnlockEye
-	alert.position = { selfTag = alert.frame, matchWidth = true }
+	alert.position = { frames = BarAnchors(alert), matchWidth = true }
 	alert.build = function(db, Board, Refresh)
 		local page = Board(alert.title, 'The stack count as a number or as bars.')
 		AddBarSwitch(page, db, 'Show bars', Refresh)
@@ -237,7 +242,7 @@ end
 
 local function SplitBarAlert(board, alert)
 	alert.eye = UnlockEye
-	alert.position = { selfTag = alert.frame, matchWidth = true }
+	alert.position = { frames = BarAnchors(alert), matchWidth = true }
 	alert.build = function(db, Board, Refresh)
 		local page = Board(alert.title, 'The stack count as a number or as one bar.')
 		AddBarSwitch(page, db, 'Show a bar', Refresh, 'One bar with a block for every stack, instead of the text')

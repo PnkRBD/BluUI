@@ -77,7 +77,7 @@ local BAR_OR_NUMBER = { { value = true, text = 'Bar' }, { value = false, text = 
 local SEGMENTS_OR_NUMBER = { { value = true, text = 'Segments' }, { value = false, text = 'Number' } }
 local SHADED_OR_LINE = { { value = false, text = 'Shaded' }, { value = true, text = 'Line' } }
 -- the stack can't hang off something that hangs off the stack
-local OWN_ANCHORS = { BUI_Castbar_player = true, BUI_PowerBarAny = true }
+local OWN_ANCHORS = { BUI_Castbar_player = true, BUI_PowerBarAny = true, BUI_ClassBars = true }
 
 local selected = 'primary'
 local rail, preview
