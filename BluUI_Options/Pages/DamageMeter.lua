@@ -225,7 +225,7 @@ local function BarGroups(ui, parent, width)
 	board:AddTools('Bars', 'Their size, and which way they go', {
 		LookColor('Color behind the bar', 'trackColor'),
 		Size('Bars', {
-			LookRange('Height', 'rowHeight', 18, 40),
+			LookRange('Height', 'rowHeight', 14, 40),
 			LookRange('Line thickness', 'lineHeight', 1, 8, { tip = 'Only for thin lines', disabled = HasFullBars }),
 		}),
 		Cog('Bars', {
