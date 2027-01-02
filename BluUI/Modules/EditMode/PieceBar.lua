@@ -25,7 +25,7 @@ function EditMode.PaintPlum(frame)
 	BUI.Pixel.SetTemplate(frame, red, green, blue, alpha, unpack(PLUM_EDGE))
 end
 
-local bar, parentButton, sideButton, dots, undo, unlink
+local bar, parentButton, sideButton, dots, undo, unlink, eye
 local matches = {}
 
 local function Change(Run)
@@ -101,6 +101,11 @@ function EditMode.NewSmallBar()
 	return window
 end
 
+-- gone until you bring it back from the top bar
+local function HidePiece()
+	EditMode.SetHidden({ EditMode.selected }, true)
+end
+
 local function Build()
 	bar = EditMode.NewSmallBar()
 	parentButton = ParentButton()
@@ -110,6 +115,7 @@ local function Build()
 	dots = Panel.IconButton(bar, 'dots', WORD.height, 'More', OpenMore)
 	undo = Panel.IconButton(bar, 'undo', WORD.height, 'Undo', EditMode.Undo)
 	unlink = Panel.WordButton(bar, WORD, 'Unlink', function() Change(function(thing) thing:Detach() end) end)
+	eye = Panel.IconButton(bar, 'eye', WORD.height, 'Hide it while you edit', HidePiece)
 end
 
 local function PaintMatch(thing, axis, isAttached)
@@ -131,7 +137,7 @@ local function Paint(thing)
 	unlink:SetShown(parent ~= nil)
 	Panel.LineUp(bar, {
 		parentButton, BAR.room, bar.split, sideButton, matches.width, matches.height, dots, undo, unlink,
-		BAR.room, bar.cogSplit, bar.cog,
+		BAR.room, bar.cogSplit, eye, bar.cog,
 	}, BAR.gap)
 end
 
