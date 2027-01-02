@@ -129,6 +129,8 @@ context.Window('AlertFrame', {
 
 context.OnDisable(function() wipe(skinned) end)
 
+-- a toast only ever hangs by its bottom, the point the game sets too. one by its top would still be there on the game's next pass,
+-- and that pass goes over the toasts in another order, so two would end up hanging on each other
 local function StackDown(container)
 	local saved = BUI.GetDB().alerts
 	if saved.positioned ~= true or saved.posY <= 0 then return end
@@ -137,7 +139,7 @@ local function StackDown(container)
 	EachToast(container, function(toast)
 		toast:ClearAllPoints()
 		if above then
-			toast:SetPoint('TOP', above, 'BOTTOM', 0, -10)
+			toast:SetPoint('BOTTOM', above, 'BOTTOM', 0, -toast:GetHeight() - 10)
 		else
 			toast:SetPoint('BOTTOM', container.baseAnchorFrame, 'TOP', 0, 10)
 		end
