@@ -13,8 +13,8 @@ local EDGE = 8
 local LILAC = { 0.8, 0.549, 0.91 }
 -- the number on a pile. level is over everything a pile spreads out
 local MARK = { height = 22, round = 9, pad = 7, icon = 14, gap = 3, text = 12, level = 1790, line = { 0.8, 0.549, 0.91, 0.6 } }
--- how far the line around a pile stays from its pieces. the number sits half over that line, so half of it has to fit in there
-local AROUND = 12
+-- the number stands off the top right corner of its pile: its right end this far out, its middle this far up
+local OUT = 12
 -- what it's filled with, and what's written on it
 local LOOKS = {
 	closed = { fill = EditMode.PLUM, text = { 1, 1, 1 } },
@@ -34,10 +34,10 @@ local CURTAIN = { level = 1450, dark = 0.85, fade = 0.2 }
 local open
 -- the piles you hid whole: which pieces, and where the number was
 local hiddenPiles = {}
-local markers, outlines, eyes = {}, {}, {}
+local markers, eyes = {}, {}
 -- hung on something, or carrying something. those are where you put them
 local tied = {}
-local marked, outlined = 0, 0
+local marked = 0
 local bar, curtain
 -- the number the mouse is on, and what its tooltip says
 local pointed, told
@@ -325,40 +325,20 @@ local function IsHigher(first, second)
 	return first.left < second.left
 end
 
-local function NewOutline()
-	local outline = CreateFrame('Frame', nil, EditMode.cover)
-	outline:SetFrameLevel(MARK.level - 1)
-	Pixel.ApplyBorder(outline, 1, unpack(MARK.line))
-	return outline
-end
-
--- around the whole pile, so you see what the number counts
-local function Outline(pile)
-	outlined = outlined + 1
-	local outline = BUI.Tools.PoolGet(outlines, outlined, NewOutline)
-	local line = pile.line
-	outline:SetPoint('BOTTOMLEFT', EditMode.cover, 'BOTTOMLEFT', line.left, line.bottom)
-	outline:SetSize(line.right - line.left, line.top - line.bottom)
-	outline:Show()
-end
-
--- the line goes around every piece and its name, and stops at the edge of the screen. the number sits on its top right corner
+-- the corner is that of every piece and its name together, and never past the edge of the screen
 local function NewPile(boxes)
 	local pile = { boxes = boxes, left = math.huge, right = -math.huge }
-	local bottom, top = math.huge, -math.huge
+	local top = -math.huge
 	for _, box in ipairs(boxes) do
 		local nameLeft, nameBottom, nameWidth, nameHeight = box:NameRect(box.spot)
 		pile.left, pile.right = math.min(pile.left, box.left, nameLeft), math.max(pile.right, box.left + box.width, nameLeft + nameWidth)
-		bottom, top = math.min(bottom, box.bottom, nameBottom), math.max(top, box.bottom + box.height, nameBottom + nameHeight)
+		top = math.max(top, box.bottom + box.height, nameBottom + nameHeight)
 	end
 	table.sort(boxes, IsHigher)
 
 	local screenWidth, screenHeight = UIParent:GetSize()
-	pile.line = {
-		left = Pixel.Snap(math.max(pile.left - AROUND, 0)), right = Pixel.Snap(math.min(pile.right + AROUND, screenWidth)),
-		bottom = Pixel.Snap(math.max(bottom - AROUND, 0)), top = Pixel.Snap(math.min(top + AROUND, screenHeight)),
-	}
-	pile.x, pile.y = pile.line.right, pile.line.top - MARK.height / 2
+	pile.x = Pixel.Snap(math.min(pile.right + OUT, screenWidth))
+	pile.y = Pixel.Snap(math.min(top + OUT, screenHeight)) - MARK.height / 2
 	return pile
 end
 
@@ -448,14 +428,13 @@ function EditMode.RefreshPiles()
 		BuildCurtain()
 		BuildBar()
 	end
-	marked, outlined = 0, 0
+	marked = 0
 	if open then
 		Mark(LOOKS.open, CountLeft(open), open.x, open.y).pile = open
 		PaintRow()
 	else
 		for _, pile in ipairs(FindPiles()) do
 			Mark(LOOKS.closed, #pile.boxes, pile.x, pile.y).pile = pile
-			Outline(pile)
 		end
 		for index = #hiddenPiles, 1, -1 do
 			local record = hiddenPiles[index]
@@ -469,7 +448,6 @@ function EditMode.RefreshPiles()
 		end
 	end
 	BUI.Tools.PoolHideFrom(markers, marked + 1)
-	BUI.Tools.PoolHideFrom(outlines, outlined + 1)
 	-- a click turns the number under the mouse into another one. its frame may be on another pile by now
 	local isStillThere = pointed and pointed:IsShown() and pointed:IsMouseOver()
 	if isStillThere and TipOf(pointed) ~= told then Tell(pointed) end
